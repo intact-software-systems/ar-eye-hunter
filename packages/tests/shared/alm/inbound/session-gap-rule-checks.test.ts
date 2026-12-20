@@ -24,7 +24,7 @@ function isToldTwice(tellings: readonly Telling[], acceptedWrites: readonly Acce
     conversation.told.push(...tellings.map(({ teller, atMs }) => ({ seq: SEQ, reason: 'gave-up' as const, life: 0, teller, atMs })));
     state.conversations.push(conversation);
     for (const { teller, atMs, completedThrough } of acceptedWrites) {
-        state.progressCommits.set(teller, [...(state.progressCommits.get(teller) ?? []), { trackKey: TRACK, completedThrough, atMs }]);
+        state.trackWrites.set(teller, [...(state.trackWrites.get(teller) ?? []), { trackKey: TRACK, completedThrough, atMs }]);
     }
     return toOutcomeFaults(state, new Set()).includes('told-twice');
 }

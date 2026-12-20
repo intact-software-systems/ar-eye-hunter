@@ -72,7 +72,7 @@ interface ToldEvent {
     readonly seq: number;
     readonly reason: ALInboundOrderingSkipReason;
     readonly life: number;
-    /** The tab that told it, as `CaseState.runsAtMs` keys it, and when. */
+    /** The tab that told it, as `CaseState.trackWrites` keys it, and when. */
     readonly teller: string;
     readonly atMs: number;
 }
@@ -139,18 +139,20 @@ export interface CaseState {
     lastLookAtMs: number;
     /** The first look of the app's current listening; absent while it does not listen. */
     listeningSinceMs: number | undefined;
-    /** By tab, each time the case ran it. */
-    readonly runsAtMs: Map<string, number[]>;
-    /** By tab, each conversation step of its that committed a track's progress: the track, how far, and when. */
-    readonly progressCommits: Map<string, ProgressCommit[]>;
+    /**
+     * By tab, each accepted conversation step write of its to a track, as its claim and renewal of a telling claim and
+     * its removal of a notice are: the track, how far a progress write moved it, and when.
+     */
+    readonly trackWrites: Map<string, TrackWrite[]>;
     readonly faults: Set<Fault>;
     /** The stages that took place as staged. */
     readonly fired: Set<Stage>;
 }
 
-export interface ProgressCommit {
+export interface TrackWrite {
     readonly trackKey: string;
-    readonly completedThrough: number;
+    /** How far a write of the track's progress moved it; `null` for a write of its record alone, such as a claim. */
+    readonly completedThrough: number | null;
     readonly atMs: number;
 }
 
@@ -193,8 +195,7 @@ export function createCaseState(startMs: number): CaseState {
         lookRetries: new Map(),
         lastLookAtMs: startMs,
         listeningSinceMs: -Infinity,
-        runsAtMs: new Map(),
-        progressCommits: new Map(),
+        trackWrites: new Map(),
         faults: new Set(),
         fired: new Set()
     };
@@ -450,7 +451,7 @@ function isOutOfOrder(deliveries: readonly Delivery[]): boolean {
 function toToldFaults(
     conversation: Conversation,
     deliveries: readonly Delivery[],
-    state: Pick<CaseState, 'runsAtMs' | 'progressCommits'>
+    state: Pick<CaseState, 'trackWrites'>
 ): readonly Fault[] {
     const faults: Fault[] = [];
     const delivered = new Set(deliveries.map((delivery) => delivery.seq));
@@ -466,7 +467,8 @@ function toToldFaults(
     }
     const isToldBefore = (event: ToldEvent, index: number) =>
         skips.slice(0, index).some((other) =>
-            other.seq === event.seq && other.life === event.life && !isRetoldPastAStall(conversation.trackKey, { first: other, second: event }, state)
+            other.seq === event.seq && other.life === event.life &&
+            !isRetoldPastALapsedClaim(conversation.trackKey, { first: other, second: event }, state.trackWrites)
         );
     if (skips.some(isToldBefore)) {
         faults.push('told-twice');
@@ -490,23 +492,21 @@ function toToldFaults(
 }
 
 /**
- * The stated limit of a telling claim: a tab that runs nothing for the claim's length between telling a notice and
- * removing it lets another tab tell it again. A notice told twice is so excused only where another tab told it the
- * second time, the tab that told it first committed no progress past it in between, so its removal was refused or never
- * ran, and the case's own runs show that tab ran nothing for the claim's length between the two tellings.
+ * The stated limit of a telling claim (docs/rallar-alm-limits.md): a tab holds its claim on a notice only while the
+ * store accepts its writes, so a tab whose every write on the track is refused for the claim's length lets another tab
+ * tell the notice again. A notice told twice is so excused only where another tab told it the second time, the tab that
+ * told it first had no removal of it accepted in between, and that tab had no write on the track accepted for the
+ * claim's length somewhere between the two tellings.
  */
-function isRetoldPastAStall(
+function isRetoldPastALapsedClaim(
     trackKey: string,
     told: Readonly<{ first: ToldEvent; second: ToldEvent; }>,
-    state: Pick<CaseState, 'runsAtMs' | 'progressCommits'>
+    trackWrites: CaseState['trackWrites']
 ): boolean {
     const { first, second } = told;
-    const isBetween = (atMs: number) => first.atMs < atMs && atMs < second.atMs;
-    const removed = (state.progressCommits.get(first.teller) ?? []).some((commit) =>
-        commit.trackKey === trackKey && commit.completedThrough >= first.seq && isBetween(commit.atMs)
-    );
-    const runs = (state.runsAtMs.get(first.teller) ?? []).filter(isBetween);
-    const times = [first.atMs, ...runs, second.atMs];
+    const writes = (trackWrites.get(first.teller) ?? []).filter((write) => write.trackKey === trackKey && first.atMs < write.atMs && write.atMs < second.atMs);
+    const removed = writes.some((write) => write.completedThrough !== null && write.completedThrough >= first.seq);
+    const times = [first.atMs, ...writes.map((write) => write.atMs), second.atMs];
     return second.teller !== first.teller && !removed &&
         times.some((atMs, index) => index > 0 && atMs - times[index - 1]! >= AL_SESSION_TELLING_LEASE_MS);
 }

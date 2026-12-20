@@ -290,7 +290,7 @@ function withStoreFaults(run: CaseRun, lane: Lane): ALInboundRuntimeStores {
                     }
                     if (property === 'commitConversationStep') {
                         recordLookCommit(state, args[0], status);
-                        recordProgressCommit(state, toTeller(lane), { committed: args[0], status });
+                        recordTrackWrite(state, toTeller(lane), { committed: args[0], status });
                     }
                     if (status === 'committed') {
                         recordStored(run, args[0]);
@@ -330,8 +330,8 @@ function recordLookCommit(state: CaseState, committed: CommitArgs[0], status: st
     }
 }
 
-/** A tab's conversation step that committed a track's progress, as its removal of the notices it told does. */
-function recordProgressCommit(
+/** A tab's accepted conversation step write to a track: a telling claim, its renewal, or a notice's removal. */
+function recordTrackWrite(
     state: CaseState,
     teller: string,
     step: Readonly<{ committed: CommitArgs[0]; status: string; }>
@@ -340,12 +340,17 @@ function recordProgressCommit(
         return;
     }
     const atMs = Date.now();
-    const commits = step.committed.mutations.flatMap((mutation) =>
-        mutation.kind === 'set-delivery-progress'
-            ? [{ trackKey: mutation.trackKey, completedThrough: mutation.value.completedThrough, atMs }]
-            : []
-    );
-    state.progressCommits.set(teller, [...(state.progressCommits.get(teller) ?? []), ...commits]);
+    const writes = step.committed.mutations.flatMap((mutation) => {
+        switch (mutation.kind) {
+            case 'set-delivery-progress':
+                return [{ trackKey: mutation.trackKey, completedThrough: mutation.value.completedThrough, atMs }];
+            case 'set-ordering':
+                return [{ trackKey: mutation.trackKey, completedThrough: null, atMs }];
+            default:
+                return [];
+        }
+    });
+    state.trackWrites.set(teller, [...(state.trackWrites.get(teller) ?? []), ...writes]);
 }
 
 /** A copy arrives when a commit first stores its slot: a refused or failed admission stored nothing. */
@@ -407,8 +412,6 @@ export async function settleAndLook(run: CaseRun): Promise<void> {
     let dueLooks: string | undefined;
     for (let round = 0; round < rounds && quietRounds < 2; round += 1) {
         await Promise.all(run.lanes.map(async (lane) => {
-            const runsAtMs = run.state.runsAtMs.get(toTeller(lane)) ?? [];
-            run.state.runsAtMs.set(toTeller(lane), [...runsAtMs, Date.now()]);
             await lane.fixture!.queueEngine.runOnce();
             if (lane.fixture!.diagnostics.some(isUndecodableRecordLook)) {
                 run.state.faults.add('record-undecodable');
