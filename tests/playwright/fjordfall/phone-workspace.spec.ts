@@ -80,6 +80,7 @@ test('keep phone navigation below the world and drawing after placing an inert c
     await checkModes(page, 'Build');
     await picture(page, 'bottom-landscape');
     await button(page, 'Place').click();
+    await button(page, 'Edit tools').click();
     await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
     await button(page, 'More tools').click();
     await checkModes(page, 'Draw');

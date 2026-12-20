@@ -16,7 +16,8 @@ test('a curious friend notices an invention but leaves it alone', async ({ page 
     }
     const [original] = (await worldFile(page)).world.objects;
     await button(page, 'Close').click();
-    await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
+    await button(page, 'Edit tools').click();
+    await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
     for (
         const name of [
             'Try the trout',

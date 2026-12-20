@@ -97,11 +97,29 @@ Apply this to the [44 baseline routes](replay.md), [later returns](current-route
 | Making, model and sculpt | Turn the object, select a shape or part to edit | Painting changes a face, orbit changes the view. Extra precision belongs with the selected tool. | Cancel preview → same tray, Back → paper |
 | Movement, transformations and companions | Choose how it moves or who follows | Trying a movement does not keep it. Teaching a trick changes the companion. A home is its return destination. | Back to the choice, then the model |
 | Placement and moving | Aim at the named surface, Keep here once | Rotate adjusts the preview. Move changes one resident. A copy adds another. | Cancel to caller. After success offer Play or Draw another with Undo nearby. |
-| Play, controls and explorer | Steer the current subject or use the nearby action | Visit looks, Follow tracks, Become steers. Wardrobe and camera change presentation. | Release ends input, Close returns to play, Home pauses |
+| Play, controls and explorer | Steer the current subject or use the nearby action | Visit flies a bird or arrives alongside a swimmer. Follow tracks and Become steers. Wardrobe and camera change presentation. | Release ends input, Close returns to play, Home pauses |
 | Adventures and custom games | Drive or act on the next objective | Restart resets progress. Keep changes the world. Winning ends the mission. | Continue resumes a live break. Edit or return leaves the mission. |
 | Terrain, scenery, assembly and rules | Pick the subject and preview its position or joint | Attach changes the model. Testing a motor, delivery line or rule runs a trial. | Cancel the part or leave the trial, Undo an applied edit |
-| Library, collections, stories and album | Recognise the picture and visit it or place an unused copy | Edit a copy leaves a resident unchanged. Versions, gifts and file export have different destinations. | Back from trial to same card, Close to caller. Confirm deletion separately. |
+| Library, collections, stories and album | Recognise the picture and visit it or place an unused copy | Edit world opens the scene. Edit creation targets a resident. Edit a copy leaves that resident unchanged. Versions, gifts and file export have different destinations. | Back from trial to same card, Close to caller. Confirm deletion separately. |
 | Shared world, host, guest and invitations | Identify who can edit and where the change goes | Joining, leaving, reconnecting, publishing and making a private copy change different things. | Dismiss invitation, confirm consequential departure, recover private work |
 | Busy, failed, unavailable and offline | Wait for the current write or retry the failed one | Conflicts require rescuing edits before reload. Stored work differs from a live session. | Keep a path to the affected work and export before replacement |
 
 Resolve reproducible damage before reducing choices. Start at the two earliest missteps, missing the Create target and treating a single sheet as three independent creations. Keep access to specialist tools and verify displaced actions from their real callers.
+
+## Second look · controlled variations
+
+### 4B · A moved fish can be out of view
+
+Eight checks covered the first four Next water spot destinations on both layouts. Each step moved the trout two metres farther left after the first change of depth. Identity and the full saved world after returning matched the post-move copy in every case. Visibility was partial at the third spot. At the fourth (7.5, 25.5), compare [phone Resume](effortless/phone4-resume.jpg) and [tablet Resume](effortless/tablet4-resume.jpg). The phone showed no fish. The tablet showed a tail behind the controls. One Follow fish tap recovered the entire subject on [phone](effortless/phone4-follow.jpg) and [tablet](effortless/tablet4-follow.jpg) with the same export. Make that existing camera action easier to recognise. Keep steering a separate choice.
+
+### 4C · What counts as releasing a held control
+
+After simulated rotation, Gas reached 22 km/h and the next pointer move painted a diagonal. Cancelling a pending stroke and clearing input fixed the initial cases. Six browser checks, ten touch replays and sixteen neighbouring checks passed. Review went further. Keeping a finger down on the stick after the speed reached zero, then moving without a fresh press, accelerated to 21 km/h in both engines. This remains a failure until the old gesture can no longer steer.
+
+### 2D · First view of a new resident
+
+[Before](budgets/390-saved.jpg) · [After](effortless/arrival-390.jpg) · [Short landscape](effortless/arrival-568.jpg)
+
+Keep Play in its usual place and give Draw another a full label with equal colour emphasis. Back, Guide, Move again and Undo placement remain immediate. Edit tools restores the editor tabs including Draw for the current page, Create 3D and Build. The confirmation test failed on both layouts before folding the tabs. The first rerun exposed two different Draw controls after expanding. Scoping to navigation verified the mode tabs on both layouts, six checks passed. Update old direct routes explicitly. Do not hide the extra action in test helpers.
+
+Eight journeys used the old direct tab. They failed on both touch layouts. After changing the journey to Edit tools → Draw in navigation, all eight passed on desktop, phone and tablet. The boathouse test initially opened the tools too early. Moving that step after placement restored its original assertion. All fish, bird, house and fourth-picture runs passed, including compact rotation and offline recovery. The [confirmation test](../../../../tests/playwright/fjordfall/quiet-arrival.spec.ts) checks both the simplified state and restored controls.

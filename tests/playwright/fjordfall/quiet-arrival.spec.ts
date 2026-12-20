@@ -9,7 +9,12 @@ test('keeping a drawing leaves room to see it until I ask to edit', async ({ pag
     }
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();
     await expect(button(page, 'Abilities')).toBeHidden({ timeout: 1000 });
+    const modes = ['Draw', 'Create 3D', 'Build'];
+    const navigation = page.getByRole('navigation');
     await expect(button(page, 'What if it flew?')).toBeHidden();
+    for (const name of modes) {
+        await expect(navigation.getByRole('button', { name, exact: true })).toBeHidden({ timeout: 1200 });
+    }
     const landscape = page.getByLabel('Fjordfall landscape', { exact: true });
     for (const [width, height] of [[320, 568], [390, 780], [568, 320], [1366, 768]]) {
         await page.setViewportSize({ width, height });
@@ -26,6 +31,9 @@ test('keeping a drawing leaves room to see it until I ask to edit', async ({ pag
     }
     await button(page, 'Edit tools').click();
     await expect(button(page, 'Abilities')).toBeVisible();
+    for (const name of modes) {
+        await expect(navigation.getByRole('button', { name, exact: true })).toBeVisible();
+    }
     await expect(button(page, 'Move again')).toBeHidden();
     await expect(button(page, 'Reposition')).toBeFocused({ timeout: 1200 });
     await button(page, 'Reposition').click();

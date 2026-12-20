@@ -47,7 +47,8 @@ test(
             await button(page, name).click();
         }
 
-        await button(page, 'Draw').last().click();
+        await button(page, 'Edit tools').click();
+        await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
         await button(page, 'Make 3D').click();
         await button(page, 'Place in world').click();
         await button(page, 'More tools').click();

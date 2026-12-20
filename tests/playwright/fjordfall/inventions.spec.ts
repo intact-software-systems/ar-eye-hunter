@@ -183,7 +183,8 @@ test('cancel both kit and saved drawing previews without attaching a part', asyn
     await button(page, 'Cancel').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
-    await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
+    await button(page, 'Edit tools').click();
+    await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
     await button(page, 'More tools').click();
     if (await button(page, 'Clear').isVisible()) {
         await button(page, 'Clear').click();

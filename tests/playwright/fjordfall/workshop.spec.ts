@@ -293,7 +293,8 @@ test('group two creations and place a separate library collection', async ({ pag
         await page.getByRole('spinbutton', { name: 'X', exact: true }).fill(x);
         await button(page, 'Place').click();
         if (x === '-5') {
-            await button(page, 'Draw').last().click();
+            await button(page, 'Edit tools').click();
+            await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
         }
     }
     await button(page, 'Edit tools').click();

@@ -95,7 +95,8 @@ test('fit a saved wing and test its pivot before attaching', async ({ page }) =>
     await bar(page, 'horizontal');
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
-    await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
+    await button(page, 'Edit tools').click();
+    await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
     await bar(page, 'vertical');
     await button(page, 'Parts').click();
     await button(page, 'Combine').click();

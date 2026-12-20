@@ -322,7 +322,8 @@ test('camera stays open on rotation but closes for a different creation', async 
     for (const name of ['Try the trout', 'Make 3D', 'Place in world', 'Place']) {
         await button(page, name).click();
     }
-    await button(page, 'Draw').last().click();
+    await button(page, 'Edit tools').click();
+    await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Camera').click();

@@ -123,7 +123,8 @@ test('More tools keeps placement tabs locked until Keep here finishes', async ({
     }
     await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
     await expect(button(page, 'Saved')).toBeVisible();
-    await button(page, 'Draw').click();
+    await button(page, 'Edit tools').click();
+    await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
     await expect(page.getByLabel('Drawing canvas')).toBeVisible();
     expect((await worldFile(page)).world.objects).toMatchObject([{ name: 'Creation 1' }]);
 });

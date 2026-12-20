@@ -52,3 +52,17 @@
     }
     .build > .placement-arrival small { text-align: center; }
 }
+
+/* Edit tools restores the full editor, including the three mode tabs. */
+.studio.build:has(> .placement-arrival) > header > nav > button[aria-pressed] {
+    display: none;
+}
+.studio.build:has(> .placement-arrival) > header > nav > .another-drawing {
+    background: var(--mint);
+    color: #0a2633;
+    font-size: var(--editor-action);
+    font-weight: 700;
+    border-radius: 10px;
+    padding-inline: 8px;
+    min-width: min(44vw, 128px);
+}
