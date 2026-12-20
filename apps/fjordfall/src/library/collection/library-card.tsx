@@ -14,6 +14,11 @@ import { computeNextWorld } from './compute-next-world.ts';
 import type { LibraryActions } from './library-panel.tsx';
 import { PortraitCard, type CardProps } from './portrait-card.tsx';
 
+interface LibraryLocations {
+    readonly residents: WorldObject[];
+    readonly location: string | undefined;
+}
+
 interface LibraryCardProps extends CardProps {
     readonly head: LibraryVersion;
     readonly galleryNumber: number | undefined;
@@ -114,7 +119,11 @@ export function LibraryCard({ head, versions, actions, compact, galleryNumber }:
     );
 }
 
-function computeLocations(studio: LibraryActions['studio'], drawing: boolean, entries: LibraryVersion[]) {
+function computeLocations(
+    studio: LibraryActions['studio'],
+    drawing: boolean,
+    entries: LibraryVersion[]
+): LibraryLocations {
     if (!drawing || studio.room) {
         return { residents: [], location: undefined };
     }

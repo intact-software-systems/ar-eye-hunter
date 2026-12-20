@@ -1,6 +1,6 @@
 import type { Route } from './routes.ts';
 
-export const current: readonly Route[] = [
+export const currentRoutes: readonly Route[] = [
     {
         area: 'Personal work',
         mode: 'Home',

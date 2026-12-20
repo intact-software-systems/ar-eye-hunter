@@ -1,5 +1,5 @@
-import { current } from './current-routes.ts';
-import { observedTransitions } from './observations.ts';
+import { currentRoutes } from './current-routes.ts';
+import { readObservations } from './read-observations.ts';
 import {
     routes as reviewed,
     type Route
@@ -25,7 +25,7 @@ else if (recent) {
     document.querySelector('footer')!.textContent =
         'Browser replays only. Each result applies to the stated starting conditions. Physical trials are still open.';
 }
-const routes = observed ? await observedTransitions().catch(() => []) : recent ? current : reviewed;
+const routes = observed ? await readObservations().catch(() => []) : recent ? currentRoutes : reviewed;
 const filters = document.querySelector('form')!;
 const search = document.querySelector('input')!;
 const from = document.querySelector<HTMLSelectElement>('[name=from]')!;

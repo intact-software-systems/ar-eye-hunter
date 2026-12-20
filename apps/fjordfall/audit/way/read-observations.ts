@@ -13,7 +13,7 @@ async function readTable(path: string) {
     return data.trimEnd().split(/\r?\n/);
 }
 
-export async function observedTransitions(): Promise<readonly Observation[]> {
+export async function readObservations(): Promise<readonly Observation[]> {
     const [examples, samples] = await Promise.all([readTable('./owners.tsv'), readTable('./observations.tsv')]);
     const subjects = new Map<string, string>();
     for (const row of examples) {
