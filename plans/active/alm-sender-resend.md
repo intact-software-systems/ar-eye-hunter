@@ -25,7 +25,8 @@ public guarantee or adds a stored write), proven test-first at the level that ow
 1. **Diagnosis (evidence only).** From hosted artifacts and a test on the real `ALWorkLoop` and outbound runtime:
    where the time goes phase by phase, why one step costs seconds, and whether the serial drain or the turn queue is
    the limiter. Fix options with costs.
-2. **Fix**, after the ruling it needs: red test first, then the fix, proven at the owning level.
+2. **Measure** (ruled "Measure more before choosing"): diagnostics only, two hosted rounds.
+3. **Fix**, after the maintainer re-rules on the measured options: red test first, then the fix, at the owning level.
 
 ## Slice 1: what the artifacts show so far
 
@@ -144,14 +145,40 @@ is the uncorrected figure; it is about 75 %.)
   `decisionReadDurationMs`, `recipientProofDurationMs`, `commitDurationMs`, `retainDurationMs`, `otherDurationMs`, which
   sum to `durationMs`, plus `readOperationCount` and `commitAttemptCount`, on peer controls); a repair dispatch's
   `commit-phases` names the hint whose run made it (`repairHintEffectId`) and that run's own read and plan time.
-- In progress: an injected IndexedDB transaction recorder at the shared open point (`open-indexed-db.ts`), present only
-  when diagnostics are on, recording per store each transaction's wait (created → first answer) and run, so a step says
-  whether it queued behind another transaction, including the receive lanes' 3 s conversation listing that #1195
-  removes.
-- Offline, from existing fields: option 2's reach (requests for a range whose repair is not yet sent) and how long
-  ordinary sends wait in a batch (what option 1 would cost them).
-- Then: hosted runs of `alm-conformance-observation.yml` on this branch (several), and the options re-costed.
-  The durable lane's busy share will differ once #1195 lands.
+- Done: an injected IndexedDB transaction recorder at the shared open point (`open-indexed-db.ts`), created only when
+  the page asks (`recordIndexedDbTransactions`, set by the black-box runner from `almDiagnostics`), labelling each
+  transaction's owner (inbound, outbound, cleanup) and timing its wait (created → first answer) and run; a timer-lag
+  history (`packages/shared/runtime-health/timer-lag-history.ts`) for the main thread's delay; both stated as
+  `transactionWindow` on peer control admissions and repair dispatches, and as `claimTransactionWindow` /
+  `releaseTransactionWindow` on durable `effect-drain`. Not timed: the session-end purge.
+
+### Round 1 (e7b69f85af: phases, windows without owner or main-thread delay)
+
+Runs 50548738217 (8.8 ms/op; `relayed-gap-renewal` failed), 50548748057 (45 ms/op), 50548757481 (24.7 ms/op), and
+50548823312 (19.4 ms/op, merged with #1195's f5e28ef39d). **Shown:** the compute phase ("other") is 0 % of every
+admission; decision reads 38-45 %, commits 27-33 %, authority reads 17-25 %. On the 45 ms/op page an admission took
+p50 0.54 s, p90 4.3 s, and its turn wait p50 1.5 s, p90 13.4 s. Corrected chains, arrival → first repair send claim p50:
+8.2 s, 17.0 s, 32.8 s; the two crossings 76 to 80 %. #1195-merged: 6.4 s (one run; inferred lower load).
+
+### Round 2 (b1f2433d2c: owners and main-thread delay)
+
+Runs 50557930864 (2.7 ms/op), 50557939480 (4.1), 50557948541 (3.8), all passed, and 50557957626 (9.6 ms/op, merged with
+#1195's 0217fc73fd; `relayed-gap-renewal` failed). All four runners were fast, so no slow page carries the round 2
+fields.
+
+- **Shown: the main thread, not IndexedDB, holds a slow step.** The timer-lag history was late for 80 to 86 % of the
+  summed time of every step class (admissions, hint dispatches, batch reservations, release flushes) on every run.
+  Transactions' mean wait for their first answer is 3 to 380 ms by scope, and that wait includes the same thread delay.
+- **Shown: whose transactions.** Per admission the database creates about 8 to 10 readonly `['alm-work']` transactions
+  of the inbound pair (its readiness walks) and 5 to 8 readonly `['alm-work','entries']` of the outbound pair; the
+  inbound pair's `['alm-work','entries']` reads (where #1195's 3 s listing would fall) are 0.1 to 0.7 a step; cleanup
+  sweeps are negligible. No readwrite queue stands out.
+- **Not measured:** what occupies the main thread (lane code, RTC, the harness's diagnostics relay, or the page), and
+  the main-thread share on a slow page.
+- Corrected chains, arrival → first repair send claim p50 5.1 to 9.5 s (11.3 s p90 on the merged run); the crossings 80
+  to 86 %. Claims held 5 s or more: 0 of 759.
+- The two failing `relayed-gap-renewal` runs (one on this branch, one merged with #1195) were not investigated here;
+  the cell fails on `main` too.
 
 ## Fix options (none chosen; to be re-costed from slice 2)
 
