@@ -86,4 +86,24 @@ describe('a relay\'s retried forward that sends its copy only (D1126)', () => {
     it('pin: leaves every other dispatch\'s receipt to its tracking', () => {
         expect(isALOutboundReceiptlessRetriedForward(toDispatchInput({ ...RELAY_RETRY, retriedForward: false }))).toBe(false);
     });
+
+    it.each(['hop', 'subtree'] as const)(
+        'pin: leaves the receipt of a %s-receipted retried forward with no receipt row open to its tracking',
+        (mode) => {
+            expect(isALOutboundReceiptlessRetriedForward(toDispatchInput({ ...RELAY_RETRY, ended: false, mode }))).toBe(false);
+        }
+    );
+
+    it('pin: leaves an unreceipted retried forward to its tracking', () => {
+        const unreceipted = toDispatchInput({ ...RELAY_RETRY, ended: false });
+        const input = { ...unreceipted, read: { ...unreceipted.read, plan: { ...unreceipted.read.plan, ackTracking: undefined } } };
+        expect(isALOutboundReceiptlessRetriedForward(input)).toBe(false);
+    });
+
+    it.each(['receiver', 'leader'] as const)(
+        'pin: leaves the receipt of a %s-receipted retried forward of a message that has not ended to its tracking',
+        (mode) => {
+            expect(isALOutboundReceiptlessRetriedForward(toDispatchInput({ ...RELAY_RETRY, ended: false, mode }))).toBe(false);
+        }
+    );
 });

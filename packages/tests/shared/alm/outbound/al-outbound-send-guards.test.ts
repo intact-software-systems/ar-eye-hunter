@@ -203,6 +203,23 @@ describe('the guards a prepared send rechecks before its carrier runs', () => {
         expect(recorded.modes()).toEqual(['readonly']);
     });
 
+    it('answers current for the receiptless copy of an ended message, without reading its receipt (D1126)', async () => {
+        const dbName = `send-guards-receiptless-${crypto.randomUUID()}`;
+        const { admissionStore } = createGuardsTestStores(dbName);
+        const message = createOutboundMessage('receiptless');
+        await admitGuardedMessage(admissionStore, message, ACKED_PLANNER);
+        const read = await admissionStore.readRepairMessage(message.id.msgId, ACKED_PLANNER);
+        expect(await admissionStore.commitBundle(toALOutboundReadMessageEndBundle(message, read))).toBe('committed');
+        // A read of the message's receipt would throw, so only a skipped read answers.
+        await writeCorruptReceiptRow(dbName, message);
+
+        expect(await admissionStore.readSendGuards(message, 'receiptless')).toEqual({
+            kind: 'current',
+            receiptState: undefined,
+            carrierPriorSeq: undefined
+        });
+    });
+
     it.each(['hit', 'miss'] as const)(
         'costs a claim one guard session on a hand-off %s',
         async (handoff) => {

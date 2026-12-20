@@ -68,6 +68,17 @@ describe('a logically receipted recipient a newer layout places below a relay th
         );
     }, 60_000);
 
+    it(
+        'pin: after the relay\'s retried forward to the late-placed hop, a retried forward through the child its ended record expected is still refused',
+        async () => {
+            const mesh = createLatePlacedUMesh(createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4));
+            const relayCopy = await expectAckTimeoutRetryReachesU(mesh);
+            await expectRetriedForwardRefused(mesh, relayCopy, ['c']);
+            await expectRetriedForwardRefused(mesh, relayCopy, ['c', 'u']);
+        },
+        60_000
+    );
+
     it('pin: a child the relay already forwarded to and never heard from gets no copy on the parent\'s resend after the relay\'s receipt ended', async () => {
         await expectResendAfterRelayEndRefused(false);
     }, 60_000);
@@ -94,6 +105,9 @@ describe('a logically receipted recipient a newer layout places below a relay th
             expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
             expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1))
                 .toMatchObject({ complete: true, confirmedRecipientPeerIds: ['u'], unconfirmedRecipientPeerIds: [] });
+            // Pin: the relay kept no forward record, so its retried forward tracks its own receipt toward `u`.
+            expect(mesh.peers.get('b')!.outboundSettlements.filter((settlement) => settlement.kind === 'acknowledgement'))
+                .toEqual([expect.objectContaining({ msgId: message.id.msgId, complete: true, confirmedHopPeerIds: ['u'] })]);
         },
         60_000
     );
@@ -101,9 +115,10 @@ describe('a logically receipted recipient a newer layout places below a relay th
 
 /**
  * Sends one unordered receiver message while `u` is unplaced, places `u` below `b`, and expects the origin's one
- * ack-timeout retry to reach `u` through `b` and the receipt to complete with both recipients confirmed.
+ * ack-timeout retry to reach `u` through `b` and the receipt to complete with both recipients confirmed; returns the
+ * last copy `b` received from its parent.
  */
-async function expectAckTimeoutRetryReachesU(mesh: LayoutMesh): Promise<void> {
+async function expectAckTimeoutRetryReachesU(mesh: LayoutMesh): Promise<ALMessage> {
     const sent: TransportCopy[] = [];
     const message = await send(mesh, createReceiverSend(1, false), sent);
 
@@ -121,6 +136,30 @@ async function expectAckTimeoutRetryReachesU(mesh: LayoutMesh): Promise<void> {
     expect(readCopyCountTo(sent, 'b', [message])).toBe(2);
     expect(readRelayTerminalAckOutcomes(mesh, sent, message)).toEqual(['committed', 'rejected']);
     await expectRelayForwardStaysEnded(mesh, message);
+    return sent.findLast((copy) => copy.fromPeerId === 'a' && copy.toPeerId === 'b' && copy.message.id.msgId === message.id.msgId)!
+        .message;
+}
+
+/**
+ * The relay's retried forward of `message`, as its parent's copy, through `toPeerIds` is refused `message-ended` and
+ * sends no copy, since its ended forward record already expected a hop among them (D686).
+ */
+async function expectRetriedForwardRefused(mesh: LayoutMesh, message: ALMessage, toPeerIds: readonly string[]): Promise<void> {
+    const relay = mesh.peers.get('b')!;
+    const fromMs = Date.now();
+    const refusalsBefore = readRelayForwardRefusals(mesh).length;
+    const sent: TransportCopy[] = [];
+    await relay.forwardRetriedCopy({ msg: message, fromPeerId: 'a', toPeerIds, attemptIdentity: `late-retry-${toPeerIds.join('-')}` });
+    await exchangeInto(mesh, { totalMs: 200, stepMs: 50, carried: sent });
+
+    expect(readCarryingEdges(sent, message, { fromMs, untilMs: Number.POSITIVE_INFINITY }), toPeerIds.join(',')).toEqual([]);
+    expect(readRelayForwardRefusals(mesh).slice(refusalsBefore), toPeerIds.join(',')).toEqual([
+        expect.objectContaining({ msgId: message.id.msgId, outcome: 'skipped', reason: 'message-ended' })
+    ]);
+}
+
+function readRelayForwardRefusals(mesh: LayoutMesh): readonly unknown[] {
+    return mesh.peers.get('b')!.outboundDiagnostics.filter((event) => event.kind === 'relay-forward-not-enqueued');
 }
 
 /** The relay's retried forward sent the copy only: no receipt row, so no timeout and no receipt the relay settles. */
@@ -128,6 +167,7 @@ async function expectRelayForwardStaysEnded(mesh: LayoutMesh, message: ALMessage
     const relay = mesh.peers.get('b')!;
     expect(relay.outboundSettlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
     expect(await relay.readOutboundReceipt({ originPeerId: 'a', msgId: message.id.msgId })).toBeUndefined();
+    expect((await relay.readOutboundMessage(message.id.msgId))?.ended, 'the relay\'s sent row stays ended').toBe(true);
 }
 
 /**
