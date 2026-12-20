@@ -2,6 +2,10 @@ import type { RoomCheckpointOperations } from '@shared-web/browser/director/room
 import type { RoomDirectorOperations } from '@shared-web/browser/director/room-director-operations.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
+import {
+    PLAYER_HOSTED_ROOM_DIRECTOR_POLICY,
+    RoomDirectorSuccessionRuntime
+} from '@shared-web/game/director/room-director-succession-runtime.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import type { RemoteClockDeadlineComparison } from '@shared/resilience/remote-clock.ts';
@@ -25,7 +29,6 @@ import { WorkshopEdits } from './workshop-edits.ts';
 import { WorkshopInput } from './workshop-input.ts';
 import { WorkshopReceiver } from './workshop-receiver.ts';
 import type { WorkshopRole } from './workshop-role.ts';
-import { WorkshopSuccession } from './workshop-succession.ts';
 import type { WorkshopTransport } from './workshop-transport.ts';
 
 export namespace WorkshopConnection {
@@ -139,7 +142,7 @@ export class WorkshopConnection {
     private readonly serial = new KeyedSerialRuns<'workshop'>();
     private readonly flights = new SingleFlight<'reconnect' | 'seat', void>();
     private readonly initialSeed: readonly DrawingStroke[];
-    private readonly succession: WorkshopSuccession;
+    private readonly succession: RoomDirectorSuccessionRuntime;
     private readonly edits: WorkshopEdits;
     private readonly receiver: WorkshopReceiver;
     private readonly events: WorkshopConnection.Events;
@@ -161,10 +164,12 @@ export class WorkshopConnection {
             owner: principalId,
             strokeId: crypto.randomUUID()
         }));
-        this.succession = new WorkshopSuccession({
+        this.succession = new RoomDirectorSuccessionRuntime({
             rooms: rallar.rooms,
             session,
             seat: { principalId, sessionId: own },
+            // A workshop's owner configures a player-hosted room's windows before it appoints itself.
+            policy: PLAYER_HOSTED_ROOM_DIRECTOR_POLICY,
             compareDeadline: (deadlineEpochMs) => rallar.compareDeadline(deadlineEpochMs),
             appointed: (director) => this.appoint(director)
         });
@@ -305,7 +310,11 @@ export class WorkshopConnection {
         const signal = this.signal;
         const join = this.counter.next();
         await session.refresh({ signal });
-        await this.succession.refresh(signal);
+        const claimed = await this.succession.refresh(signal);
+        if (claimed.left !== undefined) {
+            this.showProblem(claimed.left.reason, undefined);
+            return;
+        }
         const saved = await rallar.rooms.readCheckpoint(session.roomRef, { signal });
         // No await between taking the role and attaching it, so an appointment cannot land in between.
         const role = this.role;

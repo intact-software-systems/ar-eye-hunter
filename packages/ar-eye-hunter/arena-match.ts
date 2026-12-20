@@ -4,6 +4,7 @@ import {
     type ArenaMatchPlayerBaseline,
     type ArenaMatchStanding,
     type ArenaMatchState,
+    type ArenaSnapshot,
     type MatchStartedAccepted,
     type MatchStartIntent,
     type PlayerArenaState
@@ -104,6 +105,54 @@ export function finishArenaMatchIfDue(
         events: [...state.events.slice(-23), event],
         activeEvent: event
     };
+}
+
+/**
+ * Whether a director's snapshot would take a completed match from a page that holds it: it carries no match, or an
+ * older revision of the room's arena. A director that holds the match moves the arena on, never back, and starts the
+ * rematch as a new match at the arena's next revision (`startPreparedArenaMatch`), so only a director without the
+ * room's state sends one, such as a reloaded page whose scene starts a new arena (D1116 Q9).
+ */
+export function isArenaSnapshotBehindCompletedMatch(
+    held: ArenaSnapshot | undefined,
+    incoming: ArenaSnapshot
+): boolean {
+    return held?.match?.status === 'complete' && (incoming.match === undefined || isArenaSnapshotAhead(held, incoming));
+}
+
+/**
+ * Whether `snapshot` holds a later state of the room's arena than `other`: the arena's revision is one counter across
+ * its matches (`startArenaMatch`), so the higher revision wins whichever match each holds. An arena that started a
+ * match never holds none again (`createInitialArenaState` is the only state without one), so a snapshot without a
+ * match is ahead only of an arena that holds none either.
+ */
+export function isArenaSnapshotAhead(snapshot: ArenaSnapshot, other: ArenaSnapshot | undefined): boolean {
+    if (other === undefined) {
+        return true;
+    }
+    if (snapshot.match === undefined && other.match !== undefined) {
+        return false;
+    }
+    return snapshot.revision > other.revision;
+}
+
+/**
+ * The session whose answer is the newest arena among a new director's or a hand-over's answers, when it is ahead of
+ * the director's own (`isArenaSnapshotAhead`); answers at the same revision resolve to the first session in order, so
+ * the order in which the answers arrived decides nothing.
+ */
+export function resolveNewestArenaAnswer(
+    own: ArenaSnapshot | undefined,
+    answers: ReadonlyMap<string, ArenaSnapshot>
+): string | undefined {
+    let newest: { readonly sessionId: string; readonly snapshot: ArenaSnapshot; } | undefined;
+    const bySession = [...answers].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
+    for (const [sessionId, snapshot] of bySession) {
+        if (isArenaSnapshotAhead(snapshot, newest?.snapshot ?? own)) {
+            newest = { sessionId, snapshot };
+        }
+    }
+    return newest?.sessionId;
 }
 
 function isArenaMatchDuration(value: number): value is ArenaMatchDurationMs {

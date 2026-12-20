@@ -1,5 +1,8 @@
+import { useState } from 'react';
+
 import { toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
 import { readAuthSessionStorageKind } from '@shared/api/auth.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { useArenaTournament } from '../tournament/use-arena-tournament.ts';
 
 import { useArenaDiagnosticActions } from './actions/use-arena-diagnostic-actions.ts';
@@ -8,6 +11,8 @@ import { useArenaAiDirectorLifecycle } from './ai/use-arena-ai-director-lifecycl
 import type { ArenaConnection, MatchDelivery } from './arena-connection-contracts.ts';
 import { useArenaCombatActions } from './game-actions/use-arena-combat-actions.ts';
 import { useArenaWorldActions } from './game-actions/use-arena-world-actions.ts';
+import { ArenaDirectorOfferAnswers } from './match/arena-director-offer-answers.ts';
+import { ArenaDirectorStateRecovery } from './match/arena-director-state-recovery.ts';
 import { useArenaDirectorAppointment } from './match/use-arena-director-appointment.ts';
 import { useArenaMatchDelivery, type ArenaMatchDelivery } from './match/use-arena-match-delivery.ts';
 import { useArenaMatchRuntime } from './match/use-arena-match-runtime.ts';
@@ -29,6 +34,7 @@ interface ArenaConnectionViewInput {
     readonly presence: ReturnType<typeof useArenaPresence>;
     readonly connectionActions: ReturnType<typeof useArenaConnectionActions>;
     readonly gameActions: ReturnType<typeof useArenaGameActions>;
+    readonly handOverDirector: ArenaConnection['handOverDirector'];
 }
 
 export type {
@@ -60,13 +66,13 @@ export function useRallarArena(): ArenaConnection {
         networkGenerationRef: state.networkGenerationRef
     });
     const messages = useArenaMessageAcceptance(state, publishMatchLifecycleOutput);
-    const connect = useArenaConnectionLifecycle(state);
-    const attemptDirectorAppointment = useArenaMatchLifecycles({
+    const { attemptDirectorAppointment, isDirectorAway, handOverDirector, stateRecovery } = useArenaMatchLifecycles({
         state,
         messages,
         transport,
         casual: tournament.mode === 'casual'
     });
+    const connect = useArenaConnectionLifecycle(state, { attemptDirectorAppointment, isDirectorAway });
     useArenaAiDirectorLifecycle({
         nowMs: Date.now,
         arenaMatchRef: state.arenaMatchRef,
@@ -87,9 +93,17 @@ export function useRallarArena(): ArenaConnection {
         connect,
         attemptDirectorAppointment
     );
-    const gameActions = useArenaGameActions(state, transport, publishMatchLifecycleOutput);
+    const gameActions = useArenaGameActions(state, transport, { publishMatchLifecycleOutput, stateRecovery });
 
-    return toArenaConnectionView({ state, matchDelivery, presence, connectionActions, gameActions, tournament });
+    return toArenaConnectionView({
+        state,
+        matchDelivery,
+        presence,
+        connectionActions,
+        gameActions,
+        tournament,
+        handOverDirector
+    });
 }
 
 function useArenaPresence(state: ReturnType<typeof useArenaRuntimeState>) {
@@ -185,9 +199,13 @@ function useArenaMessageAcceptance(
 }
 
 function useArenaConnectionLifecycle(
-    state: ReturnType<typeof useArenaRuntimeState>
+    state: ReturnType<typeof useArenaRuntimeState>,
+    director: Pick<ReturnType<typeof useArenaMatchLifecycles>, 'attemptDirectorAppointment' | 'isDirectorAway'>
 ) {
     const { connect } = useArenaConnectionSessionLifecycle({
+        attemptDirectorAppointment: director.attemptDirectorAppointment,
+        isDirectorAway: director.isDirectorAway,
+        directorAttemptRef: state.directorAttemptRef,
         arenaSnapshotRef: state.arenaSnapshotRef,
         setArenaSnapshot: state.setArenaSnapshot,
         nowMs: Date.now,
@@ -216,8 +234,14 @@ interface ArenaMatchLifecyclesInput {
 }
 
 function useArenaMatchLifecycles({ state, messages, transport, casual }: ArenaMatchLifecyclesInput) {
-    const { attemptDirectorAppointment } = useArenaDirectorAppointment({
-        nowMs: Date.now,
+    const [timers] = useState(createDefaultTimers);
+    const [offerAnswers] = useState(() => new ArenaDirectorOfferAnswers());
+    const [stateRecovery] = useState(() => new ArenaDirectorStateRecovery({ timers, answers: offerAnswers }));
+    const director = useArenaDirectorAppointment({
+        timers,
+        offerAnswers,
+        stateRecovery,
+        arenaSnapshotRef: state.arenaSnapshotRef,
         currentNetworkSignal: state.currentNetworkSignal,
         arenaMatchRef: state.arenaMatchRef,
         isCurrentNetworkGeneration: state.isCurrentNetworkGeneration,
@@ -240,6 +264,8 @@ function useArenaMatchLifecycles({ state, messages, transport, casual }: ArenaMa
             activeMatchRoomIdRef: state.activeMatchRoomIdRef,
             arenaMatchRef: state.arenaMatchRef,
             arenaSnapshotRef: state.arenaSnapshotRef,
+            offerAnswers,
+            stateRecovery,
             bumpNetworkGeneration: state.bumpNetworkGeneration,
             connectionState: state.connectionState,
             isCurrentNetworkGeneration: state.isCurrentNetworkGeneration,
@@ -255,26 +281,23 @@ function useArenaMatchLifecycles({ state, messages, transport, casual }: ArenaMa
             setGameDiagnostics: state.setGameDiagnostics,
             setRemoteEvents: state.setRemoteEvents
         },
-        attemptDirectorAppointment
+        director.attemptDirectorAppointment
     );
-    return attemptDirectorAppointment;
+    return { ...director, stateRecovery };
 }
 
 function useArenaConnectionActions(
     state: ReturnType<typeof useArenaRuntimeState>,
     connect: ReturnType<typeof useArenaConnectionLifecycle>,
-    attemptDirectorAppointment: ReturnType<typeof useArenaMatchLifecycles>
+    attemptDirectorAppointment: ReturnType<typeof useArenaMatchLifecycles>['attemptDirectorAppointment']
 ) {
     const sessionActions = useArenaSessionActions({
         attemptDirectorAppointment,
         clearRoomScopedArenaState: state.clearRoomScopedArenaState,
         connect,
         connectionState: state.connectionState,
-        directorAttemptRef: state.directorAttemptRef,
-        directorStatusRef: state.directorStatusRef,
         isNetworkEnabled: state.isNetworkEnabled,
         resetForSignedOutAuth: state.resetForSignedOutAuth,
-        roomId: state.roomId,
         roomIdRef: state.roomIdRef,
         rooms: state.rooms,
         sessionRef: state.sessionRef,
@@ -307,10 +330,15 @@ function useArenaConnectionActions(
     return { sessionActions, diagnosticActions };
 }
 
+interface ArenaGameWorldInput {
+    readonly publishMatchLifecycleOutput: ArenaMatchDelivery['publishMatchLifecycleOutput'];
+    readonly stateRecovery: ArenaDirectorStateRecovery;
+}
+
 function useArenaGameActions(
     state: ReturnType<typeof useArenaRuntimeState>,
     transport: ReturnType<typeof useArenaTransport>,
-    publishMatchLifecycleOutput: ArenaMatchDelivery['publishMatchLifecycleOutput']
+    world: ArenaGameWorldInput
 ) {
     const presenceActions = useArenaPresenceActions({
         nowMs: Date.now,
@@ -335,7 +363,8 @@ function useArenaGameActions(
     });
     const worldActions = useArenaWorldActions({
         nowMs: Date.now,
-        publishMatchLifecycleOutput,
+        publishMatchLifecycleOutput: world.publishMatchLifecycleOutput,
+        stateRecovery: world.stateRecovery,
         isCurrentNetworkGeneration: state.isCurrentNetworkGeneration,
         arenaMatchRef: state.arenaMatchRef,
         arenaSnapshotRef: state.arenaSnapshotRef,
@@ -353,7 +382,7 @@ function useArenaGameActions(
 }
 
 function toArenaConnectionView(input: ArenaConnectionViewInput): ArenaConnection {
-    const { state, matchDelivery, presence, connectionActions, gameActions, tournament } = input;
+    const { state, matchDelivery, presence, connectionActions, gameActions, tournament, handOverDirector } = input;
     return {
         tournament,
         session: state.session,
@@ -397,6 +426,7 @@ function toArenaConnectionView(input: ArenaConnectionViewInput): ArenaConnection
         pickupAcceptances: state.pickupAcceptances,
         ...connectionActions.sessionActions,
         ...connectionActions.diagnosticActions,
+        handOverDirector,
         dismissPresenceNotice: presence.dismissPresenceNotice,
         ...gameActions.presenceActions,
         ...gameActions.combatActions,

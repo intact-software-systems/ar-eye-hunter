@@ -112,8 +112,8 @@ it:
    confirmed nine groups of decision rows and changed one, D403, on 2026-12-02 (section 8, A3;
    built in #1118),
    the upgrade rule is written
-   (decision 5, #1001) and its reclaim is built (C2, #1146 and #1197), but its signal to an open
-   tab and its rehearsal (C1, G5) are not, the developer guide,
+   (decision 5, #1001) and its reclaim is built (C2, #1146 and #1197), and so is its signal to an
+   open tab (C1, #1205), but its rehearsal (G5) is not run, the developer guide,
    limits page and runbook exist (#1001, #1012), and no game uses a capability delivered after
    Release 8. The database
    writes outside AppInbox are recorded in a registry that a blocking check reads (#959). Two single
@@ -2109,8 +2109,8 @@ Notes on the rows that need them:
   deploy together, an open tab is told to reload, the limits page lists what a skew costs, and an
   unreadable browser store is reclaimed, which is C2). Exit criterion 7 needs it, so the row is a
   Blocker now. The rule is written since #1001, in `docs/rallar-alm-upgrade-rule.md`, with what a
-  skew costs in `docs/rallar-alm-limits.md`; the signal to an open tab and the rehearsal (G5) are
-  not built, so the row stays a Blocker. The reclaim (C2) is built by C2-a.
+  skew costs in `docs/rallar-alm-limits.md`; the signal to an open tab is built (#1205, D1116) and
+  the rehearsal (G5) is not run, so the row stays a Blocker. The reclaim (C2) is built by C2-a.
 - **C2.** Closed by #1146 and #1197. They were the only two "Partial" rows of the matrix. Built by slice
   C2-a: a page's first open of a database of another schema, older or newer, empties it in one in-place IndexedDB upgrade and
   states the reason, the schema id found and the number of records deleted on the `storage` port's
@@ -3021,7 +3021,7 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
    3, #1005).
 7. _There is an upgrade rule._ Open. Ruled (decision 5); written since #1001
    (`docs/rallar-alm-upgrade-rule.md`). The reclaim (C2) is built (#1146) and checked in real
-   browsers (#1197). The signal to an open tab and the rehearsal (C1, G5) are not built.
+   browsers (#1197). The signal to an open tab is built (C1, #1205); the rehearsal (G5) is not run.
 8. _It is adopted._ Open. Of A3's list, D784 and D783 are now the maintainer's own rulings. On
    2026-12-02 the maintainer confirmed nine groups of rows made while building, Slice 8's receipt
    statements among them, and changed D403 (section 8); what remains of A3 (PL9 to PL25, PL27,

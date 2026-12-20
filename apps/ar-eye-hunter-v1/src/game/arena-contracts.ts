@@ -1,5 +1,6 @@
 import type {
     ArenaEvent,
+    ArenaSnapshot,
     EyeAttackAccepted,
     GAME_PROTOCOL,
     MatchEndedAccepted,
@@ -155,7 +156,26 @@ export type GameRealtimeMessage =
         protocol: typeof GAME_PROTOCOL;
         kind: 'arena-event';
         event: ArenaEvent;
+    }>
+    | Readonly<{
+        /**
+         * A director's call for the arena each player page holds (D1116 Q9): before it hands its room over, and once
+         * it becomes the room's director.
+         */
+        protocol: typeof GAME_PROTOCOL;
+        kind: 'director-hand-over-offer';
+        offerId: string;
+    }>
+    | Readonly<{
+        /** A player page's answer to the offer: the arena it holds, `null` when it holds none of the room's. */
+        protocol: typeof GAME_PROTOCOL;
+        kind: 'player-hand-over-answer';
+        sessionId: string;
+        offerId: string;
+        snapshot: ArenaSnapshot | null;
     }>;
+
+export type ArenaHandOverAnswer = Extract<GameRealtimeMessage, Readonly<{ kind: 'player-hand-over-answer'; }>>;
 
 export type ArenaMatchLifecycleMessage = Extract<
     GameRealtimeMessage,

@@ -268,6 +268,15 @@ describe('Dropworks workshop connection', () => {
         expect(guest.connection.getState()).toMatchObject({ epoch: 1, mode: 'drawing' });
     });
 
+    it('tells the player why the room refused its seat claim', async () => {
+        const room = new FakeWorkshopRoom(['host']);
+        room.refusesDirectorCommands = 'Director succession is unavailable for this room.';
+        const host = await openSeat(room, 'host');
+
+        expect(host.events.problems).toContain('Director succession is unavailable for this room.');
+        expect(host.connection.getState()).toBeUndefined();
+    });
+
     it('lets a guest claim space on the board only with a fresh bounded stroke id', async () => {
         const { room, guests: [guest] } = await openWorkshop(['guest']);
         const { join } = findLastHello(room, 'guest');

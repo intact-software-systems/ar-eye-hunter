@@ -43,6 +43,7 @@ import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-sub
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { createPagePublicationKeyStore } from '../../shared/signature/publication-key-store-fixtures.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
+import { QUIET_PAGE_RELOAD } from '../page-reload/page-reload-fixtures.ts';
 import { createDefaultBrowserServerClockFixture } from './browser-server-clock-fixture.ts';
 
 const rtcCaptureReceipt = await vi.hoisted(async () => (await import('../rtc/browser-rtc-capture-fixture.ts')).createBrowserRtcCaptureReceiptFixture());
@@ -78,7 +79,7 @@ describe('Browser transport cleanup', () => {
             checkpoints: [],
             serverClock: createDefaultBrowserServerClockFixture()
         }));
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         const runtime = new BrowserFacadeRuntimeState(transportRuntime);
         const lifecycle = createRallarLifecycleCoordinator();
         const connection = new BrowserSessionConnectionLifecycle({
@@ -122,7 +123,7 @@ describe('Browser transport cleanup', () => {
         const serverClock = createDefaultBrowserServerClockFixture();
         mocks.readSession.mockReturnValue(middleware.session);
         mocks.initialiseMiddleware.mockResolvedValue({ middleware: middleware.middleware, rtcCaptureReceipt, checkpoints: [], serverClock });
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         const runtime = new BrowserFacadeRuntimeState(transportRuntime);
         const lifecycle = createRallarLifecycleCoordinator();
         let attached = false;
@@ -180,7 +181,7 @@ describe('Browser transport cleanup', () => {
             checkpoints: [],
             serverClock: createDefaultBrowserServerClockFixture()
         }));
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         const runtime = new BrowserFacadeRuntimeState(transportRuntime);
         const lifecycle = createRallarLifecycleCoordinator();
         const events: string[] = [];
@@ -239,7 +240,7 @@ describe('Browser transport cleanup', () => {
             checkpoints: [],
             serverClock: createDefaultBrowserServerClockFixture()
         }));
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         const lifecycle = createRallarLifecycleCoordinator();
         const ends: RallarConnectionEnd[] = [];
         lifecycle.register({ id: 'end-observer', order: 10, disconnected: (end) => ends.push(end) });
@@ -468,7 +469,7 @@ describe('Browser transport cleanup', () => {
             outbox: new InMemoryQueueBox()
         });
         const middleware = createDefaultApiMiddlewareTestDouble();
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(async () => {
             process.off('unhandledRejection', record);
             closing.mockRestore();
@@ -518,7 +519,7 @@ describe('Browser transport cleanup', () => {
             serverClock: createDefaultBrowserServerClockFixture(),
             checkpoints: []
         });
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transport.shutdown());
         await transport.init(toInitOptions());
         transport.shutdown();
@@ -539,7 +540,7 @@ describe('Browser transport cleanup', () => {
             serverClock: createDefaultBrowserServerClockFixture(),
             checkpoints: []
         });
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transportRuntime.shutdown());
         const runtime = new BrowserFacadeRuntimeState(transportRuntime);
         const lifecycle = createRallarLifecycleCoordinator();
@@ -598,7 +599,7 @@ describe('Browser transport cleanup', () => {
             serverClock: createDefaultBrowserServerClockFixture(),
             checkpoints: []
         });
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transportRuntime.shutdown());
         const runtime = new BrowserFacadeRuntimeState(transportRuntime);
         const lifecycle = createRallarLifecycleCoordinator();
@@ -660,7 +661,7 @@ describe('Browser transport cleanup', () => {
             serverClock: createDefaultBrowserServerClockFixture(),
             checkpoints: []
         });
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transportRuntime.shutdown());
         const runtime = new BrowserFacadeRuntimeState(transportRuntime);
         const lifecycle = createRallarLifecycleCoordinator();
@@ -726,7 +727,7 @@ describe('Browser transport cleanup', () => {
             });
         });
         mocks.readSession.mockReturnValue(first.session);
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transportRuntime.shutdown());
         const runtime = new BrowserFacadeRuntimeState(transportRuntime);
         const connection = new BrowserSessionConnectionLifecycle({
@@ -787,7 +788,7 @@ describe('Browser transport cleanup', () => {
                 resolveMiddleware = resolve;
             })
         );
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transportRuntime.shutdown());
 
         const pending = transportRuntime.init({
@@ -863,7 +864,7 @@ describe('Browser transport cleanup', () => {
             serverClock: createDefaultBrowserServerClockFixture(),
             checkpoints: []
         });
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transportRuntime.shutdown());
         const runtime = new BrowserFacadeRuntimeState(transportRuntime);
         const lifecycle = createRallarLifecycleCoordinator();
@@ -932,7 +933,7 @@ describe('Browser transport cleanup', () => {
                 resolveMiddleware = resolve;
             })
         );
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transportRuntime.shutdown());
         const runtime = new BrowserFacadeRuntimeState(transportRuntime);
         const lifecycle = createRallarLifecycleCoordinator();
@@ -1000,7 +1001,7 @@ describe('the session limit seams', () => {
             serverClock: createDefaultBrowserServerClockFixture(),
             checkpoints: []
         });
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transportRuntime.shutdown());
         const readVolatileSessionLimits = () => ({ ...AL_VOLATILE_SESSION_LIMITS, maxAdmissions: 3, maxBytes: 4_096 });
         const readPublicationStageLimits = () => ({ ...AL_PUBLICATION_STAGE_LIMITS, maxStagedValues: 2 });
@@ -1041,7 +1042,7 @@ describe('the session\'s durable work claim', () => {
             serverClock: createDefaultBrowserServerClockFixture(),
             checkpoints: []
         });
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transportRuntime.shutdown());
 
         await transportRuntime.init(toInitOptions());
@@ -1071,7 +1072,7 @@ describe('the session\'s durable work claim', () => {
             serverClock: createDefaultBrowserServerClockFixture(),
             checkpoints: []
         });
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transportRuntime.shutdown());
 
         await transportRuntime.init(toInitOptions());
@@ -1097,7 +1098,7 @@ describe('the session\'s durable work claim', () => {
                 resolveMiddleware = resolve;
             })
         );
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transportRuntime.shutdown());
 
         const pending = transportRuntime.init(toInitOptions());
@@ -1117,7 +1118,7 @@ describe('the session\'s durable work claim', () => {
         const middleware = createDefaultApiMiddlewareTestDouble();
         mocks.readSession.mockReturnValue(middleware.session);
         mocks.initialiseMiddleware.mockRejectedValue(new Error('network unavailable'));
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
 
         await expect(transportRuntime.init(toInitOptions())).rejects.toThrow('network unavailable');
 
@@ -1138,7 +1139,7 @@ describe('the session\'s durable work claim', () => {
             serverClock: createDefaultBrowserServerClockFixture(),
             checkpoints: []
         });
-        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transportRuntime.shutdown());
 
         await transportRuntime.init(toInitOptions());
@@ -1195,7 +1196,7 @@ function createReplaceableConnection(
             serverClock: createDefaultBrowserServerClockFixture()
         };
     });
-    const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+    const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
     const runtime = new BrowserFacadeRuntimeState(transportRuntime);
     const lifecycle = createRallarLifecycleCoordinator();
     const events: string[] = [];

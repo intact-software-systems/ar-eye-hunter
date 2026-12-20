@@ -9,17 +9,23 @@ import type {
     RallarDirectorStatus,
     RallarFacade
 } from '@shared-web/browser/rallar.ts';
-import type { RallarGameMatchStatus, RallarGamePeerReadiness } from '@shared-web/game/mod.ts';
+import type { RallarGameEnvelope, RallarGameMatchStatus, RallarGamePeerReadiness } from '@shared-web/game/mod.ts';
 
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { AsyncNotifications } from '@shared/cache/async-notifications.ts';
+import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 
 import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
+import { ArenaOperations } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/arena-operations.tsx';
+import type { GameRealtimeMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { arenaRecentRooms, arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
 import { useRallarArena, type ArenaConnection } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/use-rallar-arena.ts';
-import type { ArenaRallarGameMatchHandle } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import {
+    createArenaRallarGameMatch,
+    type ArenaRallarGameMatchHandle
+} from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 
 export { mockMatch, mockRallar };
 
@@ -73,6 +79,7 @@ const mockMatch = vi.hoisted(() => ({
             reason: 'The local peer is not the elected host.'
         })
     ),
+    election: vi.fn<ArenaRallarGameMatchHandle['election']>(() => ({ candidates: [], nowEpochMs: Date.now(), capabilityTtlMs: 15_000 })),
     onStatus: vi.fn(() => vi.fn()),
     waitForReadyLanes: vi.fn<ArenaRallarGameMatchHandle['waitForReadyLanes']>(() => Promise.resolve(emptyPeerReadiness())),
     publishEvent: vi.fn<ArenaRallarGameMatchHandle['publishEvent']>(() => Promise.resolve({ status: 'sent' })),
@@ -93,6 +100,8 @@ const mockRallar = vi.hoisted(() => ({
         logout: vi.fn()
     },
     start: vi.fn(),
+    compareDeadline: vi.fn<RallarFacade['compareDeadline']>(),
+    deadlineAfter: vi.fn<RallarFacade['deadlineAfter']>(),
     people: { onChange: () => () => undefined },
     messages: { ws: { onMessage: () => () => undefined } },
     rooms: {
@@ -104,7 +113,9 @@ const mockRallar = vi.hoisted(() => ({
         create: vi.fn(),
         createAndSwitch: vi.fn(),
         rotateJoinCode: vi.fn(),
-        join: vi.fn()
+        join: vi.fn(),
+        readDirector: vi.fn<RallarFacade['rooms']['readDirector']>(),
+        changeDirector: vi.fn<RallarFacade['rooms']['changeDirector']>()
     },
     director: {
         status: vi.fn(),
@@ -242,10 +253,77 @@ export class ArenaRuntimeTestHarness {
     }
 }
 
+/** Renders the page's Ops panel into `root` from the arena hook's current connection; again to show a later one. */
+export async function renderArenaOperations(arena: ArenaRuntimeTestHarness, root: Root): Promise<void> {
+    const current = arena.current;
+    if (!current) {
+        throw new Error('Arena hook is not mounted');
+    }
+    await act(async () => root.render(createElement(ArenaOperations, { arena: current, localColor: '#00ffff', matchRemainingMs: 0 })));
+}
+
+/** The button in `container` whose whole text is `label`. */
+export function requireButton(container: ParentNode, label: string): HTMLButtonElement {
+    const found = [...container.querySelectorAll('button')].find((element) => element.textContent === label);
+    if (!found) {
+        throw new Error(`Missing button: ${label}`);
+    }
+    return found;
+}
+
 export async function emitAuthState(state: RallarAuthState): Promise<void> {
     mockRallar.session.mockReturnValue(state.session);
     await act(async () => {
         await authListeners.publishSequential(state);
+    });
+}
+
+/**
+ * Every other player in the room's presence answers the page's latest director offer holding none of the room's
+ * arena, so a page that became the director stops holding its arena back at its next read (`ArenaDirectorStateRecovery`).
+ */
+export async function answerDirectorOfferWithoutArena(): Promise<void> {
+    const offer = mockMatch.publishEvent.mock.calls.map(([event]) => event)
+        .findLast((event) => event.kind === 'director-hand-over-offer');
+    const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+    const room = mockRallar.rooms.state().currentRoom as GroupSnapshot | undefined;
+    if (offer?.kind !== 'director-hand-over-offer' || !config?.onIntent || !room) {
+        throw new Error('The page made no director offer in its room.');
+    }
+    for (const { sessionId } of room.activeSessions.filter((presence) => presence.sessionId !== session.sessionId)) {
+        const envelope: RallarGameEnvelope<GameRealtimeMessage> = {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'intent',
+            roomRef: arenaRoomRef,
+            senderId: sessionId,
+            senderGenerationId: `${sessionId}-generation`,
+            seq: 1,
+            sentAtEpochMs: Date.now(),
+            directorEpoch: 1,
+            payload: { protocol: 'ar-eye-hunter.v1', kind: 'player-hand-over-answer', sessionId, offerId: offer.offerId, snapshot: null }
+        };
+        await act(async () => {
+            await config.onIntent?.(envelope);
+        });
+    }
+}
+
+/** The page's answers to its offer are read each quarter second (`offerArenaDirectorState`). */
+const DIRECTOR_OFFER_READ_MS = 250;
+
+/**
+ * A page that became the director asks its players for the room's arena at its first read of its arena; every other
+ * player answers holding none, and the page's next read of the answers ends its hold (`ArenaDirectorStateRecovery`).
+ */
+export async function settleDirectorStateRecovery(): Promise<void> {
+    const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+    await act(async () => {
+        config?.readSnapshot?.();
+    });
+    await waitForState(() => mockMatch.publishEvent.mock.calls.some(([event]) => event.kind === 'director-hand-over-offer'));
+    await answerDirectorOfferWithoutArena();
+    await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2 * DIRECTOR_OFFER_READ_MS));
     });
 }
 
@@ -285,10 +363,8 @@ function resetArenaSessionFixture(): void {
             currentRoomId: 'arena-1'
         }
     });
-    mockRallar.subscriptions.mockReturnValue({
-        add: vi.fn().mockReturnThis(),
-        unsubscribe: vi.fn()
-    });
+    // The real scope, as `rallar.subscriptions()` returns it: the page's teardown runs what it added, its timers included.
+    mockRallar.subscriptions.mockImplementation(() => new SubscriptionScope());
 }
 
 function resetArenaRoomsFixture(): void {
@@ -314,6 +390,11 @@ function resetArenaRoomsFixture(): void {
     mockRallar.rooms.create.mockReset();
     mockRallar.rooms.createAndSwitch.mockReset();
     mockRallar.rooms.rotateJoinCode.mockReset();
+    mockRallar.rooms.readDirector.mockReset();
+    mockRallar.rooms.changeDirector.mockReset();
+    mockRallar.compareDeadline.mockReset().mockReturnValue('before');
+    // The page places the server's time unless a test says otherwise.
+    mockRallar.deadlineAfter.mockReset().mockImplementation((durationMs) => Date.now() + durationMs);
     mockRallar.director.onStatus.mockReturnValue(vi.fn());
 }
 
@@ -374,7 +455,8 @@ function resetArenaMatchFixture(): void {
     mockMatch.canAppointDirector.mockClear();
     mockMatch.start.mockClear();
     mockMatch.reportCapability.mockClear();
-    mockMatch.appointIfElected.mockClear();
+    mockMatch.appointIfElected.mockReset();
+    mockMatch.election.mockClear();
     mockMatch.onStatus.mockClear();
     mockMatch.waitForReadyLanes.mockClear();
     mockMatch.publishEvent.mockClear();

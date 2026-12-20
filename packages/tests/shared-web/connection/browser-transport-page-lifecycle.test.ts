@@ -17,6 +17,7 @@ import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-sub
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { installFakePageLifecyclePerTest } from '../al-runtime/fake-page-lifecycle.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
+import { QUIET_PAGE_RELOAD } from '../page-reload/page-reload-fixtures.ts';
 import { createDefaultBrowserServerClockFixture } from './browser-server-clock-fixture.ts';
 
 const rtcCaptureReceipt = await vi.hoisted(async () => (await import('../rtc/browser-rtc-capture-fixture.ts')).createBrowserRtcCaptureReceiptFixture());
@@ -56,7 +57,7 @@ describe('the page lifecycle of a connected browser transport', () => {
             serverClock: createDefaultBrowserServerClockFixture()
         }));
         const openPort = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>();
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openPort });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openPort, pageReload: QUIET_PAGE_RELOAD });
         let replacement: Promise<BrowserTransportRuntime.Connection> | undefined;
         let channelClosed = false;
         openPort.mockReturnValue(undefined).mockImplementationOnce(() => {
@@ -89,7 +90,7 @@ describe('the page lifecycle of a connected browser transport', () => {
     });
 
     it('keeps the accepted transport when its caller cancels subsequent room work', async () => {
-        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 }));
+        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000, build: null }));
         const middleware = createDefaultApiMiddlewareTestDouble();
         mocks.readSession.mockReturnValue(middleware.session);
         mocks.initialiseMiddleware.mockImplementation(async (_session, _topic, options) => ({
@@ -101,10 +102,11 @@ describe('the page lifecycle of a connected browser transport', () => {
                 readSocket: () => undefined,
                 serverPeerId: 'server',
                 signal: options.signal,
-                renewalDiagnostics: () => {}
+                renewalDiagnostics: () => {},
+                serverBuildSink: () => {}
             })
         }));
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transport.shutdown());
         const roomOperation = new AbortController();
         const connecting = transport.init({ ...toInitOptions(), signal: roomOperation.signal });
@@ -144,15 +146,16 @@ describe('the page lifecycle of a connected browser transport', () => {
                 readSocket: () => undefined,
                 serverPeerId: 'server',
                 signal: options.signal,
-                renewalDiagnostics: () => {}
+                renewalDiagnostics: () => {},
+                serverBuildSink: () => {}
             })
         }));
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         const caller = new AbortController();
         const cancelled = expect(transport.init({ ...toInitOptions(), signal: caller.signal })).rejects.toBeInstanceOf(Error);
         const requestSignal = await entered.promise;
         onTestFinished(async () => {
-            response.resolve(Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() }));
+            response.resolve(Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null }));
             await cancelled;
             transport.shutdown();
         });
@@ -171,13 +174,14 @@ describe('the page lifecycle of a connected browser transport', () => {
 
     it.each(['hide', 'freeze', 'pagehide'] as const)('flushes owned checkpoints before calibration closes the connection on %s', async (event) => {
         vi.stubGlobal('navigator', {});
-        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() }));
+        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null }));
         const serverClock = await startDefaultBrowserServerClockSession({
             baseUrl: 'https://test',
             readSocket: () => undefined,
             serverPeerId: 'server',
             signal: undefined,
-            renewalDiagnostics: () => {}
+            renewalDiagnostics: () => {},
+            serverBuildSink: () => {}
         });
         const middleware = createDefaultApiMiddlewareTestDouble();
         const flushes: string[] = [];
@@ -188,7 +192,7 @@ describe('the page lifecycle of a connected browser transport', () => {
             serverClock,
             checkpoints: [recordFlushes('ws', flushes), recordFlushes('rtc', flushes)]
         });
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(async () => {
             transport.shutdown();
             await serverClock.close();
@@ -227,7 +231,7 @@ describe('the page lifecycle of a connected browser transport', () => {
             checkpoints: [],
             serverClock
         });
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transport.shutdown());
         await expect(transport.init(toInitOptions())).rejects.toThrow('server clock calibration ended');
         expect(transport.isReady()).toBe(false);
@@ -272,7 +276,7 @@ describe('the page lifecycle of a connected browser transport', () => {
         const transportUp = Promise.withResolvers<BrowserConnectedMiddleware>();
         mocks.readSession.mockReturnValue(middleware.session);
         mocks.initialiseMiddleware.mockReturnValue(transportUp.promise);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
 
         const pending = transport.init(toInitOptions());
         transport.shutdown();
@@ -309,7 +313,7 @@ async function connectTransport(locks: ALBrowserLocks | undefined = undefined): 
         serverClock,
         checkpoints: [recordFlushes('ws', flushes), recordFlushes('rtc', flushes)]
     });
-    const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+    const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
     onTestFinished(() => transport.shutdown());
     await transport.init(toInitOptions());
     return { transport, flushes, serverClock };

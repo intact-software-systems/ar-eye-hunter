@@ -23,6 +23,9 @@
       "@shared-web/*": [
         "../../packages/shared-web/*"
       ],
+      "@shared-react/*": [
+        "../../packages/shared-react/*"
+      ],
       "@shared-server/*": [
         "../../packages/shared-server/*"
       ],

@@ -6,6 +6,7 @@ import {
     vi
 } from 'vitest';
 
+import { ALStorageSchemaMismatchError } from '@shared/alm/open-indexed-db-admission-database.ts';
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 import { ALStorageHealth } from '@shared/alm/storage/al-storage-health.ts';
 import { ALStorageReadiness } from '@shared/alm/storage/al-storage-readiness.ts';
@@ -261,5 +262,39 @@ describe('ALStorageReadiness', () => {
         });
 
         await expect(readiness.ready()).rejects.toThrow('still mismatches after reset');
+    });
+
+    // D1116 Q4: the refusal a document meets after another build reclaimed its database is a storage failure.
+    it('answers the refusal of a database another build reclaimed under this document as superseded and states it', async () => {
+        const events: ALStorageEvent[] = [];
+        const refusal = new ALStorageSchemaMismatchError('al-runtime', ['schema identity differs or is missing']);
+        const readiness = new ALStorageReadiness({
+            openStores: async () => {
+                throw refusal;
+            },
+            startWork: async () => {},
+            storageHealth: new ALStorageHealth({ storeId: 'store-1', storage: (event) => events.push(event) })
+        });
+        const superseded = {
+            cause: 'superseded',
+            detail: 'ALM storage "al-runtime" does not match its required schema: schema identity differs or is missing'
+        };
+
+        expect((await readiness.ready()).left).toEqual(superseded);
+        expect(
+            await readiness.runStoreOperation(async () => {
+                throw refusal;
+            }, (unavailable) => unavailable)
+        ).toEqual(superseded);
+        await vi.waitFor(() =>
+            expect(events).toEqual([{
+                kind: 'health',
+                storeId: 'store-1',
+                status: 'failing',
+                lastFailure: superseded,
+                lastRecoveryPointAtMs: undefined,
+                oldestUnsavedAgeMs: undefined
+            }])
+        );
     });
 });

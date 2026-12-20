@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 
+import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-reload-at-safe-point.ts';
+import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
+
 import { ArenaOperations } from './arena-ui/arena-operations.tsx';
 import {
     ArenaHud,
@@ -8,15 +11,24 @@ import {
     useArenaPresentation
 } from './arena-ui/arena-presentation.tsx';
 import { DiagnosticsDrawer } from './arena-ui/diagnostics-drawer.tsx';
-import { ArenaMatchOutcome } from './arena-ui/match-winner-overlay.tsx';
+import { ArenaMatchOutcome, resolveShownArenaOutcome } from './arena-ui/match-winner-overlay.tsx';
 import { PresenceToastStack } from './arena-ui/squad-link-chip.tsx';
 import { toArenaDiagnosticsAttributes } from './arena-ui/to-arena-labels.ts';
+import { useReturnedArenaOutcome } from './arena-ui/use-returned-arena-outcome.ts';
 import { arenaRoomEntry } from './game/arena-runtime/arena-room-entry.ts';
+import { isArenaReloadSafePoint } from './game/arena-runtime/is-arena-reload-safe-point.ts';
 import { useRallarArena } from './game/arena-runtime/use-rallar-arena.ts';
 
-export default function App() {
+interface AppProps {
+    readonly pageReload: PageReloadAtSafePoint;
+}
+
+export default function App({ pageReload }: AppProps) {
     const arena = useRallarArena();
     const presentation = useArenaPresentation(arena, Date.now);
+    const [returnedFrom, writeReturnedFrom] = useReturnedArenaOutcome(pageReload.wasOpenedBySignal());
+    const outcome = resolveShownArenaOutcome(presentation.winnerMatch, arena, returnedFrom);
+    usePageReloadAtSafePoint(pageReload, isArenaReloadSafePoint({ arena, showsOutcome: outcome !== undefined }));
     const [operationsOpen, setOperationsOpen] = useState(() =>
         window.matchMedia('(pointer: fine) and (min-width: 961px)').matches
     );
@@ -62,9 +74,13 @@ export default function App() {
                 />
             )}
             <ArenaMatchOutcome
-                match={presentation.winnerMatch}
+                outcome={outcome}
                 arena={arena}
+                pageReload={pageReload}
                 onReturnToBracket={() => {
+                    if (outcome) {
+                        writeReturnedFrom(outcome.id);
+                    }
                     setOperationsOpen(true);
                     requestAnimationFrame(() => document.querySelector('[aria-label="Tournaments"]')?.scrollIntoView());
                 }}

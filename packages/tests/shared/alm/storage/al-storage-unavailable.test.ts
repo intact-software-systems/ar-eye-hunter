@@ -11,6 +11,7 @@ import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts'
 import { ALAdmissionBackendConflictError } from '@shared/alm/ALAdmissionBackendConflictError.ts';
 import {
     AL_ADMISSION_SCHEMA_ID,
+    ALStorageSchemaMismatchError,
     openIndexedDbAdmissionDatabase
 } from '@shared/alm/open-indexed-db-admission-database.ts';
 import {
@@ -106,6 +107,16 @@ describe('toALStorageUnavailable', () => {
         expect(toALStorageUnavailable(error)).toEqual({
             cause: 'evicted',
             detail: 'al-runtime was recreated'
+        });
+    });
+
+    // A document that opened the database before refuses it once another build reclaimed it (D1116 Q4).
+    it('reads superseded from the refusal of a database another build reclaimed under this document', () => {
+        const error = new ALStorageSchemaMismatchError('al-runtime', ['schema identity differs or is missing']);
+
+        expect(toALStorageUnavailable(error)).toEqual({
+            cause: 'superseded',
+            detail: 'ALM storage "al-runtime" does not match its required schema: schema identity differs or is missing'
         });
     });
 
