@@ -37,6 +37,22 @@ test('keyboard and larger text leave room to back out and place a drawing', asyn
     await expect(keep).toBeInViewport({ ratio: .98 });
     await expect(keep).toBeEnabled();
     await keep.press('Enter');
-    await expect(button(page, 'Edit tools')).toBeVisible();
+    await button(page, 'Edit tools').press('Enter');
+    await button(page, 'Shape').press('Enter');
+    const remember = page.getByRole('checkbox', { name: 'Remember Advanced' });
+    for (const exit of ['Escape', 'Back']) {
+        await advanced.press('Enter');
+        await expect(remember).toBeVisible();
+        await remember.focus();
+        if (exit === 'Escape') {
+            await page.keyboard.press('Escape');
+        }
+        else {
+            await page.goBack();
+        }
+        await expect(remember).toBeHidden();
+        await expect(advanced).toBeFocused({ timeout: 1000 });
+        await expect(button(page, 'Reposition')).toBeVisible();
+    }
     expect((await worldFile(page)).world.objects).toMatchObject([{ turns: 1, height: 4 }]);
 });

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+
 import type { Studio } from '../../world/studio.ts';
 
 // Remember visits, never copies of the world. WorkspaceTabs owns the drafts and previews.
@@ -56,7 +57,7 @@ export function useCreationBack(studio: Studio, home: () => void) {
 
 function dismissTools() {
     const control = document.querySelector<HTMLElement>(
-        ':is(.placement-tools,.workshop-tools:not([hidden])) .advanced-tools[open] > summary'
+        '.inspector .advanced-tools[open] > summary'
     ) ?? document.querySelector<HTMLButtonElement>(
         '.inspector:has(.placement-tools) .sheet > button[aria-expanded=true],.fold-tools[aria-expanded=true]'
     );

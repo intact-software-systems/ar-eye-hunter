@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+
 import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
 import { failDatabaseOpen } from './fail-database-open.ts';
 import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
@@ -101,21 +102,40 @@ for (const compact of [false, true]) {
             expect(world.objects).toContainEqual(fish);
             const house = world.objects.find((item) => item.id !== bird.id && item.id !== fish.id)!;
             expect(Math.hypot(house.x - fish.x, house.z - fish.z)).toBeLessThan(12);
+            await tap(page, 'Close', 'Move again');
+            await placementPrecision(page);
+            const height = page.getByRole('spinbutton', { name: 'Height (m)' });
+            await height.fill('0.1');
+            await tap(page, 'Hide tools');
+            await expect(height).toBeHidden();
+            await tap(page, 'Keep here');
+            await expect(page.getByText(/lives here · Saved/)).toBeVisible();
+            const { world: changed } = await worldFile(page);
+            expect(changed.id).toBe(lake.id);
+            expect(changed.objects).toEqual([...sky.objects, { ...house, height: .1 }]);
             await tap(page, 'Close', 'Undo');
-            expect((await worldFile(page)).world.objects).toEqual(sky.objects);
+            expect((await worldFile(page)).world.objects).toEqual(world.objects);
             await tap(page, 'Close', 'Redo', 'Draw another', 'Draw mine');
             await drawRecipe(page, 'fourth', [[4, 'Brush', [23, 21, 41, 41]]]);
             await expect(button(page, 'Saved')).toBeVisible();
             const { world: draft } = await worldFile(page);
             expect(draft.sketch.grid).toContain(5);
+            if (compact) {
+                await tap(page, 'Close', 'Home screen');
+                await expect(button(page, 'Continue')).toBeVisible();
+            }
             await page.evaluate(async () => {
                 await navigator.serviceWorker.ready;
             });
             await context.setOffline(true);
             await page.reload();
+            if (compact) {
+                await tap(page, 'Continue');
+                await expect(button(page, 'Make 3D')).toBeVisible();
+            }
             const { world: restored } = await worldFile(page);
             expect(restored.id).toBe(world.id);
-            expect(restored.objects).toEqual(world.objects);
+            expect(restored.objects).toEqual(changed.objects);
             expect(restored.sketch).toEqual(draft.sketch);
         }
     );

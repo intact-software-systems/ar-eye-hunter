@@ -8,6 +8,7 @@ import {
     vi
 } from 'vitest';
 
+import { DevicePreferences } from '../../../../apps/fjordfall/src/controls/settings/device-settings.tsx';
 import { SoundBank } from '../../../../apps/fjordfall/src/controls/sound-bank.ts';
 import { WorkshopPanel } from '../../../../apps/fjordfall/src/controls/workshop-panel.tsx';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
@@ -62,7 +63,9 @@ async function openEditor(fish = item) {
 
     const panel = document.body.appendChild(document.createElement('div'));
     const root = createRoot(panel);
-    flushSync(() => root.render(createElement(WorkshopPanel, { studio, item: studio.selection!, audio: new SoundBank(), children: null })));
+    const audio = new SoundBank();
+    const workshop = createElement(WorkshopPanel, { studio, item: studio.selection!, audio, children: null });
+    flushSync(() => root.render(createElement(DevicePreferences, { audio, children: workshop })));
     function click(label: string) {
         const button = [...panel.querySelectorAll('button')].find((node) => node.textContent === label);
         expect(button, label).toBeDefined();
@@ -73,7 +76,7 @@ async function openEditor(fish = item) {
         panel.remove();
         await studio.dispose();
     }
-    click('Actions');
+    click('Moves');
     return { studio, panel, click, close };
 }
 
