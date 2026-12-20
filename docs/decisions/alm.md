@@ -788,7 +788,7 @@ sentence, or the question); its status.
 - [D730](alm/d682-d851.md#d730): 6e: the `control-admission` diagnostic names a NACK's request number, its recipient and its sender, and "the … Status: In force.
 - [D731](alm/d682-d851.md#d731): The lane: `relayed-gap-renewal` and `relayed-unreceipted-gap-renewal` over `rtc`, each red on a stand-in and … Status: In force.
 - [D732](alm/d682-d851.md#d732): The gates at `7224ef828` with these records, and the bundle budgets part C raised (D703). Status: In force.
-- [D733](alm/d682-d851.md#d733): What part C did not show, the findings it left, and the backlog (D703 to D732, D734). Status: In force.
+- [D733](alm/d682-d851.md#d733): What part C did not show, the findings it left, and the backlog (D703 to D732, D734). Status: In force; amended by D1125.
 - [D734](alm/d682-d851.md#d734): The hop limit: a gap NACK carries `relayHopsLeft`, every relay forwards it one lower to its current upstream … Status: In force; confirmed by D924.
 - [D735](alm/d682-d851.md#d735): The full scope's `rtc` carrier runs as two jobs split by family, and the ledger reads a carrier's jobs as one … Status: In force; amended by D736.
 - [D736](alm/d682-d851.md#d736): The full scope's `ws` carrier runs as two jobs split by family too (amends D735). Status: In force; amended by D794.
@@ -1173,3 +1173,4 @@ sentence, or the question); its status.
 - [D1122](alm/d962-onwards.md#d1122): WebSocket ownership and authorization outside live delivery. Status: In force.
 - [D1123](alm/d962-onwards.md#d1123): Replica transport selection and trust. Status: In force.
 - [D1124](alm/d962-onwards.md#d1124): Live delivery qualification and clean replacement. Status: In force.
+- [D1125](alm/d962-onwards.md#d1125): Should a repair resend skip the two work batches it waits through on the sending page, by moving a repair's own rows to the front and making the duplicate second control cheap? Status: In force.

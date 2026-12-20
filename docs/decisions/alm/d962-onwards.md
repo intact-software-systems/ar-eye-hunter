@@ -5636,3 +5636,42 @@ The question and its options, word for word as put to the maintainer:
 > Answer: “Use existing Rallar separation of concerns. Use existing Rallar libraries. Do not duplicate implementations. Do not retain legacy. Do not migrate, clean cut off. Keep repo consistent. Delete unused code. Follow repo code guidelines.”
 >
 > Options: “Adopt this separation within the existing Rallar packages.” / “Introduce a separate reusable replica networking package.” / “Keep replica networking inside `apps/api-v1` initially.”
+
+### D1125
+
+- Date: 2026-12-20
+- Status: In force
+- Other entries: amends D733 (its `expedite()` was built for parked controls, ruling 21, and was
+  declined for the inbound hand-on because it grows a batch past its page; this widens it to a
+  repair's own two rows on the outbound lane). Leaves D947 and `al-work-loop.ts` unchanged.
+- First ruling (2026-12-19), question as put: "Sender resend (#1211): a repair waits through two
+  extra work batches after the sender admits the request, which is 70% of the 10 to 30 s delay on a
+  slow page. How should the sender fix that?" Options: "Move a repair's own rows to the front
+  (Recommended)", "Front of the line, and skip repeat requests", "Only skip repeat requests",
+  "Measure more before choosing". Answer: "Measure more before choosing". (The 70 % was the
+  uncorrected figure; corrected, about 75 %.) #1211 then measured two hosted rounds, diagnostics
+  only.
+- Second ruling (2026-12-20), question as put to the maintainer: "#1211: a repair resend waits through two extra work batches
+  on the sending page (76-86% of the delay on every run). Which fix should the builder implement?"
+- Options, as put:
+  - "Repairs to the front (Recommended)": "Move a repair's own rows to the front and make the
+    duplicate second control cheap. Removes the two waits; ordinary sends wait behind a repair's
+    two rows (15 ms median, 0.6 s p90 each). No stored rows change."
+  - "Profile the main thread first"
+  - "Only skip repeat requests"
+  - "Bound a turn's whole wait"
+- Answer: "Repairs to the front (Recommended)".
+- Evidence (#1211, two hosted rounds of `alm-conformance-observation.yml`, eight runs): on the
+  origin a gap NACK or `al.control.repair.v3` commits a repair-hint row; a later batch claims the
+  hint and commits the repair's send row; a batch after that claims the send. Those two batch
+  crossings are 76-86 % of arrival-to-first-repair-send on every run (p50 5.1-9.5 s in round 2);
+  the hint and its send were never claimed in one batch. The control's own compute is 0 %; its
+  time is IndexedDB reads and the commit. A request's second control (NACK and repair carry the
+  same hint id) runs a full admission only to be absorbed.
+- Decision: a committed repair names its next row to the running batch: the control admission that
+  writes a repair hint names the hint's work row, and the hint's run that commits the repair's
+  dispatch names the repair's send row, each through `ALWorkLoop.expedite(keys, 1)`, so the batch
+  already running claims it before its next ordinary claim. A request's second control, whose hint
+  row already exists, is absorbed before the full admission. No stored row, row shape or store
+  write changes; ordinary sends wait behind at most a repair's two rows.
+- Code and tests: recorded when built (#1211).

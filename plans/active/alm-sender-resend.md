@@ -1,8 +1,9 @@
 # ALM sender slice A: slow sender resend on relayed RTC
 
-Status: slice 1 (diagnosis) delivered and reviewed; ruled 2026-12-19 "Measure more before choosing" (D1125). Slice 2
-(diagnostics only, no behaviour change) in progress. Branch `claude/alm-sender-resend` from `main`
-`444f18b53c`. The pull request is the delivery record; this file is deleted before the candidate is complete.
+Status: slices 1 (diagnosis) and 2 (measure, two hosted rounds) delivered; ruled 2026-12-20 "Repairs to the front
+(Recommended)" (D1125). Slice 3 (the fix) in progress. Branch `claude/alm-sender-resend` from `main`
+`444f18b53c`, `main` merged in at `c95087eef4` (#1213's `readClaimedRow` kept beside `repairHint`). The pull request is
+the delivery record; this file is deleted before the candidate is complete.
 
 ## Goal
 
@@ -139,6 +140,31 @@ Options: "Move a repair's own rows to the front (Recommended)", "Front of the li
 skip repeat requests", "Measure more before choosing". Answer: **"Measure more before choosing"**. (The question's 70 %
 is the uncorrected figure; it is about 75 %.)
 
+## Ruling 2026-12-20 (D1125)
+
+Question, as put to the maintainer: "#1211: a repair resend waits through two extra work batches on the sending page
+(76-86% of the delay on every run). Which fix should the builder implement?" Options: "Repairs to the front
+(Recommended)", described as "Move a repair's own rows to the front and make the duplicate second control cheap.
+Removes the two waits; ordinary sends wait behind a repair's two rows (15 ms median, 0.6 s p90 each). No stored rows
+change."; "Profile the main thread first"; "Only skip repeat requests"; "Bound a turn's whole wait". Answer: **"Repairs
+to the front (Recommended)"**.
+
+## Slice 3: the fix (options 1 and 5 below)
+
+- Red test first, on the real runtime: a repair's hint row and its send row are claimed ahead of queued ordinary work
+  in the running batch; a request's duplicate second control (its hint row already exists) is cheap.
+- Then the fix: the lane names the hint's key after a control admission commits it, and the repair's send keys after
+  the hint's dispatch commits them, to `ALWorkLoop.expedite(keys, 1)`; the admission and retransmission results carry
+  the keys. Covers `al.control.repair.v3` as well as the gap NACK. Bounds: no change to `al-work-loop.ts`, D947 or any
+  stored row; widening `expedite()` amends D733 (said there). Ordinary sends are shown not starved: a bounded number of
+  expedited rows a turn, or why starvation cannot occur.
+- Target: #1195's receiver gives up 7 to 10.5 s after a gap; about 4 s go through the relay, so the sender's part must
+  leave the whole under 7 s.
+- Then one hosted round with the diagnostics in place; then trim the transaction recorder, the timer-lag history, every
+  transaction-window field and `recordIndexedDbTransactions` (the phase split and the hint fields stay); budgets to
+  the measured need merged with `main`; one hosted round after the trim.
+- Backlog line, not built here: profile what occupies the page's main thread (80 to 86 % of every step's time).
+
 ## Slice 2: measure (diagnostics only, no behaviour change)
 
 - Done: the characterization test above; `control-admission` split by phase (`authorityReadDurationMs`,
@@ -180,7 +206,7 @@ fields.
 - The two failing `relayed-gap-renewal` runs (one on this branch, one merged with #1195) were not investigated here;
   the cell fails on `main` too.
 
-## Fix options (none chosen; to be re-costed from slice 2)
+## Fix options (chosen 2026-12-20: 1 and 5)
 
 1. **Expedite a repair's own rows.** When a gap NACK's admission commits its `repair-hint` row, and when
    the hint's claim commits the repair dispatch, the lane names those rows to `ALWorkLoop.expedite()`, so the running
