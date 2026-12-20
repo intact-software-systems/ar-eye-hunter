@@ -6146,6 +6146,11 @@ option texts were the drafted options with their costs. The shortened wording sh
   declined for the inbound hand-on because it grows a batch past its page; this widens it to a
   gap or repair request's repair hint and the repair sends that hint's run commits, on the
   outbound lane). Leaves D947, D707 and `al-work-loop.ts` unchanged.
+- Governing statement, the maintainer in person on 2026-12-20 (relayed by the analysis session),
+  about the summary that "the sender must get the repair there in under" the receiver's 7 to
+  10.5 s wait: "This is not something any application or framework can promise: "the message
+  gets there in under 10 seconds". It is impossible. It is a best-effort promise." What it means
+  for the work is not ruled yet; every time in this entry is a measurement, not a promise.
 - First ruling (2026-12-19), question as put: "Sender resend (#1211): a repair waits through two
   extra work batches after the sender admits the request, which is 70% of the 10 to 30 s delay on a
   slow page. How should the sender fix that?" Options: "Move a repair's own rows to the front
@@ -6186,6 +6191,26 @@ option texts were the drafted options with their costs. The shortened wording sh
   selection can add a second hint ahead of the first claim. The wait this costs an ordinary send
   under the built bound was not measured; the option text's 15 ms median and 0.6 s p90 were per
   repair claim.
+- The batch bound, rebuilt in #1211 after hosted run 50599100565: one per-batch count in
+  `ALOutboundRepairExpedite` counts every row the lane names to its running batch: a hint, a hint's
+  sends (in that hint's place) and a pending control's replays (`expeditePendingControl` now goes
+  through `expediteRow`); another caller is counted the same way. A selection opens one place and
+  each ordinary claim but the last one more. Provisional, awaiting ruling: once the batch's last
+  selected claim began, nothing more is named, and held rows go to the next selection's places,
+  oldest first. As first built, up to a page of hints was named past the selection and
+  pending-control replays were named outside any bound. On 50599100565's `hand-over-mid-stream`
+  that held one RTC-store batch open 16.7 s after its 9 selected claims ended at +12.77 s (13
+  listed expedited claims, all after them: 3 hints, 2 hint sends, 9 replays); sends 8 to 10
+  committed at +15 to +22 s were first claimed at +29.1 s, after the recipients stopped at +27 s;
+  18 claims were lost, so two not-ready retries were never rescheduled and a hand-over came about
+  10.5 s late. Question, as put: "A repair that arrives after the sending page's current batch has
+  started all its selected work: should it still jump ahead in that same batch, which on slow
+  pages kept one batch open for 16 s and starved hand-over sends (the AR Eye-style hand-over cell
+  lost 3 of 10 messages), or wait for the next batch?" Options: "End the batch with its selection
+  (Recommended)"; "Keep jumping ahead for a few seconds"; "Keep it as built"; "Front of the next
+  batch too". Not ruled: the maintainer answered "Are these options you present based on evidence
+  or just a guess?" and "How can I decide? So yes, evidence first." Nothing about "Repairs to the
+  front" is recorded as changed; the question returns with measurements.
 - Unbuilt clause: "make the duplicate second control cheap". As first built, a request's second
   control was absorbed before its authority read and recipient proof. That answered an
   unverified or unauthorized sender (D707) and, on hosted run 50566735383, broke both relayed gap
@@ -6204,8 +6229,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   person on 2026-12-20 (own pick on a question card, relayed by the analysis session): "Leave it
   as main (Recommended)". The clause "make the duplicate second control cheap" is dropped as not
   worth building (about 1 ms per duplicate); no server write changes.
-- Result against the target (#1195's receiver holds 7 to 10.5 s; about 4 s go through the relay,
-  so the sender has about 3 s): the two batch crossings are gone in every controlled run (no
+- Measured results (#1195's receiver holds 7 to 10.5 s; about 4 s were measured through the relay,
+  leaving about 3 s measured for the sender): the two batch crossings are gone in every controlled run (no
   branch chain crossed a batch; every chain on `main` did). Local, `main` de8be029d4 against
   the branch at b1f8265619, both relayed gap cells, 5 runs each: unthrottled 7 to 32 ms faster;
   under a 6x CPU throttle the median p50 falls from 2.8 to 1.9 s and from 1.4 to 1.0 s, the
@@ -6217,7 +6242,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   (50584462949): arrival to repair send p50 1.7 to 2.1 s, p90 3.8 to 7.2 s. Hosted on runners at
   38 to 42 ms/op (50572800281): 18 to 23 s at p50; each step costs seconds of main-thread time,
   up to a quarter of the queue ahead is repairs a later request superseded, and the rest is
-  turns. Met at the median under the throttle; not in the worst tenth; not on slow hosted pages.
+  turns. Below that measured share at the median under the throttle; above it in the worst tenth
+  and on slow hosted pages.
 - Third question, as put: "#1211 promised a sender repair fast enough that #1195's page, which
   gives up 7 to 10.5 s after a gap, gets its copy: about 4 s goes through the relay, so the
   sender has about 3 s. What was built: a repair's hint and its send now run in the batch
