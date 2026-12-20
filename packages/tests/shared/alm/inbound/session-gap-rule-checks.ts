@@ -100,6 +100,13 @@ export interface Conversation {
     readonly unfinishedAtDelivery: Set<number>;
     /** Each sequence whose completion commit was refused, once per refusal. */
     readonly refusedCompletions: number[];
+    /** Each sequence handed to the app. */
+    readonly handed: Set<number>;
+    /**
+     * Each sequence a completion wrote the delivery of: `committed` once one such write committed, else `refused`. A
+     * completion that stores a dropped copy's notice, or marks a message handed to no application, writes no delivery.
+     */
+    readonly deliveryWrites: Map<number, 'refused' | 'committed'>;
     readonly told: ToldEvent[];
     readonly lives: StoreLife[];
 }
@@ -163,6 +170,8 @@ export function createConversation(orderingKey: string, trackKey: string): Conve
         refusedAtDelivery: new Set(),
         unfinishedAtDelivery: new Set(),
         refusedCompletions: [],
+        handed: new Set(),
+        deliveryWrites: new Map(),
         told: [],
         lives: [createStoreLife()]
     };
@@ -292,6 +301,7 @@ export function recordDelivered(state: CaseState, delivery: Delivery): void {
     if (isBelowUntold(conversation, state, delivery)) {
         state.faults.add('notice-out-of-order');
     }
+    conversation.handed.add(delivery.seq);
     state.delivered.push(delivery);
 }
 
@@ -371,8 +381,11 @@ function isReasonTrue(
             return conversation.replaceable.has(seq);
         case 'held-message-refused':
             return conversation.refusedAtDelivery.has(seq);
+        // A copy handed whose every delivery write was refused is one its store does not know was delivered, which may
+        // end unfinished (`ALSessionDeliveryEnds.noteAnswered`).
         case 'delivery-unfinished':
-            return conversation.unfinishedAtDelivery.has(seq);
+            return conversation.unfinishedAtDelivery.has(seq) ||
+                (conversation.handed.has(seq) && conversation.deliveryWrites.get(seq) === 'refused');
         // No case damages a stored record, so no conversation of a case broke.
         case 'conversation-broken':
             return false;

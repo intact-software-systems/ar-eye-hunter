@@ -285,6 +285,9 @@ function withStoreFaults(run: CaseRun, lane: Lane): ALInboundRuntimeStores {
                 const commit = member as (...args: CommitArgs) => Promise<string>;
                 return async (...args: CommitArgs) => {
                     const status = refuses && isRefused(run, args[0]) ? 'conflict' : await commit.apply(target, args);
+                    if (property === 'commitDeliveryCompletion') {
+                        recordDeliveryWrite(state, args[0], status);
+                    }
                     if (property === 'commitConversationStep') {
                         recordLookCommit(state, args[0], status);
                         recordProgressCommit(state, toTeller(lane), { committed: args[0], status });
@@ -299,6 +302,17 @@ function withStoreFaults(run: CaseRun, lane: Lane): ALInboundRuntimeStores {
         }
     });
     return { ...stores, admissionStore };
+}
+
+/** A completion's write of a delivery, refused or committed (`Conversation.deliveryWrites`). */
+function recordDeliveryWrite(state: CaseState, committed: CommitArgs[0], status: string): void {
+    if (!('seq' in committed) || committed.dropped !== null || committed.undeliveredOwner !== null) {
+        return;
+    }
+    const writes = state.conversations.find((each) => each.trackKey === committed.trackKey)?.deliveryWrites;
+    if (writes !== undefined && writes.get(committed.seq) !== 'committed') {
+        writes.set(committed.seq, status === 'committed' ? 'committed' : 'refused');
+    }
 }
 
 /** A refused conversation step's commit, owed a retry by each conversation whose track one of its mutations writes. */
