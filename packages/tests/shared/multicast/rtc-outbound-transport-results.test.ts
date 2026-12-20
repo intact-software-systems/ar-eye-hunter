@@ -234,7 +234,7 @@ describe('RTC outbound transport results', () => {
         expect(await peekOutboundWorkReadyAt(resources.workQueue, resources.admissionStore.namespace)).toBeUndefined();
     });
 
-    it('submits a send that reaches its open channel after the first lease end while its renewed claim holds the row', async () => {
+    it('submits a send that reaches its open channel after its first lease end, while its batch still holds the claim', async () => {
         const channel = createChannel();
         const native = nativeRuntime.createdConnections[0].channels[0];
         await native.open();
@@ -252,6 +252,7 @@ describe('RTC outbound transport results', () => {
         await vi.advanceTimersByTimeAsync(AL_OUTBOUND_WORK_LEASE_MS + 1_000);
         await batch;
 
+        expect(channel.readHealth().readyState).toBe('open');
         expect(attemptSettlements()).toMatchObject([{ carrier: 'rtc', outcome: 'sent', submissionAttempted: true }]);
         expect(native.sent).toHaveLength(1);
     });
