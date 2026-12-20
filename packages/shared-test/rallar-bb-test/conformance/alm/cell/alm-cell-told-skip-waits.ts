@@ -58,9 +58,9 @@ export function isAlmTrackBreakListenerInstalled(step: AlmConformanceStepInput):
  * A role whose page records the skips its app is told ends its cell proving it was told none of the cell's keys its
  * commands do not judge: a session that gives a sequence up delivers on, so the cell would otherwise pass over a
  * sender's fault. A role that waits for skips of the cell's track, or for any skip it does not name by key, keeps its
- * own list instead. A role that judges only some of the cell's per-origin tracks (`<track>:<origin>`) is still
- * guarded on every other key of the cell: the track itself, its numbered tracks, each other origin's track, and the
- * scenario's bare key.
+ * own list instead. A role that judges only some of the cell's per-origin tracks (`<track>:<origin>`), or the track
+ * its scenario's bare key names, is still guarded on every other key of the cell: the track itself, its numbered
+ * tracks, each other origin's track, and the scenario's bare key where it judges none of it.
  */
 export function toToldSkipGuardWaits(
     step: AlmConformanceStepInput,
@@ -75,8 +75,9 @@ export function toToldSkipGuardWaits(
     }
     const track = toOrderingKey(step);
     const origins = step.roles.map((role) => `${track}:${role}`);
-    return judged.every((key) => key !== undefined && origins.includes(key))
-        ? toUnjudgedToldSkipWaits(step, origins.filter((origin) => !judged.includes(origin)))
+    const judgeable = [...origins, step.scenarioKey];
+    return judged.every((key) => key !== undefined && judgeable.includes(key))
+        ? toUnjudgedToldSkipWaits(step, judgeable.filter((key) => !judged.includes(key)))
         : [];
 }
 
@@ -93,23 +94,28 @@ function toNoneToldSkipWaits(step: AlmConformanceStepInput): readonly RallarBlac
     ];
 }
 
-/** {@link toNoneToldSkipWaits} with the cell's prefix spelled out key by key, leaving out the judged origins' tracks. */
+/**
+ * {@link toNoneToldSkipWaits} with the cell's prefix spelled out key by key, leaving out the judged keys: the
+ * `unjudged` keys are the per-origin tracks and the bare key the role's commands do not judge.
+ */
 function toUnjudgedToldSkipWaits(
     step: AlmConformanceStepInput,
-    unjudgedOrigins: readonly string[]
+    unjudged: readonly string[]
 ): readonly RallarBlackBoxTestWaitCommand[] {
     const track = toOrderingKey(step);
     return [
         toNoneToldSkipWait(step, 'none-told-on-track', `"orderingKey":"${track}"`),
         toNoneToldSkipWait(step, 'none-told-on-numbered-track', `"orderingKey":"${track}-`),
-        ...unjudgedOrigins.map((origin) =>
+        ...unjudged.filter((key) => key !== step.scenarioKey).map((origin) =>
             toNoneToldSkipWait(
                 step,
                 `none-told-on-track-${origin.slice(track.length + 1)}`,
                 `"orderingKey":"${origin}"`
             )
         ),
-        toNoneToldSkipWait(step, 'none-told-on-key', `"orderingKey":"${step.scenarioKey}"`)
+        ...(unjudged.includes(step.scenarioKey)
+            ? [toNoneToldSkipWait(step, 'none-told-on-key', `"orderingKey":"${step.scenarioKey}"`)]
+            : [])
     ];
 }
 

@@ -5,7 +5,7 @@ import type {
     RallarBlackBoxTestWaitCommand
 } from '../../../../rallar-black-box-test-contracts.ts';
 
-import { NON_EXPIRING_SEND_TIMEOUT_MS } from '../../alm-conformance-budgets.ts';
+import { NON_EXPIRING_SEND_TIMEOUT_MS, RESPONSE_MARGIN_MS } from '../../alm-conformance-budgets.ts';
 import { ALM_CONFORMANCE_RTC_ALONE_CARRIERS } from '../../alm-conformance-carriers.ts';
 import {
     ALM_INBOUND_DIAGNOSTICS_TOPIC,
@@ -30,7 +30,7 @@ import {
     type AlmConformanceScenarioId,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import { toCommandId } from '../../alm-conformance-step-identities.ts';
+import { toCommandId, toConnectionName, toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
 import { isAlmToldSkipRecorded } from '../../cell/alm-cell-told-skip-waits.ts';
 import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
 import { toLayoutReadCommands } from '../../cell/to-layout-read-commands.ts';
@@ -41,7 +41,7 @@ import {
     toCueSendCommands,
     toCueWait
 } from '../topic-subscription/topic-subscription-publications.ts';
-import { toRelayedGapOutcomeCommands } from './relayed-gap-outcome.ts';
+import { toHeldHandleOutcomeCommands, toRelayedGapOutcomeCommands } from './relayed-gap-outcome.ts';
 
 /** What one statement of the cell sends and proves: its receipt, the request that releases the hold, its handles. */
 interface RelayedGapRenewalStatement {
@@ -51,11 +51,6 @@ interface RelayedGapRenewalStatement {
     readonly requestNumber: number;
     /** How an origin reads one of its handles once its hold is released. */
     readonly toHandleCommands: (step: AlmConformanceMessageStepInput) => readonly RallarBlackBoxTestCommand[];
-    /**
-     * `delivered`: every receiver is handed each held send. `delivered-or-told`: each receiver is handed it or told a
-     * `gave-up` skip in its place, since nothing bounds how long the origin's repair takes after its release.
-     */
-    readonly heldOutcome: 'delivered' | 'delivered-or-told';
 }
 
 interface AlmConformanceGapRequestAdmissionWaitInput {
@@ -119,7 +114,10 @@ const SEQS = [1, 2, 3] as const;
  * each origin reads its accepted layout before its hold and right after its release, and the two are compared after the
  * run. Over `rtc` alone: a WS fallback would carry the held message or the renewal around the relay. Every receiver
  * hears each origin's three sends in order: it enters the track at the first, releases the third from its buffer once
- * the second arrives, within the track budget from its entry, and omits nothing. The tracks run on one type, so each
+ * the second arrives or once it gave the second up, within the track budget from its entry, and omits nothing. Each
+ * heard track's held send is delivered or told skipped in its place, and the held send's handle ends `acknowledged`,
+ * or `failed` with `receipt-exhausted` where a receiver gave it up (ruled 2026-12-20: "Accept skip here too
+ * (Recommended)"). The tracks run on one type, so each
  * origin's track has its own ordering key and a receiver tells them apart by the key and the sender's peer id, which
  * each page states on the cue channel before `start`. A middle origin's type hold, which covers its second send until
  * the message hold takes over, can drop a forward of the other origin's frame once; that attempt settles `not-ready`
@@ -129,8 +127,7 @@ export const relayedGapRenewal: AlmConformanceScenarioDefinition = toRelayedGapR
     scenarioId: 'relayed-gap-renewal',
     ack: 'receiver',
     requestNumber: 3,
-    toHandleCommands: toReachedCommands,
-    heldOutcome: 'delivered'
+    toHandleCommands: toReceiptedHandleCommands
 });
 
 /**
@@ -142,9 +139,18 @@ export const relayedUnreceiptedGapRenewal: AlmConformanceScenarioDefinition = to
     scenarioId: 'relayed-unreceipted-gap-renewal',
     ack: 'none',
     requestNumber: 2,
-    toHandleCommands: toSentCommands,
-    heldOutcome: 'delivered-or-told'
+    toHandleCommands: toSentCommands
 });
+
+/**
+ * A receipted handle ends `acknowledged`; the held send's may instead run out of its receipt where a receiver gave it
+ * up, which a run that records no told skips cannot tell from a lost send, so there it too must end `acknowledged`.
+ */
+function toReceiptedHandleCommands(step: AlmConformanceMessageStepInput): readonly RallarBlackBoxTestCommand[] {
+    return step.index === 2 && isAlmToldSkipRecorded(step)
+        ? toHeldHandleOutcomeCommands(step)
+        : toReachedCommands(step);
+}
 
 /**
  * The `control-admission` event in which the origin commits a gap NACK numbered `requestNumber` or later that speaks
@@ -191,9 +197,7 @@ function toRelayedGapRenewal(statement: RelayedGapRenewalStatement): AlmConforma
         roles: ALM_CONFORMANCE_THREE_AGENT_ROLES,
         laneFamily: 'three-agent',
         orderedTrackRate: { figure: 'raised', roles: ORIGINS },
-        connect: statement.heldOutcome === 'delivered'
-            ? { minReadyPeers: 1 }
-            : { minReadyPeers: 1, toldSkipsOnEveryRole: true },
+        connect: { minReadyPeers: 1, toldSkipsOnEveryRole: true },
         relayedGapRenewalOrigins: { roles: ORIGINS, requestNumber: statement.requestNumber },
         toRecipeRunExtensionMs: (step) =>
             Math.max(...ORIGINS.map((origin) => computeTrackBudgetMs({ ...step, role: origin }, statement))),
@@ -258,7 +262,7 @@ function toMemberCommands(
         toReceivedCommand({ ...member, index: 2, count: 2, absent: false }),
         ...ORIGINS.flatMap((origin) => toEnteredCommands(member, origin)),
         ...ORIGINS.flatMap((origin) => toTrackOrderWaits(member, origin, statement)),
-        ...toHeldOutcomeCommands(member, statement, ORIGINS)
+        ...toHeldOutcomeCommands(member, ORIGINS)
     ];
 }
 
@@ -278,7 +282,7 @@ function toOriginCommands(
         ...toOriginTrackCommands(origin, statement),
         ...toCueSendCommands(toCueStep(origin), toReadCue(origin.role)),
         ...toTrackOrderWaits(origin, other, statement),
-        ...toHeldOutcomeCommands(origin, statement, [other])
+        ...toHeldOutcomeCommands(origin, [other])
     ];
 }
 
@@ -458,21 +462,21 @@ function toTrackOrderWaits(
 }
 
 /**
- * The page's count of the cell's copies once it heard `origins`' tracks out. Where a receiver may give a held send up,
- * the page ends with each heard track's held send either handed over in order or told skipped, never neither nor both;
- * recipient-b reads that only once both origins read their handles, so a late copy has every chance to show. A run
- * that records no told skips cannot tell a skip from silence, so it claims every copy.
+ * The page's count of the cell's copies once it heard `origins`' tracks out. A receiver may give a held send up, so
+ * the page ends with each heard track's held send either handed over in order or told skipped, never neither nor both
+ * (ruled 2026-12-19 for the unreceipted cell, 2026-12-20 for the receipted one); recipient-b reads that only once both
+ * origins read their handles, so a late copy has every chance to show. A run that records no told skips cannot tell a
+ * skip from silence, so it claims every copy.
  */
 function toHeldOutcomeCommands(
     step: AlmConformanceStepInput,
-    statement: RelayedGapRenewalStatement,
     origins: readonly AlmConformanceRole[]
 ): readonly RallarBlackBoxTestCommand[] {
     const deliveredCount = origins.length * SEQS.length;
     const readCues = step.role === 'recipient-b'
         ? ORIGINS.map((origin) => toCueWait(toCueStep(step), toReadCue(origin)))
         : [];
-    if (statement.heldOutcome === 'delivered' || !isAlmToldSkipRecorded(step)) {
+    if (!isAlmToldSkipRecorded(step)) {
         return [
             toReceivedCommand({ ...step, index: deliveredCount, count: deliveredCount, absent: false }),
             ...readCues
@@ -482,10 +486,50 @@ function toHeldOutcomeCommands(
         ...readCues,
         ...toRelayedGapOutcomeCommands(step, {
             origins,
-            deliveredCount,
             toOrderingKey: (origin) => toOriginOrderingKey(step, origin),
-            toPeerIdReference: (origin) => toPeerIdReference(step, origin)
+            toHeldCopyWait: (origin, absent) => toHeldCopyWait(step, origin, absent),
+            toCountCommands: (name, toldCount) => toCopyCountCommands(step, name, deliveredCount - toldCount)
         })
+    ];
+}
+
+/** The page's copy of `origin`'s held send, named by the cell's type, the send's sequence, and the origin's peer id. */
+function toHeldCopyWait(
+    step: AlmConformanceStepInput,
+    origin: AlmConformanceRole,
+    absent: boolean
+): RallarBlackBoxTestWaitCommand {
+    return {
+        kind: 'wait',
+        commandId: toCommandId(step, `held-copy-${origin}`),
+        match: {
+            kind: 'message',
+            connection: toConnectionName(step),
+            payloadFields: { 'data.typeId': toScenarioTypeId(step), 'data.payload.seq': 2 },
+            contains: `"senderId":"${toPeerIdReference(step, origin)}"`
+        },
+        ...(absent ? { absent: true } : {}),
+        timeoutMs: 0
+    };
+}
+
+/** The page holds exactly `count` copies of the cell's type: the held sends it was handed and every other send. */
+function toCopyCountCommands(
+    step: AlmConformanceStepInput,
+    name: string,
+    count: number
+): readonly RallarBlackBoxTestCommand[] {
+    return [
+        {
+            ...toReceivedCommand({ ...step, index: count, count, absent: false }),
+            commandId: toCommandId(step, `${name}-received-${count}`)
+        },
+        {
+            ...toReceivedCommand({ ...step, index: count + 1, count: count + 1, absent: true }),
+            commandId: toCommandId(step, `${name}-not-received-${count + 1}`),
+            windowMs: 0,
+            timeoutMs: RESPONSE_MARGIN_MS
+        }
     ];
 }
 

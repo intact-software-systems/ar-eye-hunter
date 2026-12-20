@@ -26,7 +26,9 @@ const TOLD_BY_DESIGN: Readonly<Record<string, readonly string[]>> = {
     'repair-exhausted': ['receiver', 'recipient-b'],
     'lost-stream-start-bounded': ['receiver'],
     'hand-over-late-joiner': ['recipient-b'],
-    'relayed-unreceipted-gap-renewal': ['sender', 'receiver', 'recipient-b']
+    'relayed-unreceipted-gap-renewal': ['sender', 'receiver', 'recipient-b'],
+    'relayed-gap-renewal': ['sender', 'receiver', 'recipient-b'],
+    'granted-rtc-ordered-relay': ['receiver']
 };
 
 function toRecordedCells(carrier: (typeof ALM_CONFORMANCE_CARRIERS)[number]): readonly AlmConformanceScenario[] {
@@ -34,7 +36,10 @@ function toRecordedCells(carrier: (typeof ALM_CONFORMANCE_CARRIERS)[number]): re
 }
 
 /** Written by hand: the cells whose every page hears a track it may give a sequence of up, so every connect listens. */
-const LISTENING_SENDERS: ReadonlySet<string> = new Set(['relayed-unreceipted-gap-renewal']);
+const LISTENING_SENDERS: ReadonlySet<string> = new Set(['relayed-unreceipted-gap-renewal', 'relayed-gap-renewal']);
+
+/** Written by hand: the cells whose recipient judges the track the scenario's bare key names, guarded on the others. */
+const BARE_KEY_JUDGES: ReadonlySet<string> = new Set(['granted-rtc-ordered-relay']);
 
 function toListeningRecipes(scenario: AlmConformanceScenario): readonly RallarBlackBoxTestRecipe[] {
     return [LISTENING_SENDERS.has(scenario.scenarioKey) ? scenario.sender : undefined, scenario.receiver, scenario.recipientB]
@@ -124,7 +129,8 @@ describe('the told-skip guard of a cell whose recipient records track breaks', (
             toListeningRecipes(scenario).filter(isToldSkipExpected).map((recipe) => ({ scenario, recipe }))
         );
 
-        for (const { scenario, recipe } of expecting.filter(({ scenario }) => !LISTENING_SENDERS.has(scenario.scenarioKey))) {
+        const ownList = expecting.filter(({ scenario }) => !LISTENING_SENDERS.has(scenario.scenarioKey) && !BARE_KEY_JUDGES.has(scenario.scenarioKey));
+        for (const { scenario, recipe } of ownList) {
             expect(TOLD_BY_DESIGN[scenario.scenarioKey], recipe.recipeId).toBeDefined();
             expect(toNames(recipe), recipe.recipeId).not.toContain(GUARD_NAMES[0]);
             expect(toNames(recipe), recipe.recipeId).not.toContain(GUARD_NAMES[1]);
@@ -144,6 +150,16 @@ describe('the told-skip guard of a cell whose recipient records track breaks', (
                 expect(requireGuard(recipe, GUARD_NAMES[1]).match.contains, recipe.recipeId)
                     .toBe(`"orderingKey":"${scenario.scenarioKey}"`);
             }
+        }
+    });
+
+    it('guards a recipient that judges the bare key\'s track on the cell\'s prefixed keys, and not on the bare key', () => {
+        for (const key of BARE_KEY_JUDGES) {
+            const recipe = requireCell(key, 'rtc').receiver;
+            expect(TOLD_BY_DESIGN[key], recipe.recipeId).toEqual(['receiver']);
+            expect(requireGuard(recipe, GUARD_NAMES[0]).match.contains).toBe(`"orderingKey":"alm-rtc-${key}"`);
+            expect(requireGuard(recipe, 'none-told-on-numbered-track').match.contains).toBe(`"orderingKey":"alm-rtc-${key}-`);
+            expect(toNames(recipe)).not.toContain(GUARD_NAMES[1]);
         }
     });
 

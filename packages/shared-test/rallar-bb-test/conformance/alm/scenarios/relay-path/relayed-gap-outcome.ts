@@ -9,11 +9,13 @@ import type {
 
 import { RESPONSE_MARGIN_MS } from '../../alm-conformance-budgets.ts';
 import { ALM_TOLD_SKIP_TOPIC, toDiagnosticWait } from '../../alm-conformance-diagnostic-waits.ts';
-import { toResultAssertion } from '../../alm-conformance-message-commands.ts';
-import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
+import { toObserveCommand, toResultAssertion } from '../../alm-conformance-message-commands.ts';
 import type { AlmConformanceRole } from '../../alm-conformance-roles.ts';
-import type { AlmConformanceStepInput } from '../../alm-conformance-scenario-definition.ts';
-import { toCommandId, toConnectionName, toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
+import type {
+    AlmConformanceMessageStepInput,
+    AlmConformanceStepInput
+} from '../../alm-conformance-scenario-definition.ts';
+import { toCommandId } from '../../alm-conformance-step-identities.ts';
 import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
 
 /** The held sequence of every origin's track: the one a receiver either is handed in order or gives up. */
@@ -34,12 +36,21 @@ const SKIP_REASONS: Readonly<Record<ALInboundOrderingSkipReason, true>> = {
 export interface RelayedGapOutcomeInput {
     /** The origins whose tracks the page hears. */
     readonly origins: readonly AlmConformanceRole[];
-    /** The copies of the cell's type the page holds when every held send arrived. */
-    readonly deliveredCount: number;
     /** The ordering key of `origin`'s track. */
     readonly toOrderingKey: (origin: AlmConformanceRole) => string;
-    /** A `{resultCache…}` reference to `origin`'s peer id, the sender id its copies arrive under. */
-    readonly toPeerIdReference: (origin: AlmConformanceRole) => string;
+    /** The wait for the page's copy of `origin`'s held send, or with `absent` for none; the judge names it. */
+    readonly toHeldCopyWait: (origin: AlmConformanceRole, absent: boolean) => RallarBlackBoxTestWaitCommand;
+    /**
+     * The claims, named after `name`, on the page's count of copies once `toldCount` heard tracks gave their held send
+     * up; none where every copy the page holds is named by its own wait.
+     */
+    readonly toCountCommands: (name: string, toldCount: number) => readonly RallarBlackBoxTestCommand[];
+}
+
+/** One of several exclusive outcomes: its name and the claims that hold when it is the one that happened. */
+interface RelayedGapOutcomeBranchInput {
+    readonly name: string;
+    readonly commands: readonly RallarBlackBoxTestCommand[];
 }
 
 /**
@@ -56,19 +67,72 @@ export function toRelayedGapOutcomeCommands(
     step: AlmConformanceStepInput,
     input: RelayedGapOutcomeInput
 ): readonly RallarBlackBoxTestCommand[] {
-    const branches = toToldSets(input.origins).map((told) => toBranch(step, input, told));
+    return toOneOutcomeCommands(
+        step,
+        'gap-outcome',
+        toToldSets(input.origins).map((told) => toBranch(step, input, told))
+    );
+}
+
+/**
+ * The origin's held send ends one way or the other: `acknowledged` when every receiver was handed it, or `failed`
+ * with `receipt-exhausted` when a receiver gave it up and refused the late copy, which it then never confirms. Any
+ * other end fails. The observe resolves at any end, so the branches read what it returned.
+ */
+export function toHeldHandleOutcomeCommands(
+    step: AlmConformanceMessageStepInput
+): readonly RallarBlackBoxTestCommand[] {
+    const observe = toObserveCommand({ ...step, state: 'acknowledged' });
+    const resultName = `observe-acknowledged-${step.index}`;
+    const claim = (name: string, field: string, expected: string) =>
+        toResultAssertion({
+            step,
+            name: `assert-held-handle-${name}-${step.index}`,
+            resultName,
+            field,
+            operator: 'equals',
+            expected
+        });
+    return [
+        observe,
+        ...toOneOutcomeCommands(step, 'held-handle-outcome', [
+            {
+                name: `held-handle-acknowledged-${step.index}`,
+                commands: [claim('acknowledged', 'state', 'acknowledged')]
+            },
+            {
+                name: `held-handle-receipt-exhausted-${step.index}`,
+                commands: [
+                    claim('failed', 'state', 'failed'),
+                    claim('receipt-exhausted', 'failure.kind', 'receipt-exhausted')
+                ]
+            }
+        ])
+    ];
+}
+
+/**
+ * Exclusive branches run side by side, each a loop of one iteration that stops at its first false claim, and the
+ * assertion after them holds only when exactly one passed.
+ */
+function toOneOutcomeCommands(
+    step: AlmConformanceStepInput,
+    name: string,
+    inputs: readonly RelayedGapOutcomeBranchInput[]
+): readonly RallarBlackBoxTestCommand[] {
+    const branches = inputs.map((branch) => toLoopBranch(step, branch));
     return [
         {
             kind: 'parallel',
-            commandId: toCommandId(step, 'gap-outcomes'),
+            commandId: toCommandId(step, `${name}s`),
             continueOnFailure: true,
             timeoutMs: Math.max(...branches.map((branch) => branch.timeoutMs)),
             groups: branches.map((branch) => ({ groupId: branch.commandId, commands: [branch] }))
         },
         toResultAssertion({
             step,
-            name: 'assert-one-gap-outcome',
-            resultName: 'gap-outcomes',
+            name: `assert-one-${name}`,
+            resultName: `${name}s`,
             field: 'failed',
             operator: 'equals',
             expected: branches.length - 1
@@ -84,47 +148,49 @@ function toToldSets(origins: readonly AlmConformanceRole[]): readonly (readonly 
     );
 }
 
-/** One branch: a loop of one iteration whose id names it and whose timeout covers its claims. */
+/**
+ * One branch: a loop of one iteration whose id names it and whose timeout covers its claims, and at least the response
+ * margin, so a branch whose every claim reads at once still has the time to run them.
+ */
 type RelayedGapOutcomeBranch = RallarBlackBoxTestLoopCommand & {
     readonly commandId: string;
     readonly timeoutMs: number;
 };
 
-/** One iteration that stops at its first false claim; the skip claims come first, so a false branch ends at once. */
-function toBranch(
+function toLoopBranch(
     step: AlmConformanceStepInput,
-    input: RelayedGapOutcomeInput,
-    told: readonly AlmConformanceRole[]
+    { name, commands }: RelayedGapOutcomeBranchInput
 ): RelayedGapOutcomeBranch {
-    const name = `gap-outcome-told-${told.length === 0 ? 'none' : told.join('-')}`;
-    const count = input.deliveredCount - told.length;
-    const commands: readonly RallarBlackBoxTestCommand[] = [
-        ...input.origins.flatMap((origin) =>
-            told.includes(origin)
-                ? toToldTrackClaims(step, input, { name, origin })
-                : [
-                    toNoneToldWait(step, `${name}-none-${origin}`, input.toOrderingKey(origin)),
-                    toHeldCopyWait(step, input, { name, origin, absent: false })
-                ]
-        ),
-        {
-            ...toReceivedCommand({ ...step, index: count, count, absent: false }),
-            commandId: toCommandId(step, `${name}-received-${count}`)
-        },
-        {
-            ...toReceivedCommand({ ...step, index: count + 1, count: count + 1, absent: true }),
-            commandId: toCommandId(step, `${name}-not-received-${count + 1}`),
-            windowMs: 0,
-            timeoutMs: RESPONSE_MARGIN_MS
-        }
-    ];
     return {
         kind: 'loop',
         commandId: toCommandId(step, name),
         until: 'first-success',
         count: 1,
-        timeoutMs: computeCommandsTimeoutMs(commands, `${step.role}'s ${name}`),
+        timeoutMs: Math.max(computeCommandsTimeoutMs(commands, `${step.role}'s ${name}`), RESPONSE_MARGIN_MS),
         commands
+    };
+}
+
+/** The claims of the branch in which the page was told a skip of the held send on the `told` tracks alone. */
+function toBranch(
+    step: AlmConformanceStepInput,
+    input: RelayedGapOutcomeInput,
+    told: readonly AlmConformanceRole[]
+): RelayedGapOutcomeBranchInput {
+    const name = `gap-outcome-told-${told.length === 0 ? 'none' : told.join('-')}`;
+    return {
+        name,
+        commands: [
+            ...input.origins.flatMap((origin) =>
+                told.includes(origin)
+                    ? toToldTrackClaims(step, input, { name, origin })
+                    : [
+                        toNoneToldWait(step, `${name}-none-${origin}`, input.toOrderingKey(origin)),
+                        toHeldCopyWait(step, input, { name, origin, absent: false })
+                    ]
+            ),
+            ...input.toCountCommands(name, told.length)
+        ]
     };
 }
 
@@ -187,22 +253,15 @@ function toNoOtherSkipWait(
     };
 }
 
-/** The page's copy of `origin`'s held send, named by the cell's type, the send's sequence, and the origin's peer id. */
+/** The page's copy of `origin`'s held send, or its absence, read from what is recorded. */
 function toHeldCopyWait(
     step: AlmConformanceStepInput,
     input: RelayedGapOutcomeInput,
     { name, origin, absent }: RelayedGapTrackClaim & { readonly absent: boolean; }
 ): RallarBlackBoxTestWaitCommand {
     return {
-        kind: 'wait',
+        ...input.toHeldCopyWait(origin, absent),
         commandId: toCommandId(step, `${name}-${absent ? 'no-' : ''}held-copy-${origin}`),
-        match: {
-            kind: 'message',
-            connection: toConnectionName(step),
-            payloadFields: { 'data.typeId': toScenarioTypeId(step), 'data.payload.seq': HELD_SEQ },
-            contains: `"senderId":"${input.toPeerIdReference(origin)}"`
-        },
-        ...(absent ? { absent: true } : {}),
         timeoutMs: 0
     };
 }
