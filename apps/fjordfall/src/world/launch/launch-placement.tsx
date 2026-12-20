@@ -14,6 +14,7 @@ import {
 import { LaunchActions } from './launch-actions.tsx';
 import { LaunchHeader, useLaunchReturn } from './launch-header.tsx';
 import type { LaunchChoice, LaunchStudioProps } from './launch-studio.tsx';
+import { PositionReadout } from './position-readout.tsx';
 
 interface PlacementProps extends LaunchChoice, Pick<LaunchStudioProps, 'back' | 'cancel' | 'studio'> {
     readonly findWater: () => void;
@@ -139,11 +140,9 @@ function LaunchAdjust({ trial, place, undo, map, mapButton, feedback, report, pr
     return (
         <>
             <div className="row launch-position">
-                <strong>
+                <PositionReadout point={trial.item} expanded={precise} toggle={togglePosition}>
                     Preview · {trial.world.name} · {trial.surface}
-                    {precise && ` · ${Number(x.toFixed(2))}, ${Number(z.toFixed(2))} · ${turns * 90}°`}
-                </strong>
-                <button aria-expanded={precise} onClick={togglePosition}>Position</button>
+                </PositionReadout>
                 {trial.world.terrain && <button ref={mapButton} onClick={map}>Choose on map</button>}
             </div>
             {swimmer && (

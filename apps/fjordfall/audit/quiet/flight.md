@@ -22,3 +22,21 @@ now covers that sentence, the destination and turning on compact
 portrait and landscape screens. The [three creations](../../../../tests/playwright/fjordfall/draw-play-repeat.spec.ts)
 exercise a fractional position above a moving fish. The readout can
 show up to two decimal places. The saved world retains its precision.
+
+## The same choice for swimming
+
+The swimming preview also displayed coordinates and degrees by default.
+Spot number and water conditions are enough to compare suggested spots.
+Use Position for the exact readout or Choose spot to move on the map.
+Both flight and swimming use the same control. In the pictures the
+maker has turned the fish through 90°, so it is seen edge-on.
+
+| View | Before | After |
+| --- | --- | --- |
+| 320 × 568 | ![Original swim preview](journey/swim-before-320.png) | ![Swimming with Position closed](journey/swim-after-320.png) |
+| 568 × 320 | ![Original landscape preview](journey/swim-before-568.png) | ![Water beside the controls](journey/swim-after-568.png) |
+
+In a [custom lake at 320 px](journey/lake-position-320.png), Choose
+area also needs room. The first attempt squeezed the location onto
+several lines. It now fits on two. The replay covered 36 touch cases
+and seven follow-up checks for custom areas, maps, turns and releases.

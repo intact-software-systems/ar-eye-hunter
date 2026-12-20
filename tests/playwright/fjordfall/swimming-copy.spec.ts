@@ -42,6 +42,7 @@ test('preview a painted boot and confirm a smaller swimmer without shrinking the
     await expect(button(page, 'Release fish')).toBeEnabled();
     await button(page, 'Back').click();
     await button(page, 'Archipelago').click();
+    await button(page, 'Position').click();
     await expect(page.getByLabel('Release position')).toContainText('90°');
     await button(page, 'Undo placement').click();
     await expect(button(page, 'Place at 75%')).toBeEnabled();

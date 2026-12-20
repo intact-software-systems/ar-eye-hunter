@@ -34,7 +34,7 @@ dialog.swim-workshop .swim-window:has(.park-fish) { min-height: clamp(200px, 45d
 @media (orientation:landscape) and (min-width:540px) {
     dialog.swim-workshop[open]:has(.park-fish) {
         display:grid;
-        grid-template-columns: minmax(0,1fr) minmax(252px,42%);
+        grid-template-columns: minmax(0,1fr) minmax(290px,45%);
         grid-template-rows: auto minmax(0,1fr) auto;
         height:min(94dvh,600px);
         gap:6px;
@@ -46,6 +46,10 @@ dialog.swim-workshop .swim-window:has(.park-fish) { min-height: clamp(200px, 45d
     .swim-workshop:has(.park-fish) .water-tools { overflow:auto; align-content:start; }
     .water-tools .release-controls output { font-size:12px; }
     .water-tools .release-controls button { padding:2px; font-size:13px; }
+}
+@media (orientation:landscape) and (max-height:360px) {
+    .swim-workshop:has(.park-fish) .water-tools { gap: 4px; }
+    .water-tools > small { font-size: 12px; line-height: 1.2; }
 }
 @media (min-width:950px) {
     .water-tools:has(.release-controls + fieldset) { display:contents; }

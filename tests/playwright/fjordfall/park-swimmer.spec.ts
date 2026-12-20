@@ -18,6 +18,7 @@ test('park the swimmer in the 3D lake, cancel a drag and confirm only the chosen
     }
     const view = page.getByLabel('Move fish in water');
     await expect(view).toBeVisible();
+    await button(page, 'Position').click();
     const position = page.getByLabel('Release position');
     const original = await position.innerText();
     const area = (await view.boundingBox())!;

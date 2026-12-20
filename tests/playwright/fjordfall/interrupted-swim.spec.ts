@@ -18,6 +18,7 @@ test('return to an interrupted swim before an explicit save, then forget it on C
     ) {
         await button(page, name).click();
     }
+    await button(page, 'Position').click();
     const position = page.getByLabel('Release position');
     const expected = (await position.innerText()).split(' · ').slice(-2).join(' · ');
     await page.evaluate(async () => {
@@ -26,6 +27,7 @@ test('return to an interrupted swim before an explicit save, then forget it on C
     await context.setOffline(true);
     await page.reload();
     await button(page, 'Place in water').click({ timeout: 3500 });
+    await button(page, 'Position').click();
     await expect(position).toContainText(expected);
     await expect(page.getByRole('dialog')).toContainText('Stay nearby');
     await button(page, 'Cancel').click();

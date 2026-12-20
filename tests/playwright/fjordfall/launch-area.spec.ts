@@ -224,6 +224,7 @@ test('reselect a lake after drawing a path at the automatic spot, undo and relea
     await openLake(page, 8, { halfWidth: 4, centers: [0, 110] });
     await chooseLake(page);
     await page.getByRole('button', { name: /^(This world · )?Moon lake/ }).click();
+    await button(page, 'Position').click();
     const position = page.getByLabel('Release position');
     const first = await position.innerText();
     await button(page, 'Set swim path').click();
@@ -236,6 +237,7 @@ test('reselect a lake after drawing a path at the automatic spot, undo and relea
         await map.press('Shift+ArrowRight');
     }
     await button(page, 'Preview here').click();
+    await button(page, 'Position').click();
     await expect(position).not.toHaveText(first);
     await expect(button(page, 'Undo placement')).toBeEnabled();
     await expect(button(page, 'Release fish')).toBeEnabled();
@@ -259,6 +261,16 @@ test('previewing the same lake limits Next spot to the selected area without a r
     await chooseLake(page);
     await page.getByRole('button', { name: /^(This world · )?Moon lake/ }).click();
     await expect(button(page, 'Next spot')).toBeEnabled();
+    const viewport = page.viewportSize()!;
+    for (const [width, height] of [[320, 568], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        await picture(page, 'lake-position-' + width);
+        const spot = page.getByLabel('Release position');
+        expect.soft((await spot.boundingBox())!.height).toBeLessThanOrEqual(44);
+        await expect.soft(button(page, 'Choose area')).toBeInViewport({ ratio: .98 });
+        await expect.soft(button(page, 'Choose spot')).toBeInViewport({ ratio: .98 });
+    }
+    await page.setViewportSize(viewport);
     await button(page, 'Choose area').click();
     await button(page, 'Preview here').click();
     await expect(button(page, 'Next spot')).toBeDisabled();
@@ -293,6 +305,7 @@ test('release a swimmer at a distant lake and return to its shore', async ({ pag
     }
     await picture(page, 'swim-area');
     await button(page, 'Preview here').click();
+    await button(page, 'Position').click();
     const position = page.getByLabel('Release position');
     const first = await position.innerText();
     await button(page, 'Set swim path').click();
@@ -304,6 +317,7 @@ test('release a swimmer at a distant lake and return to its shore', async ({ pag
     await button(page, 'Choose area').click();
     await map.press('Shift+ArrowRight');
     await button(page, 'Preview here').click();
+    await button(page, 'Position').click();
     await expect(position).not.toHaveText(first);
     await button(page, 'Undo placement').click();
     await expect(position).toHaveText(first);
@@ -384,12 +398,14 @@ test('take a swimmer directly into this lake, polish the fish and keep the spot 
         await button(page, name).click();
     }
     const position = page.getByLabel('Release position');
+    await button(page, 'Position').click();
     const here = (await position.innerText()).split(' · ').at(-2);
     await button(page, 'Back to Shape').click();
     await button(page, 'Shape').click();
     await button(page, 'Polish 3D').click();
     await button(page, 'Use shape').click();
     await button(page, 'Place in water').click();
+    await button(page, 'Position').click();
     await expect(position).toContainText(here!);
     await button(page, 'Release fish').click();
     await button(page, 'Edit world').click();

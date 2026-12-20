@@ -19,8 +19,23 @@ test('keep the selected swim spot once and steer immediately', async ({ page }) 
     ) {
         await button(page, action).click();
     }
-    await picture(page, 'keep-swim');
     const keep = button(page, 'Keep here');
+    const position = page.getByLabel('Release position');
+    for (const [width, height] of [[568, 320], [320, 568]]) {
+        await page.setViewportSize({ width, height });
+        await picture(page, 'keep-swim-' + width);
+        await expect.soft(position).toHaveText(/^Spot 1 of 8 · Open water$/, { timeout: 500 });
+        await expect.soft(button(page, 'Turn fish')).toBeInViewport({ ratio: .98, timeout: 500 });
+        await expect.soft(page.getByText(/Your original stays in Fjordfall/)).toBeInViewport({
+            ratio: .98,
+            timeout: 500
+        });
+        await expect.soft(keep).toBeInViewport({ ratio: .98, timeout: 500 });
+    }
+    await button(page, 'Position').press('Enter', { timeout: 1200 });
+    await expect(position).toHaveText(/13\.5, 27\.5 · 90°$/);
+    await button(page, 'Position').press('Enter');
+    await expect(position).toHaveText(/^Spot 1 of 8 · Open water$/);
     await expect(keep).toBeInViewport({ ratio: .98, timeout: 2200 });
     await keep.dblclick();
     await expect(button(page, 'Return to shore')).toBeVisible();

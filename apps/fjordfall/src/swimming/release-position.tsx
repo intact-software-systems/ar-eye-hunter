@@ -8,6 +8,7 @@ import type {
     GroundPoint,
     WorldObject
 } from '../world/fjord-world.ts';
+import { PositionReadout } from '../world/launch/position-readout.tsx';
 import { resolveSwimFit, type SwimFit } from './prepare-island.ts';
 import { ReleaseMap } from './release-map.tsx';
 
@@ -41,6 +42,7 @@ interface PositionProps {
 
 export function ReleaseControls({ world, history, chooseArea, change }: PositionProps) {
     const [map, setMap] = useState(false);
+    const [precise, showPosition] = useState(false);
     const current = history.at(-1)!;
     const { sites } = current.fit;
     const open = world.terrain && swimmingWater(world.terrain, current, { radius: 4, height: 1 });
@@ -51,10 +53,15 @@ export function ReleaseControls({ world, history, chooseArea, change }: Position
     return (
         <section className="release-controls">
             <div className="row">
-                <output aria-label="Release position">
+                <PositionReadout
+                    point={current}
+                    expanded={precise}
+                    toggle={() => showPosition(!precise)}
+                    label="Release position"
+                >
                     {current.site < 0 ? 'Custom spot' : 'Spot ' + (current.site + 1) + ' of ' + sites.length} ·{' '}
-                    {open ? 'Open water' : 'Near shore'} · {current.x}, {current.z} · {current.turns * 90}°
-                </output>
+                    {open ? 'Open water' : 'Near shore'}
+                </PositionReadout>
                 {chooseArea && <button onClick={chooseArea}>Choose area</button>}
                 <button aria-expanded={map} onClick={() => setMap(!map)}>{map ? 'Close map' : 'Choose spot'}</button>
             </div>

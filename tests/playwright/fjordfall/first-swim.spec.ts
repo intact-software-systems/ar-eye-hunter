@@ -262,6 +262,7 @@ test('move a swim loop to a clear spot and undo a turn before release', async ({
     ) {
         await button(page, action).click();
     }
+    await button(page, 'Position').click();
     const original = await page.getByLabel('Release position').innerText();
     expect(original).toMatch(/Near shore|Open water/);
     await button(page, 'Next spot').click();
@@ -419,6 +420,7 @@ test('move the fish on the release map and undo the drag in one step', async ({ 
     ) {
         await button(page, name).click();
     }
+    await button(page, 'Position').click();
     const position = page.getByLabel('Release position');
     const original = await position.innerText();
     const map = page.getByLabel('Release map', { exact: true });

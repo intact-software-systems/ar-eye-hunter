@@ -90,8 +90,9 @@ test('resume a parked swim after changing stages and reloading offline', async (
     ) {
         await button(page, label).click();
     }
+    await button(page, 'Position').click();
     const location = page.getByLabel('Release position');
-    const expected = (await location.innerText()).split(' · ').at(-1)!;
+    await expect(location).toContainText('90°');
     await button(page, 'Back to Shape').click();
     await button(page, 'Draw').click();
     await button(page, 'Make 3D').click();
@@ -104,7 +105,8 @@ test('resume a parked swim after changing stages and reloading offline', async (
     await page.reload();
     await button(page, 'Continue').click();
     await button(page, 'Place in water').click();
-    await expect(location).toContainText(expected);
+    await button(page, 'Position').click();
+    await expect(location).toContainText('90°');
     await expect(page.getByRole('dialog')).toContainText('Stay nearby');
     await button(page, 'Cancel').click();
     await expect(page.getByRole('dialog')).toBeHidden();

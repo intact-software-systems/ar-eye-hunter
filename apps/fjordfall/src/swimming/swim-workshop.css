@@ -6,6 +6,20 @@ dialog.swim-workshop {
     border: 1px solid #315269;
     box-shadow: 0 20px 90px #0009;
 }
+@media (max-width: 520px), (max-height: 500px) {
+    dialog.swim-workshop[open]:has(.launch-adjust, .park-fish) {
+        inset: 0;
+        width: 100dvw;
+        max-width: 100dvw;
+        height: 100dvh;
+        max-height: 100dvh;
+        border-radius: 0;
+        padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+            max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+        gap: 4px;
+    }
+}
+:is(.launch-position, .release-controls) button[aria-expanded=true] { color: var(--mint); border-color: currentColor; }
 .swim-workshop .row, .swim-workshop label {
     justify-content: space-between;
 }
@@ -97,6 +111,13 @@ dialog.swim-workshop {
 .hud .swim-workshop button.primary { background: var(--ui-primary, var(--mint)); }
 .release-controls > .row:first-child button { flex: none; }
 .release-controls > .row:first-child { margin-bottom: 6px; }
+@media (max-width: 420px), (max-height: 500px) {
+    .release-controls > .row:first-child:has(button:nth-of-type(3)) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) repeat(3, 60px);
+    }
+    .release-controls > .row:first-child:has(button:nth-of-type(3)) button { padding: 2px; }
+}
 .release-map { display: grid; gap: 8px; margin-bottom: 10px; }
 .release-map [role=status] { font-size: 14px; }
 .release-chart {
