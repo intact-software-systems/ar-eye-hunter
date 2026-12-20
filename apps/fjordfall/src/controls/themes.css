@@ -8,6 +8,7 @@
     --ui-primary: #58e6be;
     --ui-text: #102639;
     --ui-warning: #893300;
+    --ui-danger: #a22631;
     --mint: #00604e;
     --soft: #364f63;
     --line: #617e91;
@@ -23,6 +24,7 @@
     --ui-primary: #ffef4c;
     --ui-text: white;
     --ui-warning: #ffbd86;
+    --ui-danger: #ffaea5;
     --mint: #ffef4c;
     --soft: white;
     --line: white;
@@ -71,7 +73,7 @@
 }
 
 /* Scrollable tool strips clip focus rings drawn outside their first and last buttons. */
-[data-theme]:not([data-theme="Dark"]) :is(.tools, .colours, .ink-strip) button:focus-visible {
+[data-theme]:not([data-theme="Dark"]) :is(.tools, .colours, .ink-strip, .workshop-categories, .object-tabs, .view-tools) button:focus-visible {
     outline-offset: -4px;
 }
 
@@ -212,5 +214,5 @@ button[aria-busy=true]::before {
     color: var(--ui-text, #eff6fa);
 }
 .studio :is(.notice, .workshop-notice, .save)[role=alert] {
-    color: var(--ui-warning, #ffbd86);
+    color: var(--ui-danger);
 }

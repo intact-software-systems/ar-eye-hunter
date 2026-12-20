@@ -22,10 +22,6 @@ dialog.wake-drawing[open] {
     .wake-controls { align-content: center; }
 }
 
-.drawing-actions .wake {
-    color: var(--mint);
-    border-color: var(--mint);
-}
 .drawing-actions > button { flex-shrink: 0; white-space: nowrap; }
 @media (max-width: 460px), (max-height: 560px) and (orientation: landscape) {
     .drawing .drawing-actions > button { padding-inline: 3px; font-size: 12px; }
@@ -56,7 +52,6 @@ dialog.wake-drawing[open] {
     font-size: 13px;
 }
 .ink-area:has(.drawing-board:focus-visible) .paper-invitation { display: none; }
-.drawing-actions button.wake { background: var(--mint); color: #102532; font-weight: 700; }
 
 /* Keep the entire half tappable. Only the arrow takes hover and focus feedback. */
 .wake-drawing .swim-window .wake-side {

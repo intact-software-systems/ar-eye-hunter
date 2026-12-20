@@ -7,8 +7,6 @@ import {
     Undo2
 } from 'lucide-react';
 import { useRef } from 'react';
-import { useCreationBack } from './creation-back.ts';
-import { ResumePaper } from './resume-paper.tsx';
 
 import { FieldGuide } from '../../drawing/guide/field-guide.tsx';
 import type { useChallenge } from '../../drawing/guide/use-challenge.ts';
@@ -17,7 +15,9 @@ import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
 import type { Studio } from '../../world/studio.ts';
 import { ObjectCommands } from '../build/object-commands.tsx';
 import type { SoundBank } from '../sound-bank.ts';
+import { useCreationBack } from './creation-back.ts';
 import { HomeButton } from './home-button.tsx';
+import { ResumePaper } from './resume-paper.tsx';
 
 interface StudioHeaderProps {
     readonly resume: boolean;
@@ -28,34 +28,10 @@ interface StudioHeaderProps {
 }
 
 export function StudioHeader({ studio, audio, challengeState, home, resume }: StudioHeaderProps) {
-    const back = useCreationBack(studio, home);
     const menu = useRef<HTMLDialogElement>(null);
     const { mode, draft } = studio.snapshot();
     const workshop = mode === 'Create' && draft;
-    function showWorlds() {
-        const dialog = menu.current;
-        dialog?.showModal();
-        if (!studio.room) {
-            const library = dialog?.querySelector<HTMLDetailsElement>('details.library');
-            if (library) {
-                library.open = true;
-                library.querySelector('summary')?.focus();
-                library.scrollIntoView({ block: 'start' });
-            }
-            return;
-        }
-        const review = dialog?.querySelector<HTMLElement>('[data-workshop-review]');
-        review?.focus({ preventScroll: true });
-        review?.scrollIntoView({ block: 'center' });
-    }
-
-    function animateDrawing() {
-        studio.create();
-        const view = studio.snapshot();
-        if (view.mode === 'Create' && view.draft && !view.editing && !view.outline) {
-            studio.animateFromPaper = view.draft.id;
-        }
-    }
+    const back = useCreationBack(studio, home);
 
     function tryDraft() {
         if (workshop) {
@@ -71,7 +47,7 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                 <LibraryMenu home={home} studio={studio} menu={menu} />
                 <History studio={studio} />
                 {workshop && <ObjectCommands studio={studio} item={workshop} />}
-                <SaveState studio={studio} showWorlds={showWorlds} />
+                <SaveState studio={studio} showWorlds={() => showWorlds(menu.current, studio)} />
                 <EnterWorld studio={studio} audio={audio} resume={resume} />
             </div>
             <nav>
@@ -90,18 +66,7 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                     <Boxes />
                     <span>Create 3D</span>
                 </button>
-                {mode === 'Draw' && !studio.room && !studio.snapshot().editing && (
-                    <>
-                        <button className="paper-animate" onClick={animateDrawing}>Animate</button>
-                        <button
-                            className="paper-place"
-                            aria-label="Place drawing"
-                            onClick={() => studio.beginPlacement('new')}
-                        >
-                            Place
-                        </button>
-                    </>
-                )}
+                {mode === 'Draw' && !studio.room && !studio.snapshot().editing && <PaperActions studio={studio} />}
                 <button aria-pressed={mode === 'Build'} onClick={() => studio.mode('Build')}>
                     <Box />Build
                 </button>
@@ -110,6 +75,40 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                 {studio.room && !studio.room.offline && <QuickMessages room={studio.room} drawing={mode === 'Draw'} />}
             </nav>
         </header>
+    );
+}
+
+function showWorlds(dialog: HTMLDialogElement | null, studio: Studio) {
+    dialog?.showModal();
+    if (!studio.room) {
+        const library = dialog?.querySelector<HTMLDetailsElement>('details.library');
+        if (library) {
+            library.open = true;
+            library.querySelector('summary')?.focus();
+            library.scrollIntoView({ block: 'start' });
+        }
+        return;
+    }
+    const review = dialog?.querySelector<HTMLElement>('[data-workshop-review]');
+    review?.focus({ preventScroll: true });
+    review?.scrollIntoView({ block: 'center' });
+}
+
+function PaperActions({ studio }: { studio: Studio; }) {
+    function animateDrawing() {
+        studio.create();
+        const view = studio.snapshot();
+        if (view.mode === 'Create' && view.draft && !view.editing && !view.outline) {
+            studio.animateFromPaper = view.draft.id;
+        }
+    }
+    return (
+        <>
+            <button className="paper-animate" onClick={animateDrawing}>Animate</button>
+            <button className="paper-place" aria-label="Place drawing" onClick={() => studio.beginPlacement('new')}>
+                Place
+            </button>
+        </>
     );
 }
 
@@ -141,7 +140,7 @@ function EnterWorld({ studio, audio, resume }: Pick<StudioHeaderProps, 'studio' 
     const label = room && !room.host ? 'Host starts' : resume ? 'Resume play' : 'Enter world';
     return (
         <button
-            className={mode === 'Create' ? 'enter-world' : 'enter-world primary'}
+            className={mode === 'Build' && !pending ? 'enter-world primary' : 'enter-world'}
             aria-label={label === 'Enter world' ? 'Play · Enter world' : label}
             title={label}
             disabled={!!pending || room && (!room.host || room.offline || room.edits.saving)}

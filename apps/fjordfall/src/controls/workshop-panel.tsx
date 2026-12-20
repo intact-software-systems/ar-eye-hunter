@@ -82,26 +82,11 @@ const panelCategory: Record<Panel, Category> = {
 };
 
 export function WorkshopPanel(props: WorkshopProps) {
-    const goal = useContext(ChallengeGoalContext);
+    const { tray, active, choose, sculpt, disabled } = useWorkshopTools(props);
     const { studio, item } = props;
-    const { tool, brush, partTool, target, outline } = studio.snapshot();
-    const [panel, select] = useState<Panel>('Shape');
-    const disabled = !!partTool?.gesture || !!target;
-    const tray = useToolTray(
-        studio.shapeTrial?.world === studio.snapshot().world.id && studio.shapeTrial.draft === item.id
-    );
-    useLayoutEffect(() => {
-        studio.shapeTrial = undefined;
-    }, [studio]);
+    const { tool, brush, outline } = studio.snapshot();
     const { open, show } = tray;
-    const sculpt = tool === 'Add' || tool === 'Remove' ? localSculptName(brush.shape) ?? tool : undefined;
-    const active = tool === 'Paint' ? 'Paint' : sculpt ? 'Sculpt' : panel;
-    const category = panelCategory[active];
-
-    function choose(next: WorkshopChoice) {
-        show(true);
-        chooseTool(studio, next, select);
-    }
+    const goal = useContext(ChallengeGoalContext);
 
     return (
         <>
@@ -125,7 +110,7 @@ export function WorkshopPanel(props: WorkshopProps) {
                             <WorkshopStrip
                                 guideActions={!!goal && goal !== 'Place in world' &&
                                     (!open || (active !== 'Actions' && active !== 'Abilities'))}
-                                category={category}
+                                category={panelCategory[active]}
                                 open={open}
                                 choose={choose}
                                 show={show}
@@ -153,6 +138,24 @@ export function WorkshopPanel(props: WorkshopProps) {
             </aside>
         </>
     );
+}
+
+function useWorkshopTools({ studio, item }: WorkshopProps) {
+    const { tool, brush, partTool, target, world } = studio.snapshot();
+    const [panel, select] = useState<Panel>('Shape');
+    const disabled = !!partTool?.gesture || !!target;
+    const tray = useToolTray(studio.shapeTrial?.world === world.id && studio.shapeTrial.draft === item.id);
+    useLayoutEffect(() => {
+        studio.shapeTrial = undefined;
+    }, [studio]);
+    const sculpt = tool === 'Add' || tool === 'Remove' ? localSculptName(brush.shape) ?? tool : undefined;
+    const active: Panel = tool === 'Paint' ? 'Paint' : sculpt ? 'Sculpt' : panel;
+
+    function choose(next: WorkshopChoice) {
+        tray.show(true);
+        chooseTool(studio, next, select);
+    }
+    return { tray, active, choose, sculpt, disabled };
 }
 
 interface WorkshopStripProps {
@@ -368,7 +371,7 @@ function NewCreationActions(
         <>
             <button
                 aria-current={goal === 'Place in world' ? 'step' : undefined}
-                className="primary"
+                className={studio.room ? 'primary' : undefined}
                 onClick={place}
             >
                 {studio.room ? 'Place in world' : 'Bring into my world'}
