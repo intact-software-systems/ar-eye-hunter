@@ -45,3 +45,11 @@ An independent pass on `index-JvU2-cdk.js` repeated seven paths at each WebKit s
 - **Pending** — Browser Back after reload, Escape after reload and visible Back after Home → Continue each reached Create 3D on the first step and Draw on the second. The rapid Escape pair followed by two browser Backs also reached Draw. In all four cases, tapping Build restored Creation 1 with Keep here available.
 - **Saved** — After an ordinary Keep here, one visible Back reached fresh paper with Draw mine available. During a held write, two browser Backs stayed on Saving copy. After release and the Saved confirmation, one browser Back reached fresh paper. Exporting from paper showed exactly one object in each of the four worlds across the two sizes. No one needed to redraw the trout or undo its placement.
 - **Home** — The separate Home address mismatch still reproduced on this placement build at both sizes. The placement checks do not certify a fix to Home navigation.
+
+## Keeping Home on reload
+
+The shortest failure was a direct visit to `#studio`, then Home and browser Back. The editor address reappeared behind Home. Reload opened Draw. Starting from the main menu and choosing Start drawing had the same result.
+
+Home now clears the stale editor fragment on browser traversal while preserving the query. An initial correction still took extra Back actions to leave after repeated Continue visits. Reusing the editor entry removed the surplus steps. The [Home regression tests](../../../../tests/playwright/fjordfall/home-button.spec.ts) compare paper across navigation and reach a prior page. Fourteen focused checks passed on two engines including nested world choices. A separate reload replay recovered one swimmer and one painted cell.
+
+This address correction does not implement dialog dismissal. From Home, browser Back with My library open could still leave the document or traverse the editor marker without closing the dialog. The visible Close control remains available.

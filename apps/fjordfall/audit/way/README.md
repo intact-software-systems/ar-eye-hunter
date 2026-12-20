@@ -44,7 +44,7 @@ Keep a fresh, empty world, an unfinished drawing, a placed swimmer and a returni
 
 ## Navigation Atlas
 
-[Back after an interruption](history.md) · [Replay of all 44 rows](replay.md) · [Finding both drawings](pair.md) · [Baseline sweep and failures](sweep.md) · [Observed rows](observations.tsv) · [Test groups](owners.tsv) · [Interaction budgets](budgets.md) · [Second blind round](repeat.md) · [Real device session sheet](field.md)
+[Back after an interruption](history.md) · [Replay of all 44 rows](replay.md) · [Finding both drawings](pair.md) · [Baseline sweep and failures](sweep.md) · [Coverage by area](coverage.md) · [Observed rows](observations.tsv) · [Test groups](owners.tsv) · [Interaction budgets](budgets.md) · [Second blind round](repeat.md) · [Real device session sheet](field.md)
 
 From the repository root run `node_modules/.bin/vite apps/fjordfall/audit/way --host 127.0.0.1` and open the local URL it prints. The [review page](index.html) is separate from the game. It loads local evidence without a player account. GitHub displays its source. The linked reports above are the readable alternative.
 

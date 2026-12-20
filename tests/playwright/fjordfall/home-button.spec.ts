@@ -4,7 +4,11 @@ import {
     type Page
 } from '@playwright/test';
 
-import { button, loseGraphicsContext } from './studio-controls.ts';
+import {
+    button,
+    loseGraphicsContext,
+    worldFile
+} from './studio-controls.ts';
 
 async function goHome(page: Page) {
     const home = button(page, 'Home screen');
@@ -17,6 +21,42 @@ async function goHome(page: Page) {
     await expect(button(page, 'Continue')).toBeVisible();
     await button(page, 'Continue').click();
 }
+
+for (const entry of ['#studio', 'Start drawing']) {
+    test('browser Back keeps Home reloadable after ' + entry + ' and can leave the app', async ({ page }) => {
+        await page.goto('/?prior');
+        const home = '/?trial=home';
+        await page.goto(entry === '#studio' ? home + entry : home);
+        if (entry === 'Start drawing') {
+            await button(page, entry).click();
+        }
+        await button(page, 'Home screen').click();
+        await expect(button(page, 'My library')).toBeVisible();
+        await page.goBack();
+        await expect(page).toHaveURL(home);
+        await page.reload();
+        await expect(button(page, 'My library')).toBeVisible();
+        await page.goBack();
+        await expect(page).toHaveURL('/?prior');
+    });
+}
+
+test('repeated Home and Continue keep the drawing and allow Back to the previous document', async ({ page }) => {
+    await page.goto('/?prior');
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const before = await worldFile(page);
+    for (const action of ['Close', 'Home screen', 'Continue', 'Home screen', 'My library']) {
+        await button(page, action).click();
+    }
+    await page.goBack();
+    await expect(page).toHaveURL('/');
+    await page.goBack();
+    await expect(page).toHaveURL('/?prior');
+    await button(page, 'Continue').click();
+    expect((await worldFile(page)).world.sketch).toEqual(before.world.sketch);
+});
 
 test('Home returns directly from each editor and keeps the drawing', async ({ page }) => {
     await page.goto('/');

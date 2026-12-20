@@ -37,9 +37,24 @@ function useHomeNavigation(studio: Studio, view: ReturnType<Studio['snapshot']>)
             studio.workshopTray = undefined;
         }
         returnToPlay.navigateHome(studio.snapshot().world, action);
-        history.replaceState(null, '', location.pathname + location.search + (showHome ? '' : '#studio'));
+        // Reuse the editor's Back entry across Home and Continue instead of stacking one per visit.
+        const state = history.state?.creation ? history.state : null;
+        history.replaceState(state, '', location.pathname + location.search + (showHome ? '' : '#studio'));
         setHome(showHome);
     }
+    useEffect(() => {
+        if (!home) {
+            return;
+        }
+        // Back can uncover the editor entry underneath Home. Reload must still open Home.
+        function restoreHomeUrl() {
+            if (location.hash === '#studio') {
+                history.replaceState(history.state, '', location.pathname + location.search);
+            }
+        }
+        window.addEventListener('popstate', restoreHomeUrl);
+        return () => window.removeEventListener('popstate', restoreHomeUrl);
+    }, [home]);
     useEffect(() => {
         if (view.mode !== 'Create' || view.busy || view.testing || studio.room) {
             studio.workshopTray = undefined;
