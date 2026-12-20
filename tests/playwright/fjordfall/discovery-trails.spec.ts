@@ -84,3 +84,38 @@ test('dive with the shoal and get back to dry land on Low', async ({ page }) => 
     await button(page, 'Return to shore').click();
     await expect(button(page, 'Become fish')).toBeVisible();
 });
+
+test('a saved workshop offers Play from start alongside Continue Build', async ({ page }) => {
+    await trails(page);
+    await button(page, 'Explore').click();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await button(page, 'Map').click();
+    const map = page.getByRole('dialog', { name: 'Exploration map' });
+    const position = map.getByText(/↑ North/);
+    const start = await position.innerText();
+    await button(page, 'Back').click();
+    await page.keyboard.press('w', { delay: 650 });
+    await button(page, 'Map').click();
+    expect(await position.innerText()).not.toBe(start);
+    await button(page, 'Back').click();
+    await button(page, 'Home screen').click();
+    const resume = button(page, 'Continue');
+    const recent = button(page, 'Open The Mountain Workshop');
+    await expect(resume).toContainText('Play');
+    await expect(recent).not.toContainText('Play from start');
+    await page.goto('about:blank');
+    await page.goto('/');
+    await expect(resume).toContainText('Build');
+    await expect(recent).toContainText('Play from start · 2 placed');
+    await expect(recent).toBeInViewport({ ratio: 1 });
+    await resume.click();
+    const before = await worldFile(page);
+    await button(page, 'Close').click();
+    await button(page, 'Home screen').click();
+    await recent.click();
+    await button(page, 'Map').click();
+    await expect(position).toHaveText(start);
+    await button(page, 'Back').click();
+    await button(page, 'Edit world').click();
+    expect((await worldFile(page)).world).toEqual(before.world);
+});

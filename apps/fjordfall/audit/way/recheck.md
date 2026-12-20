@@ -41,3 +41,11 @@ Two fresh agents used the [original prompts](../../../../plans/active/fjordfall-
 Pair wings reflects the part across the picture, so it attaches to the left and right edges. Front means the painted side. We kept that geometry. The [revised hint](recheck/paired-320.png) states both consequences before attachment. Other usable single snaps say Fits instead of showing several ticks that look selected. A blocked pair still has its own alert.
 
 The first correction clipped the controls while editing a placed drawing. Reserving room for the hint only when pairing is available keeps [Attach part and the original reminder](recheck/editing-480.png) in view even at 480 × 320. Twenty [attachment](../../../../tests/playwright/fjordfall/attachment-fit.spec.ts) and [creature fit](../../../../tests/playwright/fjordfall/fit-creature.spec.ts) checks passed. Independent WebKit review found no overflow on either Right or Front at 320 × 568, 568 × 320 and 480 × 320. The new wording has not had an unaided retest.
+
+## After a fresh visit
+
+The [discovery trail regression](../../../../tests/playwright/fjordfall/discovery-trails.spec.ts) first failed on both engines. Both cards led back to Build. We kept Continue for the saved workspace. In an idle Build with placed objects and a drawing cover, the current recent card now offers **Play from start**. This launches at the starting point. It makes no promise to remember where you walked after closing the page.
+
+[Compact portrait](recheck/fc-workshop-webkit320.jpg) and [landscape](recheck/fc-workshop-chromium844.jpg) show both options. Three long project names can require scrolling in short landscape. Unfinished work, a selected object, games, challenges and chosen portrait or landmark covers retain their original routes. A failed save disables starting while Continue still allows recovery.
+
+The explorer's route now has a test that walks away, checks the map changed, leaves the page, opens Build and then starts Play from Home. The starting coordinates returned and the exported world was identical. Twenty-two focused checks and twelve repeats passed. An independent WebKit check on a different one-object world confirmed that marking paper kept Build and a blank workspace offered Play. These checks did not establish whether the wheel communicates completion.
