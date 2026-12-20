@@ -576,15 +576,22 @@ Notes for slice 3, from this work and its neighbours:
 - **Its own pull request, now: the audience check.** On `main` the RTC sender re-sends a message meant for others to a
   neighbour that asks. #1185's records hold the proof and a tried patch. No later slice waits for it.
 
-**Paused 2026-12-20 (D1129): slices 3 to 6.** They make the browser sender of a hop-ordered track keep, repair and
-bound its sends, and the WS server do the same. In production only the server sends hop order; no browser app does
-(D1129, as D836 says), so these slices serve a send path only the lane exercises. Nothing below is promised. They
-reopen with a production browser sender of hop order, or evidence that a server-sent track is harmed; section 6's
-questions for them wait with them.
+**2026-12-20 (D1129): slice 3 is next; slices 4 to 6 are paused.** The maintainer, in person, relayed by the analysis
+session: "I think we should do slice 3. regarding slice 6, Missing messages over websockets is a bit hypothetical
+right?" To the analysis session's question whether to record "slice 3 stays open and is next, slice 6 is paused":
+"Yes." Slices 4 and 5 are paused as the analysis session read the first
+ruling, not by the maintainer's words: they make the browser sender of a hop-ordered track keep, repair and bound its
+sends, and in production only the server sends hop order; no browser app does (D1129, as D836 says). Slice 6 is paused
+by the maintainer's words above. Nothing in slices 4 to 6 is promised. They reopen with a production browser sender of
+hop order, or evidence that a server-sent track is harmed; section 6's questions for them wait with them.
 
 - **Slice 3: one report (M3, M8).** A new control replaces the pair and the ordered confirmations between pages over
   RTC. Designed first: which room a conversation belongs to, who confirms a WS copy in a mixed `rtc-with-ws-fallback`
   range, `hop` and `subtree` receipts, what a reload does to a report, and what a relay's receipt row then lives on.
+  Open, and the next slice (D1129). Its questions in section 6 (item 1: how late a sender may learn of a normal
+  delivery, and what it sees for a message the receiver skipped) go to the maintainer before any code. It changes the
+  wire, so the design says what old and new pages do to each other. It runs between pages over RTC, a path with no
+  shipped caller today.
 - **Slice 4: the sender keeps, repairs and says (M4 to M6), with one outstanding resend per message and recipient.**
   First item, as ruled on 2026-12-19 and in its own pull request (#1211, split as #1215; both paused, D1129): why a
   resend waits 10 to 20 s in the sender's stored-work drain on relayed RTC at the default re-plan age. Round 14
@@ -630,7 +637,7 @@ Slices 1 and 2 are built in the pull request that adds this plan. Each later sli
 
 ## 8. Done
 
-Paused with slices 3 to 6 (D1129): what follows is not met and is not being worked on.
+Not met. Slice 3 is next; slices 4 to 6 are paused (D1129), so what follows waits on them.
 
 Both promises hold in the rule test and the hosted full-scope lane on every carrier; the limits page has no entry left
 that says an ordered conversation can stop untold, other than a lost last message sent without a receipt and a listener

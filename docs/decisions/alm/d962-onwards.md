@@ -6701,11 +6701,22 @@ option texts were the drafted options with their costs. The shortened wording sh
   Paused, their branches kept and not merged: #1211 (diagnostics, the per-batch bound and the change
   #1211 calls Repairs to the front), #1214 and #1216 (the sender hold on a track's first sends), #1215's per-batch
   bound (its part (b), `ALOutboundBatchExpedite`), and #1212 (the ordered room track cap). Nothing
-  of them lands on `main`, and `main` keeps its sender as #1195 left it. Read from the ruling by the
-  analysis session, not said by the maintainer: the ordered-delivery plan's slices 3 to 6, which
-  make the browser sender of a hop-ordered track and then the WS server keep, repair and bound its
-  sends, serve the same path and are paused with them; so is the fix of the relayed gap cells'
-  slow-runner failures (#1199's diagnosis), which #1211 was.
+  of them lands on `main`, and `main` keeps its sender as #1195 left it.
+  - The ordered-delivery plan's slices, ruled by the maintainer in person the same day, relayed by
+    the analysis session. The maintainer: "I think we should do slice 3. regarding slice 6, Missing messages over websockets is a bit hypothetical right?" The analysis session answered that slice
+    6 is largely hypothetical (a WebSocket loses and reorders nothing within a connection, the
+    server's ordered inbound has no production sender, and it would add a write outside AppInbox),
+    that slice 3 as scoped runs between pages over RTC, the path paused here, so it would be
+    groundwork with no shipped caller, and asked whether to record "slice 3 stays open and is
+    next, slice 6 is paused". The maintainer: "Yes." So slice 3 (one report, M3 and M8) stays open
+    and is the plan's next slice: designed first, its listed questions put to the maintainer before
+    any code; it changes the wire, so its design says what old and new pages do to each other; it
+    runs between pages over RTC, a path with no shipped caller today. Slice 6 (the WS server) is
+    paused.
+  - Read from the ruling by the analysis session, not said by the maintainer: slices 4 and 5, which
+    make the browser sender of a hop-ordered track keep, repair and bound its sends, serve the same
+    path and are paused with the pull requests; so is the fix of the relayed gap cells'
+    slow-runner failures (#1199's diagnosis), which #1211 was.
   - "Can we keep diagnostics?": not answered by the maintainer. The analysis session answered no,
     the diagnostics are not kept, with the cost and readers below; the maintainer has not ruled on
     it. Nothing of them is on `main`.
