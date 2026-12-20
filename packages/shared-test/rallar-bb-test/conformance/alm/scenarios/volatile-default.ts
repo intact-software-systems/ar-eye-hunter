@@ -94,17 +94,17 @@ function toVolatileStorageWindowAssertions(
 /** Both inbound lanes of the session store: every connect starts the RTC transport beside the socket, on any carrier. */
 const SESSION_INBOUND_LANES = ['/ws', '/rtc'] as const;
 
-/** Bounds the wait for a lane's first batch, which follows the connect by about one engine round once its page owns it. */
+/** Bounds the wait for a lane's first conversation list, which follows the connect by about one engine round once its page owns it. */
 const INBOUND_START_UP_TIMEOUT_MS = 30_000;
 
 /**
- * The page's inbound lanes finished their start-up look. Each lane of the session store reports its `recovery`, with
- * whatever outcome, at its first work batch, which follows the list of its session's conversations that the batch's
- * look reads first; so a storage window opened after these waits holds no start-up read. A lane runs no batch before
- * its page owns its work: where another tab holds that, the wait ends the cell at its timeout, before any window opens.
- * Only a run whose cells each connect their own page waits, which the lane marks by recording told skips on those
- * connects: the hosted combined recipe connects once, long before the cell, names no connect of the cell's own, and
- * records none (`trackBreakListener`).
+ * The page's inbound lanes finished their start-up look. Each lane of the session store states `conversations-listed`
+ * once its first list of its session's conversations ended, whether or not it then runs any work: an idle lane runs no
+ * batch, so it never states its `recovery`. A storage window opened after these waits holds no start-up read. A lane
+ * lists nothing before its page owns its work: where another tab holds that, the wait ends the cell at its timeout,
+ * before any window opens. Only a run whose cells each connect their own page waits, which the lane marks by recording
+ * told skips on those connects: the hosted combined recipe connects once, long before the cell, names no connect of the
+ * cell's own, and records none (`trackBreakListener`).
  */
 function toInboundStartUpWaits(step: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     if (!isAlmToldSkipRecorded(step)) {
@@ -118,7 +118,8 @@ function toInboundStartUpWaits(step: AlmConformanceStepInput): readonly RallarBl
             kind: 'diagnostic',
             topic: ALM_STORAGE_DIAGNOSTICS_TOPIC,
             payloadPath: 'data',
-            contains: `"kind":"recovery","storeId":"${RECOVERED_STORE_PREFIXES.sessionInbound}:${sessionId}${lane}"`
+            contains:
+                `"kind":"conversations-listed","storeId":"${RECOVERED_STORE_PREFIXES.sessionInbound}:${sessionId}${lane}"`
         },
         timeoutMs: INBOUND_START_UP_TIMEOUT_MS
     }));

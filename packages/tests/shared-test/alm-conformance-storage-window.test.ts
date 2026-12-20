@@ -94,7 +94,7 @@ describe('storage counter window', () => {
 
     // The start-up list of a lane that starts after the connect is a read of the connect, not of the send.
     it.each(ALM_CONFORMANCE_CARRIERS)(
-        'opens each lane volatile-default window over %s only once both inbound lanes reported their first batch',
+        'opens each lane volatile-default window over %s only once both inbound lanes ended their first conversation list',
         (carrier) => {
             const lane = { ...toConformanceInput(carrier), trackBreakListener: 'record' as const };
             const combined = createAlmConformanceRecipes(toConformanceInput(carrier)).find((candidate) => candidate.scenarioId === 'volatile-default')!;
@@ -114,7 +114,7 @@ describe('storage counter window', () => {
                         kind: 'wait',
                         match: {
                             topic: 'rallar.browser.alm.storage',
-                            contains: '"kind":"recovery","storeId":"browser-session-inbound:' +
+                            contains: '"kind":"conversations-listed","storeId":"browser-session-inbound:' +
                                 `{resultCache.${recipe.recipeId}-connect.value.sessionId}/${lane}"`
                         }
                     });
