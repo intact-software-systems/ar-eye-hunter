@@ -76,6 +76,8 @@ sent without a receipt stays a stated limit. Edge-order streams (`docs/rallar-al
 | 2026-12-20 | O1, seed 15: a skip told twice under 5 s of refused writes (in person; first decided overnight)                                                         | "Keep it as a limit (Recommended)": the limits page keeps the stated cost: the rule test does not by itself catch a tab that never renews; that bug has its own unit test. Not picked: "Narrow the test's excuse", "Never tell twice". D1120.                                                                                                  |
 | 2026-12-20 | O2 (C2): a skip told before any listener (in person; first decided overnight)                                                                           | "State it: subscribe first (Recommended)": it stays listed as open against Done, as a stated limit. Not picked: "Replay to a late listener", "Hold the notice for a listener". D1120.                                                                                                                                                          |
 | 2026-12-20 | O5, outage loss: `buffered-track-drains` over rtc, a sender's out-of-order backlog resend after an outage (in person)                                   | "Fix the sender first (Recommended)": the sender resends a conversation's backlog oldest first, test-first in its own change (#1214, D1128) after #1211; #1195 stays in draft until it lands, then its cell must pass under the 6x throttle. #1195 changes no cell and no burst. Not picked: "Land #1195 now, fix sender next", "State the limit, no sender fix", "Shrink the test burst". D1120. |
+| 2026-12-20 | O3 (C3e): the told start of `lost-stream-start-bounded` where a run records no told notice (in person; first decided overnight)                         | "Record the notice in the harness (Recommended)": every run of the cell records it; the cell waits for it in every run (`7f3f254543`). Not picked: "Accept the stated gap", "Add a product diagnostic". D1120. |
+| 2026-12-20 | O4: a message listener that never settles (in person; first decided overnight)                                                                          | "State the limit, pin with a test (Recommended)": pinned by `al-session-unsettled-listener.test.ts` (`c48c886806`); the whole lane stops, not only the conversation. Not picked: "Stop and tell the app", "Give up and move on". D1120. |
 
 Everything else here is a proposal of this plan.
 
@@ -105,7 +107,7 @@ Everything else here is a proposal of this plan.
 - **Round 14, by the controller (not product decisions).** The `conversations-listed` start-up storage event, which
   the `volatile-default` cell waits for; and the seed-31 teller fix: each telling look claims anew.
 
-Round 14 (D1120). O1 and O2 were first decided overnight under the maintainer's standing instruction of 2026-12-20 ('Choose evidence first if the recommended option is a hand-wave opinion by an agent. Then choose recommended options through the night.'), by the analysis session; the maintainer then ruled both in person on 2026-12-20, by their own picks via question cards, relayed by the analysis session (section 2's table). O5 was ruled the same way. O3 and O4 stay as decided overnight under that instruction, not ruled by the maintainer:
+Round 14 (D1120). O1 and O2 were first decided overnight under the maintainer's standing instruction of 2026-12-20 ('Choose evidence first if the recommended option is a hand-wave opinion by an agent. Then choose recommended options through the night.'), by the analysis session; the maintainer then ruled both in person on 2026-12-20, by their own picks via question cards, relayed by the analysis session (section 2's table). O5 was ruled the same way, and so were O3 and O4, first decided overnight under that instruction:
 
 - **O1, seed 15: a skip told twice under refused writes.** Ruled: "Keep it as a limit (Recommended)". Not picked:
   "Narrow the test's excuse", "Never tell twice". The limits page keeps the stated cost: the rule test does not by
@@ -140,12 +142,51 @@ Round 14 (D1120). O1 and O2 were first decided overnight under the maintainer's 
   5). The sender fix is draft PR #1214 (D1128): after an outage the sender resends a conversation's backlog oldest
   first; it lands after #1211. #1195 stays in draft until it lands, then the `buffered-track-drains` cell must pass
   under the 6x throttle. #1195 changes no cell and no burst.
-- **O3 (C3e), the `lost-stream-start-bounded` lane cell's `entered-2` witness is not restored.** A session states no
-  ordering position and no give-up diagnostic, so where no listener is recorded (hosted combined recipe, Hetzner)
-  the entry is witnessed only by 2 and 3 in order, 1 absent, and the sender's gap NACK. Restoring it needs a new
-  product diagnostic. Accepted as stated; not proven.
-- **O4, a listener that never settles stops its conversation untold** (limits page, "Stated; not measured",
-  `f3f1ef9628`). Open against section 8.
+- **O3 (C3e), the told start of `lost-stream-start-bounded` where a run records no told notice. Ruled by the maintainer
+  in person on 2026-12-20.** Question as shown: "#1195, a test-strength question; nothing changes for apps. When the
+  first message of an ordered conversation never arrives, a tab waits 7 to 10.5 s, tells the app 'started here' and
+  delivers from message 2. Some test-lab runs do not record what the app is told. There the test still sees 2 and 3
+  arrive in order, 1 never arrive, and the receiver ask for 1, but not the 'started here' notice itself. Overnight I
+  accepted that as a stated gap. How should the start be proven in those runs?" Picked: "Record the notice in the
+  harness (Recommended)". Not picked: "Accept the stated gap", "Add a product diagnostic". Found from the code: the gate
+  `isAlmToldSkipRecorded` (`alm-cell-told-skip-waits.ts`) is false only where a caller of `createAlmConformanceRecipes`
+  passes no `trackBreakListener`: the Hetzner entries (manifests 18 and 22, `hetzner-alm-manifest-entries.ts`, the
+  hosted combined recipe) and unit-test fixtures. The lane (`full-stack-alm-conformance.spec.ts`), local and in every
+  hosted Actions lane, always passes `record`. The Hetzner entries withhold `lost-stream-start-bounded` on its every
+  carrier (D669; pinned in `hetzner-alm-manifest-entries.test.ts`), so no run of the cell went without the notice: the
+  overnight record that the hosted combined recipe ran it unrecorded was wrong. Built (`7f3f254543`, the pin test red
+  first): the cell waits for the told `started-here` 1-1 whatever its caller records; its unrecorded branch, dead in
+  every run, is deleted, and a run that recorded none would fail the wait, not pass without it. No second check was
+  added. The gate stays: other cells use it, and `volatile-default`, which the Hetzner entries carry, uses it to wait
+  for a start-up event of the cell's own connect, which a combined recipe drops. Recording was not turned on for
+  Hetzner: it runs no cell with the told check, it would add told-skip guard waits to every cell it carries, and
+  manifests 18 and 22 stay as recorded. Not proven: nothing left for this cell. As first decided overnight: the
+  `entered-2` witness is not restored; a session states no ordering position and no give-up diagnostic, so where no
+  listener is recorded the entry is witnessed only by 2 and 3 in order, 1 absent, and the sender's gap NACK; accepted as
+  stated, not proven.
+- **O4, a message listener that never settles. Ruled by the maintainer in person on 2026-12-20.** Question as shown:
+  "#1195. If an app's message listener for an ordered conversation never finishes (its promise never resolves), that
+  conversation delivers nothing more while the tab is open: every later message waits behind the stuck one, and the app
+  is not told why. Other conversations keep working. It is a bug in the app's listener, but the platform answers it with
+  silence. What should the platform do?" Picked: "State the limit, pin with a test (Recommended)". Not picked: "Stop and
+  tell the app", "Give up and move on". No product change and no timer. Pinned by
+  `al-session-unsettled-listener.test.ts` ("a session whose app listener never settles on one ordered conversation",
+  three cases, memory and IndexedDB; `c48c886806`). It shows more than the question said. The page's lane hands its
+  claims one at a time (`runClaimedWork` in `al-work-loop.ts`; the inbound lane passes no `runClaimGroup`), so the stuck
+  lane delivers nothing more at all: not that conversation, not another conversation on the same carrier (`beside 1`),
+  not an unordered message. Only the page's other carrier's lane delivers on (`other-lane 1`, `other-lane 2`). So "Other
+  conversations keep working" holds only for conversations that arrive over the other carrier. Nothing is told while the
+  stuck copies' rows last (copies living 600 s, run to 90 s, far past the 7 to 10.5 s give-up). Once their rows end
+  (lifetime plus 10 s; copies living 30 s, run to 120 s) the other lane tells each ordered copy the stuck lane holds:
+  `delivery-unfinished` for the one the listener holds, `held-message-expired` for the others; the unordered copy ends
+  untold; with only the stuck lane running nothing is told. On `main` (84b353ee88) the first case's shape freezes the
+  same: delivered exactly `stuck 1`, `other-lane 1`, `other-lane 2` on memory and IndexedDB, no resync. Adapted for main
+  only where it lacks: no session-conversation fixtures (head's `session()` copied inline with a fixed 600 s lifetime,
+  `T0`, the storages and a 0.5 s run loop inline), no told-skip listener and no `appHandOvers` (lanes straight from
+  `createInboundTestRuntime`, ws and rtc on the same stores; "nothing told" read through `onResyncRequired`), only
+  `Date` faked, a 120 s case timeout. The limits page states it so. It stays listed under "Open against Done" as a
+  stated limit. As first decided overnight: the limits page's entry (`f3f1ef9628`, "Stated; not measured"), open against
+  section 8.
 
 ## 3. Why the design changes
 
@@ -368,13 +409,13 @@ Open against Done (section 8), not accepted as limits:
    subscribe first").
 2. A buffer past 256 held messages: the app hears `onResyncRequired`, not a skip per message.
 3. An unreadable record with no later message: nothing is told (also in the limits of task 3).
-4. A listener that never settles stops its conversation untold (O4).
+4. A listener that never settles stops its lane, untold while the stuck copies' rows last (O4): a stated limit, ruled
+   by the maintainer on 2026-12-20 ("State the limit, pin with a test").
 5. The N-tab repeat telling under refused writes (O1): a change to promise 1, ruled by the maintainer on 2026-12-20
    ("Keep it as a limit").
 
-Not proven: the `lost-stream-start-bounded` entry witness where no listener is recorded (O3); the relayed cells'
-skip branch live, pending the hosted 15 s re-plan job; `buffered-track-drains` over rtc (O5), which waits for the
-sender fix (#1214) and must pass at 6x.
+Not proven: the relayed cells' skip branch live, pending the hosted 15 s re-plan job; `buffered-track-drains` over rtc
+(O5), which waits for the sender fix (#1214) and must pass at 6x.
 
 - **A conversation record the page cannot read.** As ruled: the page deletes the record and the copies held under
   it, tells the app `conversation-broken` once, and the next message enters as a fresh start. Decided while building,
@@ -501,10 +542,10 @@ Slices 1 and 2 are built in the pull request that adds this plan. Each later sli
 ## 8. Done
 
 Both promises hold in the rule test and the hosted full-scope lane on every carrier; the limits page has no entry left
-that says an ordered conversation can stop untold, other than a lost last message sent without a receipt; the traffic
-limits of slices 3 to 5 are met and checked; the five items under "Open against Done" in slice 2 are closed or
-ruled, a skip told before the app subscribes (O2) among them; and
-`plans/active/alm-v1-production-readiness.md` records the result. Then this file is deleted.
+that says an ordered conversation can stop untold, other than a lost last message sent without a receipt and a listener
+that never settles (O4, ruled 2026-12-20 a stated limit); the traffic limits of slices 3 to 5 are met and checked; the
+five items under "Open against Done" in slice 2 are closed or ruled, a skip told before the app subscribes (O2) among
+them; and `plans/active/alm-v1-production-readiness.md` records the result. Then this file is deleted.
 
 ## 9. Risks
 

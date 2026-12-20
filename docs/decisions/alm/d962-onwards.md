@@ -5891,8 +5891,10 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Question: #1195 round 14 rulings. Four questions ruled by the maintainer, each relayed (R-A2 from
   the previous owner's hand-over, Q1 to Q3 by the analysis session through the orchestrator); two
   decisions first made overnight (O1, O2), then ruled by the maintainer in person on 2026-12-20; and
-  the outage-loss question (O5), ruled by the maintainer in person on 2026-12-20. The in-person
-  rulings are the maintainer's own picks via question cards, relayed by the analysis session.
+  the outage-loss question (O5), the lane cell's told start (O3) and the never-settling listener
+  (O4), ruled by the maintainer in person on 2026-12-20, O3 and O4 first decided overnight. The
+  in-person rulings are the maintainer's own picks via question cards, relayed by the analysis
+  session.
 - Options: word for word below, the picked option first.
 - Decision:
   - **R-A2, the two relayed cells.** Question: "What should #1195 do for these two cells
@@ -5990,14 +5992,72 @@ option texts were the drafted options with their costs. The shortened wording sh
     "State the limit, no sender fix", "Shrink the test burst". The sender fix is draft PR #1214
     (D1128), which lands after #1211. #1195 changes no cell and no burst; its
     `buffered-track-drains` cell waits for the sender fix (#1214) and must pass at 6x.
+  - **O3 (C3e), the told start of `lost-stream-start-bounded` where a run records no told notice.
+    Ruled by the maintainer in person on 2026-12-20.** Question as shown: "#1195, a test-strength
+    question; nothing changes for apps. When the first message of an ordered conversation never
+    arrives, a tab waits 7 to 10.5 s, tells the app 'started here' and delivers from message 2. Some
+    test-lab runs do not record what the app is told. There the test still sees 2 and 3 arrive in
+    order, 1 never arrive, and the receiver ask for 1, but not the 'started here' notice itself.
+    Overnight I accepted that as a stated gap. How should the start be proven in those runs?"
+    Answer: "Record the notice in the harness (Recommended)". Not picked: "Accept the stated gap",
+    "Add a product diagnostic". Found from the code: the gate `isAlmToldSkipRecorded`
+    (`alm-cell-told-skip-waits.ts`) is false only where a caller of `createAlmConformanceRecipes`
+    passes no `trackBreakListener`: the Hetzner entries (manifests 18 and 22,
+    `hetzner-alm-manifest-entries.ts`, the hosted combined recipe) and unit-test fixtures. The lane
+    (`full-stack-alm-conformance.spec.ts`), local and in every hosted Actions lane, always passes
+    `record`. The Hetzner entries withhold `lost-stream-start-bounded` on its every carrier (D669;
+    pinned in `hetzner-alm-manifest-entries.test.ts`), so no run of the cell went without the
+    notice: the overnight record that the hosted combined recipe ran it unrecorded was wrong. Built
+    (`7f3f254543`, the pin test red first): the cell waits for the told `started-here` 1-1 whatever
+    its caller records; its unrecorded branch, dead in every run, is deleted, and a run that
+    recorded none would fail the wait, not pass without it. No second check was added. The gate
+    stays: other cells use it, and `volatile-default`, which the Hetzner entries carry, uses it to
+    wait for a start-up event of the cell's own connect, which a combined recipe drops. Recording
+    was not turned on for Hetzner: it runs no cell with the told check, it would add told-skip guard
+    waits to every cell it carries, and manifests 18 and 22 stay as recorded. Not proven: nothing
+    left for this cell. First decided overnight under the maintainer's standing instruction of
+    2026-12-20, by the analysis session, as a stated gap: the `entered-2` witness not restored, the
+    entry witnessed where no listener is recorded only by 2 and 3 in order, 1 absent, and the
+    sender's gap NACK.
+  - **O4, a message listener that never settles. Ruled by the maintainer in person on 2026-12-20.**
+    Question as shown: "#1195. If an app's message listener for an ordered conversation never
+    finishes (its promise never resolves), that conversation delivers nothing more while the tab is
+    open: every later message waits behind the stuck one, and the app is not told why. Other
+    conversations keep working. It is a bug in the app's listener, but the platform answers it with
+    silence. What should the platform do?" Answer: "State the limit, pin with a test (Recommended)".
+    Not picked: "Stop and tell the app", "Give up and move on". No product change and no timer.
+    Pinned by `al-session-unsettled-listener.test.ts` ("a session whose app listener never settles
+    on one ordered conversation", three cases, memory and IndexedDB; `c48c886806`). It shows more
+    than the question said. The page's lane hands its claims one at a time (`runClaimedWork` in
+    `al-work-loop.ts`; the inbound lane passes no `runClaimGroup`), so the stuck lane delivers
+    nothing more at all: not that conversation, not another conversation on the same carrier
+    (`beside 1`), not an unordered message. Only the page's other carrier's lane delivers on
+    (`other-lane 1`, `other-lane 2`). So "Other conversations keep working" holds only for
+    conversations that arrive over the other carrier. Nothing is told while the stuck copies' rows
+    last (copies living 600 s, run to 90 s, far past the 7 to 10.5 s give-up). Once their rows end
+    (lifetime plus 10 s; copies living 30 s, run to 120 s) the other lane tells each ordered copy
+    the stuck lane holds: `delivery-unfinished` for the one the listener holds,
+    `held-message-expired` for the others; the unordered copy ends untold; with only the stuck lane
+    running nothing is told. On `main` (84b353ee88) the first case's shape freezes the same:
+    delivered exactly `stuck 1`, `other-lane 1`, `other-lane 2` on memory and IndexedDB, no resync.
+    Adapted for main only where it lacks: no session-conversation fixtures (head's `session()`
+    copied inline with a fixed 600 s lifetime, `T0`, the storages and a 0.5 s run loop inline), no
+    told-skip listener and no `appHandOvers` (lanes straight from `createInboundTestRuntime`, ws and
+    rtc on the same stores; "nothing told" read through `onResyncRequired`), only `Date` faked, a
+    120 s case timeout. First decided overnight under the maintainer's standing instruction of
+    2026-12-20, by the analysis session, as the limits page's entry (`f3f1ef9628`, "Stated; not
+    measured"), open against the plan's Done.
 - Reason, as the picked options give it: R-A2, the app is always told and #1195 can go on to ready;
   Q1, the app resyncs either way, so only the wording differs; Q2, an exact range would need the
   record the cap just removed; Q3, the message did not expire, the page ran out of time to keep it.
-  O1 and O2: as each states. O5: no known loss case ships.
+  O1 and O2: as each states. O5: no known loss case ships. O3: every run of the cell records the
+  notice, so the existing told check runs in each. O4: as the picked option states, the limit is
+  stated and pinned.
 - Limits (`docs/rallar-alm-limits.md`): Q1's entry on `delivery-unfinished` with nothing after it,
   Q2's on the 256 ordering snapshots, Q3's `held-message-lost` in the entry closed by #1195; O1 and
   O2 in the entry on telling each skip once, both ruled by the maintainer on 2026-12-20. O5: no
-  limits entry; the loss is fixed at the sender (#1214).
+  limits entry; the loss is fixed at the sender (#1214). O3: no limits entry. O4: the entry on a
+  message listener that never settles, ruled by the maintainer on 2026-12-20.
 - Code and tests: R-A2,
   `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/relay-path/relayed-gap-outcome.ts` and
   `packages/tests/shared-test/alm-relayed-gap-outcome.test.ts`; O1, the excuse
@@ -6005,7 +6065,10 @@ option texts were the drafted options with their costs. The shortened wording sh
   the committed seed 15 case; O2,
   `packages/tests/shared/alm/inbound/session-conversation/al-session-late-track-break-listener.test.ts`
   and `apps/relic-hunters-v1/tests/relic-hunters-runtime.test.ts`. Q1 to Q3: no change. O5: no
-  change in #1195; the sender change is #1214's (D1128).
+  change in #1195; the sender change is #1214's (D1128). O3,
+  `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/fault-streams/lost-stream-start-bounded.ts`
+  and its pin in `packages/tests/shared-test/alm-conformance-fault-streams.test.ts`; O4,
+  `packages/tests/shared/alm/inbound/session-conversation/al-session-unsettled-listener.test.ts`.
 - Source: #1195, round 14;
   [`plans/active/alm-ordered-delivery.md`](../../../plans/active/alm-ordered-delivery.md), section 2.
 
