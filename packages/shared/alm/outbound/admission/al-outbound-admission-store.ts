@@ -100,7 +100,11 @@ import {
     type ALOutboundCommitConflictCount
 } from './commit-fences/al-outbound-commit-conflicts.ts';
 import { readALOutboundCurrentCommitFences } from './commit-fences/read-al-outbound-current-commit-fences.ts';
-import { readALOutboundSendGuards, type ALOutboundSendGuards } from './read-al-outbound-send-guards.ts';
+import {
+    readALOutboundSendGuards,
+    type ALOutboundSendGuardKind,
+    type ALOutboundSendGuards
+} from './read-al-outbound-send-guards.ts';
 import type { ALOutboundDroppedPositions } from './sequencing/al-outbound-dropped-positions.ts';
 import type {
     ALOutboundRoomSentFloorChange,
@@ -421,6 +425,12 @@ export type ALOutboundDurableEffect<TPrepared> =
          * a superseding latest-wins admission decides per recipient by (`toALOutboundPriorsPastSuperseded`).
          */
         servedRecipientPeerIds: readonly string[] | null;
+        /**
+         * Present on the copies of a relay's retried forward past its message's end (D1126): the copy is sent although
+         * its sent row ended, and no receipt row decides its send (`readALOutboundSendGuards`). Absent on every other
+         * send.
+         */
+        pastEnd?: true;
     }>
     | Readonly<{
         kind: 'ack-timeout';
@@ -560,8 +570,11 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
         messages: readonly ALMessage[]
     ) => Promise<readonly PromiseSettledResult<boolean>[]>;
 
-    /** The supersedence check and then the receipt state of one canonical message, read in one session. */
-    readonly readSendGuards: (message: ALMessage) => Promise<ALOutboundSendGuards>;
+    /**
+     * The end, the supersedence and then the receipt state of one canonical message, read in one session; a
+     * `past-end` send is not stopped by the end and reads no receipt (`readALOutboundSendGuards`).
+     */
+    readonly readSendGuards: (message: ALMessage, send: ALOutboundSendGuardKind) => Promise<ALOutboundSendGuards>;
 
     /** True while the admission fact is retained, including after the canonical payload expired. */
     readonly hasSentMessageAdmission: (msgId: string) => Promise<boolean>;
@@ -825,8 +838,10 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         );
     }
 
-    async readSendGuards(message: ALMessage): Promise<ALOutboundSendGuards> {
-        return await this.backend.readWithin((session) => readALOutboundSendGuards(this.reads, session, message));
+    async readSendGuards(message: ALMessage, send: ALOutboundSendGuardKind): Promise<ALOutboundSendGuards> {
+        return await this.backend.readWithin((session) =>
+            readALOutboundSendGuards(this.reads, session, { message, send })
+        );
     }
 
     async hasSentMessageAdmission(msgId: string): Promise<boolean> {

@@ -27,8 +27,6 @@ import {
     AL_SUBMISSION_NOT_READY_RETRY_MS,
     ALOutboundDispatchPlan,
     ALOutboundMessageRuntime,
-    ALOutboundRepairRequest,
-    ALOutboundRepairTrackingPlan,
     writeALOutboundRuntimeDiagnostic,
     type ALOutboundCancelOutcome,
     type ALOutboundEnqueueResult,
@@ -100,11 +98,6 @@ import {
     toRtcPlannedOutboundDispatch,
     toRtcUnaddressedDispatchPlan
 } from './dispatch-plan/to-rtc-planned-outbound-dispatch.ts';
-import type { ToRtcServedRecipientPeerIdsInput } from './dispatch-plan/to-rtc-served-recipient-peer-ids.ts';
-import {
-    toRtcTargetedRepairDispatchPlan,
-    toRtcTargetedRepairRefusalPlan
-} from './dispatch-plan/to-rtc-targeted-repair-dispatch-plan.ts';
 import { isRtcEnqueueBreakerSuccess } from './is-rtc-enqueue-breaker-success.ts';
 import {
     OverlayMulticastDispatchPlan,
@@ -126,7 +119,7 @@ import {
 import { computeRtcReceiptKeyRefusal } from './receipt-proof/compute-rtc-receipt-key-refusal.ts';
 import { createRtcRecipientAuthentication } from './receipt-proof/create-rtc-recipient-authentication.ts';
 import { toRtcReceiptProofDispatchPlan } from './receipt-proof/to-rtc-receipt-proof-dispatch-plan.ts';
-import { createRtcInboundRoutes, toRtcAcceptedOverlayAdjacency } from './resolve-rtc-upstream-peer-id.ts';
+import { createRtcInboundRoutes } from './resolve-rtc-upstream-peer-id.ts';
 import type { RtcInboundRoutes } from './resolve-rtc-upstream-peer-id.ts';
 import {
     computeRtcRoomSnapshotAdmission,
@@ -135,6 +128,7 @@ import {
 } from './room-authority/rtc-room-snapshot-admission.ts';
 import { toALLayoutPlanningContext } from './room-authority/to-al-layout-planning-context.ts';
 import { RtcOutboundSubmission } from './rtc-outbound-submission.ts';
+import { RtcRepairPlanner } from './rtc-repair-planner.ts';
 import { toALOutboundDropReasonCodeFromHandlingPlan } from './to-al-outbound-drop-reason-code-from-handling-plan.ts';
 import { toRtcControlHandoffError } from './to-rtc-control-handoff-error.ts';
 import { toRtcSentPositionRecordingPlan } from './to-rtc-sent-position-recording-plan.ts';
@@ -144,14 +138,9 @@ import {
     computeRtcLeaderRefusal,
     toRtcEmptyAudienceDispatchPlan,
     toRtcFrozenAudienceDispatchPlan,
-    toRtcFrozenAudienceRepairPlan,
     toRtcOriginFrozenMessage
 } from './web-rtc-overlay-frozen-audience.ts';
-import {
-    createRtcRelayForward,
-    planRtcFailedPeerRepair,
-    toRtcRetriedCopyRetransmission
-} from './web-rtc-overlay-missing-recipient-repair.ts';
+import { createRtcRelayForward, toRtcRetriedCopyRetransmission } from './web-rtc-overlay-missing-recipient-repair.ts';
 
 type RtcOutboundCarrierHooks = Pick<
     ALOutboundMessageRuntime.Dependencies<ALOutboundTransportMessage>,
@@ -199,12 +188,6 @@ interface RtcOriginAdmittedMessage {
     readonly availability: RtcOutboundCarrierAvailability;
     readonly policy: ALQosNormalizationResult;
     readonly message: ALMessage;
-}
-
-/** A targeted repair's room authority, with the layouts it routes the repaired copy over. */
-interface RtcTargetedRepairAdmission {
-    readonly admission: RtcRoomSnapshotAdmission;
-    readonly layouts: ToRtcServedRecipientPeerIdsInput['layouts'];
 }
 
 export namespace WebRtcOverlayMulticastManager {
@@ -286,6 +269,7 @@ export class WebRtcOverlayMulticastManager {
     private readonly outboundDiagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
     private readonly clock: ALOutboundMessageRuntime.Clock;
     private readonly submission: RtcOutboundSubmission;
+    readonly #repairs: RtcRepairPlanner;
     /** A `receiver` or `leader` leg is carried only by a page that can verify its recipients' signatures. */
     private readonly canVerify: boolean;
     private readonly selfPrincipalId: string;
@@ -329,6 +313,17 @@ export class WebRtcOverlayMulticastManager {
             faultPort: dependencies.faultPort,
             qosProvider: dependencies.qosProvider,
             diagnostics: dependencies.outboundDiagnostics
+        });
+        this.#repairs = new RtcRepairPlanner({
+            selfPeerId: dependencies.connectionService.input.sessionId,
+            readyPeerIdsForLane: () => this.connectionService.readyPeerIdsForLane(),
+            groupCache: dependencies.groupCache,
+            overlayCache: dependencies.overlayCache,
+            nowMs: () => this.clock.nowMs(),
+            readOutboundObservation: (msg) => this.readOutboundObservation(msg),
+            readOutgoingEffectivePolicy: (msg) =>
+                this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg)).effective,
+            replanOutgoingMessage: (msg) => this.planOutgoingMessage(msg, 'replan')
         });
         this.outboundRuntime = this.createOutboundRuntime(dependencies);
     }
@@ -392,7 +387,7 @@ export class WebRtcOverlayMulticastManager {
                 this.#publications.planRepair(
                     msg,
                     request,
-                    (isTargetAdmitted) => this.planRepairMessage(msg, request, isTargetAdmitted)
+                    (isTargetAdmitted) => this.#repairs.planRepairMessage(msg, request, isTargetAdmitted)
                 )
         };
     }
@@ -1218,78 +1213,5 @@ export class WebRtcOverlayMulticastManager {
             }
         }
         return computeRtcRoomSnapshotAdmission({ ...observation, fromPeerId: undefined, recipientPeerId });
-    }
-
-    private planRepairMessage(
-        msg: ALMessage,
-        request: ALOutboundRepairRequest,
-        isRepairTargetAdmitted: RtcSignedPublicationCarrier.RepairTargetAdmission
-    ): ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined {
-        if (request.requestedByPeerId) {
-            return toRtcFrozenAudienceRepairPlan(
-                this.planTargetedRepairDispatch(msg, request.requestedByPeerId, request.repair),
-                this.connectionService.input.sessionId
-            );
-        }
-
-        if (request.failedPeerIds.length > 0) {
-            const selfPeerId = this.connectionService.input.sessionId;
-            return planRtcFailedPeerRepair({
-                msg,
-                request,
-                selfPeerId,
-                adjacency: toRtcAcceptedOverlayAdjacency(this.readOutboundObservation(msg), selfPeerId),
-                planOutgoingMessage: (repairMsg) => this.planOutgoingMessage(repairMsg, 'replan'),
-                isRepairTargetAdmitted
-            });
-        }
-
-        return undefined;
-    }
-
-    private planTargetedRepairDispatch(
-        msg: ALMessage,
-        peerId: string,
-        repair: ALOutboundRepairTrackingPlan
-    ): ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined {
-        if (peerId === this.connectionService.input.sessionId) {
-            return undefined;
-        }
-
-        if (!this.connectionService.readyPeerIdsForLane().includes(peerId)) {
-            return undefined;
-        }
-
-        const { admission, layouts } = this.readTargetedRepairAdmission(msg, peerId);
-        if (admission.kind === 'unauthorized' || admission.kind === 'pending') {
-            return toRtcTargetedRepairRefusalPlan(msg, admission.kind);
-        }
-        return toRtcTargetedRepairDispatchPlan({
-            msg,
-            peerId,
-            selfPeerId: this.connectionService.input.sessionId,
-            repair,
-            effective: this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg)).effective,
-            dispatch: this.planOutgoingMessage(msg, 'replan'),
-            layouts
-        });
-    }
-
-    private readTargetedRepairAdmission(msg: ALMessage, peerId: string): RtcTargetedRepairAdmission {
-        const roomRef = readALTargetGroupRef(msg);
-        const { overlayId, layoutChanges } = this.readOutboundObservation(msg);
-        const overlay = overlayId ? this.overlayCache.read(overlayId) : undefined;
-        const admission = computeRtcRoomSnapshotAdmission({
-            message: msg,
-            snapshot: roomRef ? this.readGroupSnapshotByRef(roomRef) : undefined,
-            overlay,
-            layoutChanges,
-            selfPeerId: this.connectionService.input.sessionId,
-            fromPeerId: undefined,
-            recipientPeerId: peerId,
-            ingressHopVerdict: 'judged',
-            nowMs: this.clock.nowMs()
-        });
-        return { admission, layouts: toALLayoutPlanningContext(admission, overlay) };
     }
 }

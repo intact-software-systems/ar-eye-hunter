@@ -56,7 +56,7 @@ async function readResumedRow<TPrepared>(
     if (sent === undefined) {
         return [];
     }
-    const guards = await readALOutboundSendGuards(reads, session, sent.msg);
+    const guards = await readALOutboundSendGuards(reads, session, { message: sent.msg, send: 'receipted' });
     const receiptOpen = guards.kind === 'current' && guards.receiptState !== undefined &&
         !isALOutboundReceiptComplete(guards.receiptState);
     return guards.kind === 'current' && (receiptOpen || working.working.has(msgId)) ? [sent.msg] : [];

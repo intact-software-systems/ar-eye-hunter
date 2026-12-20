@@ -138,7 +138,7 @@ describe('the guards a prepared send rechecks before its carrier runs', () => {
         await admitGuardedMessage(admissionStore, message, OUTBOUND_TEST_SEND_PLANNER);
 
         const recorded = recordIndexedDbTransactions();
-        const guards = await admissionStore.readSendGuards(message);
+        const guards = await admissionStore.readSendGuards(message, 'receipted');
 
         expect(guards).toEqual({ kind: 'current', receiptState: undefined });
         expect(recorded.modes()).toEqual(['readonly']);
@@ -152,7 +152,7 @@ describe('the guards a prepared send rechecks before its carrier runs', () => {
         await admitGuardedMessage(admissionStore, message, ACKED_PLANNER);
 
         const recorded = recordIndexedDbTransactions();
-        const guards = await admissionStore.readSendGuards(message);
+        const guards = await admissionStore.readSendGuards(message, 'receipted');
 
         expect(guards.kind).toBe('current');
         expect(guards.kind === 'current' ? guards.receiptState?.expectedPeerIds : undefined)
@@ -179,8 +179,8 @@ describe('the guards a prepared send rechecks before its carrier runs', () => {
 
         const recorded = recordIndexedDbTransactions();
         const [olderGuards, newerGuards] = [
-            await admissionStore.readSendGuards(older),
-            await admissionStore.readSendGuards(newer)
+            await admissionStore.readSendGuards(older, 'receipted'),
+            await admissionStore.readSendGuards(newer, 'receipted')
         ];
 
         expect(olderGuards).toEqual({ kind: 'superseded' });
@@ -199,8 +199,25 @@ describe('the guards a prepared send rechecks before its carrier runs', () => {
         await writeCorruptReceiptRow(dbName, message);
 
         const recorded = recordIndexedDbTransactions();
-        expect(await admissionStore.readSendGuards(message)).toEqual({ kind: 'ended' });
+        expect(await admissionStore.readSendGuards(message, 'receipted')).toEqual({ kind: 'ended' });
         expect(recorded.modes()).toEqual(['readonly']);
+    });
+
+    it('answers current for the past-end copy of an ended message, without reading its receipt (D1126)', async () => {
+        const dbName = `send-guards-past-end-${crypto.randomUUID()}`;
+        const { admissionStore } = createGuardsTestStores(dbName);
+        const message = createOutboundMessage('past-end');
+        await admitGuardedMessage(admissionStore, message, ACKED_PLANNER);
+        const read = await admissionStore.readRepairMessage(message.id.msgId, ACKED_PLANNER);
+        expect(await admissionStore.commitBundle(toALOutboundReadMessageEndBundle(message, read))).toBe('committed');
+        // A read of the message's receipt would throw, so only a skipped read answers.
+        await writeCorruptReceiptRow(dbName, message);
+
+        expect(await admissionStore.readSendGuards(message, 'past-end')).toEqual({
+            kind: 'current',
+            receiptState: undefined,
+            carrierPriorSeq: undefined
+        });
     });
 
     it.each(['hit', 'miss'] as const)(

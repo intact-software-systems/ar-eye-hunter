@@ -34,6 +34,7 @@ import {
     computeALInboundOrderingAcceptance
 } from '../al-inbound-planner-snapshot.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
+import { toALInboundControlOwnersMutation } from '../control/al-inbound-control-rows.ts';
 import {
     isALInboundGapNackIntent,
     toALInboundGapRenewalEffects
@@ -325,7 +326,10 @@ function computeRelayAcknowledgements(
     }
     return {
         completedEffects: changes.completedEffects,
-        mutations: [...changes.mutations, toControlOwnerMutation(read, transition.pending.expireAtTimestamp)]
+        mutations: [
+            ...changes.mutations,
+            toALInboundControlOwnersMutation(read, plan.forwarding.nextHopPeerIds, transition.pending.expireAtTimestamp)
+        ]
     };
 }
 
@@ -335,26 +339,6 @@ function toImmediateAckStatus(plan: ALMessageHandlingPlan, shouldForward: boolea
         return 'forwarded';
     }
     return isALInboundDeliveringPlan(plan) ? 'delivered' : toALInboundHopCompletionStatus(plan);
-}
-
-function toControlOwnerMutation(
-    read: ALInboundMessageReadDto,
-    pendingExpireAtTimestamp: number | undefined
-): ALInboundAdmissionMutation {
-    return {
-        kind: 'set-control-owners',
-        msgId: read.msg.id.msgId,
-        value: computeInboundControlOwnerIndex(
-            read.controlOwners,
-            read.msg.id.senderId,
-            read.plan.forwarding.nextHopPeerIds
-        ),
-        expireAtTimestamp: resolveExpireAtTimestampWithFallback(
-            pendingExpireAtTimestamp,
-            read.retention.controlPendingTtlMs,
-            read.nowMs
-        )
-    };
 }
 
 /**
@@ -442,26 +426,4 @@ function toCompletedAckEffects(
         status: completed.status,
         expireAtTimestamp: pending.expireAtTimestamp ?? ack.expireAtTimestamp
     })];
-}
-
-function computeInboundControlOwnerIndex(
-    current: ALInboundMessageReadDto['controlOwners'],
-    senderId: string,
-    peerIds: readonly string[]
-): NonNullable<ALInboundMessageReadDto['controlOwners']> {
-    if (current?.ambiguous) {
-        return current;
-    }
-    const values = new Map(current?.values.map((value) => [value.peerId, value.senderId]) ?? []);
-    for (const peerId of peerIds) {
-        const existing = values.get(peerId);
-        values.set(peerId, existing === undefined || existing === senderId ? senderId : null);
-    }
-    if (values.size > AL_MESSAGE_RESOURCE_LIMITS.collectionEntries) {
-        return { ambiguous: true, values: [] };
-    }
-    return {
-        ambiguous: false,
-        values: [...values].map(([peerId, ownerSenderId]) => ({ peerId, senderId: ownerSenderId }))
-    };
 }

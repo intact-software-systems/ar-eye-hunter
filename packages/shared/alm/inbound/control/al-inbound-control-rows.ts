@@ -1,11 +1,14 @@
 import type { ALControlPersistenceValue } from '../../../al-contracts/al-control.ts';
+import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALAdmissionBackend, ALAdmissionWriteContext } from '../../al-admission-backend.ts';
 import { decodeALAdmissionControlValue } from '../../al-admission-value-validation.ts';
+import { resolveExpireAtTimestampWithFallback } from '../../ALStoreRetention.ts';
 import type {
     ALInboundAdmissionMutation,
     ALInboundAdmissionObservations,
     ALInboundControlDecisionSurface,
-    ALInboundControlOwnerIndex
+    ALInboundControlOwnerIndex,
+    ALInboundMessageReadDto
 } from '../al-inbound-admission-store.ts';
 import {
     decodeALInboundControlOwnerIndex,
@@ -66,6 +69,49 @@ export async function readStoredControlOwnerIndex(
     msgId: string
 ): Promise<ALInboundControlOwnerIndex | undefined> {
     return await database.read(toALInboundControlOwnersKey(namespace, msgId), decodeALInboundControlOwnerIndex);
+}
+
+/**
+ * The owner index once it tracks each of `peerIds`, a child hop a relay row of the message waits on, under the
+ * message's original sender, so their controls read that row; it expires with the row.
+ */
+export function toALInboundControlOwnersMutation(
+    read: Pick<ALInboundMessageReadDto, 'msg' | 'controlOwners' | 'retention' | 'nowMs'>,
+    peerIds: readonly string[],
+    pendingExpireAtTimestamp: number | undefined
+): ALInboundControlMutation {
+    return {
+        kind: 'set-control-owners',
+        msgId: read.msg.id.msgId,
+        value: computeALInboundControlOwnerIndex(read.controlOwners, read.msg.id.senderId, peerIds),
+        expireAtTimestamp: resolveExpireAtTimestampWithFallback(
+            pendingExpireAtTimestamp,
+            read.retention.controlPendingTtlMs,
+            read.nowMs
+        )
+    };
+}
+
+function computeALInboundControlOwnerIndex(
+    current: ALInboundControlOwnerIndex | undefined,
+    senderId: string,
+    peerIds: readonly string[]
+): ALInboundControlOwnerIndex {
+    if (current?.ambiguous) {
+        return current;
+    }
+    const values = new Map(current?.values.map((value) => [value.peerId, value.senderId]) ?? []);
+    for (const peerId of peerIds) {
+        const existing = values.get(peerId);
+        values.set(peerId, existing === undefined || existing === senderId ? senderId : null);
+    }
+    if (values.size > AL_MESSAGE_RESOURCE_LIMITS.collectionEntries) {
+        return { ambiguous: true, values: [] };
+    }
+    return {
+        ambiguous: false,
+        values: [...values].map(([peerId, ownerSenderId]) => ({ peerId, senderId: ownerSenderId }))
+    };
 }
 
 /** Which message a child's control is about, and the child hop it came from. */
