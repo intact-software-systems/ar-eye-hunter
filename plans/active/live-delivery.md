@@ -11,9 +11,9 @@ The binding decisions cover [delivery](../../docs/decisions/alm/d962-onwards.md#
 [replica transport](../../docs/decisions/alm/d962-onwards.md#d1123) and
 [qualification](../../docs/decisions/alm/d962-onwards.md#d1124).
 The PR records delivery progress. [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194)
-holds the investigation. [PR #1208](https://github.com/intact-software-systems/ar-eye-hunter/pull/1208)
-contains the diagnostic work. Reproduce measurements with those instruments present on both
-sides of a comparison. This plan does not depend on merging that PR to review the design.
+holds the investigation. The diagnostic work landed on `main` in
+[#1208](https://github.com/intact-software-systems/ar-eye-hunter/pull/1208) on 2026-12-19.
+Reproduce measurements with those instruments present on both sides of a comparison.
 
 **Scope.** Ruled on 2026-12-19: this is its own track after ALM 1.0. It changes none of the exit
 criteria in [the readiness plan](alm-v1-production-readiness.md). Until a slice here lands, an RTC
