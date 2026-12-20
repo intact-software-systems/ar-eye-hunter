@@ -217,3 +217,16 @@ export async function placementPrecision(page: Page) {
     await button(page, 'More tools').click();
     await page.getByText('Advanced', { exact: true }).click();
 }
+
+export function worldName(page: Page) {
+    return button(page, 'Worlds').locator('.world-name');
+}
+
+// Phone history controls overlay the canvas and change independently of the paint.
+export function workshopFrame(canvas: Locator, name?: string) {
+    return canvas.screenshot({
+        style: '.studio.workshop .history { visibility: hidden; }',
+        scale: 'css',
+        path: name && test.info().outputPath(name + '.png')
+    });
+}

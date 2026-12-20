@@ -1136,7 +1136,6 @@ dialog input {
 
 .studio > header > nav:has(.creation-back) {
     gap: 0;
-    flex-wrap: nowrap;
 }
 .studio > header > nav > .creation-back {
     color: var(--mint);

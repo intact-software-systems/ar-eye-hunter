@@ -57,7 +57,7 @@
         grid-column: 1;
         grid-row: 3;
         border-radius: 0;
-        max-height: max(300px, 44dvh);
+        max-height: max(300px, round(44dvh, 1px));
     }
     .workshop-strip, .workshop-actions {
         grid-column: 1 / 3;

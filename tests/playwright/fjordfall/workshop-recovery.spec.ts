@@ -6,6 +6,8 @@ import {
     button,
     loseGraphicsContext,
     picture,
+    placementPrecision,
+    workshopFrame,
     worldFile
 } from './studio-controls.ts';
 
@@ -36,6 +38,7 @@ test('recover offline edits then transfer a tested creation without carrying the
     expect(privateCopy.world.objects).toHaveLength(0);
     await button(page, 'Close').click();
     await button(page, 'Place in world').click();
+    await placementPrecision(page);
     await page.getByRole('spinbutton', { name: 'Height' }).fill('1');
     await button(page, 'Place').click();
     await expect(button(page, 'Saved')).toBeVisible();
@@ -65,8 +68,8 @@ test('keep the draft status, depth and next steps easy to reach after Make 3D', 
     const life = button(page, 'Bring to life');
     const place = button(page, 'Place in world');
     const depth = page.getByRole('slider', { name: 'Thickness', exact: true });
-    await expect(life).toHaveCSS('background-color', 'rgb(96, 237, 195)', { timeout: 1800 });
-    await expect(place).not.toHaveCSS('background-color', 'rgb(96, 237, 195)');
+    await expect(place).toHaveCSS('background-color', 'rgb(96, 237, 195)', { timeout: 1800 });
+    await expect(life).not.toHaveCSS('background-color', 'rgb(96, 237, 195)');
     await expect(page.getByText('Draft saved', { exact: true })).toBeInViewport();
     await button(page, 'Shape').click();
     await expect(depth).toBeInViewport({ ratio: 1 });
@@ -146,6 +149,7 @@ test('draw a new layer, protect it, change its extrusion and update the 3D draft
     await page.getByLabel('Drawing canvas').click();
     await expect(page.getByRole('alert')).toContainText('Unlock');
     await page.reload();
+    await button(page, 'More tools').click();
     await button(page, 'Layers').click();
     await expect(button(page, 'Unlock layer')).toBeVisible();
     await expect(depth).toHaveValue('2');
@@ -157,6 +161,7 @@ test('draw a new layer, protect it, change its extrusion and update the 3D draft
     await button(page, 'Make 3D').click();
     await expect(page.getByLabel('Creation workshop')).toBeVisible();
     await button(page, 'Draw').click();
+    await button(page, 'More tools').click();
     await button(page, 'Layers').click();
     await depth.selectOption('8');
     await button(page, 'Done').click();
@@ -222,7 +227,6 @@ test('mirror one five pixel brush dab, undo and redo once, then export the same 
 test('keep drawing controls in reach on a small phone and centre the canvas again after zooming', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
-    await button(page, 'More tools').click();
     const canvas = page.getByLabel('Drawing canvas');
     for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
         await page.setViewportSize(viewport);
@@ -231,6 +235,7 @@ test('keep drawing controls in reach on a small phone and centre the canvas agai
         expect.soft((await button(page, 'Enter world').boundingBox())!.y).toBeLessThan(15);
         if (viewport.width === 320) {
             await expect.soft(button(page, 'Eraser')).toBeInViewport({ ratio: 1, timeout: 1200 });
+            await button(page, 'More tools').click();
         }
         for (const name of ['Clear', 'Drawing options', 'Layers', 'Make 3D']) {
             await expect(button(page, name)).toBeInViewport({ ratio: 1, timeout: 1400 });
@@ -551,6 +556,7 @@ test('shuffle an editable starter without losing earlier art, resume and undo a 
     await button(page, 'Add as layer').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
+    await button(page, 'More tools').click();
     await expect(button(page, 'Layers')).toContainText('2');
     await button(page, 'Colour #cc4144').click();
     await page.getByLabel('Drawing canvas').click();
@@ -614,7 +620,7 @@ test('sample a different view in Create without changing the model', async ({ pa
     await picture(page, 'material-picker');
     await button(page, 'Use material').click();
     await expect(button(page, 'Colour #12151c')).toHaveAttribute('aria-pressed', 'true');
-    await expect(button(page, 'Undo')).toBeDisabled();
+    await expect(page.getByLabel('Undo', { exact: true })).toBeDisabled();
 });
 
 test('show readable surface names in the picker and keep it available inside small landscape projections', async ({ page }) => {
@@ -860,6 +866,7 @@ test('paint a face and a face pattern, reopen the placed model and recover the e
     expect(Object.values(item.sketch.faceInks ?? {}).sort()).toEqual([56, 8]);
     expect(item.sketch.overrides).toEqual({});
     await button(page, 'Close').click();
+    await button(page, 'Edit tools').click();
     await button(page, 'Edit creation').click();
     await expect(page.getByLabel('Creation workshop')).toBeVisible();
     await expect(button(page, 'Saved')).toBeVisible();
@@ -891,19 +898,19 @@ test('change the finish of orange paint in the live workshop and save independen
     const slider = (name: string) => page.getByRole('slider', { name, exact: true });
     await expect(slider('Gloss')).toHaveValue('0');
     await expect(button(page, 'Saved')).toBeVisible();
-    const original = await canvas.screenshot();
+    const original = await workshopFrame(canvas);
     let previous = original;
     for (const name of ['Gloss', 'Reflection', 'Transparency']) {
         await slider(name).press('End');
         await expect(slider(name)).toHaveValue('100');
         await expect(button(page, 'Saved')).toBeVisible();
-        await expect.poll(async () => previous.equals(await canvas.screenshot())).toBe(false);
-        previous = await canvas.screenshot();
+        await expect.poll(async () => previous.equals(await workshopFrame(canvas))).toBe(false);
+        previous = await workshopFrame(canvas);
     }
     expect(errors).toEqual([]);
     await button(page, 'Reset finish').click();
     await expect(slider('Transparency')).toHaveValue('0');
-    await expect.poll(async () => original.equals(await canvas.screenshot())).toBe(true);
+    await expect.poll(async () => original.equals(await workshopFrame(canvas))).toBe(true);
     await button(page, 'Undo').click();
     await expect(slider('Reflection')).toHaveValue('100');
     await slider('Transparency').press('Home');

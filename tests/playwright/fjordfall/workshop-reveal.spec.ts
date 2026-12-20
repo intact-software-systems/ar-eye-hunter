@@ -43,7 +43,7 @@ test('Make 3D starts with the workshop backdrop even on the first frame', async 
     expect(blue, 'Workshop blue sky instead of the orange world horizon ' + sky).toBeGreaterThan(red);
 });
 
-test('add Drive after keeping Fly without a premature swimming warning or idle preview controls', async ({ page }) => {
+test('add Drive after keeping Fly and preview swimming without replacing either', async ({ page }) => {
     await page.goto('/#studio');
     for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Fly', 'Keep for later', 'Bring to life']) {
         await button(page, name).click();
@@ -51,14 +51,16 @@ test('add Drive after keeping Fly without a premature swimming warning or idle p
     const picker = page.getByRole('dialog', { name: 'Bring to life' });
     await expect(button(page, 'Drive')).toBeInViewport();
     await expect(picker.getByRole('alert')).toHaveCount(0);
-    await expect(picker.getByText(/ready to swim/)).toHaveCount(0);
-    await expect(picker.getByRole('button', { name: /Pause preview|Resume preview/ })).toHaveCount(0);
+    await expect(picker.getByLabel('Swimming preview')).toBeVisible();
+    await button(page, 'Pause preview').click();
+    await expect(button(page, 'Resume preview')).toBeVisible();
     await button(page, 'Drive').click();
     await expect(page.getByLabel('Drive preview')).toBeVisible();
     await button(page, 'Keep for later').click();
     await button(page, 'Bring to life').click();
     await button(page, 'Swim').click();
-    await expect(picker.getByRole('alert')).toContainText(/movement before swimming/);
+    await expect(picker.getByRole('alert')).toHaveCount(0);
+    await expect(button(page, 'Choose world')).toBeEnabled();
     await button(page, 'Back').click();
     await expect(picker.getByRole('alert')).toHaveCount(0);
     await button(page, 'Cancel').click();

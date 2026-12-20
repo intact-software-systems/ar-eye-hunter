@@ -4,9 +4,11 @@ import {
     type Page
 } from '@playwright/test';
 import sharp from 'sharp';
+
 import {
     button,
     picture,
+    workshopFrame,
     worldFile
 } from './studio-controls.ts';
 
@@ -16,7 +18,7 @@ async function view(page: Page, angle: string, name: string) {
     await button(page, 'Done').click();
     await expect(page.getByLabel('Camera view', { exact: true })).toHaveText(angle);
     const canvas = page.getByLabel('Creation workshop', { exact: true });
-    return canvas.screenshot({ path: test.info().outputPath(name + '.png'), scale: 'css' });
+    return workshopFrame(canvas, name);
 }
 
 test.beforeEach(async ({ page, context }) => {
@@ -65,10 +67,10 @@ test('stripe a smooth trout offline', async ({ page, browserName, hasTouch }) =>
     if (touch) {
         const start = { x, y: y - 36 };
         await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
-        await expect.poll(async () => (await stage.screenshot()).equals(front)).toBe(false);
+        await expect.poll(async () => (await workshopFrame(stage)).equals(front)).toBe(false);
         await picture(page, 'pressed');
         await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
-        await expect.poll(async () => (await stage.screenshot()).equals(front)).toBe(true);
+        await expect.poll(async () => (await workshopFrame(stage)).equals(front)).toBe(true);
         await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
         await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + 48 }] });
         await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -76,7 +78,7 @@ test('stripe a smooth trout offline', async ({ page, browserName, hasTouch }) =>
     }
     else {
         await page.mouse.move(x, y - 36);
-        await expect.poll(async () => (await stage.screenshot()).equals(front)).toBe(false);
+        await expect.poll(async () => (await workshopFrame(stage)).equals(front)).toBe(false);
         await picture(page, 'hover');
         await page.mouse.down();
         await page.mouse.move(x, y + 48);

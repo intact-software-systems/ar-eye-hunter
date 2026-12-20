@@ -5,7 +5,8 @@ import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjo
 import {
     button,
     changePlaySpeed,
-    picture
+    picture,
+    worldName
 } from './studio-controls.ts';
 
 for (const weather of ['Snow', 'Rain']) {
@@ -86,7 +87,7 @@ test('a solid canopy shelters the walkway in a snowy photo', async ({ page }) =>
             mimeType: 'application/json',
             buffer: Buffer.from(JSON.stringify({ ...base, objects }))
         });
-        await expect(button(page, 'Worlds')).toHaveText(name);
+        await expect(worldName(page)).toHaveText(name);
         await button(page, 'Build').click();
         await button(page, 'Enter world').click();
         await changePlaySpeed(page, '0');

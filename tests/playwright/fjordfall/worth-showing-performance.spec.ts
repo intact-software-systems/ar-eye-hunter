@@ -1,10 +1,23 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
 import { createTrout } from '../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { swimIssue } from '../../../apps/fjordfall/src/play/swimming/swim-issue.ts';
 import { starterTerrain } from '../../../apps/fjordfall/src/terrain/starter-terrain.ts';
-import { createObject, createWorld, type WorldObject } from '../../../apps/fjordfall/src/world/fjord-world.ts';
-import { button, drawBoot, picture } from './studio-controls.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    button,
+    drawBoot,
+    picture,
+    worldName
+} from './studio-controls.ts';
 
 test.use({ hasTouch: true });
 
@@ -124,7 +137,7 @@ async function switchWorlds(page: Page, chromium: boolean) {
         for (const label of ['Fjordfall · 0 objects', 'Busy shore · 24 objects']) {
             await button(page, 'Worlds').click();
             await button(page, label).click();
-            await expect(button(page, 'Worlds')).toHaveText(label.split(' · ')[0]);
+            await expect(worldName(page)).toHaveText(label.split(' · ')[0]);
         }
         await button(page, 'Enter world').click();
         await button(page, 'Edit world').click();
@@ -174,7 +187,7 @@ for (const [width, height] of [[390, 844], [844, 390]]) {
                 mimeType: 'application/json',
                 buffer: Buffer.from(JSON.stringify(busyShore()))
             });
-            await expect(button(page, 'Worlds')).toHaveText('Busy shore');
+            await expect(worldName(page)).toHaveText('Busy shore');
             await button(page, 'Enter world').click();
             await expect(button(page, 'Edit world')).toBeVisible();
             for (let i = 0; i < 3; i++) {
