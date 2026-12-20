@@ -96,6 +96,12 @@
     gap: 4px;
 }
 .drawing:has(.tools[data-folded=true]) .drawing-actions > button { min-width: 44px; height: 44px; }
+/* Keep the folded tools under the same fingertips through the first mark and Undo. */
+.drawing-actions .wake:disabled { display: none; }
+.drawing:has(.tools[data-folded=true]) .drawing-actions .wake:disabled {
+    display: flex;
+    visibility: hidden;
+}
 @media(max-width:700px) and (orientation: portrait) {
     .drawing .tools[data-folded=false] button { min-width: 44px; width: 12.5%; }
     .drawing .tools[data-folded=false] .fold-tools { order: -1; }

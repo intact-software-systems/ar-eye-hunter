@@ -2,6 +2,37 @@ import { expect, test } from '@playwright/test';
 
 import { button, picture } from './studio-controls.ts';
 
+test('the first stroke keeps Fill under the same fingertip when Wake up appears', async ({ page, hasTouch }) => {
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    const fill = button(page, 'Fill');
+    const eraser = button(page, 'Eraser');
+    for (const [width, height] of [[390, 844], [320, 568], [480, 800], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        await button(page, 'Pencil').click();
+        const before = (await fill.boundingBox())!;
+        const erase = (await eraser.boundingBox())!;
+        expect(Math.min(before.width, before.height, erase.width, erase.height)).toBeGreaterThanOrEqual(44);
+        await page.getByLabel('Drawing canvas').click();
+        await expect(button(page, 'Wake up')).toBeVisible();
+        const x = before.x + before.width / 2;
+        const y = before.y + before.height / 2;
+        if (hasTouch) {
+            await page.touchscreen.tap(x, y);
+        }
+        else {
+            await page.mouse.click(x, y);
+        }
+        await expect(fill).toHaveAttribute('aria-pressed', 'true', { timeout: 1200 });
+        expect(await fill.boundingBox()).toEqual(before);
+        expect(await eraser.boundingBox()).toEqual(erase);
+        await button(page, 'Undo').click();
+        await expect(button(page, 'Wake up')).toBeHidden();
+        expect(await fill.boundingBox()).toEqual(before);
+        expect(await eraser.boundingBox()).toEqual(erase);
+    }
+});
+
 test('first marks leave space for drawing with a single 3D route', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();

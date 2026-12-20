@@ -391,7 +391,8 @@ function DrawingActions(
 ) {
     const goal = useContext(ChallengeGoalContext);
     const sketch = studio.snapshot().world.sketch;
-    const original = !studio.selection && !studio.room && sketch.grid.some(Boolean);
+    const soloDrawing = !studio.selection && !studio.room;
+    const marked = sketch.grid.some(Boolean);
 
     return (
         <div className="drawing-actions">
@@ -409,13 +410,22 @@ function DrawingActions(
                 fit={fit}
             />
             {!studio.selection && <LayerPanel studio={studio} active={active?.id ?? ''} select={select} />}
-            {original && !hideGuide && (
-                <button className="try-ideas" aria-label="Make it magical" title="Make it magical" onClick={ideas}>
-                    <WandSparkles />
-                    <span>Make it magical</span>
-                </button>
+            {soloDrawing && (
+                <>
+                    {marked && !hideGuide && (
+                        <button
+                            className="try-ideas"
+                            aria-label="Make it magical"
+                            title="Make it magical"
+                            onClick={ideas}
+                        >
+                            <WandSparkles />
+                            <span>Make it magical</span>
+                        </button>
+                    )}
+                    <button className="wake" disabled={!marked} onClick={wake}>Wake up</button>
+                </>
             )}
-            {original && <button className="wake" onClick={wake}>Wake up</button>}
             <button
                 aria-current={goal === 'Make 3D' ? 'step' : undefined}
                 className="primary"

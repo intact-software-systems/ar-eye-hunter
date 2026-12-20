@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { button } from './studio-controls.ts';
 
-const sizes = [[320, 480], [320, 568], [480, 320], [512, 320], [568, 320], [844, 390]];
+const sizes = [[320, 480], [320, 568], [390, 780], [480, 320], [512, 320], [568, 320], [844, 390]];
 for (const [width, height] of sizes) {
     test(
         'keep selected Build actions aligned and the world clear at ' + width + 'x' + height,
@@ -25,6 +25,9 @@ for (const [width, height] of sizes) {
                     const world = (await canvas.boundingBox())!;
                     if (step === 'Hide tools') {
                         expect.soft(world.width * world.height / (width * height)).toBeGreaterThanOrEqual(.65);
+                        for (const name of ['Powers', 'Show tools']) {
+                            await expect(button(page, name)).toBeInViewport({ ratio: 1, timeout: 1500 });
+                        }
                     }
                     else {
                         await expect(heading).toBeVisible();

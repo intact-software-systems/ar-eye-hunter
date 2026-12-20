@@ -1202,6 +1202,12 @@ dialog.field-guide[open] > .row:first-child {
     font-size:13px;
     overflow-wrap:anywhere;
 }
-.collapsed .selection-actions[data-powers=true] { grid-template-columns:repeat(2,minmax(44px,1fr)); }
+.build .inspector.collapsed:has(.selection-actions[data-powers=true]) { padding-inline: 4px; }
+.collapsed .selection-actions[data-powers=true] { grid-template-columns: minmax(44px, 1fr) 44px; }
+.collapsed .selection-actions .current-powers span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 .collapsed .selection-actions[data-powers=true] > button:only-of-type { grid-column:1; }
 .collapsed .selection-actions[data-powers=true] > .sheet { grid-column:2; }

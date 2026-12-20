@@ -37,3 +37,11 @@ The tablet player used Powers in Archipelago after reopening. Shape opened inste
 Two cars stayed on land when their owners had sailed only in Try Float. Keeping the ability and moving the home are independent decisions. After keeping Float on an ungrouped solo resident on land, Move to water starts an adjustable search. Move here confirms. Cancel keeps the original home. On a dry site the message reports the search limit and offers Keep original spot. Reopening settings keeps Try ahead of Remove. Two explorers had hit Remove at the previous Try position.
 
 Tests first reproduced the absent action and shifted Remove control. Review then reproduced a valid Float resident whose Return home and stored route stayed on land after moving to water. Apply the same transformation as manual placement. The confirmed home and route retain their offsets. The separate dry-world test initially found a generic message where the search explanation belonged. The corrected flow passed 481 focused unit tests and 18 browser checks. Review independently confirmed movement of nonzero offsets and blocked confirmation on dry ground.
+
+## Buttons stay under the finger
+
+After Undo at 390 × 780, the previous layout put 96.36% of Show tools inside the viewport. Movement text wrapped above Stay. The folded controls now measure 51 × 44 and 44 × 44. The original Undo check stayed unchanged. The revised suite checks full visibility, including this viewport. All 36 focused browser checks passed.
+
+Three portrait trials selected Eraser when aiming at Fill. Wake up appeared with the first stroke, moving Fill from x = 119.81 to 100.61. Reserve the space while folded, leaving the unavailable action disabled and hidden. The regression compares the same tap point through first mark and Undo. All 36 drawing checks passed.
+
+The repeat browser run spanning both changes caught the same Undo issue on all three projects, with 205 passes and two skips before correction. The first production measurement after the fixes and the new trial action was 1,992,000 compressed bytes.
