@@ -175,10 +175,7 @@ export interface ALOutboundRepairRequest {
     /** The recipient a relay asked the repair for, admitted in its place; absent, the requester is the recipient. */
     readonly logicalRecipientPeerId?: string;
     readonly failedPeerIds: readonly string[];
-    /**
-     * The peers whose terminal NACK refused the message for good: a retry sends them nothing and routes nothing
-     * through them. Empty for a repair no receipt timed out.
-     */
+    /** Peers a terminal NACK refused for good: a retry or repair sends them nothing and routes nothing through them. */
     readonly refusedPeerIds: readonly string[];
     /** The next hops whose subtree the receipt saw complete; empty for a retry no receipt timed out. */
     readonly completedHopPeerIds: readonly string[];
@@ -981,7 +978,10 @@ export class ALOutboundMessageRuntime<TPrepared> {
             intent: 'repair',
             phase: 'immediate',
             origin: 'repair',
-            options: { attemptIdentity: retransmission.attemptIdentity }
+            options: {
+                attemptIdentity: retransmission.attemptIdentity,
+                retriedForward: true
+            }
         });
         return ALOutboundMessageRuntime.toEnqueueResult(computed, retransmission.msg);
     }

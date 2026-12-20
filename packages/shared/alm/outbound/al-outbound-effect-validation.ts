@@ -99,6 +99,7 @@ export function decodeALOutboundEffectPayload<TPrepared>(
         'phase',
         'sentPositions',
         'servedRecipientPeerIds',
+        'pastEnd',
         'entry',
         'replaceExisting',
         'msgId',
@@ -257,7 +258,10 @@ function decodeALOutboundSendEffect<TPrepared>(
         'attemptIdentity',
         'phase',
         'servedRecipientPeerIds'
-    ], ['sentPositions']);
+    ], ['sentPositions', 'pastEnd']);
+    if (payload.pastEnd !== undefined && payload.pastEnd !== true) {
+        throw new TypeError('Persisted AL past-end send marker must be true');
+    }
     const message = decodeALOutboundMessageReference(payload.message);
     const sentPositions = decodeALOutboundSentPositionRecord(payload.sentPositions);
     const msg = preparedRead.message;
@@ -287,7 +291,8 @@ function decodeALOutboundSendEffect<TPrepared>(
         sentPositions,
         servedRecipientPeerIds: payload.servedRecipientPeerIds === null
             ? null
-            : decodeALOutboundServedRecipientPeerIds(payload.servedRecipientPeerIds)
+            : decodeALOutboundServedRecipientPeerIds(payload.servedRecipientPeerIds),
+        ...(payload.pastEnd === true ? { pastEnd: true } : {})
     };
 }
 

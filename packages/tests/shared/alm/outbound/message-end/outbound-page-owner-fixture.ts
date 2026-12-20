@@ -78,7 +78,7 @@ export async function readSendGuardKind(
     stores: ALOutboundRuntimeStores<OutboundTestPayload>,
     message: ALMessage
 ): Promise<string> {
-    return (await stores.admissionStore.readSendGuards(message)).kind;
+    return (await stores.admissionStore.readSendGuards(message, 'receipted')).kind;
 }
 
 /** The `end-message` row a conflicting end of the message retained, in whatever status it reached. */

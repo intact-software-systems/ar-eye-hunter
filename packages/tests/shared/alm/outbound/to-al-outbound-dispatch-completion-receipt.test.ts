@@ -57,6 +57,7 @@ function toRead(
             preparedMessages: [],
             ackTracking
         },
+        storedMessage: undefined,
         pendingAck,
         acks,
         nowMs: 3_000
