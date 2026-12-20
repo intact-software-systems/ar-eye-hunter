@@ -17,6 +17,7 @@ import { LibraryBackupPanel } from './backup/library-backup-panel.tsx';
 import { LibraryAccount } from './library-account.tsx';
 import { LibraryCard, WorkingDraftCard } from './library-card.tsx';
 import { versionHeads, type LibraryVersion } from './library-version.ts';
+import { LivingGallery } from './living-gallery.tsx';
 import { SaveVersionControls } from './save-version-controls.tsx';
 import type { WorkingDraft, WorkingDraftList } from './working-drafts.ts';
 import './library.css';
@@ -56,6 +57,7 @@ interface CardNotice {
 }
 
 interface CollectionProps {
+    readonly children: ReactNode;
     readonly versions: LibraryVersion[];
     readonly ready: boolean;
     readonly actions: LibraryActions;
@@ -110,14 +112,15 @@ export function LibraryPanel({ studio, close, children, expanded, visible }: Lib
                     <BookOpen />My library
                 </summary>
                 <fieldset disabled={busy}>
-                    {active && (
-                        <LibraryPostcards
-                            versions={versions}
-                            play={view.pending || view.busy || studio.room ? undefined : play}
-                        />
-                    )}
                     {typeof notice === 'string' && notice && <p role="alert">{notice}</p>}
-                    <Collection versions={versions} actions={actions} ready={active && !busy} />
+                    <Collection versions={versions} actions={actions} ready={active && !busy}>
+                        {active && (
+                            <LibraryPostcards
+                                versions={versions}
+                                play={view.pending || view.busy || studio.room ? undefined : play}
+                            />
+                        )}
+                    </Collection>
                     <LibraryBackupPanel
                         key={fileSession}
                         studio={studio}
@@ -186,7 +189,7 @@ function useVersions(studio: Studio, active: boolean): Versions {
     return { versions, notice, message, busy: saving || !ready, change, fileSession };
 }
 
-function Collection({ versions, actions, ready }: CollectionProps) {
+function Collection({ versions, actions, ready, children }: CollectionProps) {
     const saveHeading = useRef<HTMLHeadingElement>(null);
     const { result, retry } = useWorkingDrafts(actions.studio, versions, ready);
     const heads = versionHeads(versions);
@@ -197,19 +200,23 @@ function Collection({ versions, actions, ready }: CollectionProps) {
     const count = heads.length + (result?.drafts.length ?? 0);
     return (
         <>
-            {count > 0 && (
-                <div className="library-heading">
-                    <strong>{count === 1 ? '1 item' : count + ' items'}</strong>
-                    <button
-                        onClick={() => {
-                            saveHeading.current?.focus();
-                            saveHeading.current?.scrollIntoView({ block: 'start' });
-                        }}
-                    >
-                        Go to save options
-                    </button>
-                </div>
-            )}
+            <div className="library-tools">
+                {children}
+                {ready && <LivingGallery heads={heads} />}
+                {count > 0 && (
+                    <div className="library-heading">
+                        <strong>{count === 1 ? '1 item' : count + ' items'}</strong>
+                        <button
+                            onClick={() => {
+                                saveHeading.current?.focus();
+                                saveHeading.current?.scrollIntoView({ block: 'start' });
+                            }}
+                        >
+                            Go to save options
+                        </button>
+                    </div>
+                )}
+            </div>
             {families.size > 0 && (
                 <>
                     <h3>Look how it grew · {world.name}</h3>

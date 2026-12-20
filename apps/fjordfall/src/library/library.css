@@ -253,3 +253,40 @@ dialog:has(.worlds-heading) {
     border-radius: 8px;
     background: #91b1c6;
 }
+
+.then-and-now {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0,1fr));
+    gap: 4px;
+    text-align: center;
+}
+.then-and-now small { min-width: 0; }
+.library .then-and-now svg {
+    display: block;
+    width: 100%;
+    height: 72px;
+    background: #91b1c6;
+    border-radius: 8px;
+}
+
+.library-tools {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.library-tools > :is(section, button) { flex: 1; }
+.library-tools > .library-heading { flex: 1 0 100%; }
+@media (max-height: 420px) {
+    .library-tools { flex-wrap: nowrap; }
+    .library-tools > .library-heading { flex: 1; }
+    .library-tools .library-heading strong, .library-tools > section > button svg { display: none; }
+    .library-tools > button, .library-tools > :is(section, .library-heading) > button {
+        font-size: 13px;
+        white-space: normal;
+        padding: 4px;
+    }
+    .library-toggle[aria-expanded=true] .library-preview {
+        flex-wrap: nowrap;
+        width: 100%;
+    }
+}

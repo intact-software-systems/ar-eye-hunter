@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 
+import { IdeaPicture } from '../drawing/idea-picture.tsx';
 import { LibraryGift } from '../multiplayer/make-gift.tsx';
 import { Thumbnail } from '../rules/target-picker.tsx';
 import { LandscapePreview } from '../terrain/landscape-preview.tsx';
@@ -105,6 +106,25 @@ function versionLabel(entry: LibraryVersion, previous: LibraryVersion | undefine
     return (latest ? 'Latest · ' : '') + change;
 }
 
+function ThenAndNow({ entries, entry }: { readonly entries: LibraryVersion[]; readonly entry: LibraryVersion; }) {
+    const first = entries[entries.length - 1];
+    const drawing = first.kind === 'Draft' ? first.world.sketch : first.world.objects[0].sketch;
+    return (
+        <div role="group" aria-label="Then and now" className="then-and-now">
+            <small>
+                <IdeaPicture drawing={drawing} />
+                {first.parent ? 'Earliest' : 'First drawing'}
+            </small>
+            <small>
+                <Thumbnail item={entry.world.objects[0]} fit />Version {entries.length - entries.indexOf(entry)}
+            </small>
+            <small>
+                <Thumbnail item={entries[0].world.objects[0]} fit />Latest
+            </small>
+        </div>
+    );
+}
+
 export function LibraryCard({ head, versions, actions, compact }: LibraryCardProps) {
     const [selected, select] = useState(head.id);
     const entries = versionHistory(head, versions);
@@ -128,6 +148,9 @@ export function LibraryCard({ head, versions, actions, compact }: LibraryCardPro
                             </option>
                         ))}
                     </select>
+                    {head !== entry && (head.kind === 'Draft' || head.kind === 'Creation') && (
+                        <ThenAndNow entries={entries} entry={entry} />
+                    )}
                     {head !== entry && (
                         <button onClick={() => void save({ ...entry, parent: head.id })}>Restore as new version</button>
                     )}
