@@ -95,7 +95,7 @@ function usePatch({ studio, item }: ShapeDialogProps, minimum: number, direction
             select(undefined);
             return;
         }
-        const target = patch ?? pick(cursor?.x ?? rect.width / 2, cursor?.y ?? rect.height / 2, rect);
+        const target = patch ?? (cursor ? pick(cursor.x, cursor.y, rect) : firstSurface(rect));
         if (target && horizontal) {
             const dx = e.key === 'ArrowLeft' ? -1 : 1;
             select({ ...target, sideways: Math.max(-6, Math.min(6, target.sideways + dx)) });
@@ -105,6 +105,23 @@ function usePatch({ studio, item }: ShapeDialogProps, minimum: number, direction
                 ...target,
                 amount: Math.max(minimum, Math.min(4, target.amount + (e.key === 'ArrowUp' ? 1 : -1)))
             });
+        }
+    }
+    function firstSurface(rect: DOMRect) {
+        // An arch or a pair of legs can leave the centre ray empty. Only auto-aim the first keyboard edit.
+        const x = rect.width / 2;
+        const y = rect.height / 2;
+        const centre = pick(x, y, rect);
+        if (centre) {
+            return centre;
+        }
+        for (const fraction of [.05, .12, .22, .32]) {
+            const offset = fraction * Math.min(rect.width, rect.height);
+            const nearby = pick(x, y - offset, rect) ?? pick(x - offset, y, rect) ?? pick(x + offset, y, rect) ??
+                pick(x, y + offset, rect);
+            if (nearby) {
+                return nearby;
+            }
         }
     }
     function pick(x: number, y: number, rect: DOMRect) {
@@ -391,6 +408,13 @@ function useTouchShape(props: ShapeDialogProps) {
         item,
         settings
     ]);
+    const inward = useMemo(() => {
+        if (!patch || patch.amount <= 0 || settings.gesture !== 'Pull / push' || typeof result !== 'string') {
+            return false;
+        }
+        const trial = computeShapePatch(item, source, { ...settings, ...patch, amount: -1 });
+        return typeof trial !== 'string' && trial !== item;
+    }, [item, source, patch, settings, result]);
     const next = typeof result === 'string' ? item : result;
     const base = next.sketch;
     const label = directional
@@ -423,16 +447,45 @@ function useTouchShape(props: ShapeDialogProps) {
         ? 'Preview unavailable'
         : notice ||
             (typeof result === 'string'
-                ? result
+                ? inward ? 'Pull blocked. Try inward or touch another spot.' : result
                 : directional
                 ? label + ' · Shift + arrows to aim'
                 : label);
-    return { close, item, apply, editor, settings, next, base, message, setOptions, right, minimum, amount, recess };
+    return {
+        close,
+        item,
+        apply,
+        editor,
+        settings,
+        next,
+        base,
+        message,
+        setOptions,
+        right,
+        minimum,
+        amount,
+        recess,
+        inward
+    };
 }
 export function ShapeDialog(props: ShapeDialogProps) {
     const ref = usePlayDialog(props.play?.input);
-    const { close, item, apply, editor, settings, next, base, message, setOptions, right, minimum, amount, recess } =
-        useTouchShape(props);
+    const {
+        close,
+        item,
+        apply,
+        editor,
+        settings,
+        next,
+        base,
+        message,
+        setOptions,
+        right,
+        minimum,
+        amount,
+        recess,
+        inward
+    } = useTouchShape(props);
     const { patch, select } = editor;
     const [compact, collapse] = useState(false);
     return (
@@ -460,9 +513,15 @@ export function ShapeDialog(props: ShapeDialogProps) {
                         <>
                             <button
                                 disabled={!patch || amount <= minimum}
-                                onClick={() => patch && select({ ...patch, amount: amount - 1 })}
+                                onClick={() => patch && select({ ...patch, amount: inward ? -1 : amount - 1 })}
                             >
-                                {recess ? 'Less' : settings.gesture === 'Scarf' ? 'Narrow' : 'Push'}
+                                {inward
+                                    ? 'Try inward'
+                                    : recess
+                                    ? 'Less'
+                                    : settings.gesture === 'Scarf'
+                                    ? 'Narrow'
+                                    : 'Push'}
                             </button>
                             <button
                                 disabled={!patch || amount >= 4}

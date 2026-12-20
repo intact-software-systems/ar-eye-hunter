@@ -4,7 +4,7 @@ import { button } from '../../../tests/playwright/fjordfall/studio-controls.ts';
 import { colours } from '../src/drawing/palette.ts';
 import { art } from './strokes.ts';
 
-export async function drawRecipe(page: Page, name: string) {
+export async function drawRecipe(page: Page, name: string, strokes = art[name]) {
     const bounds = (await page.getByLabel('Drawing canvas').boundingBox())!;
     const size = Math.min(bounds.width, bounds.height) / 64;
     const pos = (x: number, y: number) =>
@@ -17,7 +17,7 @@ export async function drawRecipe(page: Page, name: string) {
             count++;
         }
     };
-    for (const [ink, kind, coords, fill] of art[name]) {
+    for (const [ink, kind, coords, fill] of strokes) {
         if (ink !== colour) {
             await button(page, 'Colour ' + colours[ink]).click();
             colour = ink;
