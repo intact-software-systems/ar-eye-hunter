@@ -28,7 +28,9 @@ const PAGES: Mode = { storage: 'indexeddb', receivers: 'pages', forOthers: 0.15,
  * One seed 7 and pages seed 6 stage `retention-ends` alone: copies whose rows end before their lifetime, which no other
  * case's copies do, and which only a look tells while nothing arrives. One seed 20 is a swept seed with its drawn stages,
  * kept because a copy it handed to the app had every completion write refused, so its delivery ended told
- * `delivery-unfinished`, as no other case's copy does.
+ * `delivery-unfinished`, as no other case's copy does. Pages seed 15 is a swept seed with its drawn stages, kept because
+ * a tab whose every write on a track was refused for its telling claim's length lost the claim and another tab told the
+ * skip again, the stated limit the rule excuses, as no other case does.
  */
 const CASES: readonly SessionGapRuleCase[] = [
     { ...ONE, seed: 1, stages: ['quiet', 'refuses-commits', 'wake-ups-removed-while-closed', 'away-throttled', 'replaced'] },
@@ -50,7 +52,8 @@ const CASES: readonly SessionGapRuleCase[] = [
     { ...PAGES, seed: 3, stages: ['refuses-commits', 'away-sender', 'refused-at-delivery', 'closed-while-telling'] },
     { ...PAGES, seed: 4, stages: ['quiet', 'away-listener', 'two-conversations', 'delivery-ends', 'held-past-lifetime'] },
     { ...PAGES, seed: 5, stages: ['quiet', 'refuses-commits', 'away-listener', 'refused-at-delivery', 'two-conversations'] },
-    { ...PAGES, seed: 6, stages: ['retention-ends'] }
+    { ...PAGES, seed: 6, stages: ['retention-ends'] },
+    { ...PAGES, seed: 15, stages: ['refuses-commits', 'reload-kept', 'away-listener', 'closed-while-telling'] }
 ];
 
 // GAP_RULE_SEEDS=<n> runs n seeds of every mode from GAP_RULE_FIRST_SEED instead, each with stages drawn from its seed.
