@@ -115,3 +115,24 @@ The distance is measured from the point the player asked to keep. A review simul
 The final home logic passed 2,776 Fjordfall tests in 350 files. Test typecheck and repository structure passed. The targeted browser runs spanned 417 detour checks, 177 drawing and return checks, 151 map and swimmer checks, 81 placement and play checks, 18 home checks and three final wording checks. Runs overlap and cover successive builds. The map run skipped two touch-only cases on desktop. The last production build passed all ten first-visit and offline checks with 1,992,654 compressed response bytes on both browser projects, leaving 7,346 bytes under the ceiling.
 
 These checks do not replace the discovery target, physical-device sessions, accessibility observations or owner decision in the [plan](../../../../plans/active/fjordfall-anything-anywhere.md). Keep the feature freeze.
+
+## Release review
+
+The [first ready run](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/50689362115) tested Linux browser builds and the complete PR range. Keep those findings separate from the narrower local checks.
+
+- Selection tests now check which resident stays selected and which actions appear. Rock teardown checks the lifetime of the instances, geometry and material. Three deliberate regressions failed the intended tests. All 62 original-behaviour checks and the changed-range coupling check passed after removing assertions about mock call counts.
+- In WebKit a pending canvas touch could produce a second click on Undo after a warning moved the toolbar. The corner test failed eight times. Suppress the synthetic click during placement. Eight repetitions then passed, plus 24 browser and 51 gesture checks.
+- The boat test now verifies both dry Blank world and the starter cove. The flying test checks the named new world before leaving a protected game. Stationary treasure uses Keep as is and an explicit one-metre shelf to test deeper water. With Undo enabled the folded tray left just 378 pixels for the canvas at 320 × 568. The revised tray keeps the original requirement above 398 pixels and checks all five second-row controls.
+- Wide fonts reproduced clipped world names, toolbars, flight and Face actions and a second library portrait below the screen. Keep the 44-pixel minimum, allow labels to wrap and fit the actions in the available rows. Local Verdana was a stress case. Linux remains a separate measurement.
+
+### Offline download
+
+Both lantern consumers request beacon levels 0 through 2. Low draws the light without a model. The build still emits the fourth file but the offline installer can omit it. Use the generated index in `apps/fjordfall/vite.config.ts`. The first-visit test compares actual responses to the three required files. Keep the artwork, graphics choices, offline tests and size limit unchanged.
+
+| Measured workload | Before | After | Difference |
+| --- | --- | --- | --- |
+| Two local desktop installations per build, compressed response bytes | 1,992,909 | 1,979,445 | −13,464 |
+
+The original Linux measurement was 2,002,040 bytes on Node 26.15.0. Local Node 26.15.1 used a different environment. The exact reason for the difference is unconfirmed. Recheck with a production build and the server-side response counts in `tests/playwright/fjordfall/first-visit.spec.ts`. Revisit the manifest if an additional quality setting or scene begins requesting the fourth level.
+
+The final local revision included the other layout corrections. All 59 selected browser regressions passed, plus 15 launch and offline checks at 1,979,560 bytes on all three projects. The test typecheck and changed-range test coupling check passed. These results precede the second remote run.
