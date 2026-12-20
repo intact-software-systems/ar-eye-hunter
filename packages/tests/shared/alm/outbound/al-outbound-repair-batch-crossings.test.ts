@@ -391,7 +391,7 @@ describe('a gap NACK that arrives during a durable batch (D1125: repairs to the 
 });
 
 describe('a request\'s second control, whose hint row already exists', () => {
-    it('is absorbed before its full admission: no authority or decision reads beyond the hint row, and no commit', async () => {
+    it('runs its full admission, its authority read and recipient proof first (D707), and adds no second hint run', async () => {
         const { repair, admissions, repairSends, firstRequestHintStatus } = await measureRepairAfterMidBatchControls({
             claimsInBatch: 4,
             stream: false,
@@ -402,15 +402,13 @@ describe('a request\'s second control, whose hint row already exists', () => {
         const [first, second] = admissions;
         expect(first).toMatchObject({ outcome: 'committed', commitAttemptCount: 1 });
         expect(first!.readOperationCount).toBeGreaterThan(0);
-        // Before D1125 the second ran the full admission: committed, 18 counted reads and one commit attempt.
+        // As on main: its own control history entry commits, and the hint row its request already holds is not rewritten.
         expect(second).toMatchObject({
-            outcome: 'duplicate',
-            commitAttemptCount: 0,
-            readOperationCount: 0,
-            // The hint row's read, and nothing else.
-            storeCallsSincePreviousAdmission: { readSessions: 1, writes: 0 }
+            outcome: 'committed',
+            commitAttemptCount: 1,
+            readOperationCount: 18,
+            storeCallsSincePreviousAdmission: { readSessions: 3, writes: 1 }
         });
-        // One hint, written once by the first control and run once: the second wrote nothing and changed no identity.
         expect(firstRequestHintStatus).toBe(EntityStatus.COMPLETED);
         expect(repairSends).toEqual(['track-seq-2']);
         expect(repair.batches).toEqual([{ startedAtMs: 0, claims: [SEND, HINT, SEND, SEND, SEND, SEND] }]);

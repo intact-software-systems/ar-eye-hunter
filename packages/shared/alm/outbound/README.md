@@ -746,10 +746,9 @@ batch selected: one committed while another was named since the last such claim 
 and the batch's selection drops what still waits, which the batch its commit owes then claims in its place. A paged
 request's follow-up hint is not named, and a send names nothing, so an ordinary claim waits behind at most one hint and
 its page of sends, beside the turns that already run first. A request's second control (a receiver sends a gap NACK and
-an `al.control.repair.v3` per request, and both name the same hint) finds that hint row held and is absorbed before its
-authority read and full admission: one read of the row, no commit, stated `duplicate` ("AL repair request is already held
-as its repair hint"). It records no control history and moves no message version; the row, whatever it holds now, keeps
-the request's identity, and the history of gap NACKs and repair requests serves only to refuse repeats.
+an `al.control.repair.v3` per request, and both name the same hint) runs its authority read and full admission, its
+recipient proof included, as every control does (D707): it commits its own control history entry and finds the hint row
+its request already holds.
 
 The parked row's key (`toALOutboundPendingControlId`: sender, control id and type) holds one control. A repeat of the
 parked control, compared without its per-copy transport fields, waits on it, `pending-control`, writing nothing; a

@@ -303,8 +303,7 @@ describe('a gap request asked again at the origin', () => {
             await origin.accept(toGapNack(origin.msg, { ...gap, controlMsgId: 'gap-1' })),
             await origin.admit(toGapNack(origin.msg, { ...gap, controlMsgId: 'gap-1-again' })),
             await origin.accept(toGapNack(origin.msg, { ...gap, controlMsgId: 'gap-2', gapRequestNumber: 2 }))
-            // The repeat names the hint row its first copy wrote, so it is absorbed before its full admission (D1125).
-        ]).toEqual(['committed', { kind: 'duplicate', reason: 'AL repair request is already held as its repair hint' }, 'committed']);
+        ]).toEqual(['committed', { kind: 'duplicate', reason: 'AL control was already admitted' }, 'committed']);
     });
 
     it('answers a repair request equal to one it admitted `duplicate`, and admits the same request with the next number', async () => {
@@ -314,8 +313,7 @@ describe('a gap request asked again at the origin', () => {
             await origin.accept(toMissingSeqRequest(origin.msg, 'repair-1', 1)),
             await origin.admit(toMissingSeqRequest(origin.msg, 'repair-1-again', 1)),
             await origin.accept(toMissingSeqRequest(origin.msg, 'repair-2', 2))
-            // The repeat names the hint row its first copy wrote, so it is absorbed before its full admission (D1125).
-        ]).toEqual(['committed', { kind: 'duplicate', reason: 'AL repair request is already held as its repair hint' }, 'committed']);
+        ]).toEqual(['committed', { kind: 'duplicate', reason: 'AL control was already admitted' }, 'committed']);
     });
 });
 

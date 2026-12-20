@@ -21,7 +21,6 @@ import type {
     ALOutboundSettlementEmitter,
     ALOutboundSettlementFact
 } from './al-outbound-message-runtime.ts';
-import { toALOutboundWorkKey } from './al-outbound-work-entry.ts';
 import { computeALOutboundAttemptDeadline } from './attempt-deadline/compute-al-outbound-attempt-deadline.ts';
 import { readALOutboundSendAttemptHeld } from './attempt-deadline/read-al-outbound-send-attempt-held.ts';
 import type { ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
@@ -128,10 +127,6 @@ export namespace ALOutboundRepairAdmission {
  */
 export class ALOutboundRepairAdmission<TPrepared> {
     private static readonly NOT_YET_IN_SYNC_RETRY_DELAY_MS = 50;
-    private static readonly ABSORBED_REQUEST: ALOutboundControlAdmissionResult = {
-        kind: 'duplicate',
-        reason: 'AL repair request is already held as its repair hint'
-    };
     private readonly admissionStore: ALOutboundAdmissionStore<TPrepared>;
     private readonly dependencies: ALOutboundRepairAdmission.Dependencies<TPrepared>;
 
@@ -165,8 +160,8 @@ export class ALOutboundRepairAdmission<TPrepared> {
     }
 
     /**
-     * A request whose hint row is already held is absorbed before anything else is read (D1125): its other control
-     * wrote that row, so this one could add no work, and the row, whatever it holds now, keeps the request's identity.
+     * Every control is answered only after its authority read and its full admission, its recipient proof included
+     * (D707), a request's second control too; a committed gap NACK or repair request names its hint row (D1125).
      */
     private async admitControl(
         arrival: Pick<ALOutboundPendingControl, 'msg' | 'source'>,
@@ -184,14 +179,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
             transactionTimings: this.dependencies.transactionTimings
         });
         const startedAtMs = clock.nowMs();
-        const repairHintEffectId = isALOutboundRepairHintControl(control)
-            ? toALOutboundControlRepairHintEffectId(control)
-            : undefined;
-        const absorbed = repairHintEffectId !== undefined &&
-            await phases.withDecisionRead(() => this.isRepairHintHeld(repairHintEffectId));
-        const admitted = absorbed
-            ? ALOutboundRepairAdmission.ABSORBED_REQUEST
-            : await this.admitAuthorizedControl(arrival, control, phases);
+        const admitted = await this.admitAuthorizedControl(arrival, control, phases);
         writeALOutboundControlAdmissionDiagnostic(this.dependencies.diagnostics, {
             control: arrival.msg,
             parsed: control,
@@ -201,13 +189,11 @@ export class ALOutboundRepairAdmission<TPrepared> {
             settledAtMs: clock.nowMs(),
             phases
         });
-        return { result: admitted, repairHintEffectId: admitted.kind === 'committed' ? repairHintEffectId : undefined };
-    }
-
-    /** Whether the hint row is held in any state: a full admission would find it there and write no other. */
-    private async isRepairHintHeld(effectId: string): Promise<boolean> {
-        const key = toALOutboundWorkKey(this.admissionStore.namespace, effectId);
-        return await this.admissionStore.readWork(key) !== undefined;
+        const raisesHint = admitted.kind === 'committed' && isALOutboundRepairHintControl(control);
+        return {
+            result: admitted,
+            repairHintEffectId: raisesHint ? toALOutboundControlRepairHintEffectId(control) : undefined
+        };
     }
 
     /**
