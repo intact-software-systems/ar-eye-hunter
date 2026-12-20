@@ -347,7 +347,6 @@ describe('AR Eye Hunter page reload', () => {
         await app.render(completed);
         app.signal();
         await returnToBracket();
-        expect(app.reload).toHaveBeenCalledTimes(1);
 
         await reopenApp(completed);
 

@@ -120,15 +120,14 @@ describe('a page reload at the app\'s safe point', () => {
 
     // A host still serving the old bundle reloads the tab onto it, so a page that forgets the signal would loop.
     it('never reloads a page of a tab that cannot remember the signal, across its page lives', () => {
-        const reloads = [1, 2, 3].map(() => {
+        for (let pageLife = 0; pageLife < 3; pageLife += 1) {
             const pageReload = new BrowserPageReload({ pageBuild: PAGE, tabStorage: REFUSING_TAB_STORAGE });
             const reload = vi.fn<() => void>();
             startPageReloadAtSafePoint({ pageReload: pageReload.facade, reload }).reloadIfSafe(true);
             pageReload.serverBuildSink(SERVER);
-            return reload.mock.calls.length;
-        });
 
-        expect(reloads).toEqual([0, 0, 0]);
+            expect(reload).not.toHaveBeenCalled();
+        }
     });
 
     it('does nothing once stopped, a signal it already held included', () => {

@@ -437,7 +437,7 @@ function resetArenaMatchFixture(): void {
     mockMatch.canAppointDirector.mockClear();
     mockMatch.start.mockClear();
     mockMatch.reportCapability.mockClear();
-    mockMatch.appointIfElected.mockClear();
+    mockMatch.appointIfElected.mockReset();
     mockMatch.election.mockClear();
     mockMatch.onStatus.mockClear();
     mockMatch.waitForReadyLanes.mockClear();

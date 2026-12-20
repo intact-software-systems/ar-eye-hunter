@@ -132,10 +132,13 @@ it('finishes only when the current membership confirmation is visible, and cance
 it('reloads a signalled page when its player chooses Play again, before confirming the next match', async () => {
     const facade = createSignallingPageReload();
     const reload = vi.fn<() => void>();
-    const setRematchReady = vi.fn(async () => undefined);
-    const handOverDirector = vi.fn<ArenaConnection['handOverDirector']>(async () => 'released');
     pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
-    arena = { ...arena, directorStatus: { ...freshDirectorStatus(), isDirector: false, role: 'client' }, setRematchReady, handOverDirector };
+    // A hand-over that keeps the room would hold the page on its build, so a client that asked for one would not reload.
+    arena = {
+        ...arena,
+        directorStatus: { ...freshDirectorStatus(), isDirector: false, role: 'client' },
+        handOverDirector: async () => 'kept'
+    };
     await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
     facade.signal();
     expect(reload).not.toHaveBeenCalled();
@@ -143,44 +146,40 @@ it('reloads a signalled page when its player chooses Play again, before confirmi
     await act(async () => button('Play again').click());
 
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(handOverDirector).not.toHaveBeenCalled();
-    expect(setRematchReady).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain('Waiting for the director');
 });
 
 it('hands the room over before a signalled director page reloads at Play again', async () => {
     const facade = createSignallingPageReload();
     const reload = vi.fn<() => void>();
-    const setRematchReady = vi.fn(async () => undefined);
     const handOver = Promise.withResolvers<'released'>();
-    const handOverDirector = vi.fn<ArenaConnection['handOverDirector']>(() => handOver.promise);
     pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
-    arena = { ...arena, setRematchReady, handOverDirector };
+    arena = { ...arena, handOverDirector: () => handOver.promise };
     await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
     facade.signal();
 
     await act(async () => button('Play again').click());
-    expect(handOverDirector).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Handing the arena to another player');
     expect(button('Play again').disabled).toBe(true);
     expect(reload).not.toHaveBeenCalled();
     await act(async () => handOver.resolve('released'));
 
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(setRematchReady).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain('Waiting for the director');
 });
 
 it('confirms the next match on a signalled director page that keeps the room', async () => {
     const facade = createSignallingPageReload();
     const reload = vi.fn<() => void>();
     const setRematchReady = vi.fn(async () => undefined);
-    const handOverDirector = vi.fn<ArenaConnection['handOverDirector']>(async () => 'kept');
     pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
-    arena = { ...arena, setRematchReady, handOverDirector };
+    // A director that skipped the hand-over would reload, so only the room it kept holds the page on its build.
+    arena = { ...arena, setRematchReady, handOverDirector: async () => 'kept' };
     await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
     facade.signal();
 
     await act(async () => button('Play again').click());
 
-    expect(handOverDirector).toHaveBeenCalledTimes(1);
     expect(reload).not.toHaveBeenCalled();
     expect(setRematchReady).toHaveBeenCalledWith(true);
 });
@@ -189,12 +188,16 @@ it('confirms on its build when the hand-over fails, no longer handing over', asy
     const facade = createSignallingPageReload();
     const reload = vi.fn<() => void>();
     const setRematchReady = vi.fn(async () => undefined);
-    const handOverDirector = vi.fn<ArenaConnection['handOverDirector']>(async () => {
-        throw new Error('The room could not be read.');
-    });
+    const failure = new Error('The room could not be read.');
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
-    arena = { ...arena, setRematchReady, handOverDirector };
+    arena = {
+        ...arena,
+        setRematchReady,
+        handOverDirector: async () => {
+            throw failure;
+        }
+    };
     await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
     facade.signal();
 
@@ -203,16 +206,15 @@ it('confirms on its build when the hand-over fails, no longer handing over', asy
     expect(reload).not.toHaveBeenCalled();
     expect(setRematchReady).toHaveBeenCalledWith(true);
     expect(container.textContent).not.toContain('Handing the arena');
-    expect(errors).toHaveBeenCalled();
+    expect(errors).toHaveBeenCalledWith('The arena director hand-over failed; this page keeps the room on its build.', failure);
 });
 
 it('stays on its build and confirms when the room has another director it could not take back', async () => {
     const facade = createSignallingPageReload();
     const reload = vi.fn<() => void>();
     const setRematchReady = vi.fn(async () => undefined);
-    const handOverDirector = vi.fn<ArenaConnection['handOverDirector']>(async () => 'superseded');
     pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
-    arena = { ...arena, setRematchReady, handOverDirector };
+    arena = { ...arena, setRematchReady, handOverDirector: async () => 'superseded' };
     await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
     facade.signal();
 

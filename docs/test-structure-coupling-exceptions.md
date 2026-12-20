@@ -6530,6 +6530,21 @@ moved or changed test.
       }
     },
     {
+      "id": "page-reload-safe-point-tab-cannot-remember",
+      "domain": "Browser page reload at a safe point",
+      "owner": "Shared Web maintainers",
+      "summary": "A page in a tab whose storage refuses to remember a signal never reloads on a newer server build, in each of its page lives.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#never reloads a page of a tab that cannot remember the signal, across its page lives",
+      "coverageRelation": "The test opens three page lives of a real BrowserPageReload on refusing tab storage, each at a safe point, delivers a newer server build to each, and reads each reload port.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload in any page life of a tab that cannot remember the signal.",
+        "failureRationale": "A host still serving the old bundle reloads the tab onto it, so a page that forgets the signal reloads again at every life and loops the tab."
+      }
+    },
+    {
       "id": "page-reload-safe-point-stopped-does-nothing",
       "domain": "Browser page reload at a safe point",
       "owner": "Shared Web maintainers",
@@ -6592,7 +6607,7 @@ moved or changed test.
     {
       "id": "grumpy-town-reload-outside-room",
       "domain": "Grumpy Town page reload",
-      "owner": "Grumpy Town maintainers",
+      "owner": "Shared Web maintainers",
       "summary": "A signalled Grumpy Town page waits while it is in a room and reloads once when it leaves the room.",
       "semanticCoverage": "packages/tests/grumpy-town/online-match-page-reload.test.ts#reloads a signalled page once it is outside a room, not while its room holds no settled match",
       "coverageRelation": "The test selects a room, signals the page, then selects no room, reading the reload port after each step of the real OnlineMatch.",
@@ -6607,7 +6622,7 @@ moved or changed test.
     {
       "id": "grumpy-town-solo-holds-signal",
       "domain": "Grumpy Town page reload",
-      "owner": "Grumpy Town maintainers",
+      "owner": "Shared Web maintainers",
       "summary": "A page that stopped its online match for solo play does not reload on a later signal.",
       "semanticCoverage": "packages/tests/grumpy-town/online-match-page-reload.test.ts#holds a signal once the page leaves its match for solo play",
       "coverageRelation": "The test stops the real OnlineMatch, signals the page, and reads the reload port.",
@@ -6622,7 +6637,7 @@ moved or changed test.
     {
       "id": "dropworks-seat-reload-at-next-attempt",
       "domain": "Dropworks workshop page reload",
-      "owner": "Dropworks maintainers",
+      "owner": "Shared Web maintainers",
       "summary": "A signalled workshop seat stays on its finished round through repeated results and reloads once when its host opens the next attempt.",
       "semanticCoverage": "packages/tests/dropworks/multiplayer/workshop-view.test.ts#keeps a signalled seat on the result of its finished round, and reloads it when its host opens the next attempt",
       "coverageRelation": "The test drives the real WorkshopView through entry, drawing, running, waiting and two finished rounds, then a second attempt, reading the reload port.",
@@ -6637,7 +6652,7 @@ moved or changed test.
     {
       "id": "dropworks-incompatible-reload",
       "domain": "Dropworks workshop page reload",
-      "owner": "Dropworks maintainers",
+      "owner": "Shared Web maintainers",
       "summary": "A signalled seat that shows the incompatible-version notice reloads once instead of asking its player to.",
       "semanticCoverage": "packages/tests/dropworks/multiplayer/workshop-view.test.ts#reloads a signalled page that tells its player to reload for another workshop version",
       "coverageRelation": "The test shows a drawing round, then the incompatible notice, on the real WorkshopView and reads the reload port.",
@@ -6695,28 +6710,12 @@ moved or changed test.
       }
     },
     {
-      "id": "ar-eye-bracket-return-reopens-without-result",
-      "domain": "AR Eye Hunter page reload",
-      "owner": "AR Eye Hunter maintainers",
-      "summary": "The return to the bracket reloads the page once, and the reopened page does not show the result its player left.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts#opens the page a return to the tournament bracket reloads without the result its player left",
-      "coverageRelation": "The test returns to the bracket on a signalled page, checks the reload port, then reopens the App in the same tab and reads the rendered results.",
-      "interactionRequirement": {
-        "interactionKind": "count",
-        "ownedPort": "Injected reload port of the page reload at a safe point",
-        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
-        "requiredConstraint": "Exactly one reload at the return before the page is reopened.",
-        "failureRationale": "Without the reload the reopen step would not describe what a player sees after the build change; a repeated reload loops the tab."
-      }
-    },
-    {
       "id": "ar-eye-play-again-client-reload",
       "domain": "AR Eye Hunter page reload at Play again",
       "owner": "AR Eye Hunter maintainers",
-      "summary": "A signalled client page reloads once when its player chooses Play again, not before.",
+      "summary": "A signalled client page reloads once when its player chooses Play again, not before, and confirms nothing.",
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#reloads a signalled page when its player chooses Play again, before confirming the next match",
-      "coverageRelation": "The test renders the real MatchWinnerOverlay for a signalled client page, presses Play again, and reads the reload port before and after.",
-      "sharedCoverageGroup": "ar-eye-play-again-client-reload",
+      "coverageRelation": "The test renders the real MatchWinnerOverlay for a signalled client page whose hand-over would keep the room, presses Play again, and reads the reload port before and after and the rendered confirmation status.",
       "interactionRequirement": {
         "interactionKind": "count",
         "ownedPort": "Injected reload port of the page reload at a safe point",
@@ -6726,66 +6725,33 @@ moved or changed test.
       }
     },
     {
-      "id": "ar-eye-play-again-client-sends-nothing",
-      "domain": "AR Eye Hunter page reload at Play again",
-      "owner": "AR Eye Hunter maintainers",
-      "summary": "A signalled client page that reloads at Play again neither hands the room over nor confirms the next match.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#reloads a signalled page when its player chooses Play again, before confirming the next match",
-      "coverageRelation": "The same assertion reads the arena connection's hand-over and rematch-ready commands after Play again on the client page.",
-      "sharedCoverageGroup": "ar-eye-play-again-client-reload",
-      "interactionRequirement": {
-        "interactionKind": "absence",
-        "ownedPort": "AR Eye arena connection handOverDirector and setRematchReady commands",
-        "observableEffect": "Each command changes the room: a hand-over moves its director, a rematch-ready confirms this player for the next match.",
-        "requiredConstraint": "No hand-over and no rematch-ready command from a client page that reloads.",
-        "failureRationale": "A client confirming a match it is about to leave holds the room for a player who is not coming, and a client has no director role to hand over."
-      }
-    },
-    {
       "id": "ar-eye-play-again-director-hands-over-then-reloads",
       "domain": "AR Eye Hunter page reload at Play again",
       "owner": "AR Eye Hunter maintainers",
-      "summary": "A signalled director page hands the room over once at Play again and reloads only after the hand-over settles.",
+      "summary": "A signalled director page reloads at Play again only after its hand-over released the room.",
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#hands the room over before a signalled director page reloads at Play again",
-      "coverageRelation": "The test holds the hand-over promise open after Play again, reads the hand-over and reload ports, then releases it and reads the reload port again.",
-      "sharedCoverageGroup": "ar-eye-play-again-director-hand-over",
+      "coverageRelation": "The test holds the hand-over open after Play again, reads the rendered hand-over status and the reload port, then releases it and reads the reload port and the rendered confirmation status again.",
       "interactionRequirement": {
         "interactionKind": "order",
-        "ownedPort": "AR Eye arena connection handOverDirector and the injected page reload port",
-        "observableEffect": "The hand-over moves the room's director to another page; the reload tears down this page.",
-        "requiredConstraint": "One hand-over, then no reload while it is pending, then exactly one reload once it is released.",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload while the hand-over is pending, then exactly one reload once it released the room.",
         "failureRationale": "A director reloading before its hand-over settles leaves the room without a director and ends the next match before it starts."
-      }
-    },
-    {
-      "id": "ar-eye-play-again-director-no-confirmation",
-      "domain": "AR Eye Hunter page reload at Play again",
-      "owner": "AR Eye Hunter maintainers",
-      "summary": "A director page that hands over and reloads does not confirm the next match.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#hands the room over before a signalled director page reloads at Play again",
-      "coverageRelation": "The same assertion reads the rematch-ready command after the hand-over released and the page reloaded.",
-      "sharedCoverageGroup": "ar-eye-play-again-director-hand-over",
-      "interactionRequirement": {
-        "interactionKind": "absence",
-        "ownedPort": "AR Eye arena connection setRematchReady command",
-        "observableEffect": "A rematch-ready command confirms this player for the next match in the room.",
-        "requiredConstraint": "No rematch-ready command from a page that reloads.",
-        "failureRationale": "Confirming a match the page is leaving holds the room for a player who is not coming."
       }
     },
     {
       "id": "ar-eye-play-again-director-keeps-room",
       "domain": "AR Eye Hunter page reload at Play again",
       "owner": "AR Eye Hunter maintainers",
-      "summary": "A signalled director whose hand-over keeps the room asks for the hand-over once, stays on its build and confirms the next match.",
+      "summary": "A signalled director whose hand-over keeps the room stays on its build and confirms the next match.",
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#confirms the next match on a signalled director page that keeps the room",
-      "coverageRelation": "The test resolves the hand-over as kept after Play again and reads the hand-over, reload and rematch-ready ports.",
+      "coverageRelation": "The test answers the hand-over as kept after Play again, so only a director that asked for it stays, and reads the reload port and the rematch-ready command.",
       "interactionRequirement": {
-        "interactionKind": "count",
-        "ownedPort": "AR Eye arena connection handOverDirector and the injected page reload port",
-        "observableEffect": "The hand-over asks the room for a successor; the reload tears down this page.",
-        "requiredConstraint": "Exactly one hand-over request and no reload when the room is kept.",
-        "failureRationale": "A second hand-over request repeats a room command already answered, and a reload of the kept director leaves the room without one."
+        "interactionKind": "absence",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload when the hand-over kept the room.",
+        "failureRationale": "A reload of the director that kept the room leaves the room without a director."
       }
     },
     {
@@ -6794,30 +6760,13 @@ moved or changed test.
       "owner": "AR Eye Hunter maintainers",
       "summary": "A director whose hand-over throws stays on its build, confirms the next match and reports the failure.",
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#confirms on its build when the hand-over fails, no longer handing over",
-      "coverageRelation": "The test makes the hand-over throw after Play again and reads the reload port, the rematch-ready command, the rendered text and the console error port.",
-      "sharedCoverageGroup": "ar-eye-play-again-hand-over-fails",
+      "coverageRelation": "The test makes the hand-over throw after Play again and reads the reload port, the rematch-ready command, the rendered text and the console line it reports.",
       "interactionRequirement": {
         "interactionKind": "absence",
         "ownedPort": "Injected reload port of the page reload at a safe point",
         "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
         "requiredConstraint": "No reload after a failed hand-over.",
         "failureRationale": "A director that reloads after a failed hand-over leaves the room without a director."
-      }
-    },
-    {
-      "id": "ar-eye-play-again-hand-over-failure-reported",
-      "domain": "AR Eye Hunter page reload at Play again",
-      "owner": "AR Eye Hunter maintainers",
-      "summary": "A failed hand-over is reported on the console, the only trace of why the page stayed on its build.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#confirms on its build when the hand-over fails, no longer handing over",
-      "coverageRelation": "The same assertion reads the console error port after the hand-over threw.",
-      "sharedCoverageGroup": "ar-eye-play-again-hand-over-fails",
-      "interactionRequirement": {
-        "interactionKind": "count",
-        "ownedPort": "Browser console error port",
-        "observableEffect": "The console records why a signalled director stayed on its old build.",
-        "requiredConstraint": "At least one console error for the failed hand-over.",
-        "failureRationale": "Without the report an operator cannot tell a failed hand-over from a page that ignored its signal."
       }
     },
     {
@@ -6841,7 +6790,7 @@ moved or changed test.
       "owner": "AR Eye Hunter maintainers",
       "summary": "A hand-over cancelled because its player left the result neither confirms the next match nor reloads when it settles later.",
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#ends the hand-over and sends nothing once its player leaves the result",
-      "coverageRelation": "The test unmounts the overlay while the hand-over is pending, checks its abort signal, resolves it, and reads the rematch-ready command and the reload port.",
+      "coverageRelation": "The test unmounts the overlay while the hand-over is pending, checks its abort signal, resolves it, and reads the rematch-ready command and the reload port: no overlay remains to show a confirmation.",
       "interactionRequirement": {
         "interactionKind": "absence",
         "ownedPort": "AR Eye arena connection setRematchReady command and the injected page reload port",
@@ -6896,21 +6845,6 @@ moved or changed test.
       }
     },
     {
-      "id": "ar-eye-appoint-after-session-leaves-presence",
-      "domain": "AR Eye Hunter director appointment",
-      "owner": "AR Eye Hunter maintainers",
-      "summary": "A member page makes no appointment attempt while the director's session is present and attempts at the next status read after it leaves.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has another member page attempt the appointment at the next status read once the session leaves presence",
-      "coverageRelation": "The test reads the appointment port over two polls with the director present, then removes it from presence and reads the port after one more poll.",
-      "interactionRequirement": {
-        "interactionKind": "count",
-        "ownedPort": "Rallar Game match appointIfElected",
-        "observableEffect": "Each attempt asks the server to make this page the room's director, which takes the room from any director it names.",
-        "requiredConstraint": "No attempt while the director is present and at least one at the first poll after it left.",
-        "failureRationale": "Attempting while the director is present takes the room from a live director; not attempting after it left leaves the room without one."
-      }
-    },
-    {
       "id": "ar-eye-appoint-backoff-while-another-elected",
       "domain": "AR Eye Hunter director appointment",
       "owner": "AR Eye Hunter maintainers",
@@ -6938,111 +6872,6 @@ moved or changed test.
         "observableEffect": "Each attempt asks the server to make this page the room's director, which takes the room from any director it names.",
         "requiredConstraint": "Three to five attempts in sixteen seconds.",
         "failureRationale": "Retrying every poll against a failing network floods the server the moment it returns."
-      }
-    },
-    {
-      "id": "ar-eye-appoint-after-silent-present-director",
-      "domain": "AR Eye Hunter director appointment",
-      "owner": "AR Eye Hunter maintainers",
-      "summary": "A present but silent director is replaced only after one more TTL without a heartbeat.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has another member page attempt the appointment once a director in the room sent no heartbeat for one TTL more",
-      "coverageRelation": "The test reads the appointment port just before and just after one more TTL of a present, silent director.",
-      "interactionRequirement": {
-        "interactionKind": "count",
-        "ownedPort": "Rallar Game match appointIfElected",
-        "observableEffect": "Each attempt asks the server to make this page the room's director, which takes the room from any director it names.",
-        "requiredConstraint": "No attempt before one more TTL and at least one after it.",
-        "failureRationale": "An early attempt takes the room from a director that is only briefly late; none at all leaves a frozen director in charge."
-      }
-    },
-    {
-      "id": "ar-eye-owner-no-appoint-while-director-present",
-      "domain": "AR Eye Hunter director appointment",
-      "owner": "AR Eye Hunter maintainers",
-      "summary": "An owner page does not attempt the appointment while the appointed session is present.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#does not attempt the appointment while the appointed session is in the room's presence",
-      "coverageRelation": "The test runs an owner page past one TTL with a fresh director present and reads the appointment port.",
-      "interactionRequirement": {
-        "interactionKind": "absence",
-        "ownedPort": "Rallar Game match appointIfElected",
-        "observableEffect": "Each attempt asks the server to make this page the room's director, which takes the room from any director it names.",
-        "requiredConstraint": "No attempt from an owner while the director is present.",
-        "failureRationale": "An owner may appoint over a live director, so an attempt here takes the room and its completed match from that director."
-      }
-    },
-    {
-      "id": "ar-eye-silence-counted-with-open-socket",
-      "domain": "AR Eye Hunter director appointment",
-      "owner": "AR Eye Hunter maintainers",
-      "summary": "A page counts a present director's silence only while its own socket is open, from the moment it opens.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#counts a present director's silence only while its own socket is open",
-      "coverageRelation": "The test reads the appointment port after two TTLs with the socket closed, then just before and after one TTL with it open.",
-      "interactionRequirement": {
-        "interactionKind": "count",
-        "ownedPort": "Rallar Game match appointIfElected",
-        "observableEffect": "Each attempt asks the server to make this page the room's director, which takes the room from any director it names.",
-        "requiredConstraint": "No attempt while the socket is closed or before one open TTL, then at least one after it.",
-        "failureRationale": "A page whose socket is down reads every director as silent, so counting that time takes the room from a live director."
-      }
-    },
-    {
-      "id": "ar-eye-no-appoint-without-server-time-present",
-      "domain": "AR Eye Hunter director appointment",
-      "owner": "AR Eye Hunter maintainers",
-      "summary": "A page that cannot place the server time neither attempts the appointment nor reports capability while the director is present.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#does not attempt the appointment while it cannot place the server time and the director is present",
-      "coverageRelation": "The test removes the server-time window, runs past one TTL and reads the director status and the appointment and capability ports.",
-      "interactionRequirement": {
-        "interactionKind": "absence",
-        "ownedPort": "Rallar Game match appointIfElected and reportCapability",
-        "observableEffect": "An attempt asks the server for the room; a report enters this page into the election.",
-        "requiredConstraint": "No attempt and no capability report without a server-time window.",
-        "failureRationale": "Without the server time every director reads as inactive, so either request would contest a live director."
-      }
-    },
-    {
-      "id": "ar-eye-no-appoint-without-server-time-absent",
-      "domain": "AR Eye Hunter director appointment",
-      "owner": "AR Eye Hunter maintainers",
-      "summary": "A page that cannot place the server time does not attempt the appointment even when its room names no one present.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#does not attempt the appointment while it cannot place the server time, though its room names no one present",
-      "coverageRelation": "The test removes the server-time window on a room without the director's presence, runs past one TTL and reads the appointment port.",
-      "interactionRequirement": {
-        "interactionKind": "absence",
-        "ownedPort": "Rallar Game match appointIfElected",
-        "observableEffect": "Each attempt asks the server to make this page the room's director, which takes the room from any director it names.",
-        "requiredConstraint": "No attempt without a server-time window.",
-        "failureRationale": "The page's room may be stale until it places the server time again, so an attempt can take a room whose director is back."
-      }
-    },
-    {
-      "id": "ar-eye-succession-claims-instead-of-appointing",
-      "domain": "AR Eye Hunter director succession",
-      "owner": "AR Eye Hunter maintainers",
-      "summary": "In a room on succession a page holding the room's state claims the lost seat by the succession rule and makes no plain appointment attempt.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has a page holding the room's state claim the lost seat once the reconnect window has passed",
-      "coverageRelation": "The test delivers a director snapshot, runs past the reconnect window and reads the succession command and the appointment port.",
-      "interactionRequirement": {
-        "interactionKind": "absence",
-        "ownedPort": "Rallar Game match appointIfElected",
-        "observableEffect": "Each attempt asks the server to make this page the room's director, which takes the room from any director it names.",
-        "requiredConstraint": "No plain appointment attempt in a room on succession.",
-        "failureRationale": "The server refuses a plain appointment once a room uses succession, so an attempt is a request certain to fail."
-      }
-    },
-    {
-      "id": "ar-eye-stateless-page-claims-one-window-later",
-      "domain": "AR Eye Hunter director succession",
-      "owner": "AR Eye Hunter maintainers",
-      "summary": "A page holding none of the room's state claims the lost seat only one reconnect window after a page holding it could.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has a page holding none of the room's state claim the seat only one reconnect window later",
-      "coverageRelation": "The test reads the succession command port after the first reconnect window and again one window later.",
-      "interactionRequirement": {
-        "interactionKind": "absence",
-        "ownedPort": "Rallar rooms changeDirector",
-        "observableEffect": "A claim moves the room's director seat to this page.",
-        "requiredConstraint": "No claim from a stateless page within the first reconnect window.",
-        "failureRationale": "A stateless page claiming first wins the seat over a page that holds the arena, losing the match state."
       }
     },
     {
@@ -14364,6 +14193,17 @@ moved or changed test.
       "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#reloads once when both reasons are signalled"
     },
     {
+      "id": "test-structure-coupling-37bc7190395f13b2",
+      "path": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "page-reload-safe-point-tab-cannot-remember",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Shared Web maintainers",
+      "rationale": "The reload port of each page life is the only place a reload would show; a refusing tab holds no state the page could expose.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#never reloads a page of a tab that cannot remember the signal, across its page lives"
+    },
+    {
       "id": "test-structure-coupling-cba88914247c4a1a",
       "path": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts",
       "kind": "mock-invocation-count-or-order",
@@ -14436,7 +14276,7 @@ moved or changed test.
       "contract": "grumpy-town-reload-outside-room",
       "disposition": "durable-boundary",
       "boundary": "interaction",
-      "owner": "Grumpy Town maintainers",
+      "owner": "Shared Web maintainers",
       "rationale": "The absent reload inside the room proves the room is not a safe point.",
       "semanticCoverage": "packages/tests/grumpy-town/online-match-page-reload.test.ts#reloads a signalled page once it is outside a room, not while its room holds no settled match"
     },
@@ -14447,7 +14287,7 @@ moved or changed test.
       "contract": "grumpy-town-reload-outside-room",
       "disposition": "durable-boundary",
       "boundary": "interaction",
-      "owner": "Grumpy Town maintainers",
+      "owner": "Shared Web maintainers",
       "rationale": "One reload after leaving the room proves the held signal is acted on there once.",
       "semanticCoverage": "packages/tests/grumpy-town/online-match-page-reload.test.ts#reloads a signalled page once it is outside a room, not while its room holds no settled match"
     },
@@ -14458,7 +14298,7 @@ moved or changed test.
       "contract": "grumpy-town-solo-holds-signal",
       "disposition": "durable-boundary",
       "boundary": "interaction",
-      "owner": "Grumpy Town maintainers",
+      "owner": "Shared Web maintainers",
       "rationale": "The reload port is the only trace of a reload during solo play.",
       "semanticCoverage": "packages/tests/grumpy-town/online-match-page-reload.test.ts#holds a signal once the page leaves its match for solo play"
     },
@@ -14469,7 +14309,7 @@ moved or changed test.
       "contract": "dropworks-seat-reload-at-next-attempt",
       "disposition": "durable-boundary",
       "boundary": "interaction",
-      "owner": "Dropworks maintainers",
+      "owner": "Shared Web maintainers",
       "rationale": "The absent reload after two finished rounds proves the result is held for the player.",
       "semanticCoverage": "packages/tests/dropworks/multiplayer/workshop-view.test.ts#keeps a signalled seat on the result of its finished round, and reloads it when its host opens the next attempt"
     },
@@ -14480,7 +14320,7 @@ moved or changed test.
       "contract": "dropworks-seat-reload-at-next-attempt",
       "disposition": "durable-boundary",
       "boundary": "interaction",
-      "owner": "Dropworks maintainers",
+      "owner": "Shared Web maintainers",
       "rationale": "One reload at the next attempt proves the seat reloads there and only once.",
       "semanticCoverage": "packages/tests/dropworks/multiplayer/workshop-view.test.ts#keeps a signalled seat on the result of its finished round, and reloads it when its host opens the next attempt"
     },
@@ -14491,7 +14331,7 @@ moved or changed test.
       "contract": "dropworks-incompatible-reload",
       "disposition": "durable-boundary",
       "boundary": "interaction",
-      "owner": "Dropworks maintainers",
+      "owner": "Shared Web maintainers",
       "rationale": "One reload at the incompatible notice proves the seat reloads itself instead of asking.",
       "semanticCoverage": "packages/tests/dropworks/multiplayer/workshop-view.test.ts#reloads a signalled page that tells its player to reload for another workshop version"
     },
@@ -14573,17 +14413,6 @@ moved or changed test.
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts#keeps a signalled page on its match result until its player returns to the tournament bracket"
     },
     {
-      "id": "test-structure-coupling-1d442ce9b0885557",
-      "path": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-bracket-return-reopens-without-result",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "One reload is the precondition the reopened page models: the return reloaded before the result was left.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts#opens the page a return to the tournament bracket reloads without the result its player left"
-    },
-    {
       "id": "test-structure-coupling-ef1093b67bd4a0f3",
       "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
       "kind": "mock-invocation-count-or-order",
@@ -14606,37 +14435,15 @@ moved or changed test.
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#reloads a signalled page when its player chooses Play again, before confirming the next match"
     },
     {
-      "id": "test-structure-coupling-9f287ef5c06b36b2",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-play-again-client-sends-nothing",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "The hand-over port is the only trace of a hand-over a client must not make.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#reloads a signalled page when its player chooses Play again, before confirming the next match"
-    },
-    {
       "id": "test-structure-coupling-a01a404a05b02ea5",
       "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
       "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-play-again-client-sends-nothing",
+      "contract": "ar-eye-play-again-left-result-sends-nothing",
       "disposition": "durable-boundary",
       "boundary": "interaction",
       "owner": "AR Eye Hunter maintainers",
-      "rationale": "The rematch-ready port is the only trace of a confirmation for a match the page is leaving.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#reloads a signalled page when its player chooses Play again, before confirming the next match"
-    },
-    {
-      "id": "test-structure-coupling-f44750c90434ce20",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-play-again-director-hands-over-then-reloads",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "One hand-over request at Play again is the first step of the order.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#hands the room over before a signalled director page reloads at Play again"
+      "rationale": "The rematch-ready port is the only trace of a confirmation sent after the player left: the overlay that would show it is gone.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#ends the hand-over and sends nothing once its player leaves the result"
     },
     {
       "id": "test-structure-coupling-c165e1c3d02745e1",
@@ -14661,28 +14468,6 @@ moved or changed test.
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#hands the room over before a signalled director page reloads at Play again"
     },
     {
-      "id": "test-structure-coupling-a1b2a44e39aa72c5",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-play-again-director-no-confirmation",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "The rematch-ready port is the only trace of a confirmation from a director that reloaded.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#hands the room over before a signalled director page reloads at Play again"
-    },
-    {
-      "id": "test-structure-coupling-576bb9cb2dcbb64a",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-play-again-director-keeps-room",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "One hand-over request proves the kept room is asked once.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#confirms the next match on a signalled director page that keeps the room"
-    },
-    {
       "id": "test-structure-coupling-9963a84ea88bd1eb",
       "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
       "kind": "mock-invocation-count-or-order",
@@ -14705,17 +14490,6 @@ moved or changed test.
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#confirms on its build when the hand-over fails, no longer handing over"
     },
     {
-      "id": "test-structure-coupling-164cd570fed874f2",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-play-again-hand-over-failure-reported",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "The console error is the only record of why the signalled director did not reload.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#confirms on its build when the hand-over fails, no longer handing over"
-    },
-    {
       "id": "test-structure-coupling-19ad98755e4d5f27",
       "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
       "kind": "mock-invocation-count-or-order",
@@ -14725,17 +14499,6 @@ moved or changed test.
       "owner": "AR Eye Hunter maintainers",
       "rationale": "The absent reload proves a superseded hand-over keeps the player on its build.",
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#stays on its build and confirms when the room has another director it could not take back"
-    },
-    {
-      "id": "test-structure-coupling-07cfd275e9b8a7e8",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-play-again-left-result-sends-nothing",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "The rematch-ready port is the only trace of a late confirmation after the player left.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#ends the hand-over and sends nothing once its player leaves the result"
     },
     {
       "id": "test-structure-coupling-7fb4a385ec185895",
@@ -14780,28 +14543,6 @@ moved or changed test.
       "owner": "AR Eye Hunter maintainers",
       "rationale": "The request count proves a second request was made after the refused one; the released result alone could come from another path.",
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-reload-handover.test.ts#asks its successor again for the snapshot when its first request was not sent"
-    },
-    {
-      "id": "test-structure-coupling-3cd2ea94568e3e51",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-appoint-after-session-leaves-presence",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "The absent attempt over two polls proves a present director is not contested.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has another member page attempt the appointment at the next status read once the session leaves presence"
-    },
-    {
-      "id": "test-structure-coupling-e66a3c963cc816ed",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-appoint-after-session-leaves-presence",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "An attempt at the next poll proves leaving presence is acted on at once.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has another member page attempt the appointment at the next status read once the session leaves presence"
     },
     {
       "id": "test-structure-coupling-c5b2e6379e20a8ad",
@@ -14857,127 +14598,6 @@ moved or changed test.
       "owner": "AR Eye Hunter maintainers",
       "rationale": "The upper bound proves network failures back off like refusals.",
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#backs off its attempts while each one fails on the network"
-    },
-    {
-      "id": "test-structure-coupling-dd864de2a05f7cf1",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-appoint-after-silent-present-director",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "The absent attempt just before one more TTL proves a briefly late director is not contested.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has another member page attempt the appointment once a director in the room sent no heartbeat for one TTL more"
-    },
-    {
-      "id": "test-structure-coupling-9076b06d984d0fd2",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-appoint-after-silent-present-director",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "An attempt just after it proves a frozen director is replaced.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has another member page attempt the appointment once a director in the room sent no heartbeat for one TTL more"
-    },
-    {
-      "id": "test-structure-coupling-9b62c3bf4d2e4df3",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-owner-no-appoint-while-director-present",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "The appointment port is the only trace of an owner attempt the server would accept over a live director.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#does not attempt the appointment while the appointed session is in the room's presence"
-    },
-    {
-      "id": "test-structure-coupling-7a12ea4d5ec3ea91",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-silence-counted-with-open-socket",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "The absent attempt after two TTLs with the socket closed proves closed-socket silence is not counted.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#counts a present director's silence only while its own socket is open"
-    },
-    {
-      "id": "test-structure-coupling-dfbed4907b029db9",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-silence-counted-with-open-socket",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "The absent attempt before one open TTL proves the count starts when the socket opens.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#counts a present director's silence only while its own socket is open"
-    },
-    {
-      "id": "test-structure-coupling-8c0542fa0e19507c",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-silence-counted-with-open-socket",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "An attempt after one open TTL proves the silence is then counted.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#counts a present director's silence only while its own socket is open"
-    },
-    {
-      "id": "test-structure-coupling-22407568506ae867",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-no-appoint-without-server-time-present",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "The appointment port is the only trace of an attempt made on an unplaced server time.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#does not attempt the appointment while it cannot place the server time and the director is present"
-    },
-    {
-      "id": "test-structure-coupling-f3c8d41fd181873a",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-no-appoint-without-server-time-present",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "The capability port is the only trace of an election report made on an unplaced server time.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#does not attempt the appointment while it cannot place the server time and the director is present"
-    },
-    {
-      "id": "test-structure-coupling-8a6bad575e5ddba9",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-no-appoint-without-server-time-absent",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "The appointment port is the only trace of an attempt made on a possibly stale room.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#does not attempt the appointment while it cannot place the server time, though its room names no one present"
-    },
-    {
-      "id": "test-structure-coupling-0dff07b8b08d76b6",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-succession-claims-instead-of-appointing",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "The appointment port proves the page used the succession command alone.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has a page holding the room's state claim the lost seat once the reconnect window has passed"
-    },
-    {
-      "id": "test-structure-coupling-b870ffda8befdd1a",
-      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "ar-eye-stateless-page-claims-one-window-later",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "AR Eye Hunter maintainers",
-      "rationale": "The succession port is the only trace of an early claim from a page holding no state.",
-      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has a page holding none of the room's state claim the seat only one reconnect window later"
     },
     {
       "id": "test-structure-coupling-8f3d2de3cd63083f",

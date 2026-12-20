@@ -120,6 +120,11 @@ function setDirectedRoom(input: DirectedRoomInput): GroupSnapshot {
     return snapshot;
 }
 
+/** The page's director attempt, as its diagnostics show it, before it made any. */
+const NO_ATTEMPT: DirectorAttemptState = { status: 'idle' };
+/** The attempt the page finished on the election's answer, the test match's `appointIfElected`. */
+const ELECTION_ANSWERED = { source: 'auto', resultStatus: 'not-elected', reason: 'The local peer is not the elected host.' } as const;
+
 async function advance(durationMs: number): Promise<void> {
     await act(async () => {
         await vi.advanceTimersByTimeAsync(durationMs);
@@ -142,13 +147,13 @@ describe('an AR Eye room whose director tab closes', () => {
         await arena.render();
         await waitForState(() => arena.current?.connectionState === 'connected');
         await advance(2 * DIRECTOR_POLL_MS);
-        expect(mockMatch.appointIfElected).not.toHaveBeenCalled();
+        expect(arena.current?.directorAttempt).toEqual(NO_ATTEMPT);
 
         mockRallar.director.status.mockImplementation(directorInactive);
         setDirectedRoom({ directorPresent: false, role: 'member' });
         await advance(DIRECTOR_POLL_MS);
 
-        expect(mockMatch.appointIfElected).toHaveBeenCalled();
+        expect(arena.current?.directorAttempt).toMatchObject(ELECTION_ANSWERED);
     });
 
     it('backs off its attempts while another page is elected, and reports its capability once in the TTL', async () => {
@@ -185,11 +190,11 @@ describe('an AR Eye room whose director tab closes', () => {
         await arena.render();
         await waitForState(() => arena.current?.connectionState === 'connected');
         await advance(HEARTBEAT_TTL_MS - 2 * DIRECTOR_POLL_MS);
-        expect(mockMatch.appointIfElected).not.toHaveBeenCalled();
+        expect(arena.current?.directorAttempt).toEqual(NO_ATTEMPT);
 
         await advance(3 * DIRECTOR_POLL_MS);
 
-        expect(mockMatch.appointIfElected).toHaveBeenCalled();
+        expect(arena.current?.directorAttempt).toMatchObject(ELECTION_ANSWERED);
     });
 });
 
@@ -215,7 +220,7 @@ describe('an AR Eye owner page that loads into a room another session directs', 
         await waitForState(() => arena.current?.connectionState === 'connected');
         await advance(HEARTBEAT_TTL_MS + DIRECTOR_POLL_MS);
 
-        expect(mockMatch.appointIfElected).not.toHaveBeenCalled();
+        expect(arena.current?.directorAttempt).toEqual(NO_ATTEMPT);
     });
 
     // A director's heartbeats reach the page on its socket first (`sendHeartbeat`, `bestEffortFirst: 'ws'`), so a page
@@ -228,14 +233,14 @@ describe('an AR Eye owner page that loads into a room another session directs', 
         await arena.render();
         await waitForState(() => arena.current?.connectionState === 'connected');
         await advance(2 * HEARTBEAT_TTL_MS);
-        expect(mockMatch.appointIfElected).not.toHaveBeenCalled();
+        expect(arena.current?.directorAttempt).toEqual(NO_ATTEMPT);
 
         mockRallar.ws.status.mockReturnValue(open);
         await advance(HEARTBEAT_TTL_MS - 2 * DIRECTOR_POLL_MS);
-        expect(mockMatch.appointIfElected).not.toHaveBeenCalled();
+        expect(arena.current?.directorAttempt).toEqual(NO_ATTEMPT);
 
         await advance(3 * DIRECTOR_POLL_MS);
-        expect(mockMatch.appointIfElected).toHaveBeenCalled();
+        expect(arena.current?.directorAttempt).toMatchObject(ELECTION_ANSWERED);
     });
 
     // `BrowserDirectorStatusRuntime` reads no director as active without a server-time window.
@@ -248,8 +253,8 @@ describe('an AR Eye owner page that loads into a room another session directs', 
         await advance(HEARTBEAT_TTL_MS + DIRECTOR_POLL_MS);
 
         expect(arena.current?.directorStatus.active).toBe(false);
-        expect(mockMatch.appointIfElected).not.toHaveBeenCalled();
-        expect(mockMatch.reportCapability).not.toHaveBeenCalled();
+        // An attempt reports the page's capability before it asks the election, so no attempt sends either.
+        expect(arena.current?.directorAttempt).toEqual(NO_ATTEMPT);
     });
 
     // The room the page holds may be stale until the page places the server's time again.
@@ -261,7 +266,7 @@ describe('an AR Eye owner page that loads into a room another session directs', 
         await waitForState(() => arena.current?.connectionState === 'connected');
         await advance(HEARTBEAT_TTL_MS + DIRECTOR_POLL_MS);
 
-        expect(mockMatch.appointIfElected).not.toHaveBeenCalled();
+        expect(arena.current?.directorAttempt).toEqual(NO_ATTEMPT);
     });
 });
 
@@ -326,7 +331,8 @@ describe('an AR Eye room on director succession whose director tab closes', () =
             expect.any(String),
             expect.anything()
         );
-        expect(mockMatch.appointIfElected).not.toHaveBeenCalled();
+        // The election would answer not elected: only the succession claim appoints this page.
+        expect(arena.current?.directorAttempt).toMatchObject({ source: 'auto', resultStatus: 'appointed' });
     });
 
     it('has a page holding none of the room\'s state claim the seat only one reconnect window later', async () => {
@@ -336,7 +342,11 @@ describe('an AR Eye room on director succession whose director tab closes', () =
         await waitForState(() => arena.current?.connectionState === 'connected');
         expect(arena.current?.arenaSnapshot).toBeUndefined();
         await advance(4 * DIRECTOR_POLL_MS);
-        expect(mockRallar.rooms.changeDirector).not.toHaveBeenCalled();
+        expect(arena.current?.directorAttempt).toMatchObject({
+            source: 'auto',
+            resultStatus: 'not-elected',
+            reason: 'The room\'s director succession keeps its appointment.'
+        });
 
         await advance(RECONNECT_WINDOW_MS + 8 * DIRECTOR_POLL_MS);
 
