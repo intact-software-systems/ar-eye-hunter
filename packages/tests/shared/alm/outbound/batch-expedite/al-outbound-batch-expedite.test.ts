@@ -171,6 +171,19 @@ describe('the batch expedite', () => {
         expect(toNamedIds(named)).toEqual(['r1', 'r1']);
     });
 
+    it('names one row, not more, while a batch whose last ordinary claim never began keeps its stretch open', () => {
+        const { expedite, named } = createExpedite();
+        expedite.setSelection(2, NONE_SELECTED);
+        expedite.beginClaim(ORDINARY);
+        // The last ordinary claim lost its lease before it began, so no claim closes the stretch.
+
+        ['slack', 'r2', 'r3'].forEach((row) => expedite.expediteRow(row, 1));
+        expect(toNamedIds(named)).toEqual(['slack']);
+
+        expedite.setSelection(1, NONE_SELECTED);
+        expect(toNamedIds(named)).toEqual(['slack', 'r2']);
+    });
+
     it('opens one place to a selection of no ordinary claim, which stays open until the next selection', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(0, NONE_SELECTED);
