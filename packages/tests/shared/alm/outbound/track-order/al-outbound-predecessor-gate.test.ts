@@ -45,6 +45,10 @@ const NOT_READY: ALOutboundPreparedSendResult = {
     reason: 'RTC frame dropped',
     retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS
 };
+/** A carrier failure: the send's attempt is charged, and it backs off by the work queue's first retry delay. */
+const FAILED: ALOutboundPreparedSendResult = { status: 'failed', submissionAttempted: true, reason: 'carrier failed' };
+/** `DEFAULT_RESOURCE_INBOX_RETRY_POLICY`'s delay after a first attempt, which its jitter cannot round away. */
+const FAILED_RETRY_MS = 1;
 /** A carrier that stays not ready past every other step of the test: its send is due again only at its deadline. */
 const NOT_READY_FOR_LONG: ALOutboundPreparedSendResult = { ...NOT_READY, retryAfterMs: TTL_MS };
 
@@ -143,16 +147,19 @@ describe('the predecessor gate on an ordered track\'s first sends', () => {
 
     it('names the successor\'s pending first send to the batch once a first send completes, ahead of the remaining claims', async () => {
         const harness = createGateHarness();
-        // Due before `m-2` and after `m-1`: the selection that takes `m-1` takes them, never `m-2`.
+        // Due before `m-2` and after `m-1`: the selection that takes `m-1` takes them, never `m-2`. `m-1` fails once
+        // first, so `m-2`, held behind a send that backs off, is due a not-ready retry delay later, not just after it.
         const unordered = Array.from({ length: AL_OUTBOUND_WORK_PAGE_SIZE - 1 }, (_, index) => `u-${index + 1}`);
-        harness.carrier.answers.set('m-1', [{ ...NOT_READY, retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS - 10 }]);
+        harness.carrier.answers.set('m-1', [FAILED, { ...NOT_READY, retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS - 10 }]);
         unordered.forEach((name) => harness.carrier.answers.set(name, [{ ...NOT_READY, retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS - 5 }]));
         await admitTrackSends(harness, ['m-1', 'm-2']);
         await admitTrackSends(harness, unordered, { orderingKey: undefined });
         await runUntilNothingDue(harness);
+        vi.setSystemTime(Date.now() + FAILED_RETRY_MS);
+        await runUntilNothingDue(harness);
         const heldCalls = harness.carrier.calls.length;
 
-        vi.setSystemTime(Date.now() + AL_SUBMISSION_NOT_READY_RETRY_MS);
+        vi.setSystemTime(Date.now() + AL_SUBMISSION_NOT_READY_RETRY_MS - FAILED_RETRY_MS);
         await runOutboundWorkTask(harness.runtime);
 
         expect(harness.carrier.calls.slice(heldCalls)).toEqual(['m-1', 'm-2', ...unordered]);
@@ -171,6 +178,21 @@ describe('the predecessor gate on an ordered track\'s first sends', () => {
         vi.setSystemTime(Date.now() + retryAfterMs);
         expect(await gate.readHold(held, held.payload)).toMatchObject({ status: 'not-ready' });
         expect(named).toEqual([]);
+    });
+
+    it('holds a send until just after its not-ready predecessor is due again, so the queue meets the track in order', async () => {
+        const harness = createGateHarness();
+        const retryAfterMs = AL_SUBMISSION_NOT_READY_RETRY_MS / 2;
+        harness.carrier.answers.set('m-1', [{ ...NOT_READY, retryAfterMs }]);
+        await admitTrackSends(harness, ['m-1', 'm-2']);
+        const heldAtMs = Date.now();
+        await runUntilNothingDue(harness);
+        const { gate } = createNamingGate(harness);
+        const held = toPreparedSend(await readFirstSendSnapshot(harness, 'm-2'));
+
+        expect((await readFirstSendSnapshot(harness, 'm-1')).retryAtMs).toBe(heldAtMs + retryAfterMs);
+        expect(held.retryAtMs).toBe(heldAtMs + retryAfterMs + 1);
+        expect(await gate.readHold(held, held.payload)).toEqual({ status: 'not-ready', readyAtMs: heldAtMs + retryAfterMs + 1 });
     });
 
     it('attempts a first send at once when its predecessor\'s first send settled in an earlier batch', async () => {

@@ -68,11 +68,15 @@ interface ALOutboundReadFirstSend {
     readonly pending: ALOutboundPendingFirstSend | undefined;
 }
 
-/** A first send of the track still pending: its row, its message, and whether the batch can claim it now. */
+/**
+ * A first send of the track still pending: its row, its message, whether the batch can claim it now, and when it is
+ * due again while only a not-ready answer delays it (undefined while a claim holds it, or after a failed attempt).
+ */
 interface ALOutboundPendingFirstSend {
     readonly effectId: string;
     readonly message: ALMessage;
     readonly claimable: boolean;
+    readonly notReadyUntilMs: number | undefined;
 }
 
 /** No sequence of this track is read: what the walk records for a sequence whose rows do not decode. */
@@ -84,7 +88,11 @@ const AL_OUTBOUND_UNREAD_SEQUENCE: ALOutboundSequenceFirstSends = { served: 'all
  *   send to that recipient is still pending. Only what can still be sent holds it: a predecessor that ended, was
  *   superseded or has a complete receipt (its own send then completes unsent), or whose send row is gone, settled,
  *   expired, or completed by this batch's own claims, holds nothing. A held send is not attempted: it answers
- *   `not-ready`, which charges it no attempt, and is due again no sooner than a not-ready carrier's retry delay, so it
+ *   `not-ready`, which charges it no attempt. It is due again just after the sends that hold it, so the queue's due
+ *   order meets the track in sequence order and the selection that takes the lowest pending send takes the sends
+ *   behind it too, but no later than a not-ready carrier's retry delay, so a predecessor that ends or is superseded
+ *   frees it as soon as before. A send held by one whose due time it cannot read (claimed, or backing off after a
+ *   failed attempt) is due after that delay. Due after what holds it, it is claimed again only once that was, so it
  *   never spins. It names nothing: a held predecessor named in turn would only walk the backlog down one place at a
  *   time.
  * - It names the pending, due first sends of a completed first send's successor to the running batch, so a backlog
@@ -103,10 +111,10 @@ const AL_OUTBOUND_UNREAD_SEQUENCE: ALOutboundSequenceFirstSends = { served: 'all
 export class ALOutboundPredecessorGate<TPrepared> {
     private readonly input: ALOutboundPredecessorGate.Input<TPrepared>;
     /**
-     * The rows this batch's claims settled `completed`: the batch releases them only as it ends, so until then the
-     * store still reads them reserved.
+     * How this batch's claims settled, by queue key: the batch releases them only as it ends, so until then the store
+     * still reads them reserved.
      */
-    private completedInBatch = new Set<string>();
+    private settledInBatch = new Map<string, ALWorkAttemptResult>();
 
     constructor(input: ALOutboundPredecessorGate.Input<TPrepared>) {
         this.input = input;
@@ -114,13 +122,11 @@ export class ALOutboundPredecessorGate<TPrepared> {
 
     /** As a batch selects its claims: no claim of it settled yet. */
     startBatch(): void {
-        this.completedInBatch = new Set();
+        this.settledInBatch = new Map();
     }
 
     recordSettled(key: Key, result: ALWorkAttemptResult): void {
-        if (result.status === 'completed') {
-            this.completedInBatch.add(toKeyAsString(key));
-        }
+        this.settledInBatch.set(toKeyAsString(key), result);
     }
 
     /**
@@ -150,7 +156,11 @@ export class ALOutboundPredecessorGate<TPrepared> {
         if (pending.length === 0) {
             return undefined;
         }
-        const readyAtMs = this.input.nowMs() + AL_SUBMISSION_NOT_READY_RETRY_MS;
+        const notReadyUntilMs = pending.map((send) => send.notReadyUntilMs);
+        const recheckAtMs = this.input.nowMs() + AL_SUBMISSION_NOT_READY_RETRY_MS;
+        const readyAtMs = notReadyUntilMs.every((untilMs) => untilMs !== undefined)
+            ? Math.min(recheckAtMs, Math.max(...notReadyUntilMs) + 1)
+            : recheckAtMs;
         return { status: 'not-ready', readyAtMs: Math.min(readyAtMs, effect.expireAtTimestamp) };
     }
 
@@ -275,14 +285,33 @@ export class ALOutboundPredecessorGate<TPrepared> {
             return { served, pending: undefined };
         }
         // A row not due yet is left to its own retry delay: the batch claims a named row only once it is due.
-        const claimable = NEW_AND_RETRY_STATUSES.has(entry.status) && snapshot.retryAtMs <= this.input.nowMs();
-        return { served, pending: { effectId, message: snapshot.canonicalMessage, claimable } };
+        const waiting = NEW_AND_RETRY_STATUSES.has(entry.status);
+        const claimable = waiting && snapshot.retryAtMs <= this.input.nowMs();
+        const notReadyUntilMs = this.readNotReadyUntilMs(entry, waiting && snapshot.attempts === 0, snapshot.retryAtMs);
+        return { served, pending: { effectId, message: snapshot.canonicalMessage, claimable, notReadyUntilMs } };
+    }
+
+    /**
+     * When a pending send is due again while only a not-ready answer delays it: as this batch's claim settled it, or as
+     * its row waits with no attempt charged. A failed attempt's backoff is not the carrier's readiness, so a send held
+     * by one rechecks on its own delay, as one held by a claimed send does.
+     */
+    private readNotReadyUntilMs(
+        entry: ResourceEntry,
+        waitsOnReadiness: boolean,
+        retryAtMs: number
+    ): number | undefined {
+        const settled = this.settledInBatch.get(toKeyAsString(entry.key));
+        if (settled !== undefined) {
+            return settled.status === 'not-ready' ? settled.readyAtMs : undefined;
+        }
+        return waitsOnReadiness ? retryAtMs : undefined;
     }
 
     /** New, retrying or reserved, not completed by this batch's own claims, and before its deadline. */
     private isUnsettled(entry: ResourceEntry): boolean {
         return NOT_COMPLETED_RETRYABLE_STATUSES.has(entry.status) &&
-            !this.completedInBatch.has(toKeyAsString(entry.key)) &&
+            this.settledInBatch.get(toKeyAsString(entry.key))?.status !== 'completed' &&
             Number(entry.audit.expiryTs.epochMilliseconds) > this.input.nowMs();
     }
 
