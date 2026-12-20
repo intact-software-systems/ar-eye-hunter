@@ -8,6 +8,20 @@ Draw a purple squiggle. Round it out in 3D. Try swimming. Put it beside a partic
 
 This is a product plan for improving existing tools. The [feature freeze](../../docs/decisions/fjordfall/fj175.md#fj175) stays in force. Start with editable solo worlds, including offline play. Preserve existing shared, adventure and private-copy boundaries. Defer new powers, hybrid movement, new worlds, tutorials and progression. Physical phone and iPad validation remains a separate decision in phase 9.
 
+## Implementation checkpoint
+
+The solo changes are on [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181). The discovery target remains **open**. In the first complete repeat, unaided agent successes rose from 14 to 25 out of 40. Desktop reached 8/10, portrait phone 6/10, landscape phone 5/10 and tablet 6/10. Every layout needs nine, including all four required tasks. The later repair attempts are separate observations.
+
+| Slices | Evidence |
+| --- | --- |
+| 0A–0B | [Challenge setup and replays](../../apps/fjordfall/audit/anywhere/README.md) and [40 baseline attempts](../../apps/fjordfall/audit/anywhere/baseline.md) |
+| 1A–3B | [Workshop, Powers, practice and switching](../../apps/fjordfall/audit/anywhere/workshop.md) |
+| 3C–5C | [Changing homes, terrain, preview, placement and play](../../apps/fjordfall/audit/anywhere/placement.md) |
+| 6A–7C and 8B | [Selection, recovery, access and navigation budgets](../../apps/fjordfall/audit/anywhere/return.md) |
+| 8A and 8C | [40 fresh attempts](../../apps/fjordfall/audit/anywhere/repeat.md) and [targeted repairs](../../apps/fjordfall/audit/anywhere/recovery.md) |
+
+The repeat identifies two limits to the evidence. The cabin obscured the path in the house task. Separate trials used visible grass. A quick swim can start in safe water some distance from the intended landmark. Choosing a precise home and steering there after a quick launch need separate observations. Preserve the original misses. Phase 9 and the decision to lift the feature freeze remain deferred.
+
 ## Where the experience breaks
 
 An adult player could draw and refine a model yet could not reliably find Swim, put it in water and change it afterwards. The [previous trials](../../apps/fjordfall/audit/way/repeat-play.md) measured eight of ten unaided agent goals on each layout even with all 13 scripted budgets met. Those scores belong to a different challenge. Measure this one from scratch.

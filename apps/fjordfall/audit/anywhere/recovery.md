@@ -85,3 +85,13 @@ These were isolated, screenshot-only agent sessions. Use the [original compariso
 All nine attempts above preceded this fix. In landscape the swimmer launched 27 metres from the shell and the guide said Ahead. It took repeated turns and saves to close the gap. The camera looks slightly to one side to show the drawing. Map was treating that view as the swimmer’s heading.
 
 Both left-facing and right-facing drawings reproduced the error in the running simulation. A pin ten metres directly along the measured swimming path read Ahead left. The shell read Ahead when it was Ahead right. Supply the swimmer’s heading in Become mode, including when framing a landmark. Keep the angled view and the existing Follow and Shore behaviour. All 107 focused checks passed. A bearing gives a direction. It cannot guarantee deep enough water along that line or room for a large drawing at the shore.
+
+## The last few metres
+
+Another fresh landscape attempt at `346c3214da` followed the original fish prompt. First tap Draw (126, 30) after 8.8 seconds. Four navigation taps to swim via Wake up, then a detour through Map to locate the shell. Forty-three recorded inputs in 228 seconds including tool time. No explicit waits.
+
+| [Guide](repairs/f1w-guide.jpg) | [Rejected home](repairs/f1w-shallow.jpg) | [Offline](repairs/f1w-reopened.jpg) |
+| --- | --- | --- |
+| Ahead right at 27 m agreed with the measured swimming direction. | Turns overshot. Rise helped close the distance to 8 m. Keep here rejected the shallow water. | One swimmer retained its launch home at (22.5, 28.5). |
+
+**Partial.** The explorer expected Keep here to move the home. The save was intact and the rejection was correct. Both the tray and a message over the guide told the player to find deeper water. Neither offered a way to choose a nearby spot from that screen.
