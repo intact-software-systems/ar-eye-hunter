@@ -42,6 +42,12 @@
 }
 
 .studio-bar .short-label { display: none; }
+@media (max-width: 370px) {
+    .studio:is(.draw,.workshop) .studio-bar { flex-wrap: wrap; gap: 0; }
+    .studio:is(.draw,.workshop) .studio-bar button:is(.go-home,.creation-back),
+    .studio:is(.draw,.workshop) .studio-bar .save button { font-weight: 500; }
+    .studio.workshop .studio-bar > input { min-width: 46px; }
+}
 .studio > header > nav .help-button {
     flex: 0 0 44px;
     flex-direction: column;

@@ -85,6 +85,10 @@
     }
     .studio.build:has(> .placement-arrival) .studio-bar { min-width:0; padding-right:0; }
 }
+@media (max-width:370px) {
+    .studio.build:has(> .placement-arrival) > header:not(:has(.challenge,.resume-play)),
+    .studio.build:has(> .placement-arrival) > header:not(:has(.challenge,.resume-play)) > nav { gap:0; }
+}
 @media (max-width:700px), (max-height:560px) and (orientation:landscape) {
     .studio.build .studio-bar > .resume-play.exploring { flex-basis:60px; }
 }

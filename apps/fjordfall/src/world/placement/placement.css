@@ -139,6 +139,18 @@
         gap:1px;
     }
     .collapsed .spot-options [aria-label="Undo adjustment"]:disabled { display:none; }
+    /* Submerged treasure needs no surface prompt. Share the second row with Powers and Undo. */
+    .studio.build .inspector.collapsed:has(.spot-tools[data-submerged=true] .spot-options[data-solo=true]) {
+        grid-template-columns: repeat(6, minmax(44px, 1fr));
+        gap: 2px;
+    }
+    .collapsed .spot-tools[data-submerged=true]:has(.spot-options[data-solo=true]),
+    .collapsed .spot-tools[data-submerged=true] .spot-options[data-solo=true] { display: contents; }
+    .collapsed .spot-tools[data-submerged=true] .spot-options[data-solo=true] > button { order: -1; }
+    .collapsed .spot-tools[data-submerged=true] .spot-options [aria-label="Undo adjustment"]:disabled { display: flex; }
+    .collapsed:has(.spot-tools[data-submerged=true] .spot-options[data-solo=true]) .placement-actions > .row {
+        grid-column: span 3;
+    }
 }
 @media (max-width:700px) and (orientation:portrait) {
     .inspector:not(.collapsed) .placement-tools { gap:4px; }

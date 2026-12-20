@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { setTimeout } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 
+import type { PreparedGameAssets } from '../../../scripts/prepare-game-assets/prepare-game-assets.ts';
 import { button, drawBoot, worldFile } from './studio-controls.ts';
 
 // Browser routing disables the HTTP cache. Count actual response bodies at the server instead.
@@ -79,6 +81,13 @@ test(
             });
             info.annotations.push({ type: 'Cold visit', description: bytes + ' gzip response bytes' });
             expect(assets).toEqual([...new Set(assets)]);
+            const index = new URL('../../../apps/fjordfall/.artifacts/game-assets/index.json', import.meta.url);
+            const models: PreparedGameAssets['index'] = JSON.parse(await readFile(index, 'utf8'));
+            const beacon = models['atlas-beacon'].map(({ file }) => '/assets/' + file);
+            // Ultra, High and Medium load these three levels. Low uses the built-in light.
+            const installed = beacon.filter((path) => assets.includes(path));
+            expect(installed).toHaveLength(3);
+            expect(installed).toEqual(beacon.slice(0, 3));
             for (const model of ['pip-kettle', 'pebble-eye']) {
                 expect(assets.filter((path) => path.startsWith('/assets/' + model + '.')), model).toHaveLength(1);
             }

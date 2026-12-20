@@ -147,6 +147,14 @@
     min-height: 48px;
     white-space: normal;
 }
+@media (max-width: 520px) {
+    /* Let world names wrap inside each action instead of splitting every pair. */
+    .library-actions > button {
+        flex-basis: calc(50% - 4px);
+        padding: 4px;
+        line-height: 1.2;
+    }
+}
 .library .library-actions > :is(section, fieldset, small), .library-actions p {
     flex-basis: 100%;
 }

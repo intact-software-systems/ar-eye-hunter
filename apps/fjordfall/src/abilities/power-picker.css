@@ -31,7 +31,24 @@
     line-height: 1.15;
 }
 
-.studio.build .spot-options button.current-powers { letter-spacing: -0.3px; }
+/* Four 44px rows share 184px below the workshop header and tray controls. */
+@media (orientation: landscape) and (max-height: 440px) {
+    .workshop-panel .workshop-tools:has(.suggested-flight) {
+        padding-block: 0;
+        gap: 2px;
+    }
+    .workshop-tools .power-picker > button {
+        min-height: 44px;
+        padding-block: 0;
+    }
+    .workshop-tools .more-powers > button,
+    .workshop-tools .suggested-flight { padding-block: 0; }
+}
+
+.studio.build .spot-options button.current-powers {
+    font-weight: 500;
+    letter-spacing: -0.3px;
+}
 .studio.build .spot-options button.current-powers, .build button.current-powers {
     flex-direction: column;
     gap: 1px;
@@ -53,6 +70,13 @@
     order: -1;
     font-size: var(--editor-action);
     color: var(--mint);
+}
+@media (max-width: 700px) and (orientation: portrait) {
+    .build .collapsed .selection-actions[data-powers=true] > button,
+    .build .collapsed .selection-actions[data-powers=true] > .sheet button {
+        font-size: 12px;
+        padding-inline: 0;
+    }
 }
 @media (max-width: 320px), (max-height: 560px) and (orientation: landscape) {
     .build .selection-actions[data-powers=true] > button,

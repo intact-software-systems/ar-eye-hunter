@@ -91,8 +91,15 @@ test('launch chooser rejects dry ground for boats, cancels cleanly and places on
     }
     await picture(page, 'launch-types');
     await button(page, 'Boat').click();
-    await button(page, 'Fjordfall · 0 objects').click();
+    await button(page, 'Blank world').click();
     await expect(page.getByRole('alert')).toContainText(/water/i);
+    await expect(button(page, 'Set sail')).toHaveCount(0);
+    await button(page, 'Back').click();
+    await button(page, 'Fjordfall · 0 objects').click();
+    await expect(page.getByLabel('Boat placement preview')).toBeVisible();
+    await expect(button(page, 'Set sail')).toBeEnabled();
+    await button(page, 'Back').click();
+    await expect(button(page, 'Fjordfall · 0 objects')).toBeFocused();
     await button(page, 'Back').click();
     await expect(button(page, 'Boat')).toBeFocused();
     await button(page, 'Back').click();

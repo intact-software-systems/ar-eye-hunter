@@ -26,6 +26,13 @@ export function bindBuildGestures(gestures: GestureOptions, cameraOnly: boolean)
     canvas.addEventListener('blur', () => pointer.stopAiming(), options);
     document.defaultView?.addEventListener('resize', () => pointer.cancelGesture(), options);
     canvas.addEventListener('contextmenu', (event) => event.preventDefault(), options);
+    canvas.addEventListener('touchstart', (event) => {
+        // Placement uses pointer events. If its warning shrinks the canvas, WebKit can
+        // send the follow-up click to Undo where the finger landed.
+        if (gestures.studio.snapshot().pending) {
+            event.preventDefault();
+        }
+    }, { ...options, passive: false });
     document.addEventListener('pointerdown', (event) => {
         if (event.pointerType === 'touch' && event.target !== canvas) {
             pointer.cancelGesture();

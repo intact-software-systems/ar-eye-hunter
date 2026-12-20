@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { defineConfig, type Rolldown } from 'vite';
 
+import type { ModelLevel } from '../../packages/game-assets/model-quality.ts';
 import { createGameAssetPlugin } from '../../scripts/prepare-game-assets/create-game-asset-plugin.ts';
 
 const proxy = {
@@ -18,7 +19,8 @@ export default defineConfig({
             order: 'post',
             handler(_, bundle) {
                 inlineStartup(bundle);
-                writeOfflineManifest(bundle);
+                const index = this.environment.config.define?.['import.meta.env.GAME_ASSET_FILES'];
+                writeOfflineManifest(bundle, JSON.parse(index));
             }
         }
     }],
@@ -47,16 +49,20 @@ export default defineConfig({
     }
 });
 
-function writeOfflineManifest(bundle: Rolldown.OutputBundle): void {
+function writeOfflineManifest(bundle: Rolldown.OutputBundle, models: Record<string, ModelLevel[]>): void {
     const worker = bundle['offline.js'];
     const html = bundle['index.html'];
     if (worker?.type !== 'chunk' || html?.type !== 'asset') {
         throw new Error('Missing Fjordfall build entry');
     }
 
+    // ShoreLantern and LostLighthouse use levels 0–2. Low draws a light without a beacon model.
+    const optional = new Set(
+        [...models['fjord-alpine'], ...models['atlas-beacon'].slice(3)].map((level) => level.file)
+    );
     const files = Object.keys(bundle).filter((file) =>
         file === 'index.html' ||
-        file.startsWith('assets/') && !file.endsWith('.map') && !file.startsWith('assets/fjord-alpine.')
+        file.startsWith('assets/') && !file.endsWith('.map') && !optional.has(file)
     ).sort();
     const manifest = JSON.stringify(files.map((path) => {
         const file = bundle[path];

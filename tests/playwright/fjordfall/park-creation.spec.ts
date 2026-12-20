@@ -18,11 +18,18 @@ test('sink stationary treasure, reposition and cancel without changing its saved
     for (const label of ['Make 3D', 'Place in world', 'Water']) {
         await button(page, label).click();
     }
+    const stay = button(page, 'Keep as is');
+    await expect(stay).toBeInViewport({ ratio: .98 });
+    await stay.click();
     await expect(button(page, 'Hide underwater')).toBeInViewport({ ratio: .98 });
-    await button(page, 'Lower to bottom').click();
     await placementPrecision(page);
+    // Water prefers room for swimming. Start on the one-metre shelf to test a deeper search.
+    await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('-13');
+    await page.getByRole('spinbutton', { name: 'Z', exact: true }).fill('7.5');
+    await button(page, 'Lower to bottom').click();
     const height = page.getByRole('spinbutton', { name: 'Height (m)' });
     const shallow = Number(await height.inputValue());
+    expect(shallow).toBe(-1);
     await button(page, 'Hide underwater').click();
     const depth = Number(await height.inputValue());
     expect(depth).toBeLessThan(shallow);
@@ -31,7 +38,9 @@ test('sink stationary treasure, reposition and cancel without changing its saved
     await button(page, 'Hide tools').click();
     const canvas = page.getByLabel('Fjordfall landscape');
     await expect.poll(async () => (await canvas.boundingBox())!.height).toBeGreaterThan(398);
-    await expect(button(page, 'Place')).toBeInViewport({ ratio: .98 });
+    for (const action of ['Powers', 'Undo adjustment', 'More tools', 'Cancel', 'Place']) {
+        await expect(button(page, action)).toBeInViewport({ ratio: .98 });
+    }
     await button(page, 'Place').click();
     await button(page, 'Move again').click();
     await placementPrecision(page);

@@ -373,6 +373,7 @@
         min-width:44px;
         padding:0 2px;
         font-size:13px;
+        font-weight:500;
         /* A wider font can wrap the movement cue onto a third line. */
         line-height:1;
         overflow-wrap:anywhere;
@@ -381,11 +382,13 @@
 }
 @media (orientation: landscape) and (max-height: 440px) {
     /* Fit the movement cue inside the shared 44px navigation row. */
-    .workshop-panel .workshop-actions:has(.choose-destination) { width: min(45vw, 300px, calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - 244px)); }
+    .workshop-panel .workshop-actions:has(.choose-destination) { width: min(48.5vw, 300px, calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - 244px)); }
     .workshop-panel .workshop-actions:has(.choose-destination) > button {
         padding: 0;
     }
-    .workshop-panel .workshop-actions > button.choose-destination { flex-grow: .8; min-width: 4em; }
+    .workshop-panel .workshop-actions > button.choose-destination { flex-grow: .8; min-width: 4.65em; }
+    .workshop-actions button span br { display:none; }
+    .workshop-actions button span small { display:block; line-height:1; }
 }
 
 .studio.workshop .studio-bar .creation-back, .studio.workshop .studio-bar > button.go-home {
@@ -394,9 +397,10 @@
     padding-inline: 0;
 }
 @media (max-width:700px), (orientation:landscape) and (max-height:560px) {
-    .studio.workshop .studio-bar .save[role=status] button { min-width: 3em; overflow-wrap: normal; line-height: 1; }
-    .studio.workshop > header > nav:has(.try-draft) > button { min-width: min-content; padding-inline: 2px; }
-    .studio.workshop > header > nav > .try-draft { flex: 0 0 44px; }
+    .studio.workshop .studio-bar > button.go-home { height:auto; align-self:stretch; min-height:max(44px,2.35em); }
+    .studio.workshop .studio-bar .save[role=status] button { min-width: min-content; overflow-wrap: normal; line-height: 1; }
+    .studio.workshop > header > nav:has(.try-draft) > button { min-width: min-content; padding-inline: 0; font-weight:500; }
+    .studio.workshop > header > nav > .try-draft { flex: 0 0 44px; white-space:normal; }
     .studio.workshop > header > nav > button[aria-pressed=true]::after { font-size: 12px; }
 }
 @media (orientation:portrait) and (max-width:700px) {
@@ -406,7 +410,7 @@
     .studio.workshop > header > nav { justify-content:space-evenly; }
 }
 @media (orientation:portrait) and (max-width:440px), (orientation:landscape) and (max-width:600px) and (max-height:560px) {
-    .studio.workshop .studio-bar { position:relative; gap:2px; }
+    .studio.workshop .studio-bar { position:relative; gap:clamp(0px, 100vw - 370px, 2px); }
     .studio.workshop .studio-bar .history {
         position:absolute;
         top:calc(100% + 4px);
@@ -434,7 +438,7 @@
     .workshop:not(:has(.choose-destination)) .studio-bar .brand .short-label { display: none; }
     .workshop:not(:has(.choose-destination)) .studio-bar .brand .world-name {
         display: block;
-        max-width: clamp(56px, 12vw, 120px);
+        max-width: clamp(68px, 12vw, 120px);
         font-size: 12px;
         line-height: 1;
         letter-spacing: normal;

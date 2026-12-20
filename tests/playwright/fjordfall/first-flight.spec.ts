@@ -61,8 +61,11 @@ test('offer a new Sky Islands world when the current world has a game', async ({
     const original = (await worldFile(page)).world;
     expect(original.game).toBeDefined();
     await choose(page, 'Close', 'Bring to life');
-    await expect(button(page, 'Fly now')).toHaveAccessibleDescription(/copy.*new.*Sky Islands/i);
-    await choose(page, 'Fly now', 'Edit world');
+    const flight = button(page, 'Fly in new Sky Islands');
+    await expect(flight).toHaveText('Fly in new Sky Islands');
+    await expect(flight).toHaveAccessibleDescription(/copy.*new.*Sky Islands/i);
+    await flight.click();
+    await button(page, 'Edit world').click();
     const { world } = await worldFile(page);
     expect(world.id).not.toBe(original.id);
     expect(world.terrain?.landscape).toBe('Sky Islands');
