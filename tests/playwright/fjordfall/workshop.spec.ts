@@ -372,7 +372,7 @@ test('restart a private course and return to the same tool and view', async ({ p
     await button(page, 'Back').click();
     await expect(button(page, 'Paint')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Right');
-    await button(page, 'Moves').click();
+    await button(page, 'Powers').click();
     await button(page, 'Abilities').click();
     await button(page, 'Drive').click();
     await button(page, 'Try Drive').click();
@@ -447,7 +447,7 @@ test('find a guided boat, edit it and remember completed learning after reload',
     await button(page, 'Create a copy').click();
     await expect(page.getByRole('status').filter({ hasText: 'Original saved in My library' })).toBeVisible();
     await button(page, 'Dismiss notice').click();
-    await button(page, 'Moves').click();
+    await button(page, 'Powers').click();
     await button(page, 'Abilities').click();
     await button(page, 'Float').click();
     await button(page, 'Keep ability').click();
@@ -493,7 +493,7 @@ test('a flight challenge survives a private flight and a long press opens tools'
     await expect(page.getByRole('dialog', { name: 'Creation actions' })).toBeVisible();
     await page.mouse.up();
     await button(page, 'Close').click();
-    await button(page, 'Moves').click();
+    await button(page, 'Powers').click();
     await button(page, 'Abilities').click();
     await button(page, 'Fly').click();
     await button(page, 'Try Fly').click();
@@ -529,7 +529,7 @@ test('hold completion until durable and never count an unrelated duplicate', asy
     await button(page, 'Help').click();
     await button(page, 'Start boat').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Moves').click();
+    await button(page, 'Powers').click();
     await button(page, 'Abilities').click();
     await button(page, 'Float').click();
     await button(page, 'Keep ability').click();
@@ -565,7 +565,7 @@ for (const dismiss of [false, true]) {
             await button(page, 'Help').click();
             await button(page, 'Start boat').click();
             await button(page, 'Make 3D').click();
-            await button(page, 'Moves').click();
+            await button(page, 'Powers').click();
             await button(page, 'Abilities').click();
             await button(page, 'Float').click();
             await button(page, 'Keep ability').click();

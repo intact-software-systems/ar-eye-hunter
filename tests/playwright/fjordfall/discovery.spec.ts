@@ -27,7 +27,7 @@ test('find Worlds from the guide before scrolling on a short phone', async ({ pa
 test('rules and the next abilities are discoverable on the first panel', async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 320 });
     await sketch(page);
-    await button(page, 'Moves').click();
+    await button(page, 'Powers').click();
     await button(page, 'Abilities').click();
     const rules = button(page, 'Advanced rules · 0');
     await expect(rules).toBeInViewport({ ratio: 1, timeout: 2000 });

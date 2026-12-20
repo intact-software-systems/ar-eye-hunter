@@ -2,9 +2,9 @@ import { expect, test } from '@playwright/test';
 
 import { button, worldFile } from './studio-controls.ts';
 
-test('Moves points to swimming and the trout highlights Swim now even on dry land', async ({ page }) => {
+test('Powers points to swimming and the trout highlights Swim now even on dry land', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Moves']) {
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Powers']) {
         await button(page, name).click();
     }
     const life = button(page, 'Bring to life');

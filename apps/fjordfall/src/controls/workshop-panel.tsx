@@ -40,7 +40,7 @@ export interface WorkshopProps {
     readonly children: ReactNode;
 }
 
-const categories = { Shape: Shapes, Paint: Brush, Parts: Boxes, Moves: Heart };
+const categories = { Shape: Shapes, Paint: Brush, Parts: Boxes, Powers: Heart };
 type Category = keyof typeof categories;
 export type Panel = Studio.WorkshopSelection | 'Sculpt' | 'Paint';
 
@@ -49,9 +49,9 @@ const panelCategory: Record<Panel, Category> = {
     Sculpt: 'Shape',
     Paint: 'Paint',
     Parts: 'Parts',
-    Moves: 'Moves',
-    Abilities: 'Moves',
-    Animate: 'Moves'
+    Powers: 'Powers',
+    Abilities: 'Powers',
+    Animate: 'Powers'
 };
 
 export function WorkshopPanel(props: WorkshopProps) {
@@ -97,7 +97,7 @@ function WorkshopTray({ tools, ...props }: WorkshopTrayProps) {
             <ToolTrayHeader tray={tray} closedLabel="More tools">
                 <WorkshopStrip
                     guideActions={!!goal && goal !== 'Place in world' &&
-                        (!open || (active !== 'Moves' && active !== 'Abilities'))}
+                        (!open || (active !== 'Powers' && active !== 'Abilities'))}
                     category={panelCategory[active]}
                     open={open}
                     choose={choose}
@@ -109,7 +109,7 @@ function WorkshopTray({ tools, ...props }: WorkshopTrayProps) {
             <div className="workshop-tools" key={active} hidden={!open}>
                 <Reconnect studio={studio} item={item} />
                 <ChallengeGoalContext value={open && goal !== 'Place in world' ? goal : undefined}>
-                    {active === 'Moves' && !goal && !studio.room && !editing &&
+                    {active === 'Powers' && !goal && !studio.room && !editing &&
                         <SuggestedFlight studio={studio} source={item} />}
                     <TrayVisible value={open}>
                         <WorkshopTools {...props} active={active} choose={choose} finishKept={() => show(false)} />
@@ -154,7 +154,7 @@ interface WorkshopStripProps {
 }
 
 function WorkshopStrip({ guideActions, category, open, disabled, sculpt, choose, show }: WorkshopStripProps) {
-    const current = useWorkshopStep(guideActions ? 'Moves' : undefined);
+    const current = useWorkshopStep(guideActions ? 'Powers' : undefined);
     return (
         <div className="workshop-categories">
             {(Object.keys(categories) as Category[]).map((name) => {
@@ -163,7 +163,7 @@ function WorkshopStrip({ guideActions, category, open, disabled, sculpt, choose,
                 return (
                     <button
                         key={name}
-                        aria-current={name === 'Moves' ? current : undefined}
+                        aria-current={name === 'Powers' ? current : undefined}
                         aria-label={name}
                         aria-description={operation}
                         disabled={(open || name !== category) && disabled}

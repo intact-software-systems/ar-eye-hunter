@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
+
 import { WorkshopFeedback } from '../../controls/actions/studio-notice.tsx';
+import { savedWorldTitle } from '../../terrain/favourites/world-favourites.ts';
 import type { WorldObject } from '../fjord-world.ts';
 import type { LaunchKind } from '../release/launch.ts';
 import type { Studio } from '../studio.ts';
@@ -27,10 +29,11 @@ function destinationKind(item: WorldObject): LaunchKind {
 export function WorkshopDestination({ studio, item }: DestinationProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [open, show] = useState(false);
-    const { world, busy, pending, revision, testing } = studio.snapshot();
+    const { world, worlds, busy, pending, revision, testing } = studio.snapshot();
     if (studio.room || testing || revision || world.game || item.swim || item.behavior) {
         return null;
     }
+    const { label, number } = savedWorldTitle(worlds, world);
     function close() {
         if (!studio.savingPlacement) {
             dialog.current?.close();
@@ -41,14 +44,16 @@ export function WorkshopDestination({ studio, item }: DestinationProps) {
             <button
                 className="choose-destination"
                 disabled={busy || !!pending}
-                aria-label={'Change world · ' + world.name}
+                aria-label={'Change world · ' + label}
                 aria-haspopup="dialog"
                 onClick={() => {
                     show(true);
                     dialog.current?.showModal();
                 }}
             >
-                <span>{world.name}</span>Change
+                <span>{world.name}</span>
+                {number && <small className="save-number">{number}</small>}
+                Change
             </button>
             <dialog
                 className="swim-workshop"

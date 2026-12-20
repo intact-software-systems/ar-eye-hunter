@@ -68,7 +68,7 @@ import {
 import type { WorldLibrary } from './world-library.ts';
 
 export namespace Studio {
-    export type WorkshopSelection = 'Shape' | 'Parts' | 'Moves' | 'Animate' | 'Abilities';
+    export type WorkshopSelection = 'Shape' | 'Parts' | 'Powers' | 'Animate' | 'Abilities';
 
     export interface WorkshopTray {
         readonly draft: WorldObject;

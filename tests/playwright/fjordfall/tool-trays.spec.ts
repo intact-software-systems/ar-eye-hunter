@@ -126,14 +126,14 @@ function reachable(control: Locator) {
 }
 
 test('keep the rule footer and all Create categories tappable together', async ({ page }) => {
-    for (const name of ['Moves', 'Abilities', 'Advanced rules · 0', 'Add rule']) {
+    for (const name of ['Powers', 'Abilities', 'Advanced rules · 0', 'Add rule']) {
         await button(page, name).click();
     }
     for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 568, height: 320 }]) {
         await page.setViewportSize(viewport);
         for (const mode of ['Form', 'Logic blocks', 'Expand tools']) {
             await button(page, mode).click();
-            for (const name of ['Shape', 'Paint', 'Parts', 'Moves', 'Cancel', 'Try rule', 'Save rule']) {
+            for (const name of ['Shape', 'Paint', 'Parts', 'Powers', 'Cancel', 'Try rule', 'Save rule']) {
                 expect.soft(await reachable(button(page, name)), viewport.width + ' ' + mode + ' ' + name).toBe(true);
             }
         }
@@ -158,7 +158,7 @@ test('keep room for the model and the shape picker on a phone', async ({ page })
 });
 
 test('show the first setting when opening workshop controls', async ({ page }) => {
-    await button(page, 'Moves').click();
+    await button(page, 'Powers').click();
     await page.getByText('Autonomous behavior', { exact: true }).click();
     await expect.soft(page.getByRole('combobox', { name: 'Behavior', exact: true })).toBeInViewport({
         ratio: .99,

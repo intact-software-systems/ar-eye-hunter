@@ -22,7 +22,7 @@ async function checkFirstView(page: Page) {
             'Shape',
             'Paint',
             'Parts',
-            'Moves',
+            'Powers',
             'Place in world',
             'Bring to life'
         ]
@@ -48,7 +48,7 @@ for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
         await checkFirstView(page);
         expect(view.centre).toBe(true);
         expect(view.width * view.height).toBeGreaterThan(size.width * size.height * .55);
-        for (const name of ['Shape', 'Paint', 'Parts', 'Moves']) {
+        for (const name of ['Shape', 'Paint', 'Parts', 'Powers']) {
             const choice = button(page, name);
             await choice.click();
             await expect(choice).toHaveAttribute('aria-expanded', 'true');

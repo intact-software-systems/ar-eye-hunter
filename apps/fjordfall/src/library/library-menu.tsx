@@ -16,7 +16,11 @@ import { RoomVersions } from '../multiplayer/publication/room-versions.tsx';
 import { RoomCopyActions } from '../multiplayer/room-copy-actions.tsx';
 import { Together } from '../multiplayer/together.tsx';
 import { Thumbnail } from '../rules/target-picker.tsx';
-import { savedWorldLabel, savedWorldName } from '../terrain/favourites/world-favourites.ts';
+import {
+    savedWorldLabel,
+    savedWorldName,
+    savedWorldTitle
+} from '../terrain/favourites/world-favourites.ts';
 import {
     FavouriteNotice,
     useFavouriteWorlds,
@@ -36,12 +40,15 @@ interface LibraryMenuProps {
 }
 
 export function LibraryMenu({ studio, menu, home }: LibraryMenuProps) {
+    const { world, worlds } = studio.snapshot();
+    const { label, number } = savedWorldTitle(worlds, world);
     return (
         <>
             <button
                 aria-label="Worlds"
                 disabled={studio.savingPlacement}
-                title="Worlds"
+                aria-description={label}
+                title={label}
                 className="brand"
                 onClick={(event) => {
                     event.currentTarget.focus({ preventScroll: true });
@@ -49,7 +56,8 @@ export function LibraryMenu({ studio, menu, home }: LibraryMenuProps) {
                 }}
             >
                 <Mountain />
-                <span className="world-name">{studio.snapshot().world.name}</span>
+                {number && <small className="save-number">{number}</small>}
+                <span className="world-name">{world.name}</span>
                 <span className="short-label">Worlds</span>
                 <ChevronDown />
             </button>

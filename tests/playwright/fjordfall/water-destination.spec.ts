@@ -69,7 +69,7 @@ test('keep Float through an island preview, a failed library save and an offline
             'Start drawing',
             'Try the trout',
             'Make 3D',
-            'Moves',
+            'Powers',
             'Abilities',
             'Float',
             'Keep ability',

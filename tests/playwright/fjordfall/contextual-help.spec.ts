@@ -72,7 +72,7 @@ for (const size of ['default', 'short landscape']) {
         for (
             const action of [
                 'Make 3D',
-                'Moves',
+                'Powers',
                 'Abilities',
                 'Float',
                 'Keep ability',

@@ -64,7 +64,7 @@ test('add Drive after keeping Fly and preview swimming without replacing either'
     await button(page, 'Back').click();
     await expect(picker.getByRole('alert')).toHaveCount(0);
     await button(page, 'Cancel').click();
-    await button(page, 'Moves').click();
+    await button(page, 'Powers').click();
     await button(page, 'Abilities').click();
     for (const name of ['Fly', 'Drive']) {
         await expect(button(page, name)).toHaveAttribute('aria-pressed', 'true');

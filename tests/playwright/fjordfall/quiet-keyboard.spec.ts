@@ -21,7 +21,7 @@ test('keyboard and larger text leave room to back out and place a drawing', asyn
     await expect(advanced).toBeFocused({ timeout: 1000 });
     await page.keyboard.press('Escape');
     await expect(button(page, 'Shape')).toBeFocused();
-    for (const category of ['Paint', 'Parts', 'Moves']) {
+    for (const category of ['Paint', 'Parts', 'Powers']) {
         await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
         await expect(button(page, category)).toBeFocused();
     }

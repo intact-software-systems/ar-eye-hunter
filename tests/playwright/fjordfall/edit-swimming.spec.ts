@@ -49,7 +49,7 @@ async function openLagoon(page: Page, route = shortLoop) {
     await button(page, 'Close').click();
     await button(page, 'Enter world').click();
     await button(page, 'Edit fish').click();
-    await button(page, 'Moves').click();
+    await button(page, 'Powers').click();
     await button(page, 'Edit swimming').click();
     return before;
 }
@@ -110,7 +110,7 @@ test('cancel a mode change, apply nearby and switch to free swimming on the same
     for (const mode of ['Stay nearby', 'Free swim']) {
         await button(page, 'Resume play').click();
         await button(page, 'Edit fish').click();
-        await button(page, 'Moves').click();
+        await button(page, 'Powers').click();
         await button(page, 'Edit swimming').click();
         await button(page, mode).click();
         await button(page, 'Done').click();

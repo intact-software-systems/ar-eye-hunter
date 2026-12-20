@@ -191,7 +191,7 @@ test('edit a released swimmer directly from Play', async ({ page }) => {
     await button(page, 'Archipelago').click();
     await button(page, 'Release fish').click();
     await button(page, 'Edit fish').click();
-    await button(page, 'Moves').click();
+    await button(page, 'Powers').click();
     await expect(page.getByLabel('Swim time')).toHaveValue('1');
     await page.getByLabel('Rest time').press('End');
     await expect(page.getByLabel('Personality')).toHaveValue('Playful');
@@ -207,7 +207,7 @@ test('edit a released swimmer directly from Play', async ({ page }) => {
     await expect(button(page, 'Resume play')).toHaveCount(0);
     await button(page, 'Enter world').click();
     await button(page, 'Edit fish').click();
-    await button(page, 'Moves').click();
+    await button(page, 'Powers').click();
     await page.getByLabel('Rest between swims').uncheck();
     await expect(page.getByLabel('Rest time')).toHaveCount(0);
     await button(page, 'Draw').click();

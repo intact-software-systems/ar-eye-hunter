@@ -22,7 +22,7 @@ test('recover offline edits then transfer a tested creation without carrying the
     await button(page, 'Done').click();
     await button(page, 'Shape').click();
     await page.getByRole('slider', { name: 'Thickness', exact: true }).press('End');
-    await button(page, 'Moves').click();
+    await button(page, 'Powers').click();
     await button(page, 'Abilities').click();
     await button(page, 'Drive').click();
     await button(page, 'Try Drive').click();
@@ -103,7 +103,7 @@ test('keep all four workshop categories together and depth reachable on a small 
     for (const viewport of [page.viewportSize()!, { width: 320, height: 568 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         const shape = (await button(page, 'Shape').boundingBox())!;
-        for (const name of ['Shape', 'Paint', 'Parts', 'Moves']) {
+        for (const name of ['Shape', 'Paint', 'Parts', 'Powers']) {
             await expect(button(page, name)).toBeInViewport({ ratio: 1 });
             const box = (await button(page, name).boundingBox())!;
             if (viewport.width > viewport.height) {

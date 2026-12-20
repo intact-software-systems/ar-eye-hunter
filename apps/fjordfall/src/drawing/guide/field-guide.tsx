@@ -37,7 +37,7 @@ const tips = [
     ],
     [
         'Abilities',
-        'In Create, open Moves → Abilities. Try one, then choose Keep ability. Advanced rules can link objects.'
+        'In Create, open Powers → Abilities. Try one, then choose Keep ability. Advanced rules can link objects.'
     ],
     ['Play', 'Tap Play to explore. Use WASD to walk or drag the stick. Drag to look around.'],
     ['Worlds', 'Choose Worlds in the top bar for saved worlds, My library and Settings.'],
@@ -269,7 +269,7 @@ function GuideChallenges({ studio, challengeState, close, matches }: ChallengeLi
                         </strong>
                         <p>{entry.objective}</p>
                         <p>
-                            Make 3D · Moves → Abilities · {entry.ability} · Keep ability · Bring into my world
+                            Make 3D · Powers → Abilities · {entry.ability} · Keep ability · Bring into my world
                         </p>
                         <button
                             disabled={locked}

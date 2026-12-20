@@ -119,7 +119,7 @@ test('reopen offline, round a striped fish with an open tail and edit it after r
             'Archipelago',
             'Release fish',
             'Edit fish',
-            'Moves'
+            'Powers'
         ]
     ) {
         await button(game, name).click();

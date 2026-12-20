@@ -40,7 +40,7 @@ test('Continue restores the open Shape tray after cancelling a touch preview', a
 
 test('Continue keeps the selected panel and tray size only for the current workshop visit', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Moves', 'Expand tools', 'Home screen', 'Continue']) {
+    for (const name of ['Try the trout', 'Make 3D', 'Powers', 'Expand tools', 'Home screen', 'Continue']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Abilities')).toBeVisible({ timeout: 3000 });

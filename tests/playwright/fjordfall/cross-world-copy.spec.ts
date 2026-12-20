@@ -13,7 +13,7 @@ test('place a workshop creation in another local world via My library', async ({
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Moves').click();
+    await button(page, 'Powers').click();
     await button(page, 'Abilities').click();
     await button(page, 'Springboard').click();
     await button(page, 'Keep ability').click();

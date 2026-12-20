@@ -263,7 +263,7 @@ for (const [width, height] of [[844, 390], [568, 320]]) {
         await button(page, 'Try the trout').click();
         await button(page, 'Make 3D').click();
 
-        const categories = ['Shape', 'Paint', 'Parts', 'Moves'];
+        const categories = ['Shape', 'Paint', 'Parts', 'Powers'];
         const bounds = () => Promise.all(categories.map((name) => button(page, name).boundingBox()));
         const smooth = button(page, 'Shortcut 3 Smooth');
         await expect(smooth).toBeVisible();

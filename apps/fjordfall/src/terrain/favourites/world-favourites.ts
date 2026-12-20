@@ -12,23 +12,37 @@ export function favouriteWorldIds(entries: readonly (readonly [string, ApiJsonVa
     return ids;
 }
 
+interface SavedWorldTitle {
+    readonly label: string;
+    readonly number: string | undefined;
+}
+
 export function savedWorldName(worlds: readonly FjordWorld[], world: FjordWorld) {
+    return savedWorldTitle(worlds, world).label;
+}
+
+export function savedWorldTitle(worlds: readonly FjordWorld[], world: FjordWorld): SavedWorldTitle {
+    const number = resolveSaveNumber(worlds, world);
+    return { label: number ? 'Save ' + number + ' · ' + world.name : world.name, number };
+}
+
+function resolveSaveNumber(worlds: readonly FjordWorld[], world: FjordWorld) {
     const matches = worlds.filter((slot) => slot.name === world.name);
     // A title that looks like a generated label gets its own tag so it cannot impersonate another save.
     if (matches.length < 2 && !/^Save \d+ · /.test(world.name)) {
-        return world.name;
+        return undefined;
     }
     const number = computeSaveNumber(world.id);
     const collisions = matches.filter((slot) => computeSaveNumber(slot.id) === number);
     if (collisions.length < 2) {
-        return 'Save ' + number + ' · ' + world.name;
+        return String(number);
     }
 
     // Retire the ambiguous number for everyone. Including the group size also retires the old
     // extensions if another collision arrives, so no new world inherits a previous label.
     const rank = 1 + collisions.filter((slot) => slot.id < world.id).length;
     const extension = collisions.length + String(rank).padStart(String(collisions.length).length, '0');
-    return 'Save ' + extension + String(number).padStart(6, '0') + ' · ' + world.name;
+    return extension + String(number).padStart(6, '0');
 }
 
 function computeSaveNumber(id: string) {

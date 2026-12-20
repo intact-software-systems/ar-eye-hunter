@@ -82,3 +82,68 @@ test('Larger text stays inside paper tools and Wake controls', async ({ page }) 
     await picture(page, 'wake');
     await fits(button(page, 'Choose how to play'));
 });
+
+test('large text leaves the workshop categories, Back and placement reachable after rotating', async ({ page }) => {
+    await page.goto('/');
+    for (const action of ['Start drawing', 'Try the trout', 'Make 3D']) {
+        await button(page, action).tap();
+    }
+    const name = page.getByLabel('Object name', { exact: true });
+    const drawing = 'A rainbow trout swimming through the north fjord';
+    await name.fill(drawing);
+    await name.blur();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.addStyleTag({ content: 'button, input {font-size:20px !important}' });
+    for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
+        await page.setViewportSize(size);
+        await picture(page, 'large-workshop-' + size.width);
+        await fits(name);
+        await expect(name).toHaveValue(drawing);
+        for (
+            const action of [
+                'Home screen',
+                'Saved',
+                'Camera',
+                'Draw',
+                'Create 3D',
+                'Build',
+                'Guide',
+                'Try it',
+                'Shape',
+                'Paint',
+                'Parts',
+                'Powers',
+                'Back one stage',
+                'Place in world',
+                'Change world · Fjordfall'
+            ]
+        ) {
+            const control = button(page, action);
+            await fits(control);
+            const lines = await control.evaluate((element) => {
+                const range = document.createRange();
+                const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+                let lineCount = 0;
+                while (text.nextNode()) {
+                    range.selectNodeContents(text.currentNode);
+                    for (const rect of range.getClientRects()) {
+                        const bottom = document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 2);
+                        if (!element.contains(bottom)) {
+                            return -1;
+                        }
+                        lineCount++;
+                    }
+                }
+                return lineCount;
+            });
+            expect.soft(lines, action).toBeGreaterThan(0);
+            if (action === 'Saved' || action === 'Change world · Fjordfall') {
+                expect.soft(lines, action).toBeLessThanOrEqual(2);
+            }
+        }
+        await button(page, 'Powers').tap();
+        await expect(button(page, 'Abilities')).toBeVisible();
+        await button(page, 'Back one stage').tap();
+        await expect(button(page, 'Powers')).toHaveAttribute('aria-expanded', 'false');
+    }
+});

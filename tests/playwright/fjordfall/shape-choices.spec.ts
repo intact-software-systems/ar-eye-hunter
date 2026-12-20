@@ -156,7 +156,7 @@ test('find the painted side again while editing without closing the tool', async
         await button(page, name).click();
     }
     const view = page.getByLabel('Camera view', { exact: true });
-    for (const name of ['Shape', 'Paint', 'Parts', 'Moves']) {
+    for (const name of ['Shape', 'Paint', 'Parts', 'Powers']) {
         await button(page, name).click();
         await button(page, 'Painted side').click({ timeout: 2000 });
         await expect(view).toHaveText('Back');

@@ -76,7 +76,7 @@ async function openEditor(fish = item) {
         panel.remove();
         await studio.dispose();
     }
-    click('Moves');
+    click('Powers');
     return { studio, panel, click, close };
 }
 

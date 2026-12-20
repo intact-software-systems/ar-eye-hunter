@@ -22,7 +22,7 @@ for (
         await button(page, 'Start ' + name.toLowerCase()).click();
         await button(page, 'Make 3D').click();
         await expect(page.getByTitle('Dismiss challenge')).toContainText(ability);
-        await button(page, 'Moves').click();
+        await button(page, 'Powers').click();
         await button(page, 'Abilities').click();
         await button(page, ability).click();
         await button(page, 'Keep ability').click();

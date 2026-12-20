@@ -151,7 +151,7 @@ export function WorkshopTools({ studio, item, audio, active, children, choose, f
             return <AbilityEditor {...focus} audio={audio} />;
         case 'Animate':
             return <AnimateEditor {...focus} />;
-        case 'Moves':
+        case 'Powers':
             return <LifeTools {...focus} audio={audio} choose={choose} />;
     }
 }
