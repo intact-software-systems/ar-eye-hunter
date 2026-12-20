@@ -21,7 +21,7 @@ dialog.shape-handle[open] {
 .touch-view:focus-within { outline:2px solid white; }
 .patch-options { display:flex; gap:6px; align-items:center; justify-content:space-evenly; }
 .patch-options label,.patch-options select { display:flex; align-items:center; font-size:14px; min-height:44px; min-width:0; }
-.patch-options select { width:90px; flex:none; }
+.patch-options select { width:max-content; height:44px; flex:none; }
 .shape-handle[open] { grid-template-columns: minmax(0, 1fr); }
 .shape-handle .row button { min-width:44px; font-size:14px; }
 .patch-options label { gap:3px; line-height:1.15; }
@@ -34,7 +34,6 @@ dialog.shape-handle[open] {
     flex:none;
     accent-color:var(--mint);
 }
-.patch-options select { height:44px; }
 .touch-view output {
     position:absolute;
     transform:translate(-50%, -50%);

@@ -1,6 +1,25 @@
-import { expect, test } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Locator
+} from '@playwright/test';
+
 import { computeVolume } from '../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { button, drawSquare, worldFile } from './studio-controls.ts';
+import {
+    button,
+    drawSquare,
+    worldFile
+} from './studio-controls.ts';
+
+async function selectPatch(model: Locator, hasTouch: boolean, position?: { x: number; y: number; }) {
+    if (hasTouch) {
+        await model.tap({ position });
+    }
+    else {
+        await model.click({ position });
+    }
+}
+
 test('pull a patch from the model and undo just that drag', async ({ page }) => {
     await drawSquare(page);
     await button(page, 'Make 3D').click();
@@ -38,10 +57,10 @@ test('choose a patch by keyboard, adjust and cancel without editing', async ({ p
     await model.press('ArrowUp');
     await expect(button(page, 'Keep edit')).toBeEnabled({ timeout: 2500 });
     await page.keyboard.press('Escape');
-    await expect(button(page, 'Undo')).toBeDisabled();
+    await expect(page.getByLabel('Undo', { exact: true })).toBeDisabled();
 });
 
-test('inflate both cheeks with one edit and leave a hard edge alone', async ({ page }) => {
+test('inflate both cheeks with one edit and leave a hard edge alone', async ({ page, hasTouch }) => {
     await drawSquare(page);
     for (const step of ['Make 3D', 'Shape', 'Shape by touch']) {
         await button(page, step).click();
@@ -51,7 +70,7 @@ test('inflate both cheeks with one edit and leave a hard edge alone', async ({ p
     await page.getByLabel('Keep hard edges').check();
     const model = page.getByLabel('Touch model');
     const rect = (await model.boundingBox())!;
-    await model.tap({ position: { x: rect.width * .36, y: rect.height * .5 } });
+    await selectPatch(model, hasTouch, { x: rect.width * .36, y: rect.height * .5 });
     await button(page, 'Pull').click();
     await expect(page.getByLabel('Edited model')).toBeVisible();
     await button(page, 'Keep edit').click();
@@ -64,7 +83,7 @@ test('inflate both cheeks with one edit and leave a hard edge alone', async ({ p
     expect(raised.some((ink, i) => ink && i % 64 > 33)).toBe(true);
 });
 
-test('curl a selected tip directly from the touch preview', async ({ page }) => {
+test('curl a selected tip directly from the touch preview', async ({ page, hasTouch }) => {
     await drawSquare(page);
     for (const step of ['Make 3D', 'Shape', 'Shape by touch']) {
         await button(page, step).click();
@@ -72,7 +91,9 @@ test('curl a selected tip directly from the touch preview', async ({ page }) => 
     await page.getByLabel('Shape gesture').selectOption('Bend', { timeout: 2600 });
     const model = page.getByLabel('Touch model');
     const box = (await model.boundingBox())!;
-    await model.tap({ position: { x: box.width * .50, y: box.height * .29 } });
+    // The model fits the shorter side of the preview. Aim just inside its upper edge.
+    const tip = box.height / 2 - Math.min(box.width, box.height) * .33;
+    await selectPatch(model, hasTouch, { x: box.width / 2, y: tip });
     await button(page, 'Pull').click();
     await expect(button(page, 'Keep edit')).toBeEnabled();
     await button(page, 'Keep edit').click();
@@ -93,6 +114,17 @@ test('a cancelled drag leaves the original intact on a small phone in both orien
     for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
         await page.setViewportSize(viewport);
         await expect(keep).toBeInViewport({ ratio: 1 });
+        const gesture = page.getByLabel('Shape gesture');
+        await expect(gesture).toBeInViewport({ ratio: 1 });
+        const { width, required } = await gesture.evaluate((select: HTMLSelectElement) => {
+            const width = select.offsetWidth;
+            const previous = select.style.width;
+            select.style.width = 'max-content';
+            const required = select.offsetWidth;
+            select.style.width = previous;
+            return { width, required };
+        });
+        expect.soft(width, 'Show the whole gesture beside the native arrow').toBeGreaterThanOrEqual(required);
         const box = (await model.boundingBox())!;
         expect(box.height).toBeGreaterThanOrEqual(120);
         const x = box.x + box.width / 2;
@@ -112,7 +144,7 @@ test('a cancelled drag leaves the original intact on a small phone in both orien
     }
 });
 
-test('scoop a dimple from the right, undo, redo and keep the outside rim', async ({ page }) => {
+test('scoop a dimple from the right, undo, redo and keep the outside rim', async ({ page, hasTouch }) => {
     await drawSquare(page);
     for (const name of ['Make 3D', 'Shape', 'Shape by touch']) {
         await button(page, name).click();
@@ -127,7 +159,7 @@ test('scoop a dimple from the right, undo, redo and keep the outside rim', async
     await expect(page.getByLabel('Keep hard edges')).toBeChecked();
     await page.getByLabel('Shape gesture').selectOption('Recess');
     await button(page, 'Right side').click();
-    await page.getByLabel('Touch model').tap();
+    await selectPatch(page.getByLabel('Touch model'), hasTouch);
     await button(page, 'Deeper').click();
     await button(page, 'Deeper').click();
     await expect(page.getByLabel('Edited model')).toBeVisible();
@@ -162,7 +194,7 @@ test('drag a tip sideways, cancel and repeat by keyboard', async ({ page }) => {
     await expect(page.getByText(/Across 3 · Up 1/)).toBeVisible();
     await page.mouse.up();
     await button(page, 'Cancel').click();
-    await expect(button(page, 'Undo')).toBeDisabled();
+    await expect(page.getByLabel('Undo', { exact: true })).toBeDisabled();
     await button(page, 'Shape by touch').click();
     await gesture.selectOption('Bend');
     await model.focus();
