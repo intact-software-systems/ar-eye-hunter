@@ -26,7 +26,20 @@ For each project, compare the set of destinations with the set of 77 starting la
 
 - **Ferry actions** and **the 48-character name followed by actions** belong to the same [context menu](../../../../tests/playwright/fjordfall/context-actions.spec.ts). In the first example Customise action → Use original restored Drive Ferry. In the second, choosing Drive exposed Exit even at 320 pixels. Escape is checked from the ordinary name. Keep the long label as its own layout risk.
 - **Invite Pip** has a [tested choice](../../../../tests/playwright/fjordfall/little-village.spec.ts). Meet at Café table returns to Quick build. This verifies selecting the table, leaving dismissal without inviting as a separate question.
-- **Unknown** groups five phone routes and one tablet route that were sampled without a recognisable screen. Blank world, Create world, New world and opening the world chooser require another render. [Import world](../../../../tests/playwright/fjordfall/what-if.spec.ts) reaches the imported flyer and preserves both drawings through reload. [Resume 1](../../../../tests/playwright/fjordfall/fresh-paper.spec.ts) recovers the drawing and placement turns offline. Unknown is a measurement gap, not a game destination.
+- **Unknown** groups five phone routes and one tablet route sampled before a recognisable screen appeared. The [follow-up](#after-the-next-render) found a destination for all six.
+
+## After the next render
+
+Ten journeys on b3d04d851f covered six actions on both WebKit phone and Chromium tablet. The chooser and quick blank world shared one journey. These replays identify the destinations. They cannot reveal the exact frame missed by the earlier sampler. The original observations remain unchanged.
+
+| Action | Destination and verification | Phone | Tablet |
+| --- | --- | --- | --- |
+| Play from Home | Choose world opened on the same page. Choosing Blank world worked. | [Chooser](arrivals/phone-chooser.jpg) | [Chooser](arrivals/tablet-chooser.jpg) |
+| Blank world from the chooser | Draw opened. The export named Blank world and the chooser could be reopened via Home. | [Paper](arrivals/phone-blank.jpg) | [Paper](arrivals/tablet-blank.jpg) |
+| Create world after choosing Snow in Design | Draw opened with Snow in the export. Build led to the Play menu. | [Designed](arrivals/phone-created.jpg) | [Designed](arrivals/tablet-created.jpg) |
+| New world after editing Mouse’s world | The export had a different world ID and no residents. Try the trout enabled Make 3D. | [New](arrivals/phone-new.jpg) | [New](arrivals/tablet-new.jpg) |
+| Import world | Build opened with Sky. Sky and Sea survived reload. | [Import](arrivals/phone-import.jpg) | [Import](arrivals/tablet-import.jpg) |
+| Resume 1 offline | Place Creation 1 opened. The turn survived placement and another resume recovered the second sketch. | [Resume](arrivals/phone-resume.jpg) | [Resume](arrivals/tablet-resume.jpg) |
 
 ## What protects the drawing?
 
@@ -45,3 +58,9 @@ Each example is evidence for its own outcome. There is no reliable denominator f
 We used the local Fjordfall test server and disposable accounts. A host shared the default invitation and left. In a separate 390 × 844 touch context, a guest drew a trout, waited for Saved, exported the world and tried to join with the old invitation. The guest saw an alert. Make 3D was still available and the world export was identical. This exercises a departed host, distinct from a timed expiry. We did not retain the invitation, account details or screenshots of the form.
 
 The separate server suite passed 37 of 41 checks on the first run. Rejoining during edits, workshop approval, a shared gate and the guest dialog each missed a visibility expectation. All four passed when run again in isolation. The rerun does not eliminate the risk of a timing issue. We left the platform unchanged.
+
+## Checking the updated Atlas
+
+The first 21 [current entries](current-routes.ts) covered seven Arrival, five Personal work, three Playing, two Placement, two Building, one System states and one Adventures route. Twenty apply to both projects. Hold Gas was checked on phone only. These entries are a selected set with return evidence. The two baseline projects still contain 951 and 1,013 early samples. Their status stays unverified even where a current replay has a similar label.
+
+Before integration the Atlas could not find Try a copy or Play from start. It had no filter by area. Nine WebKit checks passed for the separate views, area counts, device changes, search, reset, following and returning, and unavailable or malformed data. An independent review found the native selectors measured 23 pixels tall. Explicit height brought them to 44 pixels. Four checks on 320 and 820 pixel layouts confirmed touch navigation, readable actions, working comparison images and table fit.

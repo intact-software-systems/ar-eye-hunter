@@ -12,7 +12,11 @@
             <div>
                 <p class="eyebrow">Fjordfall &nbsp; / &nbsp; Find Your Way</p>
                 <h1>Navigation Atlas</h1>
-                <a id="switch" href="?observed">Browse observed transitions</a>
+                <nav aria-label="Evidence">
+                    <a id="switch" href="./">Baseline routes</a>
+                    <a href="?current">Current routes</a>
+                    <a href="?observed">Observed transitions</a>
+                </nav>
             </div>
             <p id="guide">Choose a tap to compare the screens. Follow its destination to inspect the next choices and ways back.</p>
         </header>
@@ -20,6 +24,7 @@
             <label>Find a route<input type="search" placeholder="Try Shape or Fly preview"></label>
             <label>Device<select name="device"><option>Phone</option><option>iPad</option></select></label>
             <label>Mode<select name="mode"><option value="">Any mode</option></select></label>
+            <label>Area<select name="area"><option value="">Any area</option></select></label>
             <label>From screen<select name="from"><option value="">Any screen</option></select></label>
             <label>Priority<select name="priority"><option value="">All</option></select></label>
             <label>Evidence<select name="evidence"><option value="">All</option></select></label>

@@ -71,3 +71,9 @@ The [dialog handler](../../src/controls/actions/dialog-back.ts) now shares one b
 The [browser regression](../../../../tests/playwright/fjordfall/home-panel-back.spec.ts) uses a real prior document and checks the URL and focused element. Thirty checks passed, then 22 after the missing-marker guard. Independent compact WebKit runs repeated Close, Escape and reopen, recovered Dive through Continue and verified the entire world export after trying a copy. Double Close stayed on Home and Blank world entered the studio.
 
 **Remaining exception.** Reload with a Home panel open returns to Home. Browser Back can take an extra step to leave. Do not navigate to a previous document automatically on startup. No loss of work or growing stack was seen in those checks. Physical edge swipes remain unverified.
+
+### Counting the extra step
+
+At b3d04d851f we used a real prior document on both WebKit phone and Chromium tablet. Reloading plain Home and going Back returned to that document in one step. With My library or Settings open, reload closed the panel but retained the editor history entry. The first Back stayed on Home. The second reached the prior document. Opening and reloading a panel three times did not grow the stack. Four control cases passed. Eight expectations of exiting in one step failed and all eight reached the prior page on the second step.
+
+Keep the extra step in this case. Automatically going back at startup risks leaving the game without a tap. Restoring the library on startup could expose private drawings. This exception concerns leaving the document after reload. A panel still open in the live game should dismiss on Back.

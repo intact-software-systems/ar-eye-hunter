@@ -1,22 +1,31 @@
+import { current } from './current-routes.ts';
 import { observedTransitions } from './observations.ts';
 import {
     routes as reviewed,
     type Route
 } from './routes.ts';
 
-const observed = new URLSearchParams(location.search).has('observed');
+const query = new URLSearchParams(location.search);
+const observed = query.has('observed');
+const recent = !observed && query.has('current');
+const view = observed ? '?observed' : recent ? '?current' : './';
+document.querySelector('header a[href="' + view + '"]')!.setAttribute('aria-current', 'page');
 if (observed) {
-    const link = document.querySelector<HTMLAnchorElement>('#switch')!;
-    link.textContent = 'Back to reviewed routes';
-    link.href = './';
     document.querySelector('#measure')!.textContent = 'Size';
     document.querySelector('h1')!.textContent = document.title = 'Observed transitions';
     document.querySelector('#guide')!.textContent =
-        'Raw baseline samples. Device selects a test project. Check the recorded dimensions before drawing conclusions.';
+        'Raw baseline samples. Area groups examples by test subject. Device selects a project. Check the recorded size.';
     document.querySelector('footer')!.textContent =
         'The same label can represent different screens. Following a label does not prove a continuous journey.';
 }
-const routes = observed ? await observedTransitions().catch(() => []) : reviewed;
+else if (recent) {
+    document.querySelector('h1')!.textContent = document.title = 'Current routes';
+    document.querySelector('#guide')!.textContent =
+        'Selected return paths after the fixes. Row numbers refer to the unfiltered baseline source order.';
+    document.querySelector('footer')!.textContent =
+        'Browser replays only. Each result applies to the stated starting conditions. Physical trials are still open.';
+}
+const routes = observed ? await observedTransitions().catch(() => []) : recent ? current : reviewed;
 const filters = document.querySelector('form')!;
 const search = document.querySelector('input')!;
 const from = document.querySelector<HTMLSelectElement>('[name=from]')!;
@@ -26,10 +35,11 @@ const detail = document.querySelector('article')!;
 const follow = document.querySelector<HTMLButtonElement>('#follow')!;
 const previous = document.querySelector<HTMLButtonElement>('#previous')!;
 const history: { route: Route; values: string[]; query: string; }[] = [];
-const fields = ['from', 'mode', 'priority', 'evidence', 'work'] as const;
+const fields = ['from', 'mode', 'area', 'priority', 'evidence', 'work'] as const;
 const selectors = fields.flatMap((field) => {
     const control = document.querySelector<HTMLSelectElement>('[name=' + field + ']')!;
-    if (observed && field !== 'from') {
+    const visible = observed ? field === 'area' || field === 'from' : recent || field !== 'area';
+    if (!visible) {
         control.closest('label')!.remove();
         return [];
     }
@@ -41,7 +51,7 @@ function updateOptions() {
     const available = routes.filter((route) => !route.device || route.device === device.value);
     for (const { field, control } of selectors) {
         const value = control.value;
-        const options = new Set(available.map((route) => route[field]));
+        const options = new Set(available.map((route) => route[field] ?? 'Unclassified'));
         control.options.length = 1;
         for (const option of [...options].sort()) {
             control.add(new Option(option, option));
@@ -161,7 +171,7 @@ if (observed && !routes.length) {
     filters.remove();
     document.querySelector('.workspace')!.remove();
     document.querySelector('#count')!.textContent =
-        'Could not load observations.tsv. Reload to retry or return to reviewed routes.';
+        'Could not load observations.tsv or owners.tsv. Reload to retry or choose another view.';
 }
 else {
     updateOptions();

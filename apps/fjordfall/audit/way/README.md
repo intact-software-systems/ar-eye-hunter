@@ -48,7 +48,13 @@ Keep a fresh, empty world, an unfinished drawing, a placed swimmer and a returni
 
 From the repository root run `node_modules/.bin/vite apps/fjordfall/audit/way --host 127.0.0.1` and open the local URL it prints. The [review page](index.html) is separate from the game. It loads local evidence without a player account. GitHub displays its source. The linked reports above are the readable alternative.
 
-The initial map has 44 entries. Choose Phone or iPad and filter by the starting mode, screen, saved state, priority or evidence. Select the tap in a row to compare the two frames. **Follow destination** lists recorded choices from that state. **Previous view** retraces the reviewer's selections. Reset clears the filters. Full-size images open separately. The map describes the baseline even after a correction ships.
+The Atlas has three views.
+
+- **Baseline routes** keeps the 44 original entries. Choose Phone or iPad and filter by starting mode, screen, saved state, priority or evidence. Select a tap to compare frames where available.
+- **Current routes** shows [selected replays](current-routes.ts) after corrections. Look for Try a copy, Play from start or Draw another. Each entry describes the way back and where to check the result. The [comparison table](replay.md) covers the full baseline.
+- **Observed transitions** shows the raw samples. Area filters by the subject of the example test, using the [test groups](owners.tsv). These are early samples. A matched label alone cannot verify a destination or exit.
+
+**Follow destination** lists recorded choices from that state. **Previous view** retraces the reviewer's selections. Reset clears the filters. Full-size images open separately.
 
 Each row describes a specific route or a labelled sequence of taps. Movement type, selection and origin matter. A bird and a lone flying trout have different destinations even when both are in flight. An inactive Follow button means there is no next entry for that device in this sample. It does not establish a dead end in the game. Check indicates an open question or a state that needs more evidence. Clear applies only to the demonstrated step. Compare [the wider inventory](inventory.md) before treating a route as fully covered.
 

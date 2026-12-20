@@ -25,6 +25,8 @@ Read the numbered groups in [source order](routes.ts), with filters cleared. A r
 
 ## What this leaves open
 
+The [current routes](current-routes.ts) also include later checks outside the 44 baseline rows. In particular, after reopening a world in an idle Build, the [current project card can start Play](recheck.md#after-a-fresh-visit) while Continue keeps the workspace. Rows 41–42 cover an active drawing and still have a different purpose.
+
 A live session can remember more than a reopened world. A visit, a test copy, an edit and a resume have different purposes. Keep the existing actions separate. The [repeat attempts](repeat.md) give no reason to add a new menu or a tutorial. They also give no evidence that every player recognises these differences.
 
 The [inventory](inventory.md) lists conditional paths beyond these rows. A browser assertion on a saved object cannot establish the player's expectation. The [1,964 observations](observations.tsv) are grouped examples, including asynchronous transitions. They remain unverified until checked against a specific origin and exit. Device-only paths and first-time players still require the [field round](field.md).
