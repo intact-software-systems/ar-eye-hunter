@@ -7045,8 +7045,21 @@ option texts were the drafted options with their costs. The shortened wording sh
   rewrite matched by that id (`lose-message-2-rtc`, until cleared) loses every copy of seq 2 after
   submission, its repairs too, until `release-message-2-rtc` ends it after the 64 sends. Seq 2's
   first send completes, so the gate holds nothing behind it. `ws` is unchanged, and the 64 stay.
-  There is no pause: this branch's cell has no type hold over the later sends, and the measured runs
+  There is no pause: #1214's cell had no type hold over the later sends, and the measured runs
   below have none (seq 2 refused before seq 3 arrived in every run).
+- Moved onto the split (2026-12-20): #1214 was built on #1211's branch; its own commits were
+  cherry-picked onto #1215's head 6ecb2b6b76 (`main` e8f7246718 merged in), without #1211's two
+  merges, as `claude/alm-held-backlog-order-2`. The successor rows go through #1215's
+  `ALOutboundBatchExpedite`, which names each row at most once a batch, so the gate's own per-batch
+  set of named rows was deleted as a second check of the same thing. That base's cell is #1195's,
+  which holds the type again over seq 3 to 66 (`hold-buffered`) right after `release-rtc`: the
+  ruled loss of seq 2 is kept, but seq 2's next attempt after `release-rtc` can be held by
+  `hold-buffered` before its copy leaves (the race the scratch variant's 250 ms pause lost once in
+  5 unthrottled runs, above). Such a copy then leaves at `release-buffered`, one fault command
+  before `release-message-2-rtc` ends the loss, so it may be delivered first and the receiver then
+  buffers nothing. Observing seq 2 sent before `hold-buffered` closes the race but lengthens the rtc
+  two-agent family's worst case from 2,490 s to 2,514 s, past `ALM_LANE_FAMILY_TIMEOUT_MS`, a time
+  limit only the maintainer may raise: open, not changed here. Not measured on this base.
 - Lane, as built (ab22615f95 on #1214's head c831cc02b6, local, one lane at a time), 5 runs each.
   Times are from seq 3's arrival (the gap opening) over rtc; the loss ends at
   `release-message-2-rtc`:
@@ -7091,4 +7104,4 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`; tests
   `packages/tests/shared/alm/outbound/al-outbound-held-backlog-order.test.ts` and
   `packages/tests/shared/alm/outbound/track-order/al-outbound-predecessor-gate.test.ts`.
-- Source: #1214.
+- Source: #1214, moved to `claude/alm-held-backlog-order-2` on #1215.
