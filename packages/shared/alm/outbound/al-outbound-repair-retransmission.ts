@@ -24,6 +24,7 @@ import { toALOutboundReceiptClasses } from './control/to-al-outbound-receipt-cla
 import { isALOutboundOwnHopPeer } from './is-al-outbound-own-hop-peer.ts';
 import { toALOutboundReadCommitFences } from './message-end/to-al-outbound-message-end-bundle.ts';
 import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
+import { toALOutboundRepairSendEffectIds } from './repair-expedite/to-al-outbound-repair-send-effect-ids.ts';
 import {
     hasALOutboundAttemptSend,
     toALOutboundAttemptSends,
@@ -561,12 +562,4 @@ function isOwnHopRetry<TPrepared>(
     owedPeerIds: readonly string[]
 ): boolean {
     return owedPeerIds.length > 0 && owedPeerIds.every((peerId) => isALOutboundOwnHopPeer(plan, hopPeerIds, peerId));
-}
-
-/** The send rows a repair dispatch's commit wrote, which its lane names to the running batch; none for a lost commit. */
-function toALOutboundRepairSendEffectIds<TPrepared>(
-    result: ALOutboundDispatchAdmission.Result<TPrepared>
-): readonly string[] {
-    const effects = result.committed ? result.computed.bundle?.durableEffects ?? [] : [];
-    return effects.filter((effect) => effect.payload.kind === 'send-prepared').map((effect) => effect.effectId);
 }

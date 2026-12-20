@@ -14,6 +14,7 @@ import type { ALOutboundControlAdmissionResult } from '@shared/alm/outbound/cont
 import type { ALOutboundRecipientAuthentication } from '@shared/alm/outbound/control/read-al-outbound-recipient-proof.ts';
 import { ALWorkLoop } from '@shared/alm/work/al-work-loop.ts';
 import { RtcReceiptProofVerifier } from '@shared/multicast/receipt-proof/rtc-receipt-proof-verifier.ts';
+import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
 import {
     createDefaultOutboundTestRuntime,
@@ -282,7 +283,7 @@ describe('a gap NACK a next hop sends under a hop receipt', () => {
 });
 
 /** Every retained work row, as stored. */
-async function readWorkRows(stores: OutboundTestStores): Promise<readonly unknown[]> {
+async function readWorkRows(stores: OutboundTestStores): Promise<readonly (ResourceEntry | undefined)[]> {
     return await Promise.all((await stores.workQueue.getAllKeys()).map((key) => stores.workQueue.getItem(key)));
 }
 

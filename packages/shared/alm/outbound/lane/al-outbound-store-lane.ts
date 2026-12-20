@@ -387,9 +387,7 @@ export class ALOutboundStoreLane<TPrepared> {
                 repairHintEffectId: undefined
             })
         );
-        if (repairHintEffectId !== undefined) {
-            this.repairExpedite.expediteHint(repairHintEffectId);
-        }
+        this.repairExpedite.expediteHint(repairHintEffectId);
         // A foreign control and a rejected one write nothing, so they owe no batch.
         if (admitted.kind === 'committed') {
             this.work.committed(AL_WORK_UNDESCRIBED_COMMIT);
@@ -705,9 +703,7 @@ export class ALOutboundStoreLane<TPrepared> {
             return await this.serverControlAdmission.replay(payload, claimRun);
         }
         const { outcome, repairHintEffectId } = await this.repairAdmission.replayControlAdmission(payload, claimRun);
-        if (repairHintEffectId !== undefined) {
-            this.repairExpedite.expediteHint(repairHintEffectId);
-        }
+        this.repairExpedite.expediteHint(repairHintEffectId);
         return outcome;
     }
 

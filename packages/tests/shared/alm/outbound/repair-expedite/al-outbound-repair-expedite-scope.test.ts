@@ -10,6 +10,7 @@ import {
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALOutboundDispatchPlan } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { ALWorkLoop } from '@shared/alm/work/al-work-loop.ts';
+import { toKeyAsString } from '@shared/queuebox/ResourceEntry.ts';
 
 import {
     createDefaultOutboundTestRuntime,
@@ -40,7 +41,7 @@ function toTimedPlan(msg: ALMessage): ALOutboundDispatchPlan<OutboundTestPayload
  * Sends one message whose receipt times out, through a relay forward row when `relayForward` is set, and lets its
  * receipt window's ack-timeout hint run: what the carrier sent, and every row named to a running batch meanwhile.
  */
-async function runAckTimeoutRetry(relayForward: boolean): Promise<{ sends: number; expedited: unknown[][]; }> {
+async function runAckTimeoutRetry(relayForward: boolean): Promise<{ sends: number; expedited: readonly (readonly string[])[]; }> {
     const expedite = vi.spyOn(ALWorkLoop.prototype, 'expedite');
     let sends = 0;
     const runtime = createDefaultOutboundTestRuntime({
@@ -58,7 +59,7 @@ async function runAckTimeoutRetry(relayForward: boolean): Promise<{ sends: numbe
 
     await vi.advanceTimersByTimeAsync(2_500);
 
-    return { sends: sends - firstSends, expedited: expedite.mock.calls.map(([keys]) => [...keys]) };
+    return { sends: sends - firstSends, expedited: expedite.mock.calls.map(([keys]) => keys.map(toKeyAsString)) };
 }
 
 describe('the rows a repair hint\'s run names to the running batch (D1125)', () => {

@@ -43,9 +43,12 @@ export class ALOutboundRepairExpedite {
         this.input = input;
     }
 
-    /** After a gap NACK or repair request committed: the hint row it raised, named once per batch. */
-    expediteHint(effectId: string): void {
-        if (this.hintEffectIdsSinceSelection.has(effectId)) {
+    /**
+     * After a peer control's admission settled: the hint row a committed gap NACK or repair request raised, named once
+     * per batch; undefined when it raised none.
+     */
+    expediteHint(effectId: string | undefined): void {
+        if (effectId === undefined || this.hintEffectIdsSinceSelection.has(effectId)) {
             return;
         }
         this.hintEffectIdsSinceSelection.add(effectId);
