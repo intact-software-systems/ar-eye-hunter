@@ -6,8 +6,9 @@ bound on ordered room tracks (D632, D641)"), ruled 2026-12-09 under item 35: "Fo
 It changes no product code. Its question is in section 5; section 6 is the implementation outline for the
 recommended option, to start only after the ruling.
 
-Every fact below is marked **shown** (read in the code at `origin/main` `444f18b53c`, or measured), **inferred**
-(follows from shown facts) or **not measured**. #1195 is read at `87878b9361`. Paths are from the repository root.
+Every fact below is marked **shown** (read in the code, or measured), **inferred** (follows from shown facts) or
+**not measured**. The code is read at `main` `e8f7246718`, after #1195 and #1204 merged, re-checked 2026-12-20 (2.6).
+The measurements in 2.2 were taken at `444f18b53c` and are marked so. Paths are from the repository root.
 
 ## 1. The problem in plain words
 
@@ -28,9 +29,9 @@ It leaves rows behind on the sending page and state at every receiver.
 **The track key.** Almost everywhere it is `${orderingKey}:${senderId}:${epoch ?? 0}`, and the room is not part of
 it. **Shown:**
 
-- `toTrackKey` builds it (`packages/shared/al-contracts/al-runtime.ts:152-154`).
-- `toALOrderingTrackKey` (`:94-103`) requires a `seq`; `toALSequenceTrackKey` (`:147-150`) does not.
-- Browser sends never set `epoch` (`browser-rallar-message-sender.ts:740`, `:770-773`). For an honest page the key
+- `toTrackKey` builds it (`packages/shared/al-contracts/al-runtime.ts:143-145`).
+- `toALOrderingTrackKey` (`:85-94`) requires a `seq`; `toALSequenceTrackKey` (`:138-141`) does not.
+- Browser sends never set `epoch` (`browser-rallar-message-sender.ts:740`, `:769-771`). For an honest page the key
   therefore matches the WS server's key on the proven peer id.
 
 The one exception is the browser's rate key, `[senderId, roomKey | null, orderingKey]`, which has no epoch
@@ -52,17 +53,19 @@ The one exception is the browser's rate key, `[senderId, roomKey | null, orderin
   for a hand-over, `:43` for an admission).
 - `planAdmission` applies the volatile budget only when the chosen lane is the volatile one
   (`packages/shared/alm/outbound/al-outbound-message-runtime.ts:1090-1097`).
-- The budget's 64 (`AL_VOLATILE_SESSION_MAX_TRACKS`, `packages/shared/alm/volatile-budget/al-volatile-session-budget.ts:9`,
-  judged at `:201-202`) therefore never sees one.
+- The budget's 64 (`AL_VOLATILE_SESSION_MAX_TRACKS`,
+  `packages/shared/alm/volatile-budget/al-volatile-session-budget.ts:9`, judged at `:202`) therefore never sees one.
 - The same lane rule leaves an ordered world broadcast sent durable uncounted as well. **Inferred** from the lane
   routing; not run.
 
 **Browser sender, rate.** Each track is limited to 2 sends a second; nothing limits how many tracks there are.
 
 - The limit is `AL_ORDERED_TRACK_RATE_LIMITS = { sendsPerSecond: 2, burst: 2 }` (`al-ordered-track-rate.ts:15`).
-  There is one ledger per connect, shared by both carriers (`packages/shared-web/browser/connection/initialise-browser-middleware.ts:440`).
+  There is one ledger per connect, shared by both carriers
+  (`packages/shared-web/browser/connection/initialise-browser-middleware.ts:454`).
 - The browser facade charges it first, in dispatch, before any carrier admission
-  (`ledger.beginOffer`, `packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts:244-246`).
+  (`ledger.beginOffer`, `packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts:257`; the rate id is
+  taken at `:241`).
 - The outbound's own charge in `planAdmission` (`al-outbound-message-runtime.ts:1084-1088`) then reads
   `already-charged` (`al-ordered-track-rate.ts:91-93`). It is the first charge only for a carrier composed from the
   package entry.
@@ -80,7 +83,8 @@ All of this is **shown**.
 - It refuses only a message that opens a new track at the bound.
 - The held set is `WsQueueBoxServerSenderTracks`, a `Map` of last-use times (`ws-queue-box-server-sender-tracks.ts`).
   - Each track is held for `holdMs` after its last message.
-  - `holdMs` is the inbound stores' `orderingTrackTtlMs` (`ws-queue-box-server-service.ts:808-813`): 1 h by default
+  - `holdMs` is the longer of the two inbound stores' `orderingTrackTtlMs`, durable and volatile
+    (`trackHoldMs: Math.max(...)`, `ws-queue-box-server-service.ts:814-817`): 1 h by default
     (`DEFAULT_AL_REPOSITORY_TTL_MS`, `packages/shared/alm/ALStoreRetention.ts:2`).
 - The count is in memory, per instance, per proven peer id across all its connections.
 - Tests pin it (`packages/tests/shared/services/ws-queue-box-server-capacity/send-admission.test.ts:435-534`):
@@ -98,14 +102,14 @@ All of the above is **shown**. Two more facts:
 
 - A pure relay has observer role `none` and keeps no ordering snapshot (`resolve-al-ordering-observer-role.ts`,
   `compute-al-ordering-observation.ts`). **Shown.**
-- It charges no rate (`al-outbound-message-runtime.ts:696`). **Shown.**
+- It charges no rate (`al-outbound-message-runtime.ts:693`). **Shown.**
 - A forward writes one `ordering-message` row per message, kept to the message's deadline. **Inferred** from
   `computeDispatchWrites`.
 
 **Receiver.** A browser receiver keeps 256 tracks per inbound store, across every sender. **Shown.**
 
 - The cap is `AL_INBOUND_MAX_ORDERING_TRACKS = 256`
-  (`packages/shared/alm/inbound/admission/evict-al-inbound-ordering-tracks-past-cap.ts:17`), a constant.
+  (`packages/shared/alm/inbound/admission/evict-al-inbound-ordering-tracks-past-cap.ts:21`), a constant.
 - It is passed to the session's durable inbound store and to its volatile one (`browser-al-runtime-stores.ts:102`,
   `:271`).
 - The server passes no cap (`create-p-sql-al-runtime-stores.ts:85-106`).
@@ -114,7 +118,8 @@ All of the above is **shown**. Two more facts:
 
 **How it was measured.** A throwaway Vitest file, `measure-room-tracks.test.ts`, ran on the real
 `ALOutboundMessageRuntime` (8 of 8 passed). It was not committed; it is kept, with its raw output `measure.jsonl`, in
-the session scratchpad under `alm-ordered-room-track-cap/`. **Shown.**
+the session scratchpad under `alm-ordered-room-track-cap/`. **Shown** at `444f18b53c`. All results in 2.2 were
+measured there, before #1204; the Proof step re-measures them on the slice.
 
 - The runtime came from the fixture's `createOutboundTestRuntimeFor`.
 - The durable pair ran over `InMemoryAdmissionBackend`, with the browser's namespaces.
@@ -133,6 +138,11 @@ Rows per track that outlive the 30 s message, all expiring at now + 1 h:
 | `ws`    | the head and the room sent floor                      | 2 rows, 217 B |
 | `rtc`   | the head and one sent position per recipient (3 here) | 4 rows, 409 B |
 
+This table predates #1204. #1204 adds a `set-dropped-position` row, one per recipient the WS dequeue dropped from a
+handed-over sequence, with the same 1 h expiry (`al-outbound-admission-mutations.ts:485-491`, through
+`computeTrackPositionWrite`). It appears only after a hand-over, so the measured run, which had none, would not change.
+**Shown** for the row; its effect on the totals is **not measured**.
+
 Rows per send that are also kept 1 h: the message row, its owner and its version. They come to about 1.24 kB a send
 on `ws` and 1.51 kB on `rtc`.
 
@@ -146,7 +156,7 @@ Backend totals:
 
 **Why the rows live 1 h.** Durable-pair track-position rows and message rows expire at
 `max(deadline, now + repositoryTtl, now + controlHistoryTtl)` (`computeMessageRowExpiryMs`,
-`al-outbound-admission-mutations.ts:611-619`, called from `computeTrackPositionWrite`, `:455-466`). The comment there
+`al-outbound-admission-mutations.ts:633-641`, called from `computeTrackPositionWrite`, `:470-481`). The comment there
 gives the reason: a durable pair continues a track for as long as a receiver keeps its position.
 
 **The rate ledger.** `ALOrderedTrackRate` held N entries after admission. Each one expires once its bucket refills,
@@ -163,10 +173,11 @@ there leave only when read. **Shown** in the measurement.
 - **Message rows.** These grow per send, not per track. One track at its full rate of 2 a second holds about 7,200
   sends an hour, about 10.8 MB.
   - A track cap bounds the track rows only.
-  - On `ws`, message rows are bounded by the per-track rate times the number of tracks. On `rtc` the lower of that and the session bucket below bounds them.
+  - On `ws`, message rows are bounded by the per-track rate times the number of tracks. On `rtc` the lower of that
+    and the session bucket below bounds them.
   - On `rtc` a session-wide rate already stands in front of them. The RTC carrier refuses `rate-limited` past 20 own
-    sends a second (`web-rtc-overlay-multicast-manager.ts:531`, `toRateLimiter()` given at
-    `initialise-browser-rtc-runtime.ts:142`). That puts own RTC message rows at about 20 × 3,600 × 1.5 kB ≈ 108 MB an
+    sends a second (`web-rtc-overlay-multicast-manager.ts:526-527`, `toRateLimiter()` given at
+    `initialise-browser-rtc-runtime.ts:144`). That puts own RTC message rows at about 20 × 3,600 × 1.5 kB ≈ 108 MB an
     hour at most. **Shown** for the bucket; the figure is **inferred**.
   - On `ws` the browser has no session rate in front of its own durable rows. The server's send rate refuses only
     after the page has written them. **Inferred.**
@@ -175,23 +186,27 @@ there leave only when read. **Shown** in the measurement.
 
 Past 256, the receiver evicts a snapshot:
 
-- On `main` it evicts the least recently updated one.
-- On #1195's head it evicts the one that ends first (`resolveFirstEndingTracks`).
-
-Either way, the evicted keys go in an evicted-track row for one TTL. **Shown** at both heads
-(`evict-al-inbound-ordering-tracks-past-cap.ts`).
+- On `main` it evicts the snapshot that ends first (`resolveFirstEndingTracks`, by `computeALOrderingRecordEndMs`,
+  `evict-al-inbound-ordering-tracks-past-cap.ts:139-145`). This came with #1195. The test name at the test file's
+  `:57` still says "least recently updated".
+- The evicted keys go in an evicted-track row for one TTL. **Shown.**
 
 The next copy on an evicted track:
 
-- **A recorded copy** (a frozen RTC multicast, carrying `priorSeqByRecipient`) re-enters at its own sequence
-  (`is-al-ordering-track-start-owed.ts:52-56`).
+- **A recorded copy** (a frozen RTC multicast, carrying `priorSeqByRecipient`) enters at its own sequence. On an
+  evicted track no start is owed (`input.evictedTrack`, `is-al-ordering-track-start-owed.ts:54`), so it does not ask
+  for the sends before it.
 - **An unrecorded copy** reads as a fresh track's first. It is expected at seq 1, so it opens a gap for sequences
-  already delivered. Past the repair window it reads `resync-required` and is not delivered
-  (`compute-al-ordering-observation.ts:116-156`).
+  already delivered (`status: 'gap'`, `expectedSeq: 1`).
+- **A buffered copy** whose predecessor sat on the evicted snapshot reads `resync-required` and is not delivered.
+- The browser receiver takes these through `computeSessionOrdering` (`compute-al-ordering-observation.ts:140`). The
+  repair-window `resync-required` at `:222-223` is the WS server's path. The session-conversation code was not
+  re-read line by line; the tests below pin the outcomes.
 
-Both are **shown**, and pinned:
+All three are **shown** by tests on `main`, and pinned:
 
-- `packages/tests/shared/alm/inbound/evict-al-inbound-ordering-tracks-past-cap.test.ts` (`:71`, `:151`, `:317`);
+- `packages/tests/shared/alm/inbound/evict-al-inbound-ordering-tracks-past-cap.test.ts`: `:71` (fresh first, gap at
+  1), `:151` (buffered release reads `resync-required`), `:339` (a recorded copy enters);
 - the lane cell `fairness/churn-bounded-tracks.ts` (`rtc` only): 256 + 24 tracks from one page, and the count reads
   256.
 
@@ -206,7 +221,7 @@ What this means, **inferred**:
 **Browser, production: nobody. Shown.** A key exists only when the caller passes one:
 
 - A WS send passes the caller's `orderingKey` through (`browser-rallar-message-sender.ts:740`).
-- An RTC send with a `seq` and no key defaults to one key per room (`:771-772`).
+- An RTC send with a `seq` and no key defaults to one key per room (`:770-771`).
 
 No file in any of these passes either option:
 
@@ -221,8 +236,9 @@ a stamp in the payload, and its validator refuses `orderingKey` (`validate-edge-
 **Server, production: one sender. Shown.** Relic Hunters' round transitions
 (`packages/relic-hunters/server/compute-relic-game-publications.ts:214-228`) are room broadcasts.
 
-- Their key is `toRelicRoundTrackKey` = `${gameId}:${createdAtEpochMs}` (`packages/relic-hunters/src/model.ts:388-390`),
-  with the round as the `epoch` (`compute-relic-game-publications.ts:223-227`).
+- Their key is `toRelicRoundTrackKey` = `${gameId}:${createdAtEpochMs}`
+  (`packages/relic-hunters/src/model.ts:388-390`, used at `compute-relic-game-publications.ts:224`), with the round as
+  the `epoch` (`:225`).
 - Because the track key includes the epoch, that is one key per game incarnation but one track per round at every
   receiver.
 - The server is not a browser sender, so no browser cap reaches it.
@@ -243,20 +259,45 @@ So a browser cap of any figure refuses no production caller today. **Inferred.**
 
 ### 2.5 #1195's table
 
-`BrowserOrderedTrackStorage` (`packages/shared-web/browser/messages/browser-ordered-track-storage.ts` on
-`origin/claude/alm-ordered-delivery`) keeps, per page, whether each room track was sent stored or unstored, so that
-it can refuse a mixed send (`unsupported`). **Shown:**
+`BrowserOrderedTrackStorage` (`packages/shared-web/browser/messages/browser-ordered-track-storage.ts`, on `main` since
+#1195) keeps, per page, whether each room track was sent stored or unstored, so that it can refuse a mixed send
+(`unsupported`). Dispatch owns one (`browser-rallar-message-dispatch.ts:129`). **Shown:**
 
-- It is a `LatestRepository` capped at `AL_INBOUND_MAX_ORDERING_TRACKS` (256), keyed on `toALSequenceTrackKey`.
-- It never forgets by time: a setting holds "for the life of the page" (its docstring, `:28-30`).
-- Past 256 tracks it forgets the one sent on least recently.
+- It is a `LatestRepository` with `maxEntries: AL_INBOUND_MAX_ORDERING_TRACKS` (256) and `evictsPerWindow: 0`
+  (`:35-38`), keyed on `toALSequenceTrackKey` for sequenced room sends only (`:104-106`).
+- It never forgets by time: a setting holds "for the life of the page" (its docstring, `:25-33`).
+- Past 256 tracks it forgets the one sent on least recently: `writeSetting` deletes, then accepts (`:96-101`).
 - It never refuses for count, charges nothing and holds no sequence state.
+- Its methods are `readRefusal` (`:46`), `setTrack` (`:68`) and `releaseTrack` (`:89`); a setting carries
+  `soleMsgId` (`:13`).
+- In dispatch, `readRefusal` runs before the rate's `beginOffer` (`:251`, `:257`). `setTrack` runs only at carrier
+  admission (`:406`, `:449`), and a copy no carrier took is released (`releaseUncarriedTrack`, `:418-425`).
 
-What #1195 touches. **Shown** by `git diff --name-only origin/main...origin/claude/alm-ordered-delivery`:
+What #1195 touched. **Shown** by `git diff --name-only e8f7246718^1 e8f7246718` (376 files):
 
-- It edits `browser-rallar-message-dispatch.ts` and `initialise-browser-middleware.ts`, and also the limits page and
-  the API reference.
-- It has not touched `to-al-outbound-minting-plan.ts`, `al-outbound-message-runtime.ts` or `al-ordered-track-rate.ts`.
+- It edits `browser-rallar-message-dispatch.ts`, `initialise-browser-middleware.ts`, `ws-queue-box-client-service.ts`
+  and `evict-al-inbound-ordering-tracks-past-cap.ts`, and also the limits page and the API reference.
+- It did not touch `to-al-outbound-minting-plan.ts`, `al-outbound-message-runtime.ts` or `al-ordered-track-rate.ts`.
+
+### 2.6 Re-check against main e8f7246718 (2026-12-20)
+
+Every citation was re-read on `main` `e8f7246718`. What changed:
+
+- Line numbers moved in most files; each citation above now gives the current line.
+- The WS server's hold is the longer of the durable and volatile inbound TTLs, not one store's TTL (2.1).
+- A receiver now evicts the snapshot that ends first, not the least recently updated one (2.3).
+- An evicted track owes no start, so a recorded copy enters at its own sequence (`:54`, 2.3).
+- #1204 adds a per-recipient dropped-position row with the 1 h expiry (2.2). 2.2's figures predate it.
+- `BrowserOrderedTrackStorage` and `computeALOrderingRecordEndMs` are on `main` (2.5).
+- The limits page says the head and sent-position rows expire at the last message's deadline
+  (`docs/rallar-alm-limits.md:409`). The code keeps them 1 h (`al-outbound-admission-mutations.ts:639`).
+
+What held:
+
+- The rate ledger: its 2/s figure, its `already-charged` short-circuits and its unbounded keys
+  (`al-ordered-track-rate.ts`).
+- The minting plan's lane rule and the hand-over stage (`to-al-outbound-minting-plan.ts:37-43`).
+- The server's 256 gate, its key and its tests; the receiver's 256 cap; nobody in production sends browser room keys.
 
 ## 3. What the bound is for
 
@@ -322,8 +363,9 @@ send from a world broadcast, so `charge` cannot judge the cap from it.
 - `Charge` gains `roomTrack: { trackKey: string; deadlineAtMs: number } | undefined`, for a sequenced room send only.
 - The facade's dispatch sets it from `isALOutboundSequencedRoomSend(message)`, `toALSequenceTrackKey(message)` and
   the message's expiry. `beginOffer` is called for every send with an ordering key, world broadcasts included
-  (`browser-rallar-message-dispatch.ts:241-246`).
-- `admitALOutboundOrderedTrackRate` sets it from the plan's message the same way (`admit-al-outbound-ordered-track-rate.ts:24-28`).
+  (`browser-rallar-message-dispatch.ts:241-257`).
+- `admitALOutboundOrderedTrackRate` sets it from the plan's message the same way
+  (`admit-al-outbound-ordered-track-rate.ts:24-28`).
 - Both derive it through one function, so they cannot differ. A test pins that both give the same value for one
   message.
 - `Refusal` gains a `room-tracks` variant, carrying the held count and the bound in place of `waitMs`.
@@ -332,9 +374,9 @@ send from a world broadcast, so `charge` cannot judge the cap from it.
 **What it does not judge.**
 
 - **Hand-overs and legs resumed after a reload.** The facade re-admits them through `writeTurnLeg`, not
-  `admitOfferedLeg`, so `beginOffer` is never called for them: `browser-rallar-message-dispatch.ts:179` for resumed
-  legs, `:427` for live hand-overs, the same on #1195. Their `admittedCopy` routes them to `enqueueHandedOverIfAbsent`,
-  which plans at stage `hand-over` (`ws-queue-box-client-service.ts:329-330`, `:570-577`). That stage is never marked
+  `admitOfferedLeg`, so `beginOffer` is never called for them: `browser-rallar-message-dispatch.ts:182` for resumed
+  legs, `:504` for live hand-overs. Their `admittedCopy` routes them to `enqueueHandedOverIfAbsent`, which plans at
+  stage `hand-over` (`ws-queue-box-client-service.ts:342-343`, `:583-592`). That stage is never marked
   `chargesOrderedTrackRate` (`to-al-outbound-minting-plan.ts:37-43`). So the cap never refuses a sequence that was
   already minted. **Shown.**
 - **Controls on a room track.** They are minted but never charged (`to-al-outbound-minting-plan.ts:40-42`), so they
@@ -366,18 +408,21 @@ on the track key, not on `[sender, room, key]`.
 **What it does to #1195's table: aligned, no conflict.**
 
 - The cap refuses and never evicts, so the table's sole first send (`soleMsgId`) is never taken away.
-- A refused send releases the table's fix as any send no carrier took (`releaseTrack`).
+- A send the facade refuses never fixes the table: `readRefusal` and `beginOffer` run before carrier admission, and
+  `setTrack` runs only there. A refusal from the outbound's own charge comes back as a verdict no carrier owns, and
+  `releaseUncarriedTrack` releases its fix (`releaseTrack`, `browser-rallar-message-dispatch.ts:418-425`).
 - Within one hold, the table's count can no longer pass 256: both order tracks by last send.
 - After a hold, the table forgets the track sent on least recently. That is a track the cap has already released.
 - The table keeps its own rule, for the life of the page. Moving it onto the cap's hold would weaken it: a receiver's
-  record ends at its own last write plus the TTL, or later (`computeALOrderingRecordEndMs` on #1195). That is after
+  record ends at its own last write plus the TTL, or later (`computeALOrderingRecordEndMs`,
+  `packages/shared/alm/inbound/session-conversation/is-al-ordering-record-live.ts:17`). That is after
   the sender's last send plus the hold, so the table would forget a track the receivers still record.
 - Merging the two is not proposed.
 
 **Costs.**
 
 - A new refusal a future app can meet: its 257th live ordered room conversation within an hour.
-- One more limit literal (`'room-tracks'`, in `capacityLimit` at `al-outbound-message-runtime.ts:213` and the
+- One more limit literal (`'room-tracks'`, in `capacityLimit` at `al-outbound-message-runtime.ts:210` and the
   facade), and a usage figure in `rallar.messages.readUsage()`.
 - The count is page memory. A reload, or a second tab of the session, starts at 0 while the earlier page's rows live
   out their hour. So the bound is 256 per page life, a stated limit, the same as #1195's table. Seeding the count from
@@ -413,10 +458,10 @@ This is D1063's option "Count room tracks now": route ordered room sends through
 **Costs.**
 
 - **It would not bound the rows.** The budget releases a track with its last counted message, at that message's
-  deadline: 30 s by default (`DEFAULT_MESSAGE_TTL_MS`, `browser-rallar-message-sender.ts:217`). The rows live 1 h. At
+  deadline: 30 s by default (`DEFAULT_MESSAGE_TTL_MS`, `browser-rallar-message-sender.ts:216`). The rows live 1 h. At
   the default it would admit a new 64 every 30 s, about 7,700 an hour.
 - **It does not see the track.** It keys tracks on `toALOrderingTrackKey`, which needs a stated `seq`
-  (`to-al-volatile-session-admission.ts:28`). A minted room send states none at plan time, so it would open no track
+  (`to-al-volatile-session-admission.ts:29`). A minted room send states none at plan time, so it would open no track
   at all unless the budget is changed.
 - **It refuses durable room sends it should not.** It refuses deadlines more than 5 minutes ahead (`age`), and skips
   sends with no named deadline. That would refuse long-lived durable room sends.
@@ -494,9 +539,9 @@ The maintainer was not asked about these and did not object to them. They are th
 - Message-row growth is stated as its own limit.
 - `churn-bounded-tracks` raises the new figure in its raised reconnect.
 
-No code is written until #1195 and #1204 have merged.
+Both have merged (2026-12-20); building started.
 
-## 6. Implementation outline for Option A (ruled; build after #1195 and #1204 merge)
+## 6. Implementation outline for Option A (ruled; #1195 and #1204 have merged)
 
 ### Where the code belongs
 
@@ -504,7 +549,7 @@ The judgement belongs in the session's ordered-track ledger,
 `packages/shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts`. It is reached from both first-charge
 points:
 
-- the facade's `beginOffer` (`browser-rallar-message-dispatch.ts:246`);
+- the facade's `beginOffer` (`browser-rallar-message-dispatch.ts:257`);
 - the outbound's `planAdmission` (`admit-al-outbound-ordered-track-rate.ts`, called at
   `al-outbound-message-runtime.ts:1084`).
 
@@ -527,7 +572,15 @@ ledger's `charge` covers both points without a second check.
      prepared copy.
    - The figure is decoded at the existing limits seam (`readOrderedTrackRateLimits` /
      `decodeALOrderedTrackRateLimits`), so the lane can lower it.
-   - The ledger takes the hold, `max(repositoryTtlMs, controlHistoryTtlMs)`, from the outbound retention at construction (`initialise-browser-middleware.ts:440`). It holds a track until `max(nowMs + hold, deadlineAtMs)`, so callers pass only the deadline.
+   - The ledger takes its hold from the outbound retention. Today nothing at its construction
+     (`createBrowserTransportInput`, `initialise-browser-middleware.ts:454`) holds those figures:
+     `configureBrowserALRuntimeStores` (`:641-647`) passes no `retention`, so each outbound pair normalizes the
+     defaults itself (`al-runtime-stores.ts:290`) and keeps them private (`al-outbound-admission-store.ts:709`).
+     The defaults are `repositoryTtlMs` 1 h and `controlHistoryTtlMs` 30 min (`ALStoreRetention.ts:1-2`, `:36`, `:43`).
+   - **Builder's call:** the composition computes `normalizeALRuntimeStoreRetention()` once and passes the same value
+     to `configureBrowserALRuntimeStores` and to the ledger. One exported function computes the hold,
+     `max(repositoryTtlMs, controlHistoryTtlMs)`, so the stores and the ledger cannot differ. The ledger holds a track
+     until `max(nowMs + hold, deadlineAtMs)`, so callers pass only the deadline.
    - Tests:
      - the 257th key is refused, with nothing written and no sequence taken;
      - a held key passes at the bound;
@@ -538,10 +591,9 @@ ledger's `charge` covers both points without a second check.
      - a world broadcast and a control are not counted;
      - the facade and the outbound derive the same `roomTrack` for one message;
      - the facade's `beginOffer` refuses it with no carrier attempt.
-2. **Optional, same slice: one held-key mechanism.** Re-base `WsQueueBoxServerSenderTracks` onto `LatestRepository`,
-   so the server and the browser hold tracks one way. The gate's tests (`send-admission.test.ts:435-534`) must stay
-   green unchanged, including clock step-back.
-   - If its O(1) expired-prefix count matters at the server's scale, keep it and record why.
+2. **One held-key mechanism: not taken (builder's call).** Re-basing `WsQueueBoxServerSenderTracks` onto
+   `LatestRepository` was optional. This slice does not change the server's WS admission path; the server gate stays
+   as it is, and its tests (`send-admission.test.ts:435-534`) are untouched.
 3. **Facade.**
    - The refusal reaches the app as `capacity` with `limit: 'room-tracks'`.
    - `rallar.messages.readUsage()` reports the held count and the bound.
@@ -556,33 +608,43 @@ ledger's `charge` covers both points without a second check.
 
    Around it:
    - `capacity-tracks` is unchanged: it keeps the volatile bound on world broadcasts (D641).
-   - `churn-bounded-tracks` adds the new figure to its raised `CHURN_SENDER_LIMITS`, and its stale "ledger counts
-     every live track" comment is corrected.
+   - `churn-bounded-tracks` adds the new figure to its raised `CHURN_SENDER_LIMITS` (`churn-bounded-tracks.ts:44`),
+     and its stale "ledger counts every live track" comment (`:41`) is corrected.
    - Register the cell in the catalogs, the pin tests and the Bun tests.
 5. **Docs.**
    - The limits page's "Decision deferred" entry becomes stated limits: the figure, the per-page-life count, the
      server's remaining `overloaded` refusal, the receiver's shared 256, and message-row growth.
-   - The limits page's RTC rate entry (20 own sends a second) reads "Change ruled; not started", but the bucket is in
-     the code (`web-rtc-overlay-multicast-manager.ts:531`). Tell the owner of item 38 slice B; this slice does not
-     edit that entry.
+   - That entry (`docs/rallar-alm-limits.md:409`) also says a track's head and sent-position rows expire at its last
+     message's deadline. The code keeps them at least 1 h past the send
+     (`al-outbound-admission-mutations.ts:639`). The rewritten entry states the 1 h hold.
+   - The limits page's RTC rate entry (20 own sends a second, `:417`) reads "Change ruled; not started", but the
+     bucket is in the code (`web-rtc-overlay-multicast-manager.ts:526-527`). Tell the owner of item 38 slice B; this
+     slice does not edit that entry.
    - The API reference gets the refusal.
    - The outbound README gets the bound.
-   - Decision entry D1127 (reserved) records the ruling of 2026-12-19 word for word, with the builder's calls named as such.
+   - Decision entry D1127 (reserved) records the ruling of 2026-12-19 word for word, with the builder's calls named
+     as such.
    - Item 38's follow-up line is marked done.
    - The `KeyedRateLimiter` follow-up's line records its key figure and the re-keying on the track key.
 
 ### Order against the open pull requests
 
-- **#1195** (ordered delivery). Its relevant edits:
+- **#1195** (ordered delivery) merged as `e8f7246718`. Its relevant edits, now on `main`:
   - `browser-rallar-message-dispatch.ts`, which holds the `beginOffer` call (step 1 reads it and does not change it);
-  - `initialise-browser-middleware.ts`, where step 1 changes one constructor line;
+  - `browser-ordered-track-storage.ts`, the table of 2.5;
+  - `initialise-browser-middleware.ts`, where step 1 changes the ledger's constructor line (`:454`);
   - the limits page and the API reference (step 5).
+- **#1204** (RTC connection) merged as `560088b185`. What matters here:
+  - in `initialise-browser-middleware.ts` it added only a timers line (`:927`) and an import, not the ledger's
+    line;
+  - in `al-outbound-admission-mutations.ts` it added the `set-dropped-position` row (2.2), and left
+    `computeMessageRowExpiryMs` unchanged;
+  - in sequencing it added `al-outbound-dropped-positions.ts` and `read-al-outbound-stored-sends.ts`, and edited
+    `al-outbound-room-sent-floor.ts`;
+  - it did not touch `al-ordered-track-rate.ts`, `to-al-outbound-minting-plan.ts`,
+    `admit-al-outbound-ordered-track-rate.ts` or `ws-queue-box-client-service.ts`.
 
-  Build after #1195 merges, as agreed with its owner. Folding this into #1195 is not proposed: that pull request
-  already spans 299 files.
-- **#1204** (RTC connection). It edits `initialise-browser-middleware.ts` (a timers line),
-  `al-outbound-admission-mutations.ts`, the outbound sequencing files, the outbound README, the limits page and the
-  API reference. Build after it too, and rerun the measurement of 2.2 on the result.
+  The measurement of 2.2 is rerun on the slice (Proof).
 - **#1211** (sender resend, slice A). At its head it changes `plans/active/alm-sender-resend.md` only. Its plan names
   the repair path, not the ledger or `planAdmission`. There is no overlap.
 - The limits page, the readiness plan and the decision files are edited by open pull requests. This design edits
@@ -592,8 +654,7 @@ ledger's `charge` covers both points without a second check.
 
 - Unit tests per step, TDD.
 - The new lane cell, on all three carriers.
-- The measurement test of 2.2, rerun on the slice: N = 1,000 opens 256 tracks and refuses 744, and the track rows
-  stop at 256 tracks.
+- The measurement test of 2.2, rerun on the slice, which includes #1204: N = 1,000 opens 256 tracks and refuses 744,
+  and the track rows stop at 256 tracks. The rerun replaces 2.2's `444f18b53c` figures.
 - `test:unit` (both projects).
-- `test:bun`, for the WS server gate if step 2 is taken.
 - The ALM lane's `full` scope over `ws`, which the Branch Release Gate selects.
