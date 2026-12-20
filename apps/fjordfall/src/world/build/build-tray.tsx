@@ -1,6 +1,7 @@
 import {
     useContext,
     useLayoutEffect,
+    useState,
     type ReactNode
 } from 'react';
 
@@ -11,12 +12,17 @@ import {
 } from '../../controls/tool-tray.tsx';
 import { TrayVisible } from '../../controls/settings/advanced-tools.tsx';
 import { EditCreation } from '../../multiplayer/edit-creation.tsx';
+import type { WorldObject } from '../fjord-world.ts';
 import { RepeatButton } from '../repeat/repeat-button.tsx';
 import type { Studio } from '../studio.ts';
 import { MachineTrace } from './machine-connections.tsx';
+import './arrival.css';
 
 export function BuildTray({ studio, children }: { readonly studio: Studio; readonly children: ReactNode; }) {
-    const tray = useToolTray(!studio.snapshot().pending);
+    const { pending, editing, multi } = studio.snapshot();
+    const arrival = studio.arrival;
+    const [inspected, inspect] = useState<WorldObject>();
+    const tray = useToolTray(!pending && !arrival);
     const trace = useContext(MachineTrace);
     useLayoutEffect(() => {
         if (!trace?.reveal) {
@@ -31,7 +37,18 @@ export function BuildTray({ studio, children }: { readonly studio: Studio; reado
         trace.requestReveal(false);
     }, [trace, tray]);
 
-    const { pending, editing, multi } = studio.snapshot();
+    if (arrival && inspected !== arrival) {
+        return (
+            <Arrival
+                studio={studio}
+                item={arrival}
+                edit={() => {
+                    inspect(arrival);
+                    tray.show(true);
+                }}
+            />
+        );
+    }
     const item = pending || multi ? undefined : studio.selection;
     return (
         <aside
@@ -48,6 +65,51 @@ export function BuildTray({ studio, children }: { readonly studio: Studio; reado
                 )
                 : <ToolTrayHeader tray={tray} closedLabel={pending ? 'More tools' : undefined} />}
             <TrayVisible.Provider value={tray.open}>{children}</TrayVisible.Provider>
+        </aside>
+    );
+}
+
+interface ArrivalProps {
+    readonly studio: Studio;
+    readonly item: WorldObject;
+    readonly edit: () => void;
+}
+
+function Arrival({ studio, item, edit }: ArrivalProps) {
+    const { world, status } = studio.snapshot();
+    return (
+        <aside className="placement-arrival">
+            <small role={status === 'Saved' || status === 'Saving' ? 'status' : 'alert'}>
+                {status === 'Saved'
+                    ? item.name + ' lives here · Saved ✓'
+                    : status === 'Saving'
+                    ? 'Saving…'
+                    : status === 'Conflict'
+                    ? 'World changed · Check save'
+                    : 'Couldn\'t save · Retry above'}
+            </small>
+            <button disabled={status !== 'Saved'} onClick={() => studio.beginPlacement('move')}>Move again</button>
+            {studio.canUndo && (
+                <button
+                    onClick={(event) => {
+                        if (studio.snapshot().world === world && studio.canUndo) {
+                            const editor = event.currentTarget.closest('.studio');
+                            studio.history(false);
+                            if (event.detail !== 0) {
+                                return;
+                            }
+                            requestAnimationFrame(() => {
+                                if (document.activeElement === document.body) {
+                                    editor?.querySelector<HTMLButtonElement>('.inspector .sheet button')?.focus();
+                                }
+                            });
+                        }
+                    }}
+                >
+                    Undo placement
+                </button>
+            )}
+            <button onClick={edit}>Edit tools</button>
         </aside>
     );
 }

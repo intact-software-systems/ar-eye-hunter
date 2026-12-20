@@ -6,7 +6,7 @@ import {
     Redo2,
     Undo2
 } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, type MouseEvent } from 'react';
 
 import { FieldGuide } from '../../drawing/guide/field-guide.tsx';
 import type { useChallenge } from '../../drawing/guide/use-challenge.ts';
@@ -121,21 +121,40 @@ function PaperActions({ studio }: { studio: Studio; }) {
     );
 }
 
-function History({ studio }: { studio: Studio; }) {
+function History({ studio }: { readonly studio: Studio; }) {
     const { pending } = studio.snapshot();
+    function step(event: MouseEvent<HTMLButtonElement>, redo: boolean) {
+        const button = event.currentTarget;
+        studio.history(redo);
+        if (event.detail === 0) {
+            requestAnimationFrame(() => {
+                if (button.disabled && (document.activeElement === button || document.activeElement === document.body)) {
+                    button.parentElement?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
+                }
+            });
+        }
+    }
+
     return (
-        <div className="row history">
+        <div
+            className="row history"
+            onKeyDown={(event) => {
+                if (event.key === 'Enter' && event.repeat) {
+                    event.preventDefault();
+                }
+            }}
+        >
             <button
                 disabled={!studio.canUndo || !!pending}
                 aria-label="Undo"
-                onClick={() => studio.history(false)}
+                onClick={(event) => step(event, false)}
             >
                 <Undo2 />
             </button>
             <button
                 disabled={!studio.canRedo || !!pending}
                 aria-label="Redo"
-                onClick={() => studio.history(true)}
+                onClick={(event) => step(event, true)}
             >
                 <Redo2 />
             </button>

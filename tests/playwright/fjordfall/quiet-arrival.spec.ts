@@ -33,3 +33,50 @@ test('keeping a drawing leaves room to see it until I ask to edit', async ({ pag
     const { world } = await worldFile(page);
     expect(world.objects).toHaveLength(1);
 });
+
+test('undo and redo leave a quiet move quiet until tools are opened', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await page.goto('/');
+    for (
+        const name of [
+            'Start drawing',
+            'Try the trout',
+            'Make 3D',
+            'Bring into my world',
+            'Keep here',
+            'Move again',
+            'Air',
+            'Keep here'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    await expect(page.getByText(/lives here · Saved/)).toBeVisible();
+    for (const action of ['Undo', 'Redo']) {
+        await button(page, action).focus();
+        await page.keyboard.down('Enter');
+        await expect(button(page, 'Show tools')).toBeInViewport({ ratio: .98, timeout: 1500 });
+        await expect(button(page, 'Abilities')).toBeHidden();
+        await expect(button(page, 'Undo')).toBeFocused({ timeout: 1300 });
+        await page.keyboard.down('Enter');
+        await page.keyboard.up('Enter');
+        await expect(button(page, 'Undo')).toBeEnabled();
+        await expect(button(page, 'Redo')).toBeEnabled({ enabled: action === 'Undo' });
+        await expect(button(page, 'Move again')).toBeHidden();
+        await page.screenshot({ path: test.info().outputPath(action + '.jpg'), quality: 80 });
+    }
+    await button(page, 'Show tools').click();
+    for (const action of ['Undo', 'Redo']) {
+        await button(page, action).press('Enter');
+        await expect(button(page, 'Reposition')).toBeVisible();
+    }
+});
+
+test('Undo placement gives keyboard focus to Show tools when the confirmation closes', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Keep here']) {
+        await button(page, name).click();
+    }
+    await button(page, 'Undo placement').press('Enter');
+    await expect(button(page, 'Show tools')).toBeFocused({ timeout: 1500 });
+});

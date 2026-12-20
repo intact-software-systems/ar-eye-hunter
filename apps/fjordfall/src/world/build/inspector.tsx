@@ -31,7 +31,6 @@ import { GroupTools, toggleMember } from './group-tools.tsx';
 import { MachineConnections, MachineTrace } from './machine-connections.tsx';
 import { MovementSpeed, PhysicalProperties } from './physical-properties.tsx';
 import { signalPick, TraceSignal } from './trace-signal.tsx';
-import './arrival.css';
 
 function Properties({ studio, item }: RuleFocus) {
     return (
@@ -217,7 +216,6 @@ interface WorkspaceToolsProps extends InspectorProps {
 
 export function Inspector(props: InspectorProps) {
     const [list, chooseList] = useState<ObjectIntent>('My creations');
-    const [editing, edit] = useState<WorldObject>();
     const { studio } = props;
     const { mode, testing, draft, pending } = studio.snapshot();
     const arrival = studio.arrival;
@@ -229,45 +227,12 @@ export function Inspector(props: InspectorProps) {
             </WorkshopPanel>
         );
     }
-    if (arrival && arrival !== editing) {
-        return <Arrival studio={studio} item={arrival} edit={() => edit(arrival)} />;
-    }
     return (
         <BuildTray key={pending ? 'placing' : 'editing'} studio={studio}>
             {pending
                 ? <Placement studio={studio} item={pending} />
                 : <WorkspaceTools {...props} focusSelection={!!arrival} list={list} chooseList={chooseList} />}
         </BuildTray>
-    );
-}
-
-function Arrival({ studio, item, edit }: RuleFocus & { readonly edit: () => void; }) {
-    const { world, status } = studio.snapshot();
-    return (
-        <aside className="placement-arrival">
-            <small role={status === 'Saved' || status === 'Saving' ? 'status' : 'alert'}>
-                {status === 'Saved'
-                    ? item.name + ' lives here · Saved ✓'
-                    : status === 'Saving'
-                    ? 'Saving…'
-                    : status === 'Conflict'
-                    ? 'World changed · Check save'
-                    : 'Couldn\'t save · Retry above'}
-            </small>
-            <button disabled={status !== 'Saved'} onClick={() => studio.beginPlacement('move')}>Move again</button>
-            {studio.canUndo && (
-                <button
-                    onClick={() => {
-                        if (studio.snapshot().world === world && studio.canUndo) {
-                            studio.history(false);
-                        }
-                    }}
-                >
-                    Undo placement
-                </button>
-            )}
-            <button onClick={edit}>Edit tools</button>
-        </aside>
     );
 }
 
