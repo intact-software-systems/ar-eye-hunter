@@ -531,7 +531,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L516-L539) at
   `2bce325bb6`, section 7, "Rulings", 11, lines 516 to 539; #1006.
 
 Record, verbatim from the source:
@@ -573,7 +573,7 @@ Record, verbatim from the source:
   through the control outbox; the dequeuing instance rarely holds the origin's socket.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L540-L558) at
   `2bce325bb6`, section 7, "Rulings", 12, lines 540 to 558; #1030.
 
 Record, verbatim from the source:
@@ -611,7 +611,7 @@ Record, verbatim from the source:
   be taken off it, or each RTC send on its track waits the full 1 s.
 - Code and tests: `packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L559-L589) at
   `2bce325bb6`, section 7, "Rulings", 13, lines 559 to 589; #1030.
 
 Record, verbatim from the source:
@@ -659,7 +659,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared/al-contracts/al-control.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L590-L610) at
   `2bce325bb6`, section 7, "Rulings", 14, lines 590 to 610; #1030.
 
 Record, verbatim from the source:
@@ -700,7 +700,7 @@ Record, verbatim from the source:
   0 with the floor guard.
 - Code and tests: `packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L612-L656) at
   `2bce325bb6`, section 7, "Rulings", 15, lines 612 to 656; #1030.
 
 Record, verbatim from the source:
@@ -764,7 +764,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `docs/app-inbox-direct-write-registry.md`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L657-L670) at
   `2bce325bb6`, section 7, "Rulings", 16, lines 657 to 670; #1006.
 
 Record, verbatim from the source:
@@ -2620,7 +2620,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L479-L490) at
   `2bce325bb6`, section 7, "Rulings", 8, lines 479 to 490; #1006.
 
 Record, verbatim from the source:
@@ -2874,7 +2874,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L1146-L1150) at
   `2bce325bb6`, the B6 slice, "The receipt end (review I2)", lines 1146 to 1150.
 
 ### D1059
@@ -3876,7 +3876,7 @@ Record, verbatim from the source:
   `packages/tests/shared/alm/work/al-work-loop-hold.test.ts`,
   `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-reload.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/affa6495cff7573ed07a52c2e3e69e78850b4bae/plans/active/alm-fallback-continuity.md#L1255-L1267) at
   `affa6495cf`, "Slice 4 as built", "Not closed here", lines 1255 to 1267; #1142.
 
 Record, verbatim from the source:
@@ -5214,6 +5214,21 @@ The question and its options, word for word as put to the maintainer:
   `packages/tests/shared-server/integration/postgres/queuebox-reservation-renewal.test.ts`
 - Source: #1203 (its body records the design, the evidence and rulings 1 to 10, quoted here); the
   design was written under #1197 and retired by #1203; readiness plan, item 41 (R28).
+- Amendment, 2026-12-19 (#1213): a renewed claim keeps its work in the commits that fence the
+  claimed row itself. As #1203 built it, a renewal moved the row's `dequeueAudit.startTs`, while the
+  outbound dequeue dispatch (its canonical-fact fence and observed canonical row) and the replay of
+  a retained pending admission (its `pending-admission` fence) still compared the row as first
+  claimed; every commit attempt of a claim held past half the lease conflicted and released the row
+  `RETRY` for a second run. This surfaced as the `rallar-middleware-queue-wake.test.ts` red on
+  `main` (about half of the `Unit tests (2/2)` runs). Those commits now read the claim's row as last
+  renewed at each commit attempt, after any renewal still running has answered
+  (`ALWorkLoop.readClaimEntry(claim)`, by claim identity, which each dispatch's `readClaimedRow`
+  calls). A claim no longer held falls back to the row as first
+  claimed, which the fence refuses once the row has moved (a renewal, a release or another owner's
+  claim); a claim the loop dropped without the row moving still commits, as before #1203. The
+  attempt identity keeps the first reservation's stamp. It restores what this decision ruled, so it
+  took no new ruling. Inbound, the work-row release and the receipt record were checked and do not
+  compare the first-claimed row (#1213's survey).
 
 ### D1118
 
@@ -5367,6 +5382,427 @@ The question and its options, word for word as put to the maintainer:
   `packages/tests/shared/multicast/rtc-relay-gap-repair.test.ts`,
   `packages/tests/shared/services/ws-queue-box-server-ordered-repair.test.ts`
 - Source: #1207.
+
+### D1119
+
+- Date: 2026-12-19
+- Status: In force
+- Question: T1 slice 5b. Ruled first on 2026-12-09 (ruling 17 of T1's design). Asked (header "T1
+  open item"): "T1 (RTC-to-WS hand-over) has one recorded open item, and its last slice deletes the
+  plan, so the item needs a new home. Here is the problem. A send can be handed from RTC to WS, and
+  then the server drops one recipient at dequeue. That recipient was already counted as sent in the
+  sender's RTC record. So the next RTC send on the same track looks like a gap to it, and it waits
+  for a message that never comes until its hold expires. What should happen to it?" Options:
+  - "Reproduce, fix first (Recommended)": A red test first on main; if red, a slice 5b fixes it and
+    T1 closes after it. Cost: T1 stays open one slice longer; the fix is in
+    packages/shared/alm/outbound/admission/, where R7 and #1124 are active, so it queues behind
+    them.
+  - "State as a limit, close T1": The limits page gains the line, the backlog keeps the item. Cost:
+    the promise 'the track's order is kept across the hand-over' has a stated hole.
+  - "Queue as own item, close T1": The readiness plan gains a queue item. Cost: the same hole,
+    tracked instead of stated.
+  - Answer: "Reproduce, fix first (Recommended)".
+
+  The red test reproduced it on #1204: expected `{ d: 1 }`, got `{}`. Which correction should be
+  built? The sequence of asks on 2026-12-19; the question text of the first two asks is not
+  recorded:
+  - First ask. Answer: "I don't fully understand option 1. Explain it clearer".
+  - Second ask, after a plain explanation, between "Correct the RTC record, and wait for the
+    report" (A) and "Separate 'dropped' row, and wait for the report" (B), as #1204's description
+    names them. Answer: "I am torn between A and B. Why not B?".
+  - Asked whether to decide now, or whether the builder should first check what depends on the
+    forward-only rule. Answer: "Check first".
+  - The findings, as #1204 summarizes them: `main` relies on forward-only sent positions;
+    setting the entry back fails when two handed-over messages both drop the recipient and needs a
+    fence exemption; the note was correct in every order tested.
+  - Asked: "RTC connection (#1204), dropped recipient after a WS hand-over, asked again with the
+    evidence above: which correction should be built?"
+- Options: "Separate 'dropped' note (Recommended)": the report writes a note per dropped message
+  that the next send consults; entries stay forward-only; the next RTC send after a hand-over waits
+  up to 1 s for the report; ~170 lines in 6 files, one new stored row kind with the same expiry as
+  the entry it corrects, two readers changed; an early-expired note falls back to today's
+  behaviour. "Set the entry back". "Record only when RTC really sends".
+- Decision: "Separate 'dropped' note (Recommended)". As built in #1204:
+  - The note: `toALOutboundDroppedPositionKey` in the shared head's namespace, one row per track,
+    recipient and handed-over sequence, holding the prior that sequence stated for the recipient.
+    Only an ordering report writes it, for each audience member it names dropped whose sequence
+    stated a prior below it, in the commit that writes its sent-position rows, once, with the
+    track's expiry (at least 1 h on the durable pair).
+  - The reader: an RTC send on a shared head lists the track's notes (one list read) and reads a
+    recipient recorded at a dropped sequence at the prior that sequence stated, note by note down;
+    the walk steps only down, so it ends whatever the notes hold.
+  - The wait: the recording carrier's end of the hand-over adds the sequence to the room floor in
+    its commit, so every later RTC send of the track waits up to 1 s for the report from that end
+    on; the WS leg's first admission finds the sequence there and adds nothing. An end retained as
+    work after a conflict adds nothing, since it may run after the report; the WS leg's admission
+    adds it then. So does the WS leg's admission of a row an earlier end ended before the
+    hand-over (a receipt exhausted, say): that hand-over writes neither floor nor stamp
+    (`writeALOutboundMessageEnd`), and every send of the row ran, as on `main`.
+- Reason, as the question or the chosen option gives it: entries stay forward-only, which `main`
+  relies on; setting the entry back fails when two handed-over messages both drop the recipient;
+  the note was correct in every order tested.
+- Limits (`docs/rallar-alm-limits.md`, Carriers): a report later than the 1 s wait, lost or absent
+  leaves the dropped recipient reading the gap until its bounded hold ends (D713); past the wait
+  every recipient reads at least the handed-over sequence, so a late joiner outside the
+  handed-over send's audience holds behind it too, which before 5b it did not. The notes are never
+  pruned and every RTC send of the track lists them; on fake-indexeddb an admission took about 3
+  to 4 ms with 0 or 10 notes on its track, 7 ms with 100 and 55 ms with 500 (p50). A handed-over
+  sequence the WS leg never admits stays on the room floor until its message expires: the WS leg
+  refuses it (capacity, a track's rate), the readmit throws (`writeFallback` in
+  `browser-message-fallback-controller.ts`), or the page closes between the end's commit and the
+  WS admission. No report is asked for, so every RTC send of the track pays the 1 s wait once for
+  it, and past the wait outsiders and late joiners read the sequence and hold behind it until
+  D713's bound; a scratch run measured the next send's wait at 1 068 ms and the one after at
+  54 ms.
+- The AppInbox confirmation of the report's dropped-position rows, ruled on 2026-12-19. Question:
+  "RTC connection (#1204): This writes outside AppInbox. It departs from the rule 'AppInbox is
+  mandatory for every incoming database mutation'. Rows written: one 'dropped-position' row per
+  dropped recipient of a handed-over message, in the page's own ALM outbound store (browser
+  IndexedDB or memory; no server database). Path: an incoming ordering report from the server,
+  ALOutboundOrderingReportAdmission to toALOutboundOrderingReportCommit, in the same fenced commit
+  as the existing sent-position rows. What AppInbox would cost instead: not measured (AppInbox is a
+  server pipeline; this row is browser-local, as its registered sibling rows are). Do you approve
+  the write?" Options: "Approve as built (Recommended)", "Refuse". Answer: "Approve as built
+  (Recommended)". The registry entry `alm-outbound-admission` in
+  [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md) records it.
+- The AppInbox approval (B) of the hand-over end commit's two changes, ruled on 2026-12-19, its own
+  approval and not covered by the dropped-position approval above: the `mayHoldPeerIds` stamp on the
+  ended sent row, and the completion of the message's RTC send rows still new or awaiting their
+  first retry. Question: "RTC connection (#1204): This writes outside AppInbox. It departs from the
+  rule 'AppInbox is mandatory for every incoming database mutation'. It widens an existing write:
+  the hand-over's end commit, in the page's own ALM outbound store (browser IndexedDB or memory; no
+  server database), now also (1) stamps a 'may hold' recipient list on the ended sent-position row
+  and (2) completes the message's RTC send rows that are still new or awaiting their first retry,
+  through the existing ended-sends path. Path: the RTC end of a hand-over, in one fenced commit.
+  What AppInbox would cost instead: not measured (AppInbox is a server pipeline; these rows are
+  browser-local). Do you approve the write?" Options: "Approve as built (Recommended)", "Approve the
+  list, not the row completion", "Refuse". Answer: "Approve as built (Recommended)". The same
+  registry entry records it.
+- Risk 1, in the plan's words: "RTC may already have delivered sequence S to `d` before the
+  hand-over; `d` then drops S as stale if S+1 arrives first." Earlier answer: "Get evidence first
+  (Recommended)". Then, on 2026-12-19, the question: "RTC connection (#1204), the late-RTC-copy
+  risk, with the evidence you asked for. Shown in tests against the real receiver: with the
+  'dropped' note, if RTC had already put message 2 on the wire to d, then the send is handed over
+  and the WS server drops d, arrival order 1, 3, 2 delivers [1, 3] and throws 2 away; main delivers
+  [1, 2, 3]. But if 2 never arrives, the note delivers [1, 3] while main delivers [1] and d's track
+  stalls for good (400 s simulated, nothing more delivered). The bad case needs four things at
+  once: a receipt-tracked hand-over, d's WS down while its RTC link is alive, d still in the room,
+  and 2 arriving after 3 (a relay retry or layout change). Which should be built?" Options:
+  - "Note only recipients RTC cannot have reached (Recommended)": at hand-over, read which
+    recipients RTC already served or confirmed and mark them 'may hold this message'; the report
+    writes no note for them; keeps R7; one read per send row at each hand-over and one per report
+    that names drops; no new row kind; cost not measured; left over: if RTC reached d but the
+    message is lost for good, d stalls as on main.
+  - "Keep as built, state a limit".
+  - "Receiver gives up on a gap after a bound".
+  - "Record every RTC send per recipient".
+- Answer to risk 1: "Note only recipients RTC cannot have reached (Recommended)". As built in #1204:
+  - The stamp: the recording carrier's own end of a hand-over (`writeALOutboundMessageEnd`) reads
+    the RTC row's canonical row and each send row it names, and writes `mayHoldPeerIds` on the
+    ended sent row in the end's commit: every recipient the row records that a send serves which a
+    carrier claimed or sent (RESERVED, COMPLETED, or a counted attempt), or that answered the
+    receipt (acknowledged, outside the audience or refused). A send row gone counts for every
+    recipient, and so does a claimed or sent one that serves every recipient. A send this page
+    completed without sending after its in-memory hand-over mark
+    (`ALOutboundSendControls.recordEndedBeforeEffect`, from the lane's settle-before-effect read),
+    while its row still reads that first claim (attempt 1), and a send no carrier claimed (NEW, or
+    RETRY with no counted attempt: a not-ready carrier submitted nothing) count for none, whomever
+    they serve; a recorded send another tab claimed again after this page's lease lapsed counts. The
+    end commit completes each unclaimed one under its read's guard, as an admission past a
+    superseded sequence does. The decoder
+    refuses a stamp naming a recipient the row does not record.
+  - The report: the WS leg reads the RTC row (one more read, only for a report that names drops)
+    and writes no dropped-position row for a stamped recipient; with no stamp (the row ended
+    another way before the hand-over) it writes none, which is `main`'s behaviour. An end retained
+    as work after a conflict stamps when it runs (`runEnd`, which ends it as `handed-over`); only
+    the floor waits for the WS leg's admission, since a retained end has no `handOverFloorAtMs`.
+  - Proven against `ALInboundMessageRuntime` at `d` (rtc-peer source `b`): RTC sent 2 toward `d`
+    before the hand-over, the WS server drops `d`, arrival 1, 3, 2 delivers [1, 2, 3] and 3 states
+    `d` at 2; RTC never sent 2, the WS server drops `d`, 3 states `d` at 1 and [1, 3] is
+    delivered.
+  - Measured on fake-indexeddb (scratch benchmark, not committed): the end read of a hand-over
+    with one send row takes 2 more store operations (9.1 against 7.15) and about 0.05 to 0.3 ms
+    more; a report naming drops takes 1 more (11 against 10), within the run's noise in time.
+  - Left over, stated in `docs/rallar-alm-limits.md`: if RTC reached `d` (a claimed or sent
+    send, or a receipt answer) but the message is then lost for good, `d` stalls as on `main`
+    until its bounded hold ends (D713) or resync. An end that read a claim in flight, or another
+    tab's claim, counts it as reached.
+- Code and tests:
+  `packages/shared/alm/outbound/admission/sequencing/al-outbound-dropped-positions.ts`,
+  `packages/shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts`,
+  `packages/shared/alm/outbound/admission/to-al-outbound-sent-position-priors.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/compute-al-outbound-sequence-mint.ts`,
+  `packages/shared/alm/outbound/server-control/compute-al-outbound-ordering-report-admission.ts`,
+  `packages/shared/alm/outbound/server-control/read-al-outbound-report-track-positions.ts`,
+  `packages/shared/alm/outbound/message-end/write-al-outbound-message-end.ts`,
+  `packages/shared/alm/outbound/message-end/compute-al-outbound-hand-over-holders.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/read-al-outbound-stored-sends.ts`,
+  `packages/shared/alm/outbound/lane/al-outbound-send-controls.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-ws-leg-origin-record.test.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-hand-over-late-rtc-copy.test.ts`,
+  `packages/tests/shared/alm/outbound/message-end/compute-al-outbound-hand-over-holders.test.ts`,
+  `packages/tests/shared/alm/outbound/message-end/write-al-outbound-hand-over-stamp.test.ts`,
+  `packages/tests/shared/alm/outbound/server-control/to-al-outbound-ordering-report-commit.test.ts`,
+  `packages/tests/shared/alm/outbound/admission/sequencing/al-outbound-dropped-positions.test.ts`,
+  `packages/tests/shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.test.ts`
+- Source: #1204; ruling 17 as T1's design recorded it, at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/95b78b32bf6b284719222d53b9bb00bf4cd1ca83/plans/active/alm-fallback-continuity.md)
+  on `main` before #1204 deleted the plan.
+
+### D1121
+
+- Date: 2026-12-19
+- Status: In force
+- Question: What is the live delivery contract?
+- Options: recorded below, selected option first unless the answer supplies a separate ruling.
+- Decision: ALM offers immediate events and paced latest values. After any sender pacing, attempt delivery once end to end. Drop on pressure, return the local result without waiting for a queue, a worker or the network (over RTC after signing, as ruled below) and never infer receipt. Enforce topic permission, bounded capacity, duplicate suppression and expiry. WebSocket unicast and ICE candidates come first. Offers and answers require separate evidence.
+- Reason, as the plan states it: The previous signaling worker could leave a short-lived signal waiting until expiry. Staging has independent value for replaceable streams.
+- Code and tests: `packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts`, `examples/room-live-channel/README.md` (existing boundaries).
+- Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
+
+> What should an application be promised when it sends a live message? I recommend one immediate attempt. If the destination or transport can’t accept it now, Rallar reports that outcome and never queues it for later delivery. A successful local write still doesn’t prove receipt.
+>
+> Selected: “One immediate attempt, drop under pressure”
+>
+> Other options: “Allow a short bounded wait for capacity” / “Keep only the latest pending value per stream”
+
+> Rallar’s existing `purpose: 'live'` stages replaceable values such as poses until the next scheduled send. ICE candidates are distinct events. How should apps select immediate delivery?
+>
+> Selected: “Offer two explicit live modes, immediate events and paced latest values”
+>
+> Other options: “Make all live sends immediate and move pacing to applications” / “Keep immediate mode internal to ALM for now”
+
+> Which RTC signals should adopt immediate delivery first? The browser currently retries rejected signaling once after 250 ms because losing an offer can strand negotiation. I recommend ICE candidates first and separate proof of negotiation recovery before moving offers and answers.
+>
+> Selected: “ICE candidates first, then prove offers and answers separately”
+>
+> Other options: “Plan all three together, with explicit negotiation recovery” / “Keep offers and answers on their existing delivery path indefinitely”
+
+> Should the lightweight live path extend all the way from the sending application to the receiving application?
+>
+> Selected: “End-to-end immediate delivery (recommended)”
+>
+> Other options: “Server-side only” / “Server and sender only”
+
+> Which addressing modes should immediate live delivery support?
+>
+> Selected: “Unicast, multicast and room broadcast (recommended)”
+>
+> Other options: “Unicast only” / “Unicast and multicast only”
+
+> What guarantees should immediate live delivery provide?
+>
+> Selected: “No ordering guarantee, with lightweight duplicate protection (recommended)”
+>
+> Other options: “No ordering or duplicate protection” / “Configurable ordering”
+
+> When Rallar receives a live message, how should it invoke application code?
+>
+> Selected: “Invoke immediately without awaiting completion (recommended)”
+>
+> Other options: “Invoke immediately and await completion” / “Dispatch through a separate application execution queue”
+
+> How should Rallar protect itself when applications generate more live traffic than the transport or receiver can handle?
+>
+> Selected: “Bounded capacity at each delivery boundary (recommended)”
+>
+> Other options: “Transport limits only” / “Adaptive capacity management”
+
+> What should the sending application receive when it sends an immediate live message?
+>
+> Selected: “Immediate local result with independent diagnostics (recommended)”
+>
+> Other options: “Fire and forget” / “Optional end-to-end delivery feedback”
+
+> Should immediate live delivery be available over both WebSocket and WebRTC data channels?
+>
+> Selected: “WebSocket and WebRTC (recommended)”
+>
+> Other options: “WebSocket only”
+
+> Who decides whether immediate delivery is allowed?
+>
+> Selected: “Application requests, topic policy authorizes (recommended)”
+>
+> Other options: “Application decides” / “Platform-defined topics only”
+
+> Should paced live delivery reuse the immediate path?
+>
+> Selected: “One lightweight live delivery path with optional sender-side pacing (recommended)”
+>
+> Other options: “Separate delivery implementations”
+
+> Should immediate live messages have a configurable maximum size?
+>
+> Selected: “Configurable limits per transport and topic (recommended)”
+>
+> Other options: “One universal limit of 8 KB” / “Support transparent fragmentation”
+
+> The plan promises that an immediate send returns its result at once, in the same step, on WebSocket and on RTC. But every RTC room send is signed since #1005, so a room member cannot send under another member's name, and signing in the browser cannot be done in the same step (it is asynchronous; all sends today return a promise). What should an immediate send over RTC do? (Asked in a review of the plan, 2026-12-19.)
+>
+> Selected: “Keep signing, result a moment later (Recommended)”
+>
+> Other options: “Unsigned immediate RTC sends” / “Immediate mode on WebSocket only”
+
+### D1122
+
+- Date: 2026-12-19
+- Status: In force
+- Question: When may a replica deliver a live message?
+- Options: recorded below, selected option first unless the answer supplies a separate ruling.
+- Decision: Only with current, scoped, in-memory ownership and permission evidence. PostgreSQL remains authoritative. Propagate changes and reconcile separately. Fence the old owner by acknowledgement or proven safe expiry before activating its successor. Fail closed on uncertainty. This rule concerns the new live path. D860 still governs ordinary local-first replies.
+- Reason, as the plan states it: A stale socket can take a send intended for its successor. A durable read for each signal delays unrelated work behind it.
+- Code and tests: `apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts`, `packages/tests/shared-server/rallar-system/communication/rtc-signaling-cluster-delivery.test.ts` (existing boundaries).
+- Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
+
+> During a reconnect, the old replica may still believe it owns the socket. What should Rallar guarantee? I recommend fencing the old owner before activating the new one. That can delay reconnect if the old replica is unreachable, while ordinary live sends stay immediate.
+>
+> Selected: “Fence the old owner before activation and drop while ownership is uncertain”
+>
+> Other options: “Activate immediately and tolerate brief loss or duplicate delivery during handover” / “During handover, publish through the cluster and deduplicate at the recipient”
+
+> How should a replica determine where to send a live message?
+>
+> Selected: “Maintain a distributed in-memory ownership registry (recommended)”
+>
+> Other options: “Broadcast to every replica” / “Directed routing with broadcast on unknown ownership”
+
+> How should replicas keep their ownership registries synchronized?
+>
+> Selected: “Authoritative PostgreSQL state with event-driven updates and reconciliation (recommended)”
+>
+> Other options: “PostgreSQL notifications only” / “Distributed ownership entirely in memory”
+
+> When a browser reconnects to a different replica, how should we ensure the previous replica stops delivering messages?
+>
+> Selected: “Wait for explicit acknowledgement or lease expiry (recommended)”
+>
+> Other options: “Wait for acknowledgement with a short timeout” / “Immediately activate the new generation”
+
+> How should Rallar maintain the information needed to authorize live traffic?
+>
+> Selected: “Maintain an event-driven, in-memory authorization view (recommended)”
+>
+> Other options: “Reuse the existing room membership cache” / “Validate room membership through PostgreSQL for every message”
+
+> How should we enforce room membership and permissions?
+>
+> Selected: “Maintain authorization at both endpoints (recommended)”
+>
+> Other options: “Authorize only when establishing the peer connection” / “Restrict immediate room delivery to WebSocket”
+
+### D1123
+
+- Date: 2026-12-19
+- Status: In force
+- Question: How do Rallar Server replicas communicate?
+- Options: recorded below, selected option first unless the answer supplies a separate ruling.
+- Decision: Use a general Rallar Server transport. Live delivery defaults to direct native Bun WebSockets over mutually authenticated links. The later transport choice narrows the database-free requirement to that path. An explicit live override may select PostgreSQL NOTIFY for remote publication only. No live fallback. Discover replicas through PostgreSQL and reuse existing leases where possible. Heartbeats never transfer ownership.
+- Reason, as the plan states it: Live delivery needs a direct path independent of database scheduling and a way to compare transports without changing application semantics.
+- Code and tests: `apps/api-v1/src/db/create-postgres-live-ws-notice-transport.ts`, `apps/api-v1/src/db/api-v1-database-lifecycle.ts` (existing boundaries).
+- Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
+
+> For live messages crossing API replicas, should the plan require a transport independent of PostgreSQL? I recommend making that the target, with PostgreSQL retained for connection ownership and recovery. This adds an inter-replica transport to operate.
+>
+> Selected: “Require a database-free live path across replicas”
+>
+> Other options: “Keep PostgreSQL NOTIFY if it can accept immediately or drop” / “Leave the transport choice open pending a measured comparison”
+
+> How should replicas exchange live events? For the current three replicas I recommend persistent, authenticated links directly between replicas, with a replaceable transport interface. A dedicated broker would add infrastructure but could simplify a larger fleet.
+>
+> Answer: “Agreed. Plan it as a general Rallar Server capability with native Bun WebSockets as the first implementation and live delivery as the first consumer. Make it easy to configure between pg notify and bun-ws.”
+>
+> Options: “Direct links between replicas first” / “Use a dedicated pub/sub broker first” / “Define the contract now and compare transports before choosing”
+
+> Should transport selection apply globally or per capability?
+>
+> Selected: “Global default with capability-specific overrides (recommended)”
+>
+> Other options: “Global configuration” / “Explicit configuration per capability”
+
+> How should replicas find each other when they start?
+>
+> Selected: “Automatic discovery through PostgreSQL (recommended)”
+>
+> Other options: “Static configuration” / “Support both”
+
+> What should happen when `bun-ws` is configured but the connection to another replica is unavailable?
+>
+> Selected: “Drop immediately (recommended)”
+>
+> Other options: “Fall back to PostgreSQL NOTIFY” / “Make fallback configurable per capability”
+
+> How should replicas connect to each other?
+>
+> Selected: “Full mesh with one bidirectional connection per pair (recommended)”
+>
+> Other options: “Two directional connections per pair” / “Central relay”
+
+> We agreed that live delivery should be database-free, while also making it easy to switch between `postgres-notify` and `bun-ws`. How should those requirements coexist?
+>
+> Selected: “Support both transports for immediate live delivery (recommended)”
+>
+> Other options: “Require `bun-ws` for immediate live delivery”
+
+> How should Rallar Server replicas establish trust when connecting through `bun-ws`?
+>
+> Selected: “Mutual TLS (recommended)”
+>
+> Other options: “Shared cluster secret” / “Shared secret initially, mutual TLS later”
+
+> How should Rallar determine whether a direct replica connection is healthy enough to carry live traffic?
+>
+> Selected: “Independent transport heartbeats (recommended)”
+>
+> Other options: “Rely on WebSocket connection state” / “Reuse the PostgreSQL server lease for transport health”
+
+### D1124
+
+- Date: 2026-12-19
+- Status: In force
+- Question: How is the design qualified and adopted?
+- Options: recorded below, selected option first unless the answer supplies a separate ruling.
+- Decision: Keep existing package boundaries. Use bounded counters and optional tracing. Require correctness and measured improvement before direct replacement, with no migration, temporary switch or retained superseded path. Prove progressively through 100 browsers. Absolute latency figures are objectives.
+- Reason, as the plan states it: The plan separates measured performance from correctness and keeps one implementation for each responsibility.
+- Code and tests: `packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-observed-queue.ts`, `tests/playwright/rallar-black-box/full-stack-rtc-signaling-postgres.spec.ts` (existing boundaries).
+- Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
+
+> How much instrumentation should the lightweight live path include?
+>
+> Selected: “Always-on lightweight counters with opt-in detailed diagnostics (recommended)”
+>
+> Other options: “Diagnostics disabled by default” / “Full tracing by default”
+
+> How should we introduce the new live delivery architecture?
+>
+> Selected: “Replace the existing implementation immediately”
+>
+> Other options: “Controlled rollout with temporary comparison support (recommended)” / “Retain both delivery implementations permanently”
+
+> What performance targets should the architecture be designed to meet?
+>
+> Selected: “Make architectural and correctness requirements mandatory, with latency targets treated as initial performance objectives until measured.”
+>
+> Other options: “Adopt these targets as mandatory acceptance criteria.” / “Define different targets.”
+
+> At what scale should we consider the new architecture proven?
+>
+> Selected: “Progressive qualification through 100 agents (recommended)”
+>
+> Other options: “75 agents” / “Design for larger scale immediately”
+
+> Is immediate live delivery part of what ALM 1.0 must contain, or does it come after 1.0? The readiness plan's “scope” exit criterion is marked met today, with immediate mode not in it. (Asked in a review of the plan, 2026-12-19.)
+>
+> Selected: “After 1.0, own track (Recommended)”
+>
+> Other options: “Part of 1.0” / “Only the signaling fix is 1.0”
+
+> Where should the new capabilities live in the codebase?
+>
+> Answer: “Use existing Rallar separation of concerns. Use existing Rallar libraries. Do not duplicate implementations. Do not retain legacy. Do not migrate, clean cut off. Keep repo consistent. Delete unused code. Follow repo code guidelines.”
+>
+> Options: “Adopt this separation within the existing Rallar packages.” / “Introduce a separate reusable replica networking package.” / “Keep replica networking inside `apps/api-v1` initially.”
 
 ### D1126
 

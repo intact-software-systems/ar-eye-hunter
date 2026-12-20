@@ -1404,11 +1404,49 @@ live pending report waits for it before its admission, reading the floor every 2
 ([`ALOutboundOrderingReportWait`](./server-control/al-outbound-ordering-report-wait.ts), run by the RTC overlay manager). The sends of one track take turns in call
 order through their wait and their admission, so a later send never mints before an earlier one still waiting. The
 report lands about when the WS copy reaches its recipients, which cannot deliver the RTC send before it anyway. A report
-that never lands (the origin's socket closed before it, limit 3 of the plan) keeps its sequence on the floor until its
-message expires; the first RTC send to wait it out remembers it, so later sends on the track wait only for a sequence
-above it (only a sequence its first read found pending: one minted during the wait had less than the bound), and a recipient that sequence left out holds for at most D713's bound. A dequeue
-drop of a handed-over send is named in the report but the RTC admission already recorded the recipient at the send's
-sequence in its own pair, which the report never moves back: that recipient still stalls (an open item of slice 2).
+that never lands (the origin's socket closed before it; D878, and the Carriers entry on the report wait in
+[the ALM limits page](../../../../docs/rallar-alm-limits.md)) keeps its sequence on the floor until its message
+expires; the first RTC send to wait it out remembers it, so later sends on the track wait only for a sequence above it
+(only a sequence its first read found pending: one minted during the wait had less than the bound), and a recipient
+that sequence left out holds for at most D713's bound.
+A congested leg waits before RTC refuses it. The send takes its track's turn and the report wait before its admission
+plans it, and only that plan reads backpressure (D184), so a leg the plan then refuses as `congested` has waited up to
+`AL_ORDERING_REPORT_WAIT_MS` (1 s) behind a pending report first. Judging congestion before the turn would need the
+plan's own next hops and its congestion policy, and would spend a scripted backpressure fault's count, so it would plan
+every such send twice; the wait applies only while a report is pending on the track.
+
+**A dequeue drop of a handed-over send (T1 slice 5b, D1119).** The RTC admission recorded each frozen recipient at
+the send's sequence in its own pair, which the report never moves back. The RTC end of the hand-over puts the sequence
+on the floor in its commit ([`writeALOutboundMessageEnd`](./message-end/write-al-outbound-message-end.ts),
+`toALOutboundHandOverFloorMutation`), so every later RTC send of the track waits for its report from that end on; the
+WS leg's first admission finds it there and adds nothing, and adds it itself only where that end did not commit first
+(an end retained as work after a conflict, which puts nothing on the floor, since it may run after the report), or
+where the hand-over met a row an earlier end had ended (a receipt exhausted, say), whose hand-over writes neither floor
+nor stamp: every send of that row ran, as on `main`. A
+report that names an audience member dropped, whose sequence stated a prior below it, writes a dropped position for
+it ([`al-outbound-dropped-positions.ts`](./admission/sequencing/al-outbound-dropped-positions.ts)), once, with the
+track's expiry (at least 1 h on the durable pair); the next RTC send reads the track's notes in one list read and states the recipient at the prior
+that sequence stated, note by note down. A report later than the 1 s wait, lost or absent leaves the recipient at the
+sequence, and its hold ends at D713's bound; past the wait every recipient reads at least that sequence, so a late
+joiner outside the handed-over send's audience holds behind it too. The notes are never pruned, and every RTC send of
+the track lists them all: on fake-indexeddb an admission took about 3 to 4 ms with 0 or 10 notes on its track, 7 ms
+with 100 and 55 ms with 500 (p50).
+A recipient RTC may already have reached gets no note (late-copy ruling of 2026-12-19, D1119): the RTC end of the
+hand-over stamps `mayHoldPeerIds` on the ended sent row
+([`computeALOutboundHandOverHolders`](./message-end/compute-al-outbound-hand-over-holders.ts)), every recorded
+recipient served by a send a carrier claimed or sent, or that answered the receipt; a send row gone counts for every
+recipient. A send the page completed unsent after its in-memory hand-over mark
+(`ALOutboundSendControls.recordEndedBeforeEffect`), while its row still reads that first claim, and a send no carrier
+claimed count for none, whomever they serve, and the end commit completes each unclaimed one. A send another tab
+claimed again after this page's lease lapsed counts. The report skips the note for a stamped recipient and writes none
+when the row holds no stamp, so a late RTC copy of the sequence is admitted in order. Left over: a recipient RTC
+reached whose copy is then lost for good stalls as on `main`, until D713's bound or resync.
+Left over too: a handed-over sequence the WS leg never admits stays on the room floor until its message expires. The
+WS leg refuses it (capacity, a track's rate), the readmit throws (`writeFallback` in
+`browser-message-fallback-controller.ts`), or the page closes between the end's commit and the WS admission; no report
+is asked for, so every RTC send of the track pays the 1 s wait once for it (as for a lost report), and past the wait
+outsiders and late joiners read the sequence and hold behind it until D713's bound. A scratch run measured the next
+send's wait at 1 068 ms and the one after at 54 ms.
 The WS server's receipt admission has no shared head and writes none. A pair whose head is its own (the WS server)
 has no room-wide floor.
 A send whose latest-wins supersedence only the sender's QoS provider defaults applied carries it in its own signed `qos`:
@@ -1964,8 +2002,13 @@ settlement when it lands during or after the send. The loss of the attempt's wor
 row taken over by another owner, ended or expired) aborts the same signal, and that attempt states `outcome:
 'cancelled'` with `willRetry: false` and a detail naming the lost claim, whether the abort lands before the carrier
 runs or the carrier answers `cancelled` to it: this owner does not run the row again, and whether another does is
-not known here. The lost claim releases nothing. On a lane with the held-send watch its row is watched as any held
-row is (review round 3). Where only this runtime claims the row (a memory lane, or a browser lane whose connect
+not known here. The lost claim releases nothing. A claim still held keeps its work across its renewals: a renewal
+moves its row's reservation stamp, so a commit that fences the claimed row itself (a dequeue's outbox row, a
+retained admission's replay) reads that row as the claim holds it at each commit attempt, once a renewal still
+running has answered (`ALWorkLoop.readClaimEntry`, `ALOutboundDispatchAdmission.Input.readClaimedRow`),
+while the attempt identity, and every send's effect id, keeps the first reservation's stamp (#1213, D1117). On a
+lane with the held-send watch its row is watched as any held row is (review round 3). Where only this runtime
+claims the row (a memory lane, or a browser lane whose connect
 holds the session's Web Lock), the row's next claim takes it from the watch and settles the message, and a row no
 claim takes by its deadline, or that has expired already, is stated `expired` by the watch, since an expired row is
 never claimed again. Where the Locks API is missing or its request fails, every tab owns the durable work, and the

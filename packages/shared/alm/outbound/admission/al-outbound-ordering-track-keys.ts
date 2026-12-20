@@ -31,6 +31,42 @@ export function decodeALOutboundSentPositionRecipient(
         : undefined;
 }
 
+/** A recipient of one track and a sequence of it. */
+export interface ALOutboundDroppedPosition {
+    readonly trackKey: string;
+    readonly recipientPeerId: string;
+    readonly seq: number;
+}
+
+/**
+ * A recipient the WS dequeue did not send a handed-over sequence of one track, which the recording carrier already
+ * recorded it at; the row holds the prior that sequence stated for it. Written beside the shared head by the ordering
+ * report.
+ */
+export function toALOutboundDroppedPositionKey(namespace: string, position: ALOutboundDroppedPosition): string {
+    return `${namespace}:dropped-position:${
+        JSON.stringify([position.trackKey, position.recipientPeerId, position.seq])
+    }`;
+}
+
+/** The start every `dropped-position` key of one track shares and no key of another track does. */
+export function toALOutboundDroppedPositionTrackPrefix(namespace: string, trackKey: string): string {
+    return `${namespace}:dropped-position:${JSON.stringify([trackKey]).slice(0, -1)},`;
+}
+
+/** The track, recipient and sequence a `dropped-position` key names; undefined for a key of another family or track. */
+export function decodeALOutboundDroppedPositionKey(
+    namespace: string,
+    trackKey: string,
+    key: string
+): ALOutboundDroppedPosition | undefined {
+    const family = `${namespace}:dropped-position:`;
+    const position = key.startsWith(family) ? toDroppedPosition(key.slice(family.length)) : undefined;
+    return position?.trackKey === trackKey && toALOutboundDroppedPositionKey(namespace, position) === key
+        ? position
+        : undefined;
+}
+
 /**
  * The sequences carriers of the session sent one track to an audience they did not record (a WS leg hands its
  * audience to the server) whose ordering report has not landed; written beside the shared head under its own guard.
@@ -89,6 +125,22 @@ function toOrderingMessagePosition(tupleText: string): ALOutboundOrderingPositio
     catch {
         return undefined;
     }
+}
+
+function toDroppedPosition(tupleText: string): ALOutboundDroppedPosition | undefined {
+    try {
+        return decodeDroppedPositionTuple(JSON.parse(tupleText));
+    }
+    catch {
+        return undefined;
+    }
+}
+
+function decodeDroppedPositionTuple(value: unknown): ALOutboundDroppedPosition | undefined {
+    return Array.isArray(value) && value.length === 3 && typeof value[0] === 'string' &&
+            typeof value[1] === 'string' && typeof value[2] === 'number'
+        ? { trackKey: value[0], recipientPeerId: value[1], seq: value[2] }
+        : undefined;
 }
 
 function decodeOrderingMessageTuple(value: unknown): ALOutboundOrderingPosition | undefined {

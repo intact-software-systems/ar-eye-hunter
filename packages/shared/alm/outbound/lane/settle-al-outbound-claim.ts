@@ -23,6 +23,8 @@ import {
 
 /** The evidence a claim's attempt publishes once it settles; a claim whose work never decoded has none. */
 export interface ALOutboundClaimObservation {
+    /** The claim this attempt runs under: a write that fences the claimed row reads it as this claim holds it now. */
+    readonly claim: ALWorkClaim;
     evidence: ALOutboundReceiptWorkEvidence | undefined;
     /** The effect the claimed row held, once its work decoded. */
     work: ALOutboundClaimWork | undefined;
@@ -67,11 +69,10 @@ export type ALOutboundSettledClaim =
     | Readonly<{ kind: 'answered'; result: ALWorkAttemptResult; runs: readonly ALOutboundClaimRun[]; }>
     | Readonly<{ kind: 'threw'; error: Error; runs: readonly ALOutboundClaimRun[]; }>;
 
-/** The work attempt and physical claim identity handed from the lane or group to settlement. */
+/** The work attempt and its observation, which names the physical claim, handed from the lane or group to settlement. */
 export interface ALOutboundClaimAttemptSettlement {
     readonly attempt: Promise<ALWorkAttemptResult>;
     readonly observed: ALOutboundClaimObservation;
-    readonly claim: ALWorkClaim;
     readonly batchIndex: number;
 }
 
@@ -92,7 +93,7 @@ export function createALOutboundClaimObservation(
     timing: ALOutboundDequeuedAdmission.TimingSink | undefined,
     dequeueTypes: ReadonlySet<string>
 ): ALOutboundClaimObservation {
-    const observed: ALOutboundClaimObservation = { evidence: undefined, work: undefined, heldSend: undefined };
+    const observed: ALOutboundClaimObservation = { claim, evidence: undefined, work: undefined, heldSend: undefined };
     if (timing !== undefined && dequeueTypes.has(claim.entry.typeId)) {
         observed.timing = timing;
     }

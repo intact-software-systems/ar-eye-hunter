@@ -48,7 +48,7 @@ export function runALOutboundDequeueClaimGroup<TPrepared>(
     input.claims.forEach((claim, index) => {
         const start = starts[index]!;
         const attempt = start.kind === 'admit' ? admitted[admittedIndex++]! : start.attempt;
-        attempts.set(claim, input.settle({ attempt, observed: start.observation, claim, batchIndex: index }));
+        attempts.set(claim, input.settle({ attempt, observed: start.observation, batchIndex: index }));
     });
     return attempts;
 }
@@ -72,7 +72,12 @@ function startDequeueClaim<TPrepared>(
     claim: ALWorkClaim,
     batchIndex: number
 ): ALOutboundDequeueStart<TPrepared> {
-    const observation: ALOutboundClaimObservation = { evidence: undefined, work: undefined, heldSend: undefined };
+    const observation: ALOutboundClaimObservation = {
+        claim,
+        evidence: undefined,
+        work: undefined,
+        heldSend: undefined
+    };
     if (input.timing !== undefined) {
         observation.timing = input.timing;
     }

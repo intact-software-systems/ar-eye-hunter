@@ -47,10 +47,11 @@ describe('Rallar middleware queue wake', () => {
             queueEngine
         );
         onTestFinished(async () => {
+            // Real timers first: a cleanup that awaits the runtime's stop on fake timers waits for a clock nothing moves.
+            vi.useRealTimers();
             releaseAuthority.resolve();
             await infrastructure.wsQBoxServerService.dispose();
             await queueEngine.stop();
-            vi.useRealTimers();
         });
         queueEngine.start();
         await vi.advanceTimersByTimeAsync(10_000);
@@ -64,6 +65,7 @@ describe('Rallar middleware queue wake', () => {
         const next = QueueBoxUtilities.toResourceEntryFromMsg(createOutboundMessage(), EnqueuedType.WS_OUTBOX, Temporal.Now.instant());
         await fixture.outbox.enqueueIfAbsent(next);
         infrastructure.wakeQueueEngine();
+        // Longer than half the outbound work lease: the held claim is renewed before its authority releases it.
         await vi.advanceTimersByTimeAsync(10_000);
         expect(await readOutboxEntry(fixture.outbox, next)).toMatchObject({ status: EntityStatus.NEW, dequeueAudit: { attempts: 0 } });
 

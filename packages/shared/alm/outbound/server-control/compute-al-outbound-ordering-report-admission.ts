@@ -29,11 +29,6 @@ export interface ALOutboundOrderingReportAdmissionRead extends ALOutboundOrderin
     readonly nowMs: number;
 }
 
-/** The sessions the server sent the reported sequence: its audience, less those it names dropped. */
-export function toALOrderingReportReachedPeerIds(report: ALOrderingReportPayload): readonly string[] {
-    return report.audiencePeerIds.filter((peerId) => !report.droppedPeerIds.includes(peerId));
-}
-
 /** The rows a report's commit writes, and whether the commit fences the sender's version too. */
 export interface ALOutboundOrderingReportCommit {
     readonly mutations: readonly ALOutboundAdmissionMutation[];
@@ -44,8 +39,11 @@ export interface ALOutboundOrderingReportCommit {
  * The shared-head rows a report's commit writes: each recipient the server sent the sequence, moved to it as a
  * recording admission moves its own and never back, and the room-wide floor no longer waiting on it, so the other
  * carrier pair reads those recipients at their rows and everybody else at their own. A dropped session, and one outside
- * the audience, keeps its position. The rows live as long as the message the report names, the floor as long as its
- * longest wait. A report that moves nothing writes nothing.
+ * the audience, keeps its position; a dropped one the recording carrier recorded at a handed-over sequence, and whose
+ * hand-over stamped it as one that carrier cannot have reached, gets a dropped position at it, which that carrier reads
+ * in place of its row there (slice 5b and its late-copy ruling, both 2026-12-19). The rows
+ * live as long as the message the report names, the floor as long as its longest wait. A report that moves nothing
+ * writes nothing.
  *
  * Only reports write the shared positions, as blind writes, so two reports of one track must never both commit over
  * one read of them (ruling 15). Every report that moves a position writes the floor under its guard: one whose
@@ -65,7 +63,10 @@ export function toALOutboundOrderingReportCommit(
     const { trackKey, seq } = track.positions;
     const observed = track.roomFloor;
     const reported = computeALOutboundRoomSentFloorReport(observed, seq);
-    const positions = toALOutboundSentPositionMutations(track.positions, expireAtTimestamp, 'ordering-head');
+    const positions = [
+        ...toALOutboundSentPositionMutations(track.positions, expireAtTimestamp, 'ordering-head'),
+        ...toALOutboundDroppedPositionMutations(track, expireAtTimestamp)
+    ];
     const value = reported ?? (positions.length > 0 ? observed : undefined);
     return {
         mutations: [
@@ -82,6 +83,33 @@ export function toALOutboundOrderingReportCommit(
         ],
         fencesSender: reported === undefined
     };
+}
+
+/**
+ * A dropped position for each dropped audience member the reported sequence stated a lower prior for, unless a
+ * repeat of the report already wrote it: the row is written once, so a repeat moves nothing. A member the recording
+ * carrier's hand-over did not stamp as unreached gets none: a late copy of the sequence over that carrier must still be
+ * delivered, so its next send states the member at the sequence.
+ */
+function toALOutboundDroppedPositionMutations(
+    track: ALOutboundReportTrackPositions,
+    expireAtTimestamp: number
+): readonly ALOutboundAdmissionMutation[] {
+    const { trackKey, seq } = track.positions;
+    const { mayHoldPeerIds } = track.dropped;
+    return Object.entries(track.dropped.statedPriorSeqByRecipient)
+        .filter(([recipientPeerId, priorSeq]) =>
+            priorSeq < seq && track.dropped.positions[recipientPeerId]?.has(seq) !== true &&
+            mayHoldPeerIds !== undefined && !mayHoldPeerIds.includes(recipientPeerId)
+        )
+        .map(([recipientPeerId, priorSeq]) => ({
+            kind: 'set-dropped-position',
+            trackKey,
+            recipientPeerId,
+            seq,
+            priorSeq,
+            expireAtTimestamp
+        }));
 }
 
 /**
