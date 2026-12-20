@@ -318,7 +318,7 @@ function createTrackedDequeueProbe(log: PostgresStatementLog, readReadCount: () 
     return {
         sink: (observation) => {
             if (observation.kind === 'attempt-settled') {
-                const msgId = observation.settlement.claim.entry.key.resourceId;
+                const msgId = observation.settlement.observed.claim.entry.key.resourceId;
                 completed ||= msgId === measured?.msgId && observation.outcome === 'completed';
                 return;
             }
