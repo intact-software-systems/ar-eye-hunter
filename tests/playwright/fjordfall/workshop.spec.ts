@@ -550,8 +550,7 @@ test('hold completion until durable and never count an unrelated duplicate', asy
     await button(page, 'Shape').click();
     await page.getByText('More actions', { exact: true }).click();
     await button(page, 'Make a copy').click();
-    await placementPrecision(page);
-    await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('8');
+    await button(page, 'Water').click();
     await button(page, 'Place').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await expect(button(page, 'Boat complete')).toHaveCount(0);
@@ -559,7 +558,7 @@ test('hold completion until durable and never count an unrelated duplicate', asy
 
 for (const dismiss of [false, true]) {
     test(
-        'retain a saving challenge when leaving for Play ' +
+        'wait for the saved challenge before Play ' +
             (dismiss ? 'after dismissing the hint' : 'with hint visible'),
         async ({ page }) => {
             await page.goto('/#studio');
@@ -577,17 +576,17 @@ for (const dismiss of [false, true]) {
             await expect(button(page, 'Saving')).toBeVisible();
             await expect(button(page, 'Enter world')).toBeHidden();
             await page.evaluate(holdWorldSave, true);
-            await expect(button(page, 'Enter world')).toBeEnabled();
+            await expect(button(page, 'Enter world')).toBeDisabled();
             await expect(button(page, 'Saving')).toBeVisible();
             if (dismiss) {
                 await page.getByTitle('Dismiss challenge').click();
             }
-            await button(page, 'Enter world').click();
-            await expect(button(page, 'Edit world')).toBeVisible();
             await page.evaluate(async () => {
                 document.dispatchEvent(new Event('release-save'));
                 await navigator.locks.request('fjordfall-worlds', () => {});
             });
+            await button(page, 'Enter world').click();
+            await expect(button(page, 'Edit world')).toBeVisible();
             const reader = await page.context().newPage();
             try {
                 await reader.goto('/#studio');
