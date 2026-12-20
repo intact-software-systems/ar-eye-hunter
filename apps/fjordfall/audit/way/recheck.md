@@ -23,3 +23,21 @@ Place a swimmer, steer away, then choose Keep here. Use the top Draw action befo
 The Play toolbar now waits for a [world write](recheck/postdraw-820heldbefore.jpg) or a [successful retry](recheck/postdraw-390failedbefore.jpg). An ordinary draft write can still accept one tap and open paper when it settles. The [regression tests](../../../../tests/playwright/fjordfall/keep-home.spec.ts) reproduced all three refusals before the fix. The corrected flows exported one swimmer with its new heading. After drawing, Resume play returns to walking. Become fish restores Dive. Home → Continue during a live ride keeps steering directly.
 
 Eighteen checks passed across both sizes including the original home controls and fresh paper. Two additional single-tap checks waited for a held draft and restored it through Resume drawing. Independent touch repeats confirmed Draw was disabled during the world write and a failed write at both widths.
+
+## Two more first attempts
+
+Two fresh agents used the [original prompts](../../../../plans/active/fjordfall-find-your-way.md#phase-2--the-no-instructions-challenge) and only the visible interface on build a5fd66fe7c. The tasks were selected because they had stalled earlier. Keep these two attempts separate from the seven-attempt rounds. These are agent observations without human participants. Timings include screenshot and tool delay.
+
+### Inventor · WebKit tablet
+
+**Partial in 21 taps over 119 seconds** at 820 × 1180. The first surprise was that [Build had zero objects](recheck/maker-4.jpg) after choosing the starter trout on paper. Create 3D → Parts → [Combine](recheck/maker-7.jpg) led to a kit wing. The explorer expected a pair on the flanks. [One wing appeared at the nose and one at the tail](recheck/maker-9.jpg). After attaching and undoing that pair the explorer chose [Front for one wing](recheck/maker-15.jpg). The Interact hint helped them [swing it in Play](recheck/maker-19.jpg). The kit piece and [original trout](recheck/maker-23.jpg) were still available. This demonstrates recovery. The player did not combine two personal drawings.
+
+### Playful explorer · Chromium phone
+
+**Partial in nine taps and three holds over 95 seconds.** Play → Discovery trails → Carry water in The Mountain Workshop. The explorer rotated from 390 × 844 to [844 × 390](recheck/trail-007.jpg), walked partway, went [Home](recheck/trail-009.jpg), left the page and reopened it. First surprise was that [Continue changed from Play to Build](recheck/trail-011.jpg). The player saw [the editor](recheck/trail-013.jpg). Play then [started at the beginning](recheck/trail-014.jpg). Holding the stick carried the bucket to the wheel. The explorer [dropped the bucket](recheck/trail-017.jpg) and saw the wheel turn. They rotated back and looked in Tips and the Play menu for a finish signal. The trail uses the wheel itself to show success. The player could not tell whether the task was complete. This route did not test the Rescue pedal.
+
+## Which side will get the wing?
+
+Pair wings reflects the part across the picture, so it attaches to the left and right edges. Front means the painted side. We kept that geometry. The [revised hint](recheck/paired-320.png) states both consequences before attachment. Other usable single snaps say Fits instead of showing several ticks that look selected. A blocked pair still has its own alert.
+
+The first correction clipped the controls while editing a placed drawing. Reserving room for the hint only when pairing is available keeps [Attach part and the original reminder](recheck/editing-480.png) in view even at 480 × 320. Twenty [attachment](../../../../tests/playwright/fjordfall/attachment-fit.spec.ts) and [creature fit](../../../../tests/playwright/fjordfall/fit-creature.spec.ts) checks passed. Independent WebKit review found no overflow on either Right or Front at 320 × 568, 568 × 320 and 480 × 320. The new wording has not had an unaided retest.

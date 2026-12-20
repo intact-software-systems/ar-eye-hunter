@@ -156,6 +156,7 @@ function AssemblyEditor(props: AssemblyProps) {
             <NudgeCopy {...assembly} />
             {issue ? <small role="alert">{issue}</small> : (
                 <small role="status">
+                    {assembly.canPair && 'Pair uses left and right edges. Front is the painted side. '}
                     {attachmentHint(assembly.kit, fit)}{' '}
                     {!studio.room && studio.snapshot().editing && 'Save as new to keep the original.'}
                 </small>
@@ -163,6 +164,7 @@ function AssemblyEditor(props: AssemblyProps) {
             <div className="invention-options">
                 {assembly.canPair && (
                     <button
+                        className="pair-wings"
                         aria-pressed={assembly.paired}
                         onClick={() => {
                             pose(false);
@@ -270,20 +272,22 @@ function NudgeCopy({ fit, adjust }: ReturnType<typeof useAssembly>) {
 function AttachmentSides({ kit, fit, adjust, snaps }: ReturnType<typeof useAssembly>) {
     return (
         <div className="invention-options" role="group" aria-label="Attach on">
-            {sides.map((side, index) => (
-                <button
-                    key={side}
-                    aria-description={typeof snaps[index] === 'string'
-                        ? 'Does not fit at this size and pivot'
-                        : 'Fits here'}
-                    disabled={kit?.kind === 'Door' && side !== 'Front'}
-                    aria-pressed={side === fit.side}
-                    onClick={() => adjust({ side })}
-                >
-                    {side}
-                    {typeof snaps[index] !== 'string' && <span aria-hidden="true">✓</span>}
-                </button>
-            ))}
+            {sides.map((side, index) => {
+                const fits = typeof snaps[index] !== 'string';
+                const selected = side === fit.side;
+                return (
+                    <button
+                        key={side}
+                        aria-description={fits ? 'Fits here' : 'Does not fit at this size and pivot'}
+                        disabled={kit?.kind === 'Door' && side !== 'Front'}
+                        aria-pressed={selected}
+                        onClick={() => adjust({ side })}
+                    >
+                        {side}
+                        {fits && !selected && <span aria-hidden="true">Fits</span>}
+                    </button>
+                );
+            })}
         </div>
     );
 }

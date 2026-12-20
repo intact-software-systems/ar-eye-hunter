@@ -5,7 +5,7 @@
 | Work | Evidence and decision |
 | --- | --- |
 | Baseline and map | [Calibrated start](README.md), [ten areas](coverage.md), [original sweep](sweep.md) and [44 comparisons](replay.md). The event sample is a search aid. The set of all meaningful transitions has no verified total. |
-| Discovery | [First round](challenge.md) and [repeat](repeat.md) each had five visible completions out of seven agent attempts. Both repeat Creators found both originals. The Inventor still used a kit piece. The Playful explorer stalled on Gas. No independent retest of those two goals after the subsequent changes. |
+| Discovery | [First round](challenge.md) and [repeat](repeat.md) each had five visible completions out of seven agent attempts. Both repeat Creators found both originals. The Inventor still used a kit piece. The Playful explorer stalled on Gas. [Two more attempts](recheck.md#two-more-first-attempts) remained partial. The Playful explorer chose a different activity. |
 | Escape and recovery | [Placement, Home and starting another drawing](history.md), [steering](travel.md), [failed saves](recovery.md) and [separate paper and Play](lost.md). Continue restores a live ride. Reload uses saved state. [FJ176](../../../../docs/decisions/fjordfall/fj176.md#fj176) records the rule. |
 | Creating and playing | [All 13 measured target categories](budgets.md) met their scripted budgets on both WebKit layouts. [Movement](movement.md), [camera](fit.md) and [library choices](library.md) changed. [Paired visits](pair.md) preserved the placed drawings. These results do not measure first-time search effort. |
 | Physical validation | [Session sheet](field.md). Zero first visits and zero later visits recorded on each family. No percentage or release approval can be inferred. |

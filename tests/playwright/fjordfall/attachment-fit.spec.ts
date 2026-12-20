@@ -38,6 +38,59 @@ async function bar(page: Page, axis: 'horizontal' | 'vertical') {
     await page.getByRole('slider', { name: 'Thickness', exact: true }).press('Home');
 }
 
+async function checkWingControls(page: Page, state: string) {
+    const dialog = page.getByRole('dialog', { name: 'Combine drawings' });
+    for (const size of [{ width: 480, height: 320 }, { width: 320, height: 568 }, { width: 568, height: 320 }]) {
+        await page.setViewportSize(size);
+        await picture(page, state + '-' + size.width);
+        await expect(dialog.getByRole('status')).toBeInViewport({ ratio: 1 });
+        await expect(button(page, 'Attach part')).toBeInViewport({ ratio: 1 });
+        const overflow = await dialog.evaluate((node) =>
+            Math.max(node.scrollWidth - node.clientWidth, node.scrollHeight - node.clientHeight)
+        );
+        expect(overflow).toBeLessThanOrEqual(1);
+    }
+}
+
+test('the wing hint leaves room for the original drawing reminder when editing', async ({ page }) => {
+    for (
+        const name of [
+            'Try the trout',
+            'Make 3D',
+            'Place in world',
+            'Place',
+            'Edit tools',
+            'Edit creation',
+            'Parts',
+            'Combine'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('Copy from').selectOption({ label: 'Wing · Kit' });
+    await expect(page.getByRole('dialog').getByRole('status')).toContainText('Save as new');
+    await checkWingControls(page, 'editing');
+});
+
+test('pairing uses the picture edges while Front places one wing on the painted face', async ({ page }) => {
+    for (const name of ['Try the trout', 'Make 3D', 'Parts', 'Combine', 'Wing']) {
+        await button(page, name).click();
+    }
+    const dialog = page.getByRole('dialog', { name: 'Combine drawings' });
+    const hint = dialog.getByRole('status');
+    const front = button(page, 'Front');
+    await expect(front).toContainText('Fits');
+    await expect(front).toHaveAttribute('aria-pressed', 'false');
+    await expect(hint).toContainText(/left and right edges.*Front.*painted side.*Interact/);
+    await button(page, 'Pair wings').click();
+    await checkWingControls(page, 'paired');
+    await front.click();
+    await expect(front).toHaveAttribute('aria-pressed', 'true');
+    await expect(front).not.toContainText('Fits');
+    await expect(button(page, 'Pair wings')).toHaveCount(0);
+    await expect(hint).toContainText(/drag.*Interact/i);
+});
+
 test('fit a saved wing and test its pivot before attaching', async ({ page }) => {
     await bar(page, 'horizontal');
     await button(page, 'Place in world').click();

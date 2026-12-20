@@ -12,6 +12,9 @@ dialog.invention[open] {
 .invention label { display:flex; align-items:center; gap:8px; }
 .invention select { min-width:0; flex:1; height:44px; }
 .invention-model { position:relative; height:clamp(110px,100dvh - 438px,290px); border-radius:12px; overflow:hidden; background:radial-gradient(ellipse at 50% 60%, #315f79, #0b192f); }
+@media (orientation:portrait) {
+    .invention:has(.pair-wings) .invention-model { height:clamp(110px,100dvh - 456px,290px); }
+}
 .invention-model { touch-action:none; cursor:grab; }
 .invention-model:active { cursor:grabbing; }
 .invention-model canvas { position:static; }
@@ -45,6 +48,8 @@ dialog.invention[open] {
     .invention-model {grid-column:1;grid-row:2/6;height:100%;min-height:130px;}
     .invention-model canvas {position:absolute;}
     .invention small {grid-column:1;grid-row:6;}
+    .invention:has(.pair-wings) .invention-model { grid-row:2/5; }
+    .invention:has(.pair-wings) small { grid-row:5/7;align-self:center; }
     .invention .kit-parts + small {
         grid-column: 2;
         grid-row: 2;
