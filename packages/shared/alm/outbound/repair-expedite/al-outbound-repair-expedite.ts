@@ -11,11 +11,11 @@ export namespace ALOutboundRepairExpedite {
     }
 
     /** A claim that runs alone, as it begins. */
-    export interface BegunClaim {
+    export interface BegunClaim<TPrepared> {
         /** Whether `expedite()` claimed it: an expedited claim opens no place. */
         readonly expedited: boolean;
         /** The work it runs; undefined when none could be read. A gap or repair request's hint fills its own place. */
-        readonly payload: ALOutboundDurableEffect<unknown> | undefined;
+        readonly payload: ALOutboundDurableEffect<TPrepared> | undefined;
     }
 }
 
@@ -81,7 +81,7 @@ export class ALOutboundRepairExpedite {
     }
 
     /** As a claim that runs alone begins: an ordinary one opens a place, which its own sends or a held hint take. */
-    releaseHeldHint(claim: ALOutboundRepairExpedite.BegunClaim): void {
+    releaseHeldHint<TPrepared>(claim: ALOutboundRepairExpedite.BegunClaim<TPrepared>): void {
         if (claim.expedited) {
             return;
         }
