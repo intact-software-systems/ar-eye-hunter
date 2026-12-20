@@ -6015,9 +6015,16 @@ option texts were the drafted options with their costs. The shortened wording sh
     wait for a start-up event of the cell's own connect, which a combined recipe drops. Recording
     was not turned on for Hetzner: it runs no cell with the told check, it would add told-skip guard
     waits to every cell it carries, and manifests 18 and 22 stay as recorded. Not proven: nothing
-    left for this cell. First decided overnight under the maintainer's standing instruction of
-    2026-12-20, by the analysis session, as a stated gap: the `entered-2` witness not restored, the
-    entry witnessed where no listener is recorded only by 2 and 3 in order, 1 absent, and the
+    left for this cell. The same for the four other cells behind the gate, `715e997592` (one test
+    red first for each: "creates %s with the same commands whatever its caller records" in
+    `alm-cell-told-skip-guard.test.ts`): `hand-over-late-joiner`, `repair-exhausted`,
+    `ordering-skips-told` and the two relayed gap renewal cells, each withheld from Hetzner
+    (`hetzner-alm-manifest-entries.ts` :162, :147, :153, :234 and :235; pinned in
+    `hetzner-alm-manifest-entries.test.ts` :292, :288, :207, :297 and :298). The control-server port
+    model now tells each receiver the gap it gives up. The gate stays for `volatile-default` and
+    `granted-rtc-ordered-relay`. First decided overnight under the maintainer's standing instruction
+    of 2026-12-20, by the analysis session, as a stated gap: the `entered-2` witness not restored,
+    the entry witnessed where no listener is recorded only by 2 and 3 in order, 1 absent, and the
     sender's gap NACK.
   - **O4, a message listener that never settles. Ruled by the maintainer in person on 2026-12-20.**
     Question as shown: "#1195. If an app's message listener for an ordered conversation never
@@ -6047,12 +6054,36 @@ option texts were the drafted options with their costs. The shortened wording sh
     read through `onResyncRequired`), only `Date` faked, a 120 s case timeout. First decided
     overnight under the maintainer's standing instruction of 2026-12-20, by the analysis session, as
     the limits page's entry (`f3f1ef9628`, "Stated; not measured"), open against the plan's Done.
+  - **O4, again, with the corrected facts. Ruled by the maintainer in person on 2026-12-20.**
+    Question as shown: "The facts behind your 'stuck listener' ruling changed. You ruled 'State the
+    limit, pin with a test' believing one stuck listener freezes one ordered conversation. The new
+    test shows more: an app listener that never finishes stops every message arriving over the same
+    carrier (WS or RTC) on that page, other conversations and unordered messages included, because
+    that carrier's inbound work runs one item at a time. Messages over the page's other carrier keep
+    working. The app is told only via the other carrier, after the stuck message's lifetime plus 10
+    s; with one carrier in use, never. main freezes the same way today (shown for one of three
+    cases; the other two are running). Do you still want it stated as a limit?" Picked: "Keep as a
+    limit, corrected wording (Recommended)". Not picked: "Fix it in its own slice after #1195", "Fix
+    it inside #1195". It supersedes the premise of the first O4 ruling, kept word for word above:
+    one stuck listener stops its carrier's lane, not one conversation. No product change and no
+    timer. Main 84b353ee88, all three cases in head's shape at 34d0a547d4 (memory and IndexedDB,
+    `Tests 6 passed (6)`): delivery matches head in every case (cases 1 and 2 `stuck 1`, `other-lane
+    1`, `other-lane 2`; case 3 `stuck 1`; `beside 1` and the unordered copy never delivered), so
+    main freezes the same way. Telling differs in case 2: main tells the app nothing when the stuck
+    copies' rows end (no `onResyncRequired`, no `omitted` ordering position), where head's other
+    lane tells `delivery-unfinished` and `held-message-expired`; cases 1 and 3 tell nothing on
+    either. Adapted for main only where it lacks: no session-conversation fixtures (head's
+    `session()` inline, with the lifetime as a parameter; `T0` and the storages inline); lanes
+    straight from `createInboundTestRuntime` on one store pair, with no `appHandOvers`; only `Date`
+    faked, as main's `runInboundWorkDueNow` awaits a real `setTimeout(0)`, so no claim renewal runs
+    (main has none); "told" read as `onResyncRequired` on either lane, main's only app callback for
+    it, with `omitted` ordering positions recorded besides; a 600 s case timeout.
 - Reason, as the picked options give it: R-A2, the app is always told and #1195 can go on to ready;
   Q1, the app resyncs either way, so only the wording differs; Q2, an exact range would need the
   record the cap just removed; Q3, the message did not expire, the page ran out of time to keep it.
   O1 and O2: as each states. O5: no known loss case ships. O3: every run of the cell records the
   notice, so the existing told check runs in each. O4: as the picked option states, the limit is
-  stated and pinned.
+  stated and pinned; ruled again with the corrected facts, the corrected wording.
 - Limits (`docs/rallar-alm-limits.md`): Q1's entry on `delivery-unfinished` with nothing after it,
   Q2's on the 256 ordering snapshots, Q3's `held-message-lost` in the entry closed by #1195; O1 and
   O2 in the entry on telling each skip once, both ruled by the maintainer on 2026-12-20. O5: no
@@ -6068,7 +6099,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   change in #1195; the sender change is #1214's (D1128). O3,
   `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/fault-streams/lost-stream-start-bounded.ts`
   and its pin in `packages/tests/shared-test/alm-conformance-fault-streams.test.ts`; O4,
-  `packages/tests/shared/alm/inbound/session-conversation/al-session-unsettled-listener.test.ts`.
+  `packages/tests/shared/alm/inbound/session-conversation/al-session-unsettled-listener.test.ts`; the four
+  other cells (`715e997592`), pinned in `packages/tests/shared-test/alm-cell-told-skip-guard.test.ts`.
 - Source: #1195, round 14;
   [`plans/active/alm-ordered-delivery.md`](../../../plans/active/alm-ordered-delivery.md), section 2.
 

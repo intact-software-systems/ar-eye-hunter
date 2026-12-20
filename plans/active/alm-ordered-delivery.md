@@ -78,6 +78,7 @@ sent without a receipt stays a stated limit. Edge-order streams (`docs/rallar-al
 | 2026-12-20 | O5, outage loss: `buffered-track-drains` over rtc, a sender's out-of-order backlog resend after an outage (in person)                                   | "Fix the sender first (Recommended)": the sender resends a conversation's backlog oldest first, test-first in its own change (#1214, D1128) after #1211; #1195 stays in draft until it lands, then its cell must pass under the 6x throttle. #1195 changes no cell and no burst. Not picked: "Land #1195 now, fix sender next", "State the limit, no sender fix", "Shrink the test burst". D1120. |
 | 2026-12-20 | O3 (C3e): the told start of `lost-stream-start-bounded` where a run records no told notice (in person; first decided overnight)                         | "Record the notice in the harness (Recommended)": every run of the cell records it; the cell waits for it in every run (`7f3f254543`). Not picked: "Accept the stated gap", "Add a product diagnostic". D1120.                                                                                                                                 |
 | 2026-12-20 | O4: a message listener that never settles (in person; first decided overnight)                                                                          | "State the limit, pin with a test (Recommended)": pinned by `al-session-unsettled-listener.test.ts` (`c48c886806`); the whole lane stops, not only the conversation. Not picked: "Stop and tell the app", "Give up and move on". D1120.                                                                                                        |
+| 2026-12-20 | O4 again, with the corrected facts: a stuck listener stops its carrier's lane (in person)                                                               | "Keep as a limit, corrected wording (Recommended)": the limits page states the lane-wide freeze and the telling after the rows end; it supersedes the first O4 ruling's premise. Not picked: "Fix it in its own slice after #1195", "Fix it inside #1195". D1120.                                                                                                                                                                                                                                       |
 
 Everything else here is a proposal of this plan.
 
@@ -160,10 +161,15 @@ Round 14 (D1120). O1 and O2 were first decided overnight under the maintainer's 
   added. The gate stays: other cells use it, and `volatile-default`, which the Hetzner entries carry, uses it to wait
   for a start-up event of the cell's own connect, which a combined recipe drops. Recording was not turned on for
   Hetzner: it runs no cell with the told check, it would add told-skip guard waits to every cell it carries, and
-  manifests 18 and 22 stay as recorded. Not proven: nothing left for this cell. The superseded record, as first decided
-  overnight: the `entered-2` witness is not restored; a session states no ordering position and no give-up diagnostic,
-  so where no listener is recorded the entry is witnessed only by 2 and 3 in order, 1 absent, and the sender's gap NACK;
-  accepted as stated, not proven.
+  manifests 18 and 22 stay as recorded. Not proven: nothing left for this cell. The same for the four other cells behind
+  the gate, `715e997592` (one test red first for each: "creates %s with the same commands whatever its caller records"
+  in `alm-cell-told-skip-guard.test.ts`): `hand-over-late-joiner`, `repair-exhausted`, `ordering-skips-told` and the two
+  relayed gap renewal cells, each withheld from Hetzner (`hetzner-alm-manifest-entries.ts` :162, :147, :153, :234 and
+  :235; pinned in `hetzner-alm-manifest-entries.test.ts` :292, :288, :207, :297 and :298). The control-server port model
+  now tells each receiver the gap it gives up. The gate stays for `volatile-default` and `granted-rtc-ordered-relay`.
+  The superseded record, as first decided overnight: the `entered-2` witness is not restored; a session states no
+  ordering position and no give-up diagnostic, so where no listener is recorded the entry is witnessed only by 2 and 3
+  in order, 1 absent, and the sender's gap NACK; accepted as stated, not proven.
 - **O4, a message listener that never settles. Ruled by the maintainer in person on 2026-12-20.** Question as shown:
   "#1195. If an app's message listener for an ordered conversation never finishes (its promise never resolves), that
   conversation delivers nothing more while the tab is open: every later message waits behind the stuck one, and the app
@@ -187,6 +193,26 @@ Round 14 (D1120). O1 and O2 were first decided overnight under the maintainer's 
   the same stores; "nothing told" read through `onResyncRequired`), only `Date` faked, a 120 s case timeout. The limits
   page states it so. It stays listed under "Open against Done" as a stated limit. As first decided overnight: the limits
   page's entry (`f3f1ef9628`, "Stated; not measured"), open against section 8.
+- **O4, again, with the corrected facts. Ruled by the maintainer in person on 2026-12-20.** Question as shown: "The
+  facts behind your 'stuck listener' ruling changed. You ruled 'State the limit, pin with a test' believing one stuck
+  listener freezes one ordered conversation. The new test shows more: an app listener that never finishes stops every
+  message arriving over the same carrier (WS or RTC) on that page, other conversations and unordered messages included,
+  because that carrier's inbound work runs one item at a time. Messages over the page's other carrier keep working. The
+  app is told only via the other carrier, after the stuck message's lifetime plus 10 s; with one carrier in use, never.
+  main freezes the same way today (shown for one of three cases; the other two are running). Do you still want it stated
+  as a limit?" Picked: "Keep as a limit, corrected wording (Recommended)". Not picked: "Fix it in its own slice after
+  #1195", "Fix it inside #1195". It supersedes the premise of the first O4 ruling, kept word for word above: one stuck
+  listener stops its carrier's lane, not one conversation. No product change and no timer. Main 84b353ee88, all three
+  cases in head's shape at 34d0a547d4 (memory and IndexedDB, `Tests 6 passed (6)`): delivery matches head in every case
+  (cases 1 and 2 `stuck 1`, `other-lane 1`, `other-lane 2`; case 3 `stuck 1`; `beside 1` and the unordered copy never
+  delivered), so main freezes the same way. Telling differs in case 2: main tells the app nothing when the stuck copies'
+  rows end (no `onResyncRequired`, no `omitted` ordering position), where head's other lane tells `delivery-unfinished`
+  and `held-message-expired`; cases 1 and 3 tell nothing on either. Adapted for main only where it lacks: no
+  session-conversation fixtures (head's `session()` inline, with the lifetime as a parameter; `T0` and the storages
+  inline); lanes straight from `createInboundTestRuntime` on one store pair, with no `appHandOvers`; only `Date` faked,
+  as main's `runInboundWorkDueNow` awaits a real `setTimeout(0)`, so no claim renewal runs (main has none); "told" read
+  as `onResyncRequired` on either lane, main's only app callback for it, with `omitted` ordering positions recorded
+  besides; a 600 s case timeout.
 
 ## 3. Why the design changes
 
@@ -410,7 +436,8 @@ Open against Done (section 8), not accepted as limits:
 2. A buffer past 256 held messages: the app hears `onResyncRequired`, not a skip per message.
 3. An unreadable record with no later message: nothing is told (also in the limits of task 3).
 4. A listener that never settles stops its lane, untold while the stuck copies' rows last (O4): a stated limit, ruled
-   by the maintainer on 2026-12-20 ("State the limit, pin with a test").
+   by the maintainer on 2026-12-20 ("State the limit, pin with a test"), and again with the corrected facts ("Keep as a
+   limit, corrected wording").
 5. The N-tab repeat telling under refused writes (O1): a change to promise 1, ruled by the maintainer on 2026-12-20
    ("Keep it as a limit").
 
