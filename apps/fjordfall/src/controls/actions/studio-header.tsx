@@ -11,6 +11,7 @@ import { FieldGuide } from '../../drawing/guide/field-guide.tsx';
 import type { useChallenge } from '../../drawing/guide/use-challenge.ts';
 import { LibraryMenu } from '../../library/library-menu.tsx';
 import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
+import { canSwitchWorld } from '../../world/studio-view.ts';
 import type { Studio } from '../../world/studio.ts';
 import { ObjectCommands } from '../build/object-commands.tsx';
 import type { SoundBank } from '../sound-bank.ts';
@@ -30,7 +31,7 @@ interface StudioHeaderProps {
 
 export function StudioHeader({ studio, audio, challengeState, home, resume }: StudioHeaderProps) {
     const menu = useRef<HTMLDialogElement>(null);
-    const { mode, draft, pending, world } = studio.snapshot();
+    const { mode, draft, pending, world, editing } = studio.snapshot();
     const workshop = mode === 'Create' && draft;
     const back = useCreationBack(studio, home);
     const placing = mode === 'Build' && pending;
@@ -67,16 +68,12 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                 <button aria-pressed={mode === 'Draw'} onClick={() => studio.mode('Draw')}>
                     <Pencil />Draw
                 </button>
-                {!studio.room && !studio.snapshot().world.game && (mode === 'Build'
-                    ? <button className="another-drawing" onClick={() => void studio.freshPaper()}>Draw another</button>
-                    : mode === 'Draw'
-                    ? <ResumePaper studio={studio} />
-                    : null)}
+                <PaperSwitch studio={studio} />
                 <button className="create-tab" aria-pressed={mode === 'Create'} onClick={() => studio.mode('Create')}>
                     <Boxes />
                     <span>Create 3D</span>
                 </button>
-                {mode === 'Draw' && !studio.room && !studio.snapshot().editing && <PaperActions studio={studio} />}
+                {mode === 'Draw' && !studio.room && !editing && <PaperActions studio={studio} />}
                 <button aria-pressed={mode === 'Build'} onClick={() => studio.mode('Build')}>
                     <Box />Build
                 </button>
@@ -104,7 +101,29 @@ function showWorlds(dialog: HTMLDialogElement | null, studio: Studio) {
     review?.scrollIntoView({ block: 'center' });
 }
 
-function PaperActions({ studio }: { studio: Studio; }) {
+function PaperSwitch({ studio }: { readonly studio: Studio; }) {
+    const view = studio.snapshot();
+    if (studio.room || view.world.game) {
+        return null;
+    }
+    if (view.mode === 'Draw') {
+        return <ResumePaper studio={studio} />;
+    }
+    if (view.mode !== 'Build') {
+        return null;
+    }
+    return (
+        <button
+            className="another-drawing"
+            disabled={studio.savingPlacement || !canSwitchWorld(view)}
+            onClick={() => void studio.freshPaper()}
+        >
+            Draw another
+        </button>
+    );
+}
+
+function PaperActions({ studio }: { readonly studio: Studio; }) {
     function animateDrawing() {
         studio.create();
         const view = studio.snapshot();

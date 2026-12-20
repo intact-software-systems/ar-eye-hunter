@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { WorldObject } from '../../world/fjord-world.ts';
+import { canSwitchWorld } from '../../world/studio-view.ts';
 import type { PlayControls } from '../play-session.tsx';
 import './home-spot.css';
 
@@ -74,9 +75,10 @@ const saveMessages = {
 
 function HomeActions({ controls, item }: { readonly controls: PlayControls; readonly item: WorldObject; }) {
     const { studio } = controls.props;
-    const { world, status, busy, draftSaving, draftSaveFailed } = studio.snapshot();
+    const view = studio.snapshot();
+    const { world, status } = view;
     const saved = status === 'Saved';
-    const disabled = !saved || busy || draftSaving || draftSaveFailed;
+    const disabled = !canSwitchWorld(view);
     const { accepted, away, issue, choose, confirm } = useHomePosition(controls, item);
     const location = accepted ? item.name + ' lives here · Saved' : away ? 'Away from home' : 'Lives here';
     const hint = saved ? issue || location : saveMessages[status];

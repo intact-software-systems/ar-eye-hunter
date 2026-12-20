@@ -53,3 +53,11 @@ The shortest failure was a direct visit to `#studio`, then Home and browser Back
 Home now clears the stale editor fragment on browser traversal while preserving the query. An initial correction still took extra Back actions to leave after repeated Continue visits. Reusing the editor entry removed the surplus steps. The [Home regression tests](../../../../tests/playwright/fjordfall/home-button.spec.ts) compare paper across navigation and reach a prior page. Fourteen focused checks passed on two engines including nested world choices. A separate reload replay recovered one swimmer and one painted cell.
 
 This address correction does not implement dialog dismissal. From Home, browser Back with My library open could still leave the document or traverse the editor marker without closing the dialog. The visible Close control remains available.
+
+## The fourth drawing after Redo
+
+The phone sweep stopped at Draw mine in the fish, bird and house journey. Build still showed the previous world, a Saved label and the alert “Finish saving this world before switching drawings.” This is different from the placement Back loop. The player had already tapped Draw another.
+
+Holding a Redo write exposed an enabled button on the old build even while the action would refuse. A failed Redo also left it enabled. Build now uses the same world readiness check as Play and waits for any placement in progress. Save failure leaves Retry in charge. The player still chooses when to start another drawing after recovery.
+
+The [two new regressions](../../../../tests/playwright/fjordfall/draw-play-repeat.spec.ts) cover release and retry. An independent touch check at 390 and 820 verified that the button enabled automatically after each successful write. The new sheet exported zero painted cells and one retained object. Both the standard and compact three-creation journeys reached the fourth drawing and reopened offline on both engines.

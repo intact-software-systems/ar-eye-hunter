@@ -8,6 +8,10 @@ A player tried the game on a phone and an iPad and still found destinations and 
 
 **Freeze new game features until the usability exit criteria are met.** Spend this cycle on finding, removing and verifying friction. Preserve the creative range, existing worlds and drawings, offline play, privacy and accessibility. No new game modes, onboarding tour, account requirement, analytics or new navigation framework as a shortcut. The atlas is a review tool outside the game.
 
+**Implementation evidence.** [Navigation Atlas](../../apps/fjordfall/audit/way/README.md#navigation-atlas) · [Coverage and open questions](../../apps/fjordfall/audit/way/coverage.md) · [First attempts](../../apps/fjordfall/audit/way/challenge.md) · [Repeat attempts](../../apps/fjordfall/audit/way/repeat.md) · [Interaction budgets](../../apps/fjordfall/audit/way/budgets.md) · [Return rules](../../docs/decisions/fjordfall/fj176.md#fj176) · [Field trial](../../apps/fjordfall/audit/way/field.md)
+
+The feature freeze remains active. Both rounds had five visible completions in seven agent attempts. The measured routes met the 13 target categories on both WebKit layouts. Those are separate results. No first-time player or later visit has been observed on physical hardware.
+
 ## What success feels like
 
 A player draws a fish, tries a shape, changes their mind, puts it in the water and swims alongside it. They stop, draw a bird, then find both again. At any point they can explain what is temporary, what is saved and how to get back. They can do this with the tools closed, one hand on a phone or two hands on an iPad.

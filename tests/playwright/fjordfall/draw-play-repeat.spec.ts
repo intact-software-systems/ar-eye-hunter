@@ -50,6 +50,39 @@ async function draw(page: Page, name: 'fish' | 'bird' | 'house') {
     }
 }
 
+async function undoPlacement(page: Page) {
+    await page.goto('/');
+    await tap(page, 'Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Keep here');
+    await expect(button(page, 'Draw another')).toBeVisible();
+    await tap(page, 'Undo');
+    await expect(button(page, 'Saved')).toBeVisible();
+}
+
+test('Draw another waits for Redo to save the placement before opening fresh paper', async ({ page }) => {
+    await undoPlacement(page);
+    await page.evaluate(holdWorldSave, false);
+    await tap(page, 'Redo');
+    await expect(button(page, 'Saving')).toBeVisible();
+    await expect(button(page, 'Draw another')).toBeDisabled({ timeout: 1500 });
+    await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
+    await tap(page, 'Draw another', 'Draw mine');
+    await expect(page.getByLabel('Drawing canvas')).toBeVisible();
+    expect((await worldFile(page)).world.objects).toMatchObject([{ name: 'Creation 1' }]);
+});
+
+test('a failed Redo save offers Retry before Draw another', async ({ page }) => {
+    await undoPlacement(page);
+    await failDatabaseOpen(page, 'fjordfall', 'once');
+    await tap(page, 'Redo');
+    await expect(button(page, 'Retry')).toBeEnabled();
+    await expect(button(page, 'Draw another')).toBeDisabled({ timeout: 1500 });
+    await tap(page, 'Retry');
+    await expect(button(page, 'Draw another')).toBeEnabled();
+    await expect(button(page, 'Draw mine')).toBeHidden();
+    await tap(page, 'Draw another');
+    await expect(button(page, 'Draw mine')).toBeVisible();
+});
+
 for (const compact of [false, true]) {
     test(
         'fish, bird and house stay in one world while a fourth drawing is unfinished' +
