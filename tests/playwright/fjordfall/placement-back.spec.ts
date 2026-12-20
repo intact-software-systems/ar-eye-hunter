@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { button, holdWorldSave, worldFile } from './studio-controls.ts';
+import { button, holdWorldSave, picture, worldFile } from './studio-controls.ts';
 
 async function back(page: Page, route: string) {
     if (route === 'Escape') {
@@ -88,6 +88,9 @@ test('Home protects Keep here until the creation is saved', async ({ page }) => 
     await button(page, 'Keep here').click();
     await expect(button(page, 'Saving')).toBeVisible();
     await expect(button(page, 'Worlds')).toBeDisabled({ timeout: 2000 });
+    const cue = page.getByText('Draw another when saved.', { exact: true });
+    await expect(cue).toBeInViewport({ ratio: 1, timeout: 2300 });
+    await picture(page, 'waiting-to-draw');
     await button(page, 'Home screen').click();
 
     await expect(button(page, 'New world')).toBeDisabled({ timeout: 2000 });

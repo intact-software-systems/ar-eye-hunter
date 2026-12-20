@@ -57,7 +57,7 @@ test('a first mark needs no setup and comes back with the corner dot offline', a
     await picture(page, 'first-paper');
     await expect(page.getByText('Draw one thing here')).toBeInViewport({ timeout: 1400 });
     await expect(page.getByText('It all moves together.')).toBeInViewport();
-    await expect(page.getByText('Place it, then tap Draw another.')).toBeInViewport();
+    await expect(page.getByText('Place it, then draw again.')).toBeInViewport();
 
     await mark(page, 32, 36);
     await expect(page.getByText('Draw one thing here')).toHaveCount(0);

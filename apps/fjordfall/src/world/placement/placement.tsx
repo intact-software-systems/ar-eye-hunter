@@ -1,5 +1,6 @@
 import {
     useContext,
+    useEffect,
     useLayoutEffect,
     useMemo,
     useRef,
@@ -47,9 +48,18 @@ export function Placement({ studio, item }: PlacementProps) {
     );
 }
 
+function SavingHint() {
+    const [waiting, show] = useState(false);
+    useEffect(() => {
+        const timer = window.setTimeout(() => show(true), 1000);
+        return () => window.clearTimeout(timer);
+    }, []);
+    return waiting ? <small role="status">Draw another when saved.</small> : null;
+}
+
 function PlacementActions({ studio, item, aligned, spots }: SpotToolsProps) {
     const goal = useContext(ChallengeGoalContext);
-    const { invalid, missingSurface, world, companions } = studio.snapshot();
+    const { invalid, missingSurface, world, companions, placement } = studio.snapshot();
     const neighbours = companions?.length
         ? world.objects.filter((object) => !companions.some((member) => member.id === object.id)).concat(companions)
         : world.objects;
@@ -69,6 +79,7 @@ function PlacementActions({ studio, item, aligned, spots }: SpotToolsProps) {
         : invalid;
     return (
         <div className="placement-actions">
+            {saving && placement === 'new' && !world.game && !studio.room && <SavingHint />}
             {issue && <Recovery studio={studio} item={item} spots={spots} invalid={issue} />}
             {!issue && sweep && (
                 <small role="status" className="moving-space">

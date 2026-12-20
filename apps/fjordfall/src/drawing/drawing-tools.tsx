@@ -350,7 +350,7 @@ function DrawingSurface(
                                 <strong className="short-invitation">Draw here. It moves as one.</strong>
                                 <strong>Draw one thing here</strong>
                                 <span>It all moves together.</span>
-                                <span>Place it, then tap Draw another.</span>
+                                <span>Place it, then draw again.</span>
                             </>
                         )}
                     </span>

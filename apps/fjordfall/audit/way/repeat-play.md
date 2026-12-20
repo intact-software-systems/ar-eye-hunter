@@ -96,3 +96,22 @@ Both Creators saved a swimmer, an airborne object with Fly at height 4 and a gro
 ### A dive cannot prove which fish the player controls
 
 The phone artist edited the first swimmer in the saved world. The tablet artist edited the second. Both saw the expected colours on the model and could dive. A separate reproduction named the first fish Guppy and the second Minnow. After visiting or editing Guppy, Follow fish → Become fish → Return to shore → Edit fish opened Minnow on both layouts. All four cases failed. Treat this as a wrong return even if the player could not distinguish the two on screen.
+
+## The wait and the space around the picture
+
+The paper now says “Place it, then draw again.” This applies to Draw in Play and Draw another in Build. After a one-second wait on an ordinary new placement, the action strip says “Draw another when saved.” [Phone](effortless/phone-wait.png) · [Tablet](effortless/tablet-wait.png). Four checks failed before the changes. All 34 focused checks passed after. There is no automatic switch. The first attempt showed that leaving before the placement commits could lose it.
+
+Cancel during the delayed write returned to 3D immediately. After releasing the lock, both exports matched their originals. Direct reload restored Create with zero residents and 490 cells. Keeping again placed exactly one matching fish. Two of two replays passed after correcting a harness that expected Continue on this direct reload.
+
+### Matched views
+
+Replayed the same trout against the original and revised builds. At 390 × 844 the [centred Wake dialog](effortless/wake-390-9101.jpg) left 136 pixels above it. The [bottom sheet](effortless/wake-390-9129.jpg) leaves 252. At 820 × 1180 the [centred dialog](effortless/wake-820-9101.jpg) left 155 pixels to its left. The [side panel](effortless/wake-820-9129.jpg) leaves 310. The enlarged explanation costs 19 pixels of dialog height on phone and 14 on tablet. The live model remains 329 × 252 and 485 × 514 respectively.
+
+| Canvas in CSS pixels | Phone before and after | Tablet before and after |
+| --- | --- | --- |
+| Fresh drawing | 390 × 638 | 812 × 1009 |
+| Paint expanded | 390 × 385 | 820 × 608 |
+| Placement | 390 × 700 | 568 × 1127 |
+| Saved world | 390 × 682 | 820 × 1067 |
+
+These are bounding boxes, including any floating controls. A four-pixel grid excluding header, navigation, inspector, expanded tools, buttons, inputs and open dialogs left 44% of the phone viewport and 51% of the tablet clear in Paint, unchanged. Placement stayed at 82% and 65%. Wake changed from 21% to 31% and 46% to 45%. Its benefit on tablet is a continuous strip of space. The grid does not measure hand occlusion or artistic quality.
