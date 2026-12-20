@@ -29,3 +29,9 @@ The tablet Creator saw three items for two drawings. Replaying the route showed 
 The quick taps were repeatable. On both engines, speed read zero 450 ms after each tap. Holding the pedal produced movement. The [original button](repeat/gas-before-webkit-rotate.png) gave no indication that holding it mattered. The [compact control](repeat/gas-after-webkit-rotate.png) now says Hold Gas. It keeps the accessible name Gas and adds the description Hold to accelerate. Voice users may need the shorter name. The change affects compact driving controls generally. Physics and input remain unchanged.
 
 Nine focused checks passed. The regression test uses a sustained mouse press after rotating. An independent Chromium touch probe also rotated during a press, saw acceleration and verified speed returned to zero after release. The button measured 44 × 44 at 320 × 568 and 568 × 320. These are coached checks. The blind Playful result remains partial.
+
+## After Redo
+
+The Inventor had to find the wing again. In Parts, Try it → Back → Undo → Redo [restored the wing without its controls](repeat/wing-before.png). Draft history now remembers the selected part ID. Redo [selects that same wing](repeat/wing-after.png) and restores its clip controls on [tablet too](repeat/wing-tablet.png). Scroll may still be necessary. Selection only returns in the active Parts tool for the same draft. Redo inside Shape deliberately leaves Shape in charge.
+
+The regression failed first. Eight browser checks and 68 unit checks passed. Independent repeats with pending and failed saves kept the selected wing. This solves a return problem. The Inventor’s separate goal of joining two drawings remains unproven.

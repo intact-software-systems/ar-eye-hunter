@@ -1,7 +1,8 @@
 import type { Drawing } from '../../layers/drawing-layers.ts';
-import { type ChangedBlocks } from '../../materials/changed-blocks.ts';
-import { type FjordWorld, type WorldObject } from '../fjord-world.ts';
+import type { ChangedBlocks } from '../../materials/changed-blocks.ts';
+import type { FjordWorld, WorldObject } from '../fjord-world.ts';
 import { historyLimit } from '../storage/workspace-size.ts';
+import type { StudioView } from '../studio-view.ts';
 
 export class History<T> {
     readonly past: T[] = [];
@@ -43,4 +44,13 @@ export interface DrawingEdit {
 export interface DraftEdit {
     readonly draft: WorldObject;
     readonly draftSource: Drawing;
+    readonly selectedPart: string | undefined;
+}
+
+export function draftEdit({ draft, draftSource, partTool }: StudioView): DraftEdit | undefined {
+    if (!draft || !draftSource) {
+        return;
+    }
+    const selectedPart = partTool?.object === draft.id && !partTool.animating ? partTool.part : undefined;
+    return { draft, draftSource, selectedPart };
 }

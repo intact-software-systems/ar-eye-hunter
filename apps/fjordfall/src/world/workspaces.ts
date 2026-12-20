@@ -1,13 +1,17 @@
 import { computeChangedBlocks } from '../materials/changed-blocks.ts';
 import { toDrawing } from '../materials/face-paint.ts';
-import { type FjordWorld, type WorldObject } from './fjord-world.ts';
-import { beginCollection, beginPlacement, open } from './history/build-workspace.ts';
-import { History } from './history/edit-history.ts';
+import type { FjordWorld, WorldObject } from './fjord-world.ts';
+import {
+    beginCollection,
+    beginPlacement,
+    open
+} from './history/build-workspace.ts';
+import { draftEdit, History } from './history/edit-history.ts';
 import { observeDrawing, observePeerEdit } from './history/peer-edits.ts';
 import { undoHistory } from './history/undo-history.ts';
 import { WorkspaceTabs } from './history/workspace-tabs.ts';
 import { worldIssue } from './history/world-issue.ts';
-import { type StudioMode, type StudioView } from './studio-view.ts';
+import type { StudioMode, StudioView } from './studio-view.ts';
 
 export class Workspaces {
     private readonly tabs: WorkspaceTabs;
@@ -56,9 +60,10 @@ export class Workspaces {
         return mode === 'Create' ? this.tabs.creation : mode === 'Draw' ? this.tabs.drawing : this.tabs.building;
     }
 
-    recordCreation({ draft, draftSource }: StudioView) {
-        if (draft && draftSource) {
-            this.tabs.creation.record({ draft, draftSource });
+    recordCreation(view: StudioView) {
+        const edit = draftEdit(view);
+        if (edit) {
+            this.tabs.creation.record(edit);
         }
     }
 

@@ -1,8 +1,10 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { mergeWorld } from '../../multiplayer/publication/merge-world.ts';
+import { focusTool } from '../../parts/selection-draft.ts';
 import { placeObject, type FjordWorld } from '../fjord-world.ts';
-import { type StudioView } from '../studio-view.ts';
+import type { StudioView } from '../studio-view.ts';
 import { inspectWorld } from '../world-file.ts';
+import { draftEdit } from './edit-history.ts';
 import type { WorkspaceTabs } from './workspace-tabs.ts';
 import { worldIssue } from './world-issue.ts';
 
@@ -13,9 +15,10 @@ interface EditTarget {
 }
 export function undoHistory(tabs: WorkspaceTabs, view: StudioView, redo: boolean): Partial<StudioView> | undefined {
     const { world } = view;
-    if (view.mode === 'Create' && view.draft && view.draftSource) {
+    if (view.mode === 'Create') {
+        const current = draftEdit(view);
         const edit = tabs.creation.peek(redo);
-        if (!edit) {
+        if (!current || !edit) {
             return;
         }
         const preview = inspectWorld(placeObject(world, edit.draft, view.editing ? 'move' : 'new'));
@@ -24,8 +27,13 @@ export function undoHistory(tabs: WorkspaceTabs, view: StudioView, redo: boolean
                 notice: 'Restore the missing target in Build before restoring this draft. ' + preview.issues[0]
             };
         }
-        tabs.creation.step(redo, { draft: view.draft, draftSource: view.draftSource });
-        return { ...edit, partTool: undefined, notice: '' };
+        tabs.creation.step(redo, current);
+        const { draft, draftSource, selectedPart } = edit;
+        const part = draft.parts?.find((entry) => entry.id === selectedPart);
+        const partTool = part && view.partTool?.object === draft.id && !view.partTool.animating
+            ? focusTool(draft.id, part)
+            : undefined;
+        return { draft, draftSource, partTool, notice: '' };
     }
     if (view.mode === 'Draw') {
         const edit = tabs.drawing.peek(redo);

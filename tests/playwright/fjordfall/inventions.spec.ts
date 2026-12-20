@@ -31,17 +31,25 @@ test('attach a saved trout to a boot and play with the invention as one creation
     await button(page, 'Attach part').click();
     await button(page, 'Undo').click();
     await button(page, 'Redo').click();
+    const selectedPart = page.getByLabel('Edit part').locator('option:checked');
+    await expect(selectedPart).toHaveText('Creation 1');
     await button(page, 'Combine').click();
     await page.getByLabel('Copy from').selectOption({ label: 'Creation 1 · My creations' });
     await expect(button(page, 'Fixed')).toHaveAttribute('aria-pressed', 'true');
     await expect(button(page, 'Test pivot')).toBeDisabled();
     await button(page, 'Quarter').click();
     await button(page, 'Bottom').click();
-    await button(page, 'Hinge').click();
+    const combine = page.getByRole('dialog', { name: 'Combine drawings' });
+    await combine.getByRole('button', { name: 'Hinge', exact: true }).click();
     await button(page, 'Test pivot').click();
     await picture(page, 'saved-hinge');
     await button(page, 'Turn view').click();
     await button(page, 'Attach part').click();
+    await expect(selectedPart).toHaveText('Creation 1 (2)');
+    await button(page, 'Undo').click();
+    await expect(selectedPart).toHaveText('Creation 1');
+    await button(page, 'Redo').click();
+    await expect(selectedPart).toHaveText('Creation 1 (2)');
     await button(page, 'Try it').click();
     await expect(button(page, 'Restart')).toBeVisible();
     await button(page, 'Back').click();
@@ -169,6 +177,35 @@ test('use a kit door on a first drawing and keep its hinge after reloading', asy
     const columns = door.blocks.map((block) => block % 64);
     expect([Math.min(...columns), Math.max(...columns)]).toContain(door.pivot % 64);
     expect(Math.abs(door.clip!.keys.at(-1)!.rotation[1])).toBe(90);
+});
+
+test('redo after a trial restores the selected wing and its clip controls', async ({ page }) => {
+    await page.goto('/');
+    for (const label of ['Start drawing', 'Try the trout', 'Make 3D', 'Parts', 'Combine']) {
+        await button(page, label).click();
+    }
+    await page.getByLabel('Copy from').selectOption({ label: 'Wing · Kit' });
+    for (const label of ['Front', 'Test pivot', 'Attach part']) {
+        await button(page, label).click();
+    }
+    const selection = page.getByLabel('Edit part');
+    await expect(selection.locator('option:checked')).toHaveText('Wing');
+    const wing = await selection.inputValue();
+    const blocks = page.getByText(/\d+ blocks selected/);
+    await expect(blocks).toHaveText(/[1-9]\d* blocks selected/);
+    const count = await blocks.innerText();
+    for (const label of ['Try it', 'Interact with Creation 1', 'Back']) {
+        await button(page, label).click();
+    }
+    await expect(selection).toHaveValue(wing);
+    await button(page, 'Undo').click();
+    await expect(selection).toHaveValue('');
+    await expect(button(page, 'Preview clip')).toBeHidden();
+    await button(page, 'Redo').click();
+    await picture(page, 'restored-wing');
+    await expect(selection).toHaveValue(wing, { timeout: 2000 });
+    await expect(blocks).toHaveText(count);
+    await expect(button(page, 'Preview clip')).toBeVisible();
 });
 
 test('testing the hinge keeps the whole fish visible and the wing in reach', async ({ page }) => {
