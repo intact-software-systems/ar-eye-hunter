@@ -755,10 +755,31 @@ function createMiddlewareTimingOptions(
 
 /** No volatile budget: the server sends nothing of its own on this lane, and an arrival is never refused. */
 function createServerWsQBoxALVolatileInboundRuntimeStores(wsRuntimeName: string): ALVolatileInboundRuntimeStores {
-    return createVolatileALInboundRuntimeStores(
-        { namespace: `${toServerWsQBoxALRuntimeStoreId(wsRuntimeName)}:volatile` },
-        undefined
-    );
+    return {
+        ...createVolatileALInboundRuntimeStores(
+            { namespace: `${toServerWsQBoxALRuntimeStoreId(wsRuntimeName)}:volatile` },
+            undefined
+        ),
+        unorderedClaimConcurrency: readExperimentInboundClaimConcurrency()
+    };
+}
+
+const EXPERIMENT_INBOUND_CLAIM_CONCURRENCY_DEFAULT = 4;
+
+/**
+ * Experiment (unmerged benchmark branch): how many unordered volatile inbound deliveries one batch runs at once.
+ * Absent or empty is 4; `1` runs every claim one after another, as main does.
+ */
+function readExperimentInboundClaimConcurrency(): number {
+    const raw = process.env.RALLAR_EXPERIMENT_INBOUND_CLAIM_CONCURRENCY;
+    if (raw === undefined || raw.trim() === '') {
+        return EXPERIMENT_INBOUND_CLAIM_CONCURRENCY_DEFAULT;
+    }
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 1) {
+        throw new TypeError('RALLAR_EXPERIMENT_INBOUND_CLAIM_CONCURRENCY must be a positive integer');
+    }
+    return value;
 }
 
 function createApiV1QueuePubSubBridge(
