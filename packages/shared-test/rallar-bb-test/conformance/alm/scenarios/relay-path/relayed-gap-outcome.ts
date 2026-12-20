@@ -19,7 +19,7 @@ import { toCommandId } from '../../alm-conformance-step-identities.ts';
 import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
 
 /** The held sequence of every origin's track: the one a receiver either is handed in order or gives up. */
-const HELD_SEQ = 2;
+export const HELD_SEQ = 2;
 
 /** Every reason a page can name for a skip, so a branch can claim none but `gave-up` on a told track. */
 const SKIP_REASONS: Readonly<Record<ALInboundOrderingSkipReason, true>> = {

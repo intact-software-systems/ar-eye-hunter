@@ -42,6 +42,7 @@ import {
     toCueWait
 } from '../topic-subscription/topic-subscription-publications.ts';
 import {
+    HELD_SEQ,
     toHeldHandleObserveCommand,
     toHeldHandleOutcomeCommands,
     toHeldSendGaveUpCueCommands,
@@ -161,7 +162,7 @@ export const relayedUnreceiptedGapRenewal: AlmConformanceScenarioDefinition = to
  * Where skips are recorded the held send's handle is only read here; `toHeldHandleClaims` judges it.
  */
 function toReceiptedHandleCommands(step: AlmConformanceMessageStepInput): readonly RallarBlackBoxTestCommand[] {
-    return step.index === 2 && isAlmToldSkipRecorded(step)
+    return step.index === HELD_SEQ && isAlmToldSkipRecorded(step)
         ? [toHeldHandleObserveCommand(step)]
         : toReachedCommands(step);
 }
@@ -178,7 +179,7 @@ function toHeldHandleClaims(
 ): readonly RallarBlackBoxTestCommand[] {
     return statement.judgesHeldHandle && isAlmToldSkipRecorded(origin)
         ? toHeldHandleOutcomeCommands(
-            { ...origin, index: 2 },
+            { ...origin, index: HELD_SEQ },
             toCueWait(toCueStep(origin), toGaveUpCue(origin.role))
         )
         : [];
@@ -353,7 +354,7 @@ function toOriginTrackCommands(
     statement: RelayedGapRenewalStatement
 ): readonly RallarBlackBoxTestCommand[] {
     const ttlMs = computeOriginRangeMs(origin, toTrackCommands(origin, statement, undefined), {
-        first: toCommandId(origin, 'send-2'),
+        first: toCommandId(origin, `send-${HELD_SEQ}`),
         last: toHeldHandleReadId(origin, statement),
         coveredBy: `the lifetime of ${origin.role}'s sends`
     });
@@ -380,7 +381,7 @@ function toTrackCommands(
         ...toEnteredCommands(origin, toOtherOrigin(origin.role)),
         ...receivers.map((receiver) => toCueWait(toCueStep(origin), toEnteredCue(receiver, origin.role))),
         layout.beforeHold,
-        ...toHeldSendCommands({ ...origin, index: 2 }, toOrderedSendCommands(origin, 2, options)),
+        ...toHeldSendCommands({ ...origin, index: HELD_SEQ }, toOrderedSendCommands(origin, HELD_SEQ, options)),
         ...toOrderedSendCommands(origin, 3, options),
         ...receivers.map((receiver) =>
             toGapRequestAdmissionWait({
@@ -390,7 +391,7 @@ function toTrackCommands(
                 logicalRecipientPeerId: toPeerIdReference(origin, receiver)
             })
         ),
-        ...toHeldMessageFaultCommands({ ...origin, index: 2 }, 'release-message-2', 0),
+        ...toHeldMessageFaultCommands({ ...origin, index: HELD_SEQ }, `release-message-${HELD_SEQ}`, 0),
         layout.afterRelease,
         ...SEQS.flatMap((index) => toOriginHandleCommands({ ...origin, index }, statement))
     ];
@@ -405,13 +406,15 @@ function toOriginHandleCommands(
     statement: RelayedGapRenewalStatement
 ): readonly RallarBlackBoxTestCommand[] {
     return statement.toHandleCommands(step).map((command) =>
-        step.index === 2 && command.kind === 'messages.observe' ? { ...command, timeoutMs: RELEASE_BUDGET_MS } : command
+        step.index === HELD_SEQ && command.kind === 'messages.observe'
+            ? { ...command, timeoutMs: RELEASE_BUDGET_MS }
+            : command
     );
 }
 
 /** The read of the held send's handle, which ends the range its sends' lifetime covers. */
 function toHeldHandleReadId(origin: AlmConformanceStepInput, statement: RelayedGapRenewalStatement): string {
-    const read = statement.toHandleCommands({ ...origin, index: 2 }).find((command) =>
+    const read = statement.toHandleCommands({ ...origin, index: HELD_SEQ }).find((command) =>
         command.kind === 'messages.observe'
     );
     assertHeldHandleRead(origin, read);
@@ -436,7 +439,7 @@ function assertHeldHandleRead(
 function computeTrackBudgetMs(origin: AlmConformanceStepInput, statement: RelayedGapRenewalStatement): number {
     return computeOriginRangeMs(origin, toOriginTrackCommands(origin, statement), {
         first: toCommandId(origin, 'observe-admitted-1'),
-        last: toCommandId(origin, 'release-message-2-rtc'),
+        last: toCommandId(origin, `release-message-${HELD_SEQ}-rtc`),
         coveredBy: `a page's wait for ${origin.role}'s track`
     }) + RELEASE_BUDGET_MS;
 }
@@ -562,7 +565,7 @@ function toHeldCopyWait(
         match: {
             kind: 'message',
             connection: toConnectionName(step),
-            payloadFields: { 'data.typeId': toScenarioTypeId(step), 'data.payload.seq': 2 },
+            payloadFields: { 'data.typeId': toScenarioTypeId(step), 'data.payload.seq': HELD_SEQ },
             contains: `"senderId":"${toPeerIdReference(step, origin)}"`
         },
         ...(absent ? { absent: true } : {}),
