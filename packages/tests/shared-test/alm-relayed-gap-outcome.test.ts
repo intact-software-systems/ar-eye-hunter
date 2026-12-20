@@ -289,11 +289,11 @@ type HandleEnd = keyof typeof HANDLE_ENDS;
 
 /** The origin's observe of the held send's handle, then its branches on how the handle ended and the claim that one held. */
 function toHeldHandleCommands(recipe: RallarBlackBoxTestRecipe): readonly RallarBlackBoxTestCommand[] {
-    const observe = recipe.commands.find((command) => command.commandId === `${recipe.recipeId}-observe-acknowledged-2`);
-    const first = recipe.commands.findIndex((command) => command.commandId === `${recipe.recipeId}-held-handle-outcomes`);
-    const commands = [observe, ...recipe.commands.slice(first, first + 2)];
-    expect(commands.map((command) => command?.kind), recipe.recipeId).toEqual(['messages.observe', 'parallel', 'assert']);
-    return commands as readonly RallarBlackBoxTestCommand[];
+    const outcomes = requireCommand(recipe, 'held-handle-outcomes');
+    const first = recipe.commands.indexOf(outcomes);
+    const commands = [requireCommand(recipe, 'observe-acknowledged-2'), ...recipe.commands.slice(first, first + 2)];
+    expect(commands.map((command) => command.kind), recipe.recipeId).toEqual(['messages.observe', 'parallel', 'assert']);
+    return commands;
 }
 
 /** Every wait reads what is recorded: the fixture records each event before the run, so none needs its budget. */
@@ -373,9 +373,9 @@ async function runGaveUpCue(
                 : undefined;
         }
     });
-    const statement = page.recipe.commands.find((command) => command.commandId === `${page.recipe.recipeId}-gave-up-cue-${origin}`);
-    expect(statement?.kind, `${page.recipe.recipeId} ${origin}`).toBe('parallel');
-    const commands = toRecordedReads([statement as RallarBlackBoxTestCommand]);
+    const statement = requireCommand(page.recipe, `gave-up-cue-${origin}`);
+    expect(statement.kind, `${page.recipe.recipeId} ${origin}`).toBe('parallel');
+    const commands = toRecordedReads([statement]);
     writeAlmCellStartEvents(runtime, commands);
     for (const skip of told) {
         runtime.recordEvent({
@@ -503,7 +503,8 @@ const GRANTED_HOLDINGS = {
 
 type GrantedOutcome = keyof typeof GRANTED_HOLDINGS;
 
-function findGrantedCommand(recipe: RallarBlackBoxTestRecipe, name: string): RallarBlackBoxTestCommand {
+/** The recipe's command `<recipeId>-<name>`; a recipe without it fails the test. */
+function requireCommand(recipe: RallarBlackBoxTestRecipe, name: string): RallarBlackBoxTestCommand {
     const command = recipe.commands.find((candidate) => candidate.commandId === `${recipe.recipeId}-${name}`);
     if (command === undefined) {
         throw new Error(`${recipe.recipeId} has no ${name}.`);
@@ -514,8 +515,8 @@ function findGrantedCommand(recipe: RallarBlackBoxTestRecipe, name: string): Ral
 /** The receiver's arrivals of p1 and p3, then its outcome commands: the branches and the claim that exactly one passed. */
 function toGrantedOutcomeCommands(recipe: RallarBlackBoxTestRecipe): readonly RallarBlackBoxTestCommand[] {
     return [
-        findGrantedCommand(recipe, 'received-p1'),
-        findGrantedCommand(recipe, 'received-p3'),
+        requireCommand(recipe, 'received-p1'),
+        requireCommand(recipe, 'received-p3'),
         ...toOutcomeCommands(recipe)
     ];
 }
