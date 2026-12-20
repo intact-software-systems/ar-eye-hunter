@@ -39,3 +39,9 @@ For each project, compare the set of destinations with the set of 77 starting la
 | Privacy | [Two-client tests](../../../../tests/playwright/fjordfall/multiplayer.spec.ts) distinguish watching, offering edits, accepting a copy and leaving. [Another tab](../../../../tests/playwright/fjordfall/companion-choice.spec.ts) cannot overwrite an updated friend. | Joining a real expired invitation and reconnecting through a physical network change are still unverified. |
 
 Each example is evidence for its own outcome. There is no reliable denominator for all possible application states. The baseline included six excluded project cases and ten failures. Retain [the first failures](sweep.md) even where later checks passed. A labelled route remains unverified in the event browser until its context is reviewed.
+
+## After the host leaves
+
+We used the local Fjordfall test server and disposable accounts. A host shared the default invitation and left. In a separate 390 × 844 touch context, a guest drew a trout, waited for Saved, exported the world and tried to join with the old invitation. The guest saw an alert. Make 3D was still available and the world export was identical. This exercises a departed host, distinct from a timed expiry. We did not retain the invitation, account details or screenshots of the form.
+
+The separate server suite passed 37 of 41 checks on the first run. Rejoining during edits, workshop approval, a shared gate and the guest dialog each missed a visibility expectation. All four passed when run again in isolation. The rerun does not eliminate the risk of a timing issue. We left the platform unchanged.

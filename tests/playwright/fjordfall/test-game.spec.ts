@@ -32,7 +32,13 @@ test('test a reordered course and resume the exact quest edit with history intac
     await expect(page.getByText(/Stranded trout says “Over here!”/)).toBeVisible();
     await page.keyboard.down('w');
     try {
-        await expect(page.getByText(/Quest 1 \/ 3/)).toBeVisible({ timeout: 18000 });
+        // Walking can pass the next gate in under 400 ms, between default visibility retries.
+        const firstStep = page.getByText(/Quest 1 \/ 3/);
+        await expect.poll(() => firstStep.isVisible(), {
+            message: 'Quest 1 / 3 is visible before reaching Safe bank',
+            intervals: [50],
+            timeout: 18000
+        }).toBe(true);
     }
     finally {
         await page.keyboard.up('w');
