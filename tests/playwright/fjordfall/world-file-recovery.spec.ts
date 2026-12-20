@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
 import { button, worldFile } from './studio-controls.ts';
-import { chooseWorldFile } from './worlds-controls.ts';
+import { chooseWorldFile, suggestedWorldFilename } from './worlds-controls.ts';
 
 test('export unsaved edits from Worlds without scrolling and import them after reload', async ({ page, browserName }) => {
     await page.setViewportSize({ width: 568, height: 320 });
@@ -34,9 +34,7 @@ test('export unsaved edits from Worlds without scrolling and import them after r
     const download = page.waitForEvent('download');
     await button(page, 'Export').click();
     const file = await download;
-    // Linux WebKit replaces spaces in suggested download names with underscores.
-    const filename = browserName === 'webkit' && process.platform === 'linux' ? 'Coral_Cove' : 'Coral Cove';
-    expect(file.suggestedFilename()).toBe(filename + '.fjordfall.json');
+    expect(file.suggestedFilename()).toBe(suggestedWorldFilename('Coral Cove', browserName));
     const path = await file.path();
     expect(JSON.parse(await readFile(path, 'utf8'))).toMatchObject({ name: 'Coral Cove' });
 

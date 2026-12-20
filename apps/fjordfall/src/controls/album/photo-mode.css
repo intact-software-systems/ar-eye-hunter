@@ -52,15 +52,17 @@
     }
     .photo-mode canvas, .photo-mode:has(.photo-weather[open]) canvas {
         grid-column: 1;
-        grid-row: 1 / span 5;
-        max-height: 60dvh;
+        grid-row: 1 / 4;
+        /* Leave room for the two album actions even when their labels wrap. */
+        max-height: min(60dvh, 94dvh - 168px);
         justify-self: center;
     }
     .photo-mode > .photo-album {
         grid-column: 1;
-        grid-row: 6 / span 2;
+        grid-row: 4 / span 4;
         align-self: start;
     }
+    .photo-mode > .photo-album > .row button { padding: 2px 4px; }
     .photo-mode > :not(canvas, .photo-album) {grid-column: 2;}
     .photo-mode .photo-weather:not([open]) { order: 1; }
 }

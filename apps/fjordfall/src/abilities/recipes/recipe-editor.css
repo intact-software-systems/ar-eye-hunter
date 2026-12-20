@@ -50,9 +50,10 @@ dialog.swim-workshop:has(.recipe-editor[data-compare=true]) {
     border-radius: 6px;
     background: #92b6c9;
 }
-.drive-heading button {
-    padding-inline: 3px;
+.drive-heading button, .drive-heading + .row button {
+    padding: 2px 3px;
     font-size: 14px;
+    line-height: 1.2;
 }
 .drive-heading .row { gap: 4px; }
 

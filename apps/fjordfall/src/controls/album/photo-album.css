@@ -28,6 +28,7 @@ dialog.postcard-gallery[open] {
 }
 .postcard-gallery .row { gap: 6px; }
 @media (orientation: landscape) and (max-height: 600px) {
+    dialog.postcard-gallery[open]:has(.guest-copy), .postcard-gallery .guest-copy { gap: 6px; }
     dialog.postcard-gallery[open]:has(> img, > .pair-preview) {
         grid-template-columns: minmax(0, 1fr) minmax(270px, 1fr);
         gap: 6px;

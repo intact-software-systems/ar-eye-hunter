@@ -48,7 +48,7 @@ export function PlayActions(controls: Actions) {
                 />
             )}
             <SwimActions {...controls} edit={edit} />
-            {canAdjust && !world.game && (!controls.pilotingBridge || hud.game?.result) && <HomeSpot {...controls} />}
+            {canAdjust && !world.game && !controls.pilotingBridge && <HomeSpot {...controls} />}
             {hud.shore && (
                 <ShoreHop
                     studio={studio}

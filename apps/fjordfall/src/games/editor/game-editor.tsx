@@ -77,8 +77,8 @@ export function GameEditor(
                     }}
                 />
             )}
-            <div className="row">
-                <h2>{world.game ? 'Templates' : 'Games'}</h2>
+            <h2>{world.game ? 'Templates' : 'Games'}</h2>
+            <div className="game-grid">
                 {!studio.room && <button onClick={() => showStory(true)}>My story</button>}
                 {!studio.room && <button onClick={() => editAdventure(true)}>Open adventures</button>}
                 <Adventures studio={studio} />

@@ -74,6 +74,7 @@ test('keep a repaired crossing in a new village and revisit offline', async ({ p
         return label.getClientRects().length;
     });
     expect(labelLines).toBeLessThanOrEqual(2);
+    await expect(page.getByRole('status').filter({ hasText: /Lives here|Away from home/ })).toBeHidden();
     await keep.click();
     const create = button(page, 'Create Bridge Village');
     await expect(create).toBeInViewport({ ratio: 1 });

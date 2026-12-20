@@ -25,9 +25,16 @@ test('rehearse a picture story privately, fix the key order and keep only on req
 
 test('pick a cast from the world and cancel without replacing an existing game', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Build', 'Games', 'Delivery', 'My story', 'Pick Helper on map']) {
+    for (const name of ['Build', 'Games', 'Delivery']) {
         await button(page, name).click({ timeout: 5500 });
     }
+    for (const name of ['My story', 'Open adventures', 'Adventures', 'Done']) {
+        const action = button(page, name);
+        await expect(action).toBeVisible();
+        expect(await action.evaluate((node) => node.scrollWidth <= node.clientWidth), name).toBe(true);
+    }
+    await button(page, 'My story').click();
+    await button(page, 'Pick Helper on map').click();
     await expect(button(page, 'Cancel pick')).toBeVisible();
     await button(page, 'Cancel pick').click();
     await button(page, 'Back to games').click();

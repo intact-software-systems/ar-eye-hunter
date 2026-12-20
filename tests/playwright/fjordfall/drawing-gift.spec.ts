@@ -1,7 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
-import { button, picture, place, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    place,
+    worldFile
+} from './studio-controls.ts';
+import { suggestedWorldFilename } from './worlds-controls.ts';
 
 test('download one drawing offline and edit a gift without changing its authorâ€™s world', async ({ page, browser, baseURL }) => {
     await page.goto('/#studio');
@@ -38,7 +44,7 @@ test('download one drawing offline and edit a gift without changing its authorâ€
     await recipient.close();
 });
 
-test('give a chosen library drawing offline without exporting the version or private name', async ({ page }) => {
+test('give a chosen library drawing offline without exporting the version or private name', async ({ page, browserName }) => {
     await page.setViewportSize({ width: 480, height: 320 });
     await page.goto('/');
     await button(page, 'Start drawing').click();
@@ -68,7 +74,7 @@ test('give a chosen library drawing offline without exporting the version or pri
     const waiting = page.waitForEvent('download');
     await download.click();
     const file = await waiting;
-    expect(file.suggestedFilename()).toBe('A gift.fjordfall.json');
+    expect(file.suggestedFilename()).toBe(suggestedWorldFilename('A gift', browserName));
     const data = await readFile(await file.path(), 'utf8');
     expect(data).not.toContain('Private trout');
     expect(JSON.parse(data)).toMatchObject({ name: 'A gift', objects: [{ name: 'Gift' }] });

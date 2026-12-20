@@ -45,8 +45,8 @@ interface Props {
 }
 
 function useSavedLooks(design: Explorer) {
-    const [looks, show] = useState<readonly Look[]>([]);
-    const [busy, wait] = useState(true);
+    const [savedLooks, show] = useState<readonly Look[]>();
+    const [busy, wait] = useState(false);
     const [notice, report] = useState('');
     const [selected, select] = useState<Look>();
     const [name, rename] = useState('');
@@ -55,7 +55,6 @@ function useSavedLooks(design: Explorer) {
         void wardrobe().then((saved) => {
             if (live) {
                 show(saved);
-                wait(false);
             }
         }).catch(() => {
             if (live) {
@@ -66,7 +65,9 @@ function useSavedLooks(design: Explorer) {
             live = false;
         };
     }, []);
+    const looks = savedLooks ?? [];
     const label = name.trim();
+    const canAdd = savedLooks !== undefined && looks.length < 8;
     const taken = !label || looks.some((look) => look.name === label);
     async function write(next: readonly Look[], current?: Look) {
         wait(true);
@@ -91,11 +92,11 @@ function useSavedLooks(design: Explorer) {
         };
         void write(kind === 'Add' ? [...looks, look] : looks.map((old) => old === selected ? look : old), look);
     }
-    return { looks, busy, notice, selected, select, name, rename, taken, write, save };
+    return { looks, busy, notice, selected, select, name, rename, taken, canAdd, write, save };
 }
 
 export function Wardrobe({ design, change, close }: Props) {
-    const { looks, busy, notice, selected, select, name, rename, taken, write, save } = useSavedLooks(design);
+    const { looks, busy, notice, selected, select, name, rename, taken, canAdd, write, save } = useSavedLooks(design);
     return (
         <>
             <div className="explorer-looks">
@@ -111,7 +112,7 @@ export function Wardrobe({ design, change, close }: Props) {
                     placeholder="Look name"
                     onChange={(e) => rename(e.target.value)}
                 />
-                <button disabled={busy || taken || looks.length >= 8} onClick={() => save('Add')}>Save look</button>
+                <button disabled={busy || taken || !canAdd} onClick={() => save('Add')}>Save look</button>
                 <small className="full" role="status">
                     {notice || 'Device only. Visitors see a standard explorer.'}
                 </small>

@@ -53,6 +53,7 @@ for (const pause of [true, false]) {
         await button(page, 'Photo mode').click();
         await expect(button(page, 'Save to album')).toBeInViewport({ ratio: 1, timeout: 2500 });
         await expect(button(page, 'My Fjordfall Album')).toBeInViewport({ ratio: 1 });
+        await expect(button(page, 'Save PNG')).toBeInViewport({ ratio: 1 });
     });
 }
 

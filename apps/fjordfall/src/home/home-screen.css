@@ -6,7 +6,7 @@
     .play-status.lagoon-notice {
         top: calc(env(safe-area-inset-top) + 14px);
         /* Leave room for the three swim controls in Follow mode. */
-        left: calc(220px + env(safe-area-inset-left));
+        left: calc(232px + env(safe-area-inset-left));
         font-size: 13px;
     }
     .play:has(.lagoon-notice) .hud.swim-actions {

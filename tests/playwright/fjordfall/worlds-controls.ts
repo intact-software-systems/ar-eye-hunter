@@ -12,3 +12,9 @@ export async function chooseWorldFile(page: Page) {
     await button(page, 'Import').click();
     return chooser;
 }
+
+export function suggestedWorldFilename(name: string, browserName: string) {
+    // Linux WebKit replaces spaces in the download name, leaving the world name intact.
+    const stem = browserName === 'webkit' && process.platform === 'linux' ? name.replaceAll(' ', '_') : name;
+    return stem + '.fjordfall.json';
+}
