@@ -1,5 +1,7 @@
 # Find Your Way · Can I get back?
 
+[Effortless Play challenge and Atlas additions](effortless.md)
+
 [Results and remaining risks](results.md) · [Product plan](../../../../plans/active/fjordfall-find-your-way.md) · [Previous navigation work](../navigation/README.md) · [Clarity Challenge](../quiet/README.md)
 
 [No Instructions Challenge](challenge.md) · [What Continue restores](travel.md) · [Offline retry](recovery.md) · [Library](library.md) · [Movement](movement.md) · [Touch and camera](fit.md) · [Lost player replay](lost.md) · [UI inventory and remaining probes](inventory.md)
