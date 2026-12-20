@@ -1,0 +1,41 @@
+# Find Your Way · Can I get back?
+
+[Product plan](../../../../plans/active/fjordfall-find-your-way.md) · [Previous navigation work](../navigation/README.md) · [Clarity Challenge](../quiet/README.md)
+
+## Before changing the interface
+
+From Home, start drawing, try the trout and make it 3D. Open Shape, try Shape by touch, then cancel. You can still see the shape controls. Go Home and immediately Continue. The same model returns, but the controls have folded away. This happened on both devices below. It costs another tap to recover the panel. It is a context change, with no evidence here of lost artwork.
+
+| State | Phone | iPad layout |
+| --- | --- | --- |
+| Clean arrival | [390 × 844](before/390-resume-00.jpg) | [820 × 1180](before/820-resume-00.jpg) |
+| Inside Shape by touch | [Tool](before/390-resume-05.jpg) | [Tool](before/820-resume-05.jpg) |
+| Cancel restores Shape | [Open](before/390-resume-06.jpg) | [Open](before/820-resume-06.jpg) |
+| Home with work in progress | [Return card](before/390-resume-07.jpg) | [Return card](before/820-resume-07.jpg) |
+| Continue immediately | [Folded](before/390-resume-08.jpg) | [Folded](before/820-resume-08.jpg) |
+| Separate repeat, tap Shape after Continue | [Reopened](before/390-reopen-09.jpg) | [Reopened](before/820-reopen-09.jpg) |
+| Rotate, Home, reload and Continue | [Landscape](before/390-resume-12.jpg) | [Landscape](before/820-resume-12.jpg) |
+
+### Calibrating the fish journey
+
+Two reviewers independently scored the same screenshots and tap records. Both counted eight taps to reach live swimming, ten with a deliberate wrong turn and no scroll to reach the target controls. Both found the prominence of Fly now surprising for a trout. A direct launch and choosing a movement to customise have different consequences. Score them separately.
+
+| Checkpoint | Phone | iPad layout |
+| --- | --- | --- |
+| Make 3D → Bring to life | [Choices](before/390-swim-04.jpg) | [Choices](before/820-swim-04.jpg) |
+| Detour into Fly under Customise | [Fly preview](before/390-wrong-05.jpg) | [Fly preview](before/820-wrong-05.jpg) |
+| Back once | [Choices restored](before/390-wrong-06.jpg) | [Choices restored](before/820-wrong-06.jpg) |
+| Swim → Choose world → Archipelago | [Before Keep here](before/390-swim-07.jpg) | [Before Keep here](before/820-swim-07.jpg) |
+| Keep here | [Fish controls](before/390-swim-08.jpg) | [Fish controls](before/820-swim-08.jpg) |
+
+**Scoring decision.** Reviewer A counted each selected branch as a decision (eight). Reviewer B counted five choices that affect the creation or destination. Use the second definition. Count the starter, movement, water source, world and placement choice once each. Count all activations separately, including opening a panel and committing. Fly then Back adds two taps and one wrong choice. Count a detour only when the explorer reports an unintended result or an observer deliberately injects it. Keep those two categories separate.
+
+The eight taps span creation and customisation. They are not the shortest way to swim. A separate run took five taps from Home. Create → Try the trout → Make 3D → Bring to life → Swim now reached Dive, Rise and Return to shore for this trout on [phone](before/390-quick-05.jpg) and [iPad](before/820-quick-05.jpg). This differs from controlling the demo fish or standing beside a placed fish. One Back recovered the Fly preview. That proves nothing about reversing Fly now, preserving an edited sculpt, or whether a second copy survives reload.
+
+### Reproduction boundaries
+
+Use the production Vite build of the [plan revision](https://github.com/intact-software-systems/ar-eye-hunter/tree/ea8fb4ab69f9aa9acd8b07494fd9f599f92eb6ff), served locally at the root with default settings, normal text and motion, network available and no account. Each route starts in a separate clean WebKit touch context at device scale 1. The two viewports are emulated. Rotate by swapping width and height. The reload is a separate action. The trout is disposable starter art.
+
+For the scripted route, tap the named control on each screen. Record a scroll requirement when the target centre cannot be hit before tapping. Keep screenshots and a list of current controls after each action. Count a return only after checking the destination and what survived. For the interrupted route, the ten taps include two Home and Continue pairs. Rotation and reload count separately. This is a visual baseline. A short sampling delay cannot establish a durable save.
+
+Keep a fresh, empty world, an unfinished drawing, a placed swimmer and a returning copy in separate browser contexts. Use a populated pair of creations for retrieval and an occupied vehicle for exit testing. Never use a real account or personal work. Preserve the starting fixture and replay changes on a copy.
