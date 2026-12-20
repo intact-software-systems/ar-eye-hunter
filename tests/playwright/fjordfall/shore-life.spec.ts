@@ -13,7 +13,8 @@ import {
     button,
     drawInQuickWorld,
     picture,
-    worldFile
+    worldFile,
+    worldName
 } from './studio-controls.ts';
 
 const start = new Date('2026-01-01T12:00:00Z');
@@ -167,7 +168,7 @@ test('drive a wheeled drawing to the water and let the bank settle', async ({ pa
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify({ ...world, objects: [car] }))
     });
-    await expect(button(page, 'Worlds')).toHaveText('Shore drive');
+    await expect(worldName(page)).toHaveText('Shore drive');
     await button(page, 'Enter world').click();
     await button(page, 'Drive Creation 1').click();
     await expect(button(page, 'Exit Creation 1')).toBeVisible();

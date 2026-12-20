@@ -1,6 +1,6 @@
 .play .shore-hop {
     top: calc(max(8px, env(safe-area-inset-top)) - 4px);
-    --shore-left: calc(max(8px, env(safe-area-inset-left)) + 104px);
+    --shore-left: calc(max(8px, env(safe-area-inset-left)) + 192px);
     --shore-right: calc(max(8px, env(safe-area-inset-right)) + 104px);
     left: var(--shore-left);
     right: var(--shore-right);
@@ -21,10 +21,10 @@
 @media (max-width: 560px) {
     .shore-hop button:first-child svg { display: none; }
 }
-@media (max-width: 378px), (min-width: 416px) and (max-width: 535px) {
+@media (max-width: 378px), (min-width: 528px) and (max-width: 640px) {
     .shore-hop .make-friends span { display: none; }
 }
-@media (max-width: 415px) {
+@media (max-width: 527px) {
     .play .shore-hop {
         top: calc(max(8px, env(safe-area-inset-top)) + 52px);
         --shore-left: calc(max(8px, env(safe-area-inset-left)) + 52px);

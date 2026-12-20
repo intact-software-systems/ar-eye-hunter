@@ -169,6 +169,7 @@ test('My library restores both launchers after browsing presets', async ({ page 
 });
 
 test('My templates keeps Close reachable while scrolling through saved designs', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 568 });
     await page.goto('/');
     await button(page, 'Choose world').click();
     await button(page, 'Design your world').click();
@@ -178,7 +179,9 @@ test('My templates keeps Close reachable while scrolling through saved designs',
         await button(page, 'Save template').click();
         await expect(button(page, 'Use Harbour ' + index)).toBeVisible();
     }
-    await page.getByRole('button', { name: /^Delete Harbour/ }).last().scrollIntoViewIfNeeded();
+    const last = page.getByRole('button', { name: /^Delete Harbour/ }).last();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
     await expect(page.getByLabel('Template name')).not.toBeInViewport();
     await expect(button(page, 'Close')).toBeInViewport({ ratio: 1 });
     await button(page, 'Close').click();

@@ -36,6 +36,12 @@
     gap: 4px;
 }
 
+@media (orientation: portrait) and (max-width: 440px) {
+    .photo-mode[open] { font-size: 13px; }
+    .photo-mode button { padding-inline: 4px; }
+    .photo-mode canvas { max-height: 34dvh; }
+}
+
 @media (orientation: landscape) and (max-height: 600px) {
     .photo-mode[open] {
         display: grid;
@@ -46,11 +52,16 @@
     }
     .photo-mode canvas, .photo-mode:has(.photo-weather[open]) canvas {
         grid-column: 1;
-        grid-row: 1 / span 6;
-        max-height: 84dvh;
+        grid-row: 1 / span 5;
+        max-height: 60dvh;
         justify-self: center;
     }
-    .photo-mode > :not(canvas) {grid-column: 2;}
+    .photo-mode > .photo-album {
+        grid-column: 1;
+        grid-row: 6 / span 2;
+        align-self: start;
+    }
+    .photo-mode > :not(canvas, .photo-album) {grid-column: 2;}
     .photo-mode .photo-weather:not([open]) { order: 1; }
 }
 .photo-mode .photo-header {

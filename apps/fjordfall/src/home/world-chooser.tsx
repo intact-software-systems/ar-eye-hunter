@@ -22,6 +22,7 @@ import { nordicWalk } from './nordic-walk.ts';
 import { RouteBuilder } from './route-builder.tsx';
 import { secretIslands } from './secret-islands.ts';
 import { DiscoveryTrails } from './trails/discovery-trails.tsx';
+
 interface WorldChooserProps {
     readonly studio: Studio;
     readonly enter: () => void;
@@ -217,6 +218,7 @@ function PlayChoices(
                         create(terrain, residentFor(terrain) ? residents.meet : undefined);
                     }}
                 >
+                    {featured && <FeaturedAdventures {...{ studio, enter, pending, setPending }} />}
                     {featured && view.worlds.length > 0 && (
                         <button
                             className="island-start"
@@ -236,7 +238,6 @@ function PlayChoices(
                             My secret route
                         </button>
                     )}
-                    {featured && <FeaturedAdventures {...{ studio, enter, pending, setPending }} />}
                     {featured && !studio.room && (
                         <button
                             className="island-start"

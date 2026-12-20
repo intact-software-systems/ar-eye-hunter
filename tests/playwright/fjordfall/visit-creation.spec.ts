@@ -14,7 +14,10 @@ async function expectWholeTrout(page: Page, label = 'Fjordfall landscape') {
     const canvas = page.getByLabel(label);
     await expect.poll(async () =>
         page.evaluate(hasDrawingAndWater, {
-            bytes: (await canvas.screenshot()).toString('base64'),
+            // The adjacent Back button's amber focus ring can enter a rounded screenshot crop.
+            bytes: label === 'Photo preview'
+                ? await canvas.evaluate((preview: HTMLCanvasElement) => preview.toDataURL().split(',')[1])
+                : (await canvas.screenshot()).toString('base64'),
             drawing: 'whole trout' as const,
             minimumWater: 0
         })

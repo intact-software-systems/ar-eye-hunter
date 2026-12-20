@@ -34,6 +34,10 @@
     display: contents;
 }
 
+.vehicle-tools .speed {
+    min-width: calc(8ch + 20px);
+}
+
 .hud.bottom > strong, .speed {
     font-variant-numeric: tabular-nums;
     text-align: center;
@@ -363,9 +367,23 @@
 }
 
 @media (max-width: 540px) and (orientation: landscape) {
+    .play-readouts .game-score:not(.adventure-score) {
+        top: max(56px, calc(env(safe-area-inset-top) + 48px));
+        max-height: calc(100dvh - 128px);
+    }
     .play:has(.play-navigation:not(:empty)) .play-readouts .adventure-score:has(.companion-guide) {
         top: max(56px, calc(env(safe-area-inset-top) + 48px));
         right: max(8px, env(safe-area-inset-right));
+    }
+    .play:has(.play-navigation:not(:empty)) .play-readouts .adventure-score:has(details:not([open]) .companion-guide) {
+        max-width: 108px;
+    }
+    .adventure-score:has(.companion-guide) summary {
+        padding: 0;
+        letter-spacing: -.4px;
+    }
+    .adventure-score:has(.companion-guide) summary > span:not(.companion-guide) {
+        margin-inline-start: 2px;
     }
 
     .touch-layout[data-hand="left"] .play:has(.companion-guide) .show-controls {

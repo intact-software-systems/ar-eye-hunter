@@ -76,7 +76,7 @@ test(
         const touch = await page.context().newCDPSession(page);
         const points = (dx: number) => [{ id: 1, x: x - 60 + dx, y }, { id: 2, x: x + 60 + dx, y }];
         await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(0) });
-        for (const dx of [15, 30, 45, 60]) {
+        for (const dx of [30, 60, 90, 120, 150]) {
             await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(dx) });
         }
         await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -100,6 +100,7 @@ test('a visible vehicle can be driven through the gap in a sparse drawing', asyn
     await field.tap({ position: { x: width * 0.9, y: height * 0.7 } });
     await button(page, 'Make 3D').tap();
     await button(page, 'Place in world').tap();
+    await placementPrecision(page);
     await page.getByRole('spinbutton', { name: 'Z' }).fill('8.5');
     await button(page, 'Place').tap();
     await button(page, 'Edit tools').tap();

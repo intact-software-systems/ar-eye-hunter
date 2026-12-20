@@ -103,7 +103,7 @@ test('mirror two rounded ears and keep both after offline reload', async ({ page
         await expect.poll(async () => (await highlighted(page)).length).toBe(26);
         await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
         await expect.poll(() => highlighted(page)).toEqual([]);
-        await expect(button(page, 'Undo')).toBeDisabled();
+        await expect(page.getByRole('button', { name: 'Undo', exact: true, includeHidden: true })).toBeDisabled();
         await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     }
     else {

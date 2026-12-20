@@ -7,7 +7,11 @@ import { writeFile } from 'node:fs/promises';
 
 import { createTerrain } from '../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
-import { button, changePlaySpeed } from './studio-controls.ts';
+import {
+    button,
+    changePlaySpeed,
+    worldName
+} from './studio-controls.ts';
 import { chooseWorldFile, openEditorSettings } from './worlds-controls.ts';
 
 test.use({ reducedMotion: 'reduce' });
@@ -122,7 +126,7 @@ async function photographLantern(page: Page, fog: number) {
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(world))
     });
-    await expect(button(page, 'Worlds')).toHaveText(name);
+    await expect(worldName(page)).toHaveText(name);
     await button(page, 'Build').click();
     await button(page, 'Enter world').click();
     await changePlaySpeed(page, '0');

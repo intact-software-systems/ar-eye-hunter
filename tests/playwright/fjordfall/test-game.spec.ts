@@ -51,7 +51,7 @@ test('test a reordered course and resume the exact quest edit with history intac
 test('the short landscape tray shows the course, first step and template shortcut', async ({ page }) => {
     await page.setViewportSize({ width: 568, height: 320 });
     await page.goto('/#studio');
-    for (const name of ['Build', 'Games', 'Rescue']) {
+    for (const name of ['More tools', 'Build', 'Games', 'Rescue']) {
         await button(page, name).click();
     }
     await expect(page.getByText('Stranded trout · Collect')).toBeInViewport({ ratio: 1 });

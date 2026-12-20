@@ -3,6 +3,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { button, drawBoot, picture, worldFile } from './studio-controls.ts';
 
 async function enterSandbox(page: Page) {
+    await expect(button(page, 'Worlds')).toBeVisible();
+    if (!await button(page, 'Build').isVisible()) {
+        await button(page, 'More tools').click();
+    }
     page.once('dialog', (dialog) => dialog.accept());
     for (const name of ['Build', 'Games', 'Sandbox', 'Enter world']) {
         await button(page, name).click();
