@@ -220,7 +220,7 @@ export function StrokeWidth({ options, change, compact }: DrawingSettings & { re
             value={options.width}
             onChange={(event) => change({ ...options, width: Number(event.target.value) })}
         >
-            <option value={0}>{compact ? 'Auto' : 'Tool default'}</option>
+            <option value={0}>{compact ? 'Size' : 'Tool default'}</option>
             {[1, 3, 5, 7, 9].map((size) => <option key={size} value={size}>{size}{compact ? 'px' : ' px'}</option>)}
         </select>
     );

@@ -41,3 +41,9 @@ The regression failed first. Eight browser checks and 68 unit checks passed. Ind
 The Lost player [saw part of the fish](repeat/edited-before.png) after cancelling a tool and choosing Play. New solo Play from that edit now [visits the placed swimmer](repeat/edited-after.png). The test checks the image after eight frame advances, the unchanged exported world and recovery of the unapplied name. Both engines reproduced the crop. Ten focused checks passed after the change, and an independent reviewer verified pending and failed saves.
 
 Resume still restores the previous play position. After moving a fish that may leave it partly outside the frame. Follow fish recentres it. Shared play and adventures retain their own arrival rules.
+
+## What Auto meant
+
+One Creator could not tell what Auto would change on paper. Compact drawing controls now say Size. Choosing a width shows the value in pixels. Choosing Size returns to the tool default, which can vary with pressure and tool. The accessible name remains Brush width. The [compact regression](../../../../tests/playwright/fjordfall/contextual-tools.spec.ts) failed on Auto, then passed on WebKit and Chromium at 320 and 390 pixels, including selection and reset. The compact label still leaves the reset behaviour implicit.
+
+Both Creators explored starters. Those choices are editable examples. Neither selected a bird there. The [paper check](budgets.md) confirmed that drawing directly also works. We left that choice open and added no new starters.

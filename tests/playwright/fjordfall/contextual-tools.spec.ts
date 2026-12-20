@@ -28,10 +28,13 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
             await button(page, 'Brush').click();
             const width = page.getByLabel('Brush width');
             await expectControl(width);
+            const selectedWidth = width.locator('option:checked');
+            await expect(selectedWidth).toHaveText('Size');
             await expectControl(button(page, 'Colour #f56726'));
             await picture(page, 'default-width');
             await width.selectOption('5');
             await expect(width).toHaveValue('5');
+            await expect(selectedWidth).toHaveText('5px');
             expect(await make.boundingBox()).toEqual(position);
             expect(await drawing.boundingBox()).toEqual(canvas);
             await picture(page, 'brush');
@@ -41,6 +44,8 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
             await button(page, 'Done').click();
             await button(page, 'Eraser').click();
             await expect(width).toHaveValue('5');
+            await width.selectOption({ label: 'Size' });
+            await expect(width).toHaveValue('0');
             await button(page, 'Pencil').click();
             await expect(width).toBeHidden();
         });
