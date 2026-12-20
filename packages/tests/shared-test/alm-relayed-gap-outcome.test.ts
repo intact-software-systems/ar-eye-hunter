@@ -9,6 +9,7 @@ import {
 } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
 import type {
     RallarBlackBoxTestCommand,
+    RallarBlackBoxTestJsonValue,
     RallarBlackBoxTestRecipe,
     RallarBlackBoxTestWaitCommand
 } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
@@ -359,8 +360,8 @@ async function runGaveUpCue(
     page: ReceivingPage,
     origin: AlmConformanceRole,
     told: readonly ToldSkip[]
-): Promise<readonly unknown[]> {
-    const sent: unknown[] = [];
+): Promise<readonly RallarBlackBoxTestJsonValue[]> {
+    const sent: RallarBlackBoxTestJsonValue[] = [];
     const runtime = createDefaultRallarBlackBoxTestRuntime({
         commandRunner: (command) => {
             if (command.kind === 'messages.send' && 'payload' in command) {
