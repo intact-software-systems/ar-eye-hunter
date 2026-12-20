@@ -142,6 +142,19 @@ describe('an AR Eye room whose director tab closes', () => {
     });
     afterEach(() => arena.dispose());
 
+    it('reads the director\'s status no more once its arena unmounts', async () => {
+        setDirectedRoom({ directorPresent: true, role: 'member' });
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        await advance(2 * DIRECTOR_POLL_MS);
+        await arena.unmount();
+        mockRallar.director.status.mockClear();
+
+        await advance(3 * DIRECTOR_POLL_MS);
+
+        expect(mockRallar.director.status).not.toHaveBeenCalled();
+    });
+
     // A closed tab's session leaves the room's presence when its socket closes or its presence lease expires
     // (`computeGroupPresenceSummary`), not when its heartbeats stop.
     it('has another member page attempt the appointment at the next status read once the session leaves presence', async () => {

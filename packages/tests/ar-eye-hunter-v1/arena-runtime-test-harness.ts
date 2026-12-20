@@ -15,6 +15,7 @@ import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { AsyncNotifications } from '@shared/cache/async-notifications.ts';
+import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 
 import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
 import { ArenaOperations } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/arena-operations.tsx';
@@ -362,10 +363,8 @@ function resetArenaSessionFixture(): void {
             currentRoomId: 'arena-1'
         }
     });
-    mockRallar.subscriptions.mockReturnValue({
-        add: vi.fn().mockReturnThis(),
-        unsubscribe: vi.fn()
-    });
+    // The real scope, as `rallar.subscriptions()` returns it: the page's teardown runs what it added, its timers included.
+    mockRallar.subscriptions.mockImplementation(() => new SubscriptionScope());
 }
 
 function resetArenaRoomsFixture(): void {
