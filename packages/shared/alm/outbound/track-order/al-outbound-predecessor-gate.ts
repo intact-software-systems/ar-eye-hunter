@@ -14,10 +14,13 @@ import type {
     ALOutboundDurableEffect,
     ALOutboundEffectSnapshot
 } from '../admission/al-outbound-admission-store.ts';
-import { AL_SUBMISSION_NOT_READY_RETRY_MS } from '../al-outbound-message-runtime.ts';
+import { AL_SUBMISSION_NOT_READY_RETRY_MS, type ALOutboundDispatchPhase } from '../al-outbound-message-runtime.ts';
 import { AL_OUTBOUND_WORK_PAGE_SIZE, toALOutboundWorkKey } from '../al-outbound-work-entry.ts';
-import { AL_OUTBOUND_INITIAL_ATTEMPT_IDENTITY, isALOutboundAttemptSend } from '../to-al-outbound-effect-id.ts';
+import { hasALOutboundAttemptSend, toALOutboundAttemptIdentity } from '../to-al-outbound-effect-id.ts';
 import { isALOutboundReceiptComplete } from '../transition-al-outbound-pending-ack.ts';
+
+/** The identity a dispatch's sends carry when no repair or resend names its own. */
+const FIRST_SEND_ATTEMPT_IDENTITY = toALOutboundAttemptIdentity({});
 
 type ALOutboundPreparedSend<TPrepared> = Extract<ALOutboundDurableEffect<TPrepared>, { kind: 'send-prepared'; }>;
 
@@ -45,7 +48,7 @@ interface ALOutboundTrackPosition {
 interface ALOutboundTrackSequence {
     readonly trackKey: string;
     readonly seq: number;
-    readonly phase: ALOutboundPreparedSend<unknown>['phase'];
+    readonly phase: ALOutboundDispatchPhase;
     readonly uncovered: ReadonlySet<string> | null;
 }
 
@@ -115,6 +118,24 @@ export class ALOutboundPredecessorGate<TPrepared> {
         if (result.status === 'completed') {
             this.completedInBatch.add(toKeyAsString(key));
         }
+    }
+
+    /**
+     * Runs `sendAttempt` unless the send's predecessor holds it, then names a completed first send's successor. The
+     * successor is named outside the attempt and its release, so naming it never changes the send's result.
+     */
+    async runInTrackOrder(
+        effect: ALOutboundEffectSnapshot<TPrepared>,
+        payload: ALOutboundPreparedSend<TPrepared>,
+        sendAttempt: () => Promise<ALWorkAttemptResult>
+    ): Promise<ALWorkAttemptResult> {
+        const held = await this.readHold(effect, payload);
+        if (held !== undefined) {
+            return held;
+        }
+        const result = await sendAttempt();
+        await this.expediteSuccessor(effect, payload, result);
+        return result;
     }
 
     /** The outcome that holds the send for its predecessor, or undefined when nothing holds it. */
@@ -214,11 +235,11 @@ export class ALOutboundPredecessorGate<TPrepared> {
         const attempt = {
             msgId: predecessor.msgId,
             phase: sequence.phase,
-            attemptIdentity: AL_OUTBOUND_INITIAL_ATTEMPT_IDENTITY
+            attemptIdentity: FIRST_SEND_ATTEMPT_IDENTITY
         };
         const sends = await Promise.all(
             predecessor.stored.sendEffectIds
-                .filter((effectId) => isALOutboundAttemptSend(effectId, attempt))
+                .filter((effectId) => hasALOutboundAttemptSend([effectId], attempt))
                 .map((effectId) => this.readFirstSend(effectId, sequence.uncovered))
         );
         const served = sends.some((send) => send.served === null)
@@ -279,7 +300,7 @@ function toALOutboundTrackPosition<TPrepared>(
     const message = effect.canonicalMessage;
     const trackKey = message === undefined ? undefined : toALOrderingTrackKey(message);
     const seq = message?.ordering?.seq;
-    const firstSend = payload.attemptIdentity === AL_OUTBOUND_INITIAL_ATTEMPT_IDENTITY && payload.pastEnd !== true;
+    const firstSend = payload.attemptIdentity === FIRST_SEND_ATTEMPT_IDENTITY && payload.pastEnd !== true;
     return firstSend && trackKey !== undefined && seq !== undefined ? { trackKey, seq } : undefined;
 }
 

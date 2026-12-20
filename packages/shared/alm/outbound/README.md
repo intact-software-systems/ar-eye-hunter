@@ -729,7 +729,7 @@ besides the turns that already run first. After a selection of no ordinary claim
 before it began, one place stays open until the next selection: the slack is that one row. A repair's hint and its send
 are named by nothing: each is claimed by a later batch's selection.
 
-An ordered track's backlog leaves oldest first (D1128, [`ALOutboundPredecessorGate`](./lane/al-outbound-predecessor-gate.ts)).
+An ordered track's backlog leaves oldest first (D1128, [`ALOutboundPredecessorGate`](./track-order/al-outbound-predecessor-gate.ts)).
 A first send of an ordered message is not attempted while, for any of its recipients, the nearest lower message's
 first send to that recipient is still pending: new, retrying or reserved, not completed by the running batch's own
 claims, before its deadline, its message not ended, its send guards still `current` and its receipt not complete. The

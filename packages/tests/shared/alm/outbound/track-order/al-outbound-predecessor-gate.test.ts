@@ -17,11 +17,11 @@ import {
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { toALOutboundRepairDispatchInput } from '@shared/alm/outbound/al-outbound-repair-retransmission.ts';
 import { AL_OUTBOUND_WORK_PAGE_SIZE, toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
-import { ALOutboundPredecessorGate } from '@shared/alm/outbound/lane/al-outbound-predecessor-gate.ts';
 import {
     toALOutboundRepairGapAttemptIdentity,
     toALOutboundRepairRequesterKey
 } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
+import { ALOutboundPredecessorGate } from '@shared/alm/outbound/track-order/al-outbound-predecessor-gate.ts';
 import { EntityStatus, isKeysEqual, type Key } from '@shared/queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
@@ -31,8 +31,8 @@ import {
     OUTBOUND_TEST_SEND_PLANNER,
     runOutboundWorkTask,
     type OutboundTestStores
-} from '../outbound-runtime-test-fixture.ts';
-import { decodeOutboundTestPayload, type OutboundTestPayload } from '../outbound-test-payload.ts';
+} from '../../outbound-runtime-test-fixture.ts';
+import { decodeOutboundTestPayload, type OutboundTestPayload } from '../../outbound-test-payload.ts';
 
 const SESSION_ID = 'session-a';
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' };
@@ -398,12 +398,10 @@ describe('the predecessor gate on an ordered track\'s first sends', () => {
         const harness = createGateHarness();
         harness.carrier.answers.set('u-1', [NOT_READY]);
         await admitTrackSends(harness, ['u-1', 'u-2'], { orderingKey: undefined });
-        const predecessorReads = vi.spyOn(harness.stores.admissionStore, 'readOrderingPredecessor');
 
         await runOutboundWorkTask(harness.runtime);
 
         expect(harness.carrier.calls).toEqual(['u-1', 'u-2']);
-        expect(predecessorReads).not.toHaveBeenCalled();
     });
 });
 

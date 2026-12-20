@@ -33,7 +33,7 @@ import {
 } from './al-outbound-pending-admission.ts';
 import {
     decodeALOutboundSendAttemptIdentity,
-    isALOutboundAttemptSend,
+    hasALOutboundAttemptSend,
     toALOutboundEffectId,
     toALOutboundEndMessageEffectId,
     type ALOutboundMessageSendAttempt
@@ -332,7 +332,7 @@ function requireALOutboundSendEffectIdentity(
     // Every part of an effect id is encoded, so past the attempt's four parts come the copy's place and fingerprint.
     const [encodedIndex, encodedFingerprint, ...rest] = effectId.split(':').slice(4);
     if (
-        !isALOutboundAttemptSend(effectId, attempt) ||
+        !hasALOutboundAttemptSend([effectId], attempt) ||
         encodedFingerprint !== encodeURIComponent(preparedFingerprint) || rest.length > 0
     ) {
         throw new TypeError('Persisted AL prepared message fingerprint does not match its effect identity');

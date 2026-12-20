@@ -77,6 +77,7 @@ import { ALOutboundFirstHopWait } from '../first-hop/al-outbound-first-hop-wait.
 import { ALOutboundLaneMessageEnd } from '../message-end/al-outbound-lane-message-end.ts';
 import { ALOutboundOrderingReportAdmission } from '../server-control/al-outbound-ordering-report-admission.ts';
 import { ALOutboundServerControlAdmission } from '../server-control/al-outbound-server-control-admission.ts';
+import { ALOutboundPredecessorGate } from '../track-order/al-outbound-predecessor-gate.ts';
 import type { ALOutboundCanonicalHandoff } from './al-outbound-canonical-handoff.ts';
 import { ALOutboundDequeuedAdmission } from './al-outbound-dequeued-admission.ts';
 import {
@@ -84,7 +85,6 @@ import {
     toALOutboundHeldSend,
     type ALOutboundHeldSendDeadlines
 } from './al-outbound-held-send-deadlines.ts';
-import { ALOutboundPredecessorGate } from './al-outbound-predecessor-gate.ts';
 import type { ALOutboundReceiptWorkEvidence } from './al-outbound-receipt-observation.ts';
 import type { ALOutboundEndedReason, ALOutboundSendControls } from './al-outbound-send-controls.ts';
 import { computeALOutboundSettledCommittedRows } from './compute-al-outbound-settled-committed-rows.ts';
@@ -743,14 +743,11 @@ export class ALOutboundStoreLane<TPrepared> {
         if (!canonicalMessage) {
             throw new NonRetryableException('Prepared work has no canonical message');
         }
-        const held = await this.predecessorGate.readHold(effect, payload);
-        if (held !== undefined) {
-            return held;
-        }
-        const result = await this.writeSendAttempt(effect, payload, { canonicalMessage, deferReceiptObservation });
-        // Outside the attempt and its release: naming the successor never changes the send's result.
-        await this.predecessorGate.expediteSuccessor(effect, payload, result);
-        return result;
+        return await this.predecessorGate.runInTrackOrder(
+            effect,
+            payload,
+            () => this.writeSendAttempt(effect, payload, { canonicalMessage, deferReceiptObservation })
+        );
     }
 
     /** States the attempt and runs its carrier, holding the message's send control until the attempt settles. */

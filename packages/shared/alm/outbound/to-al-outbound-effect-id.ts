@@ -12,12 +12,9 @@ export function toALOutboundEffectId(
     return parts.map((part) => encodeURIComponent(String(part))).join(':');
 }
 
-/** The attempt identity of a message's first send; every repair, retransmit and resend names its own. */
-export const AL_OUTBOUND_INITIAL_ATTEMPT_IDENTITY = 'initial';
-
 /** The identity the sends of one dispatch carry: `initial` for a first send, its hint's for a repair. */
 export function toALOutboundAttemptIdentity(options: Pick<ALOutboundCommitDispatchOptions, 'attemptIdentity'>): string {
-    return options.attemptIdentity ?? AL_OUTBOUND_INITIAL_ATTEMPT_IDENTITY;
+    return options.attemptIdentity ?? 'initial';
 }
 
 /**
@@ -36,12 +33,8 @@ export function hasALOutboundAttemptSend(
     sendEffectIds: readonly string[],
     attempt: ALOutboundMessageSendAttempt
 ): boolean {
-    return sendEffectIds.some((effectId) => isALOutboundAttemptSend(effectId, attempt));
-}
-
-/** Whether one send's effect id is a send of the attempt, whatever copy it sent. */
-export function isALOutboundAttemptSend(effectId: string, attempt: ALOutboundMessageSendAttempt): boolean {
-    return effectId.startsWith(`${toALOutboundEffectId(toAttemptSendParts(attempt))}:`);
+    const prefix = `${toALOutboundEffectId(toAttemptSendParts(attempt))}:`;
+    return sendEffectIds.some((effectId) => effectId.startsWith(prefix));
 }
 
 function toAttemptSendParts(attempt: ALOutboundMessageSendAttempt): readonly string[] {
