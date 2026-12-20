@@ -6034,19 +6034,19 @@ option texts were the drafted options with their costs. The shortened wording sh
     (`beside 1`), not an unordered message. Only the page's other carrier's lane delivers on
     (`other-lane 1`, `other-lane 2`). So "Other conversations keep working" holds only for
     conversations that arrive over the other carrier. Nothing is told while the stuck copies' rows
-    last (copies living 600 s, run to 90 s, far past the 7 to 10.5 s give-up). Once their rows end
-    (lifetime plus 10 s; copies living 30 s, run to 120 s) the other lane tells each ordered copy
-    the stuck lane holds: `delivery-unfinished` for the one the listener holds,
-    `held-message-expired` for the others; the unordered copy ends untold; with only the stuck lane
-    running nothing is told. On `main` (84b353ee88) the first case's shape freezes the same:
-    delivered exactly `stuck 1`, `other-lane 1`, `other-lane 2` on memory and IndexedDB, no resync.
-    Adapted for main only where it lacks: no session-conversation fixtures (head's `session()`
-    copied inline with a fixed 600 s lifetime, `T0`, the storages and a 0.5 s run loop inline), no
-    told-skip listener and no `appHandOvers` (lanes straight from `createInboundTestRuntime`, ws and
-    rtc on the same stores; "nothing told" read through `onResyncRequired`), only `Date` faked, a
-    120 s case timeout. First decided overnight under the maintainer's standing instruction of
-    2026-12-20, by the analysis session, as the limits page's entry (`f3f1ef9628`, "Stated; not
-    measured"), open against the plan's Done.
+    last (copies living 600 s, run to 90 s, past the claim's 60 s hold ceiling; the stuck
+    conversation has no gap, so no give-up applies). Once their rows end (lifetime plus 10 s; copies
+    living 30 s, run to 120 s) the other lane tells each ordered copy the stuck lane holds:
+    `delivery-unfinished` for the one the listener holds, `held-message-expired` for the others; the
+    unordered copy ends untold; with only the stuck lane running nothing is told. On `main`
+    (84b353ee88) the first case's shape freezes the same: delivered exactly `stuck 1`, `other-lane
+    1`, `other-lane 2` on memory and IndexedDB, no resync. Adapted for main only where it lacks: no
+    session-conversation fixtures (head's `session()` copied inline with a fixed 600 s lifetime,
+    `T0`, the storages and a 0.5 s run loop inline), no told-skip listener and no `appHandOvers`
+    (lanes straight from `createInboundTestRuntime`, ws and rtc on the same stores; "nothing told"
+    read through `onResyncRequired`), only `Date` faked, a 120 s case timeout. First decided
+    overnight under the maintainer's standing instruction of 2026-12-20, by the analysis session, as
+    the limits page's entry (`f3f1ef9628`, "Stated; not measured"), open against the plan's Done.
 - Reason, as the picked options give it: R-A2, the app is always told and #1195 can go on to ready;
   Q1, the app resyncs either way, so only the wording differs; Q2, an exact range would need the
   record the cap just removed; Q3, the message did not expire, the page ran out of time to keep it.

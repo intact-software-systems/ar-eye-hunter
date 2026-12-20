@@ -22,7 +22,7 @@ useNoticePageClock();
 const RTC_SOURCE: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID };
 
 /** The app's listener, which never settles on the first copy of the `stuck` conversation. */
-function receiveAll(delivered: string[]): (msg: ALMessage) => Promise<void> {
+function toStuckListener(delivered: string[]): (msg: ALMessage) => Promise<void> {
     return async (msg) => {
         delivered.push(msg.ordering === undefined ? msg.id.msgId : `${msg.ordering.orderingKey} ${msg.ordering.seq!}`);
         if (msg.ordering?.orderingKey === 'stuck' && msg.ordering.seq === 1) {
@@ -31,9 +31,16 @@ function receiveAll(delivered: string[]): (msg: ALMessage) => Promise<void> {
     };
 }
 
+interface RtcLaneInput {
+    readonly wsLane: InboundTestRuntime;
+    readonly name: string;
+    readonly heard: Heard[];
+    readonly delivered: string[];
+}
+
 /** The page's RTC lane on the page's stores, its app hearing as the WS lane's does. */
-function createRtcLane(wsLane: InboundTestRuntime, name: string, heard: Heard[], delivered: string[]): InboundTestRuntime {
-    const receive = receiveAll(delivered);
+function createRtcLane({ wsLane, name, heard, delivered }: RtcLaneInput): InboundTestRuntime {
+    const receive = toStuckListener(delivered);
     return createInboundTestRuntime({
         stores: wsLane.stores,
         appHandOvers: wsLane.appHandOvers,
@@ -83,8 +90,8 @@ interface StuckPageInput {
 async function runStuckPage({ storage, ttlMs, runMs, otherLane }: StuckPageInput): Promise<StuckRun> {
     const delivered: string[] = [];
     const name = `unsettled-listener-${ttlMs}-${otherLane ?? true}-${storage}`;
-    const notices = createNoticePage(name, storage, { receive: receiveAll(delivered) });
-    const overRtc = otherLane === false ? undefined : createRtcLane(notices.page, name, notices.heard, delivered);
+    const notices = createNoticePage(name, storage, { receive: toStuckListener(delivered) });
+    const overRtc = otherLane === false ? undefined : createRtcLane({ wsLane: notices.page, name, heard: notices.heard, delivered });
     const lanes = overRtc === undefined ? [notices.page] : [notices.page, overRtc];
     const copy = (input: Omit<SessionCopy, 'ttlMs'>) => session({ ...input, ttlMs });
     const admitOverWs = async (msg: ALMessage) => await notices.page.runtime.admitIncomingMessage(msg, INBOUND_TEST_SOURCE);
@@ -105,11 +112,12 @@ async function runStuckPage({ storage, ttlMs, runMs, otherLane }: StuckPageInput
 }
 
 describe('a session whose app listener never settles on one ordered conversation', () => {
-    // The limits page, "Stated; not measured": nothing after that copy is delivered while the tab lives, and no skip is
-    // told for the wait. A lane hands its claims one at a time, so every copy that lane holds waits too, ordered or
-    // not; the page's other lane hands on.
+    // The limits page's entry on a listener that never settles (ruled 2026-12-20, D1120). A lane hands its claims one
+    // at a time, so every copy that lane holds waits, ordered or not; the page's other lane hands on. Nothing is told
+    // while the copies' rows last.
     it.each(STORAGES)('on %s, delivers nothing more on its lane and tells no skip, while the other lane delivers', async (storage) => {
-        // Every copy lives past the run, which runs far past the 7 to 10.5 s give-up and the claim's 60 s hold ceiling.
+        // Every copy lives past the run, which runs past the claim's 60 s hold ceiling. No conversation has a gap, so
+        // no give-up applies.
         const run = await runStuckPage({ storage, ttlMs: 600_000, runMs: 90_000 });
 
         expect(run.delivered).toEqual(['stuck 1', 'other-lane 1', 'other-lane 2']);
