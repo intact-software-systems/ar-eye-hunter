@@ -18,6 +18,7 @@ import {
     runInboundWorkDueNow,
     type InboundTestRuntime
 } from '../../inbound-runtime-test-fixture.ts';
+import { createTestDurableWorkOwnership } from '../../session-outbound-test-runtime.ts';
 import { session } from '../session-copies.ts';
 import {
     admitFirstAndThird,
@@ -183,6 +184,46 @@ describe('with the engine started and nothing woken by hand', { timeout: ENGINE_
         expectAtOrSoonAfter(run.asks[0]?.atMs, 1_000);
         expectAtOrSoonAfter(run.deliveredAtMs, 7_000);
         expect(run.timerRows).toBe(0);
+    });
+
+    // The gap is opened by a tab that does not own the session's work, over its own store object on the same database,
+    // while this tab owns it alone, as under the Locks API: it lists no round, and learns of the record only from the
+    // commit the other tab announces.
+    it('owning the work alone, told of another tab\'s announced commit, asks on time and skips on time', async () => {
+        const opened = createInboundTestBackendStores({
+            namespace: 'look-engine-announced',
+            storage: 'memory',
+            observer: createPassThroughIndexedDbOperationObserver()
+        });
+        const owner = createTestDurableWorkOwnership(true);
+        const looking = await startPage({
+            name: 'look-engine-announced-looking',
+            storage: 'memory',
+            stores: opened.stores,
+            durableWorkOwnership: owner
+        });
+        const notOwning = createTestDurableWorkOwnership(false);
+        const writing = createPage({
+            name: 'look-engine-announced-writing',
+            storage: 'memory',
+            stores: createInboundTestStores({
+                namespace: 'look-engine-announced',
+                storage: 'memory',
+                observer: createPassThroughIndexedDbOperationObserver(),
+                backend: opened.backend
+            }),
+            durableWorkOwnership: notOwning
+        });
+        await admitFirstAndThird(writing);
+        expect(notOwning.announced.length).toBeGreaterThan(0);
+        notOwning.announced.forEach((commit) => owner.deliver(commit));
+
+        const run = await runEngineUntilDelivered(looking, 12_000);
+
+        expect(run.asks.map((ask) => ask.number)).toEqual([1, 2, 3]);
+        [0, 1_000, 3_000].forEach((dueAtMs, index) => expectAtOrSoonAfter(run.asks[index]?.atMs, dueAtMs));
+        expectAtOrSoonAfter(run.deliveredAtMs, 7_000);
+        expect(deliveredSeqs(writing)).toEqual([]);
     });
 });
 
