@@ -60,7 +60,7 @@ import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-w
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { advanceUntil, waitRealTime } from '../../shared/advance-until.ts';
-import { InboundTestReceiptSignatures } from '../../shared/alm/inbound-runtime-test-fixture.ts';
+import { advanceSettlingReceiptSignatures, InboundTestReceiptSignatures } from '../../shared/alm/inbound-runtime-test-fixture.ts';
 import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
@@ -162,19 +162,19 @@ class ReceiptLoopClock {
     private closed = false;
 
     /** The receivers' receipt signatures, held so an advance waits for what each one signs. */
-    constructor(private readonly receiptSignatures: InboundTestReceiptSignatures) {}
+    private readonly receiptSignatures: InboundTestReceiptSignatures;
+
+    constructor(receiptSignatures: InboundTestReceiptSignatures) {
+        this.receiptSignatures = receiptSignatures;
+    }
 
     /**
-     * Moves the clock on by `milliseconds`, then waits for every receipt signature the receivers started: WebCrypto signs
-     * outside the event loop, and the control it signs, with the release a buffered message's answer commits, is written
-     * after it.
+     * Moves the clock on by `milliseconds` in one step, then waits for every receipt signature the receivers started: the
+     * control it signs, with the release a buffered message's answer commits, is written after it.
      */
     async advanceBy(milliseconds: number): Promise<void> {
         await this.advanceWith(async () => {
-            await vi.advanceTimersByTimeAsync(milliseconds);
-            while (await this.receiptSignatures.settle()) {
-                await vi.advanceTimersByTimeAsync(0);
-            }
+            await advanceSettlingReceiptSignatures(this.receiptSignatures, milliseconds, milliseconds);
         });
     }
 
