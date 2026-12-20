@@ -249,7 +249,29 @@ function useSpotSearch(studio: Studio, item: WorldObject) {
             report(undefined);
         }
     }
-    return { snap, preferred, current };
+    const swimmer =
+        !studio.room && !companions?.length && !item.swim && !item.height && studio.snapshot().placement === 'new'
+            ? world.objects.findLast((object) => object.swim)
+            : undefined;
+    function bank() {
+        if (!swimmer) {
+            return;
+        }
+        const pending = { ...item, x: swimmer.x, z: swimmer.z };
+        const next = findSpot(world, { pending, gridSnap: studio.gridSnap, radius: 11 }, 'Land');
+        if (typeof next === 'string') {
+            report({ item, surface: 'Land', message: next, visited: [] });
+            return;
+        }
+        studio.preview(next);
+        report({
+            item: next,
+            surface: 'Land',
+            message: 'On land near ' + swimmer.name + '. Adjust or keep here.',
+            visited: []
+        });
+    }
+    return { snap, preferred, current, swimmer, bank };
 }
 
 function Recovery({ spots, invalid }: Pick<SpotToolsProps, 'spots'> & { readonly invalid: string; }) {
@@ -283,6 +305,9 @@ function SpotTools({ studio, item, aligned, spots }: SpotToolsProps) {
                     </button>
                 ))}
             </div>
+            {spots.swimmer && (
+                <button disabled={saving} title={spots.swimmer.name} onClick={spots.bank}>Bank near swimmer</button>
+            )}
             <WaterDepth studio={studio} item={item} spots={spots} />
             {!!current?.visited.length && (
                 <button

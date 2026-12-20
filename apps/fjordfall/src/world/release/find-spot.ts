@@ -108,9 +108,9 @@ function createSiteCheck(world: FjordWorld, surface: Surface, members: readonly 
     const fits = world.terrain
         ? createTerrainFitCheck(world.terrain, surface)
         : (box: Footprint) => fitsCove(box, surface);
-    const obstacles = world.objects.filter((item) => !members.some((member) => member.id === item.id)).map((item) =>
-        computeFootprint(item)
-    );
+    const obstacles = world.objects.filter((item) =>
+        !(surface === 'Air' && item.swim) && !members.some((member) => member.id === item.id)
+    ).map((item) => computeFootprint(item));
     obstacles.push(spawnPad);
     if (world.game) {
         obstacles.push({ ...spawnPad, ...world.game.spawn });

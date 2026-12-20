@@ -121,6 +121,7 @@ interface AdjustProps {
 
 function LaunchAdjust({ trial, place, undo, map, mapButton, feedback, report }: AdjustProps) {
     const { x, z, turns } = trial.item;
+    const swimmer = trial.kind === 'Bird' ? trial.destination.objects.findLast((object) => object.swim) : undefined;
     function move(dx: number, dz: number, turn = false) {
         const point = { x: x + dx, z: z + dz, turns: turn ? (turns + 1) % 4 : turns };
         const next = adjustLaunch(trial, point);
@@ -136,6 +137,22 @@ function LaunchAdjust({ trial, place, undo, map, mapButton, feedback, report }: 
                 <strong>Preview · {trial.world.name} · {trial.surface} · {x}, {z} · {turns * 90}°</strong>
                 {trial.world.terrain && <button ref={mapButton} onClick={map}>Choose on map</button>}
             </div>
+            {swimmer && (
+                <button
+                    title={swimmer.name}
+                    onClick={() => {
+                        const next = adjustLaunch(trial, { x: swimmer.x, z: swimmer.z, turns });
+                        if (typeof next === 'string') {
+                            report(next);
+                        }
+                        else {
+                            place(next, swimmer);
+                        }
+                    }}
+                >
+                    Fly above swimmer
+                </button>
+            )}
             {feedback && <small role="status">{feedback}</small>}
             <div className="launch-adjust">
                 <button aria-label="Move left" onClick={() => move(-1, 0)}>←</button>

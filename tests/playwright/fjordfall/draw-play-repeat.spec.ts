@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
+import { failDatabaseOpen } from './fail-database-open.ts';
 import { button, picture, worldFile } from './studio-controls.ts';
 
 async function tap(page: Page, ...labels: string[]) {
@@ -37,40 +38,88 @@ async function draw(page: Page, name: 'fish' | 'bird' | 'house') {
     }
 }
 
-test('fish, bird and house stay in one world while a fourth drawing is unfinished', async ({ page, context }) => {
-    await page.goto('/');
-    await tap(page, 'Start drawing');
-    await draw(page, 'fish');
-    await tap(page, 'Bring to life', 'Swim', 'Choose world', 'Archipelago', 'Keep here');
-    await page.keyboard.down('w');
-    await page.waitForTimeout(650);
-    await page.keyboard.up('w');
-    await picture(page, 'cove');
-    await tap(page, 'Keep here', 'Draw another');
-    await picture(page,'fresh');
-    await draw(page, 'bird');
-    await tap(page, 'Bring to life', 'Fly', 'Preview here', 'Keep here · Take flight');
-    await page.keyboard.down('r');
-    await page.waitForTimeout(700);
-    await page.keyboard.up('r');
-    await tap(page, 'Keep here', 'Draw another');
-    await picture(page,'second');
-    await draw(page, 'house');
-    await tap(page, 'Bring into my world', 'Land', 'Rotate', 'Keep here');
-    await expect(button(page, 'Draw another')).toBeVisible();
-    const { world } = await worldFile(page);
-    expect(world.objects).toHaveLength(3);
-    await tap(page, 'Close', 'Undo', 'Redo', 'Draw another', 'Draw mine');
-    await drawRecipe(page, 'fourth', [[4, 'Brush', [23, 21, 41, 41]]]);
-    await expect(button(page, 'Saved')).toBeVisible();
-    await page.evaluate(async () => {
-        await navigator.serviceWorker.ready;
-    });
-    await context.setOffline(true);
-    await page.reload();
-    expect((await worldFile(page)).world.objects).toEqual(world.objects);
-});
-
+for (const compact of [false, true]) {
+    test(
+        'fish, bird and house stay in one world while a fourth drawing is unfinished' +
+            (compact ? ' · compact rotation' : ''),
+        async ({ page, context }) => {
+            if (compact) {
+                await page.setViewportSize({ width: 320, height: 568 });
+                await page.emulateMedia({ reducedMotion: 'reduce' });
+            }
+            await page.goto('/');
+            if (compact) {
+                await tap(page, 'Settings');
+                await page.getByLabel('Graphics quality').selectOption('Low');
+                await tap(page, 'Close');
+            }
+            await tap(page, 'Start drawing');
+            await draw(page, 'fish');
+            await tap(page, 'Bring to life', 'Swim', 'Choose world', 'Archipelago', 'Keep here');
+            await expect(button(page, 'Keep here')).toBeEnabled();
+            await page.keyboard.down('w');
+            await expect(page.getByText(/Away from home/)).toBeVisible();
+            await page.keyboard.up('w');
+            await picture(page, 'cove');
+            await tap(page, 'Keep here', 'Draw another');
+            const { world: lake } = await worldFile(page);
+            expect(lake.objects).toHaveLength(1);
+            const [fish] = lake.objects;
+            expect(fish.swim?.homeDepth).toBeGreaterThan(0);
+            await tap(page, 'Close');
+            if (compact) {
+                await page.setViewportSize({ width: 568, height: 320 });
+            }
+            await draw(page, 'bird');
+            await tap(page, 'Bring to life', 'Fly', 'Preview here', 'Fly above swimmer', 'Keep here · Take flight');
+            await expect(button(page, 'Ascend')).toBeVisible();
+            await page.keyboard.down('r');
+            await expect(page.getByText(/Away from home/)).toBeVisible();
+            await page.keyboard.up('r');
+            await picture(page, 'bird');
+            await tap(page, 'Keep here', 'Draw another');
+            const { world: sky } = await worldFile(page);
+            expect(sky.id).toBe(lake.id);
+            expect(sky.objects).toHaveLength(2);
+            expect(sky.objects).toContainEqual(fish);
+            const bird = sky.objects.find((item) => item.id !== fish.id)!;
+            expect(bird.height).toBeGreaterThan(4);
+            expect(Math.hypot(bird.x - fish.x, bird.z - fish.z)).toBeLessThan(1);
+            await tap(page, 'Close');
+            if (compact) {
+                await page.setViewportSize({ width: 320, height: 568 });
+            }
+            await draw(page, 'house');
+            await tap(page, 'Bring into my world', 'Bank near swimmer', 'Rotate');
+            await picture(page, 'bank');
+            await tap(page, 'Keep here');
+            await expect(button(page, 'Draw another')).toBeVisible();
+            const { world } = await worldFile(page);
+            expect(world.objects).toHaveLength(3);
+            expect(world.id).toBe(lake.id);
+            expect(world.objects).toContainEqual(bird);
+            expect(world.objects).toContainEqual(fish);
+            const house = world.objects.find((item) => item.id !== bird.id && item.id !== fish.id)!;
+            expect(Math.hypot(house.x - fish.x, house.z - fish.z)).toBeLessThan(12);
+            await tap(page, 'Close', 'Undo');
+            expect((await worldFile(page)).world.objects).toEqual(sky.objects);
+            await tap(page, 'Close', 'Redo', 'Draw another', 'Draw mine');
+            await drawRecipe(page, 'fourth', [[4, 'Brush', [23, 21, 41, 41]]]);
+            await expect(button(page, 'Saved')).toBeVisible();
+            const { world: draft } = await worldFile(page);
+            expect(draft.sketch.grid).toContain(5);
+            await page.evaluate(async () => {
+                await navigator.serviceWorker.ready;
+            });
+            await context.setOffline(true);
+            await page.reload();
+            const { world: restored } = await worldFile(page);
+            expect(restored.id).toBe(world.id);
+            expect(restored.objects).toEqual(world.objects);
+            expect(restored.sketch).toEqual(draft.sketch);
+        }
+    );
+}
 test('a preview is distinct from a saved home and retrying the same spot leaves one house', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
@@ -93,4 +142,31 @@ test('a preview is distinct from a saved home and retrying the same spot leaves 
     expect(rotated.objects).toHaveLength(1);
     expect(rotated.objects[0].id).toBe(world.objects[0].id);
     expect(rotated.objects[0].turns).not.toBe(world.objects[0].turns);
+});
+
+test('a failed archive keeps the intended pose through an offline interruption', async ({ page, context }) => {
+    await page.goto('/');
+    await tap(page, 'Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Rotate', 'Air');
+    await expect(button(page, 'Preview')).toBeVisible();
+    const x = page.getByRole('spinbutton', { name: 'X', exact: true });
+    const z = page.getByRole('spinbutton', { name: 'Z', exact: true });
+    const position = { x: Number(await x.inputValue()), z: Number(await z.inputValue()) };
+    await failDatabaseOpen(page, 'fjordfall-library', 'once');
+    await tap(page, 'Keep here');
+    await expect(page.getByText(/Your draft is still here/).first()).toBeVisible();
+    await expect(button(page, 'Keep here')).toBeEnabled();
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await context.setOffline(true);
+    await page.reload();
+
+    await expect(x).toHaveValue(String(position.x));
+    await expect(z).toHaveValue(String(position.z));
+    await tap(page, 'Keep here');
+    await expect(page.getByText(/lives here · Saved/)).toBeVisible();
+    await page.reload();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(1);
+    expect(world.objects[0]).toMatchObject({ ...position, turns: 1, height: 4 });
 });
