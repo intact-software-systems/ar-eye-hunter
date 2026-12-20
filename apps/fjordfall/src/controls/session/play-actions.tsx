@@ -3,7 +3,6 @@ import {
     useState,
     type PointerEvent
 } from 'react';
-import { HomeSpot } from './home-spot.tsx';
 
 import { RepeatSwimmer } from '../../swimming/repeat-swimmer.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
@@ -15,6 +14,7 @@ import { stickMotion } from '../input/touch-layout.ts';
 import { MeetResident } from '../meet-resident.tsx';
 import type { PlayControls } from '../play-session.tsx';
 import { ShapeDialog } from '../profiles/shape-handle.tsx';
+import { HomeSpot } from './home-spot.tsx';
 import { ShoreHop } from './shore-hop.tsx';
 import { TideControl } from './tide-control.tsx';
 
@@ -195,7 +195,7 @@ export function PlayActions(controls: Actions) {
                 />
             )}
             <SwimActions {...controls} edit={edit} />
-            {canAdjust && !world.game && <HomeSpot {...controls} />}
+            {canAdjust && !world.game && (!controls.pilotingBridge || hud.game?.result) && <HomeSpot {...controls} />}
             {hud.shore && (
                 <ShoreHop
                     studio={studio}

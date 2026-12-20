@@ -1,6 +1,6 @@
 .touch-layout {
     display: contents;
-    --stick-size: 108px;
+    --stick-size: clamp(92px, 29vmin, 108px);
     --action-size: 44px;
 }
 .touch-layout[data-stick="92"] { --stick-size: 92px; }

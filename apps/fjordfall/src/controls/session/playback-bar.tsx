@@ -10,13 +10,13 @@ import {
     useRef,
     useState
 } from 'react';
-import { isLittleFjordVillage } from '../../games/little-fjord-village.ts';
-import { isReveal } from '../../play/trip-camera.ts';
 
 import { effectRadius, type RainbowBridgeControl } from '../../abilities/world-effect.ts';
+import { isLittleFjordVillage } from '../../games/little-fjord-village.ts';
 import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
 import { explorerGestures } from '../../play/explorer-gesture.ts';
 import { bridgeReach } from '../../play/rainbow-bridge.ts';
+import { isReveal } from '../../play/trip-camera.ts';
 import { useResidentChoice } from '../../terrain/resident-choice.tsx';
 import { HomeButton } from '../actions/home-button.tsx';
 import { PlayControls, TrialInstructions } from '../actions/session-bar.tsx';
@@ -50,17 +50,8 @@ export function PlaybackBar(controls: PlaybackControls) {
             <div className="hud top">
                 {session.home && <HomeButton studio={studio} home={session.home} input={input} />}
                 {canAdjust && <PlayMenu {...controls} />}
-                {canAdjust && !controls.quiet && !world.game && (
-                    <button
-                        className="play-draw"
-                        onClick={() => {
-                            input.clear();
-                            session.remember();
-                            void studio.freshPaper();
-                        }}
-                    >
-                        Draw
-                    </button>
+                {canAdjust && !controls.quiet && !world.game && !controls.pilotingBridge && (
+                    <DrawButton {...controls} />
                 )}
                 {props.backHome
                     ? <button onClick={props.backHome}>Back home</button>
@@ -105,6 +96,21 @@ export function PlaybackBar(controls: PlaybackControls) {
                 )}
             </div>
         </>
+    );
+}
+
+function DrawButton({ props, session }: PlaySession.PlayControls) {
+    return (
+        <button
+            className="play-draw"
+            onClick={() => {
+                session.input.clear();
+                session.remember();
+                void props.studio.freshPaper();
+            }}
+        >
+            Draw
+        </button>
     );
 }
 
@@ -187,6 +193,7 @@ function PlayOptions(controls: PlayOptionsProps) {
                     >
                         Pause
                     </button>
+                    {controls.pilotingBridge && <DrawButton {...controls} />}
                     {!world.game && !controls.quiet && (
                         <button
                             onClick={() => {

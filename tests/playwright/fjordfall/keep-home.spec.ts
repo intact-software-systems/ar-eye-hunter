@@ -1,5 +1,30 @@
-import { expect, test } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
 import { button, picture, worldFile } from './studio-controls.ts';
+
+async function checkHomeEdge(page: Page, activity: string, saved: boolean) {
+    const original = page.viewportSize()!;
+    const choices = saved ? ['Keep playing', 'Draw another', 'Undo'] : ['Keep here', 'Return home'];
+    for (const [width, height] of [[390, 780], [320, 568], [320, 480], [480, 320], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        await picture(page, activity + '-' + (saved ? 'saved-' : 'away-') + width + '-' + height);
+        for (const label of choices) {
+            const control = button(page, label);
+            await expect(control).toBeInViewport({ ratio: .99 });
+            const frame = (await control.boundingBox())!;
+            expect(Math.min(frame.width, frame.height)).toBeGreaterThanOrEqual(44);
+            const edge = width > height ? height - frame.y - frame.height : frame.y;
+            expect.soft(edge, label + ' at ' + width).toBeLessThanOrEqual(width > height ? 24 : 92);
+            await control.click({ trial: true, timeout: 1200 });
+        }
+    }
+    await page.setViewportSize(original);
+}
+
 test('steer a swimmer, change its home and reopen offline with one resident', async ({ page, context }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
@@ -22,14 +47,20 @@ test('steer a swimmer, change its home and reopen offline with one resident', as
     await page.waitForTimeout(350);
     await page.keyboard.up('a');
     await expect(page.getByText(/Away from home/)).toBeVisible({ timeout: 1800 });
+    await checkHomeEdge(page, 'fish', false);
     await button(page, 'Keep here').click({ timeout: 3000 });
     await expect(button(page, 'Draw another')).toBeInViewport({ ratio: .98 });
+    await checkHomeEdge(page, 'fish', true);
     await picture(page, 'kept');
     await button(page, 'Keep playing').click();
     await page.keyboard.down('w');
     await page.waitForTimeout(480);
     await page.keyboard.up('w');
+    await button(page, 'Follow fish').click();
+    await button(page, 'Become fish').click();
     await button(page, 'Return home').click();
+    await expect(page.getByText('Lives here · Archipelago')).toBeVisible();
+    await expect(button(page, 'Keep here')).toBeHidden();
     await button(page, 'Return to shore').click();
     await button(page, 'Edit world').click();
     const { world } = await worldFile(page);
@@ -60,18 +91,22 @@ test('change a flight home twice, undo the second and keep the first altitude', 
     ) {
         await button(page, label).click();
     }
-    async function climb() {
+    async function climb(first: boolean) {
         await expect(button(page, 'Ascend')).toBeVisible();
         await page.keyboard.down('r');
         await expect(page.getByText(/Away from home/)).toBeVisible({ timeout: 3500 });
         await page.keyboard.up('r');
         await expect(page.getByText(/Away from home/)).toBeVisible({ timeout: 2500 });
+        if (first) {
+            await checkHomeEdge(page, 'flight', false);
+        }
         await button(page, 'Keep here').click();
         await expect(button(page, 'Draw another')).toBeVisible();
     }
-    await climb();
+    await climb(true);
+    await checkHomeEdge(page, 'flight', true);
     await picture(page, 'flight');
-    await climb();
+    await climb(false);
     await button(page, 'Undo').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const [first] = (await worldFile(page)).world.objects;

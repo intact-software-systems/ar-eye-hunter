@@ -19,7 +19,7 @@
 | 3 | [Placement](placement.md) and [Shape](shape.md) reveal precise tools on request. Remember Advanced belongs to the chosen task on this device. |
 | 4 | [Paper](paper.md) gives priority to the first stroke. [Sculpture](workshop.md#protecting-the-artwork) moves cosmetic choices away from the model. |
 | 5 | [Water](water.md) requires a valid destination. [Arrival](arrival.md) keeps the creation within reach when starting Play. |
-| 6 | [Actions](actions.md) and [exploration](explore.md) leave the player visible. |
+| 6 | [Actions](actions.md) and [exploration](explore.md) leave the player visible. [Rescue and Bridge](adventures.md) keep objectives clear of navigation. |
 | 7 | [Build](build.md) groups related tasks and machinery. [Personal spaces](personal.md) protect work and return focus. |
 | 8 | [Guide](build.md) uses the current control names. [Keyboard checks](../../../../tests/playwright/fjordfall/quiet-keyboard.spec.ts) cover Tab, Escape, browser Back, larger text and reduced motion. |
 | 9 | [Six-size comparison and whole journey](after/README.md) include shortfalls and the open first-time maker trial. |

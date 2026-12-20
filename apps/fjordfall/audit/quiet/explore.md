@@ -43,3 +43,34 @@ pickup recovery via Home and companion-guided victories and replay in
 Rescue and The Lost Lighthouse. A two-browser room check passed with a
 guest leaving during graphics loss while the host continued. These are
 scripted results. No unaided player or physical phone trial was run.
+
+## After launching a creation
+
+The [twelve-step replay](journey.md) showed a second Keep here on entering
+Play, even though nothing had moved. A small **Lives here** message now
+confirms the home. Steering away reveals Keep here and Return home.
+Keeping the new position offers Keep playing, Draw another and Undo.
+The choices sit just below navigation in portrait and between the two
+thumb areas in short landscape.
+
+A quick check missed a false Away from home message. Without steering,
+the current carried the idle fish 0.37 m in 2.45 seconds. The interface
+now checks whether the player has steered since launch or return. It
+still offers a way home when taking control of a roaming fish. The
+current and swimming physics are unchanged. Four browser probes checked
+the initial pause and another pause after Return home.
+
+| State | Before | After |
+| --- | --- | --- |
+| At home | ![Full prompt](play/before-Flight480.png) | ![Flight status](play/after-Flight480.png) |
+| Swimming away | ![Prompt over the water](play/before-fish-away-390-780.png) | ![Choices under navigation](play/after-fish-away-390-780.png) |
+| Kept | ![Saved confirmation](play/before-flight-saved-480-320.png) | ![Choices between controls](play/after-flight-saved-480-320.png) |
+
+On 320 × 480 and 480 × 320, the opening flight controls covered 53,086
+square CSS pixels before and 38,001 after (34.56% to 24.74%). This counts
+the union of control rectangles in the [visibility test](../../../../tests/playwright/fjordfall/scene-visibility.spec.ts).
+The initial message shrank from 196 × 73 to 126 × 18. The standard stick
+scales down on tiny screens. Explicit Small and Large settings stay fixed.
+The longer confirmation can still cover part of a tail at close range.
+Twenty-four browser checks passed across touch Chromium and phone WebKit,
+including large left-handed controls, steering, saving and offline return.

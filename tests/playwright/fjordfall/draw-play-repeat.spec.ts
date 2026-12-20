@@ -67,10 +67,12 @@ for (const compact of [false, true]) {
             await tap(page, 'Start drawing');
             await draw(page, 'fish');
             await tap(page, 'Bring to life', 'Swim', 'Choose world', 'Archipelago', 'Keep here');
-            await expect(button(page, 'Keep here')).toBeEnabled();
+            await expect(page.getByText('Lives here · Archipelago')).toBeVisible();
+            await expect(button(page, 'Keep here')).toBeHidden();
             await page.keyboard.down('w');
             await expect(page.getByText(/Away from home/)).toBeVisible();
             await page.keyboard.up('w');
+            await expect(button(page, 'Keep here')).toBeEnabled();
             await picture(page, 'cove');
             await tap(page, 'Keep here', 'Draw another');
             const { world: lake } = await worldFile(page);
@@ -91,6 +93,8 @@ for (const compact of [false, true]) {
             }
             await tap(page, 'Keep here · Take flight');
             await expect(button(page, 'Ascend')).toBeVisible();
+            await expect(page.getByText('Lives here · Archipelago')).toBeVisible();
+            await expect(button(page, 'Return home')).toBeHidden();
             await page.keyboard.down('r');
             await expect(page.getByText(/Away from home/)).toBeVisible();
             await page.keyboard.up('r');

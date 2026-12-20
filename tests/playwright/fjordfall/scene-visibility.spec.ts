@@ -122,11 +122,26 @@ for (const action of ['Fly now', 'Swim now']) {
             await button(page, step).tap();
         }
         await expect(button(page, 'Movement stick')).toBeVisible();
+        await expect(page.getByText(/Lives here · /)).toBeVisible();
+        // Check again after two home checks with the swimmer drifting in the current.
+        await page.waitForTimeout(650);
+        await expect(page.getByText(/Lives here · /)).toBeVisible({ timeout: 500 });
+        await expect(button(page, 'Keep here')).toBeHidden();
+        const key = action === 'Fly now' ? 'r' : 'a';
+        await page.keyboard.down(key);
+        await expect(page.getByText(/Away from home/)).toBeVisible();
+        await page.keyboard.up(key);
         for (const screen of screens) {
             await page.setViewportSize(screen);
             const map = (await button(page, 'Map').boundingBox())!;
             expect(map.x).toBeGreaterThan(screen.width / 2);
             expect(map.y).toBeLessThan(24);
+            await checkTargets(page);
+        }
+        await button(page, 'Keep here').tap();
+        await expect(button(page, 'Draw another')).toBeVisible();
+        for (const screen of screens) {
+            await page.setViewportSize(screen);
             await checkTargets(page);
         }
     });
@@ -216,3 +231,30 @@ for (const mirrored of [false, true]) {
         }
     );
 }
+
+test('the Bridge pilot can find Draw and Map and land to edit', async ({ page }) => {
+    await page.setViewportSize(screens[0]);
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'The Broken Bridge by plane').click();
+    await button(page, 'Map').click();
+    await page.getByRole('dialog', { name: 'Exploration map' }).getByRole('button', { name: 'Back', exact: true })
+        .click();
+    await button(page, 'Play menu').click();
+    const menu = page.getByRole('dialog', { name: 'Play menu' });
+    await expect(menu.getByRole('button', { name: 'Draw', exact: true })).toBeVisible();
+    await button(page, 'Close').click();
+    await page.keyboard.down('w');
+    await expect(button(page, 'Exit Plane')).toBeVisible();
+    await page.keyboard.up('w');
+    await page.keyboard.down('q');
+    await page.waitForTimeout(1400);
+    await page.keyboard.up('q');
+    await button(page, 'Play menu').click();
+    await menu.getByRole('button', { name: 'Exit Plane' }).click();
+    await expect(button(page, 'Draw')).toBeVisible();
+    await expect(button(page, 'Map')).toBeVisible();
+    await checkTargets(page);
+    await button(page, 'Edit world').click();
+    await expect(button(page, 'Build')).toBeVisible();
+});

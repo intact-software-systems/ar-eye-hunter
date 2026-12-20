@@ -22,6 +22,8 @@ export interface PlayControls {
     readonly props: SessionProps;
     readonly session: ReturnType<typeof usePlaySession>;
     readonly canAdjust: boolean;
+    readonly adventure: Adventure | undefined;
+    readonly pilotingBridge: boolean;
     readonly quiet: boolean;
     readonly replay: () => void;
     readonly swimmer: WorldObject | undefined;
@@ -46,6 +48,8 @@ function usePlayback(props: SessionProps) {
     const [minimal, setMinimal] = useState(false);
     const [rate, setRate] = useState(1);
     const canAdjust = !studio.room && !testing && !props.demo;
+    const adventure = canAdjust ? challengeName(world) ?? adventureFor(world) : undefined;
+    const pilotingBridge = adventure === 'The Broken Bridge' && hud.occupied === 'ride';
 
     function speed(value: 0 | .25 | 1) {
         input.changeSpeed(value);
@@ -74,7 +78,7 @@ function usePlayback(props: SessionProps) {
     }
 
     const quiet = minimal && canAdjust && !world.game;
-    const controls = { quiet, props, session, canAdjust, swimmer, watch, mode, replay };
+    const controls = { quiet, props, session, canAdjust, adventure, pilotingBridge, swimmer, watch, mode, replay };
     return { controls, speed, rate, occupied, hints, testing, setMinimal };
 }
 
@@ -192,12 +196,11 @@ function Leaderboard({ game }: { readonly game: GameStatus; }) {
     );
 }
 
-function GameScore({ controls, game, adventure }: {
+function GameScore({ controls, game }: {
     readonly controls: PlayControls;
     readonly game: GameStatus;
-    readonly adventure?: Adventure | false;
 }) {
-    const { props, session, replay } = controls;
+    const { props, session, replay, adventure } = controls;
     const { studio } = props;
     const { hud } = session;
     const state = props.demo ?? studio.snapshot();
@@ -258,12 +261,11 @@ function PlayReadouts(controls: PlayControls) {
     const { props, session } = controls;
     const { studio } = props;
     const { hud, input } = session;
-    const { testing, world } = props.demo ?? studio.snapshot();
-    const adventure = controls.canAdjust && (challengeName(world) ?? adventureFor(world));
+    const { testing } = props.demo ?? studio.snapshot();
     return (
         <>
             <div className="play-readouts">
-                {hud.game && <GameScore controls={controls} game={hud.game} adventure={adventure} />}
+                {hud.game && <GameScore controls={controls} game={hud.game} />}
                 <div className="play-guidance">
                     {hud.directions && (
                         <div className="hud waypoint">
@@ -279,7 +281,7 @@ function PlayReadouts(controls: PlayControls) {
             <span className="reticle" />
             <PortalActions {...controls} />
             <div className={hud.glow ? 'play-status lit' : 'play-status'} style={{ color: hud.glow }} role="status">
-                {testing?.label !== 'Cart' && (hud.message || (hud.lit && !adventure && !hud.reunion)) && (
+                {testing?.label !== 'Cart' && (hud.message || (hud.lit && !controls.adventure && !hud.reunion)) && (
                     <span>{hud.message || 'Lights on'}</span>
                 )}
             </div>

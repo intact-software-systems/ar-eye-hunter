@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { PlayControls } from '../play-session.tsx';
 import './home-spot.css';
@@ -10,32 +10,40 @@ export function HomeSpot(controls: PlayControls & { readonly occupied: WorldObje
     return item ? <HomeActions key={item.id} controls={controls} item={item} /> : null;
 }
 
-function HomeActions({ controls, item }: { readonly controls: PlayControls; readonly item: WorldObject; }) {
-    const { props: { studio }, session } = controls;
-    const { world, status, busy, draftSaving, draftSaveFailed } = studio.snapshot();
-    const [kept, confirm] = useState<{ item: WorldObject; steeringSamples: number; }>();
+function awayFromHome(home: WorldObject, point: WorldObject | string, tolerance: number) {
+    if (typeof point === 'string' || point.turns !== home.turns) {
+        return true;
+    }
+    const change = Math.hypot(
+        (point.headingOffset ?? 0) - (home.headingOffset ?? 0),
+        point.x - home.x,
+        point.z - home.z,
+        (point.height ?? 0) - (home.height ?? 0),
+        (point.swim?.homeDepth ?? .12) - (home.swim?.homeDepth ?? .12)
+    );
+    return change > tolerance;
+}
+
+function useHomePosition({ props: { studio }, session }: PlayControls, item: WorldObject) {
+    const homeSample = useRef<number | undefined>(undefined);
+    const [kept, confirm] = useState<WorldObject>();
     const [issue, report] = useState('');
     const [away, setAway] = useState(false);
     useEffect(() => {
+        // Taking control of a roaming fish must still offer Return home. A fish launched
+        // at home, however, can drift in the current before the player touches a control.
+        if (homeSample.current === undefined && !awayFromHome(item, session.steeredHome(item), .1)) {
+            homeSample.current = session.input.steeringSamples;
+        }
         const id = setInterval(() => {
-            if (kept && session.input.steeringSamples !== kept.steeringSamples) {
+            const steered = session.input.steeringSamples !== homeSample.current;
+            if (kept && steered) {
                 confirm(undefined);
             }
-            const point = session.steeredHome(item);
-            setAway(
-                typeof point === 'string' || point.turns !== item.turns ||
-                    Math.abs((point.headingOffset ?? 0) - (item.headingOffset ?? 0)) > .02 ||
-                    Math.hypot(
-                            point.x - item.x,
-                            point.z - item.z,
-                            (point.height ?? 0) - (item.height ?? 0),
-                            (point.swim?.homeDepth ?? .12) - (item.swim?.homeDepth ?? .12)
-                        ) > .1
-            );
+            setAway(steered && awayFromHome(item, session.steeredHome(item), .0001));
         }, 300);
         return () => clearInterval(id);
     }, [session.steeredHome, session.input, item, kept]);
-    const disabled = status !== 'Saved' || busy || draftSaving || draftSaveFailed;
     function choose(keep: boolean) {
         const next = keep ? session.steeredHome(item) : undefined;
         if (typeof next === 'string') {
@@ -48,23 +56,30 @@ function HomeActions({ controls, item }: { readonly controls: PlayControls; read
             return;
         }
         const saved = next && studio.snapshot().world.objects.find((object) => object.id === next.id);
-        confirm(saved ? { item: saved, steeringSamples: session.input.steeringSamples } : undefined);
+        homeSample.current = session.input.steeringSamples;
+        confirm(saved);
         setAway(false);
         session.input.clear();
         session.restart();
     }
-    const accepted = kept?.item === item;
-    const saving = status === 'Saving';
+    return { accepted: kept === item, away, issue, choose, confirm };
+}
+
+function HomeActions({ controls, item }: { readonly controls: PlayControls; readonly item: WorldObject; }) {
+    const { studio } = controls.props;
+    const { world, status, busy, draftSaving, draftSaveFailed } = studio.snapshot();
+    const disabled = status !== 'Saved' || busy || draftSaving || draftSaveFailed;
+    const { accepted, away, issue, choose, confirm } = useHomePosition(controls, item);
     const hint = status === 'Conflict'
         ? 'Changed in another tab'
         : status === 'Retry'
         ? 'Could not save'
-        : saving
+        : status === 'Saving'
         ? 'Saving…'
         : issue ||
             (accepted ? item.name + ' lives here · Saved' : away ? 'Away from home' : 'Lives here');
     return (
-        <div className="home-spot" data-water={!!item.swim}>
+        <div className="home-spot">
             <small role="status">{hint} · {world.name}</small>
             {accepted && status === 'Saved'
                 ? (
@@ -84,7 +99,7 @@ function HomeActions({ controls, item }: { readonly controls: PlayControls; read
                         </button>
                     </>
                 )
-                : (
+                : (away || issue) && (
                     <>
                         <button className="primary" disabled={disabled} onClick={() => choose(true)}>Keep here</button>
                         <button disabled={disabled} onClick={() => choose(false)}>Return home</button>

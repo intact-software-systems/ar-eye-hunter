@@ -325,7 +325,7 @@
     .play-readouts .adventure-score:has(details) {
         right: max(8px, env(safe-area-inset-right));
         transform: none;
-        max-width: 156px;
+        max-width: 144px;
         font-size: 13px;
     }
 
@@ -340,7 +340,7 @@
     }
 
     .play:has(.play-navigation:not(:empty)) .play-readouts .adventure-score:has(.companion-guide) {
-        max-width: 136px;
+        max-width: 128px;
     }
 
     .adventure-score:has(.companion-guide) summary,
@@ -349,6 +349,8 @@
         padding: 1px;
         letter-spacing: -.2px;
     }
+
+    .adventure-score:has(.companion-guide) summary { display: block; }
 
     .companion-guide {
         padding: 0;
@@ -362,6 +364,25 @@
 
 @media (max-width: 540px) and (orientation: landscape) {
     .play:has(.play-navigation:not(:empty)) .play-readouts .adventure-score:has(.companion-guide) {
+        top: max(56px, calc(env(safe-area-inset-top) + 48px));
+        right: max(8px, env(safe-area-inset-right));
+    }
+
+    .touch-layout[data-hand="left"] .play:has(.companion-guide) .show-controls {
+        left: max(8px, env(safe-area-inset-left));
+        right: auto;
+        top: max(56px, calc(env(safe-area-inset-top) + 48px));
+    }
+}
+
+@media (max-width: 360px), (max-height: 360px) {
+    .play .hud.driving:has(.cargo-action) {
+        grid-template-columns: repeat(2, var(--action-size));
+    }
+}
+
+@media (max-width: 340px) {
+    .play:has(.hud.top > .play-draw):has(.open-map) .play-readouts .adventure-score:has(details) {
         top: max(56px, calc(env(safe-area-inset-top) + 48px));
         right: max(8px, env(safe-area-inset-right));
     }
