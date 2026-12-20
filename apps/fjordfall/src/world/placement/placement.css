@@ -98,6 +98,8 @@
     .studio.build:has(.collapsed .placement-tools) { grid-template-columns:minmax(0,1fr) 196px; }
     .collapsed .spot-options { grid-template-columns:repeat(2,minmax(44px,1fr)) 44px; }
     .collapsed .spot-options button:last-child { grid-area:1/3/3; }
+    .collapsed .placement-recovery { margin-bottom:0; }
+    .collapsed .placement-recovery button { font-size:13px; }
 }
 .studio.build > header:has(.placement-world) { align-items:flex-start; }
 .studio-bar:has(.placement-world) .brand .world-name { display:none; }

@@ -229,7 +229,7 @@ test('Settings reports blocked storage without claiming that Alpine Flowers is a
 
 test('Settings distinguishes a failed cache read from a missing download', async ({ page }) => {
     await page.goto('/');
-    await page.evaluate(blockCacheRead);
+    await blockCacheRead(page);
     await button(page, 'Settings').click();
     await expect(page.getByText('Could not check offline storage.')).toBeVisible();
     await expect(button(page, 'Remove Alpine Flowers')).toHaveCount(0);
@@ -243,7 +243,7 @@ test('Settings allows offline removal after a failed cache read when files are p
     await expect(remove).toBeEnabled();
     await button(page, 'Close').click();
     await context.setOffline(true);
-    await page.evaluate(blockCacheRead);
+    await blockCacheRead(page);
     await button(page, 'Settings').click();
     await expect(remove).toBeEnabled();
     await expect(page.getByText(/Could not verify saved flowers/)).toBeVisible();
@@ -252,8 +252,16 @@ test('Settings allows offline removal after a failed cache read when files are p
     expect(await page.evaluate(() => caches.has('fjordfall-alpine'))).toBe(false);
 });
 
-function blockCacheRead() {
-    caches.match = async () => {
-        throw new Error('Read denied');
-    };
+async function blockCacheRead(page: Page) {
+    await page.evaluate(() => {
+        const match = CacheStorage.prototype.match;
+        CacheStorage.prototype.match = async function (request, options) {
+            if (options?.cacheName === 'fjordfall-alpine') {
+                throw new Error('Read denied');
+            }
+            return match.call(this, request, options);
+        };
+    });
+    // WebKit may collect the caches wrapper before Settings opens.
+    await page.requestGC();
 }

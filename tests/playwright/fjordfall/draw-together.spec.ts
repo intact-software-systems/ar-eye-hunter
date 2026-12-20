@@ -57,8 +57,9 @@ test('only a confirmed drawing gets a first hop on return', async ({ page }) => 
         await page.getByLabel('New drawing blocks').click();
         await button(page, 'Preview here').click();
         if (action === 'Place') {
-            await expect(page.getByText('Objects cannot overlap.')).toBeVisible();
-            await button(page, 'Try nearby land').click();
+            // The camera can put the preview on the companion or on open ground.
+            await button(page, 'Land').click();
+            await expect(button(page, 'Place')).toBeEnabled();
         }
         for (const label of [action, 'Resume play']) {
             await button(page, label).click({ timeout: 5000 });

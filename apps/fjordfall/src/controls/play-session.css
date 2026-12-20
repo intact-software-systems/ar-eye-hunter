@@ -376,7 +376,7 @@
         right: max(8px, env(safe-area-inset-right));
     }
     .play:has(.play-navigation:not(:empty)) .play-readouts .adventure-score:has(details:not([open]) .companion-guide) {
-        max-width: 108px;
+        max-width: 110px;
     }
     .adventure-score:has(.companion-guide) summary {
         padding: 0;
