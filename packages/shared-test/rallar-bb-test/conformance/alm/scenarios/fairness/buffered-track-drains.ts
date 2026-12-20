@@ -10,7 +10,7 @@ import {
     toHeldFaultCommands,
     toHeldMessageFaultCommands,
     toHeldSendCommands,
-    toRtcMessageRewriteFaultCommand
+    toRtcRewriteFaultCommand
 } from '../../alm-conformance-fault-commands.ts';
 import { toAdmissionCommands, toSendCommand } from '../../alm-conformance-message-commands.ts';
 import { toOrderingKey, toSentCommands } from '../../alm-conformance-ordering-commands.ts';
@@ -157,8 +157,9 @@ function toHeldSeqSendCommands(
     return [
         ...toHeldFaultCommands(step, 'hold', 'until-cleared'),
         ...send,
-        toRtcMessageRewriteFaultCommand(step, {
+        toRtcRewriteFaultCommand(sender, {
             name: `lose-message-${HELD_SEQ}-rtc`,
+            frames: { sendIndex: HELD_SEQ },
             rewrite: 'strip-proof',
             remaining: 'until-cleared'
         }),
@@ -179,7 +180,12 @@ function toReleaseCommands(sender: AlmConformanceStepInput): readonly RallarBlac
     return [
         ...toHeldFaultCommands(sender, 'release-buffered', 0),
         ...(sender.input.carrier === 'rtc'
-            ? [toRtcMessageRewriteFaultCommand(step, { name: `${name}-rtc`, rewrite: 'strip-proof', remaining: 0 })]
+            ? [toRtcRewriteFaultCommand(sender, {
+                name: `${name}-rtc`,
+                frames: { sendIndex: HELD_SEQ },
+                rewrite: 'strip-proof',
+                remaining: 0
+            })]
             : toHeldMessageFaultCommands(step, name, 0)),
         ...toAdmissionCommands(step)
     ];

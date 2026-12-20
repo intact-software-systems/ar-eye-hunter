@@ -99,7 +99,7 @@ export function toRewritingPublisherCommands(
         toRewriteHoldCommand(publisher, 'rewrite-hold', rewrite),
         toPublishUntilCueCommand(publisher, 'refused', delivery),
         ...watchers.map((watcher) => toCueWait(publisher, toUndeliveredCue(watcher))),
-        toRtcRewriteFaultCommand(publisher, { name: 'rewrite-release', rewrite, remaining: 0 })
+        toRtcRewriteFaultCommand(publisher, { name: 'rewrite-release', frames: 'type', rewrite, remaining: 0 })
     ];
 }
 
@@ -116,7 +116,14 @@ export function toRewriteHoldCommand(
         step,
         name,
         phaseMs: SUBSCRIPTION_PHASE_MS,
-        commands: [toRtcRewriteFaultCommand(step, { name: `${name}-inject`, rewrite, remaining: 'until-cleared' })]
+        commands: [
+            toRtcRewriteFaultCommand(step, {
+                name: `${name}-inject`,
+                frames: 'type',
+                rewrite,
+                remaining: 'until-cleared'
+            })
+        ]
     });
 }
 
@@ -130,7 +137,7 @@ export function toOwnKeyGateCommands(step: AlmConformanceStepInput): readonly Ra
     const rewrite: AlmFaultRewrite = { forgeSender: { principal: toPrincipalPlaceholder(step.role) } };
     return [
         toRewriteHoldCommand(step, 'own-key-hold', rewrite),
-        toRtcRewriteFaultCommand(step, { name: 'own-key-release', rewrite, remaining: 0 })
+        toRtcRewriteFaultCommand(step, { name: 'own-key-release', frames: 'type', rewrite, remaining: 0 })
     ];
 }
 

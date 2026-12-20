@@ -28,6 +28,8 @@ interface AlmConformanceFaultCommandInput {
 
 interface AlmConformanceRewriteFaultInput {
     readonly name: string;
+    /** Every frame of the scenario's type, or those of the one message the send at `sendIndex` returned. */
+    readonly frames: 'type' | { readonly sendIndex: number; };
     readonly rewrite: AlmFaultRewrite;
     readonly remaining: 'until-cleared' | 0;
 }
@@ -177,40 +179,22 @@ export function toRtcDropFaultCommand(
 }
 
 /**
- * Rewrites every RTC frame of the scenario's type this page writes, after its origin signed it, until the same id with
- * `remaining: 0` releases it: a forged sender keeps the signature under another member's session and key, and a
- * stripped frame carries no proof. Only such a sender-side rewrite makes either frame.
+ * Rewrites the RTC frames this page writes, after its origin signed them, until the same id with `remaining: 0`
+ * releases them: a forged sender keeps the signature under another member's session and key, and a stripped frame
+ * carries no proof. Only such a sender-side rewrite makes either frame. Rewriting the frames of one message loses it on
+ * the wire: the receiver refuses each copy while its attempts complete, and a resend carries the same message id.
  */
 export function toRtcRewriteFaultCommand(
     step: AlmConformanceStepInput,
-    { name, rewrite, remaining }: AlmConformanceRewriteFaultInput
+    { name, frames, rewrite, remaining }: AlmConformanceRewriteFaultInput
 ): RallarBlackBoxTestTransportFaultInjectCommand {
+    const messageStep = frames === 'type' ? undefined : { ...step, index: frames.sendIndex };
     return toFaultCommand({
         step,
         name,
-        faultName: 'rewrite-rtc',
+        faultName: messageStep === undefined ? 'rewrite-rtc' : `lose-message-${messageStep.index}-rtc`,
         carrier: 'rtc',
-        match: { typeId: toScenarioTypeId(step) },
-        action: { rewrite },
-        remaining
-    });
-}
-
-/**
- * Rewrites every RTC frame of the one message `step.index`'s send returned, after its origin signed it, until the same id
- * with `remaining: 0` ends it: the receiver refuses each copy, so the message is lost on the wire while its attempts
- * complete. A resend carries the same message id, so it is lost too.
- */
-export function toRtcMessageRewriteFaultCommand(
-    step: AlmConformanceMessageStepInput,
-    { name, rewrite, remaining }: AlmConformanceRewriteFaultInput
-): RallarBlackBoxTestTransportFaultInjectCommand {
-    return toFaultCommand({
-        step,
-        name,
-        faultName: `lose-message-${step.index}-rtc`,
-        carrier: 'rtc',
-        match: { msgId: toSentMessageId(step) },
+        match: messageStep === undefined ? { typeId: toScenarioTypeId(step) } : { msgId: toSentMessageId(messageStep) },
         action: { rewrite },
         remaining
     });
