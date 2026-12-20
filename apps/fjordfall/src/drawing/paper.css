@@ -182,3 +182,14 @@
     .paper-invitation > :not(.short-invitation) { display: none; }
     .paper-invitation .short-invitation { display: block; font-size: 13px; }
 }
+
+/* On wide paper the material control lends its extra space to stroke width.
+   Keep the colours in the same place when the tool changes. */
+@media (min-width: 521px) and (min-height: 561px) {
+    .drawing > .swatches:has(.paper-toggle) select[aria-label=Material] {
+        width: calc(108px + 4px + 72px);
+    }
+    .drawing > .swatches:has(.brush-width) select[aria-label=Material] {
+        width: 108px;
+    }
+}

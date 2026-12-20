@@ -91,3 +91,19 @@ for (const [width, height] of [[320, 568], [480, 320]]) {
         await expect(next).toBeEnabled();
     });
 }
+
+test('a colour stays under the finger when Ellipse adds a size choice', async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Try the trout', 'More tools', 'Layers', 'Add layer', 'Done']) {
+        await button(page, name).click();
+    }
+    const ink = button(page, 'Colour #65c7ec');
+    const before = (await ink.boundingBox())!;
+    await picture(page, 'pencil-palette');
+    await button(page, 'Ellipse').click();
+    await picture(page, 'ellipse-palette');
+    await page.mouse.click(before.x + before.width / 2, before.y + before.height / 2);
+    await expect(ink).toHaveAttribute('aria-pressed', 'true', { timeout: 1200 });
+    await expectReachable(page.getByLabel('Brush width'));
+});

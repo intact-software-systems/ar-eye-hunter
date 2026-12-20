@@ -146,3 +146,7 @@ The stick and camera owned pointer capture even after speed dropped to zero. Mov
 ### 4B · Make the camera choice stand out
 
 Follow fish now uses a camera symbol and the primary colour when standing beside a swimmer. [Phone](effortless/phone-find-fish.png) · [Tablet](effortless/tablet-find-fish.png). The first visual review caught an inherited dark button background that reduced contrast to 1.15 to 1. Both layouts failed the added contrast check. Reusing the primary background treatment passed the 4.5 to 1 threshold. All ten [visit checks](../../../../tests/playwright/fjordfall/visit-creation.spec.ts) passed. Rounded map coordinates matched on Resume, Follow framed the whole fish and exposed Feed fish, Become fish remained separate and the export matched. Discoverability still needs the second round.
+
+### 7A · Stable colour choices
+
+The layered drawing trial aimed for blue and selected purple after switching to Ellipse. A regression replay clicked the old blue centre at 820 × 1180. It failed in both engines. On wider layouts the material selector now gives the width selector space when needed, keeping the [Pencil palette](effortless/pencil-palette.png) aligned with the [Ellipse palette](effortless/ellipse-palette.png). No new control. Both coordinate tests and 24 neighbouring paper and tool cases passed. Compact layouts keep their existing paging and reachability checks.
