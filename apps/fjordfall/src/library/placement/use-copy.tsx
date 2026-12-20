@@ -60,7 +60,8 @@ function CopyActions({ entry, actions, locked, draftLabel, links }: UseCopyProps
     const { studio, close, message, cardNotice } = actions;
     const cardId = useId();
     const view = studio.snapshot();
-    const privateCopy = !studio.room && view.mode !== 'Play' &&
+    const editorMode = view.testing?.libraryReturn?.mode ?? view.mode;
+    const privateCopy = !studio.room && editorMode !== 'Play' &&
         (entry.kind === 'Draft' || entry.kind === 'Creation' || entry.kind === 'Autosave');
     const disabled = locked || requiresLinks(entry.world, links);
 
@@ -77,8 +78,15 @@ function CopyActions({ entry, actions, locked, draftLabel, links }: UseCopyProps
         <div className="library-actions">
             {privateCopy && (
                 <>
-                    <button className="primary" disabled={disabled || view.draftSaving} onClick={() => open('Play')}>
-                        Play
+                    <button
+                        className="primary"
+                        disabled={disabled || view.draftSaving}
+                        onClick={(event) => {
+                            event.currentTarget.focus({ preventScroll: true });
+                            open('Play');
+                        }}
+                    >
+                        Try a copy
                     </button>
                     <button disabled={disabled} onClick={() => open('Edit')}>
                         {entry.kind === 'Autosave' ? 'Edit autosaved copy' : 'Edit a copy'}

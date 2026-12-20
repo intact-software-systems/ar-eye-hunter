@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FjordWorld, WorldObject } from '../../world/fjord-world.ts';
+import { canSwitchWorld } from '../../world/studio-view.ts';
 
 import type { LibraryActions } from '../collection/library-panel.tsx';
 import type { LibraryVersion } from '../library-version.ts';
@@ -23,7 +24,7 @@ export function PlacementReview({ actions, entries, locked }: ReviewProps) {
         return null;
     }
     if (!selected) {
-        return <button disabled={locked || !!editing} onClick={() => select([])}>Review placements</button>;
+        return <PlacementActions actions={actions} linked={linked} locked={locked} review={() => select([])} />;
     }
     const preview = selected.length
         ? previewUpdates({ world, versions: entries, target: head, ids: selected })
@@ -59,6 +60,36 @@ export function PlacementReview({ actions, entries, locked }: ReviewProps) {
         <PlacementOptions
             {...{ world, entries, linked, selected, select, head, preview, locked: locked || !!editing, apply }}
         />
+    );
+}
+
+interface PlacementActionsProps {
+    readonly actions: LibraryActions;
+    readonly linked: readonly WorldObject[];
+    readonly locked: boolean;
+    readonly review: () => void;
+}
+
+function PlacementActions({ actions, linked, locked, review }: PlacementActionsProps) {
+    const { studio, close } = actions;
+    const view = studio.snapshot();
+    const { world, editing } = view;
+    const visit = !world.game && linked.length === 1 && !editing && !view.pending && !view.testing;
+    function showPlacement() {
+        studio.mode('Play', { visit: linked[0].id, action: 'Visit' });
+        if (studio.snapshot().mode === 'Play') {
+            close();
+        }
+    }
+    return (
+        <>
+            {visit
+                ? <button disabled={!canSwitchWorld(view)} onClick={showPlacement}>Visit in {world.name}</button>
+                : <small>{linked.length} placed in {world.name}</small>}
+            {view.mode === 'Play'
+                ? <small>Choose Edit world to change placements.</small>
+                : <button disabled={locked || !!editing} onClick={review}>Review placements</button>}
+        </>
     );
 }
 

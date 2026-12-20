@@ -9,7 +9,7 @@ import {
     X
 } from 'lucide-react';
 import {
-    useEffect,
+    useLayoutEffect,
     useRef,
     useState,
     type MouseEvent
@@ -187,8 +187,17 @@ interface HomePanelProps {
 
 function HomePanel({ panel, studio, enter, close }: HomePanelProps) {
     const dialog = useRef<HTMLDialogElement>(null);
-    useEffect(() => {
-        dialog.current?.showModal();
+    const previous = useRef<HTMLElement>(null);
+    useLayoutEffect(() => {
+        const element = dialog.current!;
+        element.showModal();
+        previous.current?.focus();
+        return () => {
+            if (document.activeElement instanceof HTMLElement && element.contains(document.activeElement)) {
+                previous.current = document.activeElement;
+            }
+            element.close();
+        };
     }, []);
 
     return (
@@ -197,10 +206,14 @@ function HomePanel({ panel, studio, enter, close }: HomePanelProps) {
             data-steps
             ref={dialog}
             aria-label={panel}
-            onClose={close}
+            onClose={(event) => {
+                if (!studio.snapshot().testing && !event.currentTarget.open) {
+                    close();
+                }
+            }}
         >
             <div data-panel-root style={{ display: 'contents' }}>
-                <div className="row">
+                <div className={panel === 'My library' ? 'row worlds-heading' : 'row'}>
                     <strong>{panel}</strong>
                     <button aria-label="Close" onClick={() => dialog.current?.close()}>
                         <X />

@@ -1,4 +1,5 @@
 import {
+    Activity,
     useEffect,
     useRef,
     useState,
@@ -78,12 +79,12 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
             residentFor(view.world.terrain)
         ? view.world.id
         : undefined;
+    const showHome = home && !studio.room && !view.busy;
     return (
         <ResidentPreferences playingWorld={playingWorld}>
-            {view.busy
-                ? <div className="loading">Opening Fjordfall…</div>
-                : home && !studio.room && !view.testing
-                ? (
+            {view.busy && <div className="loading">Opening Fjordfall…</div>}
+            {showHome && (
+                <Activity mode={view.testing ? 'hidden' : 'visible'}>
                     <HomeScreen
                         studio={studio}
                         audio={audio}
@@ -91,19 +92,20 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
                         resume={() => navigate('Continue')}
                         resumeCue={returnToPlay.resumeCue(view.world)}
                     />
-                )
-                : (
-                    <MachineSelection studio={studio} view={view}>
-                        <Workspace
-                            studio={studio}
-                            audio={audio}
-                            view={view}
-                            returnToPlay={returnToPlay}
-                            challengeState={challengeState}
-                            home={() => navigate('Home')}
-                        />
-                    </MachineSelection>
-                )}
+                </Activity>
+            )}
+            {!view.busy && (!showHome || view.testing) && (
+                <MachineSelection studio={studio} view={view}>
+                    <Workspace
+                        studio={studio}
+                        audio={audio}
+                        view={view}
+                        returnToPlay={returnToPlay}
+                        challengeState={challengeState}
+                        home={() => navigate('Home')}
+                    />
+                </MachineSelection>
+            )}
         </ResidentPreferences>
     );
 }

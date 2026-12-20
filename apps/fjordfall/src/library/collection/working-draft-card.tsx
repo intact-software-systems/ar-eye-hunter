@@ -4,10 +4,11 @@ import type { WorkingDraft } from '../working-drafts.ts';
 import { PortraitCard, type CardProps } from './portrait-card.tsx';
 
 export function WorkingDraftCard({ entry, actions, compact }: CardProps & { readonly entry: WorkingDraft; }) {
-    const { mode } = actions.studio.snapshot();
+    const { mode, testing } = actions.studio.snapshot();
+    const editorMode = testing?.libraryReturn?.mode ?? mode;
     return (
         <PortraitCard entry={entry} compact={compact}>
-            {mode === 'Play'
+            {editorMode === 'Play'
                 ? <small>Return to editing to open a copy.</small>
                 : <UseCopy entry={entry} actions={actions} locked={false} />}
             <LibraryGift item={entry.world.objects[0]} />

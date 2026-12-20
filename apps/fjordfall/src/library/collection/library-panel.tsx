@@ -10,6 +10,7 @@ import { RecipeLibrary } from '../../abilities/recipes/recipe-library.tsx';
 import { LibraryPostcards } from '../../controls/album/photo-album.tsx';
 import { FinishLibrary, PatternLibrary } from '../../materials/patterns/pattern-library.tsx';
 import { Thumbnail } from '../../rules/target-picker.tsx';
+import type { FjordWorld } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
 import { LibraryBackupPanel } from '../backup/library-backup-panel.tsx';
 import { LivingGallery } from '../gallery/living-gallery.tsx';
@@ -295,28 +296,36 @@ interface WorkingDraftState {
     readonly retry: () => void;
 }
 
+interface LoadedDrafts {
+    readonly studio: Studio;
+    readonly versions: LibraryVersion[];
+    readonly worlds: readonly FjordWorld[];
+    readonly result: WorkingDraftList;
+}
+
 function useWorkingDrafts(studio: Studio, versions: LibraryVersion[], ready: boolean): WorkingDraftState {
-    const [result, setResult] = useState<WorkingDraftList>();
+    const [loaded, setLoaded] = useState<LoadedDrafts>();
     const [attempt, retry] = useState(0);
     const { worlds, busy, status, draftSaving } = studio.snapshot();
     const active = ready && !busy && status === 'Saved' && !draftSaving;
     useEffect(() => {
         if (!active) {
-            setResult(undefined);
+            setLoaded(undefined);
             return;
         }
         let current = true;
-        setResult(undefined);
-        void studio.files.readWorkingDrafts(versions).then((list) => {
+        void studio.files.readWorkingDrafts(versions).then((result) => {
             if (current) {
-                setResult(list);
+                setLoaded({ studio, worlds, versions, result });
             }
         });
         return () => {
             current = false;
         };
     }, [studio, versions, worlds, active, attempt]);
-    return { result: active ? result : undefined, retry: () => retry(attempt + 1) };
+    // Reopening Home after trying a copy refreshes the same cards without dropping focus or expansion.
+    const current = active && loaded?.studio === studio && loaded.worlds === worlds && loaded.versions === versions;
+    return { result: current ? loaded.result : undefined, retry: () => retry(attempt + 1) };
 }
 
 interface WorkingDraftProps {

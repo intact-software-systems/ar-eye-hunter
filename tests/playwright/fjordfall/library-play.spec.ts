@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import {
     button,
     hasDrawingAndWater,
+    picture,
     worldFile
 } from './studio-controls.ts';
 
@@ -58,7 +59,7 @@ test('drive a saved creation and return to a different draft without changing ei
     const before = await worldFile(page);
     await button(page, 'Close').click();
     await openLibrary(page);
-    const play = card.getByRole('button', { name: 'Play', exact: true });
+    const play = card.getByRole('button', { name: 'Try a copy', exact: true });
     await expect(play).toBeEnabled();
     await play.press('Enter');
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
@@ -108,7 +109,22 @@ test('editing a copy, duplicating and placing preserve the original creation', a
     expect(await readVersion(page, card)).toBe(source);
 });
 
-test('play a draft from Home and return without entering the editor', async ({ page }) => {
+test('Back returns focus to the working draft tried from Home', async ({ page }) => {
+    await page.goto('/');
+    for (const action of ['Start drawing', 'Try the trout', 'Make 3D']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Home screen').click();
+    await button(page, 'My library').click();
+    const trial = button(page, 'Try a copy');
+    await trial.press('Enter');
+    await button(page, 'Back').click();
+    await expect(trial).toBeFocused();
+    await expect(button(page, 'Edit autosaved copy')).toBeEnabled();
+});
+
+test('Back returns to the same saved draft in both open and compact Home libraries', async ({ page }) => {
     await page.goto('/');
     for (const action of ['Start drawing', 'Try the trout', 'Make 3D']) {
         await button(page, action).click();
@@ -120,10 +136,25 @@ test('play a draft from Home and return without entering the editor', async ({ p
     await expect(page.getByText('Cloud', { exact: true })).toBeVisible();
     await button(page, 'Home').click();
     await button(page, 'My library').click();
-    const draft = page.getByRole('article').filter({ hasText: 'Cloud' });
-    await draft.getByRole('button', { name: 'Play', exact: true }).click();
+    const draft = page.getByRole('article').filter({ has: page.getByText('Cloud', { exact: true }) });
+    const trial = draft.getByRole('button', { name: 'Try a copy', exact: true });
+    await trial.press('Enter');
     await expect(button(page, 'Restart')).toBeVisible();
     await button(page, 'Back').click();
+    await expect(trial).toBeFocused();
+    const duplicate = draft.getByRole('button', { name: 'Duplicate in library' });
+    await duplicate.click();
+    await duplicate.click();
+    await draft.getByRole('button', { name: /Show actions/ }).click();
+    await trial.click();
+    await expect(button(page, 'Restart')).toBeVisible();
+    await button(page, 'Back').click();
+    await expect(draft.getByRole('button', { name: /Hide actions/ })).toBeVisible();
+    await expect(button(page, 'Close')).toBeInViewport({ ratio: .99 });
+    await expect(trial).toBeInViewport({ ratio: .99 });
+    await expect(trial).toBeFocused();
+    await picture(page, 'compact-library-back');
+    await button(page, 'Close').click();
     await expect(button(page, 'My library')).toBeVisible();
     await expect(page).not.toHaveURL(/#studio/);
 });
@@ -146,7 +177,7 @@ test('a saved swimmer starts in water with steering and can restart without chan
     await page.getByLabel('Library name', { exact: true }).fill('Midnight fish');
     await button(page, 'Save creation').click();
     const fish = page.getByRole('article').filter({ hasText: 'Midnight fish' });
-    await fish.getByRole('button', { name: 'Play', exact: true }).click();
+    await fish.getByRole('button', { name: 'Try a copy', exact: true }).click();
     await button(page, 'Dive').click();
     await button(page, 'Restart').click();
     await expect.poll(async () =>
@@ -181,7 +212,7 @@ test('library Play preserves an unfinished rule and its target picker', async ({
     await page.getByLabel('Find target').fill('Top');
     await page.locator('.targets').getByRole('button', { name: 'Topaz' }).click();
     await openLibrary(page);
-    await gem.getByRole('button', { name: 'Play', exact: true }).click();
+    await gem.getByRole('button', { name: 'Try a copy', exact: true }).click();
     await expect(button(page, 'Save rule')).toBeHidden();
     await button(page, 'Back').click();
 
@@ -233,7 +264,34 @@ test('library Play keeps a Create rule before choosing any target', async ({ pag
     }
     await page.getByLabel('When').selectOption('Touch begins');
     await openLibrary(page);
-    await draft.getByRole('button', { name: 'Play', exact: true }).click();
+    await draft.getByRole('button', { name: 'Try a copy', exact: true }).click();
     await button(page, 'Back').click();
     await expect(page.getByLabel('When')).toHaveValue('Touch begins', { timeout: 3000 });
+});
+
+test('Home library distinguishes visiting the placed fish from trying a copy', async ({ page }) => {
+    await page.goto('/');
+    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim now']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Dive')).toBeVisible();
+    await button(page, 'Home screen').click();
+    await button(page, 'My library').click();
+    const visit = button(page, 'Visit in Archipelago');
+    await expect(visit).toBeEnabled({ timeout: 3000 });
+    await visit.click();
+    await expect(button(page, 'Follow fish')).toBeVisible();
+    await button(page, 'Edit world').click();
+    const before = await worldFile(page);
+    await button(page, 'Close').click();
+    await button(page, 'Home screen').click();
+    await button(page, 'My library').click();
+    await expect(visit).toBeEnabled();
+    await button(page, 'Try a copy').click();
+    await expect(button(page, 'Restart')).toBeVisible();
+    await button(page, 'Back').click();
+    await expect(page.getByRole('dialog', { name: 'My library' })).toBeVisible();
+    await button(page, 'Close').click();
+    await button(page, 'Continue').click();
+    expect((await worldFile(page)).world).toEqual(before.world);
 });
