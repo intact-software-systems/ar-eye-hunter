@@ -659,7 +659,7 @@ describe('IndexedDB AL runtime stores', () => {
             )
         );
 
-        expect(admitted).toEqual({ kind: 'committed' });
+        expect(admitted).toMatchObject({ kind: 'committed', writtenRepairHintEffectId: expect.stringMatching(/^repair-hint:/) });
         expect((await admissionStore.readRepairMessage(revealing.id.msgId, planner)).nacks).toHaveLength(1);
 
         await vi.advanceTimersByTimeAsync(21);
