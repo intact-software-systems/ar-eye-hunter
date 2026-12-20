@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
     computeAlmUpgradeRehearsalChecks,
-    type AlmUpgradeRehearsalRecord
+    type AlmUpgradeRehearsalRecord,
+    type RehearsalSignal,
+    type RehearsalStorageEvent
 } from '../../../../tests/playwright/alm-upgrade-rehearsal/compute-alm-upgrade-rehearsal-checks.ts';
 
 const PREVIOUS = { id: 'a'.repeat(40), committedAtEpochMs: 1_000 };
@@ -11,8 +13,8 @@ const SERVING_AT = 10_000;
 
 function toLog(input: {
     build: typeof PREVIOUS;
-    signals?: readonly unknown[];
-    storage?: readonly unknown[];
+    signals?: readonly RehearsalSignal[];
+    storage?: readonly RehearsalStorageEvent[];
 }) {
     return {
         pageBuild: input.build,
@@ -25,16 +27,36 @@ function toLog(input: {
     };
 }
 
-const NEWER = { atEpochMs: SERVING_AT + 11_000, reason: 'server-build-newer', pageBuild: PREVIOUS, serverBuild: NEXT };
-const RECLAIMED = { atEpochMs: SERVING_AT + 16_000, reason: 'storage-reclaimed', pageBuild: PREVIOUS };
+const NEWER: RehearsalSignal = {
+    atEpochMs: SERVING_AT + 11_000,
+    reason: 'server-build-newer',
+    pageBuild: PREVIOUS,
+    serverBuild: NEXT
+};
+const RECLAIMED: RehearsalSignal = { atEpochMs: SERVING_AT + 16_000, reason: 'storage-reclaimed', pageBuild: PREVIOUS };
 const ACKNOWLEDGED = { kind: 'settled', state: 'acknowledged', admittedDurable: true, failure: null, elapsedMs: 50 } as const;
-const SUPERSEDED_FAILURE = { kind: 'storage-unavailable', cause: 'superseded' };
+const SUPERSEDED_FAILURE = { kind: 'storage-unavailable', cause: 'superseded' } as const;
 const RESET = {
+    atEpochMs: SERVING_AT + 15_000,
     kind: 'reset',
     storeId: 'db',
-    event: { reason: 'schema-mismatch', foundSchemaId: 'previous-schema', deletedRecords: 17 }
+    event: {
+        dbName: 'db',
+        schemaId: 'next-schema',
+        reason: 'schema-mismatch',
+        foundSchemaId: 'previous-schema',
+        deletedRecords: 17
+    }
+} as const satisfies RehearsalStorageEvent;
+const SUPERSEDED_HEALTH: RehearsalStorageEvent = {
+    atEpochMs: SERVING_AT + 16_000,
+    kind: 'health',
+    storeId: 'store',
+    status: 'failing',
+    lastFailure: { cause: 'superseded', detail: 'schema identity differs' },
+    lastRecoveryPointAtMs: undefined,
+    oldestUnsavedAgeMs: undefined
 };
-const SUPERSEDED_HEALTH = { kind: 'health', storeId: 'store', status: 'failing', lastFailure: { cause: 'superseded' } };
 
 function createPassingRecord(): AlmUpgradeRehearsalRecord {
     const tab = { browser: 'chromium', variant: 'other-login' } as const;
@@ -131,7 +153,7 @@ describe('computeAlmUpgradeRehearsalChecks', () => {
     it('fails the reclaim check when a new tab reclaims nothing or finds another schema', () => {
         const record = createPassingRecord();
         const [first, second] = record.newTabs;
-        const otherSchema = { ...RESET, event: { ...RESET.event, foundSchemaId: 'unknown' } };
+        const otherSchema = { ...RESET, event: { ...RESET.event, foundSchemaId: 'another-schema' } };
 
         expect(findFailed({ ...record, newTabs: [{ ...first!, log: toLog({ build: NEXT }) }, second!] }))
             .toEqual(['new-tab-reclaims']);

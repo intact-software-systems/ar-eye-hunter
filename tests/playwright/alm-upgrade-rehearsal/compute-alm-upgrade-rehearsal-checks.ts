@@ -1,17 +1,22 @@
-/** A build as the API and a page state it: the commit id and its commit time. */
-export interface RehearsalBuildIdentity {
-    readonly id: string;
-    readonly committedAtEpochMs: number;
-}
+import type { RallarPageReloadSignal } from '../../../packages/shared-web/browser/page-reload/rallar-page-reload-facade.ts';
+import type { ALDeliveryFailure } from '../../../packages/shared/alm/delivery/al-delivery-failure.ts';
+import type { ALStorageEvent } from '../../../packages/shared/alm/storage/al-storage-event.ts';
+import type { PlatformBuild } from '../../../packages/shared/api/api-config.ts';
 
-/** What one rehearsal page records (`readRehearsalPageLog`); entries stay untyped JSON as the page wrote them. */
+/** A reload signal as the page heard it, with the page's clock. */
+export type RehearsalSignal = RallarPageReloadSignal & Readonly<{ atEpochMs: number; }>;
+
+/** A `storage` diagnostics event as the page heard it, with the page's clock. */
+export type RehearsalStorageEvent = ALStorageEvent & Readonly<{ atEpochMs: number; }>;
+
+/** What one rehearsal page records (`readRehearsalPageLog`). */
 export interface RehearsalLog {
-    readonly pageBuild: RehearsalBuildIdentity | null;
+    readonly pageBuild: PlatformBuild | null;
     /** The session the page's facade holds now, which another tab's login on the same origin can replace. */
     readonly sessionId: string | null;
-    readonly signals: readonly unknown[];
-    readonly storage: readonly unknown[];
-    readonly stale: unknown;
+    readonly signals: readonly RehearsalSignal[];
+    readonly storage: readonly RehearsalStorageEvent[];
+    readonly stale: RallarPageReloadSignal | null;
     /** Promise rejections no page code handled, first line each. */
     readonly unhandledRejections: readonly string[];
     readonly socket: Readonly<{ isOpen: boolean; reconnectAttempts: number; }>;
@@ -21,7 +26,7 @@ export interface RehearsalSend {
     readonly kind: 'settled' | 'refused-at-call';
     readonly state?: string;
     readonly admittedDurable?: boolean;
-    readonly failure?: unknown;
+    readonly failure?: ALDeliveryFailure | null;
     readonly elapsedMs: number;
     readonly message?: string;
 }
@@ -45,12 +50,12 @@ export interface RehearsalOldTabEnd extends RehearsalTabStep {
 }
 
 export interface AlmUpgradeRehearsalRecord {
-    readonly previous: RehearsalBuildIdentity;
-    readonly next: RehearsalBuildIdentity;
+    readonly previous: PlatformBuild;
+    readonly next: PlatformBuild;
     readonly previousSchemaId: string;
     readonly nextSchemaId: string;
-    readonly previousServerBuild: RehearsalBuildIdentity | null;
-    readonly newServerBuild: RehearsalBuildIdentity | null;
+    readonly previousServerBuild: PlatformBuild | null;
+    readonly newServerBuild: PlatformBuild | null;
     readonly deploy: Readonly<{ stopStartedAtMs: number; newBuildServingAtMs: number; downMs: number; }>;
     readonly beforeDeploy: readonly RehearsalTabStep[];
     readonly afterDeploy: readonly RehearsalTabStep[];
@@ -80,11 +85,10 @@ export function computeAlmUpgradeRehearsalChecks(record: AlmUpgradeRehearsalReco
             'open-tab-told-to-reload',
             'An open tab of the previous build signals server-build-newer, naming both builds, once.',
             findTabs(record.afterDeploy, (tab) => {
-                const signals = tab.log.signals.filter((signal) =>
-                    readField(signal, 'reason') === 'server-build-newer'
-                );
-                return signals.length === 1 && isSameBuild(readField(signals[0], 'pageBuild'), record.previous) &&
-                    isSameBuild(readField(signals[0], 'serverBuild'), record.next);
+                const signals = tab.log.signals.filter((signal) => signal.reason === 'server-build-newer');
+                const [signal] = signals;
+                return signals.length === 1 && signal?.reason === 'server-build-newer' &&
+                    isSameBuild(signal.pageBuild, record.previous) && isSameBuild(signal.serverBuild, record.next);
             })
         ),
         toCheck(
@@ -100,9 +104,8 @@ export function computeAlmUpgradeRehearsalChecks(record: AlmUpgradeRehearsalReco
                 (tab) =>
                     isAcknowledgedDurable(tab.send) &&
                     tab.log.storage.some((entry) =>
-                        readField(entry, 'kind') === 'reset' &&
-                        readField(readField(entry, 'event'), 'reason') === 'schema-mismatch' &&
-                        readField(readField(entry, 'event'), 'foundSchemaId') === record.previousSchemaId
+                        entry.kind === 'reset' && entry.event.reason === 'schema-mismatch' &&
+                        entry.event.foundSchemaId === record.previousSchemaId
                     )
             )
         ),
@@ -113,13 +116,12 @@ export function computeAlmUpgradeRehearsalChecks(record: AlmUpgradeRehearsalReco
                 record.oldTabsAfterReclaim.filter((tab) => tab.variant === 'other-login'),
                 (tab) =>
                     tab.send.kind === 'settled' && tab.send.state === 'failed' &&
-                    readField(tab.send.failure, 'kind') === 'storage-unavailable' &&
-                    readField(tab.send.failure, 'cause') === 'superseded' &&
+                    tab.send.failure?.kind === 'storage-unavailable' && tab.send.failure.cause === 'superseded' &&
                     tab.log.storage.some((entry) =>
-                        readField(entry, 'kind') === 'health' && readField(entry, 'status') === 'failing' &&
-                        readField(readField(entry, 'lastFailure'), 'cause') === 'superseded'
+                        entry.kind === 'health' && entry.status === 'failing' &&
+                        entry.lastFailure?.cause === 'superseded'
                     ) &&
-                    tab.log.signals.filter((signal) => readField(signal, 'reason') === 'storage-reclaimed').length === 1
+                    tab.log.signals.filter((signal) => signal.reason === 'storage-reclaimed').length === 1
             )
         ),
         toCheck(
@@ -150,11 +152,6 @@ function isAcknowledgedDurable(send: RehearsalSend): boolean {
     return send.kind === 'settled' && send.state === 'acknowledged' && send.admittedDurable === true;
 }
 
-function isSameBuild(found: unknown, expected: RehearsalBuildIdentity): boolean {
-    return readField(found, 'id') === expected.id &&
-        readField(found, 'committedAtEpochMs') === expected.committedAtEpochMs;
-}
-
-function readField(value: unknown, name: string): unknown {
-    return typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[name] : undefined;
+function isSameBuild(found: PlatformBuild | null, expected: PlatformBuild): boolean {
+    return found?.id === expected.id && found.committedAtEpochMs === expected.committedAtEpochMs;
 }

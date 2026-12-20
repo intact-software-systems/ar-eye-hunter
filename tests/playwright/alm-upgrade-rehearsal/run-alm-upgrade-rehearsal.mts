@@ -18,7 +18,7 @@ import {
 import { build as esbuild } from 'esbuild';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -31,6 +31,7 @@ import {
     type ManagedApiServer
 } from '../../../packages/shared-test/black-box-runner/managed-api/api-v1-managed-process-lifecycle.mts';
 import { toPageBuildDefine } from '../../../packages/shared-web/browser/page-reload/page-build.ts';
+import type { PlatformBuild } from '../../../packages/shared/api/api-config.ts';
 
 import {
     connectRehearsalPage,
@@ -42,7 +43,6 @@ import {
 import {
     computeAlmUpgradeRehearsalChecks,
     type AlmUpgradeRehearsalRecord,
-    type RehearsalBuildIdentity,
     type RehearsalLog,
     type RehearsalTabStep,
     type RehearsalVariant
@@ -199,7 +199,6 @@ async function waitFor(url: string, timeoutMs: number): Promise<void> {
 
 const BROWSER_TYPES: Readonly<Record<string, BrowserType>> = { chromium, webkit, firefox };
 const PASSWORD = 'rehearsal-secret';
-const SCHEMA_ID_PATTERN = /export const AL_ADMISSION_SCHEMA_ID = '([^']+)';/;
 
 /** One browser's open tab of the previous build, and the context whose origin storage it shares. */
 interface OldTab {
@@ -246,14 +245,15 @@ function observePageErrors(page: Page): PageErrors {
     return errors;
 }
 
-function readSchemaId(build: RehearsalBuild): string {
-    const source = readFileSync(join(build.root, 'packages/shared/alm/open-indexed-db-admission-database.ts'), 'utf8');
-    const found = SCHEMA_ID_PATTERN.exec(source)?.[1];
-    assert.ok(found, `No AL_ADMISSION_SCHEMA_ID in ${build.root}.`);
-    return found;
+/** The schema id the checkout's own ALM opener stamps, read from its module. */
+async function readSchemaId(build: RehearsalBuild): Promise<string> {
+    const opener: typeof import('../../../packages/shared/alm/open-indexed-db-admission-database.ts') = await import(
+        join(build.root, 'packages/shared/alm/open-indexed-db-admission-database.ts')
+    );
+    return opener.AL_ADMISSION_SCHEMA_ID;
 }
 
-async function readServerBuild(): Promise<RehearsalBuildIdentity | null> {
+async function readServerBuild(): Promise<PlatformBuild | null> {
     return (await (await fetch(`${apiBaseUrl}/api/time`)).json()).build;
 }
 
@@ -355,8 +355,8 @@ async function runRehearsal(
             record: {
                 previous: { id: previous.id, committedAtEpochMs: previous.committedAtEpochMs },
                 next: { id: next.id, committedAtEpochMs: next.committedAtEpochMs },
-                previousSchemaId: readSchemaId(previous),
-                nextSchemaId: readSchemaId(next),
+                previousSchemaId: schemaIds.previous,
+                nextSchemaId: schemaIds.next,
                 previousServerBuild,
                 newServerBuild,
                 deploy: { stopStartedAtMs, newBuildServingAtMs, downMs: newBuildServingAtMs - stopStartedAtMs },
@@ -380,7 +380,8 @@ async function runRehearsal(
 const SIGNAL_WAIT_MS = 90_000;
 const RECLAIM_SIGNAL_WAIT_MS = 10_000;
 
-assert.notEqual(readSchemaId(previous), readSchemaId(next), 'The new build must bump AL_ADMISSION_SCHEMA_ID.');
+const schemaIds = { previous: await readSchemaId(previous), next: await readSchemaId(next) };
+assert.notEqual(schemaIds.previous, schemaIds.next, 'The new build must bump AL_ADMISSION_SCHEMA_ID.');
 buildSpa(previous);
 buildSpa(next);
 const runtimes = { previous: await bundleRehearsalRuntime(previous), next: await bundleRehearsalRuntime(next) };

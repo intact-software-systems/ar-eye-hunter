@@ -1,6 +1,11 @@
 import type { Page } from '@playwright/test';
 
-import type { RehearsalLog, RehearsalSend } from './compute-alm-upgrade-rehearsal-checks.ts';
+import type {
+    RehearsalLog,
+    RehearsalSend,
+    RehearsalSignal,
+    RehearsalStorageEvent
+} from './compute-alm-upgrade-rehearsal-checks.ts';
 
 export interface RehearsalPageConnectInput {
     /** The build's browser runtime, bundled from its own checkout (`bundleRehearsalRuntime`). */
@@ -36,8 +41,8 @@ export async function connectRehearsalPage(
     await page.addScriptTag({ content: input.runtime });
     return await page.evaluate(async ({ probe, runtimeGlobal, apiBaseUrl, login, roomId, topicId, typeId }) => {
         const { rallar, getPageBuild }: RehearsalRuntime = Reflect.get(globalThis, runtimeGlobal);
-        const signals: unknown[] = [];
-        const storage: unknown[] = [];
+        const signals: RehearsalSignal[] = [];
+        const storage: RehearsalStorageEvent[] = [];
         const unhandledRejections: string[] = [];
         globalThis.addEventListener('unhandledrejection', (event) => {
             unhandledRejections.push(String(event.reason).split('\n')[0]!.slice(0, 300));
