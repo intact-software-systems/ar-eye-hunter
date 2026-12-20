@@ -63,8 +63,8 @@ const NONZERO_LEADING_DIGITS = 9;
  * D190: seq 2 arrives after the buffered sends of one ordering key, and the receiver delivers them all: seq 3 to 66 on
  * both carriers. The sender's head only moves forward, so the sends leave in order and the transport reorders them: seq
  * 1 opens the receiver's track, seq 2 is held by its message id over `ws` and lost by it over `rtc`
- * ({@link toHeldSeqSendCommands}), the later sends are held by the type while they are
- * sent, at the runner's pace, and leave together, then seq 2 is released. A browser session gives a gap up 7 to 10.5 s
+ * ({@link toHeldSeqSendCommands}), the later sends are held by the type while they are sent, at the runner's pace, and
+ * leave together, then seq 2 is released (over `rtc`: its loss ends). A browser session gives a gap up 7 to 10.5 s
  * after it opens, so the gap must not open while the sends are paced out: it opens at the release of the later sends
  * and closes one fault command later. A receiver with no position enters a recorded track at its first copy, so seq 1
  * goes first: an entry at seq 3 would leave seq 2 below it. The sends ask for no receipt: the receiver cannot
@@ -142,7 +142,9 @@ function toBufferedSends(sender: AlmConformanceStepInput): readonly RallarBlackB
  * completes. An RTC `drop` cannot lose a copy: it settles the attempt before submission, which the sender reads as
  * `not-ready`. A send held at submission over `rtc` would stay pending, and the sender sends no later message of the
  * track while an earlier first send is pending (D1128): seq 3 to 66 would wait behind it and the receiver would buffer
- * none of them.
+ * none of them. A known race stays open (D1128): `hold-buffered` follows the type hold's release at once, so seq 2's
+ * next attempt can be held again before its lost copy leaves; it then leaves at `release-buffered`, one command before
+ * its loss ends, and may arrive intact.
  */
 function toHeldSeqSendCommands(
     sender: AlmConformanceStepInput,
@@ -165,11 +167,11 @@ function toHeldSeqSendCommands(
 }
 
 /**
- * The buffered sends leave together once they are all sent, and seq 2 right after them, and its admission is observed:
- * the receiver's gap is open from seq 3's arrival until seq 2's, one fault command later. The cell assumes that gap
- * closes before a browser session's 7 to 10.5 s wait (ruled 2026-12-17) runs out; that is a premise, not a promise.
- * Over `rtc` a sender that resends the held backlog out of sequence order breaks it; its lane ledger entry names that
- * cause.
+ * The buffered sends leave together once they are all sent, and seq 2 right after them (over `rtc` its first send
+ * already completed, so only its repair follows), and its admission is observed: the receiver's gap is open from seq
+ * 3's arrival until seq 2's, one fault command later. The cell assumes that gap closes before a browser session's 7 to
+ * 10.5 s wait (ruled 2026-12-17) runs out; that is a premise, not a promise. Over `rtc` a sender that resends the held
+ * backlog out of sequence order breaks it; its lane ledger entry names that cause.
  */
 function toReleaseCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const step = { ...sender, index: HELD_SEQ };
@@ -185,9 +187,10 @@ function toReleaseCommands(sender: AlmConformanceStepInput): readonly RallarBlac
 
 /**
  * Every send's lifetime. Seq 2 is the earliest send still live at the drain: it must outlive the held block that
- * carries its own send, with the faults that move its hold from the type to its message id, the buffered sends' loop,
- * its release and admission, the cue, and the receiver's count, which opens at the cue; the count's window is a
- * verdict's. The block's fault before seq 2's send adds its own budget, which only lengthens the lifetime.
+ * carries its own send, with the faults that move its hold from the type to its message id (over `rtc`: to its
+ * strip-proof loss), the buffered sends' loop, its release and admission, the cue, and the receiver's count, which
+ * opens at the cue; the count's window is a verdict's. The block's fault before seq 2's send adds its own budget, which
+ * only lengthens the lifetime.
  */
 function computeBufferedTrackTtlMs(sender: AlmConformanceStepInput): number {
     const heldBlockMs = computeCommandsTimeoutMs(
