@@ -15,6 +15,7 @@ import {
     type MouseEvent
 } from 'react';
 
+import { useHomePanelBack } from '../controls/actions/dialog-back.ts';
 import { ExplorerEditor } from '../controls/explorer/explorer-editor.tsx';
 import { DeviceSettings } from '../controls/settings/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
@@ -188,6 +189,7 @@ interface HomePanelProps {
 function HomePanel({ panel, studio, enter, close }: HomePanelProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     const previous = useRef<HTMLElement>(null);
+    const back = useHomePanelBack(dialog, panel);
     useLayoutEffect(() => {
         const element = dialog.current!;
         element.showModal();
@@ -206,6 +208,7 @@ function HomePanel({ panel, studio, enter, close }: HomePanelProps) {
             data-steps
             ref={dialog}
             aria-label={panel}
+            onCancel={back.cancel}
             onClose={(event) => {
                 if (!studio.snapshot().testing && !event.currentTarget.open) {
                     close();
@@ -215,13 +218,13 @@ function HomePanel({ panel, studio, enter, close }: HomePanelProps) {
             <div data-panel-root style={{ display: 'contents' }}>
                 <div className={panel === 'My library' ? 'row worlds-heading' : 'row'}>
                     <strong>{panel}</strong>
-                    <button aria-label="Close" onClick={() => dialog.current?.close()}>
+                    <button aria-label="Close" onClick={back.close}>
                         <X />
                     </button>
                 </div>
                 {panel === 'My library' && <LibraryPanel studio={studio} close={enter} expanded>{null}</LibraryPanel>}
                 {panel === 'Play together' && <Together studio={studio} expanded />}
-                {panel === 'My explorer' && <ExplorerEditor studio={studio} close={() => dialog.current?.close()} />}
+                {panel === 'My explorer' && <ExplorerEditor studio={studio} close={back.close} />}
                 {panel === 'Settings' && <DeviceSettings studio={studio} />}
             </div>
         </dialog>

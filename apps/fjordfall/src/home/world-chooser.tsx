@@ -1,11 +1,11 @@
 import { X } from 'lucide-react';
 import {
-    useEffect,
     useLayoutEffect,
     useRef,
     useState
 } from 'react';
 
+import { useHomePanelBack } from '../controls/actions/dialog-back.ts';
 import { Adventures, FeaturedAdventures } from '../games/adventures.tsx';
 import { littleFjordVillage } from '../games/village/little-fjord-village.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
@@ -41,7 +41,6 @@ function useWorldDetail(dialog: React.RefObject<HTMLDialogElement | null>) {
     function visit(next: WorldDetail, button: HTMLButtonElement) {
         position.current = dialog.current?.querySelector('.world-choices')?.scrollTop ?? 0;
         origin.current = button;
-        history.pushState({ worldDetail: next }, '');
         setDetail(next);
     }
 
@@ -62,27 +61,17 @@ function useWorldDetail(dialog: React.RefObject<HTMLDialogElement | null>) {
             return;
         }
         panel.querySelector<HTMLButtonElement>('.world-return')?.focus();
-        // A template opens a child panel on this same dialog. Unwind it before leaving Design.
-        function back() {
-            if (panel?.ariaLabel !== 'Choose world') {
-                history.pushState({ worldDetail: detail }, '');
-                panel?.dispatchEvent(new Event('cancel', { cancelable: true }));
-                return;
-            }
-            setDetail(undefined);
-        }
-        window.addEventListener('popstate', back);
-        return () => window.removeEventListener('popstate', back);
     }, [dialog, detail]);
-    return { detail, visit };
+    return { detail, visit, back: () => setDetail(undefined) };
 }
 
 export function WorldChooser({ studio, enter, close, open, create, locked }: WorldChooserProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [pending, setPending] = useState(false);
-    const { detail, visit } = useWorldDetail(dialog);
+    const { detail, visit, back } = useWorldDetail(dialog);
     const [featured, showFeatured] = useState(true);
-    useEffect(() => {
+    const panel = useHomePanelBack(dialog, 'Choose world');
+    useLayoutEffect(() => {
         dialog.current?.showModal();
     }, []);
 
@@ -91,26 +80,25 @@ export function WorldChooser({ studio, enter, close, open, create, locked }: Wor
             data-steps
             ref={dialog}
             aria-label="Choose world"
-            onClose={() => {
-                if (detail && history.state?.worldDetail === detail) {
-                    history.back();
-                }
-                close();
-            }}
+            onClose={close}
             onCancel={(event) => {
                 if (pending || detail) {
                     event.preventDefault();
+                    // A template has its own cancel handler on this same dialog.
                     if (!pending && dialog.current?.ariaLabel === 'Choose world') {
-                        history.back();
+                        back();
                     }
+                }
+                else {
+                    panel.cancel(event);
                 }
             }}
         >
             {pending && <strong role="status">Saving adventure…</strong>}
             <div inert={pending} data-panel-root style={{ display: 'contents' }}>
                 <div className="row">
-                    <WorldDestinations {...{ studio, enter, detail, visit, featured, showFeatured }} />
-                    <button aria-label="Close" onClick={() => dialog.current?.close()}>
+                    <WorldDestinations {...{ studio, enter, detail, visit, back, featured, showFeatured }} />
+                    <button aria-label="Close" onClick={panel.close}>
                         <X />
                     </button>
                 </div>
@@ -157,11 +145,11 @@ interface WorldDestinationsProps extends ReturnType<typeof useWorldDetail> {
     readonly showFeatured: (active: boolean) => void;
 }
 
-function WorldDestinations({ studio, enter, detail, visit, featured, showFeatured }: WorldDestinationsProps) {
+function WorldDestinations({ studio, enter, detail, visit, back, featured, showFeatured }: WorldDestinationsProps) {
     if (detail) {
         return (
             <>
-                <button className="world-return" onClick={() => history.back()}>
+                <button className="world-return" onClick={back}>
                     {detail !== 'Design' ? 'Back' : 'Back to worlds'}
                 </button>
                 {detail === 'Design' && <small>Close clears design</small>}
@@ -185,7 +173,7 @@ function WorldDestinations({ studio, enter, detail, visit, featured, showFeature
     );
 }
 
-interface PlayChoicesProps extends Omit<WorldChooserProps, 'close'>, ReturnType<typeof useWorldDetail> {
+interface PlayChoicesProps extends Omit<WorldChooserProps, 'close'>, Pick<WorldDestinationsProps, 'detail' | 'visit'> {
     readonly featured: boolean;
     readonly pending: boolean;
     readonly setPending: (pending: boolean) => void;

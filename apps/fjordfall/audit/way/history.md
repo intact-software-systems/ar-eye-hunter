@@ -61,3 +61,13 @@ The phone sweep stopped at Draw mine in the fish, bird and house journey. Build 
 Holding a Redo write exposed an enabled button on the old build even while the action would refuse. A failed Redo also left it enabled. Build now uses the same world readiness check as Play and waits for any placement in progress. Save failure leaves Retry in charge. The player still chooses when to start another drawing after recovery.
 
 The [two new regressions](../../../../tests/playwright/fjordfall/draw-play-repeat.spec.ts) cover release and retry. An independent touch check at 390 and 820 verified that the button enabled automatically after each successful write. The new sheet exported zero painted cells and one retained object. Both the standard and compact three-creation journeys reached the fourth drawing and reopened offline on both engines.
+
+## Closing Home panels one at a time
+
+On a fresh visit, browser Back left the document with My library, Settings, Play together, My explorer or Choose world open. After editing, Back could leave both Living gallery and My library open. The next Back exited. We reproduced all six failures and a separate extra step after using Close or Escape.
+
+The [dialog handler](../../src/controls/actions/dialog-back.ts) now shares one browser history entry with the editor. Back leaves the gallery for the same library and the library for Home. In the chooser it unwinds My templates, Design and the chooser in turn. The dedicated Back to featured action switches lists. Close and Escape return focus to the launcher. Close with a missing marker stays in the app. No extra action is required to reopen a panel.
+
+The [browser regression](../../../../tests/playwright/fjordfall/home-panel-back.spec.ts) uses a real prior document and checks the URL and focused element. Thirty checks passed, then 22 after the missing-marker guard. Independent compact WebKit runs repeated Close, Escape and reopen, recovered Dive through Continue and verified the entire world export after trying a copy. Double Close stayed on Home and Blank world entered the studio.
+
+**Remaining exception.** Reload with a Home panel open returns to Home. Browser Back can take an extra step to leave. Do not navigate to a previous document automatically on startup. No loss of work or growing stack was seen in those checks. Physical edge swipes remain unverified.

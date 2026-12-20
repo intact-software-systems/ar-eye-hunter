@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import type { Studio } from '../../world/studio.ts';
+import { armBack, dismissDialog } from './dialog-back.ts';
 
 interface BackNavigation {
     readonly studio: Studio;
@@ -77,26 +78,11 @@ function dismissTools() {
     return !!hide;
 }
 
-function dismissDialog(dialog: HTMLDialogElement) {
-    const exit = dialog.querySelector<HTMLButtonElement>('[data-creation-back]');
-    if (exit) {
-        exit.click();
-    }
-    else if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) {
-        dialog.close();
-    }
-}
-
 function listenForBack({ studio, active, back, home }: BackNavigation) {
-    function arm() {
-        if (!history.state?.creation) {
-            history.pushState({ creation: true }, '');
-        }
-    }
-    arm();
+    armBack();
     function previous() {
         if (studio.savingPlacement) {
-            arm();
+            armBack();
             return;
         }
         const dialog = document.querySelector<HTMLDialogElement>('dialog[open]:focus-within') ??
@@ -111,7 +97,7 @@ function listenForBack({ studio, active, back, home }: BackNavigation) {
             home();
             return;
         }
-        arm();
+        armBack();
     }
     function escape(event: KeyboardEvent) {
         if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) {
