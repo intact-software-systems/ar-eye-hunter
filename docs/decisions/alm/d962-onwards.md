@@ -7003,7 +7003,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   delivered in two runs. The receiver's control-admission turns inside drains fell to 0: oldest
   first did remove the NACK turns, and the drains then completed 0 or 1 sends each.
 - Lane, as built (098c512d54 merged into #1195's head ada144c1d5, local, measured; it depends on
-  D1125's provisional selection-close rule, then on #1211's branch), the cell unchanged, over rtc, 5 runs each:
+  #1211's provisional selection-close rule, measured on #1211's branch, not on #1215's), the cell unchanged, over rtc, 5 runs each:
   unthrottled, all 66 delivered in order, no track break, seq 2 first after the release, release to
   last arrival 1.8 to 2.6 s, every run failing only `promoted-release` (the conflict below); at 6x
   CPU throttle, no track break and seq 2 first, release to last arrival 12.5 to 25.2 s, 66 delivered
@@ -7088,7 +7088,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   refused seq 2's first copy and every repair inside the loss as `unauthorized`: 4 a run
   unthrottled (the fourth repair was delivered), 5 at 6x. No refused copy is charged again: the
   charge follows the request number, not the refusal.
-- Why ws fails at 6x, and the earlier 6x failure: over `ws` seq 2 is still held at submission, so
+- Why ws fails at 6x, and the earlier 6x failure (a hypothesis: no 6x run without the gate on the
+  same base is recorded, so the gate is not yet shown to be the cause rather than the runner): over `ws` seq 2 is still held at submission, so
   the gate holds seq 3 to 66 behind it; none leaves before the release (unthrottled seq 3 arrived
   0.26 s after it), so the WS server buffers nothing either. After the release the drain is slow at
   6x: of 11 sender durable drains in the count's window (ws-t6-2), 5 claimed 16 and completed none,
@@ -7097,6 +7098,15 @@ option texts were the drafted options with their costs. The shortened wording sh
   (38)", b-merge-t6-5) is the same: #1195's `hold-buffered` released seq 3 to 66 together at
   63.1 s, the first arrived 4.4 s later, and 12 of 19 durable drains in the window claimed 16 and
   completed none (0.7 to 2.1 s each); 38 had arrived when the count closed at 90.4 s.
+- A first send stuck `not-ready` (from the code, 2026-12-20): a `not-ready` outcome releases the row
+  as `RETRY` with no attempt counted (`work/al-work-queue-port.ts` `toReleaseDisposition`), so it
+  never exhausts; the gate holds every later first send of the track to that send's recipients
+  while it is pending, and each held send is itself pending, so the hold carries past the walk's 16
+  sequences. What bounds it is the stuck send's own end: it is sent, its message ends or is
+  superseded, its receipt completes, or it expires at its TTL. `main`'s observation run
+  50666729901 (e8f7246718, rtc two-agent, this cell) had seq 63 and 64 `not-ready` on every claim
+  from 81.1 s to past 257.9 s while 65 completed and 66 was sent, and the receiver gave up; with
+  the gate 65 and 66 would wait for 63 instead, until it leaves or expires. Not measured.
 - Open, for the maintainer: as built the cell passes unthrottled and fails at 6x on both carriers.
   Over rtc the loss outlasts the receiver's four requests; over ws, and on #1195's cell over rtc,
   the gated drain completes too few sends a batch. Neither is changed here.
