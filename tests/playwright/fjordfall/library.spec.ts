@@ -1,6 +1,7 @@
 import {
     expect,
     test,
+    type Locator,
     type Page
 } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -18,6 +19,14 @@ async function library(page: Page) {
     await button(page, 'Worlds').click();
     await page.getByText('My library', { exact: true }).click();
 }
+
+async function importVersion(page: Page, file: Parameters<Locator['setInputFiles']>[0]) {
+    const picker = page.getByLabel('Import library file');
+    // setInputFiles can dispatch change while the library is still loading.
+    await expect(picker).toBeEnabled();
+    await picker.setInputFiles(file);
+}
+
 interface Credentials {
     readonly username: string;
     readonly password: string;
@@ -54,9 +63,9 @@ test('device only library keeps a folder and restores a revision across reloads'
     const download = page.waitForEvent('download');
     await button(page, 'Export library file').click();
     const file = await (await download).path();
-    await page.getByLabel('Import library file').setInputFiles(file);
+    await importVersion(page, file);
     await expect(button(page, 'Open a copy')).toHaveCount(2);
-    await page.getByLabel('Import library file').setInputFiles({
+    await importVersion(page, {
         name: 'bad.json',
         mimeType: 'application/json',
         buffer: Buffer.from('{"version":2,"role":"host"}')
@@ -333,7 +342,7 @@ test('warn about missing rule targets before releasing a swimmer', async ({ page
         world: { ...world, sketch: source.sketch, objects: [source] }
     };
     await page.getByText('My library', { exact: true }).click();
-    await page.getByLabel('Import library file').setInputFiles({
+    await importVersion(page, {
         name: 'switch.json',
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(entry))
