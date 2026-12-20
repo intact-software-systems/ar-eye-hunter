@@ -154,7 +154,9 @@ Round 14 (D1120). O1 and O2 were first decided overnight under the maintainer's 
   5). The sender fix is draft PR #1214 (D1128): after an outage the sender resends a conversation's backlog oldest
   first. The picked option also said #1195 would stay in draft until it lands and its cell then pass under the 6x
   throttle; that ordering is superseded by the merge-order ruling below: #1195 no longer waits for #1214 or #1211, and
-  no 6x run is a condition for it. #1195 changes no cell and no burst.
+  no 6x run is a condition for it. #1195 changes no cell and no burst. **Paused 2026-12-20 (D1129):** #1214 and its
+  successor #1216 are paused, their branches kept and not merged; only the server sends hop order in production, so
+  `main` keeps the outage loss as a stated limit.
 - **O3 (C3e), the told start of `lost-stream-start-bounded` where a run records no told notice. Ruled by the maintainer
   in person on 2026-12-20.** Question as shown: "#1195, a test-strength question; nothing changes for apps. When the
   first message of an ordered conversation never arrives, a tab waits 7 to 10.5 s, tells the app 'started here' and
@@ -471,7 +473,8 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
     S31 each fail committed tests.
 - **Left in slice 2.** The hosted full scope on the current head, then the ready gate. Ruled 2026-12-20, "We merge
   whichever is ready first.": #1195 waits neither for #1214 nor for #1211, and no 6x run is a condition for it; its
-  `buffered-track-drains` RTC run can be red in the observation until #1214 lands ("Leave the test as it is").
+  `buffered-track-drains` RTC run can be red in the observation ("Leave the test as it is"). #1214 is paused (D1129),
+  so nothing is due to change that.
 
 Open against Done (section 8), not accepted as limits:
 
@@ -486,7 +489,8 @@ Open against Done (section 8), not accepted as limits:
    ("Keep it as a limit").
 
 Not proven: the relayed cells' skip branch live, pending the hosted 15 s re-plan job; `buffered-track-drains` over rtc
-(O5), red in one hosted run and locally under a 6x CPU throttle, until #1214 lands; nothing waits for it.
+(O5), red in hosted runs (50596648729, and `main`'s 50666729901) and locally under a 6x CPU throttle; its sender fix,
+#1214, is paused (D1129); nothing waits for it.
 
 - **A conversation record the page cannot read.** As ruled: the page deletes the record and the copies held under
   it, tells the app `conversation-broken` once, and the next message enters as a fresh start. Decided while building,
@@ -561,17 +565,26 @@ Notes for slice 3, from this work and its neighbours:
 
 ### Later, outcome-shaped
 
-- **Its own pull request, now, ruled 2026-12-20 (O5): the backlog order after an outage (#1214, D1128).** After an
-  outage the sender resends a conversation's backlog oldest first, built test-first, coordinated with #1211, which
-  owns that code. #1195 does not wait for it: "We merge whichever is ready first." (2026-12-20).
+- **Paused 2026-12-20 (D1129): the backlog order after an outage (#1214, #1216), ruled earlier the same day (O5).**
+  After an outage the sender would resend a conversation's backlog oldest first. Paused with the rest of the browser
+  hop-order sender work: only the server sends hop order in production (D1129 lists the senders), the hold failed every
+  measured run of the cell at 6x, and a send stuck not-ready would hold the track's later sends up to its 30 s
+  lifetime. The branches are kept, not merged. It reopens with a production browser sender of hop order, or evidence
+  that a server-sent track is harmed.
 - **Its own pull request, now: the audience check.** On `main` the RTC sender re-sends a message meant for others to a
   neighbour that asks. #1185's records hold the proof and a tried patch. No later slice waits for it.
+**Paused 2026-12-20 (D1129): slices 3 to 6.** They make the browser sender of a hop-ordered track keep, repair and
+bound its sends, and the WS server do the same. In production only the server sends hop order; no browser app does
+(D1129, confirming D836), so these slices serve a send path only the lane exercises. Nothing below is promised. They
+reopen with a production browser sender of hop order, or evidence that a server-sent track is harmed; section 6's
+questions for them wait with them.
+
 - **Slice 3: one report (M3, M8).** A new control replaces the pair and the ordered confirmations between pages over
   RTC. Designed first: which room a conversation belongs to, who confirms a WS copy in a mixed `rtc-with-ws-fallback`
   range, `hop` and `subtree` receipts, what a reload does to a report, and what a relay's receipt row then lives on.
 - **Slice 4: the sender keeps, repairs and says (M4 to M6), with one outstanding resend per message and recipient.**
-  First item, as ruled on 2026-12-19 and in its own pull request (#1211): why a resend waits 10 to 20 s in the
-  sender's stored-work drain on relayed RTC at the default re-plan age. Round 14 shows the cause locally:
+  First item, as ruled on 2026-12-19 and in its own pull request (#1211, split as #1215; both paused, D1129): why a
+  resend waits 10 to 20 s in the sender's stored-work drain on relayed RTC at the default re-plan age. Round 14 shows the cause locally:
   `ALWorkLoop.shiftClaim` awaits `turns.runWaiting()` (`al-work-loop.ts:793`), which runs every waiting control
   admission between two claims with no bound on the time; `main` stalls the same under 6x CPU throttle. Slice 5's
   traffic-order baseline measures the fix. A
@@ -612,6 +625,8 @@ Slices 1 and 2 are built in the pull request that adds this plan. Each later sli
 - **Not proof:** a run on a loaded machine, a time limit raised to pass, or a green run whose fault never fired.
 
 ## 8. Done
+
+Paused with slices 3 to 6 (D1129): what follows is not met and is not being worked on.
 
 Both promises hold in the rule test and the hosted full-scope lane on every carrier; the limits page has no entry left
 that says an ordered conversation can stop untold, other than a lost last message sent without a receipt and a listener

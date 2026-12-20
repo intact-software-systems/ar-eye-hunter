@@ -1494,3 +1494,12 @@ and it has no status list.
   `await Promise.resolve()` passes all 45. On `main` too. Either the test
   changes authentication at a real await, as its "unavailable" case does, or the
   downgrade reads the fence after an await on what can change it.
+- ALM sending page's main thread, paused with the browser hop-order sender
+  work (D1129): on slow hosted runners (38 to 42 ms/op) #1211 measured a
+  relayed gap repair leaving 18 to 23 s after the request, with the page's
+  main thread late for 80 to 86 % of every outbound step. Profile what
+  occupies it before choosing a change. The phase diagnostics for that
+  (commit-phase repair-hint timings, the control-admission phase split) are
+  not on `main`: no reader in the repository, +0.7 KiB in each bundle. Their
+  code and tests are on #1215 at `df1fa4f2ff` and `ba84154c61`. Reopens with
+  D1129.

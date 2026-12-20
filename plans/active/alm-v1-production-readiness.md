@@ -49,7 +49,7 @@ It replaces #1185 (closes unmerged once its tests are carried) and #1172 (replac
 | 5  | Sender's version fence (item 24)                            | Functional | #1199 (draft): diagnostics first. #1200: a lost retry schedule fixed in one transaction. Reported: ready.                  |
 | 6  | Two relayed gap cells red on slow runners                   | Functional | #1199: no red-only mechanism found yet.                                                                                    |
 | 7  | Two receipt leftovers (item 11)                             | Functional | #1198: one fixed, one kept as a stated limit. Reported.                                                                    |
-| 8  | Ordered room track cap (item 38 follow-up)                  | Functional | Not started.                                                                                                               |
+| 8  | Ordered room track cap (item 38 follow-up)                  | Functional | Paused (D1129): design #1212 kept, not merged.                                                                             |
 | 9  | Upgrade reclaim and the two-tab check (C2)                  | Functional | #1197. Reported: closed.                                                                                                   |
 | 10 | Tab signal and rehearsal                                    | Functional | Not started.                                                                                                               |
 | 11 | Gate the full scope over `rtc` and the fallback carrier     | Proof      | Not started.                                                                                                               |
@@ -4188,7 +4188,11 @@ and added one row to the matrix.
       hop-ordered room tracks a session opens. The design proposes whether ordered room sends count
       against a track cap, whether that cap is the bound for tracks the follow-up above needs, and
       how the gap closes; until then the limits page's Capacity entry states it. Design first, put
-      to the maintainer before code. Unblocked by: nothing.
+      to the maintainer before code. Unblocked by: nothing. **Paused 2026-12-20 (D1129):** the
+      design is draft #1212, kept and not merged. In production no browser opens a hop-ordered room
+      track (only the server sends hop order), so the cap is low priority; it reopens with a
+      production browser sender of hop order. The limits page's Capacity entry still states the
+      gap.
 39. **Two tabs of one session: the socket and the durable owner on one page. Done: #1070.** Ruled on
     2026-12-05: "Fix for 1.0, design first (Recommended)" and, to the design, "End the replaced tab's
     connect (Recommended)".

@@ -5887,7 +5887,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1120
 
 - Date: 2026-12-20
-- Status: In force
+- Status: In force; amended by D1129
 - Question: #1195 round 14 rulings. Four questions ruled by the maintainer, each relayed (R-A2 from
   the previous owner's hand-over, Q1 to Q3 by the analysis session through the orchestrator); two
   decisions first made overnight (O1, O2), then ruled by the maintainer in person on 2026-12-20; and
@@ -6682,3 +6682,122 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared/multicast/rtc-relay-late-placed-child-hop-gap-repair.test.ts`,
   `docs/rallar-alm-limits.md`
 - Source: #1210.
+
+### D1129
+
+- Date: 2026-12-20
+- Status: In force
+- Other entries: amends D1120 (O5, and the merge-order and `buffered-track-drains` rulings, which
+  name #1214 as the change that removes the outage loss); confirms D836.
+- Question: three draft pull requests change how a browser page sends a hop-ordered track (one
+  that names an `orderingKey` and a `seq`): #1211 and its split #1215 make a repair leave sooner,
+  #1214 and #1216 hold a first send while the send before it on the same track is still pending,
+  and #1212 caps how many such tracks a page opens. In production no browser sends one. Should
+  they go on?
+- Options: not put as a question card. The analysis session recommended: "Pause #1216 once its
+  modelling report is in. Reduce #1215 to its diagnostics. Treat #1212 as low priority."
+- Decision: the maintainer, in person, 2026-12-20: "Pause these, close the PRs when we have the
+  useful code in main, if anything. Can we keep diagnostics? Document the decision and why."
+  Paused, their branches kept and not merged: #1211 (diagnostics, the per-batch bound and "Repairs
+  to the front"), #1214 and #1216 (the sender hold on a track's first sends), #1215's per-batch
+  bound (its part (b), `ALOutboundBatchExpedite`), and #1212 (the ordered room track cap). Nothing
+  of them lands on `main`: the diagnostics are not kept either (below). `main` keeps its sender as
+  #1195 left it.
+- Reason, as the maintainer and the analysis session gave it:
+  - The maintainer, earlier the same day: "Hop order is counter-intuitive and how does it help any
+    app?" On #1211's measurements: "the stats look worse from main", then "Prepare the split" and
+    "and update decisions".
+  - Who sends hop order, read from the code at `e8f7246718`. Only the server does, over WS through
+    its outbox:
+    - Relic round transitions: `packages/relic-hunters/server/compute-relic-game-publications.ts:223-227`;
+    - state-sync group deltas: `packages/shared-server/rallar-system/state-sync/state-sync-entry-computation.ts:186`;
+    - the activation-status clock (`group-state/activation-status-clock-outbox-entry.ts:127`), the
+      formation timer (`group-state/formation-timer-outbox-entry.ts:283`), the group connect
+      trigger (`group-state/group-connect-trigger-outbox-entry.ts:95`) and the topology promotion
+      (`group-state/topology-promotion-outbox-entry.ts:121`), all under
+      `packages/shared-server/rallar-system/`;
+    - the RTC topology (`topology/mutation/rtc-topology-outbox-entry.ts:260`) and its replay
+      revision (`topology/replay/work/rtc-topology-coalesced-group-revision-work.ts:523`), under
+      the same folder;
+    - the presence summary: `packages/shared/queuebox/GroupPresenceSummaryEntryContract.ts:110`.
+  - No browser app and no shared-web code outside tests sets `orderingKey` or `seq`.
+    `packages/shared-web/browser/messages/browser-rallar-message-sender.ts:740` and `:771` only
+    pass an app's input through (`:771` names the room's key when only `seq` is given), and no
+    production caller gives either; Relic's page only reads the server's track
+    (`apps/relic-hunters-v1/src/game/subscribe-relic-round-transitions.ts:45`, `:57`). Only the
+    ALM conformance lane, the black-box manifests and tests send hop order from a browser. D836
+    already says the same: no game sends a hop-ordered room send from a browser, and a fast
+    ordered stream uses edge order.
+  - So the hold, the bound and the cap act on a send path that only the lane exercises, and what
+    they were measured to do there does not pay for itself:
+    - #1211 against `main`, hosted, the hand-over cell (`rtc-with-ws-fallback`, three-agent):
+      `main` 84b353ee88 (run 50598050271) received 10 and 10 of 10 and passed, with its longest
+      batch 6.2 s; #1211 as built before its bound (50599100565) received 7 and 7, with a 16.7 s
+      batch and 18 claims lost; with the bound (50637336258, 50642031829) 8 and 10, then 8 and 8.
+      `edge-order-late-join` over `rtc` failed once on #1211 (50642031829, `receipt-exhausted`)
+      where `main` passed its last 8 observation runs; the cause is undetermined. Locally, the
+      relayed gap cells' arrival to repair send under a 6x CPU throttle improved (median p50 3.3
+      to 2.7 s and 4.1 to 2.2 s), and on slow hosted runners (38 to 42 ms per operation) a repair
+      still left 18 to 23 s after the request.
+    - #1214, `buffered-track-drains` over `rtc` on a scratch merge with #1195's head, the cell
+      unchanged, 5 runs each: 0 of 5 passed unthrottled (66 of 66 delivered, no track break, the
+      cell's `promoted-release` step failed: the hold kept seq 3 to 66 behind the held seq 2, so
+      the receiver never buffered) and 0 of 5 at 6x (3 at `promoted-release`, 2 at the count, 60
+      and 43 of 66); release to last arrival 1.8 to 2.6 s unthrottled and 12.5 to 25.2 s at 6x.
+      With the cell's loss moved after submission (a scratch variant, not a cell change), `main`
+      passed 5 of 5 unthrottled and failed 5 of 5 at 6x; #1195 the same, with 11 to 15 skips
+      told; #1195 with #1214 passed 5 of 5 unthrottled and 4 of 5 at 6x, gap to repair 27 to 104
+      ms unthrottled and 0.3 to 2.0 s at 6x.
+    - A stuck send, read from the code on #1216's branch, not measured: a not-ready outcome returns
+      the row as a retry with no attempt counted (`work/al-work-queue-port.ts`,
+      `toReleaseDisposition`); the hold keeps every later first send to that send's recipients
+      back, rechecking every 50 ms up to the row's expiry (`al-outbound-predecessor-gate.ts`,
+      `readHold`, `:154`); an outbound message lives 30 s by default
+      (`packages/shared/alm/outbound/to-al-outbound-message.ts:5`). So one send stuck not-ready
+      would hold the track's later sends up to 30 s, where `main` lets them out and the receiver
+      tells the skip after its 7 to 10.5 s wait.
+    - #1216's modelled-clock record: (PENDING: figures from #1216's builder, to be filled in
+      before this pull request is ready).
+    - `main` after #1195, observation run 50666729901 at `e8f7246718`, `rtc` two-agent,
+      `buffered-track-drains` failed at 16.52 ms per operation, read from the run's artifacts by
+      the analysis session: of 66 sends, 20 were delivered in order, 14 give-ups were told
+      (`ordering_track_break`, `gave-up`) covering 42 sequences, and 31 copies were refused as
+      stale. Seqs 63 and 64 never reached the receiver, which opened the gap 63-64 when 65 arrived
+      at 82.17 s and asked for it at 82.18, 84.71 and 86.28 s; 65 and 66 were held and still
+      inside their wait when the cell ended at 89.9 s, due to be told at about 92.7 s, so no
+      sequence was past its wait and untold. On the sender, 63 and 64 first ran at 81.1 s and were
+      answered not-ready on every claim (352 claims for 63, still not-ready at 257.9 s) while 65
+      completed at 83.85 s; why they were not ready is not determined. The job passed on the 9
+      `main` runs before it. In the same run, `relayed-gap-renewal` over `rtc` three-agent failed
+      on a slow runner (54.48 ms per operation; it failed on `main` before #1195 too, in 50463885070
+      at 50.75 ms per operation), and the re-plan exposure job failed it on a normal runner (23.97
+      ms per operation) with both send-2 handles still queued; cause undetermined, and "new with
+      #1195" is not shown.
+    - A partial local matrix, stopped by this ruling: `edge-order-late-join`, `rtc` two-agent, on
+      `main` `e8f7246718` and #1215 `6ecb2b6b76`, alternating; 11 of 36 planned runs finished and
+      all 11 passed (`main` 3 unthrottled and 3 at 6x, #1215 3 and 2). 7 of the 11 started without
+      a quiet window, so this is weak evidence.
+  - The diagnostics (#1215's part (a): commit-phase repair-hint timings, the repair hint's effect
+    id, the control-admission phase split) have no reader in the repository: no lane analysis,
+    ledger, observation regime or artifact document reads them; only scratch scripts read them for
+    #1211. They cost, measured by the bundle guards on `main` `e8f7246718` with (a) alone,
+    `browser/rallar.ts` 377.760 to 378.438 KiB (+0.68) and the headless agent 484.771 to 485.474
+    KiB (+0.70). Not kept: their code and tests stay on #1215 at `df1fa4f2ff` and `ba84154c61`
+    for the main-thread profiling item in `plans/backlog.md`.
+- What `main` keeps as a result, stated: on the browser hop-order send path (used only by the
+  lane), more told skips under load where a slow sender's copy arrives after the receiver's wait;
+  `buffered-track-drains` over `rtc` red in the observation run (above); slower repairs at a 6x CPU
+  throttle than #1211 measured. Every skip is told; none is silent. The `ws` run of
+  `buffered-track-drains`, which is required, is not affected.
+- What would reopen it: a production browser sender of hop order, or evidence that a server-sent
+  track is harmed by the sender path these pull requests change.
+- Code and tests: none changed. `docs/rallar-alm-limits.md`,
+  `plans/active/alm-ordered-delivery.md`, `plans/active/alm-v1-production-readiness.md`,
+  `plans/backlog.md`, the lane's flake ledger
+  (`packages/shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-flake-causes.json`, key
+  `rtc/two-agent/buffered-track-drains`) and
+  `packages/shared-test/rallar-bb-test/docs/schema-and-capabilities.md` now name this entry
+  instead of promising the paused work.
+- Source: the maintainer in person, 2026-12-20, relayed by the analysis session; #1211, #1212,
+  #1214, #1215, #1216. D1125 (#1211, #1215), D1127 (#1212) and D1128 (#1214, #1216) exist only on
+  those unmerged branches; this entry carries what matters of them.
