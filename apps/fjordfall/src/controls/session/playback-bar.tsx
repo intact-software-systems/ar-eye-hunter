@@ -5,7 +5,7 @@ import {
     Volume2,
     VolumeX
 } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { isLittleFjordVillage } from '../../games/little-fjord-village.ts';
 import { isReveal } from '../../play/trip-camera.ts';
 
@@ -29,6 +29,7 @@ import { usePlayDialog } from './use-play-dialog.ts';
 import './playback-bar.css';
 
 interface PlaybackControls extends PlaySession.PlayControls {
+    readonly setMinimal: (minimal: boolean) => void;
     readonly rate: number;
     readonly speed: (value: 0 | .25 | 1) => void;
 }
@@ -45,7 +46,7 @@ export function PlaybackBar(controls: PlaybackControls) {
             <div className="hud top">
                 {session.home && <HomeButton studio={studio} home={session.home} input={input} />}
                 {canAdjust && <PlayMenu {...controls} />}
-                {canAdjust && !world.game && (
+                {canAdjust && !controls.quiet && !world.game && (
                     <button
                         className="play-draw"
                         onClick={() => {
@@ -59,7 +60,9 @@ export function PlaybackBar(controls: PlaybackControls) {
                 )}
                 {props.backHome
                     ? <button onClick={props.backHome}>Back home</button>
-                    : <PlayControls studio={studio} input={input} reset={canAdjust ? undefined : reset} />}
+                    : !controls.quiet && (
+                        <PlayControls studio={studio} input={input} reset={canAdjust ? undefined : reset} />
+                    )}
                 {!canAdjust && <Mute />}
                 {rate !== 0 && <EffectButton session={session} />}
                 {rate !== 0 && hud.trip && hud.trip.shot !== 'Steady' && (
@@ -74,7 +77,7 @@ export function PlaybackBar(controls: PlaybackControls) {
                 <TrialInstructions studio={studio} hud={hud} muted={sound.muted} replay={replay} />
             </div>
             <div className="hud play-navigation">
-                {canAdjust && !world.game && rate !== 0 && (
+                {canAdjust && !controls.quiet && !world.game && rate !== 0 && (
                     <ExplorationMap input={input} world={world} navigation={input.navigation} />
                 )}
                 {session.companion && (rate !== 0 || session.companion.forgetFailed) && (
@@ -106,9 +109,19 @@ function PlayMenu(controls: PlaybackControls) {
     const { hud, input } = session;
     const [panel, show] = useState<'menu' | 'shots' | 'form'>();
     const close = () => show(undefined);
+    const trigger = useRef<HTMLButtonElement>(null);
+    const restore = useRef<HTMLButtonElement>(null);
+    const previous = useRef(controls.quiet);
+    useLayoutEffect(() => {
+        if (previous.current !== controls.quiet) {
+            previous.current = controls.quiet;
+            (controls.quiet ? restore : trigger).current?.focus();
+        }
+    }, [controls.quiet]);
     return (
         <>
             <button
+                ref={trigger}
                 aria-label="Play menu"
                 title="Play menu"
                 aria-haspopup="dialog"
@@ -119,6 +132,7 @@ function PlayMenu(controls: PlaybackControls) {
             >
                 <Menu />
             </button>
+            {controls.quiet && <button ref={restore} onClick={() => controls.setMinimal(false)}>Show tools</button>}
             {panel === 'menu' && <PlayOptions {...controls} close={close} show={show} />}
             {panel === 'form' && <DrawingForm studio={props.studio} session={session} close={close} />}
             {panel === 'shots' && hud.trip && rate !== 0 && (
@@ -169,6 +183,16 @@ function PlayOptions(controls: PlayOptionsProps) {
                     >
                         Pause
                     </button>
+                    {!world.game && !controls.quiet && (
+                        <button
+                            onClick={() => {
+                                controls.setMinimal(true);
+                                close();
+                            }}
+                        >
+                            Quiet view
+                        </button>
+                    )}
                     <PhotoMode canvas={props.canvas} scene={props.scene} from="menu" />
                     {session.hud.trip?.shot === 'Steady' && (
                         <button

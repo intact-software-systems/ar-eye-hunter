@@ -22,6 +22,7 @@ export interface PlayControls {
     readonly props: SessionProps;
     readonly session: ReturnType<typeof usePlaySession>;
     readonly canAdjust: boolean;
+    readonly quiet: boolean;
     readonly replay: () => void;
     readonly swimmer: WorldObject | undefined;
     readonly mode: 'Follow' | 'Become' | 'Fly' | undefined;
@@ -42,6 +43,7 @@ function usePlayback(props: SessionProps) {
     const session = usePlaySession(props);
     const { input, hud } = session;
     const { world, testing } = props.demo ?? studio.snapshot();
+    const [minimal, setMinimal] = useState(false);
     const [rate, setRate] = useState(1);
     const canAdjust = !studio.room && !testing && !props.demo;
 
@@ -71,14 +73,15 @@ function usePlayback(props: SessionProps) {
         session.restart();
     }
 
-    const controls = { props, session, canAdjust, swimmer, watch, mode, replay };
-    return { controls, speed, rate, occupied, hints, testing };
+    const quiet = minimal && canAdjust && !world.game;
+    const controls = { quiet, props, session, canAdjust, swimmer, watch, mode, replay };
+    return { controls, speed, rate, occupied, hints, testing, setMinimal };
 }
 
 export function PlaySession(props: SessionProps) {
     const { studio } = props;
-    const { controls, speed, rate, occupied, hints, testing } = usePlayback(props);
-    const bar = <PlaybackBar {...controls} speed={speed} rate={rate} />;
+    const { controls, speed, rate, occupied, hints, testing, setMinimal } = usePlayback(props);
+    const bar = <PlaybackBar setMinimal={setMinimal} {...controls} speed={speed} rate={rate} />;
     if (testing?.label === 'machine') {
         return bar;
     }
@@ -100,7 +103,7 @@ export function PlaySession(props: SessionProps) {
             )}
             <PlayReadouts {...controls} />
             <PlayActions {...controls} occupied={occupied} />
-            {!occupied?.abilities?.rideable && controls.mode !== 'Follow' && hints}
+            {!controls.quiet && !occupied?.abilities?.rideable && controls.mode !== 'Follow' && hints}
         </>
     );
 }
@@ -128,6 +131,8 @@ function QuestProgress({ game, guide, companionName, children }: {
                 <summary>
                     <strong>{game.progress}</strong>
                     {game.seconds > 0 && <span>· {game.seconds}s</span>}
+                    <span className="open-hint">Show hint</span>
+                    <span className="close-hint">Hide hint</span>
                     {guide && companionName && (
                         <span className="companion-guide" aria-label="Companion guide" role="group">
                             <b>{companionName}</b> {guide}

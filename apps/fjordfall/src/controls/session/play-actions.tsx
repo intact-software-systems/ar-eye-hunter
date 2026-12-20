@@ -139,7 +139,7 @@ function FocusActions({ controls, actions }: { controls: Actions; actions: Retur
             input={input}
             hud={hud}
             occupied={occupied}
-            flight={canAdjust && !world.game && !hud.driving && (!mode || mode === 'Fly')
+            flight={canAdjust && !world.game && !hud.driving && ((!controls.quiet && !mode) || mode === 'Fly')
                 ? () => watch(mode ? undefined : 'Fly')
                 : undefined}
             context={focus
@@ -202,7 +202,7 @@ export function PlayActions(controls: Actions) {
                 />
             )}
             {!riding && mode !== 'Follow' && <Stick input={input} />}
-            {canAdjust && !world.game && !hud.driving && !mode && (
+            {canAdjust && !controls.quiet && !world.game && !hud.driving && !mode && (
                 <QuickBuild
                     studio={studio}
                     input={input}

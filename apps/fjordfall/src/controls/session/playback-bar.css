@@ -36,12 +36,6 @@
 }
 
 @media (orientation:landscape) and (max-height:380px) {
-    .play dialog.play-options[open]:has(.play-reset) {
-        width:min(96vw,560px);
-        max-width:96vw;
-        gap:3px;
-        padding:5px;
-    }
     .play .play-options:has(.play-reset) button,
     .play .play-options:has(.play-reset) select {
         min-height:44px;
@@ -54,3 +48,41 @@
 
 .play .hud.top .play-draw { min-height:44px;min-width:44px;padding:3px;color:var(--mint);font-size:13px; }
 .play:has(.play-draw) .play-navigation {max-width:calc(100% - 220px);}
+
+.play dialog.play-options[open]:has(.play-reset) {
+    margin: auto auto 0;
+    max-height: 49dvh;
+    max-width: 100%;
+    width: min(100%, 440px);
+    border-radius: var(--group-radius) var(--group-radius) 0 0;
+    gap: var(--group-gap);
+    padding: var(--group-gap) var(--group-gap) max(var(--group-gap), env(safe-area-inset-bottom));
+    scroll-padding-block: var(--group-gap);
+}
+.play-options:has(.play-reset)::backdrop { background: #070e1733; }
+@media (orientation:landscape), (min-width:800px) {
+    .play dialog.play-options[open]:has(.play-reset) {
+        width: min(49vw, 380px);
+        max-height: 100dvh;
+        margin: auto 0 auto auto;
+        border-radius: var(--group-radius) 0 0 var(--group-radius);
+        padding-right: max(var(--group-gap), env(safe-area-inset-right));
+    }
+}
+.play dialog.play-options:has(.play-reset) :is(button,select) {
+    min-height:var(--tool-size);
+    padding-block:2px;
+}
+@media (max-height:600px) {
+    .play dialog.play-options[open]:has(.play-reset) {
+        gap:var(--tool-gap);
+    }
+    .play-options [aria-label="Playback and camera"]:not(:has(button:nth-of-type(4))) {
+        grid-template-columns:repeat(auto-fit,minmax(80px,1fr));
+        gap:var(--tool-gap);
+    }
+    .play .play-options:has(.play-reset) button {
+        font-size:14px;
+        padding-inline:3px;
+    }
+}
