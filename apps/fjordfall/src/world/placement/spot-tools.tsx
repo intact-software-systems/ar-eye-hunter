@@ -2,7 +2,7 @@ import { RotateCw } from 'lucide-react';
 import { useState } from 'react';
 
 import { currentMovements, proposePower } from '../../abilities/movement-power.ts';
-import { MovementOptions } from '../../abilities/power-picker.tsx';
+import { MovementOptions, PowersButton } from '../../abilities/power-picker.tsx';
 import { computeSize, computeVolume } from '../../drawing/extrusion.ts';
 import { EditSwimming } from '../../swimming/edit-swimming.tsx';
 import type { WorldObject } from '../fjord-world.ts';
@@ -144,7 +144,7 @@ export function SpotTools({ studio, item, aligned, spots }: SpotToolsProps) {
                 </button>
                 {solo && (
                     <>
-                        <button disabled={saving} onClick={() => show('Powers')}>Powers</button>
+                        <PowersButton item={item} disabled={saving} open={() => show('Powers')} />
                         <button
                             aria-label="Undo adjustment"
                             disabled={saving || !undo}

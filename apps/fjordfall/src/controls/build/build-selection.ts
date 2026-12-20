@@ -2,6 +2,7 @@ import { SELF } from '../../rules/object-rule.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
 import { localSculptName } from '../../world/build/brush-tools.tsx';
 import { toggleMember } from '../../world/build/group-tools.tsx';
+import type { GroundPoint } from '../../world/fjord-world.ts';
 import type { StudioView } from '../../world/studio-view.ts';
 import type { Studio } from '../../world/studio.ts';
 
@@ -107,9 +108,18 @@ function selectAtPointer(event: PointerEvent, gestures: GestureOptions, pressedI
     if (view.mode !== 'Build') {
         return;
     }
-    if (view.editing || studio.room || view.world.game) {
-        studio.select(hit?.id ?? '');
-        return;
+    const selected = pickCreation(point, gestures, hit?.id);
+    if (selected !== undefined) {
+        studio.select(selected);
+    }
+}
+
+// An empty hit clears a tap selection. An overlap defers selection to the chooser.
+export function pickCreation(point: GroundPoint, gestures: GestureOptions, face: string | undefined) {
+    const { scene, studio } = gestures;
+    const view = studio.snapshot();
+    if (view.mode !== 'Build' || view.editing || studio.room || view.world.game || view.partTool) {
+        return face ?? '';
     }
     const choices = scene.pickCreations(point);
     if (choices.length > 1) {
@@ -117,7 +127,7 @@ function selectAtPointer(event: PointerEvent, gestures: GestureOptions, pressedI
         return;
     }
     const [selected = ''] = choices;
-    studio.select(selected);
+    return selected;
 }
 export function orbitGesture(previous: PointerEvent, event: PointerEvent, other: PointerEvent | undefined) {
     const dx = event.clientX - previous.clientX, dy = event.clientY - previous.clientY;
@@ -164,9 +174,6 @@ export interface GestureOptions {
 
 export function selectForActions(studio: GestureOptions['studio'], id: string) {
     const view = studio.snapshot();
-    if (view.multi || view.pending || view.target || view.terrainTool) {
-        return false;
-    }
     if (view.mode === 'Create') {
         return studio.selection?.id === id;
     }

@@ -6,10 +6,11 @@ import type { SoundBank } from '../sound-bank.ts';
 interface EnterWorldProps {
     readonly studio: Studio;
     readonly audio: SoundBank;
-    readonly resume: boolean;
+    readonly entry: 'Play' | 'Resume' | 'Arrival';
 }
 
-export function EnterWorld({ studio, audio, resume }: EnterWorldProps) {
+export function EnterWorld({ studio, audio, entry }: EnterWorldProps) {
+    const resume = entry === 'Resume';
     const room = studio.room;
     const { pending, mode, editing, world, status } = studio.snapshot();
     const [label, shortLabel, action = label] = room && !room.host
@@ -17,13 +18,17 @@ export function EnterWorld({ studio, audio, resume }: EnterWorldProps) {
         : resume
         ? ['Resume play', 'Resume']
         : ['Enter world', 'Play', 'Play · Enter world'];
+    const arrival = studio.arrival;
+    const exploring = resume && !!arrival;
+    const description = arrival && !resume ? 'Play with ' + arrival.name : undefined;
     return (
         <button
-            className={'enter-world' + (mode === 'Build' && !pending ? ' primary' : '') +
-                (resume ? ' resume-play' : '')}
-            aria-label={action}
-            title={label}
-            disabled={!!pending || !!studio.arrival && status !== 'Saved' ||
+            className={'enter-world' + (mode === 'Build' && !pending && !exploring ? ' primary' : '') +
+                (exploring ? ' resume-play exploring' : resume ? ' resume-play' : '')}
+            aria-label={entry === 'Arrival' || exploring ? undefined : action}
+            aria-description={description}
+            title={exploring ? 'Resume exploring' : description ?? label}
+            disabled={!!pending || !!arrival && status !== 'Saved' ||
                 room && (!room.host || room.offline || room.edits.saving)}
             onClick={() => {
                 audio.unlock();
@@ -31,8 +36,7 @@ export function EnterWorld({ studio, audio, resume }: EnterWorldProps) {
                     studio.mode('Play', { visit: editing.id, action: 'Visit' });
                     return;
                 }
-                const arrival = !resume && studio.arrival;
-                if (!arrival) {
+                if (resume || !arrival) {
                     studio.mode('Play');
                 }
                 else {
@@ -40,9 +44,19 @@ export function EnterWorld({ studio, audio, resume }: EnterWorldProps) {
                 }
             }}
         >
-            <Play fill="currentColor" />
-            <span className="full-label">{label}</span>
-            <span className="short-label">{shortLabel}</span>
+            {entry === 'Arrival' ? 'Play with it' : exploring
+                ? (
+                    <>
+                        <span>Resume</span> exploring
+                    </>
+                )
+                : (
+                    <>
+                        <Play fill="currentColor" />
+                        <span className="full-label">{label}</span>
+                        <span className="short-label">{shortLabel}</span>
+                    </>
+                )}
         </button>
     );
 }

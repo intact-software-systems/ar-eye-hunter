@@ -1,3 +1,4 @@
+import { PowersButton } from '../../abilities/power-picker.tsx';
 import { EnterWorld } from '../../controls/actions/enter-world.tsx';
 import { PaperSwitch } from '../../controls/actions/studio-header.tsx';
 import type { SoundBank } from '../../controls/sound-bank.ts';
@@ -84,7 +85,7 @@ interface ArrivalProps {
 }
 
 function Arrival({ studio, item, edit, audio }: ArrivalProps) {
-    const { world, status } = studio.snapshot();
+    const { world, status, pending, editing } = studio.snapshot();
     return (
         <aside className="placement-arrival" aria-label="Placed creation">
             <small role={status === 'Saved' || status === 'Saving' ? 'status' : 'alert'}>
@@ -96,7 +97,10 @@ function Arrival({ studio, item, edit, audio }: ArrivalProps) {
                     ? 'World changed · Check save'
                     : 'Couldn\'t save · Retry above'}
             </small>
-            <EnterWorld studio={studio} audio={audio} resume={false} />
+            <EnterWorld studio={studio} audio={audio} entry="Arrival" />
+            {!editing && !pending && (
+                <PowersButton item={item} disabled={status !== 'Saved'} open={() => void studio.editPowers()} />
+            )}
             <button disabled={status !== 'Saved'} onClick={() => void studio.editCreation()}>Edit creation</button>
             <button disabled={status !== 'Saved'} onClick={() => studio.beginPlacement('move')}>Move again</button>
             <PaperSwitch studio={studio} />

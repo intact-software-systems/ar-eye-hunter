@@ -32,25 +32,30 @@ async function readVersion(page: Page, card: Locator) {
     return readFile(await (await download).path(), 'utf8');
 }
 
-async function readArrival(page: Page) {
+async function openArrivalMap(page: Page) {
     await button(page, 'Map').click();
     const map = page.getByRole('dialog', { name: 'Exploration map' });
     const position = /You · (-?\d+, -?\d+) ·/.exec(await map.innerText());
     if (!position) {
         throw Error('The exploration map did not show the player position.');
     }
+    return { map, position: position[1] };
+}
+
+async function readLandArrival(page: Page) {
+    const { position } = await openArrivalMap(page);
     await button(page, 'Back').click();
     await button(page, 'Edit world').click();
-    return position[1];
+    return position;
 }
 
 async function expectResidentArrival(page: Page, name: string, selectedIndex: number) {
-    const arrival = await readArrival(page);
+    const arrival = await readLandArrival(page);
     const positions = [];
     for (const index of [0, 1]) {
         await button(page, name).nth(index).click();
         await button(page, 'Visit creation').click();
-        positions.push(await readArrival(page));
+        positions.push(await readLandArrival(page));
     }
     expect(positions[0]).not.toBe(positions[1]);
     expect(arrival).toBe(positions[selectedIndex]);
@@ -636,7 +641,18 @@ test('distinguish two Ripple drawings, try one and visit the other', async ({ pa
     expect(await readVersion(page, cards.last())).toEqual(second);
     await cards.nth(plain).getByRole('button', { name: 'Visit in Fjordfall' }).click();
     await expect(button(page, 'Follow fish')).toBeVisible();
-    await expectResidentArrival(page, 'Ripple', 0);
+    await button(page, 'Follow fish').click();
+    await expect(button(page, 'Feed fish')).toBeVisible();
+    // Two fish can share a bank viewpoint and move between visits. Compare both in one map snapshot.
+    const { map, position } = await openArrivalMap(page);
+    const landmark = map.getByRole('combobox', { name: 'Landmark' });
+    await landmark.selectOption({ label: 'Ripple' });
+    await expect(map.getByText('Ripple · ' + position, { exact: true })).toBeVisible();
+    await landmark.selectOption({ label: 'Ripple · 2' });
+    const twin = map.getByText(/^Ripple · 2 · -?\d+, -?\d+$/);
+    expect(await twin.innerText()).not.toBe('Ripple · 2 · ' + position);
+    await button(page, 'Back').click();
+    await button(page, 'Edit world').click();
     const { world } = await worldFile(page);
     expect(world.objects.map((item) => item.sketch.grid)).toEqual([sketches[plain].grid, sketches[violet].grid]);
 });

@@ -62,7 +62,7 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                     : <History studio={studio} />}
                 {workshop && <ObjectCommands studio={studio} item={workshop} />}
                 <SaveState studio={studio} showWorlds={() => showWorlds(menu.current, studio)} />
-                {!placing && <EnterWorld studio={studio} audio={audio} resume={resume} />}
+                {!placing && <EnterWorld studio={studio} audio={audio} entry={resume ? 'Resume' : 'Play'} />}
             </div>
             <nav>
                 {!placing && !workshop && previous}

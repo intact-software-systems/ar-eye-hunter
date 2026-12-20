@@ -17,6 +17,10 @@ export function button(page: Page, name: string) {
         ? 'Play · Enter world'
         : name;
     const control = page.getByRole('button', { name: label, exact: true });
+    if (name === 'Enter world' || name === 'Resume play') {
+        const arrival = name === 'Enter world' ? 'Play with it' : 'Resume exploring';
+        return control.or(page.getByRole('button', { name: arrival, exact: true }));
+    }
     if (name === 'Start drawing' || name === 'Draw new' || name === 'Choose world') {
         const label = name === 'Choose world' ? 'Play Choose world or adventure' : 'Create ' + name;
         return control.or(page.getByRole('button', { name: label, exact: true }));

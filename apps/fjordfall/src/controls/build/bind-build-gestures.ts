@@ -4,6 +4,7 @@ import { BuildDrag } from './build-drag.ts';
 import {
     localSculpt,
     orbitGesture,
+    pickCreation,
     pickSculptHover,
     selectForActions,
     tapSelection,
@@ -118,18 +119,23 @@ class BuildGestures {
             return;
         }
         event.preventDefault();
-        const item = this.gestures.studio.selection;
-        if (item) {
-            this.showActions(item.id);
-        }
+        this.showActions(this.gestures.studio.selection?.id);
     }
-    private showActions(id: string) {
+    private showActions(face: string | undefined, event?: PointerEvent) {
         const { studio, actions } = this.gestures;
-        if (!selectForActions(studio, id)) {
+        const view = studio.snapshot();
+        if (view.multi || view.pending || view.target || view.terrainTool) {
+            return;
+        }
+        const id = event ? pickCreation({ x: event.clientX, z: event.clientY }, this.gestures, face) : face;
+        // Leave an empty background press available for a later drag.
+        if (!face && id === '') {
             return;
         }
         this.cancelGesture();
-        actions(id);
+        if (id && selectForActions(studio, id)) {
+            actions(id);
+        }
     }
 
     press(event: PointerEvent) {
@@ -151,17 +157,20 @@ class BuildGestures {
             return;
         }
         const target = this.drag.pick(event);
+        if (!event.shiftKey) {
+            this.hold = setTimeout(() => this.showActions(target?.hit.id, event), 550);
+        }
         if (!target) {
             return;
         }
         const { hit, partTool } = target;
         this.stroke = startSculpting(studio, hit);
         if (this.stroke && localSculpt(this.stroke.base)) {
+            this.clearHold();
             scene.showSculptFootprint(this.stroke);
             this.cursor.show(this.stroke, event);
             return;
         }
-        this.hold = setTimeout(() => this.showActions(hit.id), 550);
         if (partTool && partTool.object === hit.id && partTool.shape !== 'Orbit' && !partTool.pose) {
             this.stroke = { tool: partTool, hits: [hit] };
         }

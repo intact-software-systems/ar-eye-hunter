@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
 import { button, worldFile } from './studio-controls.ts';
 
 test('keeping a drawing leaves room to see it until I ask to edit', async ({ page }) => {
@@ -131,4 +132,42 @@ test('returning from Quick build keeps Resume legible alongside Play and the Gui
     }
     await button(page, 'Resume play').click();
     await expect(button(page, 'Quick build')).toBeVisible();
+});
+
+test('a drawing made from Play can learn to fly directly after placement', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Enter world', 'Quick build', 'Draw a creation', 'Draw mine']) {
+        await button(page, name).click();
+    }
+    await drawRecipe(page, 'bird', [[2, 'Brush', [18, 27, 31, 37, 43, 24, 48, 28]]]);
+    await button(page, 'Make 3D').click();
+    await button(page, 'Place in world').click();
+    const powers = button(page, 'Powers');
+    for (const stage of ['placement', 'arrival']) {
+        await expect(powers).toContainText('Stay', { timeout: 2000 });
+        for (const [width, height] of [[320, 568], [390, 780], [568, 320], [820, 1180]]) {
+            await page.setViewportSize({ width, height });
+            await expect(powers).toBeInViewport({ ratio: .98 });
+            await expect(powers.getByText('Stay')).toBeInViewport({ ratio: .98 });
+            expect(await powers.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+            const box = (await powers.boundingBox())!;
+            expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+            await page.screenshot({ path: test.info().outputPath(stage + '-bird-' + width + '.jpg') });
+        }
+        if (stage === 'placement') {
+            await button(page, 'Place here').click();
+        }
+    }
+    await expect(button(page, 'Resume play')).toHaveAccessibleName('Resume exploring', { timeout: 1000 });
+    await expect(button(page, 'Enter world')).toHaveAccessibleName('Play with it', { timeout: 1000 });
+    await expect(button(page, 'Resume play')).not.toHaveClass(/primary/);
+    await expect(button(page, 'Play with it')).toHaveText('Play with it');
+    await powers.press('Enter');
+    await button(page, 'Fly').click();
+    await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Apply changes').click();
+    await expect(powers).toContainText('Fly');
+    await button(page, 'Play with it').click();
+    await expect(button(page, 'Ascend')).toBeVisible({ timeout: 2500 });
+    await expect(button(page, 'Exit Creation 1')).toBeVisible({ timeout: 2500 });
 });

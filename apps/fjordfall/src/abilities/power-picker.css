@@ -30,3 +30,17 @@
     font-size: 14px;
     line-height: 1.15;
 }
+
+.studio.build .spot-options button.current-powers { letter-spacing: -0.3px; }
+.studio.build .spot-options button.current-powers, .build button.current-powers {
+    flex-direction: column;
+    gap: 1px;
+    padding: 1px 0;
+    font-size: 12px;
+    line-height: 1.15;
+}
+.current-powers span {
+    color: var(--mint);
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}

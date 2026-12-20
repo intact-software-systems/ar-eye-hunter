@@ -488,3 +488,25 @@ it.each([
     expect(menu.choices).toEqual([]);
     stop();
 });
+
+it.each([
+    { reason: 'opaque terrain', x: 5, visible: [], target: '', choices: [] },
+    { reason: 'overlapping creations', x: 5, visible: [item.id, 'whale'], target: '', choices: [item.id, 'whale'] },
+    { reason: 'an attachment alone', x: -1, visible: [item.id], target: item.id, choices: [] }
+])('uses visible hits for a long Build press on $reason', ({ x, visible, target, choices }) => {
+    const { scene, menu, pointer, studio } = workshop({ mode: 'Build', tool: 'Orbit', draft: undefined });
+    scene.pickCreations = () => visible;
+    pointer('pointerdown', x);
+    vi.advanceTimersByTime(550);
+    expect(menu).toEqual({ target, choices });
+    pointer('pointerup', x);
+    expect(studio.select).not.toHaveBeenCalled();
+});
+
+it('opens keyboard actions for the selected Build creation without picking through the view', () => {
+    const { canvas, menu, scene } = workshop({ mode: 'Build', tool: 'Orbit', draft: undefined });
+    scene.pickCreations = vi.fn(() => []);
+    canvas.dispatchEvent(Object.assign(new Event('keydown'), { key: 'ContextMenu' }));
+    expect(menu.target).toBe(item.id);
+    expect(scene.pickCreations).not.toHaveBeenCalled();
+});

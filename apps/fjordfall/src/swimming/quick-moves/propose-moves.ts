@@ -156,10 +156,8 @@ function proposeSwim(studio: Studio, source: WorldObject, origin: FjordWorld): M
         }
     }
     let issue = 'Choose Swim to check water and placement.';
-    for (const destination of [origin, 'Archipelago'] as const) {
-        if (typeof destination !== 'string' && destination.game) {
-            continue;
-        }
+    const destinations: Destination[] = origin.game ? ['Archipelago'] : [origin, 'Archipelago'];
+    for (const destination of destinations) {
         const prepared = prepareIsland({ studio, item: source }, destination);
         const trial = swimTrial({ prepared, recipe, history: [], route: [] });
         if (trial && !trial.issue) {

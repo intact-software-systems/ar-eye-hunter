@@ -145,3 +145,25 @@ function switchQuestion({ source, candidate, power }: SwitchChoice, current: rea
     const kept = current.includes('Drive rule') ? ' The Drive rule stays.' : '';
     return question + removed + kept;
 }
+
+interface PowersButtonProps {
+    readonly item: WorldObject;
+    readonly disabled: boolean;
+    readonly open: () => void;
+}
+
+export function PowersButton({ item, disabled, open }: PowersButtonProps) {
+    const movement = currentMovements(item).join(' + ');
+    return (
+        <button
+            className="current-powers"
+            aria-label="Powers"
+            aria-description={movement}
+            disabled={disabled}
+            onClick={open}
+        >
+            Powers
+            <span>{movement}</span>
+        </button>
+    );
+}
