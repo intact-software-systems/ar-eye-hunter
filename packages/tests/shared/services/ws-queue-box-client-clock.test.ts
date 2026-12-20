@@ -22,6 +22,7 @@ it.each([-20_000, 20_000])('uses its supplied epoch for WS admission and deliver
     const socket = new JsonWebSocketClient('ws://clock-test', createPassThroughTransportFaultPort());
     const creationNow = () => Temporal.Instant.fromEpochMilliseconds(serverNow);
     const service = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         nowEpochMs: () => serverNow,
         creationNow,
         outbox: new InMemoryQueueBox(undefined, creationNow),

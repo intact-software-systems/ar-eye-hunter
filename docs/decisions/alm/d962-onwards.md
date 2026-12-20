@@ -5419,11 +5419,11 @@ option texts were the drafted options with their costs. The shortened wording sh
     (`al-outbound-claim-renewal.test.ts`, red too). With #1195 a tab that stops running past the
     rows' end stays #1195's stated limit; no backstop is pending: #1195's owner will not build a
     stored "was claimed" mark.
-  - **The live lease end.** `ALWorkLoop.getClaimLeaseUntilMs(key)` (through
+  - **The live lease end.** `ALWorkLoop.getClaimLeaseUntilMs(claim)` (through
     `ALWorkClaimLeases.getLeaseUntilMs`) answers the held claim's lease end as last renewed, and 0
     once the claim is not held. #1203 has no caller of it: the seam was agreed with #1195's owner,
-    and its consumer, #1195's `resolve-al-session-delivery-end.ts:54`, reads it in place of the
-    first lease end and lands on #1195 after #1203 merges. A merge fact for whichever of the two
+    and its consumer is now the inbound lane (`al-inbound-store-lane.ts`), which hands it to
+    `ALSessionDeliveryEnds` as `ALInboundHeldClaim.getLeaseUntilMs`, never below the first lease end. A merge fact for whichever of the two
     lands second: #1195 (`4edd253861`) made `recovered` a required field of `ALWorkClaim`, which on
     #1203 extends `ALWorkLease`; `renewALWorkLeases` (`packages/shared/alm/work/al-work-queue-port.ts`)
     builds each renewed lease as `{ entry, leaseUntilMs }`, and a release keeps the claim's own
@@ -5883,6 +5883,273 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: #1204; ruling 17 as T1's design recorded it, at
   [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/95b78b32bf6b284719222d53b9bb00bf4cd1ca83/plans/active/alm-fallback-continuity.md)
   on `main` before #1204 deleted the plan.
+
+### D1120
+
+- Date: 2026-12-20
+- Status: In force
+- Question: #1195 round 14 rulings. Four questions ruled by the maintainer, each relayed (R-A2 from
+  the previous owner's hand-over, Q1 to Q3 by the analysis session through the orchestrator); two
+  decisions first made overnight (O1, O2), then ruled by the maintainer in person on 2026-12-20; and
+  the outage-loss question (O5), the lane cell's told start (O3) and the never-settling listener
+  (O4), ruled by the maintainer in person on 2026-12-20, O3 and O4 first decided overnight. The
+  in-person rulings are the maintainer's own picks via question cards, relayed by the analysis
+  session. Then, in person on 2026-12-20, a governing statement on time promises and two rulings
+  that follow from O5: the merge order, and what `buffered-track-drains` requires over RTC.
+- Options: word for word below, the picked option first.
+- Decision:
+  - **R-A2, the two relayed cells.** Question: "What should #1195 do for these two cells
+    (relayed-gap-renewal with receipts, granted-rtc-ordered-relay)?" Answer: "Accept skip here too
+    (Recommended)". Option text: "Both cells pass when the message is delivered in order OR exactly
+    one skip is told, as in the cell you ruled on. Consequence: until the sender is made faster
+    (#1211, slice 4), one lost message on a relayed RTC path will often be skipped rather than
+    repaired; the app is always told. #1195 can go on to ready." Not picked: "Wait longer once the
+    sender answers"; "Hold #1195 for the sender fix".
+  - **Q1, the reason for a message no app code received.** Question as shown: "When an ordered
+    message can never be delivered, the page tells the app once, with a reason. Today the reason is
+    `delivery-unfinished` whenever the page tried to hand the message to the app and that did not
+    complete. That includes two cases where no app code ever received it: the message had already
+    expired before any listener ran, or the only listener left mid-delivery. So an app can be told
+    'delivery unfinished' about a message it never saw. Either way the app is told once and should
+    resync. What should the reason be in those two cases?" Answer: "Keep delivery-unfinished
+    (Recommended)". Option text: "The reason means 'a handler may have run'. The app resyncs either
+    way, so only the wording differs. Consequence: no code or storage change; the limits page
+    already says this; an app cannot tell 'my handler may have half-run' from 'nothing ran'." Not
+    picked: "Exact reason when nothing ran".
+  - **Q2, a conversation dropped at the cap.** Question as shown: "#1195: each browser page
+    remembers its place in at most 256 conversations. When a 257th arrives, the oldest record is
+    dropped. If a message then arrives on the dropped conversation, the page no longer knows where
+    it was, so it starts again and tells the app `started-here` covering messages 1 up to the one
+    before the new message, although the app already received most of those. The app is told once
+    and nothing is silent, but the range it is told is too wide. What should happen for a
+    conversation dropped at the cap?" Answer: "Keep it and state it (Recommended)". Option text:
+    "The app is told once and resyncs. Consequence: no code or storage change; the limits page
+    already states it. The told range stays too wide in this rare case, because an exact range
+    would need the very record the cap just removed." Not picked: "Keep a marker per dropped one",
+    "Raise the cap above 256".
+  - **Q3, `held-message-lost`.** Question as shown: "#1195: when the page skips an ordered message,
+    it tells the app one of eight reasons. Two of them are close: `held-message-expired` means the
+    message's own lifetime ran out while the page was holding it for its turn. `held-message-lost`
+    means the message stated no lifetime, and the page's own retention ended before it could
+    deliver it. You were told about `held-message-lost` earlier and did not object, but it was
+    never ruled, and it is part of the public list apps can see. Should it stay a separate public
+    reason?" Answer: "Keep held-message-lost (Recommended)". Option text: "It says something
+    different: the message did not expire, the page ran out of time to keep it. Consequence: no
+    code change; the public list stays at eight reasons for apps to know." Not picked: "Fold into
+    held-message-expired".
+  - **O1, seed 15: a skip told twice under refused writes. Ruled by the maintainer in person on
+    2026-12-20.** Picked: "Keep it as a limit (Recommended)". Not picked: "Narrow the test's
+    excuse", "Never tell twice". The limits page keeps the stated cost: the rule test does not by
+    itself catch a tab that never renews; that bug has its own unit test. First decided overnight
+    under the maintainer's standing instruction of 2026-12-20 ('Choose evidence first if the
+    recommended option is a hand-wave opinion by an agent. Then choose recommended options through
+    the night.'), by the analysis session, as option (a); the record of that decision follows.
+    Tab A tells a skip, its removal write is refused, its claim renewal is refused, the case's clock
+    jumps; A's 5 s claim lapses and tab B tells the skip again. A claim the storage will not let you
+    renew cannot be held. Options: (a, chosen overnight) state the limit and let the test accept
+    exactly that case: the telling tab committed nothing on that track for at least the claim's
+    length and the second telling is by a different tab; (b) make the claim survive refused writes
+    (longer lease or renewal retries): moves the window, does not close it; (c) leave seed 15 red. A
+    test oracle change made overnight without the maintainer, since ruled as above. Seed-31 caveat:
+    "the widened excuse hides one class the rule used to catch, covered by a unit test instead":
+    with the seed-31 fix reverted the rule test passes, but the committed teller test `b38629044e`
+    fails (2 tests, memory and IndexedDB). Ignoring another tab's claim still fails the rule (pages
+    seeds 1, 5). How often a real browser refuses a tab's every write for 5 s: not measured.
+  - **O2 (C2), a skip told before the app subscribes. Ruled by the maintainer in person on
+    2026-12-20.** Picked: "State it: subscribe first (Recommended)". Not picked: "Replay to a late
+    listener", "Hold the notice for a listener". It stays listed as open against Done, as a stated
+    limit. First decided overnight under the maintainer's standing instruction of 2026-12-20
+    ('Choose evidence first if the recommended option is a hand-wave opinion by an agent. Then
+    choose recommended options through the night.'), by the analysis session, as option (a); the
+    record of that decision follows. A skip told before an app subscribes to
+    `rallar.messages.onOrderingTrackBreak` is lost, and a `local-inbox` reload does not tell it
+    again. Options: (a, chosen overnight) keep it and state "subscribe before connecting"; (b) hold
+    the notice until a first listener, stalling the conversation up to the notice's lifetime when
+    no one listens; needs a shared-web change; (c) tell it again at the next listener without
+    holding deliveries (a bounded replay buffer per page). Why it was not settled overnight: (a) it
+    is a product choice among three behaviours; the maintainer's "try once for each listener" was
+    said about listeners that exist; (b) the maintainer was told earlier, as decided while
+    building, that the notice would wait for the first subscriber; this reverses that, on the
+    finding that a held notice holds back later messages; (c) it leaves one "skip the app is not
+    told" open against the plan's Done section. That a held notice holds back later messages is
+    shown by `al-session-notice-teller.test.ts:151-189` and the code
+    (`al-inbound-delivery-progress.ts:48`, `al-session-notice-teller.ts:141-150`,
+    `compute-al-session-telling.ts:44-51`, `al-inbound-ordered-delivery.ts:430-441`); the stall
+    under option (b) itself is inferred, not built. No first-party app is exposed: Relic Hunters
+    re-reads after every subscribe (connect, then listeners, then the bootstrap read; pinned by
+    "round skip told while connecting" in `relic-hunters-runtime.test.ts`); AR Eye and the
+    black-box app do not use the listener.
+  - **O5, outage loss (the `buffered-track-drains` rtc failure). Ruled by the maintainer in person
+    on 2026-12-20.** Question as shown: "#1195's failed hosted cell is a real loss case. After a
+    short RTC outage a sender resends its backlog out of order, 16 at a time with pauses. A #1195
+    receiver sees a later message while an earlier one is still in the sender's backlog, waits 7 to
+    10.5 s, gives up, then refuses the earlier messages as stale when they arrive. Hosted: 12 of 66
+    delivered, 54 refused. Locally under a 6x CPU throttle the branch fails 5 of 5 and main passes 5
+    of 5 (main never gives up; it can wait forever instead). What should we do?" Answer: "Fix the
+    sender first (Recommended)". Option text: "After an outage the sender resends a conversation's
+    backlog oldest first. Built test-first as its own change, coordinated with #1211 which owns that
+    code. #1195 stays in draft until it lands, then its cell must pass under the 6x throttle. #1195
+    and #1212 land later; no known loss case ships." Not picked: "Land #1195 now, fix sender next",
+    "State the limit, no sender fix", "Shrink the test burst". The sender fix is draft PR #1214
+    (D1128). #1195 changes no cell and no burst. Superseded as far as ordering goes by the merge-order
+    ruling below: #1195 no longer waits for #1214 or #1211, and no 6x run is a condition for it.
+  - **O3 (C3e), the told start of `lost-stream-start-bounded` where a run records no told notice.
+    Ruled by the maintainer in person on 2026-12-20.** Question as shown: "#1195, a test-strength
+    question; nothing changes for apps. When the first message of an ordered conversation never
+    arrives, a tab waits 7 to 10.5 s, tells the app 'started here' and delivers from message 2. Some
+    test-lab runs do not record what the app is told. There the test still sees 2 and 3 arrive in
+    order, 1 never arrive, and the receiver ask for 1, but not the 'started here' notice itself.
+    Overnight I accepted that as a stated gap. How should the start be proven in those runs?"
+    Answer: "Record the notice in the harness (Recommended)". Not picked: "Accept the stated gap",
+    "Add a product diagnostic". Found from the code: the gate `isAlmToldSkipRecorded`
+    (`alm-cell-told-skip-waits.ts`) is false only where a caller of `createAlmConformanceRecipes`
+    passes no `trackBreakListener`: the Hetzner entries (manifests 18 and 22,
+    `hetzner-alm-manifest-entries.ts`, the hosted combined recipe) and unit-test fixtures. The lane
+    (`full-stack-alm-conformance.spec.ts`), local and in every hosted Actions lane, always passes
+    `record`. The Hetzner entries withhold `lost-stream-start-bounded` on its every carrier (D669;
+    pinned in `hetzner-alm-manifest-entries.test.ts`), so no run of the cell went without the
+    notice: the overnight record that the hosted combined recipe ran it unrecorded was wrong. Built
+    (`7f3f254543`, the pin test red first): the cell waits for the told `started-here` 1-1 whatever
+    its caller records; its unrecorded branch, dead in every run, is deleted, and a run that
+    recorded none would fail the wait, not pass without it. No second check was added. The gate
+    stays: other cells use it, and `volatile-default`, which the Hetzner entries carry, uses it to
+    wait for a start-up event of the cell's own connect, which a combined recipe drops. Recording
+    was not turned on for Hetzner: it runs no cell with the told check, it would add told-skip guard
+    waits to every cell it carries, and manifests 18 and 22 stay as recorded. Not proven: nothing
+    left for this cell. The same for the four other cells behind the gate, `715e997592` (one test
+    red first for each: "creates %s with the same commands whatever its caller records" in
+    `alm-cell-told-skip-guard.test.ts`): `hand-over-late-joiner`, `repair-exhausted`,
+    `ordering-skips-told` and the two relayed gap renewal cells, each withheld from Hetzner
+    (`hetzner-alm-manifest-entries.ts` :162, :147, :153, :234 and :235; pinned in
+    `hetzner-alm-manifest-entries.test.ts` :292, :288, :207, :297 and :298). The control-server port
+    model now tells each receiver the gap it gives up. The gate stays for `volatile-default` and
+    `granted-rtc-ordered-relay`. First decided overnight under the maintainer's standing instruction
+    of 2026-12-20, by the analysis session, as a stated gap: the `entered-2` witness not restored,
+    the entry witnessed where no listener is recorded only by 2 and 3 in order, 1 absent, and the
+    sender's gap NACK.
+  - **O4, a message listener that never settles. Ruled by the maintainer in person on 2026-12-20.**
+    Question as shown: "#1195. If an app's message listener for an ordered conversation never
+    finishes (its promise never resolves), that conversation delivers nothing more while the tab is
+    open: every later message waits behind the stuck one, and the app is not told why. Other
+    conversations keep working. It is a bug in the app's listener, but the platform answers it with
+    silence. What should the platform do?" Answer: "State the limit, pin with a test (Recommended)".
+    Not picked: "Stop and tell the app", "Give up and move on". No product change and no timer.
+    Pinned by `al-session-unsettled-listener.test.ts` ("a session whose app listener never settles
+    on one ordered conversation", three cases, memory and IndexedDB; `c48c886806`). It shows more
+    than the question said. The page's lane hands its claims one at a time (`runClaimedWork` in
+    `al-work-loop.ts`; the inbound lane passes no `runClaimGroup`), so the stuck lane delivers
+    nothing more at all: not that conversation, not another conversation on the same carrier
+    (`beside 1`), not an unordered message. Only the page's other carrier's lane delivers on
+    (`other-lane 1`, `other-lane 2`). So "Other conversations keep working" holds only for
+    conversations that arrive over the other carrier. Nothing is told while the stuck copies' rows
+    last (copies living 600 s, run to 90 s, past the claim's 60 s hold ceiling; the stuck
+    conversation has no gap, so no give-up applies). Once their rows end (lifetime plus 10 s; copies
+    living 30 s, run to 120 s) the other lane tells each ordered copy the stuck lane holds:
+    `delivery-unfinished` for the one the listener holds, `held-message-expired` for the others; the
+    unordered copy ends untold; with only the stuck lane running nothing is told. On `main`
+    (84b353ee88) the first case's shape freezes the same: delivered exactly `stuck 1`, `other-lane
+    1`, `other-lane 2` on memory and IndexedDB, no resync. Adapted for main only where it lacks: no
+    session-conversation fixtures (head's `session()` copied inline with a fixed 600 s lifetime,
+    `T0`, the storages and a 0.5 s run loop inline), no told-skip listener and no `appHandOvers`
+    (lanes straight from `createInboundTestRuntime`, ws and rtc on the same stores; "nothing told"
+    read through `onResyncRequired`), only `Date` faked, a 120 s case timeout. First decided
+    overnight under the maintainer's standing instruction of 2026-12-20, by the analysis session, as
+    the limits page's entry (`f3f1ef9628`, "Stated; not measured"), open against the plan's Done.
+  - **O4, again, with the corrected facts. Ruled by the maintainer in person on 2026-12-20.**
+    Question as shown: "The facts behind your 'stuck listener' ruling changed. You ruled 'State the
+    limit, pin with a test' believing one stuck listener freezes one ordered conversation. The new
+    test shows more: an app listener that never finishes stops every message arriving over the same
+    carrier (WS or RTC) on that page, other conversations and unordered messages included, because
+    that carrier's inbound work runs one item at a time. Messages over the page's other carrier keep
+    working. The app is told only via the other carrier, after the stuck message's lifetime plus 10
+    s; with one carrier in use, never. main freezes the same way today (shown for one of three
+    cases; the other two are running). Do you still want it stated as a limit?" Picked: "Keep as a
+    limit, corrected wording (Recommended)". Not picked: "Fix it in its own slice after #1195", "Fix
+    it inside #1195". It supersedes the premise of the first O4 ruling, kept word for word above:
+    one stuck listener stops its carrier's lane, not one conversation. No product change and no
+    timer. Main 84b353ee88, all three cases in head's shape at 34d0a547d4 (memory and IndexedDB,
+    `Tests 6 passed (6)`): delivery matches head in every case (cases 1 and 2 `stuck 1`, `other-lane
+    1`, `other-lane 2`; case 3 `stuck 1`; `beside 1` and the unordered copy never delivered), so
+    main freezes the same way. Telling differs in case 2: main tells the app nothing when the stuck
+    copies' rows end (no `onResyncRequired`, no `omitted` ordering position), where head's other
+    lane tells `delivery-unfinished` and `held-message-expired`; cases 1 and 3 tell nothing on
+    either. Adapted for main only where it lacks: no session-conversation fixtures (head's
+    `session()` inline, with the lifetime as a parameter; `T0` and the storages inline); lanes
+    straight from `createInboundTestRuntime` on one store pair, with no `appHandOvers`; only `Date`
+    faked, as main's `runInboundWorkDueNow` awaits a real `setTimeout(0)`, so no claim renewal runs
+    (main has none); "told" read as `onResyncRequired` on either lane, main's only app callback for
+    it, with `omitted` ordering positions recorded besides; a 600 s case timeout.
+  - **No time promise. Said by the maintainer in person on 2026-12-20, as a governing statement:**
+    "This is not something any application or framework can promise: "the message gets there in
+    under 10 seconds". It is impossible. It is a best-effort promise." It was said about the summary
+    line "the sender must get the repair there in under" the receiver's 7 to 10.5 s wait. What it
+    means for the work is not ruled yet. From then on no claim in the pull request, the plan, the
+    docs or a decision is worded as a time promise: a wait is a setting the page's timers keep as
+    best they can, and a speed is a measurement, stated as one.
+  - **Merge order. Ruled by the maintainer in person on 2026-12-20, typed by the maintainer.**
+    Question as shown: "#1195 makes the receiver give up on a missing ordered message after 7 to
+    10.5 s and tell the app 'skipped'. Today, after a short RTC outage, the sender resends its
+    queued messages out of order (4, 5, 6, 55, 7 …). On main the receiver waits and all arrive. With
+    #1195 it gives up, and late ones are refused: in one hosted run 12 of 64 were delivered and the
+    app was told about the rest; locally it happened 5 of 5 with the CPU slowed 6x and 0 of 5 at
+    normal speed. #1214 makes the sender resend in order (failing test exists, fix not built).
+    Should #1195 wait for #1214?" (Its "12 of 64" counts the 64 buffered sends; the cell sends 66.)
+    Options shown: "Wait for #1214 only (Recommended)"; "Land #1195 now, #1214 after". Answer,
+    typed: "We merge whichever is ready first." It supersedes O5's "Fix the sender first
+    (Recommended)" as far as ordering goes: #1195 no longer waits for #1214 or #1211, and no 6x run
+    is a condition for it.
+  - **`buffered-track-drains` over RTC. Ruled by the maintainer in person on 2026-12-20, their own
+    pick.** Question as shown: "A correction first: the test cell 'buffered-track-drains' over RTC
+    does not block merging. Only its WebSocket run is required; the RTC run is an observation
+    nothing waits for. So #1195 can go green with it red. The cell requires all 66 messages
+    delivered. With #1195 and the sender still resending out of order, it failed in the one hosted
+    RTC run (12 of 66, rest told as skipped) and passes locally at normal speed 5 of 5. How often it
+    fails hosted is not measured. Until #1214 fixes the resend order, what should the cell require
+    over RTC?" Picked: "Leave the test as it is (Recommended)". Not picked: "Accept told skips over
+    RTC"; "Accept skips now, restore in #1214". No assertion of the cell changes; "keep 64"
+    (2026-12-19) stands. Until #1214 lands, `buffered-track-drains` can be red in the RTC
+    observation. Why: after the cell's RTC hold is released the sender resends its held backlog out
+    of sequence order, the receiver gives an earlier sequence up while it still waits at the sender,
+    and refuses the late copies as stale. Nothing is silent: each skip is told to the app. Measured,
+    not promised: hosted run 50596648729 (job 156122129341, head `d5db4bb48a`) delivered 12 of 66;
+    locally, the cell only, head `6132d3e757` failed 5 of 5 under a 6x CPU throttle and passed 5 of
+    5 unthrottled, and `main` passed 5 of 5 both ways. How often it fails hosted is not measured.
+    The RTC run is an observation nothing waits for; the cell's `ws` run is required. Its cause is
+    entered in the lane's flake ledger (`alm-lane-flake-causes.json`, key
+    `rtc/two-agent/buffered-track-drains`), though the ledger lists every failure of that key
+    against it; the entry's text says which failures it explains (a failure whose artifact shows
+    another cause is not explained by it); the ledger is a report and excuses or reruns nothing.
+- Reason, as the picked options give it: R-A2, the app is always told and #1195 can go on to ready;
+  Q1, the app resyncs either way, so only the wording differs; Q2, an exact range would need the
+  record the cap just removed; Q3, the message did not expire, the page ran out of time to keep it.
+  O1 and O2: as each states. O5: no known loss case ships. O3: every run of the cell records the
+  notice, so the existing told check runs in each. O4: as the picked option states, the limit is
+  stated and pinned; ruled again with the corrected facts, the corrected wording. Merge order: as
+  typed. The cell over RTC: the test stays as it is. The principle: no application or framework can
+  promise a delivery time.
+- Limits (`docs/rallar-alm-limits.md`): Q1's entry on `delivery-unfinished` with nothing after it,
+  Q2's on the 256 ordering snapshots, Q3's `held-message-lost` in the entry closed by #1195; O1 and
+  O2 in the entry on telling each skip once, both ruled by the maintainer on 2026-12-20. O5 and the
+  cell over RTC: the entry on a backlog resent out of order after an RTC outage, open until #1214.
+  The principle: the page's reading note that its times are settings or measurements. O3: no
+  limits entry. O4: the entry on a message listener that never settles, ruled by the maintainer on
+  2026-12-20.
+- Code and tests: R-A2,
+  `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/relay-path/relayed-gap-outcome.ts` and
+  `packages/tests/shared-test/alm-relayed-gap-outcome.test.ts`; O1, the excuse
+  `isRetoldPastALapsedClaim` in `packages/tests/shared/alm/inbound/session-gap-rule-checks.ts` and
+  the committed seed 15 case; O2,
+  `packages/tests/shared/alm/inbound/session-conversation/al-session-late-track-break-listener.test.ts`
+  and `apps/relic-hunters-v1/tests/relic-hunters-runtime.test.ts`. Q1 to Q3: no change. O5: no
+  change in #1195; the sender change is #1214's (D1128). The cell over RTC: no assertion changed;
+  its cause entered in
+  `packages/shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-flake-causes.json`. O3,
+  `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/fault-streams/lost-stream-start-bounded.ts`
+  and its pin in `packages/tests/shared-test/alm-conformance-fault-streams.test.ts`; O4,
+  `packages/tests/shared/alm/inbound/session-conversation/al-session-unsettled-listener.test.ts`; the four
+  other cells (`715e997592`), pinned in `packages/tests/shared-test/alm-cell-told-skip-guard.test.ts`.
+- Source: #1195, round 14;
+  [`plans/active/alm-ordered-delivery.md`](../../../plans/active/alm-ordered-delivery.md), section 2.
 
 ### D1121
 

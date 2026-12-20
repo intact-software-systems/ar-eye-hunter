@@ -8,11 +8,15 @@ import type { ALInboundCommitBundle } from '../al-inbound-admission-store.ts';
 import { validateALInboundBufferedMessages } from '../al-inbound-ordering-validation.ts';
 import { validateALInboundWorkWrites } from '../al-inbound-work-entry.ts';
 import { isALInboundMessageRetainingWork } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
-import { validateALInboundAdmissionMutation } from './validate-al-inbound-admission-mutation.ts';
+import {
+    validateALInboundAdmissionMutation,
+    type ALInboundProgressMoves
+} from './validate-al-inbound-admission-mutation.ts';
 
 export function validateALInboundCommitBundle(
     bundle: ALInboundCommitBundle,
-    namespace: string
+    namespace: string,
+    progressMoves: ALInboundProgressMoves
 ): Either<ALMessageRejection, ALInboundCommitBundle> {
     if (
         bundle.admissionExpiresAtMs !== null &&
@@ -37,7 +41,7 @@ export function validateALInboundCommitBundle(
     const provenanceExpireAtTimestamps: number[] = [];
     let ownedWorkExpireAtTimestamp = computeDurableEffectsExpiry(bundle);
     for (const mutation of bundle.mutations) {
-        const mutationIssues = validateALInboundAdmissionMutation(mutation, bundle);
+        const mutationIssues = validateALInboundAdmissionMutation(mutation, bundle, progressMoves);
         if (mutationIssues.length > 0) {
             return invalidBundle(mutationIssues[0]!);
         }

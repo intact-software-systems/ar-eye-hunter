@@ -28,6 +28,7 @@ import { createRallarSessionController } from '@shared-web/browser/session/ralla
 import { BrowserSessionConnectionLifecycle, type RallarSessionConnectionInput } from '@shared-web/browser/session/session-connection-lifecycle.ts';
 import { BrowserRallarWsController } from '@shared-web/browser/websocket/browser-rallar-ws-controller.ts';
 import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { toALDurableOwnerLockName, type ALBrowserLockOptions } from '@shared/alm/storage/al-browser-locks.ts';
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
@@ -38,6 +39,7 @@ import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient, type WebSocketClientCallbacks } from '@shared/websocket/json-web-socket-client.ts';
 
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
@@ -86,6 +88,8 @@ describe('Browser transport cleanup', () => {
             ...createDefaultBrowserSessionQosInputs(),
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -155,6 +159,8 @@ describe('Browser transport cleanup', () => {
             ...createDefaultBrowserSessionQosInputs(),
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -197,6 +203,8 @@ describe('Browser transport cleanup', () => {
             ...createDefaultBrowserSessionQosInputs(),
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -248,6 +256,8 @@ describe('Browser transport cleanup', () => {
             ...createDefaultBrowserSessionQosInputs(),
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -461,6 +471,7 @@ describe('Browser transport cleanup', () => {
         });
         const engine = new InboxOutboxEngine();
         const service = createDefaultWsQueueBoxClientService({
+            onOrderingSkip: () => {},
             qosProvider: {},
             sessionId: 'session-1',
             serverPeerId: 'server',
@@ -562,6 +573,8 @@ describe('Browser transport cleanup', () => {
             ...createDefaultBrowserSessionQosInputs(),
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -622,6 +635,8 @@ describe('Browser transport cleanup', () => {
             ...createDefaultBrowserSessionQosInputs(),
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -680,6 +695,8 @@ describe('Browser transport cleanup', () => {
             ...createDefaultBrowserSessionQosInputs(),
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -734,6 +751,8 @@ describe('Browser transport cleanup', () => {
             ...createDefaultBrowserSessionQosInputs(),
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -797,6 +816,8 @@ describe('Browser transport cleanup', () => {
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             deliverySettlements: { ws: () => {}, rtc: () => {}, holds: () => false },
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS
@@ -884,6 +905,8 @@ describe('Browser transport cleanup', () => {
             ...createDefaultBrowserSessionQosInputs(),
             ...createDeliveryObservation(transportRuntime),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             subtle: undefined,
             publicationKeyStore: createPagePublicationKeyStore(),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
@@ -946,6 +969,8 @@ describe('Browser transport cleanup', () => {
             ...createDefaultBrowserSessionQosInputs(),
             ...createDeliveryObservation(transportRuntime),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             subtle: undefined,
             publicationKeyStore: createPagePublicationKeyStore(),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
@@ -1013,6 +1038,8 @@ describe('the session limit seams', () => {
             readOrderedTrackRateLimits,
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -1216,6 +1243,8 @@ function createReplaceableConnection(
         ...createDefaultBrowserSessionQosInputs(),
         sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
         onResyncRequired: () => {},
+        onOrderingSkip: () => {},
+        appHandOvers: new BrowserMessageHandOvers(),
         publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -1287,6 +1316,8 @@ function toInitOptions(): BrowserTransportInitOptions {
         deliverySettlements: { ws: () => {}, rtc: () => {}, holds: () => false },
         diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
         onResyncRequired: () => {},
+        onOrderingSkip: () => {},
+        appHandOvers: new BrowserMessageHandOvers(),
         publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS

@@ -1158,6 +1158,7 @@ class NativeAuthorityEndpoint {
         });
         onTestFinished(() => this.multicast.dispose());
         this.streamer = createDefaultWebRtcRxStreamerService({
+            onOrderingSkip: () => {},
             multicast: this.multicast,
             publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             sessionId: input.sessionId,

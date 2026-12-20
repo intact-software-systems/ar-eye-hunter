@@ -231,7 +231,8 @@ vi.mock('@shared-web/browser/rallar.ts', () => ({
                         awaitReply: async (options: { readonly signal?: AbortSignal; }) => await answer(request, options.signal)
                     };
                 }
-            })
+            }),
+            onOrderingTrackBreak: () => () => undefined
         },
         data: {
             open: rallarMock.dataOpen

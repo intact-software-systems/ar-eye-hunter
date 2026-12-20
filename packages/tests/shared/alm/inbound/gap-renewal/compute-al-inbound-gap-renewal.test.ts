@@ -193,10 +193,10 @@ describe('the work that keeps the message it names retained', () => {
     });
 
     it('lets only a held start range\'s timer outlive the provenance of the message it names', () => {
-        expect(validateALInboundCommitBundle(toBundle(renewal(true)), NAMESPACE).right).toBeDefined();
-        expect(validateALInboundCommitBundle(toBundle(renewal(false)), NAMESPACE).left?.message)
+        expect(validateALInboundCommitBundle(toBundle(renewal(true)), NAMESPACE, 'witnessed').right).toBeDefined();
+        expect(validateALInboundCommitBundle(toBundle(renewal(false)), NAMESPACE, 'witnessed').left?.message)
             .toBe('Inbound admission candidate provenance expires before its owned work');
-        expect(validateALInboundCommitBundle(toBundle({ kind: 'release-buffered', trackKey: 'chat:sender:0', seq: 2 }), NAMESPACE).left?.message)
+        expect(validateALInboundCommitBundle(toBundle({ kind: 'release-buffered', trackKey: 'chat:sender:0', seq: 2 }), NAMESPACE, 'witnessed').left?.message)
             .toBe('Inbound admission candidate provenance expires before its owned work');
     });
 });

@@ -22,7 +22,7 @@ import {
     newALMulticastMessage,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
-import { AL_CONTROL_ACK_TYPE_ID, AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
+import { AL_CONTROL_ACK_TYPE_ID, AL_CONTROL_NACK_TYPE_ID, AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALAckPayload, decodeALReceiptPayload } from '@shared/al-contracts/al-control-value-codec.ts';
 import type { ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
@@ -34,6 +34,7 @@ import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-life
 import { createALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
+import type { ALInboundReceiptProofs } from '@shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
@@ -57,7 +58,14 @@ import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { advanceUntil } from '../../shared/advance-until.ts';
+import {
+    advanceSettlingReceiptSignatures,
+    InboundTestReceiptSignatures,
+    RECEIPT_SIGNATURE_STEP_MS,
+    toSlowlySignedReceiptProofs
+} from '../../shared/alm/inbound-runtime-test-fixture.ts';
 import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
@@ -78,6 +86,8 @@ interface ReceiptLoopPeer {
     readonly outboundStores: ALOutboundRuntimeStores<ALOutboundTransportMessage>;
     readonly settlements: readonly ALDeliverySettlement[];
     readonly firstSubmission: Promise<void>;
+    /** Each ordering skip a lane told, as `<lane> <told|dropped> <reason> <from>-<through>`: a lane with no app port drops it. */
+    readonly skips: string[];
 }
 
 interface ReceiptLoopReceiver extends ReceiptLoopPeer {
@@ -119,6 +129,11 @@ const LEADER_BUFFERED_EXPECTATION: ReceiptLoopExpectation = {
     orderedSeq: 3
 };
 
+const LEADER_GIVEN_UP_EXPECTATION: ReceiptLoopExpectation = {
+    ...LEADER_BUFFERED_EXPECTATION,
+    delivered: { b: [], c: ['{"beforeStart":1}', '{"start":true}'] }
+};
+
 interface ReceiptLoopServer {
     readonly engine: InboxOutboxEngine;
     readonly sockets: Readonly<Record<'a' | 'b' | 'c', SimulatedWebSocket>>;
@@ -151,9 +166,20 @@ class ReceiptLoopClock {
     private advance: Promise<void> | undefined;
     private closed = false;
 
+    /** The receivers' receipt signatures, held so an advance waits for what each one signs. */
+    private readonly receiptSignatures: InboundTestReceiptSignatures;
+
+    constructor(receiptSignatures: InboundTestReceiptSignatures) {
+        this.receiptSignatures = receiptSignatures;
+    }
+
+    /**
+     * Moves the clock on by `milliseconds` in bounded steps, and after each waits for every receipt signature the receivers
+     * started: the control it signs, with the release a buffered message's answer commits, is written after it.
+     */
     async advanceBy(milliseconds: number): Promise<void> {
         await this.advanceWith(async () => {
-            await vi.advanceTimersByTimeAsync(milliseconds);
+            await advanceSettlingReceiptSignatures(this.receiptSignatures, milliseconds, RECEIPT_SIGNATURE_STEP_MS);
         });
     }
 
@@ -354,6 +380,63 @@ describe('cross-carrier receipts', () => {
         });
     });
 
+    // With a low draw, c gives up gap 2 seven seconds after it opened, during the WS fallback, and releases the held
+    // message. Its WS lane tells the skip and, with no app port, drops it. The WS copy after the release is a duplicate,
+    // which draws the WS answer the release owes; the late copy of 2 is refused as stale and answered before-entry.
+    // The release commits c's signed RTC answer before it dispatches the message, so a slow signature delays the release.
+    it.each([
+        { signing: 'at once', receiptProofs: RECEIVER_RECEIPT_PROOFS },
+        { signing: 'slowly', receiptProofs: toSlowlySignedReceiptProofs(ROOM_PUBLICATION_CRYPTO) }
+    ])(
+        'gives up the gap below a handed-over message it held after 7 s with a low draw, and still completes the WS receipt (leader, signed $signing)',
+        async ({ receiptProofs }) => {
+            const loop = await createReceiptLoop(LEADER_GIVEN_UP_EXPECTATION, 0, receiptProofs);
+            const c = loop.receivers.c;
+            const completed = loop.origin.handle.wait({ until: ['acknowledged'] });
+            const entry = await sendOrderedPredecessorToC(loop, 1);
+            expect((await c.rtc.admitIncomingMessage(entry, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
+            await loop.clock.advanceBy(100);
+            const missing = await sendOrderedPredecessorToC(loop, 2);
+            loop.origin.dispatch.send(loop.origin.delivery);
+            const isBufferedCopy = (frame: ALMessage) => frame.id.msgId === loop.origin.handle.msgId;
+            await loop.clock.advanceUntil(() => loop.origin.rtc.channels.c!.sent.some(isBufferedCopy));
+            const bufferedCopy = loop.origin.rtc.channels.c!.sent.find(isBufferedCopy)!;
+            expect((await c.rtc.admitIncomingMessage(bufferedCopy, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
+            await loop.clock.advanceBy(100);
+            expect(c.delivered).toEqual(['{"beforeStart":1}']);
+
+            await exhaustRtcAndAdmitWsFallback(loop);
+            expect(c.skips).toEqual(['ws told gave-up 2-2']);
+            await deliverWsDuplicates(loop);
+            const releaseAck = readSubmittedAck(c, 'c');
+            expect(readSubmittedAcks(c)).toHaveLength(1);
+
+            const controlsBefore = c.rtcControls.length;
+            expect((await c.rtc.admitIncomingMessage(missing, { kind: 'rtc-peer', peerId: 'a' })).right).toMatchObject({
+                kind: 'not-admitted',
+                dropReasonCode: 'ordering-rejected'
+            });
+            await loop.clock.advanceBy(100);
+            expect(c.delivered).toEqual(LEADER_GIVEN_UP_EXPECTATION.delivered.c);
+            expect(
+                c.rtcControls.slice(controlsBefore).map((message) => [message.payload.typeId, JSON.parse(message.payload.resource).reason])
+            ).toEqual([[AL_CONTROL_NACK_TYPE_ID, 'before-entry']]);
+            expect(c.skips).toEqual(['ws told gave-up 2-2']);
+
+            await returnAckToServer(loop, 'c', releaseAck);
+            await loop.clock.advanceBy(100);
+            expect(readServerReceipts(loop.server)).toEqual([
+                expect.objectContaining({ phase: 'admitted', confirmedRecipientPeerIds: [] }),
+                expect.objectContaining({ phase: 'complete', expectedRecipientPeerIds: ['c'], confirmedRecipientPeerIds: ['c'] })
+            ]);
+            await returnReceiptToOrigin(loop, 'complete');
+            expect(await completed).toMatchObject({
+                status: 'settled',
+                lifecycle: { state: 'acknowledged', evidence: { confirmedRecipientPeerIds: ['c'], unconfirmedRecipientPeerIds: [] } }
+            });
+        }
+    );
+
     it('times out naming c when both ACKs are submitted but only b reaches server ingress', async () => {
         const loop = await createReceiptLoop(RECEIVER_EXPECTATION);
         const ended = loop.origin.handle.wait({ until: ['acknowledged'] });
@@ -425,9 +508,27 @@ describe('cross-carrier receipts', () => {
     });
 });
 
-async function createReceiptLoop(expectation: ReceiptLoopExpectation): Promise<ReceiptLoop> {
+/**
+ * The receivers' draw of each gap's stretch (`computeALGapRenewalStretch`): the highest, so a gap a receiver opens
+ * is given up 10.5 s after it opened, past every check a loop makes; with a low one it is given up after 7 s.
+ */
+const LATE_GIVE_UP_DRAW = 0.999;
+
+/** The room key every fixture session registers, so the origin verifies what a recipient signs. */
+const RECEIVER_RECEIPT_PROOFS: ALInboundReceiptProofs = {
+    kind: 'signed',
+    signer: new RtcReceiptProofSigner({ crypto: ROOM_PUBLICATION_CRYPTO })
+};
+
+async function createReceiptLoop(
+    expectation: ReceiptLoopExpectation,
+    gapDraw: number = LATE_GIVE_UP_DRAW,
+    receiptProofs: ALInboundReceiptProofs = RECEIVER_RECEIPT_PROOFS
+): Promise<ReceiptLoop> {
     vi.useFakeTimers();
-    const clock = new ReceiptLoopClock();
+    const receiptSignatures = new InboundTestReceiptSignatures();
+    const observedReceiptProofs = receiptSignatures.toObservedReceiptProofs(receiptProofs);
+    const clock = new ReceiptLoopClock(receiptSignatures);
     registerReceiptLoopCleanup([() => clock.close()]);
     vi.stubGlobal('WebSocket', SimulatedWebSocket);
     vi.spyOn(Temporal.Now, 'instant').mockImplementation(() => Temporal.Instant.fromEpochMilliseconds(Date.now()));
@@ -449,13 +550,25 @@ async function createReceiptLoop(expectation: ReceiptLoopExpectation): Promise<R
         onSettlement: (settlement) => registry.record(settlement)
     });
     const origin = createReceiptLoopOrigin({ ws, rtc, registry }, expectation);
-    const b = await createReceiptLoopReceiver('b', snapshot, () => undefined);
-    const c = await createReceiptLoopReceiver('c', snapshot, (message) => {
-        if (!submission.holdFinalAck || message.payload.typeId !== AL_CONTROL_ACK_TYPE_ID) {
-            return undefined;
+    const b = await createReceiptLoopReceiver({
+        peerId: 'b',
+        snapshot,
+        gapDraw,
+        receiptProofs: observedReceiptProofs,
+        readSubmissionIneligibility: () => undefined
+    });
+    const c = await createReceiptLoopReceiver({
+        peerId: 'c',
+        snapshot,
+        gapDraw,
+        receiptProofs: observedReceiptProofs,
+        readSubmissionIneligibility: (message) => {
+            if (!submission.holdFinalAck || message.payload.typeId !== AL_CONTROL_ACK_TYPE_ID) {
+                return undefined;
+            }
+            submission.heldFinalAcks.push(message);
+            return 'Final ACK submission held';
         }
-        submission.heldFinalAcks.push(message);
-        return 'Final ACK submission held';
     });
     onTestFinished(() => clock.cancel());
     return { clock, expectation, server, origin, receivers: { b, c }, submission };
@@ -526,6 +639,7 @@ async function createReceiptLoopPeer(
         decodePrepared: decodeALOutboundTransportMessage
     });
     const settlements: ALDeliverySettlement[] = [];
+    const skips: string[] = [];
     const firstSubmission = Promise.withResolvers<void>();
     const ws = createDefaultWsQueueBoxClientService({
         qosProvider: {},
@@ -537,6 +651,9 @@ async function createReceiptLoopPeer(
         outboundStores,
         queueEngine: engine,
         readSubmissionIneligibility,
+        onOrderingSkip: (skip) => {
+            skips.push(`ws told ${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`);
+        },
         outboundSettlements: (settlement) => {
             settlements.push(settlement);
             settle(settlement);
@@ -548,14 +665,20 @@ async function createReceiptLoopPeer(
     registerReceiptLoopCleanup([() => ws.close()]);
     ws.enableDefaultCallbacks();
     engine.start();
-    return { ws, socket: native, engine, inboundStores, outboundStores, settlements, firstSubmission: firstSubmission.promise };
+    return { ws, socket: native, engine, inboundStores, outboundStores, settlements, firstSubmission: firstSubmission.promise, skips };
 }
 
-async function createReceiptLoopReceiver(
-    peerId: 'b' | 'c',
-    snapshot: GroupSnapshot,
-    readSubmissionIneligibility: WsQueueBoxClientService.Dependencies['readSubmissionIneligibility']
-): Promise<ReceiptLoopReceiver> {
+interface ReceiptLoopReceiverInput {
+    readonly peerId: 'b' | 'c';
+    readonly snapshot: GroupSnapshot;
+    /** What the receiver's RTC lane draws for its gaps' stretch. */
+    readonly gapDraw: number;
+    readonly receiptProofs: ALInboundReceiptProofs;
+    readonly readSubmissionIneligibility: WsQueueBoxClientService.Dependencies['readSubmissionIneligibility'];
+}
+
+async function createReceiptLoopReceiver(input: ReceiptLoopReceiverInput): Promise<ReceiptLoopReceiver> {
+    const { peerId, snapshot, readSubmissionIneligibility } = input;
     const peer = await createReceiptLoopPeer(peerId, () => {}, readSubmissionIneligibility);
     const delivered: string[] = [];
     const businessDelivery = Promise.withResolvers<void>();
@@ -571,16 +694,20 @@ async function createReceiptLoopReceiver(
         findGroupSnapshot: () => snapshot
     });
     const rtc = new ALInboundMessageRuntime({
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,
         isLayoutChildPeer: () => false,
-        // The room key every fixture session registers, so the origin verifies what this recipient signs.
-        receiptProofs: { kind: 'signed', signer: new RtcReceiptProofSigner({ crypto: ROOM_PUBLICATION_CRYPTO }) },
+        receiptProofs: input.receiptProofs,
         orderingObserver: 'addressed',
+        onOrderingSkip: (skip) => {
+            peer.skips.push(`rtc told ${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`);
+        },
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: peerId,
             stores: peer.inboundStores,
+            random: () => input.gapDraw,
             queueEngine: peer.engine,
             toInboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'rtc-inbox', Temporal.Now.instant())
         }),

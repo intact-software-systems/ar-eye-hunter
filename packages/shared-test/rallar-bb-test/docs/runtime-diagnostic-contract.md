@@ -1478,7 +1478,13 @@ are the sync points of a paired `agent.reload`.
   even when the owner throws; without an owner nothing is stated and the
   message is dropped as before. The harness's recording owner, installed by the
   lane-only `rtc.connect.rallar.recoveryOwner: 'record'`, states the same cursor
-  as a `rallar.browser.messages.recovery_owner_invoked` diagnostic.
+  as a `rallar.browser.messages.recovery_owner_invoked` diagnostic. A skip the
+  app is told is no storage event: a page whose connect carries the lane-only
+  `rallar.trackBreakListener: 'record'` states each one its
+  `rallar.messages.onOrderingTrackBreak` listener is told as a
+  `rallar.browser.messages.ordering_track_break` diagnostic whose `data` is the
+  skip (`orderingKey`, `senderId`, `epoch`, `fromSeq`, `throughSeq`, `reason`,
+  `carrier`).
 
 - `ordering-tracks`: `storeId` and `tracks`, the number of ordering snapshots an
   inbound store holds right after the eviction a newly opened track runs (D191):

@@ -26,6 +26,7 @@ import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { toTestALNackPayload } from '../../../al-control-test-payloads.ts';
 import {
     createInboundTestAdmission,
@@ -428,6 +429,8 @@ describe('volatile inbound canonical envelope reclamation', () => {
                 overlayNeighborPeerIds: ['relay']
             });
         const runtime = new ALInboundMessageRuntime({
+            onOrderingSkip: () => {},
+            appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             readUpstreamPeerId: () => undefined,
             readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
             isRoutedPeerReady: () => false,

@@ -12,7 +12,8 @@ import { RetryableConflictError } from '@shared/resilience/try-with-policy.ts';
 const CLAIM = {
     entry: toResourceEntryWithKey({ topicId: 'AL_OUTBOUND', resourceId: 'ns', contextId: 'effect' }, 'AL_OUTBOUND', {}),
     attempts: 1,
-    leaseUntilMs: 30_000
+    leaseUntilMs: 30_000,
+    recovered: false
 };
 
 async function settle(

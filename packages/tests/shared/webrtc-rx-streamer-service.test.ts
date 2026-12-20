@@ -149,6 +149,7 @@ function createMediaFixture(input: MediaFixtureInput = {}): MediaFixture {
     });
     onTestFinished(() => multicast.dispose());
     const service = createDefaultWebRtcRxStreamerService({
+        onOrderingSkip: () => {},
         multicast,
         publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
         sessionId: 'self',

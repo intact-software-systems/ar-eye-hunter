@@ -45,6 +45,7 @@ it('settles an answer delayed by admission conflict without applying it to a rep
     const signals: RtcSignalingDiagnostics.Event[] = [];
     const socketClient = new JsonWebSocketClient('ws://signaling-test', createPassThroughTransportFaultPort());
     const queueBoxClient = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         qosProvider: {},
         queueEngine,
         socket: socketClient,

@@ -1,7 +1,7 @@
 import type { ALAdmissionWorkBackend } from '../../al-admission-work-backend.ts';
 import { ALAdmissionBackendConflictError } from '../../ALAdmissionBackendConflictError.ts';
 import { decodeALInboundDeliveryProgress, toALInboundBufferedTrackPrefix } from '../al-inbound-ordering-validation.ts';
-import type { ALInboundDeliveredMarkerIndex, ALInboundIndexedMarker } from './al-inbound-delivered-marker-index.ts';
+import type { ALInboundDeliveredMarkerIndex, ALInboundIndexedMarker } from './al-inbound-store-caps.ts';
 
 /**
  * The most delivered markers one of the browser's inbound stores keeps, as many as it keeps ordering snapshots; the

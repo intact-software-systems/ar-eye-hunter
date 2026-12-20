@@ -403,6 +403,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'seeded-loss-stream',
         'lost-stream-start',
         'lost-stream-start-bounded',
+        'ordering-skips-told',
         'edge-order-stream',
         'edge-order-loss-stream',
         'edge-order-reload',
@@ -916,7 +917,13 @@ describe('alm-conformance recipe family', () => {
                 // edge-order-reload's arrivals wait out its held send, which outlives the reload's re-settle; pinned in
                 // alm-cell-resettle.
                 const reloadResettleWindow = /-edge-order-reload-receiver-received-7$/.test(command.commandId ?? '');
-                if (durableOptInReceived1 || capacityReceived1 || fairnessWindow || pacedWindow || reloadResettleWindow) {
+                // ordering-skips-told's second arrival waits out the latest give-up; pinned in
+                // alm-conformance-ordering-skips-told.
+                const giveUpWindow = /-ordering-skips-told-receiver-received-2$/.test(command.commandId ?? '');
+                if (
+                    durableOptInReceived1 || capacityReceived1 || fairnessWindow || pacedWindow || reloadResettleWindow ||
+                    giveUpWindow
+                ) {
                     continue;
                 }
                 expect({ windowMs: command.windowMs, timeoutMs: command.timeoutMs })
@@ -1066,6 +1073,7 @@ describe('alm-conformance recipe family', () => {
             ['smoke', 'full'],
             ['smoke', 'full'],
             ['smoke', 'full'],
+            ['full'],
             ['full'],
             ['full'],
             ['full'],
@@ -1979,11 +1987,14 @@ describe('alm-conformance recipe family', () => {
             'ws repair-exhausted sender alm-ws-repair-exhausted-sender-hold-ws',
             'ws seeded-jitter-stream sender alm-ws-seeded-jitter-stream-sender-hold-ws',
             'ws buffered-track-drains sender alm-ws-buffered-track-drains-sender-hold-ws',
+            'ws buffered-track-drains sender alm-ws-buffered-track-drains-sender-hold-buffered-ws',
             'rtc ordering-resync sender alm-rtc-ordering-resync-sender-hold-rtc',
             'rtc ordering-gap-repair sender alm-rtc-ordering-gap-repair-sender-hold-rtc',
             'rtc repair-exhausted sender alm-rtc-repair-exhausted-sender-hold-rtc',
             'rtc seeded-loss-stream sender alm-rtc-seeded-loss-stream-sender-loss-arm',
+            'rtc ordering-skips-told sender alm-rtc-ordering-skips-told-sender-hold-rtc',
             'rtc buffered-track-drains sender alm-rtc-buffered-track-drains-sender-hold-rtc',
+            'rtc buffered-track-drains sender alm-rtc-buffered-track-drains-sender-hold-buffered-rtc',
             'rtc granted-rtc-ordered-relay sender alm-rtc-granted-rtc-ordered-relay-sender-hold-rtc',
             // Both origins of each gap renewal cell hold their own second send.
             ...RELAYED_GAP_RENEWAL_KEYS.flatMap((key) => ['sender', 'receiver'].map((role) => `rtc ${key} ${role} alm-rtc-${key}-${role}-hold-rtc`)),

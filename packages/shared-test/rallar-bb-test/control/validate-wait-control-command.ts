@@ -1,3 +1,4 @@
+import { toWaitCountBound } from '../../black-box-runner/expectations/wait-count-bound.ts';
 import type { RallarBlackBoxTestRecord } from '../rallar-black-box-test-contracts.ts';
 import { decodeJsonValue } from '../runtime/decode-runtime-result-values.ts';
 import { isJsonRecordValue } from '../schema/json-schema-validation.ts';
@@ -28,9 +29,23 @@ export function validateWaitControlCommand(command: RallarBlackBoxTestRecord): r
             ? []
             : [toControlCommandIssue('wait.absent must be true when present.')]),
         ...validateWaitTimeoutFrom(command),
+        ...validateWaitCount(command),
         ...validateAllowedFields(match, RALLAR_BLACK_BOX_COMMAND_OBJECT_FIELDS.waitMatch, WAIT_MATCH_PATH),
         ...validateWaitMatchFields(match)
     ];
+}
+
+/** The WS and RTC waits' count, and never beside an absence claim, which counts nothing. */
+function validateWaitCount(command: RallarBlackBoxTestRecord): readonly ControlCommandIssue[] {
+    if (command.count === undefined) {
+        return [];
+    }
+    if (command.absent !== undefined) {
+        return [toControlCommandIssue('wait.count cannot be combined with wait.absent.')];
+    }
+    return toWaitCountBound(decodeJsonValue(command.count)) === undefined
+        ? [toControlCommandIssue('wait.count must be a non-negative integer or {min,max}.')]
+        : [];
 }
 
 function validateWaitTimeoutFrom(command: RallarBlackBoxTestRecord): readonly ControlCommandIssue[] {

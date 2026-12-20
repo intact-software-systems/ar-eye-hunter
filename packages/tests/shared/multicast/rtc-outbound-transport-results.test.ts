@@ -105,6 +105,7 @@ describe('RTC outbound transport results', () => {
         socket.ws = nativeWs;
         const ws = createOutboundRuntimeWithWorkTask(() =>
             createDefaultWsQueueBoxClientService({
+                onOrderingSkip: () => {},
                 outbox: backend.workQueue,
                 socket,
                 sessionId: 'self',

@@ -6,6 +6,7 @@ import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backend.ts';
 import { AL_INBOUND_MAX_DELIVERED_MARKERS } from '@shared/alm/inbound/admission/evict-al-inbound-delivered-markers-past-cap.ts';
 import { AL_INBOUND_MAX_ORDERING_TRACKS } from '@shared/alm/inbound/admission/evict-al-inbound-ordering-tracks-past-cap.ts';
+import { AL_INBOUND_WORK_LEASE_MS } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import {
@@ -93,7 +94,8 @@ describe('the inbound store\'s delivered markers', () => {
         for (let track = 0; track < 3; track += 1) {
             await admitAtNextMs(fixture, createTrackMessage(track, 1, OTHER_SENDER));
         }
-        vi.setSystemTime(Date.now() + MARKER_TRACK_TTL_MS);
+        // A session keeps a delivered copy's rows, its marker with them, a claim's lease past the copy's own end.
+        vi.setSystemTime(Date.now() + MARKER_TRACK_TTL_MS + AL_INBOUND_WORK_LEASE_MS);
 
         await admitAtNextMs(fixture, createTrackMessage(0, 1));
 

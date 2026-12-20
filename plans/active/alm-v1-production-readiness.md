@@ -28,6 +28,46 @@ reading, the text says "checked".
 
 ## 1. Summary
 
+### State on 2026-12-18
+
+The sections below were last brought up to date around 2026-12-12. This block is newer and wins where they differ.
+Lines marked "reported" come from the session that runs the pull request and were not checked for this block.
+
+Of the eight exit criteria, two are met (scope, and surviving a crash) and six are open.
+
+**Ordered delivery in the browser** is #1195 (draft), planned in [alm-ordered-delivery.md](alm-ordered-delivery.md).
+It replaces #1185 (closes unmerged once its tests are carried) and #1172 (replaced by that plan's slice 3).
+
+**Work left outside #1195**, one flat list:
+
+| #  | Item                                                        | Kind       | Where it stands                                                                                                            |
+| -- | ----------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 1  | Fallback hand-over (T1 5b)                                  | Functional | Not started.                                                                                                               |
+| 2  | Cancel during admission (item 40)                           | Functional | #1198: not a bug; a test pins the guards. Reported: gate passed, awaits review.                                            |
+| 3  | Work-claim renewal (item 41 / R28)                          | Functional | #1203 (draft), stacked on #1197; design in `plans/active/alm-claim-renewal.md`, which arrives with #1197. Reported: ruled. |
+| 4  | Lease-end index (item 23)                                   | Functional | #1197. Reported: gate passed, awaits review.                                                                               |
+| 5  | Sender's version fence (item 24)                            | Functional | #1199 (draft): diagnostics first. #1200: a lost retry schedule fixed in one transaction. Reported: ready.                  |
+| 6  | Two relayed gap cells red on slow runners                   | Functional | #1199: no red-only mechanism found yet.                                                                                    |
+| 7  | Two receipt leftovers (item 11)                             | Functional | #1198: one fixed, one kept as a stated limit. Reported.                                                                    |
+| 8  | Ordered room track cap (item 38 follow-up)                  | Functional | Not started.                                                                                                               |
+| 9  | Upgrade reclaim and the two-tab check (C2)                  | Functional | #1197. Reported: closed.                                                                                                   |
+| 10 | Tab signal and rehearsal                                    | Functional | Not started.                                                                                                               |
+| 11 | Gate the full scope over `rtc` and the fallback carrier     | Proof      | Not started.                                                                                                               |
+| 12 | Hosted prerequisites                                        | Rest       | Needs a host secret.                                                                                                       |
+| 13 | Hosted runs                                                 | Proof      | After 12.                                                                                                                  |
+| 14 | Fault step and the first rung                               | Proof      | Needs a go-ahead.                                                                                                          |
+| 15 | A game consumer per 1.0 mode                                | Proof      | Needs a pick.                                                                                                              |
+| 16 | The receipt record's `end` decision                         | Rest       | Open.                                                                                                                      |
+| 17 | Measured capacity                                           | Proof      | Not started.                                                                                                               |
+| 18 | Edge order: a late release wake drops a deliverable message | Functional | #1202 (draft). Ruled 2026-12-18: "Yes, timer lateness only (Recommended)".                                                 |
+
+**Timers.** A survey on 2026-12-18 of the platform's timer mechanisms found 40: 35 only wake a re-read, 3 decide an
+outcome by firing on time, 2 are unclear. The three: the delivery lease timer in #1195 (being deleted), the edge-order
+release (item 18), and the topology stream's self-fence (already a stated limit). Unclear: the director heartbeat
+against its 5 s stored expiry, and the session and presence heartbeat under a short presence lease. Not surveyed: the
+cross-tab key-pair wait in `packages/shared/signature`, WebSocket reconnect, `packages/shared/services`. The survey
+read code; only item 18 is proven by a test.
+
 ALM is feature-complete for the modes it advertises. Sixteen releases are on `main`: one envelope
 over `ws`, `rtc` and `rtc-with-ws-fallback`, delivery handles, frozen audiences and receipts, four
 durability tiers, ordering with gap repair, congestion budgets, reply correlation, paced

@@ -286,7 +286,16 @@ export type RallarBlackBoxTestWaitCommand =
         absent?: true;
         /** A `{resultCache…}` epoch the timeout counts from when it precedes the wait's start. */
         timeoutFrom?: string;
+        /**
+         * Without it, the wait ends at its first match. With it, the wait holds its whole window and then passes only
+         * if the matching events number `count` exactly, or fall in its `{min,max}` range: the WS and RTC waits' form.
+         * An absence claim takes none.
+         */
+        count?: RallarBlackBoxTestWaitCount;
     }>;
+
+/** An exact non-negative number of matching events, or a range with either end. */
+export type RallarBlackBoxTestWaitCount = number | Readonly<{ min?: number; max?: number; }>;
 
 /**
  * Reports this agent's arrival at `barrierId` to the control server and completes when every participant of the
@@ -1045,6 +1054,8 @@ export interface RallarBlackBoxTestParallelResultValue {
 
 export interface RallarBlackBoxTestWaitResultValue {
     readonly matched: boolean;
+    /** The matching events a counting wait found when its window closed. */
+    readonly count?: number;
     readonly absent?: true;
     readonly timedOut?: boolean;
     readonly cancelled?: boolean;

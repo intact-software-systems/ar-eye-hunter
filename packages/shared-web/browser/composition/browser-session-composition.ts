@@ -1,6 +1,7 @@
 import { createRallarCrdtFacade } from '@shared-web/browser/crdt/create-rallar-crdt-facade.ts';
 import type { RallarCrdtFacade } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
 import type { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
+import type { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import type { RallarConnectionOperations } from '@shared-web/browser/rallar-connection-facade.ts';
 import { createRallarDataFacade, type RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
 import type { RallarAuthFacade } from '@shared-web/browser/session/rallar-auth-facade.ts';
@@ -22,6 +23,7 @@ import {
     type ALPublicationStageLimits
 } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import {
     AL_ORDERED_TRACK_RATE_LIMITS,
     type ALOrderedTrackRateLimits
@@ -71,6 +73,8 @@ export interface CreateBrowserSessionCoreCompositionInput extends BrowserSession
     readonly sessionDeliveries: BrowserSessionDeliveries;
     /** Each connect's inbound runtimes hand their resynchronizations here. */
     readonly onResyncRequired: (resync: ALInboundResyncRequired, storage: ALStorageEventSink) => void;
+    readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
+    readonly appHandOvers: BrowserMessageHandOvers;
     readonly foundation: BrowserRuntimeFoundation;
     readonly state: BrowserStateComposition;
     readonly topicSubscriptions: RtcTopicSubscriptionReader;
@@ -114,6 +118,8 @@ export function createBrowserSessionCoreComposition(
         readOrderedTrackRateLimits: input.readOrderedTrackRateLimits,
         sessionDeliveries: input.sessionDeliveries,
         onResyncRequired: input.onResyncRequired,
+        onOrderingSkip: input.onOrderingSkip,
+        appHandOvers: input.appHandOvers,
         connectionRuntime: input.foundation.connectionRuntime,
         transportRuntime: input.foundation.transportRuntime,
         authRuntime: input.foundation.authRuntime,

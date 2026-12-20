@@ -1171,6 +1171,7 @@ sentence, or the question); its status.
 - [D1117](alm/d962-onwards.md#d1117): How should the ALM work loop keep the claims it still holds, so that a handler or a batch held past the 10 s lease is not run again? Status: In force.
 - [D1118](alm/d962-onwards.md#d1118): Should the RTC repair target check apply to every frozen room send, so a repair never widens an ordinary send's frozen audience, nor sends a hop-receipted sequence to a hop whose subtree holds none of it; and should a first send over a layout that cannot place a recipient go only to the audience? Status: In force; amended by D1126.
 - [D1119](alm/d962-onwards.md#d1119): Which correction should T1 slice 5b build for a recipient the WS dequeue drops from a send handed over from RTC? Status: In force.
+- [D1120](alm/d962-onwards.md#d1120): #1195 round 14 rulings: the relayed cells accept one told skip, `delivery-unfinished` and `held-message-lost` stay, a conversation dropped at the cap is stated; O1 and O2, decided overnight, ruled by the maintainer as stated limits; outage loss waits for the sender fix (#1214, D1128); O3, every run of the lane cell records its told start; O4, a never-settling listener stops its lane, a stated limit pinned by a test. Status: In force.
 - [D1121](alm/d962-onwards.md#d1121): Immediate events and paced values share one live path. Status: In force.
 - [D1122](alm/d962-onwards.md#d1122): WebSocket ownership and authorization outside live delivery. Status: In force.
 - [D1123](alm/d962-onwards.md#d1123): Replica transport selection and trust. Status: In force.

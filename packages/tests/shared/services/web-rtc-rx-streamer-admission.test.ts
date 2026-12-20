@@ -205,6 +205,7 @@ function createReceivingEndpoint(
     const admissionEvents: ALInboundRuntimeDiagnosticsEvent[] = [];
     const delivered: string[] = [];
     const streamer = createDefaultWebRtcRxStreamerService({
+        onOrderingSkip: () => {},
         multicast: createMulticast(),
         publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
         sessionId: 'self',

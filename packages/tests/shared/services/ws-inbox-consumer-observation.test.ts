@@ -37,6 +37,7 @@ const signal: ALMessage = {
 function createConsumerFixture(input: ConsumerFixtureInput): ConsumerFixture {
     const events: ALInboundRuntimeDiagnosticsEvent[] = [];
     const service = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         qosProvider: {},
         outbox: new InMemoryQueueBox(),
         socket: new JsonWebSocketClient('ws://unused', createPassThroughTransportFaultPort()),
@@ -271,9 +272,9 @@ it('preserves the exact callback error through admitted delivery when the consum
     let observedError: Error | undefined;
     let errorCount = 0;
     const deliver = ALInboundAdmittedDelivery.prototype.deliver;
-    vi.spyOn(ALInboundAdmittedDelivery.prototype, 'deliver').mockImplementation(async function (this: ALInboundAdmittedDelivery, effect, observed) {
+    vi.spyOn(ALInboundAdmittedDelivery.prototype, 'deliver').mockImplementation(async function (this: ALInboundAdmittedDelivery, effect, observed, claim) {
         try {
-            return await deliver.call(this, effect, observed);
+            return await deliver.call(this, effect, observed, claim);
         }
         catch (error) {
             errorCount += 1;

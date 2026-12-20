@@ -27,6 +27,7 @@ import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fi
 import { waitForOwnedQueueWork } from './wait-for-owned-queue-work.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { toTestALNackPayload } from '../al-control-test-payloads.ts';
 
 interface SnapshotObservation {
@@ -198,6 +199,8 @@ function createSnapshotAdmissionFixture(
         { recipientPeerIds: ['receiver'], snapshotVersion: 5 }
     );
     const runtime = new ALInboundMessageRuntime({
+        onOrderingSkip: () => {},
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: 'receiver',
             stores,

@@ -303,6 +303,7 @@ function createStreamingEndpoint(
     });
     onTestFinished(() => multicast.dispose());
     const streamer = createDefaultWebRtcRxStreamerService({
+        onOrderingSkip: () => {},
         ...clocks,
         multicast,
         publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,

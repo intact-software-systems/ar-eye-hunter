@@ -114,6 +114,7 @@ async function createRttEgressFixture(): Promise<RttEgressFixture> {
     };
     const queueEngine = new InboxOutboxEngine();
     const service: WsQueueBoxClientService = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         qosProvider: {},
         outbox: new InMemoryQueueBox(),
         socket: client,

@@ -183,6 +183,7 @@ describe('browser RTC runtime composition', () => {
         const socket = new JsonWebSocketClient('ws://rtc-fixture.invalid', createPassThroughTransportFaultPort());
         vi.spyOn(socket, 'connect').mockRejectedValue(failure);
         const queueBox = createDefaultWsQueueBoxClientService({
+            onOrderingSkip: () => {},
             qosProvider: {},
             outbox: new InMemoryQueueBox(),
             socket,
@@ -492,6 +493,7 @@ describe('browser RTC runtime composition', () => {
         const received: string[] = [];
         const events: ALInboundRuntimeDiagnosticsEvent[] = [];
         const receiver = initialiseRtcRxStreamer({
+            onOrderingSkip: () => {},
             rttCreationNowEpochMs: () => serverNow,
             nowEpochMs: () => serverNow,
             workNowEpochMs: () => serverNow,
@@ -761,6 +763,7 @@ async function startRtcRuntimeWithStartupOffer(mode: RtcSignalingDiagnostics.Cap
         return networkConnect.promise;
     });
     const queueBox = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         qosProvider: {},
         outbox: new InMemoryQueueBox(),
         socket,

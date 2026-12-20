@@ -125,6 +125,8 @@ export interface RtcRelayOverlayFixture {
     readSentControls(peerId: string): Promise<readonly ALPeerControlMessage[]>;
     /** The messages this session delivered to its own inbox, in arrival order. */
     readonly delivered: readonly ALMessage[];
+    /** What this session's app heard, in order: each copy delivered, as its seq, and each skip it was told. */
+    readonly heard: readonly string[];
     /** Admits a message this session sends, as the browser sender hands it to the RTC carrier. */
     enqueue(message: ALMessage): Promise<ALOutboundEnqueueResult>;
     /** Replaces the room this relay sees, as a membership change reaches it. */
@@ -197,6 +199,7 @@ namespace RtcRelayOverlaySession {
         readonly service: shared.WebRtcRxStreamerService;
         readonly inboundStores: ALInboundRuntimeStores;
         readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
+        readonly heard: string[];
     }
 }
 
@@ -204,6 +207,7 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     private readonly dependencies: RtcRelayOverlaySession.Dependencies;
     private readonly ready: Promise<void[]>;
     readonly delivered: ALMessage[] = [];
+    readonly heard: string[];
     readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
     readonly outboundDiagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[];
     readonly outboundSettlements: readonly ALDeliverySettlement[];
@@ -212,6 +216,7 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     constructor(dependencies: RtcRelayOverlaySession.Dependencies, neighbourPeerIds: readonly string[]) {
         this.dependencies = dependencies;
         this.diagnostics = dependencies.diagnostics;
+        this.heard = dependencies.heard;
         this.outboundDiagnostics = dependencies.outboundDiagnostics;
         this.outboundSettlements = dependencies.outboundSettlements;
         this.outboundAdmissionStore = dependencies.outboundResources.admissionStore;
@@ -220,6 +225,7 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
         service.onAllInboxMessagesDo({
             onMessage: async (message) => {
                 this.delivered.push(message);
+                this.heard.push(String(message.ordering?.seq));
             }
         });
         this.ready = Promise.all(neighbourPeerIds.map((peerId) => {
@@ -385,6 +391,7 @@ export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput)
     const resources = createDefaultRelayOverlayResources(input, connection, publicationCrypto);
     const inboundStores = input.inboundStores ?? shared.createDefaultInMemoryALInboundRuntimeStores();
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
+    const heard: string[] = [];
     const service = shared.createDefaultWebRtcRxStreamerService({
         multicast: resources.multicast,
         publicationCrypto,
@@ -392,11 +399,12 @@ export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput)
         inboundStores,
         inboundVolatileStores: input.inboundVolatileStores,
         roomAuthorityRefresh: input.roomAuthorityRefresh,
-        inboundDiagnostics: (event) => diagnostics.push(event)
+        inboundDiagnostics: (event) => diagnostics.push(event),
+        onOrderingSkip: (skip) => heard.push(`${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`)
     });
     onTestFinished(() => service.dispose());
     return new RtcRelayOverlaySession(
-        { ...resources, connection, service, inboundStores, diagnostics },
+        { ...resources, connection, service, inboundStores, diagnostics, heard },
         input.neighbourPeerIds
     );
 }

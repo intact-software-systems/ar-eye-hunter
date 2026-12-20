@@ -37,6 +37,7 @@ import {
     acceptEachAtOrigin,
     advanceChainBy,
     createGapChain,
+    drainChainUntilQuiet,
     forwardTrack,
     GRANTS,
     passDown,
@@ -228,13 +229,13 @@ describe('a gap below a publish-only RTC relay on a receipted ordered granted tr
         // The origin's repair copy and its receipt retry of seq 3 cross the relay; every forward of seq 2 to `c` is lost.
         await advanceChainBy(gap, 2_000);
         await deliverEach(gap.chain.origin.channels.r!.sent.slice(links.originToRelay), gap.relay, 'a');
-        await drainUntil(() => false, 20);
+        await drainChainUntilQuiet(gap);
         const forwardedToLeaf = (await gap.relay.readSent('c')).slice(links.relayToLeaf);
         expect(forwardedToLeaf.map((copy) => copy.ordering?.seq)).toEqual(expect.arrayContaining([2, 3]));
         await deliverEach(forwardedToLeaf.filter((copy) => copy.ordering?.seq !== 2), gap.leaf, 'r');
         await advanceChainBy(gap, 2_600);
         await deliverEach((await gap.leaf.readSent('r')).slice(links.leafToRelay), gap.relay, 'c');
-        await drainUntil(() => false, 20);
+        await drainChainUntilQuiet(gap);
         const upward = (await gap.relay.readSent('a')).slice(links.relayToOrigin);
         const renewal = upward.find((control) => readGapRequestNumber(control, 'c') === 3);
         const outcomes = await acceptEachAtOrigin(gap, upward);
@@ -294,25 +295,31 @@ describe('a gap below a publish-only RTC relay on an unreceipted ordered granted
         expect(gap.leaf.delivered.map((message) => message.ordering?.seq)).toEqual([1, 2, 3]);
     });
 
-    it('a leaf whose room presence went empty grants its renewal the wire limit, so the relay passes it on (ruling 20)', async () => {
-        const gap = await createGapChain({ ack: 'none' });
-        await forwardTrack(gap, [1, 3]);
-        await receiveAtLeaf(gap, [1, 3]);
-        const report = await readLeafControls(gap);
-        const snapshot = gap.chain.snapshot;
-        gap.leaf.acceptSnapshot({ ...snapshot, group: { ...snapshot.group, snapshotVersion: snapshot.group.snapshotVersion + 10 }, activeSessions: [] });
-        await advanceChainBy(gap, 1_500);
-        const renewal = (await gap.leaf.readSent('r')).slice(report.length);
+    it.each([
+        { signing: 'at once', leafSigning: undefined },
+        { signing: 'slowly', leafSigning: 'slowly' as const }
+    ])(
+        'a leaf whose room presence went empty grants its renewal the wire limit, so the relay passes it on (ruling 20), signing $signing',
+        async ({ leafSigning }) => {
+            const gap = await createGapChain({ ack: 'none', leafSigning });
+            await forwardTrack(gap, [1, 3]);
+            await receiveAtLeaf(gap, [1, 3]);
+            const report = await readLeafControls(gap);
+            const snapshot = gap.chain.snapshot;
+            gap.leaf.acceptSnapshot({ ...snapshot, group: { ...snapshot.group, snapshotVersion: snapshot.group.snapshotVersion + 10 }, activeSessions: [] });
+            await advanceChainBy(gap, 1_500);
+            const renewal = (await gap.leaf.readSent('r')).slice(report.length);
 
-        await deliverEach(renewal, gap.relay, 'c');
-        const relayed = readGapNackMessage(await readRelayUpwardControls(gap));
+            await deliverEach(renewal, gap.relay, 'c');
+            const relayed = readGapNackMessage(await readRelayUpwardControls(gap));
 
-        // The chain's three sessions granted the report 2; presence that names nobody bounds nothing at the leaf, and the
-        // relay, whose room still names three sessions, forwards no more than one fewer than its own grant of 2.
-        expect(readGapNack(report).payload.relayHopsLeft).toBe(2);
-        expect(readGapNack(renewal).payload).toMatchObject({ gapRequestNumber: 2, relayHopsLeft: AL_GAP_NACK_RELAY_HOP_LIMIT });
-        expect(readGapNack([relayed]).payload).toMatchObject({ fromPeerId: 'r', gapRequestNumber: 2, relayHopsLeft: 1 });
-    });
+            // The chain's three sessions granted the report 2; presence that names nobody bounds nothing at the leaf, and the
+            // relay, whose room still names three sessions, forwards no more than one fewer than its own grant of 2.
+            expect(readGapNack(report).payload.relayHopsLeft).toBe(2);
+            expect(readGapNack(renewal).payload).toMatchObject({ gapRequestNumber: 2, relayHopsLeft: AL_GAP_NACK_RELAY_HOP_LIMIT });
+            expect(readGapNack([relayed]).payload).toMatchObject({ fromPeerId: 'r', gapRequestNumber: 2, relayHopsLeft: 1 });
+        }
+    );
 
     it('repairs a sequence the relay forwarded and its child lost: the relay passes the parent\'s repair copy down again', async () => {
         const gap = await createGapChain({ ack: 'none' });
@@ -357,7 +364,7 @@ describe('a gap below a publish-only RTC relay on an unreceipted ordered granted
         await drainUntil(async () => (await gap.relay.readSent('c')).length > links.relayToLeaf);
         const passedDown = (await gap.relay.readSent('c')).slice(links.relayToLeaf);
         await deliverEach(passedDown, gap.leaf, 'r');
-        await drainUntil(() => false, 20);
+        await drainChainUntilQuiet(gap);
 
         expect(passedDown.map((copy) => copy.ordering?.seq)).toEqual([2]);
         expect(readAdmissionOutcomes(gap.leaf, gap.frames[1]!.id.msgId)).toEqual([
@@ -378,7 +385,7 @@ describe('a gap below a publish-only RTC relay on an unreceipted ordered granted
         await gap.relay.receive(await toGapNack(gap, { fromPeerId: 'c', logicalRecipientPeerId: 'c', revealing, controlMsgId: 'leaf-gap-1-again' }), 'c');
         await drainUntil(async () => readRelayedNacks(await gap.relay.readSentControls('a')).length >= 2);
         const outcomes = await acceptEachAtOrigin(gap, await gap.relay.readSent('a'));
-        await drainUntil(() => false, 20);
+        await drainChainUntilQuiet(gap);
 
         expect([...outcomes.values()]).toEqual(['committed', 'duplicate']);
         expect(gap.chain.origin.channels.r!.sent.slice(gap.frames.length).map((copy) => copy.ordering?.seq)).toEqual([2]);
@@ -395,7 +402,7 @@ describe('a gap below a publish-only RTC relay on an unreceipted ordered granted
             await toGapNack(gap, { fromPeerId: 'c', logicalRecipientPeerId: 'd', revealing, controlMsgId: 'leaf-gap-c-for-d' }),
             'c'
         );
-        await drainUntil(() => false, 20);
+        await drainChainUntilQuiet(gap);
 
         expect(readAdmissionOutcomes(gap.relay, 'leaf-gap-d')).toEqual([['not-handled', 'control']]);
         expect(readAdmissionOutcomes(gap.relay, 'leaf-gap-c-for-d')).toEqual([['not-handled', 'control']]);
@@ -524,7 +531,7 @@ describe('a gap below a publish-only RTC relay on an unreceipted ordered granted
         const revealing = gap.frames[2]!;
 
         await gap.relay.receive(await toGapNack(gap, { fromPeerId: 'a', logicalRecipientPeerId: 'c', revealing }), 'a');
-        await drainUntil(() => false, 20);
+        await drainChainUntilQuiet(gap);
 
         expect(readAdmissionOutcomes(gap.relay, 'leaf-gap-a')).toEqual([['not-handled', 'control']]);
         expect(await gap.relay.readSentControls('a')).toEqual([]);

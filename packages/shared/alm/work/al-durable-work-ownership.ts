@@ -21,6 +21,11 @@ export interface ALDurableWorkOwnership {
     /** Turns true at most once and never back: an owner keeps the work until its runtimes are disposed. */
     readonly owned: ObservableValue<boolean>;
     isOwned(): boolean;
+    /**
+     * Whether no other runtime of the session owns the work beside this one: false where the Locks API is missing or
+     * its request failed, so another tab may own it too and announces none of its commits.
+     */
+    ownsAlone(): boolean;
     announceCommit(commit: ALDurableWorkCommit): void;
     /**
      * The owner's lane of `workType` hears every commit another runtime announced for it. A runtime
@@ -77,6 +82,10 @@ export class ALHeldDurableWorkOwnership implements ALDurableWorkOwnership {
         this.follow();
     }
 
+    ownsAlone(): boolean {
+        return this.ownership.ownsAlone();
+    }
+
     announceCommit(commit: ALDurableWorkCommit): void {
         this.ownership.announceCommit(commit);
     }
@@ -105,9 +114,18 @@ export interface ALDurableWorkLaneOwnership {
 export const ALWAYS_OWNED_AL_DURABLE_WORK: ALDurableWorkOwnership = {
     owned: new ObservableLatestValue<boolean>().set(true),
     isOwned: () => true,
+    ownsAlone: () => true,
     announceCommit: () => undefined,
     onForeignCommit: () => () => undefined
 };
+
+/**
+ * Whether another tab may own the work beside this one and announce nothing of it: a memory lane's store (no ownership)
+ * is its page's own.
+ */
+export function isALDurableWorkShared(ownership: ALDurableWorkOwnership | undefined): boolean {
+    return ownership !== undefined && !ownership.ownsAlone();
+}
 
 /** A lane without a session ownership (a memory lane) owns its work from construction. */
 export function toALDurableWorkLaneOwnership(

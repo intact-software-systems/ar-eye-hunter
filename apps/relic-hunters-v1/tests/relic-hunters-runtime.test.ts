@@ -20,6 +20,7 @@ import type {
     GroupDirectoryPage,
     GroupDirectoryRequest
 } from '@shared/api/group-directory/group-directory-types.ts';
+import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 
 import { requireRelicCommandApplied } from '../../../packages/tests/relic-hunters/require-relic-command-applied.ts';
 import { createGroupSnapshotFixture } from '../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
@@ -534,6 +535,37 @@ describe('RelicHuntersRuntime', () => {
         runtime.stop();
         backend.deliverSnapshot(relicSnapshot('room-1', 22));
         expect(runtime.getState().snapshot?.updatedAtEpochMs).toBe(21);
+    });
+
+    it('shows the expedition the server holds after a round skip told while connecting, before its room listens', async () => {
+        const backend = new RelicRuntimeBackend();
+        const skips = new SynchronousNotifications<void>((error) => {
+            throw error;
+        });
+        vi.spyOn(backend, 'onRoundTransitionMessage').mockImplementation((_roomId, subscription) =>
+            skips.subscribe(() => subscription.onResyncRequired()).unsubscribe
+        );
+        const connecting = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        const start = backend.start.bind(backend);
+        vi.spyOn(backend, 'start').mockImplementationOnce(async (options) => {
+            connecting.resolve();
+            await release.promise;
+            return await start(options);
+        });
+        const runtime = createRuntime(backend);
+        const starting = runtime.start();
+        await connecting.promise;
+        backend.deliverSnapshot(relicSnapshot('room-1', 50));
+        skips.publishLatest(undefined);
+        expect(skips.size).toBe(0);
+        release.resolve();
+        await starting;
+        await backend.timers.advance(0);
+
+        expect(runtime.getState()).toMatchObject({ connectionState: 'ready', snapshot: { updatedAtEpochMs: 50 } });
+        expect(runtime.getState().diagnostics.lastSnapshotSource).toBe('bootstrap');
+        expect(backend.reads).toEqual(['room-1']);
     });
 
     it('retains membership and event recovery when the bootstrap snapshot cannot be read', async () => {

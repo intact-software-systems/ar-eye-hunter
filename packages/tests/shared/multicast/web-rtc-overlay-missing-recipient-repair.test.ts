@@ -54,7 +54,11 @@ import {
     toTestALNackPayload,
     verifyTestALReceiptControl
 } from '../../al-control-test-payloads.ts';
-import { ROOM_PUBLICATION_CRYPTO, type AvailablePublicationCrypto } from '../signature/publication-crypto-fixtures.ts';
+import {
+    ROOM_PUBLICATION_CRYPTO,
+    toPublicationCryptoSigningWith,
+    type AvailablePublicationCrypto
+} from '../signature/publication-crypto-fixtures.ts';
 
 const ACK_TIMEOUT_MS = 2_000;
 /** The default `at-least-once` retry budget of a receipt, read from the policy the origin plans with. */
@@ -1095,16 +1099,7 @@ function toSignFailingOnCall(crypto: AvailablePublicationCrypto, call: number): 
         }
         return await crypto.subtle.sign(algorithm, key, data);
     };
-    const subtle = new Proxy(crypto.subtle, {
-        get(target, property) {
-            if (property === 'sign') {
-                return sign;
-            }
-            const member = Reflect.get(target, property);
-            return typeof member === 'function' ? member.bind(target) : member;
-        }
-    });
-    return { ...crypto, subtle };
+    return toPublicationCryptoSigningWith(crypto, sign);
 }
 
 interface RelayTerminalChain {

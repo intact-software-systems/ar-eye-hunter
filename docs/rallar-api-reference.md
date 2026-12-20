@@ -1072,6 +1072,19 @@ Both lanes expose:
 - `send(input)`
 - `onMessage(selector, listener)`
 
+A listener handles its own errors. Rallar tries each listener once per message
+per tab: a tab notifies a message once, to every listener of the carrier it
+arrived on that is subscribed at that moment. A listener that throws or rejects
+is logged, and the message counts as delivered; no later copy runs any listener
+again. A listener on the other carrier, or one added later, does not hear a
+message the tab already notified. A copy handed again while the listeners still
+run waits for them, so an ordered conversation never hands its next message
+beside them. The tab remembers the last 4,096 messages it notified, per session
+and in memory only (`BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES`). ALM itself
+stays at-least-once: a message the tab forgot, a copy in another tab, after a
+reload or after a login as another session, runs the listeners again, so keep
+them idempotent ([ALM Limits](./rallar-alm-limits.md#delivery-and-repeats)).
+
 `messages.rtc.send` and `messages.ws.send` (lane sends) are at-least-once and
 volatile with a 30 s deadline: kept in the memory pair only, no IndexedDB. They
 track no receipt unless the send states `ack` (or `qos.ack`); without one,
@@ -1176,7 +1189,7 @@ again after longer than that calls the channel's recovery handler again; and
 RTC round-trip measurements are numbered from one counter for all peers, with
 no entry per peer. Each of the browser's inbound stores also keeps at most 256
 ordering snapshots (`AL_INBOUND_MAX_ORDERING_TRACKS`, D191): the track that
-opens a 257th evicts the least recently updated snapshot, so the tracks of
+opens a 257th evicts the snapshot that ends first, so the tracks of
 senders that left go under churn rather than after the hour (see Ordering,
 Repair And Resynchronization below). The cap is per store: a browser session
 holds two inbound stores, its IndexedDB store and the memory store of its
@@ -1345,7 +1358,14 @@ with `failure: { kind: 'storage-unavailable', cause }`; a channel defined with
 instead, and its evidence names `durabilityDowngrade: { requested, cause }`
 beside `admittedDurable: false`. A downgraded `local-inbox` send also loses the
 receiver's inbox persistence, and a fallback carrier receives the downgraded
-message. A lane send names no channel, so it always refuses. A `world` send
+message. On an ordered room conversation whose page already fixed it as
+stored, the option does not apply: a send that storage would downgrade there
+ends `rejected` with `{ kind: 'refused', reason: 'unsupported' }`, its detail
+naming the unavailable storage, before any carrier and with no sequence taken
+(ruled 2026-12-19, "Refuse that send"); when storage failed after the send's
+first offer, that offer charged the track's ordered rate, and the charge stands; the app sends it again once storage
+returns. It still applies to unordered sends, to a conversation fixed as
+unstored and to a conversation's first send. A lane send names no channel, so it always refuses. A `world` send
 and a `best-effort` send ask for no receipt unless the send states `ack`; a
 `world` broadcast that states `receiver` or `all-logical-recipients` is refused
 `unsupported`, since `world` names no logical audience (see Message Audiences
@@ -1833,7 +1853,14 @@ which the store's readiness tries again). Acquired handles close on failure. See
 - `ordering-tracks`: the number of ordering snapshots (`tracks`) an inbound
   store holds after the eviction a newly opened track runs (D191), from the
   session's IndexedDB store under its store id and from its memory pair as
-  `<store id>/volatile`. A failed eviction states nothing.
+  `<store id>/volatile`. A failed eviction states nothing;
+- `delivered-markers`: the number of delivered markers (`markers`) an inbound
+  store holds after the eviction a newly written marker runs, at most 256, under
+  the same store ids as `ordering-tracks`;
+- `conversations-listed`: a session inbound lane's first list of its
+  conversations ended, so the reads of its start-up are over though it may have
+  run no work; once per lane and connect, as `<store id>/ws` and
+  `<store id>/rtc`.
 
 Room channels add room defaults and default `send(...)` to the existing
 `rtc-with-ws-fallback` strategy. This scopes sends; `onWs(...)` and
@@ -2736,7 +2763,26 @@ key alone is refused `unsupported`, since the checkpoint lane keeps no head. A
 send that states `seq` keeps it while it lies above the head, which moves to
 it; one at or below the head would reuse a position the track already sent, so
 it is refused before any carrier with
-`failure: { kind: 'refused', reason: 'unsupported' }`. A room send's stated
+`failure: { kind: 'refused', reason: 'unsupported' }`. The page also fixes
+whether a track is stored at its receivers: a receiver keeps `local-inbox`
+copies and every other durability's apart, so the page's first room send on a
+track decides as its copy goes out, and a later room send of the page on the
+track whose `local-inbox` setting differs is refused the same way, before any
+carrier, with no sequence taken: before the track's rate is charged when the
+send's first offer sees the mix, and at the copy, the offer's charge standing,
+when it arises after the offer (storage that changed, or two first sends
+offered together). The page holds this in memory for its whole life, since a
+receiver keeps its record of a track an hour past its last copy; past 256
+tracks the setting of the track sent on least recently is forgotten. A send
+counts as its copy is sent: a first send that missing storage downgrades to
+memory fixes its track as unstored, one whose storage returned after its offer
+fixes it as stored, and a send that storage would downgrade on a
+track fixed as stored is refused (see `onStorageUnavailable`). A
+reload or another tab of the session starts without the page's settings. Two room
+channels of one room that differ in it share the room's default key when an
+RTC send states `seq` alone: give one its own `orderingKey`. An application
+that numbers a send outside a room is not checked; its receivers hear a mix out of
+order (see the ALM limits page, Ordering). A room send's stated
 `seq` starts at 1: `0` is refused at the call (`invalid-track-seq`). A copy
 handed over to WS after its RTC admission keeps the sequence that admission
 fixed. An RTC room send that states `seq` without a key orders on the room's
@@ -2826,8 +2872,13 @@ reads its prior from the record, or `seq - 1` when the record lists it not:
   renewal outlives a shorter message lifetime for this, so the bound holds
   whatever the copies' lifetime, without retaining the message it names. The
   entry is stated as an `entered` position event, as an admission's is. The
-  start, arriving later, answers `before-entry`. A track that delivered
-  anything keeps waiting as before.
+  start, arriving later, answers `before-entry`. At the WS server a track that
+  delivered anything keeps waiting as before. A browser session ends every gap
+  at the same bound, above its position too: it gives the range up, tells
+  `rallar.messages.onOrderingTrackBreak` (`gave-up`, or `started-here` from 1
+  on a conversation that delivered nothing yet, below) and delivers the held
+  copies after it in order; it keeps the gap's times in the conversation's
+  record, with no timer row.
 - **Prior equal to its position**: the sequences between were never meant for
   it, so the copy delivers in order (`omitted`), and a buffered copy whose own
   prior meets the position is released the same way.
@@ -2950,7 +3001,9 @@ one track at once and never another track's. A successor claim that throws is
 reported as the batch's failure and promotes nothing; the rotation claims that
 release later. Each of the browser's inbound stores keeps at most 256 ordering
 snapshots (the WS server's are not capped): right after the message that opens
-a 257th track is admitted, the least recently updated snapshot is evicted, in
+a 257th track is admitted, the snapshot that ends first is evicted (a
+session's record ends no sooner than the last message it owes can be
+delivered), in
 a second write, so the store holds 257 snapshots between the two writes. The
 eviction is best-effort: if it fails, the next new track evicts. A later
 message on an evicted track is read as it would be on a new track: a recorded
@@ -2992,10 +3045,14 @@ defaults cover a receiver's first report and three renewals on any number of
 routes: a receiver's requests numbered 1 to `maxRepairs` are served, once
 per route that reports them, and a higher number finds the budget spent. A
 repair request that carries no number counts one each against the same
-budget. The
+budget. At the WS server the
 receiver's later
 sequences stay buffered behind the missing one until the
-track expires or the sender's next epoch opens a new track. Repair never serves
+track expires or the sender's next epoch opens a new track. A browser session
+gives the missing sequences up at its last renewal time, 7 to 10.5 s after they
+went missing, tells `onOrderingTrackBreak` and delivers the later ones; a resend
+that arrives after that is below its position and is not delivered (limits
+page, "A browser session ends every gap"). Repair never serves
 below a recipient's entry: a responder serves only the audience the message was
 frozen or admitted to, and a requester asks only above its own position. A WS
 session's gap NACK on a browser-origin track the server relayed is served by
@@ -3040,7 +3097,53 @@ logged and changes nothing. Every invocation is also stated as
 `recovery` owner the refused message is dropped as before, and the inbound
 diagnostics state the refusal. The WS server declares no owner and keeps
 NACKing `resync-required` to the sender. The once-mark lives in memory, so a
-reload invokes the owner once more for the same track.
+reload invokes the owner once more for the same track. A browser session does
+not resynchronize a gap it gives up or a sequence its delivery passes: it tells
+that range to `onOrderingTrackBreak` (below) and delivers on; the owner is
+still invoked for a copy it refuses `resync-required` at admission, past the
+repair window or the buffer caps.
+
+`rallar.messages.onOrderingTrackBreak(listener)` hears each range of an ordered
+conversation this tab moved past and will never hand its app, on every carrier
+(`ws`, `rtc`, `rtc-with-ws-fallback`) and in both the stored and the volatile
+lane, in its place among the deliveries around it: an app hears
+`['1', 'gave-up 2-2', '3']`, never 3 before the notice of 2. It returns the
+function that stops listening. The skip (`ALInboundOrderingSkip`, exported with
+`ALInboundOrderingSkipReason` from `rallar.ts`, `rallar-core.ts` and
+`rallar-messages.ts`) names the conversation as the app knows it:
+`orderingKey`, `senderId`, `epoch`, the range `fromSeq` to `throughSeq`, the
+`reason` and the `carrier` that caused it. It names no room: the page keeps a
+conversation by sender, key and epoch, not by room, so a key shared by two
+rooms is one conversation. Listeners belong to the tab and outlive its
+connects; one that throws is logged and changes nothing. Without a listener a
+skip is not heard, and a listener added after a skip was told never hears it:
+the tab keeps no told skip to replay, and a `local-inbox` reload does not tell
+again a skip told while no listener was subscribed. Subscribe before
+connecting (ruled by the maintainer on 2026-12-20, D1120; pinned by
+[`al-session-late-track-break-listener.test.ts`](../packages/tests/shared/alm/inbound/session-conversation/al-session-late-track-break-listener.test.ts)).
+The tab tells each skip once while its storage accepts the tab's writes. A tab
+whose every write on the skip is refused for 5 s, the length of its claim on
+it, loses the claim, and another tab may then tell the skip again; each tab
+tells a skip at most once (ruled by the maintainer on 2026-12-20, D1120; see
+[the limits page](rallar-alm-limits.md)). A skip whose stored record could not
+be removed after it was told is told again by the lane of the next connect,
+once the first lane's claim on it ends, as after a reload.
+
+What an app does depends on the reason (`ALInboundOrderingSkipReason`,
+[`al-inbound-ordering-skip.ts`](../packages/shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts)).
+ALM delivers at-least-once, so a re-read of authoritative state must be safe
+to run beside a message the app already handled:
+
+| Reason                  | When the tab tells it                                                                                                                                                                                                                                                            | What the app does                                                                                                       |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `gave-up`               | The session asked for the range and nothing arrived by its give-up, 7 to 10.5 s after the gap opened.                                                                                                                                                                            | The app did not get these messages here. Re-read authoritative state if it needs them.                                  |
+| `started-here`          | The page has no record of the conversation before this message: a first contact after a volatile page's reload or a late join, a start that never arrived by the give-up, or a record the store evicted at its 256-track cap, which tells from 1 in place of what it still owed. | Nothing for a first contact; ALM keeps no history for this page. Read the app's own state if it needs what came before. |
+| `held-message-expired`  | A message held for its turn reached the end of its lifetime before the page could hand it over. Also told by another tab, a reload or a new login for a message an earlier tab may have handed (limits page).                                                                    | Re-read authoritative state if it needs the message.                                                                    |
+| `held-message-lost`     | The page's own retention of a held message ended before its lifetime, as for a message that names no lifetime.                                                                                                                                                                   | As for `held-message-expired`.                                                                                          |
+| `held-message-replaced` | A newer message of the same `supersedenceKey` replaced the one held.                                                                                                                                                                                                             | Nothing: the newer value arrives in its place.                                                                          |
+| `held-message-refused`  | The page refused a held message at its delivery, for any drop reason other than `superseded` or `expired` (`toALInboundDroppedSkipReason`).                                                                                                                                      | The message is not for this page; re-read state if the app needs it.                                                    |
+| `delivery-unfinished`   | The tab handed the message to the app, or may have, and could not record its delivery: its handler failed for good or ran past its claim, or the tab holding it died. The app can hear the message and then this notice for it.                                                  | Treat it as maybe delivered: check with an idempotent step whether it was processed.                                    |
+| `conversation-broken`   | The page found its record of the conversation unreadable, damaged or written by a later version, and dropped it with the messages held under it. The range can include messages the app already received.                                                                        | Re-read authoritative state; the app may lack any of the range.                                                         |
 
 A server publication names its track and leaves the sequence to the server: the
 server application builds the message with an `ordering` option that states

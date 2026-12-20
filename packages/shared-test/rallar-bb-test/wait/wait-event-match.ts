@@ -46,6 +46,14 @@ export function hasContainedText(value: ApiJsonValue | undefined, expected: stri
         : (JSON.stringify(value) ?? String(value)).includes(expected);
 }
 
+/** Every matching event, in the order the events came. */
+export function toMatchingWaitEvents(
+    events: readonly RallarBlackBoxTestEvent[],
+    match: RallarBlackBoxTestWaitMatch
+): readonly RallarBlackBoxTestEvent[] {
+    return events.filter((event) => isWaitEventMatch(event, match));
+}
+
 /** The latest matching event wins. */
 export function resolveLatestWaitEvent(
     events: readonly RallarBlackBoxTestEvent[],

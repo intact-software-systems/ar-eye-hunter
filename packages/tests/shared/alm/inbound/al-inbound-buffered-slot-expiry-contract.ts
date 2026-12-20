@@ -14,6 +14,7 @@ import {
     decodeALInboundBufferedSnapshot,
     decodeALInboundOrderingSnapshot
 } from '@shared/alm/inbound/al-inbound-ordering-validation.ts';
+import { AL_INBOUND_WORK_LEASE_MS } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 
 import {
@@ -42,6 +43,8 @@ export interface ALInboundBufferedSlotExpiryBackend {
 
 /** How long the short-lived copy lives: its slot and its message row, which no other work names, expire together. */
 const SHORT_LIVED_MS = 2_000;
+/** The short-lived copy's seq when it is next in order after delivered message 1. */
+const IN_ORDER_SEQ = 2;
 
 interface TestClock {
     nowMs: number;
@@ -49,7 +52,8 @@ interface TestClock {
 
 /**
  * One track seeded alike into two stores: message 1 delivered, any lower long-lived copies, a short-lived copy at
- * `shortSeq`, and a long-lived copy right after it. The clock stands one millisecond before the short-lived copy expires.
+ * `shortSeq`, and a long-lived copy right after it. The clock stands one millisecond before the short-lived copy's rows
+ * end (`expiresAtMs`).
  */
 interface SeededTrackPair {
     readonly clock: TestClock;
@@ -122,7 +126,7 @@ export function describeALInboundBufferedSlotExpiryContract(backend: ALInboundBu
             expect(torn).toEqual(late);
         });
 
-        it('reads a delivery whose next copy expires as one past a missing copy', async () => {
+        it('reads a delivery whose next copy expires as one waiting until that copy is told', async () => {
             const pair = await seedTrackPair(createStores, 2, []);
             expireBeforeMessageRead(pair);
 
@@ -130,7 +134,7 @@ export function describeALInboundBufferedSlotExpiryContract(backend: ALInboundBu
             pair.clock.nowMs = pair.expiresAtMs;
             const late = await pair.late.stores.admissionStore.readOrderedDelivery(pair.trackKey, 3, 'addressed');
 
-            expect(torn).toEqual({ completedThrough: 1, predecessor: { kind: 'resync-required' } });
+            expect(torn).toEqual({ completedThrough: 1, predecessor: { kind: 'effect' } });
             expect(torn).toEqual(late);
         });
 
@@ -308,7 +312,7 @@ type LosingCommit = (typeof LOSING_COMMITS)[number];
 
 /** A delivery completion completes the copy after message 1, so its copy is in order; the others buffer behind a gap. */
 function toLosingCommitShortSeq(commit: LosingCommit): number {
-    return commit === 'a delivery completion' ? 2 : 3;
+    return commit === 'a delivery completion' ? IN_ORDER_SEQ : IN_ORDER_SEQ + 1;
 }
 
 /** Reads what `commit` decides on, before any tear, and returns its write. */
@@ -375,10 +379,10 @@ async function seedTrackPair(
     shortSeq: number,
     lowerSeqs: readonly number[]
 ): Promise<SeededTrackPair> {
-    return await seedMessagePair(createStores, shortSeq, (expiresAtMs) => [
+    return await seedMessagePair(createStores, shortSeq, (lifetimeEndMs) => [
         createOrderedMessage(1),
         ...lowerSeqs.map(createOrderedMessage),
-        { ...createOrderedMessage(shortSeq), constraints: { expiresAtMs } },
+        { ...createOrderedMessage(shortSeq), constraints: { expiresAtMs: lifetimeEndMs } },
         createOrderedMessage(shortSeq + 1)
     ]);
 }
@@ -387,14 +391,15 @@ async function seedTrackPair(
 async function seedMessagePair(
     createStores: ALInboundBufferedSlotExpiryStoresFactory,
     shortSeq: number,
-    toMessages: (expiresAtMs: number) => readonly ALMessage[]
+    toMessages: (lifetimeEndMs: number) => readonly ALMessage[]
 ): Promise<SeededTrackPair> {
     const startMs = Date.now();
     const clock: TestClock = { nowMs: startMs };
     const now = vi.spyOn(Date, 'now').mockImplementation(() => clock.nowMs);
     onTestFinished(() => now.mockRestore());
-    const expiresAtMs = startMs + SHORT_LIVED_MS;
-    const messages = toMessages(expiresAtMs);
+    const messages = toMessages(startMs + SHORT_LIVED_MS);
+    // A session keeps a copy's rows, held or handed out, a claim's lease past the copy's lifetime.
+    const expiresAtMs = startMs + SHORT_LIVED_MS + AL_INBOUND_WORK_LEASE_MS;
     const suffix = crypto.randomUUID();
     const torn = await createStores(`buffered-slot-expiry-torn-${suffix}`);
     const late = await createStores(`buffered-slot-expiry-late-${suffix}`);
@@ -522,7 +527,7 @@ function toSlotKey(stores: InboundTestBackendStores, trackKey: string, seq: numb
 
 async function readTrack(store: ALInboundAdmissionStore, trackKey: string) {
     const message = createOrderedMessage(5);
-    return (await store.readOrderingTrack({ trackKey, message: message.id, nowMs: Date.now() })).observations;
+    return (await store.readOrderingTrack({ trackKey, orderingObserver: 'addressed', message: message.id, nowMs: Date.now() })).observations;
 }
 
 async function readRelease(
@@ -540,6 +545,7 @@ function toCompletion(pair: SeededTrackPair, read: ALInboundBufferedReleaseReadD
         readyThrough: read.observations.deliveryProgress!.value!.completedThrough,
         observedSlot: read.snapshot,
         observedProgress: read.observations.deliveryProgress!.value!,
-        undeliveredOwner: null
+        undeliveredOwner: null,
+        dropped: null
     };
 }

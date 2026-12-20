@@ -12,6 +12,7 @@ import type {
 import type { RallarMessageSelectorInput } from '@shared-web/browser/messages/rallar-message-selectors.ts';
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
 import type { ALInboundOrderingCounters } from '@shared/alm/inbound/admission/al-inbound-ordering-counters.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALOutboundCongestionEpisodes } from '@shared/alm/outbound/congestion/al-outbound-congestion-episodes.ts';
 import type { ALOutboundPublicationStageReport } from '@shared/alm/outbound/publication/al-outbound-publication-stage.ts';
@@ -72,6 +73,11 @@ export interface RallarMessagesOperations {
     room<T>(
         definition: RallarRoomMessageChannelDefinition
     ): RallarTypedMessageChannel<T>;
+    /**
+     * Hears each range of a conversation this tab will never hand its app, on either carrier, in its place among the
+     * deliveries around it: `docs/rallar-api-reference.md` says what an app does for each reason.
+     */
+    onOrderingTrackBreak(listener: (skip: ALInboundOrderingSkip) => void): RallarUnsubscribe;
     /** The connected session's `RallarMessagesUsage`. */
     readUsage(): RallarMessagesUsage;
 }

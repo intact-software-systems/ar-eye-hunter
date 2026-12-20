@@ -56,6 +56,7 @@ async function openBackpressureClient(
     engine.start();
     onTestFinished(() => engine.stop());
     const service = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         qosProvider: {},
         socket,
         sessionId: 'self',

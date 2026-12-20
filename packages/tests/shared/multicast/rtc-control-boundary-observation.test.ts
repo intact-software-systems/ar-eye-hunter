@@ -257,6 +257,7 @@ describe('exact RTC ACK boundary observations', () => {
                         acknowledgementCapture: { evidence: ALInboundAcknowledgementEvidence, batchObservations: batches.batchObservations }
                     });
                     const streamer = createDefaultWebRtcRxStreamerService({
+                        onOrderingSkip: () => {},
                         multicast: manager,
                         publicationCrypto: ROOM_PUBLICATION_CRYPTO,
                         sessionId,

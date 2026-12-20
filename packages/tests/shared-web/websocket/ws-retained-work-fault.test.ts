@@ -79,6 +79,7 @@ describe('WS retained-work faults', () => {
             cancel: () => {}
         });
         const connecting = createBrowserWebSocketQueueBox({
+            onOrderingSkip: () => {},
             nowEpochMs: Date.now,
             workNowEpochMs: Date.now,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
@@ -205,6 +206,7 @@ describe('WS retained-work faults', () => {
         const drain = captureOutboundWorkRunnable(engine);
         const settlements: ALDeliverySettlement[] = [];
         const connecting = createBrowserWebSocketQueueBox({
+            onOrderingSkip: () => {},
             nowEpochMs: Date.now,
             workNowEpochMs: Date.now,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
