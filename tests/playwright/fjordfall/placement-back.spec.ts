@@ -77,3 +77,53 @@ for (const route of ['Escape', 'Browser Back', 'Back one stage']) {
         await expect(button(page, 'Bring into my world')).toBeVisible();
     });
 }
+
+test('Home protects Keep here until the creation is saved', async ({ page }) => {
+    await page.goto('/');
+    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Preview')).toBeVisible();
+    await page.evaluate(holdWorldSave, false);
+    await button(page, 'Keep here').click();
+    await expect(button(page, 'Saving')).toBeVisible();
+    await expect(button(page, 'Worlds')).toBeDisabled({ timeout: 2000 });
+    await button(page, 'Home screen').click();
+
+    await expect(button(page, 'New world')).toBeDisabled({ timeout: 2000 });
+    await expect(button(page, 'Play together')).toBeDisabled();
+    await expect(button(page, 'My library')).toBeDisabled();
+    await expect(button(page, 'Draw new')).toBeDisabled();
+    const resume = button(page, 'Continue');
+    await expect(resume).toBeEnabled();
+    await expect(resume).toContainText('Saving');
+    await page.evaluate(holdWorldSave, true);
+    await expect(button(page, 'New world')).toBeDisabled();
+    await expect(resume).toContainText('Saving');
+    await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
+    await expect(button(page, 'New world')).toBeEnabled();
+    await expect(button(page, 'Draw new')).toBeEnabled();
+    await expect(resume).not.toContainText('Saving');
+
+    await page.reload();
+    await resume.click();
+    expect((await worldFile(page)).world.objects).toMatchObject([{ name: 'Creation 1' }]);
+});
+
+test('More tools keeps placement tabs locked until Keep here finishes', async ({ page }) => {
+    await page.goto('/');
+    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'More tools']) {
+        await button(page, action).click();
+    }
+    await page.evaluate(holdWorldSave, false);
+    await button(page, 'Keep here').click();
+    await expect(button(page, 'Saving')).toBeVisible();
+    for (const name of ['Draw', 'Create 3D', 'Build']) {
+        await expect(button(page, name)).toBeDisabled({ timeout: 2000 });
+    }
+    await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Draw').click();
+    await expect(page.getByLabel('Drawing canvas')).toBeVisible();
+    expect((await worldFile(page)).world.objects).toMatchObject([{ name: 'Creation 1' }]);
+});

@@ -1070,6 +1070,39 @@ it('archives one independent drawing and pins the placed model to the durable ve
     expect(studio.openDraftCopy(entry, new Map())).toMatch(/finish/i);
     await studio.dispose();
 });
+it.each(['Draw', 'Create', 'Play'] as const)('keeps the placement when %s is requested during the library write', async (mode) => {
+    const studio = await openStudio();
+    studio.create();
+    studio.beginPlacement('new');
+    const writing = Promise.withResolvers<void>();
+    openVersions.mockResolvedValueOnce({ getEntries: async () => [], set: () => writing.promise, close: async () => true });
+    const placing = studio.confirmPlacement();
+    studio.mode(mode);
+    writing.resolve();
+    await placing;
+    expect(studio.snapshot().world.objects).toHaveLength(1);
+    expect(studio.snapshot().mode).toBe('Build');
+    await studio.dispose();
+});
+it('keeps the placement in its original world when another world is requested during the library write', async () => {
+    const studio = await openStudio();
+    studio.create();
+    studio.beginPlacement('new');
+    await studio.files.save();
+    await studio.files.draftSave;
+    const original = studio.snapshot().world;
+    const writing = Promise.withResolvers<void>();
+    openVersions.mockResolvedValueOnce({ getEntries: async () => [], set: () => writing.promise, close: async () => true });
+
+    const placing = studio.confirmPlacement();
+    await studio.files.newWorld();
+    writing.resolve();
+    await placing;
+    expect(studio.snapshot().world.id).toBe(original.id);
+    expect(studio.snapshot().world.objects).toHaveLength(1);
+    await studio.dispose();
+});
+
 it('preserves the pending drawing on quota failure and ignores stale placement after cancellation', async () => {
     const studio = await openStudio();
     studio.create();

@@ -82,7 +82,7 @@ export async function freshPaper(session: StudioSession, resume?: Paper) {
     const view = session.view;
     const { world } = view;
     if (
-        session.room || view.testing || world.game || session.savingPlacement || !canSwitchWorld(view) ||
+        session.room || view.testing || world.game || !canSwitchWorld(view) ||
         view.draftNotice
     ) {
         session.message('Finish saving this world before switching drawings.');

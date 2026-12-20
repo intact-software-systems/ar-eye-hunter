@@ -14,6 +14,7 @@ import type { WorkspaceState } from './storage/workspace-slot.ts';
 import {
     canSwitchWorld,
     openStudioView,
+    workspaceReady,
     type StudioView
 } from './studio-view.ts';
 import type { Studio } from './studio.ts';
@@ -170,7 +171,8 @@ export class StudioFiles {
         if (here) {
             return saved;
         }
-        if (!current() || !canSwitchWorld(this.snapshot())) {
+        // This release owns the archive write. Only the source workspace needs to be settled here.
+        if (!current() || !workspaceReady(this.snapshot())) {
             this.publish({ worlds, notice: 'Copy saved. Your current edit is still open.', noticeKind: 'success' });
             return;
         }

@@ -49,7 +49,7 @@ export function WaterDestination({ studio, item }: WaterDestinationProps) {
     }
     return (
         <>
-            <button disabled={!canSwitchWorld(view) || studio.savingPlacement} onClick={visit}>
+            <button disabled={!canSwitchWorld(view)} onClick={visit}>
                 Visit Archipelago
             </button>
             {createPortal(
@@ -97,7 +97,7 @@ function WaterVisit({ studio, source, origin, trial }: WaterPreview & { readonly
                     type="button"
                     className="primary"
                     onClick={keep}
-                    disabled={!canSwitchWorld(view) || studio.savingPlacement}
+                    disabled={!canSwitchWorld(view)}
                 >
                     Keep here
                 </button>

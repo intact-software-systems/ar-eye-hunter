@@ -13,6 +13,7 @@ import { LibraryMenu } from '../../library/library-menu.tsx';
 import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
 import { canSwitchWorld } from '../../world/studio-view.ts';
 import type { Studio } from '../../world/studio.ts';
+import { canSwitchMode } from '../../world/studio/creation-mode.ts';
 import { ObjectCommands } from '../build/object-commands.tsx';
 import type { SoundBank } from '../sound-bank.ts';
 import { EnterWorld } from './enter-world.tsx';
@@ -31,7 +32,7 @@ interface StudioHeaderProps {
 
 export function StudioHeader({ studio, audio, challengeState, home, resume }: StudioHeaderProps) {
     const menu = useRef<HTMLDialogElement>(null);
-    const { mode, draft, pending, world, editing } = studio.snapshot();
+    const { mode, draft, pending, world } = studio.snapshot();
     const workshop = mode === 'Create' && draft;
     const back = useCreationBack(studio, home);
     const placing = mode === 'Build' && pending;
@@ -65,23 +66,39 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
             </div>
             <nav>
                 {!placing && !workshop && previous}
-                <button aria-pressed={mode === 'Draw'} onClick={() => studio.mode('Draw')}>
-                    <Pencil />Draw
-                </button>
-                <PaperSwitch studio={studio} />
-                <button className="create-tab" aria-pressed={mode === 'Create'} onClick={() => studio.mode('Create')}>
-                    <Boxes />
-                    <span>Create 3D</span>
-                </button>
-                {mode === 'Draw' && !studio.room && !editing && <PaperActions studio={studio} />}
-                <button aria-pressed={mode === 'Build'} onClick={() => studio.mode('Build')}>
-                    <Box />Build
-                </button>
+                <ModeTabs studio={studio} />
                 <FieldGuide studio={studio} challengeState={challengeState} />
                 {workshop && <button className="try-draft" onClick={tryDraft}>Try it</button>}
                 {studio.room && !studio.room.offline && <QuickMessages room={studio.room} drawing={mode === 'Draw'} />}
             </nav>
         </header>
+    );
+}
+
+function ModeTabs({ studio }: { readonly studio: Studio; }) {
+    const view = studio.snapshot();
+    const { mode, editing } = view;
+    const disabled = !canSwitchMode(view);
+    return (
+        <>
+            <button disabled={disabled} aria-pressed={mode === 'Draw'} onClick={() => studio.mode('Draw')}>
+                <Pencil />Draw
+            </button>
+            <PaperSwitch studio={studio} />
+            <button
+                className="create-tab"
+                disabled={disabled}
+                aria-pressed={mode === 'Create'}
+                onClick={() => studio.mode('Create')}
+            >
+                <Boxes />
+                <span>Create 3D</span>
+            </button>
+            {mode === 'Draw' && !studio.room && !editing && <PaperActions studio={studio} />}
+            <button disabled={disabled} aria-pressed={mode === 'Build'} onClick={() => studio.mode('Build')}>
+                <Box />Build
+            </button>
+        </>
     );
 }
 
@@ -115,7 +132,7 @@ function PaperSwitch({ studio }: { readonly studio: Studio; }) {
     return (
         <button
             className="another-drawing"
-            disabled={studio.savingPlacement || !canSwitchWorld(view)}
+            disabled={!canSwitchWorld(view)}
             onClick={() => void studio.freshPaper()}
         >
             Draw another

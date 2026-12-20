@@ -30,7 +30,9 @@ export class StudioSession {
     disposed = false;
     readonly graphics = new GraphicsQuality();
     requesting = false;
-    archiving = false;
+    get archiving() {
+        return this.view.archiving;
+    }
     constructor(dependencies: Studio.Dependencies) {
         this.dependencies = dependencies;
         this.files = new StudioFiles(dependencies, this.snapshot, (change, state) => {
@@ -171,8 +173,5 @@ export class StudioSession {
     }
     partTool(partTool?: PartTool) {
         this.publish({ partTool });
-    }
-    get savingPlacement() {
-        return this.archiving;
     }
 }

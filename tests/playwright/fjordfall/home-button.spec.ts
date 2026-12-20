@@ -171,3 +171,29 @@ test('a compact workshop keeps Home and the name field touch sized', async ({ pa
     await button(page, 'Done').click();
     await goHome(page);
 });
+
+test('Create and Play stay under the same finger after the first drawing', async ({ page }) => {
+    await page.goto('/');
+    const create = button(page, 'Start drawing');
+    const play = button(page, 'Choose world');
+    await expect(create).toBeVisible();
+    const centres = await Promise.all([create, play].map((control) =>
+        control.evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+        })
+    ));
+    await create.click();
+    await button(page, 'Try the trout').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Home screen').click();
+    await expect(button(page, 'Continue')).toBeVisible();
+    for (const [index, control] of [button(page, 'Draw new'), play].entries()) {
+        expect(
+            await control.evaluate(
+                (element, point) => element.contains(document.elementFromPoint(point.x, point.y)),
+                centres[index]
+            )
+        ).toBe(true);
+    }
+});

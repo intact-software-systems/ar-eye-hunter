@@ -40,6 +40,7 @@ export function LibraryMenu({ studio, menu, home }: LibraryMenuProps) {
         <>
             <button
                 aria-label="Worlds"
+                disabled={studio.savingPlacement}
                 title="Worlds"
                 className="brand"
                 onClick={(event) => {

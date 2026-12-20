@@ -86,7 +86,7 @@ export function HomeScreen({ studio, audio, enter, resume, resumeCue }: HomeProp
             />
             <HomeMenu
                 resume={resume}
-                resumeCue={resumeCue}
+                resumeCue={studio.savingWorld ? 'Saving…' : resumeCue}
                 openPanel={openPanel}
                 studio={studio}
                 returning={returning}
@@ -254,7 +254,7 @@ function HomeMenu(props: HomeMenuProps) {
     }
     return (
         <>
-            <HomeTools launchPanel={launchPanel} />
+            <HomeTools launchPanel={launchPanel} archiving={studio.savingPlacement} />
             <section className="home-intro">
                 <svg className="summits" viewBox="0 0 124 62" aria-hidden>
                     <path d="M4 56L44 14L64 35L91 7L120 39" fill="none" stroke="currentColor" strokeWidth="10" />
@@ -285,10 +285,11 @@ function HomeMenu(props: HomeMenuProps) {
 }
 
 interface HomeToolsProps {
+    readonly archiving: boolean;
     readonly launchPanel: (event: MouseEvent<HTMLButtonElement>, panel: Panel) => void;
 }
 
-function HomeTools({ launchPanel }: HomeToolsProps) {
+function HomeTools({ launchPanel, archiving }: HomeToolsProps) {
     return (
         <nav className="home-tools" aria-label="Fjordfall tools">
             <button aria-label="My explorer" onClick={(event) => launchPanel(event, 'My explorer')}>
@@ -296,10 +297,10 @@ function HomeTools({ launchPanel }: HomeToolsProps) {
                 <span>My explorer</span>
                 <span className="explorer-short">Me</span>
             </button>
-            <button onClick={(event) => launchPanel(event, 'Play together')}>
+            <button disabled={archiving} onClick={(event) => launchPanel(event, 'Play together')}>
                 <Users />Play together
             </button>
-            <button onClick={(event) => launchPanel(event, 'My library')}>
+            <button disabled={archiving} onClick={(event) => launchPanel(event, 'My library')}>
                 <BookOpen />My library
             </button>
             <button

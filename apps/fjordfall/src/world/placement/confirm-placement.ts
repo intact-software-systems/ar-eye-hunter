@@ -41,8 +41,7 @@ export async function confirmPlacement(session: StudioSession, attachment?: Snap
     const current = () =>
         !session.disposed && !session.room && !session.view.busy && session.view.mode === 'Build' &&
         session.view.pending === pending && session.view.world === world && session.view.draft === draft;
-    session.archiving = true;
-    session.publish({});
+    session.publish({ archiving: true });
     try {
         const saved = await session.files.writeVersion(
             createPlacementDraft(draft, draftSource, session.nextId()),
@@ -59,8 +58,7 @@ export async function confirmPlacement(session: StudioSession, attachment?: Snap
         commitPlacement(session, attachment?.target);
     }
     finally {
-        session.archiving = false;
-        session.publish({});
+        session.publish({ archiving: false });
     }
 }
 export function place(session: StudioSession) {

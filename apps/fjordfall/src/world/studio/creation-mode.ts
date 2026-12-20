@@ -5,7 +5,7 @@ import {
     placeObject
 } from '../fjord-world.ts';
 import { fitsDraftWorkspace } from '../storage/workspace-size.ts';
-import type { StudioMode } from '../studio-view.ts';
+import type { StudioMode, StudioView } from '../studio-view.ts';
 import {
     inspectWorld,
     validateWorld
@@ -15,7 +15,14 @@ import { previewRevision } from './revision-preview.ts';
 import { select } from './selection-tools.ts';
 import type { StudioSession } from './studio-session.ts';
 
+export function canSwitchMode(view: StudioView) {
+    return !view.archiving || !view.pending;
+}
+
 export function mode(session: StudioSession, mode: StudioMode, released?: StudioSession['released']) {
+    if (!canSwitchMode(session.view)) {
+        return;
+    }
     if (mode === 'Create' && session.tabs.submittedDraft) {
         reportSubmission(session);
         return;

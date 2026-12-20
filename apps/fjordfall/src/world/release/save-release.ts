@@ -28,8 +28,11 @@ export async function saveRelease(session: StudioSession, release: WorldLibrary.
             (view.mode === 'Build' && !here && !!view.pending && next.pending === view.pending &&
                 next.missingSurface === 'Water');
     }
-    session.archiving = true;
-    session.message(launch ? 'Saving copy for launch…' : 'Saving copy…', 'saving-copy');
+    session.publish({
+        archiving: true,
+        notice: launch ? 'Saving copy for launch…' : 'Saving copy…',
+        noticeKind: 'saving-copy'
+    });
     try {
         const saved = await session.files.saveRelease(release, current, workspace);
         if (!saved || session.disposed) {
@@ -57,7 +60,6 @@ export async function saveRelease(session: StudioSession, release: WorldLibrary.
         }
     }
     finally {
-        session.archiving = false;
-        session.publish({});
+        session.publish({ archiving: false });
     }
 }

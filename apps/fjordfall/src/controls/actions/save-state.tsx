@@ -16,7 +16,7 @@ export function SaveState({ studio, showWorlds }: { studio: Studio; showWorlds: 
     }
     const creating = mode === 'Create';
     const checking = status === 'Saved' && (draftSaveFailed || creating && !!draftNotice);
-    const saving = status === 'Saving' || status === 'Saved' && (draftSaving || studio.savingPlacement);
+    const saving = studio.savingWorld;
     const failed = status === 'Retry' || status === 'Conflict' || checking;
     const preview = mode === 'Build' && pending && !saving && !failed;
     const label = checking ? 'Check draft' : saving ? 'Saving' : preview ? 'Preview' : status;

@@ -66,6 +66,7 @@ export interface StudioView {
     readonly draftSource?: Drawing;
     readonly draftNotice: string;
     readonly draftSaving: boolean;
+    readonly archiving: boolean;
     readonly draftSaveFailed: boolean;
     readonly terrainTool?: TerrainTool;
     readonly partTool?: PartTool;
@@ -82,6 +83,10 @@ export interface StudioView {
 }
 
 export function canSwitchWorld(view: StudioView) {
+    return !view.archiving && workspaceReady(view);
+}
+
+export function workspaceReady(view: StudioView) {
     return !view.busy && view.status === 'Saved' && !view.draftSaving && !view.draftSaveFailed;
 }
 
@@ -110,6 +115,7 @@ export function openStudioView(world: FjordWorld, playing = false): StudioView {
         draftSource: undefined,
         draftNotice: '',
         draftSaving: false,
+        archiving: false,
         draftSaveFailed: false,
         terrainTool: undefined,
         partTool: undefined,

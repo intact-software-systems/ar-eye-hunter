@@ -121,6 +121,8 @@
 .home-screen .projects span { line-height: 1.2; }
 .home-screen .projects svg { width: 40px; height: 40px; }
 @media (max-width: 800px) {
+    /* Keep the two main actions in place when the first recent drawing appears. */
+    .home-screen { grid-template-rows: auto 1fr minmax(6rem, auto); }
     .home-landscape { object-position: 73% center; }
     .home-screen .home-tools { justify-content: center; }
     .home-screen .home-tools button { font-size: 14px; padding: 8px; gap: 4px; }
@@ -140,7 +142,7 @@
     .home-intro [role=group] button { padding: 8px; }
 }
 @media (max-height: 440px) {
-    .home-screen { row-gap: 8px; padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
+    .home-screen { grid-template-rows: auto 1fr auto; row-gap: 8px; padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
     .home-intro h1 { font-size: 36px; }
 }
 @media (min-width: 480px) and (max-height: 440px) {

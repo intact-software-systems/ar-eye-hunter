@@ -278,7 +278,11 @@ export class Studio {
     get draftMatchesDrawing() {
         return this.session.draftMatchesDrawing;
     }
+    get savingWorld() {
+        const { status, draftSaving, archiving } = this.snapshot();
+        return status === 'Saving' || status === 'Saved' && (draftSaving || archiving);
+    }
     get savingPlacement() {
-        return this.session.savingPlacement;
+        return this.snapshot().archiving;
     }
 }
