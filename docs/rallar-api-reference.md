@@ -3082,9 +3082,13 @@ the tab keeps no told skip to replay, and a `local-inbox` reload does not tell
 again a skip told while no listener was subscribed. Subscribe before
 connecting (decided overnight, awaiting the maintainer; pinned by
 [`al-session-late-track-break-listener.test.ts`](../packages/tests/shared/alm/inbound/session-conversation/al-session-late-track-break-listener.test.ts)).
-The tab tells each skip once while its connection lasts; a skip whose stored
-record could not be removed after it was told is told again by the lane of the
-next connect, once the first lane's claim on it ends, as after a reload.
+The tab tells each skip once while its storage accepts the tab's writes. A tab
+whose every write on the skip is refused for 5 s, the length of its claim on
+it, loses the claim, and another tab may then tell the skip again; each tab
+tells a skip at most once (decided overnight, awaiting the maintainer; see
+[the limits page](rallar-alm-limits.md)). A skip whose stored record could not
+be removed after it was told is told again by the lane of the next connect,
+once the first lane's claim on it ends, as after a reload.
 
 What an app does depends on the reason (`ALInboundOrderingSkipReason`,
 [`al-inbound-ordering-skip.ts`](../packages/shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts)).
