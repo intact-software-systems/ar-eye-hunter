@@ -40,7 +40,8 @@ interface HeldRow {
  *   for at most a page of messages (a paged request's follow-up hint is not named). A send row's run names no row; a
  *   pending control's replay names the hint row its commit wrote, through `expediteHint`, in a place of its own.
  * - Once the batch's last ordinary claim began, no place opens until the next selection, and a row named meanwhile is
- *   held (provisional, awaiting ruling). Named then, it would hold open a batch none of whose own claims waits behind
+ *   held (provisional, awaiting ruling). When that claim is a hint, its run names none of its sends: they are
+ *   committed rows the next selection claims; a hint `expedite()` claimed already holds a place and names its own. Named then, it would hold open a batch none of whose own claims waits behind
  *   it, while the rows committed meanwhile and its due retries wait for its end (hosted run 50599100565 kept one open
  *   16 s that way). The rows held back go to the next selection's places, oldest first; a held row that selection
  *   already claimed runs in its own place, as the loop claims a named row only while it is pending.
@@ -60,6 +61,8 @@ export class ALOutboundRepairExpedite {
     private ordinaryClaimsLeft = 0;
     /** From a selection until its last ordinary claim began: the stretch in which places open. */
     private selectionOpen = false;
+    /** Whether the claim that began last is a gap or repair request's hint that holds a place for its sends. */
+    private hintHoldsPlace = false;
 
     constructor(input: ALOutboundRepairExpedite.Input) {
         this.input = input;
@@ -86,22 +89,25 @@ export class ALOutboundRepairExpedite {
 
     /** After a gap or repair hint's run committed its repair dispatches: their send rows, in that hint's place. */
     expediteSends(effectIds: readonly string[]): void {
-        if (effectIds.length > 0) {
+        if (this.hintHoldsPlace && effectIds.length > 0) {
             this.input.expedite(effectIds, 1);
         }
     }
 
     /** As a claim that runs alone begins: an ordinary one opens a place, which its own sends or a held row take. */
     releaseHeldHint<TPrepared>(claim: ALOutboundRepairExpedite.BegunClaim<TPrepared>): void {
+        const namesSends = claim.payload?.kind === 'repair-hint' && claim.payload.request.trigger !== 'ack-timeout';
         if (claim.expedited) {
+            this.hintHoldsPlace = namesSends;
             return;
         }
         this.ordinaryClaimsLeft = Math.max(0, this.ordinaryClaimsLeft - 1);
-        const namesSends = claim.payload?.kind === 'repair-hint' && claim.payload.request.trigger !== 'ack-timeout';
         // The last one opens no place: no claim of the batch is left to run behind it (provisional, D1125).
         this.selectionOpen = this.ordinaryClaimsLeft > 0;
+        // Its sends, unnamed, are committed rows the next selection claims.
+        this.hintHoldsPlace = namesSends && this.selectionOpen;
         const next = namesSends || !this.selectionOpen ? undefined : this.heldRows.shift();
-        this.placeTaken = namesSends || next !== undefined;
+        this.placeTaken = this.hintHoldsPlace || next !== undefined;
         if (next !== undefined) {
             this.name(next);
         }
@@ -112,6 +118,7 @@ export class ALOutboundRepairExpedite {
         this.ordinaryClaimsLeft = ordinaryClaimCount;
         this.placeTaken = false;
         this.selectionOpen = true;
+        this.hintHoldsPlace = false;
         const next = this.heldRows.shift();
         if (next !== undefined) {
             this.placeTaken = true;

@@ -444,8 +444,10 @@ describe('repairs that outnumber the batch\'s ordinary claims (D1125 bound)', ()
         expect(repair.batches).toEqual([
             // One hint before the batch's second, last, send; nothing past the batch's selection.
             { startedAtMs: 0, claims: [SEND, HINT, SEND, SEND] },
-            // The three hints held back are the next batch's selection, each with its own send.
-            { startedAtMs: 2 * SEND_MS, claims: [HINT, SEND, HINT, SEND, HINT, SEND] }
+            // The three hints held back are the next batch's selection, each but the last with its own send.
+            { startedAtMs: 2 * SEND_MS, claims: [HINT, SEND, HINT, SEND, HINT] },
+            // The last hint's send, which its run committed behind the batch's last ordinary claim.
+            { startedAtMs: 2 * SEND_MS, claims: [SEND] }
         ]);
         expect(repairSends).toEqual(['track-seq-2', 'track-seq-2', 'track-seq-2', 'track-seq-2']);
     });
@@ -461,7 +463,8 @@ describe('repairs that outnumber the batch\'s ordinary claims (D1125 bound)', ()
         // the sends committed meanwhile and the batch's due retries waited for all of them.
         expect(repair.batches).toEqual([
             { startedAtMs: 0, claims: [SEND] },
-            { startedAtMs: SEND_MS, claims: [SEND, HINT, SEND, HINT, SEND, HINT, SEND] }
+            { startedAtMs: SEND_MS, claims: [SEND, HINT, SEND, HINT, SEND, HINT] },
+            { startedAtMs: 2 * SEND_MS, claims: [SEND] }
         ]);
     });
 
@@ -573,7 +576,9 @@ describe('repairs that arrive during a batch of dequeued outbox rows', () => {
             // The first repair runs in the group's batch: its rows' admissions began with the selection, so none waits.
             { startedAtMs: 0, claims: [DEQUEUE, DEQUEUE, DEQUEUE, DEQUEUE, HINT, SEND] },
             // The sends the group's admission committed, then the second repair, held back, in commit order.
-            { startedAtMs: SEND_MS, claims: [SEND, SEND, SEND, SEND, HINT, SEND] }
+            { startedAtMs: SEND_MS, claims: [SEND, SEND, SEND, SEND, HINT] },
+            // That repair's hint was its batch's last ordinary claim: its send is the next selection's.
+            { startedAtMs: 5 * SEND_MS, claims: [SEND] }
         ]);
         expect(repairSends).toEqual(['track-seq-2', 'track-seq-2']);
     });

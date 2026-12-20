@@ -217,6 +217,7 @@ describe('the repair expedite (D1125)', () => {
 
     it('names a hint\'s sends at once, and nothing for a run that committed none', () => {
         const { expedite, named } = createExpedite();
+        expedite.releaseHeldHint({ ...SELECTED_HINT, expedited: true });
 
         expedite.expediteSends([]);
         expedite.expediteSends(['s1', 's2']);

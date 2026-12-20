@@ -137,8 +137,8 @@ async function measureSelectedHintBatch(): Promise<readonly (readonly string[])[
         runtime.acceptControlMessage(toGapNack(track, track.at(-1)!, { from: 2, to: TRACK_LENGTH - 1 }, 1), 'peer')
     ];
     held.release('gate');
-    // The next batch selects unrelated-0 and the first request's hint, whose run repairs a page and commits its
-    // follow-up.
+    // The next batch selects unrelated-0 and the first request's hint, whose run commits a page of sends and its
+    // follow-up hint; the batches after select those sends, and unrelated-1 and -2 commit during the first.
     await waitFor(() => held.isHeld('unrelated-0'));
     held.release('unrelated-0');
     await waitFor(() => held.isHeld('first-repair'));
@@ -147,7 +147,8 @@ async function measureSelectedHintBatch(): Promise<readonly (readonly string[])[
     }
     held.release('first-repair');
 
-    // The batch after selects the follow-up hint, unrelated-1 and unrelated-2; two requests arrive during its send.
+    // The batch after the page selects the follow-up hint, unrelated-1 and unrelated-2; two requests arrive during its
+    // send.
     await waitFor(() => held.isHeld('followup-repair'));
     admissions.push(
         ...[2, 3].map((gapRequestNumber) => runtime.acceptControlMessage(toGapNack(track, track[2]!, { from: 2, to: 2 }, gapRequestNumber), 'peer'))
@@ -167,8 +168,12 @@ describe('a hint its batch selected, which a held hint waits behind (D1125 bound
         expect(batches).toEqual([
             // The gate alone: nothing past its batch's selection.
             [SEND],
-            // unrelated-0, then the first request's hint and the page of sends its run committed.
-            [SEND, HINT, ...Array.from({ length: TRACK_LENGTH - 3 }, () => SEND)],
+            // unrelated-0, then the first request's hint, the batch's last ordinary claim: its run names none of the
+            // page of sends it committed.
+            [SEND, HINT],
+            // That page, in two selections of a page each; the follow-up hint and unrelated-1 and -2 commit behind it.
+            Array.from({ length: (TRACK_LENGTH - 3) / 2 }, () => SEND),
+            Array.from({ length: (TRACK_LENGTH - 3) / 2 }, () => SEND),
             [
                 // The follow-up hint the batch selected, then its send in its place; both requests arrive during it.
                 HINT,
@@ -180,8 +185,9 @@ describe('a hint its batch selected, which a held hint waits behind (D1125 bound
                 // unrelated-2 is the batch's last claim: it opens no place.
                 SEND
             ],
-            // The other request's hint, held back, is the next batch's.
-            [HINT, SEND]
+            // The other request's hint, held back, is the next batch's last ordinary claim, so its send is the one after.
+            [HINT],
+            [SEND]
         ]);
     });
 });
