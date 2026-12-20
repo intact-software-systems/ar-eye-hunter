@@ -17,6 +17,7 @@ import {
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { ALStorageUnavailableError } from '@shared/alm/storage/al-storage-unavailable.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
+import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
@@ -137,7 +138,8 @@ async function openOrderedTrackFixture(
 ): Promise<OrderedTrackFixture> {
     const orderedTrackRate = new ALOrderedTrackRate({
         limits,
-        roomTrackHoldMs: computeALOutboundTrackHoldMs(normalizeALRuntimeStoreRetention())
+        roomTrackHoldMs: computeALOutboundTrackHoldMs(normalizeALRuntimeStoreRetention()),
+        heldRoomTracks: new LatestRepository<string, true>({ evictsPerWindow: 0 })
     });
     const snapshot = createOriginSnapshot([SESSION_ID, 'b', 'c'], 4);
     setRallarFacadeRoomSnapshots([snapshot]);

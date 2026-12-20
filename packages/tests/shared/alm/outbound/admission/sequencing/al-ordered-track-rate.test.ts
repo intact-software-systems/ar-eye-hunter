@@ -9,6 +9,7 @@ import {
     toALOrderedTrackRateTrackId,
     type ALOrderedTrackRateLimits
 } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 
 const T0 = 1_700_000_000_000;
 const HOUR_MS = 60 * 60_000;
@@ -19,8 +20,12 @@ const TWO_ROOM_TRACKS: ALOrderedTrackRateLimits = { sendsPerSecond: 1_000, burst
 /** A charge with no room track: the rate alone judges it. */
 const RATE_ONLY = { roomTrack: undefined } as const;
 
+function createHeldRoomTracks(): LatestRepository<string, true> {
+    return new LatestRepository<string, true>({ evictsPerWindow: 0 });
+}
+
 function createLedger(limits: ALOrderedTrackRateLimits = AL_ORDERED_TRACK_RATE_LIMITS): ALOrderedTrackRate {
-    return new ALOrderedTrackRate({ limits, roomTrackHoldMs: HOUR_MS });
+    return new ALOrderedTrackRate({ limits, roomTrackHoldMs: HOUR_MS, heldRoomTracks: createHeldRoomTracks() });
 }
 
 /** A charge on its own rate track and room track `key`, held to `expiresAtMs` at the latest when it states one. */
@@ -54,7 +59,9 @@ describe('the ordered track rate', () => {
     });
 
     it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])('fails at construction on a hold of %d ms', (roomTrackHoldMs) => {
-        expect(() => new ALOrderedTrackRate({ limits: AL_ORDERED_TRACK_RATE_LIMITS, roomTrackHoldMs })).toThrow(TypeError);
+        expect(() => new ALOrderedTrackRate({ limits: AL_ORDERED_TRACK_RATE_LIMITS, roomTrackHoldMs, heldRoomTracks: createHeldRoomTracks() })).toThrow(
+            TypeError
+        );
     });
 
     it('admits a burst of two and refuses the third with the figures and the wait until the next token', () => {
@@ -159,7 +166,7 @@ describe('the ordered track rate', () => {
 });
 
 describe('the bound on the room tracks a page holds', () => {
-    it('refuses a third room track at a bound of two, naming the held count, and spends no token for it', () => {
+    it('refuses a third room track at a bound of two, naming the held count', () => {
         const ledger = createLedger(TWO_ROOM_TRACKS);
         ledger.charge(toRoomCharge('m-1', 'chat', T0));
         ledger.charge(toRoomCharge('m-2', 'moves', T0));
@@ -167,13 +174,45 @@ describe('the bound on the room tracks a page holds', () => {
         const refused = ledger.charge(toRoomCharge('m-3', 'cursor', T0));
 
         expect(refused.left).toEqual({ limit: 'room-tracks', limits: TWO_ROOM_TRACKS, heldTracks: 2 });
-        // The refused send's rate track kept its whole burst: a ledger at one send a burst admits it at once later.
-        const tight = createLedger({ sendsPerSecond: 1, burst: 1, roomTracks: 1 });
-        tight.charge(toRoomCharge('held', 'chat', T0));
-        expect(tight.charge({ ...toRoomCharge('refused', 'cursor', T0), trackKey: 'rate:shared' }).left?.limit)
-            .toBe('room-tracks');
-        expect(tight.charge({ msgId: 'world', trackKey: 'rate:shared', nowMs: T0, ...RATE_ONLY }).right).toBe('spent');
         expect(ledger.readReport(T0).roomTracksHeld).toBe(2);
+    });
+
+    it('spends no rate token for a room-tracks refusal', () => {
+        // At one send a burst, the refused send's rate track still holds its one token for the next send on it.
+        const ledger = createLedger({ sendsPerSecond: 1, burst: 1, roomTracks: 1 });
+        ledger.charge(toRoomCharge('held', 'chat', T0));
+
+        expect(ledger.charge({ ...toRoomCharge('refused', 'cursor', T0), trackKey: 'rate:shared' }).left?.limit)
+            .toBe('room-tracks');
+        expect(ledger.charge({ msgId: 'world', trackKey: 'rate:shared', nowMs: T0, ...RATE_ONLY }).right).toBe('spent');
+    });
+
+    it('counts one key sent to two rooms as one room track, as the server does', () => {
+        const ledger = createLedger({ ...TWO_ROOM_TRACKS, roomTracks: 1 });
+        const first = toALOrderedTrackRateCharge(createRoomSend({ name: 'a', orderingKey: 'chat' }), T0);
+        const second = toALOrderedTrackRateCharge(
+            createRoomSend({ name: 'b', orderingKey: 'chat', groupRef: OTHER_ROOM }),
+            T0
+        );
+
+        expect(ledger.charge(first!).right).toBe('spent');
+        expect(ledger.charge(second!).right).toBe('spent');
+        expect(ledger.readReport(T0).roomTracksHeld).toBe(1);
+    });
+
+    it('judges every ledger over one held set by one count, so a later connect\'s ledger sees the earlier one\'s tracks', () => {
+        const heldRoomTracks = createHeldRoomTracks();
+        const earlier = new ALOrderedTrackRate({ limits: TWO_ROOM_TRACKS, roomTrackHoldMs: HOUR_MS, heldRoomTracks });
+        earlier.charge(toRoomCharge('m-1', 'chat', T0));
+        const later = new ALOrderedTrackRate({
+            limits: { ...TWO_ROOM_TRACKS, roomTracks: 1 },
+            roomTrackHoldMs: HOUR_MS,
+            heldRoomTracks
+        });
+
+        expect(later.readReport(T0).roomTracksHeld).toBe(1);
+        expect(later.charge(toRoomCharge('m-2', 'moves', T0)).left).toMatchObject({ limit: 'room-tracks', heldTracks: 1 });
+        expect(later.charge(toRoomCharge('m-3', 'chat', T0)).right).toBe('spent');
     });
 
     it('refuses the 257th room track at the shipped bound and admits every send on the 256 it holds', () => {
@@ -240,7 +279,8 @@ describe('the bound on the room tracks a page holds', () => {
             // A 10 ms hold lapses while the rate track (one token a second) still remembers the charged msgId.
             const ledger = new ALOrderedTrackRate({
                 limits: { sendsPerSecond: 1, burst: 1_000, roomTracks: 1 },
-                roomTrackHoldMs: 10
+                roomTrackHoldMs: 10,
+                heldRoomTracks: createHeldRoomTracks()
             });
             const send = toRoomCharge('send', 'chat', T0);
             if (first === 'offered') {

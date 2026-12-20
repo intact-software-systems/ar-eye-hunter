@@ -114,8 +114,6 @@ describe('the page\'s bound on its room tracks and a resumed send', () => {
                 roomTrack: { trackKey: 'other:a:0', expiresAtMs: undefined }
             }).right
         ).toBe('spent');
-        const offers = vi.spyOn(orderedTrackRate, 'beginOffer');
-        const charges = vi.spyOn(orderedTrackRate, 'charge');
         const envelope = toALFrozenMulticastMessage({ ...createRoomCommand(), ordering: { orderingKey: 'chat', seq: 1 } }, {
             recipientPeerIds: ['peer-1'],
             snapshotVersion: 4
@@ -126,8 +124,6 @@ describe('the page\'s bound on its room tracks and a resumed send', () => {
         await settleNotReadyThrice(fixture);
 
         expect(fixture.wsAdmissions).toEqual([{ entry: 'hand-over', message: envelope }]);
-        expect(offers).not.toHaveBeenCalled();
-        expect(charges).not.toHaveBeenCalled();
         expect(orderedTrackRate.readReport(Date.now()).roomTracksHeld).toBe(1);
     });
 });

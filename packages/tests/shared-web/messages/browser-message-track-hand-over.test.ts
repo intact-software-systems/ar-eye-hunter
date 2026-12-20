@@ -24,6 +24,7 @@ import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { toWsQueueBoxServerRecipientCopy } from '@shared/services/ws-queue-box-server/scope/to-ws-queue-box-server-recipient-copy.ts';
 
+import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { createInboundTestRuntime, createInboundTestStores } from '../../shared/alm/inbound-runtime-test-fixture.ts';
 import {
@@ -98,7 +99,9 @@ interface TrackSession {
  */
 function createTrackSession(
     // These cases exercise the ordering of up to four admitted sends on one track.
-    orderedTrackRate: ALOrderedTrackRate = createOrderedTrackRateAt(UNREACHED_ORDERED_TRACK_RATE)
+    orderedTrackRate: ALOrderedTrackRate = createOrderedTrackRateAt(UNREACHED_ORDERED_TRACK_RATE),
+    /** The connection's server clock, which the dispatch charges each offer at. */
+    serverNowMs: () => number = Date.now
 ): TrackSession {
     const backend = new InMemoryAdmissionBackend(createInMemoryALAdmissionState(new InMemoryQueueBox(new Map())), Date.now);
     const stores = createSharedHeadCarrierStores(SESSION_ID, backend);
@@ -122,7 +125,7 @@ function createTrackSession(
     const trackTimers = createManualTimers(0);
     let clockReading = true;
     let publishGrant: boolean | undefined;
-    const clock = createDefaultBrowserServerClockFixture();
+    const clock = createDefaultBrowserServerClockFixture(serverNowMs);
     const serverTime: ApiMiddleware['serverTime'] = {
         readWindow: () =>
             clockReading
@@ -681,13 +684,18 @@ async function settleTurns(): Promise<void> {
 
 describe('the page\'s bound on its room tracks never judges a hand-over', () => {
     it('hands over a leg whose track lapsed while another track holds the one place, and refuses a fresh send there', async () => {
+        // A short hold: the session's later work reads the same server clock, which the case moves only past it.
         const roomTrackHoldMs = 20;
-        const ledger = new ALOrderedTrackRate({ limits: { ...UNREACHED_ORDERED_TRACK_RATE, roomTracks: 1 }, roomTrackHoldMs });
-        const session = createTrackSession(ledger);
+        const ledger = new ALOrderedTrackRate({
+            limits: { ...UNREACHED_ORDERED_TRACK_RATE, roomTracks: 1 },
+            roomTrackHoldMs,
+            heldRoomTracks: new LatestRepository<string, true>({ evictsPerWindow: 0 })
+        });
+        let nowMs = Date.now();
+        const session = createTrackSession(ledger, () => nowMs);
         const first = session.send('rtc-1', { withDeadline: false });
         await waitForLeg(first);
-        await new Promise((resolve) => setTimeout(resolve, 2 * roomTrackHoldMs));
-        const nowMs = Date.now();
+        nowMs += roomTrackHoldMs;
         expect(
             ledger.charge({
                 msgId: 'other-track',

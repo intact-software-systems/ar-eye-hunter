@@ -15,6 +15,7 @@ import { toBrowserHeartbeatOptions } from '@shared-web/browser/connection/to-bro
 import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupPresencePublicationKey } from '@shared/api/group-types.ts';
+import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import type { PublicationCrypto } from '@shared/signature/publication-crypto.ts';
 
 import { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
@@ -57,6 +58,7 @@ const OPTIONS: BrowserConnectOptions = {
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
     serverBuildSink: () => {},
+    heldRoomTracks: new LatestRepository<string, true>({ evictsPerWindow: 0 }),
     durableWorkOwnership: new BrowserALDurableWorkClaim({
         scope: defaultStateScope(),
         sessionId: SESSION.sessionId,

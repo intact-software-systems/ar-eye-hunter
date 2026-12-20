@@ -36,6 +36,7 @@ import { readSession } from '@shared/api/auth.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Command } from '@shared/cache/Command.ts';
+import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { LoanedValue } from '@shared/cache/LoanedValue.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
@@ -135,6 +136,11 @@ export namespace BrowserTransportRuntime {
 
 export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
     readonly deliverySettlements = new BrowserDeliverySettlements();
+    /**
+     * The page's held ordered room tracks: each connect's ledger judges its bound in them, so a reconnect keeps the
+     * count; a reload or a second tab starts at none, while the rows its tracks sent stay in the session's stores.
+     */
+    private readonly heldRoomTracks = new LatestRepository<string, true>({ evictsPerWindow: 0 });
     /** The reload state this runtime's connects feed, which every facade composed over it exposes. */
     readonly pageReload: RallarPageReloadFacade;
     private readonly input: BrowserTransportRuntime.Input;
@@ -300,7 +306,8 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
                 this.readConnectionIceCandidates(connection, serverNowEpochMs, signal),
             deliverySettlements: epoch.settlements,
             durableWorkOwnership: durableWork,
-            serverBuildSink: this.input.pageReload.serverBuildSink
+            serverBuildSink: this.input.pageReload.serverBuildSink,
+            heldRoomTracks: this.heldRoomTracks
         })
             .then((connected) => this.acceptConnection(connected, connection, releaseCallerSignal))
             .catch((error) => {

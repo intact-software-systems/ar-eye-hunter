@@ -17,6 +17,7 @@ import * as stateSnapshots from '@shared-web/browser/state-read/refresh-state-sn
 import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-ownership.ts';
 import * as auth from '@shared/api/auth.ts';
+import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { readIndexedDbRequest, readIndexedDbTransaction } from '@shared/persistence/indexed-db-request.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
@@ -182,6 +183,7 @@ describe('browser IndexedDB terminal ownership', () => {
                 topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
                 durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
                 serverBuildSink: () => {},
+                heldRoomTracks: new LatestRepository<string, true>({ evictsPerWindow: 0 }),
                 readIceCandidates: (signal) => connectionHttp.readIceCandidates({ signal }),
                 scope: { applicationId: 'indexeddb-lifecycle', workspaceId: 'failure' }
             }

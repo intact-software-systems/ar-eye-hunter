@@ -48,6 +48,7 @@ import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volat
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
+import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
@@ -108,6 +109,7 @@ const OPTIONS: BrowserConnectOptions = {
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
     serverBuildSink: () => {},
+    heldRoomTracks: new LatestRepository<string, true>({ evictsPerWindow: 0 }),
     durableWorkOwnership: new BrowserALDurableWorkClaim({
         scope: defaultStateScope(),
         sessionId: SESSION.sessionId,
@@ -525,13 +527,17 @@ describe('the one ordered-track ledger a browser session hands its carriers (R1)
 
         expect(ws.orderedTrackRate).toBe(input.orderedTrackRate);
         expect(rtc.orderedTrackRate).toBe(input.orderedTrackRate);
-        expect(input.orderedTrackRate.limits).toBe(limits);
+        expect(input.orderedTrackRate.readReport(Date.now())).toEqual({ ...limits, roomTracksHeld: 0 });
         expect(toBrowserMiddleware(input, createDefaultApiMiddlewareTestDouble().middleware).orderedTrackRate)
             .toBe(input.orderedTrackRate);
     });
 
     it('holds a room track in the session ledger as long as the page\'s stores hold its rows: an hour', () => {
-        const { orderedTrackRate } = createBrowserTransportInput(SESSION, OPTIONS, TRANSPORT_DEPENDENCIES);
+        const { orderedTrackRate } = createBrowserTransportInput(
+            SESSION,
+            { ...OPTIONS, heldRoomTracks: new LatestRepository<string, true>({ evictsPerWindow: 0 }) },
+            TRANSPORT_DEPENDENCIES
+        );
         const nowMs = 1_700_000_000_000;
         orderedTrackRate.charge({
             msgId: 'room-send',

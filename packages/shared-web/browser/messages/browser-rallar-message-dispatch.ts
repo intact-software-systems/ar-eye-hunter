@@ -238,10 +238,7 @@ export class BrowserRallarMessageDispatch {
         const { message, context } = delivery;
         const canAdmit = refusal === undefined ||
             (delivery.canFallback && isALDeliveryAdmissionFallbackVerdict(refusal.verdict));
-        // A send that names no ordering key reads no clock.
-        const charge = canAdmit && message.ordering?.orderingKey !== undefined
-            ? toALOrderedTrackRateCharge(message, context.serverTime.readWorkEpochMs())
-            : undefined;
+        const charge = canAdmit ? toALOrderedTrackRateCharge(message, context.serverTime.readWorkEpochMs()) : undefined;
         if (charge === undefined) {
             await this.writeOrderedLeg(delivery, lifetime, refusal);
             return;

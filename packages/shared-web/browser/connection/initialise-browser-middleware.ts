@@ -85,6 +85,7 @@ import type { StateScope } from '@shared/api/state-types.ts';
 import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Command, type CommandOptions } from '@shared/cache/Command.ts';
+import type { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import type { RtcPublicationProofVerifierPort } from '@shared/multicast/publication/rtc-publication-proof-verifier-port.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import type { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';
@@ -139,7 +140,10 @@ export interface MiddlewareInitOptions {
     readonly readVolatileSessionLimits: () => ALVolatileSessionLimits;
     /** Read once per connect, as the volatile limits are. */
     readonly readPublicationStageLimits: () => ALPublicationStageLimits;
-    /** Read once per connect, as the volatile limits are; the connect's one ordered-track ledger charges against it. */
+    /**
+     * Read once per connect, as the volatile limits are; the connect's one ordered-track ledger charges against it, and
+     * judges the page's held room tracks (`BrowserConnectOptions.heldRoomTracks`) by its `roomTracks`.
+     */
     readonly readOrderedTrackRateLimits: () => ALOrderedTrackRateLimits;
     readonly deliverySettlements: BrowserDeliverySettlements.Carriers;
     readonly diagnosticsPorts: RallarDiagnosticsPorts;
@@ -169,6 +173,8 @@ export interface BrowserConnectOptions extends MiddlewareInitOptions {
     readonly durableWorkOwnership: ALDurableWorkOwnership;
     /** Hears the server build each of the connect's adopted clock observations states. */
     readonly serverBuildSink: BrowserServerClock.ServerBuildSink;
+    /** The page's held ordered room tracks, which the connect's ledger judges its bound in and outlive the connect. */
+    readonly heldRoomTracks: LatestRepository<string, true>;
     /** The ICE expiry is server-issued, so the connect judges it with its calibrated server time. */
     readIceCandidates(signal: AbortSignal | undefined, serverNowEpochMs: () => number): Promise<IceConfig>;
 }
@@ -460,7 +466,8 @@ export function createBrowserTransportInput(
         }),
         orderedTrackRate: new ALOrderedTrackRate({
             limits: options.readOrderedTrackRateLimits(),
-            roomTrackHoldMs: computeALOutboundTrackHoldMs(BROWSER_AL_RUNTIME_STORE_RETENTION)
+            roomTrackHoldMs: computeALOutboundTrackHoldMs(BROWSER_AL_RUNTIME_STORE_RETENTION),
+            heldRoomTracks: options.heldRoomTracks
         }),
         inboundOrderingCounters: new BrowserInboundOrderingCountersSink(options.diagnosticsPorts.inboundDiagnostics),
         congestionEpisodes: new BrowserOutboundCongestionEpisodesSink({

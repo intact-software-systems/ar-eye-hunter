@@ -61,11 +61,13 @@ export interface RallarMessagesUsage extends ALVolatileSessionReport {
      * at: `burst` at once, then `sendsPerSecond`. A send past it ends `rejected`, refused `capacity` with limit
      * `ordered-track-rate`, before any carrier attempt, on every carrier; it can be sent again once the track refills.
      *
-     * Beside it, the page holds at most `roomTracks` ordered room conversations (one `orderingKey` in one room), and
-     * holds `roomTracksHeld` now. A conversation is held from its last send for its rows' hold (an hour by default),
-     * or until that send's deadline if later. A send that opens one more ends `rejected`, refused `capacity` with
-     * limit `room-tracks`, before any carrier attempt, on every carrier; a send on a held conversation always passes.
-     * A hand-over and a send a reload resumed are judged by neither. The count is the page's: a reload starts at 0.
+     * Beside it, the page holds at most `roomTracks` ordered room conversations, and holds `roomTracksHeld` now. A
+     * conversation is one `orderingKey` of the session, whatever rooms it is sent to: one key sent to two rooms is one
+     * conversation, as the server counts it. A conversation is held from its last send for its rows' hold (an hour by
+     * default), or until that send's deadline if later. A send that opens one more ends `rejected`, refused `capacity`
+     * with limit `room-tracks`, before any carrier attempt, on every carrier; a send on a held conversation always
+     * passes. A hand-over and a send a reload resumed are judged by neither. The count lives for the page, through its
+     * reconnects; a reload or a second tab starts at 0.
      */
     readonly orderedTrackRate: ALOrderedTrackRateReport;
 }

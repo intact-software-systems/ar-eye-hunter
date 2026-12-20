@@ -17,6 +17,7 @@ import { toALOutboundMintingPlan } from '@shared/alm/outbound/admission/sequenci
 import { toALOutboundCanonicalKey } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
 import type { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { toALOutboundMessage } from '@shared/alm/outbound/to-al-outbound-message.ts';
+import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 
 import {
     createDefaultOutboundTestRuntime,
@@ -84,7 +85,8 @@ function createSessionCarrier(input: SessionCarrierInput): SessionCarrier {
 function createLedger(limits: ALOrderedTrackRateLimits = AL_ORDERED_TRACK_RATE_LIMITS): ALOrderedTrackRate {
     return new ALOrderedTrackRate({
         limits,
-        roomTrackHoldMs: computeALOutboundTrackHoldMs(normalizeALRuntimeStoreRetention())
+        roomTrackHoldMs: computeALOutboundTrackHoldMs(normalizeALRuntimeStoreRetention()),
+        heldRoomTracks: new LatestRepository<string, true>({ evictsPerWindow: 0 })
     });
 }
 
