@@ -5,6 +5,10 @@ surviving timers) and #1172 (one report per gap). Neither lands; their tests and
 plan says so. The pull request of each slice is its delivery record. Only the next two slices are concrete. The pull
 request that meets section 8 deletes this file; decisions go to `docs/decisions/alm/`.
 
+**Where the plan stands (2026-12-20, D1129, D1130): stopped, not finished.** Slices 1 and 2 are built and on `main`
+(#1195). Slice 3 is designed and not built. Slices 4 to 6 are paused. No work is under way on this plan and none is
+queued. Section 8 is not met.
+
 ## 1. The product
 
 Ordered, reliable messages between browsers that can disappear at any moment, where every wait ends and nobody is left
@@ -32,7 +36,8 @@ its position when it closes. It starts again at the first message it meets. A la
 both tell the app the
 same: the conversation starts here, with a reason of its own, and never that earlier messages were given up. The
 conversation is tracked today by key, sender and epoch, without the room
-(`toALOrderingTrackKey`); slice 3 must settle that before one report can speak for one room.
+(`toALOrderingTrackKey`); slice 3's design settles that for the report (`plans/active/alm-one-report-design.md`,
+5.1), and it is not built (D1130).
 
 **What an app sees:** messages in order; `rallar.messages.onOrderingTrackBreak` for each skipped range; and a send
 handle that does not say `failed` while the receiver holds the message.
@@ -472,12 +477,12 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   - _Merges._ `main` with #1204 (`d44961d5d6`) and #1210 (`9be3ee300d`); #1210's relay test passes.
   - _Evidence._ Gap rule, 50 seeds in each of 4 modes at `9be3ee300d`: no failure. Breaks B1 to B17, N1 to N3 and
     S31 each fail committed tests.
-- **Left in slice 2.** The hosted full scope on the current head, then the ready gate. Ruled 2026-12-20, "We merge
+- **Left in slice 2.** Nothing: #1195 merged on 2026-12-20. Ruled 2026-12-20, "We merge
   whichever is ready first.": #1195 waits neither for #1214 nor for #1211, and no 6x run is a condition for it; its
   `buffered-track-drains` RTC run can be red in the observation ("Leave the test as it is"). #1214 is paused (D1129),
   so nothing is due to change that.
 
-Open against Done (section 8), not accepted as limits:
+Open against Done (section 8); 1, 4 and 5 are ruled stated limits, 2 and 3 are open:
 
 1. A skip told before a listener subscribes (O2): a stated limit, ruled by the maintainer on 2026-12-20 ("State it:
    subscribe first").
@@ -560,10 +565,12 @@ Limits of task 5, stated:
 Notes for slice 3, from this work and its neighbours:
 
 - Whether a NACK for a position before the conversation's entry (`before-entry`) is answered.
-- #1199 adds diagnostics for the slow gap cell; its cause is read from hosted runs after it merges. The fix of that
+- #1199 adds diagnostics for the slow gap cell; its cause is to be read from hosted runs. The fix of that
   failure is paused (D1129).
 - #1200 puts the lost not-yet-in-sync retry schedule in one admission commit.
 - A failed local RTC offer is never renegotiated (three hosted occurrences in 354 runs); it belongs to no open slice.
+- The design of slice 3, with who the report serves and the questions for the maintainer, is
+  `plans/active/alm-one-report-design.md`. It is not built (D1130).
 
 ### Later, outcome-shaped
 
@@ -578,7 +585,11 @@ Notes for slice 3, from this work and its neighbours:
 - **Its own pull request, now: the audience check.** On `main` the RTC sender re-sends a message meant for others to a
   neighbour that asks. #1185's records hold the proof and a tried patch. No later slice waits for it.
 
-**2026-12-20 (D1129): slice 3 is next; slices 4 to 6 are paused.** The maintainer, in person, relayed by the analysis
+**2026-12-20 (D1130): slice 3 is designed, not built.** The maintainer, in person, on the design's first question,
+how much of slice 3 to build: "Build nothing now (Recommended)". It supersedes "I think we should do slice 3" below
+as far as building goes. The design is kept until an app sends ordered messages between pages.
+
+**2026-12-20 (D1129, amended by D1130): slices 4 to 6 are paused.** The maintainer, in person, relayed by the analysis
 session: "I think we should do slice 3. regarding slice 6, Missing messages over websockets is a bit hypothetical
 right?" To the analysis session's question whether to record "slice 3 stays open and is next, slice 6 is paused":
 "Yes." Slices 4 and 5 are paused as the analysis session read the first
@@ -590,11 +601,9 @@ hop order, or evidence that a server-sent track is harmed; section 6's questions
 - **Slice 3: one report (M3, M8).** A new control replaces the pair and the ordered confirmations between pages over
   RTC. Designed first: which room a conversation belongs to, who confirms a WS copy in a mixed `rtc-with-ws-fallback`
   range, `hop` and `subtree` receipts, what a reload does to a report, and what a relay's receipt row then lives on.
-  Open, and the next slice (D1129). Its questions in section 6 (item 1: how late a sender may learn of a normal
-  delivery, and what it sees for a message the receiver skipped; and item 4's part for slice 3, any server part of
-  it) go to the maintainer before any code. It changes the
-  wire, so the design says what old and new pages do to each other. It runs between pages over RTC, a path with no
-  shipped caller today.
+  **Designed, not built (D1130):** the design is `plans/active/alm-one-report-design.md`, kept until an app sends
+  ordered messages between pages. It found that the report serves no shipped path, that it would not replace today's
+  controls on WS, and what old and new pages would do to each other. Section 6's item 1 was not asked.
 - **Slice 4: the sender keeps, repairs and says (M4 to M6), with one outstanding resend per message and recipient.**
   First item, as ruled on 2026-12-19 and in its own pull request (#1211, split as #1215; both paused, D1129): why a
   resend waits 10 to 20 s in the sender's stored-work drain on relayed RTC at the default re-plan age. Round 14
@@ -618,9 +627,10 @@ Slices 1 and 2 are built in the pull request that adds this plan. Each later sli
 ## 6. Still to be asked, each when its slice needs it
 
 0. Answered on 2026-12-18 (section 2): a page drops a conversation record it cannot read and tells the app. Built in
-   slice 2 and reviewed ready; "Where slice 2 stands" has the state.
-1. Slice 3: how late may a sender learn of a normal delivery (proposal: up to 200 ms), and what does it see for a
-   message the receiver skipped?
+   slice 2, on `main` (#1195); "Where slice 2 stands" has the state.
+1. Slice 3, not asked, since slice 3 is not built (D1130): how late may a sender learn of a normal delivery
+   (proposal: up to 200 ms), and what does it see for a message the receiver skipped? The design words both
+   (`plans/active/alm-one-report-design.md`, section 9, Q3 and Q2).
 2. Slice 4: while the sender answers, may a page wait longer than 10.5 s, up to the message's lifetime? This reopens
    the ruling of 2026-12-17 only for a sender that is known to be alive. Declined once for the relayed cells on
    2026-12-20 ("Wait longer once the sender answers", not picked; R-A2).
@@ -640,7 +650,20 @@ Slices 1 and 2 are built in the pull request that adds this plan. Each later sli
 
 ## 8. Done
 
-Not met. Slice 3 is next; slices 4 to 6 are paused (D1129), so what follows waits on them.
+Not met, and nothing is working toward it. Slices 1 and 2 are on `main`. Slice 3 is designed and not built (D1130).
+Slices 4 and 5 are paused as the analysis session read the ruling of D1129, and slice 6 by the maintainer's words
+there. Each reopens when an app sends ordered messages between pages, or on evidence that a server-sent track is
+harmed.
+
+Of the conditions below, as they stand: the rule test is green over its seeds in every mode (slice 2); the hosted
+full-scope lane is not green on every carrier (`buffered-track-drains` over `rtc` is red in the observation, and
+the relayed cells' skip branch is not proven live); the limits page's entries are as slice 2 left them; the traffic
+limits of slices 3 to 5 do not exist, because those slices are not built and the baseline of slice 1, item 3, was
+never taken; the five items under "Open against Done" are three ruled as stated limits (1, 4 and 5) and two still
+open (2 and 3).
+
+The plan is stopped, not finished, so this file is not deleted. `plans/README.md` deletes a plan in the pull request
+that finishes it; this plan's own finish is the paragraph below.
 
 Both promises hold in the rule test and the hosted full-scope lane on every carrier; the limits page has no entry left
 that says an ordered conversation can stop untold, other than a lost last message sent without a receipt and a listener
@@ -651,8 +674,8 @@ them; and `plans/active/alm-v1-production-readiness.md` records the result. Then
 ## 9. Risks
 
 - Slice 2 replaces the code where most of the 45 faults were found. The carried tests and breaks are the gate.
-- Slice 3 changes the wire; its design says what old and new pages do to each other (proposal: they do not mix, and
-  the old control is refused, as earlier versions were).
+- Slice 3 would change the wire; its design says what old and new pages would do to each other
+  (`plans/active/alm-one-report-design.md`, section 7). It is not built (D1130), so nothing changes on the wire.
 - Keeping messages to their lifetime costs at most 60 a conversation at 2 a second and 30 s, which are stored today; the
   cost is in serving them, which is why slice 4 (paused, D1129) would bring the single outstanding resend.
 - A silent stop in a sleeping page is shown in the model only, not yet in a browser.

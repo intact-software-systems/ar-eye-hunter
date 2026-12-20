@@ -6686,7 +6686,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1129
 
 - Date: 2026-12-20
-- Status: In force
+- Status: In force; amended by D1130
 - Other entries: amends D1120 (O5, and the merge-order and `buffered-track-drains` rulings, which
   name #1214 as the change that removes the outage loss).
 - Question: three draft pull requests change how a browser page sends a hop-ordered track (one
@@ -6871,3 +6871,73 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared/alm/outbound/validate-al-outbound-control-admission.test.ts`
 - Source: the maintainer in person, 2026-12-20, relayed by the analysis session; #1172, #1185,
   #1211, #1212, #1214, #1215, #1216.
+
+### D1130
+
+- Date: 2026-12-20
+- Status: In force
+- Other entries: amends D1129 (its "slice 3 (one report, M3 and M8) stays open and is the plan's
+  next slice": slice 3 is designed and not built).
+- Question: as the coordinating session showed it on a question card: "Slice 3, 'one report': how
+  much to build? The design's reading of the code: it serves nobody that ships today. Only the
+  server sends ordered messages to pages, over WebSocket; between pages over RTC only tests do.
+  Three things you were not told when you chose it. (1) It would not replace today's repair
+  messages: WebSocket keeps them, so ordered messages would have two repair protocols until the
+  paused server slice. (2) After the upgrade, a page that kept an ordered conversation in storage
+  drops it and its app is told the conversation broke; this is the one effect that reaches shipped
+  apps. (3) If the report also carries delivery confirmations, relays lose your 'Fix at the relay'
+  fix. All figures below are unit-level arithmetic for one lost message with 20 behind it; nothing
+  is measured in a browser."
+- Options: four, in the order shown: "Build nothing now (Recommended)"; "The report for gaps
+  only"; "Gaps and confirmations"; "No report; ask once per gap". How it was shown differs from
+  the design's own question (`plans/active/alm-one-report-design.md`, section 9, Q1), which put
+  "The report for gaps only" first and recommended it: the coordinating session put "Build nothing
+  now" first and marked it recommended as its own recommendation and the orchestrator's note, and
+  said in that option that the design's builder recommends "The report for gaps only" instead. The
+  text of each option as shown is not recorded beyond these labels.
+- Decision: the maintainer, in person, 2026-12-20, by their own pick on the card: "Build nothing
+  now (Recommended)". Not picked: "The report for gaps only", "Gaps and confirmations", "No
+  report; ask once per gap". It supersedes "I think we should do slice 3" (D1129) as far as
+  building goes. Slice 3 of `plans/active/alm-ordered-delivery.md` is designed, not built. Worded by
+  the coordinating session, not said by the maintainer: the design is kept until an app sends
+  ordered messages between pages, which is D1129's condition for the paused sender work, "a
+  production browser sender of hop order". Its other questions (the
+  design's Q2 to Q5) are not asked. No code, wire, storage or server change follows.
+- Reason, as the question or the chosen option gives it: the question's own text above. The
+  findings behind it, from the design, with the code at `e8f7246718`:
+  - Only the server sends hop order (an `orderingKey` with a `seq`) to pages, over WebSocket, on
+    two tracks: Relic round transitions
+    (`packages/relic-hunters/server/compute-relic-game-publications.ts:223-227`, a WS outbox row at
+    `:134`, at most two messages a track) and client state-sync events
+    (`packages/shared-server/rallar-system/state-sync/state-sync-entry-computation.ts:185-187`).
+    No browser app and no shared browser code sends it (D836, D1129); between pages over RTC only
+    lanes, tests and the black box do.
+  - The shipped use of the gap NACK, the `missing-seq` repair request and the ordered ACK is a
+    page answering the server over WS, unsigned
+    (`packages/shared/services/ws-queue-box-client-service.ts:305-313`), which a report between
+    pages over RTC does not touch. WS and unordered RTC traffic keep those controls, so the report
+    would be a fourth control beside them.
+  - A stored conversation record of the previous build would be dropped by the path ruled on
+    2026-12-18, "Drop it and tell the app (Recommended)", on WS conversations too.
+  - With delivery confirmations in the report, a relay's receipt row has nothing to live on, and
+    the fix ruled in D1126 (F1r and F2, "Fix at the relay (Recommended)") goes for hop-ordered
+    messages.
+  - Figures, for one lost message with 20 behind it, with receipts, signed as over RTC:
+
+    | Design                                         | Controls | Bytes  |
+    | ---------------------------------------------- | -------- | ------ |
+    | Today                                          | 64       | 78,702 |
+    | Today's controls, asking once per gap          | 26       | 30,993 |
+    | The report for gaps, ACKs kept                 | 24       | 29,888 |
+    | The report for gaps and delivery confirmations | 5        | 8,035  |
+
+    Measured, at unit level on memory and IndexedDB: today's counts (22 gap NACKs, 22 repair
+    requests, 20 ACKs: every message held behind an open gap asks again) and each control's size
+    (gap NACK 1,421 bytes signed, repair request 1,090, ACK 1,173, a candidate report 1,607). All
+    four rows are arithmetic from those counts and sizes; only the counts and the sizes were measured. Nothing is measured in a browser,
+    over a real link or on the shipped WS path; no lane was run.
+
+- Code and tests: none. `plans/active/alm-one-report-design.md` (the kept design),
+  `plans/active/alm-ordered-delivery.md`, `plans/active/alm-v1-production-readiness.md`.
+- Source: the maintainer in person, 2026-12-20, by a question card of the coordinating session,
+  relayed by it; #1218.

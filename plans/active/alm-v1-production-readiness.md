@@ -28,6 +28,29 @@ reading, the text says "checked".
 
 ## 1. Summary
 
+### State on 2026-12-20, after ordered delivery stopped (D1129, D1130)
+
+This block is newer than the one below and wins where they differ. It re-read the state of each pull request the
+table below names, on GitHub on 2026-12-20, and nothing else; whether a merged pull request closes its row in full
+was not re-read.
+
+Ordered delivery in the browser adds nothing to what is left for 1.0. Its slices 1 and 2 are on `main` (#1195). Its
+slice 3 is designed and not built (D1130), and its slices 4 to 6 are paused (D1129); none of them is a 1.0 item, and
+[alm-ordered-delivery.md](alm-ordered-delivery.md) is stopped, not finished. #1185 and #1172 are closed unmerged.
+
+Of the table's eighteen rows:
+
+- **Merged since:** rows 1 (#1204), 2 and 7 (#1198), 3 (#1203), 4 and 9 (#1197), 5 (#1199, #1200), 10 (#1205; section 6 still reads the rehearsal, G5, as not run) and 18
+  (#1202).
+- **Paused, not 1.0 work (D1129):** rows 6 (the sender fix for the two relayed gap cells) and 8 (the ordered room
+  track cap, design #1212, closed unmerged).
+- **What remains is proof, its prerequisites and one open decision, not features:** row 11 (gate the full scope over `rtc` and the
+  fallback carrier), row 12 (hosted prerequisites, which need a host secret), row 13 (hosted runs, after 12), row 14
+  (the fault step and the first rung, which need a go-ahead), row 15 (a game consumer per 1.0 mode, which needs a
+  pick), row 16 (the receipt record's `end` decision) and row 17 (measured capacity).
+
+Section 6 states what 1.0 means, in eight criteria, and where each stands; this block changes none of them.
+
 ### State on 2026-12-18
 
 The sections below were last brought up to date around 2026-12-12. This block is newer and wins where they differ.
@@ -36,7 +59,8 @@ Lines marked "reported" come from the session that runs the pull request and wer
 Of the eight exit criteria, two are met (scope, and surviving a crash) and six are open.
 
 **Ordered delivery in the browser** is #1195 (draft), planned in [alm-ordered-delivery.md](alm-ordered-delivery.md).
-It replaces #1185 (closes unmerged once its tests are carried) and #1172 (replaced by that plan's slice 3).
+It replaces #1185 (closes unmerged once its tests are carried) and #1172 (replaced by that plan's slice 3, which is
+designed and not built, D1130).
 
 **Work left outside #1195**, one flat list:
 
