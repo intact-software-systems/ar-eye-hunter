@@ -41,7 +41,10 @@ export function toALOutboundPastEndMarker(input: ALOutboundEndedDispatchInput): 
     return isALOutboundPastEndRetriedForward(input) ? { pastEnd: true } : {};
 }
 
-/** Whether the sent row a dispatch writes is ended: the dispatch completes its receipt, or the message already ended. */
+/**
+ * Whether the sent row a dispatch writes is ended: the dispatch completes its receipt, or the message already ended,
+ * which stays ended (D686) also through a relay's past-end retried forward (D1126).
+ */
 export function isALOutboundSentRowEnded(
     storedMessage: { readonly ended: boolean; } | undefined,
     completesReceipt: boolean
