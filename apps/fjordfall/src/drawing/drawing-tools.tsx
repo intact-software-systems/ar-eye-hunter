@@ -33,7 +33,7 @@ import {
 import { LayerPanel } from '../layers/layer-panel.tsx';
 import { LiveDrawing, type DrawingFeed } from '../layers/live-drawing.tsx';
 import { StarterPicker } from '../layers/starter-picker.tsx';
-import { MaterialPicker } from '../materials/material-picker.tsx';
+import { MaterialPicker } from '../materials/picker/material-picker.tsx';
 import type { Studio } from '../world/studio.ts';
 import { DrawingBoard } from './board/drawing-board.tsx';
 import { tools } from './board/stroke.ts';
@@ -42,7 +42,7 @@ import { DrawingIdeas } from './drawing-ideas.tsx';
 import { createSketch, type Sketch } from './extrusion.ts';
 import { ChallengeGoalContext } from './guide/challenge-hints.tsx';
 import { colours, finishes } from './palette.ts';
-import { WakeDrawing } from './wake-drawing.tsx';
+import { WakeDrawing } from './wake/wake-drawing.tsx';
 import './paper.css';
 
 interface DrawingControls {

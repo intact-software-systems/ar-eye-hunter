@@ -3,11 +3,15 @@ import type { Terrain } from '../../terrain/landscapes.ts';
 import { supportedTravel, type VehicleTravel } from '../../terrain/travel-surface.ts';
 import { supportAt } from '../../terrain/voxel-world.ts';
 import { overlaps, type Footprint } from '../../world/geometry/footprint.ts';
+import type { RainbowBridge } from '../effects/rainbow-bridge.ts';
 import type { Participant } from '../participant.ts';
 import type { PlayObject } from '../play-object.ts';
-import type { RainbowBridge } from '../rainbow-bridge.ts';
-import { supportedDeck, type walkingDeck } from '../village-walk.ts';
-import { intersects, overlapsHeight, overlapsWalker } from './collision.ts';
+import { supportedDeck, type walkingDeck } from '../village/village-walk.ts';
+import {
+    intersects,
+    overlapsHeight,
+    overlapsWalker
+} from './collision.ts';
 import type { FallenBranch } from './fallen-branch.ts';
 import type { MachineTrial } from './machine-trial.ts';
 import { resolveObstacle, type ObstructedInput } from './resolve-obstacle.ts';

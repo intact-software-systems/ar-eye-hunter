@@ -1,5 +1,5 @@
 import { computeVolume } from '../drawing/extrusion.ts';
-import { computeFinishOwners, resolveLockedLayer } from '../materials/finish-area.ts';
+import { computeFinishOwners, resolveLockedLayer } from '../materials/finishes/finish-area.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Drawing } from './drawing-layers.ts';
 

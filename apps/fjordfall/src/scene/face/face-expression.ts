@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import type { ThreeRigidModels } from '../../../../../packages/game-assets/three/three-rigid-models.ts';
 
 import { partColours } from '../../abilities/part-colours.tsx';
-import { faceStepLimit, type FeaturePosition } from '../../drawing/face-details.ts';
 import { BLOCK_SIZE } from '../../drawing/extrusion.ts';
+import { faceStepLimit, type FeaturePosition } from '../../drawing/face/face-details.ts';
 import type { Point } from '../../play/visibility.ts';
 import type { FaceDesign } from '../../world/fjord-world.ts';
 import { disposeTree } from '../dispose-tree.ts';

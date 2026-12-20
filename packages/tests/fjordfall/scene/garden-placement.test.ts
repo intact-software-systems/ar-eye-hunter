@@ -2,10 +2,14 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
 import { extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
-import type { GardenPlant } from '../../../../apps/fjordfall/src/scene/living-garden.ts';
+import type { GardenPlant } from '../../../../apps/fjordfall/src/scene/garden-plant.ts';
 import { plantGarden } from '../../../../apps/fjordfall/src/scene/rendering/stage-visitors.ts';
 import { createTerrain, type Terrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const world = { ...createWorld('garden'), sketch: extrude(['5'], 1) };

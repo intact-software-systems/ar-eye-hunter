@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
+
 import { tideGate } from '../../../../apps/fjordfall/src/games/tide-gate.ts';
-import { valleyTrail } from '../../../../apps/fjordfall/src/home/trails/valley.ts';
+import { valleyTrail } from '../../../../apps/fjordfall/src/home/trails/valley-trail.ts';
 import { extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
 import { gateLift } from '../../../../apps/fjordfall/src/play/physics/play-space.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';

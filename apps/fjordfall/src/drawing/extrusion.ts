@@ -1,4 +1,8 @@
-import { finishes, palette, type SurfaceFinish } from './palette.ts';
+import {
+    finishes,
+    palette,
+    type SurfaceFinish
+} from './palette.ts';
 
 export const GRID_SIZE = 64;
 

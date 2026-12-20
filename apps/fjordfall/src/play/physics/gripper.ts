@@ -1,4 +1,4 @@
-import { sampleAnimation } from '../../parts/animation.ts';
+import { sampleAnimation } from '../../parts/animation/animation.ts';
 import type { Footprint } from '../../world/geometry/footprint.ts';
 import type { PlayObject } from '../play-object.ts';
 import type { PlaySpace } from './play-space.ts';

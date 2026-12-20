@@ -1,5 +1,5 @@
-import { type Participant } from '../../play/participant.ts';
-import { type PlayObject } from '../../play/play-object.ts';
+import type { Participant } from '../../play/participant.ts';
+import type { PlayObject } from '../../play/play-object.ts';
 
 export function near(player: Participant, target: PlayObject) {
     const point = player.driver?.box ?? player.pedestrian;

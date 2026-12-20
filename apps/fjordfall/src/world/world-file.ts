@@ -1,7 +1,12 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
+
 import { exposedFaces } from '../drawing/exposed-faces.ts';
-import { AREA, computeVolume, MAX_DEPTH } from '../drawing/extrusion.ts';
+import {
+    AREA,
+    computeVolume,
+    MAX_DEPTH
+} from '../drawing/extrusion.ts';
 import { gameIssues } from '../games/game-definition.ts';
 import { validDrawing } from '../layers/drawing-layers.ts';
 import { validFacePaint } from '../materials/face-paint.ts';
@@ -10,7 +15,12 @@ import { groupIssue } from './collection.ts';
 import type { FjordWorld } from './fjord-world.ts';
 import { isWorldShape } from './geometry/is-world-shape.ts';
 import { objectIssues } from './geometry/object-issues.ts';
-import { placementBounds, placementIssue, supported, type PlacementBounds } from './geometry/placement-bounds.ts';
+import {
+    placementBounds,
+    placementIssue,
+    supported,
+    type PlacementBounds
+} from './geometry/placement-bounds.ts';
 
 export const FILE_LIMIT = 4 * 1024 * 1024;
 const encoder = new TextEncoder();

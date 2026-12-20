@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 
 import { AREA, computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { reconcileCreation } from '../../../../apps/fjordfall/src/drawing/revision/reconcile-creation.ts';
-import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { createClip } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import type { ObjectPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 

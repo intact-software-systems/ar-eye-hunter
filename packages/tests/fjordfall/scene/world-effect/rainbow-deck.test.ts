@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
-import type { RainbowBridge } from '../../../../../apps/fjordfall/src/play/rainbow-bridge.ts';
+import type { RainbowBridge } from '../../../../../apps/fjordfall/src/play/effects/rainbow-bridge.ts';
 import { createLandscape } from '../../../../../apps/fjordfall/src/scene/landscape/create-landscape.ts';
 import { FogLamps } from '../../../../../apps/fjordfall/src/scene/landscape/fog-lamps.ts';
 import { WorldEffectDisplay } from '../../../../../apps/fjordfall/src/scene/world-effect/world-effect-display.ts';

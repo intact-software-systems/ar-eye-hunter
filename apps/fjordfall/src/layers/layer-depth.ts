@@ -1,5 +1,5 @@
 import { MAX_DEPTH } from '../drawing/extrusion.ts';
-import { type DrawingLayer } from './drawing-layers.ts';
+import type { DrawingLayer } from './drawing-layers.ts';
 
 export function layerStart(layer: DrawingLayer, depth: number) {
     return layer.direction === 'Centre'

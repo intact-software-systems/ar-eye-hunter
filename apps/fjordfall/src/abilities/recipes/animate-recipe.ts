@@ -1,6 +1,10 @@
-import { AREA, computeVolume, GRID_SIZE } from '../../drawing/extrusion.ts';
-import { wholeCreation } from '../../parts/animation-track.ts';
-import { createClip, type AnimationKey } from '../../parts/animation.ts';
+import {
+    AREA,
+    computeVolume,
+    GRID_SIZE
+} from '../../drawing/extrusion.ts';
+import { wholeCreation } from '../../parts/animation/animation-track.ts';
+import { createClip, type AnimationKey } from '../../parts/animation/animation.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { MotionRecipe } from './motion-recipe.ts';
 

@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { type DrawingChoice } from '../../library/available-drawings.ts';
-import { type WorldObject } from '../../world/fjord-world.ts';
-import { type Studio } from '../../world/studio.ts';
+
+import type { DrawingChoice } from '../../library/available-drawings.ts';
+import type { WorldObject } from '../../world/fjord-world.ts';
+import type { Studio } from '../../world/studio.ts';
 import { focusTool } from '../selection-draft.ts';
-import { type Assembly } from './invention.ts';
+import type { Assembly } from './invention.ts';
 import { useAssemblyPreview } from './use-assembly-preview.ts';
-import { type KitChoice } from './workshop-kit.ts';
+import type { KitChoice } from './workshop-kit.ts';
 
 export interface AssemblyProps {
     readonly base: WorldObject;

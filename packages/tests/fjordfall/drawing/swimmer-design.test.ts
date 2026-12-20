@@ -2,7 +2,13 @@ import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { exposedFaces } from '../../../../apps/fjordfall/src/drawing/exposed-faces.ts';
-import { AREA, computeVolume, createSketch, GRID_SIZE, type Sketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import {
+    AREA,
+    computeVolume,
+    createSketch,
+    GRID_SIZE,
+    type Sketch
+} from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { designSwimmer, suggestSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-design.ts';
 import { validateParts } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';

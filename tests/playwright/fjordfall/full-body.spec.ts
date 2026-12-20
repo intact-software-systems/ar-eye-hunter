@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
+
+import { art } from '../../../apps/fjordfall/audit/art.ts';
 import { subjects } from '../../../apps/fjordfall/audit/challenge/subjects.ts';
 import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
 import { drawings } from '../../../apps/fjordfall/audit/playing/drawings.ts';
-import { art } from '../../../apps/fjordfall/audit/strokes.ts';
 import {
     AREA,
     computeVolume,

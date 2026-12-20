@@ -2,12 +2,12 @@ import { expect, it } from 'vitest';
 
 import { AbilityDemo } from '../../../../apps/fjordfall/src/abilities/ability-demo.ts';
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
-import { computeResidentTrick } from '../../../../apps/fjordfall/src/controls/compute-resident-trick.ts';
 import { ReturnToPlay } from '../../../../apps/fjordfall/src/controls/return-to-play.ts';
+import { computeResidentTrick } from '../../../../apps/fjordfall/src/controls/tricks/compute-resident-trick.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { isVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
 import { copyWorld } from '../../../../apps/fjordfall/src/library/placement/copy-world.ts';
-import { sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import type { ResidentName } from '../../../../apps/fjordfall/src/terrain/residents.ts';

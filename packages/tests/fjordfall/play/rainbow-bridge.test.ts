@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { canStopRainbowBridge, resolveRainbowBridge } from '../../../../apps/fjordfall/src/play/effects/rainbow-bridge.ts';
 import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
 import { walkingFootprint } from '../../../../apps/fjordfall/src/play/physics/collision.ts';
 import { computePlaySpace, type PlaySpace } from '../../../../apps/fjordfall/src/play/physics/play-space.ts';
 import { PlayObject } from '../../../../apps/fjordfall/src/play/play-object.ts';
-import { canStopRainbowBridge, resolveRainbowBridge } from '../../../../apps/fjordfall/src/play/rainbow-bridge.ts';
 import { idleInput } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createTerrain, type TerrainMaterial } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { supportedTravel } from '../../../../apps/fjordfall/src/terrain/travel-surface.ts';

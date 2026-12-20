@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { ModelPreview } from '../../controls/trick-stage.tsx';
+
+import { ModelPreview } from '../../controls/tricks/trick-stage.tsx';
 import { createObject, createWorld } from '../../world/fjord-world.ts';
 import { createTrout } from '../create-trout.ts';
 

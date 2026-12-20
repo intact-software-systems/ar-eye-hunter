@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 
-import { projectBlocks } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
-import { brushTexture } from '../../../../apps/fjordfall/src/materials/texture-brush.ts';
+import { projectBlocks } from '../../../../apps/fjordfall/src/layers/projection/block-projections.ts';
+import { brushTexture } from '../../../../apps/fjordfall/src/materials/patterns/texture-brush.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const layer = drawingLayer('body', 1);

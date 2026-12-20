@@ -1,10 +1,14 @@
-import { Heart, Waves, X } from 'lucide-react';
+import {
+    Heart,
+    Waves,
+    X
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { FirstFriend } from '../companions/first-friend.tsx';
 import { registerActorTap } from '../encounters/register-actor-tap.ts';
 import type { PlayerInput } from '../input/player-input.ts';
 import type { Display, SessionProps } from '../use-play-session.ts';
-import { FirstFriend } from './first-friend.tsx';
 import './shore-hop.css';
 
 interface ShoreHopProps extends Pick<SessionProps, 'canvas' | 'scene' | 'studio'> {

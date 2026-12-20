@@ -1,10 +1,15 @@
 import { expect, test } from '@playwright/test';
+
 import { createSketch, GRID_SIZE } from '../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { wholeCreation } from '../../../apps/fjordfall/src/parts/animation-track.ts';
-import { createClip } from '../../../apps/fjordfall/src/parts/animation.ts';
+import { wholeCreation } from '../../../apps/fjordfall/src/parts/animation/animation-track.ts';
+import { createClip } from '../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { createPart } from '../../../apps/fjordfall/src/parts/part-selection.ts';
 import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 function drawing(rows: string[]) {
     const sketch = createSketch();

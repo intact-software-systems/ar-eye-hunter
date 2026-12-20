@@ -6,7 +6,11 @@ import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-pl
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { lagoonSites } from '../../../../apps/fjordfall/src/terrain/lagoon-sites.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const terrain = createTerrain('Archipelago', 256, 715);
 const { water } = lagoonSites(terrain, { radius: 2.3, height: 2 })[0];

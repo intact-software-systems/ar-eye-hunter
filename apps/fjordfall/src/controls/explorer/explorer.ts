@@ -1,5 +1,9 @@
 import { explorerGestures, type ExplorerGesture } from '../../play/explorer-gesture.ts';
-import { isWear, type Wearable, type WearSlot } from './wearable.ts';
+import {
+    isWear,
+    type Wearable,
+    type WearSlot
+} from './wearable.ts';
 
 export const explorerOptions = {
     body: ['Classic', 'Small', 'Tall'],

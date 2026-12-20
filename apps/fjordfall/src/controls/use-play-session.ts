@@ -1,6 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
 
-import type { TravelForm } from '../abilities/vehicle-form.ts';
+import type { TravelForm } from '../abilities/travel/vehicle-form.ts';
 import type { WorldEffectControl } from '../abilities/world-effect.ts';
 import { adventureFor } from '../games/create-adventure.ts';
 import { challengeName } from '../games/creative/challenge.ts';
@@ -16,13 +22,13 @@ import { residentFor, type ResidentName } from '../terrain/residents.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
+import { useFriendInvitation } from './companions/use-friend-invitation.ts';
+import { usePlayCompanion } from './companions/use-play-companion.ts';
 import { PlayerInput } from './input/player-input.ts';
 import type { ReturnToPlay } from './return-to-play.ts';
-import { idleDisplay } from './session/start-rendering.ts';
+import { idleDisplay } from './session/rendering/start-rendering.ts';
 import { startSession } from './session/start-session.ts';
-import { usePlayCompanion } from './session/use-play-companion.ts';
 import type { SoundBank } from './sound-bank.ts';
-import { useFriendInvitation } from './use-friend-invitation.ts';
 
 export interface SessionProps {
     readonly returnToPlay?: ReturnToPlay;

@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
 
 import type { CompanionMenuProps } from './companion-menu.tsx';
 import { registerActorTap } from './register-actor-tap.ts';

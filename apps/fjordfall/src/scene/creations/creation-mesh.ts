@@ -1,17 +1,26 @@
 import * as THREE from 'three';
 
-import { BLOCK_SIZE, blockCenter, computeSize, computeVolume } from '../../drawing/extrusion.ts';
-import { wakePartPose, WakePoseBlend } from '../../drawing/wake-pose.ts';
-import { restPose, type PartPose } from '../../parts/animation.ts';
+import {
+    BLOCK_SIZE,
+    blockCenter,
+    computeSize,
+    computeVolume
+} from '../../drawing/extrusion.ts';
+import { wakePartPose, WakePoseBlend } from '../../drawing/wake/wake-pose.ts';
+import { restPose, type PartPose } from '../../parts/animation/animation.ts';
 import type { ObjectPart, PartTool } from '../../parts/part-selection.ts';
 import type { SoloFrame } from '../../play/solo-play.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
 import type { GrowthStage } from '../../world/companion-choice.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { MountedFace } from '../face/mounted-face.ts';
+import { CreationAttachments } from '../inventions/creation-attachments.ts';
 import { CompanionGrowth } from './companion-growth.ts';
-import { CreationAttachments } from './creation-attachments.ts';
-import { createPieces, mountSurfaceArt, type Piece } from './creation-pieces.ts';
+import {
+    createPieces,
+    mountSurfaceArt,
+    type Piece
+} from './creation-pieces.ts';
 import { MountedFin } from './mounted-fin.ts';
 import { MountedTravelParts } from './mounted-travel-parts.ts';
 import { pieceMotion, transform } from './piece-motion.ts';

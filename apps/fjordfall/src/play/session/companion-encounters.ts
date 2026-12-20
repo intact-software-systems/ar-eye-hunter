@@ -4,7 +4,7 @@ import {
     beginInspection,
     clearHop,
     greetingStep
-} from '../inspection.ts';
+} from '../companions/inspection.ts';
 import { visibleDistance } from '../visible-distance.ts';
 import type { SimulationState } from './simulation-state.ts';
 

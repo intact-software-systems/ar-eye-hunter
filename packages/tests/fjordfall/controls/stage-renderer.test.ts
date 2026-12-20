@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
 import { seatDrawing } from '../../../../apps/fjordfall/src/controls/stage-renderer.ts';
-import { cabinFurniture } from '../../../../apps/fjordfall/src/scene/companion-house.ts';
+import { cabinFurniture } from '../../../../apps/fjordfall/src/scene/companions/homes/companion-house.ts';
 
 it('repositions a preview on each edit without accumulating size or position changes', () => {
     const pivot = new THREE.Group();

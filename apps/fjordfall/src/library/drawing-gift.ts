@@ -1,9 +1,14 @@
-import { withTravelPart } from '../abilities/travel-design.ts';
-import { isTravelPart } from '../abilities/travel-parts.ts';
+import { withTravelPart } from '../abilities/travel/travel-design.ts';
+import { isTravelPart } from '../abilities/travel/travel-parts.ts';
 import { computeLooseMounts } from '../drawing/block-mount.ts';
 import { computeVolume } from '../drawing/extrusion.ts';
 import { isStripedFin } from '../scene/creations/striped-fin.ts';
-import { createObject, createWorld, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type FjordWorld,
+    type WorldObject
+} from '../world/fjord-world.ts';
 import { visibleArtwork } from '../world/miniature-copy.ts';
 
 function usedPaint<T>(values: Readonly<Partial<Record<number, T>>> | undefined, inks: Set<number>) {

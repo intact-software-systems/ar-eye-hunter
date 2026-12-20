@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import { picnicAtMarket } from '../../games/picnic.ts';
 import type { PlayFrame } from '../../play/solo-play.ts';
-import { VillageWalk } from '../../play/village-walk.ts';
+import { VillageWalk } from '../../play/village/village-walk.ts';
 import type { FjordWorld } from '../../world/fjord-world.ts';
 import { disposeTree } from '../dispose-tree.ts';
 import type { PipKettle } from './pip-kettle.ts';

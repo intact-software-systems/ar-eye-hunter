@@ -1,12 +1,13 @@
 import { useState } from 'react';
+
 import { AbilityEditor } from '../../abilities/ability-editor.tsx';
-import { type BuildIntent } from '../../controls/build/build-tools.tsx';
+import type { BuildIntent } from '../../controls/build/build-tools.tsx';
 import { ObjectCommands } from '../../controls/build/object-commands.tsx';
-import { type SoundBank } from '../../controls/sound-bank.ts';
+import type { SoundBank } from '../../controls/sound-bank.ts';
 import { Depth } from '../../drawing/depth.tsx';
 import { Swatches } from '../../drawing/drawing-tools.tsx';
 import { SurfaceEditor } from '../../materials/surface-editor.tsx';
-import { AnimateEditor } from '../../parts/animate-editor.tsx';
+import { AnimateEditor } from '../../parts/animation/animate-editor.tsx';
 import { PartEditor } from '../../parts/part-editor.tsx';
 import { BehaviorEditor } from '../../play/behavior-editor.tsx';
 import { Reconnect } from '../../rules/reconnect.tsx';

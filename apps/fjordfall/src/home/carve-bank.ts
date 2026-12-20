@@ -1,5 +1,5 @@
 import { pine } from '../terrain/archipelago-shore.ts';
-import { type TerrainMaterial } from '../terrain/landscapes.ts';
+import type { TerrainMaterial } from '../terrain/landscapes.ts';
 
 export function carveBank(edits: Record<string, TerrainMaterial>) {
     // The dry path straddles x = 0, turning right beneath the overhang.

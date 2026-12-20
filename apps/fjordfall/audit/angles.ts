@@ -2,8 +2,8 @@ import { mkdir } from 'node:fs/promises';
 import { webkit, type Page } from 'playwright';
 
 import { button } from '../../../tests/playwright/fjordfall/studio-controls.ts';
+import { art } from './art.ts';
 import { drawRecipe } from './draw-recipe.ts';
-import { art } from './strokes.ts';
 
 const folder = process.env.FJORDFALL_CAPTURE ?? 'tmp/angles';
 const views = ['Front', 'Back', 'Left', 'Right', 'Top', 'Bottom', 'Front top right', 'Back top left'];

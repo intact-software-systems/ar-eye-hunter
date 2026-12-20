@@ -1,13 +1,22 @@
 import { CircleHelp } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { type StudioView } from '../../world/studio-view.ts';
-import { type Studio } from '../../world/studio.ts';
+import {
+    useEffect,
+    useRef,
+    useState
+} from 'react';
+
+import type { StudioView } from '../../world/studio-view.ts';
+import type { Studio } from '../../world/studio.ts';
 import { palette } from '../palette.ts';
 import { AdventureDemo } from './adventure-demo.tsx';
-import { adventures, adventureWorld, type Adventure } from './adventures.ts';
+import {
+    adventures,
+    adventureWorld,
+    type Adventure
+} from './adventures.ts';
 import { ChallengeHints } from './challenge-hints.tsx';
 import { challenges, starter } from './starters.ts';
-import { type useChallenge } from './use-challenge.ts';
+import type { useChallenge } from './use-challenge.ts';
 
 import './field-guide.css';
 import { OrbitPractice } from './orbit-practice.tsx';

@@ -5,12 +5,16 @@ import {
 } from 'react';
 
 import type { RuleFocus } from '../rules/rule-editor.tsx';
-import { MotionSettings } from './motion-settings.tsx';
+import { MotionSettings } from './animation/motion-settings.tsx';
+import { Timeline } from './animation/timeline.tsx';
 import { MovingPartPicker } from './moving-part-picker.tsx';
-import { createPart, type ObjectPart, type PartTool } from './part-selection.ts';
+import {
+    createPart,
+    type ObjectPart,
+    type PartTool
+} from './part-selection.ts';
 import { focusTool, reconcileTool } from './selection-draft.ts';
 import { SelectionTools } from './selection-tools.tsx';
-import { Timeline } from './timeline.tsx';
 
 interface PartFocus extends RuleFocus {
     readonly part: ObjectPart;

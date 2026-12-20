@@ -1,5 +1,5 @@
 import { AREA, type Sketch } from '../../drawing/extrusion.ts';
-import { restPose } from '../../parts/animation.ts';
+import { restPose } from '../../parts/animation/animation.ts';
 import { createPart, type ObjectPart } from '../../parts/part-selection.ts';
 import { animate } from '../../play/actions/part-animation.ts';
 import type { PlayObject } from '../../play/play-object.ts';

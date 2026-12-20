@@ -9,7 +9,7 @@ import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout
 import { designSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-design.ts';
 import type { LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
 import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement/preview-updates.ts';
-import { restPose } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { restPose } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { prepareIsland, swimTrial } from '../../../../apps/fjordfall/src/swimming/prepare-island.ts';
 import type { FjordWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { releaseCreation } from '../../../../apps/fjordfall/src/world/release-creation.ts';

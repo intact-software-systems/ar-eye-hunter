@@ -1,8 +1,9 @@
 import { MeshLambertMaterial, Vector3 } from 'three';
 import { expect, it } from 'vitest';
+
 import { AREA, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { wholeCreation } from '../../../../apps/fjordfall/src/parts/animation-track.ts';
-import { createClip, sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { wholeCreation } from '../../../../apps/fjordfall/src/parts/animation/animation-track.ts';
+import { createClip, sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { assemble, type Assembly } from '../../../../apps/fjordfall/src/parts/assembly/invention.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { focusTool } from '../../../../apps/fjordfall/src/parts/selection-draft.ts';

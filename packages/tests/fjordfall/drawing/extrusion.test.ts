@@ -2,13 +2,13 @@ import { expect, it } from 'vitest';
 
 import { computeStroke } from '../../../../apps/fjordfall/src/drawing/board/stroke.ts';
 import { computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { computeOutlineOptions, toOutlineSketch } from '../../../../apps/fjordfall/src/drawing/outline-options.ts';
-import { computeOutlineRegions, type OutlineRegion } from '../../../../apps/fjordfall/src/drawing/outline-regions.ts';
+import { computeOutlineOptions, toOutlineSketch } from '../../../../apps/fjordfall/src/drawing/forms/outline-options.ts';
 import {
     computeRoundDepth,
     resolveFillInk,
     type OutlineChoice
-} from '../../../../apps/fjordfall/src/drawing/outline-volume.ts';
+} from '../../../../apps/fjordfall/src/drawing/forms/outline-volume.ts';
+import { computeOutlineRegions, type OutlineRegion } from '../../../../apps/fjordfall/src/drawing/outline-regions.ts';
 import { computeThickness, computeThicknessSelection } from '../../../../apps/fjordfall/src/drawing/thickness-selection.ts';
 import {
     composeDrawing,

@@ -1,8 +1,13 @@
 import { X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
 
 import { Adventures, FeaturedAdventures } from '../games/adventures.tsx';
-import { littleFjordVillage } from '../games/little-fjord-village.ts';
+import { littleFjordVillage } from '../games/village/little-fjord-village.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { useResidentChoice } from '../terrain/resident-choice.tsx';
 import { residentFor } from '../terrain/residents.ts';
@@ -11,7 +16,7 @@ import { WorldChoices } from '../terrain/world-choices.tsx';
 import { WorldDesigner } from '../terrain/world-designer.tsx';
 import { projectName, type FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { FestivalHall } from './festival.tsx';
+import { FestivalHall } from './festival-hall.tsx';
 import { MyIsland } from './my-island.tsx';
 import { nordicWalk } from './nordic-walk.ts';
 import { RouteBuilder } from './route-builder.tsx';

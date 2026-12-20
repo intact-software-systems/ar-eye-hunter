@@ -5,8 +5,8 @@ import {
     resolveDrawingSide,
     sides,
     type BlockProjection
-} from '../layers/block-projections.ts';
-import { ProjectionCanvas } from '../layers/projection-canvas.tsx';
+} from '../layers/projection/block-projections.ts';
+import { ProjectionCanvas } from '../layers/projection/projection-canvas.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { isExposedFace } from './block-mount.ts';
 

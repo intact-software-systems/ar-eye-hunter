@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
+
+import { createClip } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 
 import { AREA, computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';

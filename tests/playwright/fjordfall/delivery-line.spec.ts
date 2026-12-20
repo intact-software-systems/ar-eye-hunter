@@ -1,13 +1,17 @@
 import { expect, test } from '@playwright/test';
 
 import { createTrout } from '../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { wholeCreation } from '../../../apps/fjordfall/src/parts/animation-track.ts';
+import { wholeCreation } from '../../../apps/fjordfall/src/parts/animation/animation-track.ts';
 import { transportClip } from '../../../apps/fjordfall/src/parts/transport/transport-clip.ts';
 import { SELF } from '../../../apps/fjordfall/src/rules/object-rule.ts';
 import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 import { placementBounds } from '../../../apps/fjordfall/src/world/geometry/placement-bounds.ts';
 
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('wire an idle belt, reload and watch it take a gripper delivery without interaction', async ({ page }) => {
     test.setTimeout(90000);

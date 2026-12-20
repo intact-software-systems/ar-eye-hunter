@@ -6,14 +6,14 @@ import {
     type Sketch,
     type Volume
 } from '../drawing/extrusion.ts';
-import { strokeEffects } from '../drawing/round-sections.ts';
+import { strokeEffects } from '../drawing/forms/round-sections.ts';
 import {
     computeThicknessSelection,
     type ThicknessAction,
     type ThicknessSelectionEdit
 } from '../drawing/thickness-selection.ts';
-import type { BlockGrid } from '../layers/block-projections.ts';
-import { ProjectionCanvas } from '../layers/projection-canvas.tsx';
+import type { BlockGrid } from '../layers/projection/block-projections.ts';
+import { ProjectionCanvas } from '../layers/projection/projection-canvas.tsx';
 import type { Studio } from '../world/studio.ts';
 import type { OutlinePreview } from '../world/studio/outline-preview.ts';
 

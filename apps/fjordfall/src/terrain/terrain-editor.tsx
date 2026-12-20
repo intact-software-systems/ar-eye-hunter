@@ -6,7 +6,7 @@ import {
 
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
-import { LandmarkGallery } from '../library/landmark-gallery.tsx';
+import { LandmarkGallery } from '../library/gallery/landmark-gallery.tsx';
 import type { Studio } from '../world/studio.ts';
 import { PostLine } from './authoring/post-line.tsx';
 import { RoomBuilder } from './authoring/room-builder.tsx';

@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 
-import type { Gait } from '../../abilities/travel-design.ts';
-import { AREA, BLOCK_SIZE, GRID_SIZE, type Volume } from '../../drawing/extrusion.ts';
+import type { Gait } from '../../abilities/travel/travel-design.ts';
+import {
+    AREA,
+    BLOCK_SIZE,
+    GRID_SIZE,
+    type Volume
+} from '../../drawing/extrusion.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
 import { StepSupport } from './step-support.ts';
 

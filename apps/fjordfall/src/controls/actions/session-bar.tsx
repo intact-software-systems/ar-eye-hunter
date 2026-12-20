@@ -10,12 +10,12 @@ import {
     controlsMotion,
     type Ability
 } from '../../abilities/ability.ts';
-import { withTravelPart } from '../../abilities/travel-design.ts';
+import { withTravelPart } from '../../abilities/travel/travel-design.ts';
 import { RoomDeparture } from '../../multiplayer/room-copy-actions.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
 import type { PlayerInput } from '../input/player-input.ts';
-import { type Display } from '../use-play-session.ts';
+import type { Display } from '../use-play-session.ts';
 import { resolveVehicleControls } from './action-buttons.tsx';
 
 const instructions: Record<Exclude<Ability, 'Drive' | 'Float'>, string> = {

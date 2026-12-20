@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { createWorld } from '../world/fjord-world.ts';
-import type { LibraryActions } from './library-panel.tsx';
+import type { LibraryActions } from './collection/library-panel.tsx';
 import type { LibraryVersion } from './library-version.ts';
 
 interface SaveVersionProps {

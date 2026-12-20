@@ -1,17 +1,34 @@
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Puzzle } from 'lucide-react';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ModelPreview } from '../../controls/trick-stage.tsx';
+import {
+    ArrowDown,
+    ArrowLeft,
+    ArrowRight,
+    ArrowUp,
+    Puzzle
+} from 'lucide-react';
+import {
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState
+} from 'react';
+
+import { ModelPreview } from '../../controls/tricks/trick-stage.tsx';
 import { useAvailableDrawings } from '../../library/available-drawings.ts';
-import { type RuleFocus } from '../../rules/rule-editor.tsx';
+import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import { Thumbnail } from '../../rules/target-picker.tsx';
-import { createClip, sampleAnimation } from '../animation.ts';
+import { createClip, sampleAnimation } from '../animation/animation.ts';
 import { focusTool } from '../selection-draft.ts';
 import { sides } from './invention.ts';
-import { useJointDrag } from './joint-drag.ts';
+import { useJointDrag } from './use-joint-drag.ts';
 import { attachmentHint, workshopKit } from './workshop-kit.ts';
 
 import './combine.css';
-import { upright, useAssembly, type AssemblyProps, type Fit } from './use-assembly.ts';
+import {
+    upright,
+    useAssembly,
+    type AssemblyProps,
+    type Fit
+} from './use-assembly.ts';
 
 export function Combine({ studio, item }: RuleFocus) {
     const [open, show] = useState(false);

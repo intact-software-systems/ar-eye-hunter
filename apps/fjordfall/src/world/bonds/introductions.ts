@@ -1,4 +1,4 @@
-import { type CompanionBond, type CompanionChoice } from '../companion-choice.ts';
+import type { CompanionBond, CompanionChoice } from '../companion-choice.ts';
 
 export function companionId(bond: CompanionBond) {
     return bond.world + ':' + bond.object;

@@ -1,6 +1,10 @@
-import { createLandmarkDrawing } from '../../library/create-landmark-drawing.ts';
+import { createLandmarkDrawing } from '../../library/gallery/create-landmark-drawing.ts';
 import { createVillageDrawing, extrude } from '../../library/village/village-drawing.ts';
-import { createTerrain, type Terrain, type TerrainMaterial } from '../../terrain/landscapes.ts';
+import {
+    createTerrain,
+    type Terrain,
+    type TerrainMaterial
+} from '../../terrain/landscapes.ts';
 import { protectedCell } from '../../terrain/voxel-world.ts';
 import {
     createObject,

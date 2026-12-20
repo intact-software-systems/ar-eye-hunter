@@ -1,4 +1,4 @@
-import type { RainbowBridgeAim } from '../play/rainbow-bridge.ts';
+import type { RainbowBridgeAim } from '../play/effects/rainbow-bridge.ts';
 
 export const worldEffects = [
     'Rainbow trail',

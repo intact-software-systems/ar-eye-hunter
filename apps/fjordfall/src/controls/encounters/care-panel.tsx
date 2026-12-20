@@ -1,14 +1,19 @@
-import { House, PawPrint, Sparkles, WandSparkles } from 'lucide-react';
+import {
+    House,
+    PawPrint,
+    Sparkles,
+    WandSparkles
+} from 'lucide-react';
 import { useMemo } from 'react';
 
-import { adventureMovement } from '../../play/travelling-companion.ts';
+import { adventureMovement } from '../../play/companions/travelling-companion.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import { growthStage, type CompanionBond } from '../../world/companion-choice.ts';
 import { MovementPicker } from '../../world/launch/movement-picker.tsx';
 import { portalLabel } from '../../world/studio-view.ts';
-import { CompanionTricks } from '../companion-tricks.tsx';
-import { HomeBuilder } from '../home-builder.tsx';
-import { HomeWelcome, homeWelcome } from '../home-welcome.tsx';
+import { HomeBuilder } from '../companions/home-builder.tsx';
+import { HomeWelcome, homeWelcome } from '../companions/home-welcome.tsx';
+import { CompanionTricks } from '../tricks/companion-tricks.tsx';
 import { CompanionFriend } from './companion-friend.tsx';
 import type { ProfileProps } from './companion-menu.tsx';
 import { MyFriends } from './my-friends.tsx';

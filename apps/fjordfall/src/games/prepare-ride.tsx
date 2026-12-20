@@ -5,7 +5,7 @@ import {
     useSyncExternalStore
 } from 'react';
 
-import { gaits } from '../abilities/travel-design.ts';
+import { gaits } from '../abilities/travel/travel-design.ts';
 import { Thumbnail } from '../rules/target-picker.tsx';
 import {
     createWorld,

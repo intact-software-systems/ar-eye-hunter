@@ -3,11 +3,15 @@ import { expect, it } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { AREA, computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { sculptStroke } from '../../../../apps/fjordfall/src/drawing/sculpt/block-stroke.ts';
-import { createLandmarkDrawing } from '../../../../apps/fjordfall/src/library/create-landmark-drawing.ts';
-import { sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { createLandmarkDrawing } from '../../../../apps/fjordfall/src/library/gallery/create-landmark-drawing.ts';
+import { sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { fjordLandmarks } from '../../../../apps/fjordfall/src/scene/landscape/landmarks/fjord-landmarks.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
-import { createObject, createWorld, placeObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    placeObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { openStudioView, updateStudioView } from '../../../../apps/fjordfall/src/world/studio-view.ts';
 import { Workspaces } from '../../../../apps/fjordfall/src/world/workspaces.ts';
 import { inspectWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';

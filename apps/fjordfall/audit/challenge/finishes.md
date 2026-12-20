@@ -68,8 +68,8 @@ model with Plain, so a texture choice cannot be mistaken for a shape edit.
 [Soft is selected while Keep finish is disabled](gallery/dragon-soft.jpg).
 This happened on both dragon and chair in the pilot. The existing
 [shape picker](../../src/controls/outline-tools.tsx) maps Round to Plush,
-and [Soft](../../src/materials/finish-drawing.tsx) also uses Plush.
-[Applying the current style](../../src/materials/finish-area.ts) leaves
+and [Soft](../../src/materials/finishes/finish-drawing.tsx) also uses Plush.
+[Applying the current style](../../src/materials/finishes/finish-area.ts) leaves
 it unchanged. Mark the current finish on entry, explain “Already soft”
 and keep an obvious Done action. Preserve the ability to back out
 without adding an undo step.

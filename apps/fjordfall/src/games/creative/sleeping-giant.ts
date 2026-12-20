@@ -1,8 +1,8 @@
 import { defaults } from '../../abilities/ability.ts';
 import { GRID_SIZE, type Sketch } from '../../drawing/extrusion.ts';
 import { starter } from '../../drawing/guide/starters.ts';
-import { wholeCreation } from '../../parts/animation-track.ts';
-import { createClip } from '../../parts/animation.ts';
+import { wholeCreation } from '../../parts/animation/animation-track.ts';
+import { createClip } from '../../parts/animation/animation.ts';
 import { animate } from '../../play/actions/part-animation.ts';
 import { computeDistance } from '../../play/physics/collision.ts';
 import type { PlayObject } from '../../play/play-object.ts';
@@ -10,7 +10,11 @@ import { SELF, type RuleTrigger } from '../../rules/object-rule.ts';
 import type { sounds } from '../../rules/rule-actions.ts';
 import { scoreOf, song } from '../../rules/tunes.ts';
 import { createTerrain } from '../../terrain/landscapes.ts';
-import { createObject, type FjordWorld, type WorldObject } from '../../world/fjord-world.ts';
+import {
+    createObject,
+    type FjordWorld,
+    type WorldObject
+} from '../../world/fjord-world.ts';
 import type { GameStatus } from '../game-definition.ts';
 import { holdReveal, reveal } from './reveal.ts';
 

@@ -1,17 +1,26 @@
 import { Plus } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import {
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
+
 import { BuildTools, type BuildIntent } from '../../controls/build/build-tools.tsx';
-import { type SoundBank } from '../../controls/sound-bank.ts';
+import type { SoundBank } from '../../controls/sound-bank.ts';
 import { WorkshopPanel } from '../../controls/workshop-panel.tsx';
-import { LandmarkGallery } from '../../library/landmark-gallery.tsx';
-import { type GroundPoint } from '../fjord-world.ts';
+import { LandmarkGallery } from '../../library/gallery/landmark-gallery.tsx';
+import type { GroundPoint } from '../fjord-world.ts';
 import { Placement } from '../placement/placement.tsx';
-import { type Studio } from '../studio.ts';
+import type { Studio } from '../studio.ts';
 import { BuildTray } from './build-tray.tsx';
 import { GroupTools } from './group-tools.tsx';
 import { MachineConnections } from './machine-connections.tsx';
 import { ObjectList } from './object-list.tsx';
-import { ObjectPanel, Properties, type ObjectIntent } from './object-panel.tsx';
+import {
+    ObjectPanel,
+    Properties,
+    type ObjectIntent
+} from './object-panel.tsx';
 import { signalPick, TraceSignal } from './trace-signal.tsx';
 
 interface InspectorProps {

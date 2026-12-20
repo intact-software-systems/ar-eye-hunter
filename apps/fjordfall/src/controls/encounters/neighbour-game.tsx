@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { CompanionBond } from '../../world/companion-choice.ts';
 import type { GroundPoint, WorldObject } from '../../world/fjord-world.ts';
-import type { ActiveCompanion } from '../session/use-play-companion.ts';
+import type { ActiveCompanion } from '../companions/use-play-companion.ts';
 import { DrawTogether } from './draw-together.tsx';
 import { PassTogether, type Recipient } from './pass-together.tsx';
 

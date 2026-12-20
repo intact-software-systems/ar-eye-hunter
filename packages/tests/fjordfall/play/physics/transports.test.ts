@@ -2,12 +2,16 @@ import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { computeVolume } from '../../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { wholeCreation } from '../../../../../apps/fjordfall/src/parts/animation-track.ts';
+import { wholeCreation } from '../../../../../apps/fjordfall/src/parts/animation/animation-track.ts';
 import { transportClip } from '../../../../../apps/fjordfall/src/parts/transport/transport-clip.ts';
 import { moveTransports } from '../../../../../apps/fjordfall/src/play/physics/move-transports.ts';
 import { PlayObject } from '../../../../../apps/fjordfall/src/play/play-object.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../../apps/fjordfall/src/world/world-file.ts';
 
 const world = { ...createWorld('bay'), sketch: createTrout() };

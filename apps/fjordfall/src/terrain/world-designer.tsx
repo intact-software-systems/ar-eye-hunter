@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 
 import { PresetLibrary } from '../library/preset-library.tsx';
-import { MaterialSlider } from '../materials/material-slider.tsx';
+import { MaterialSlider } from '../materials/picker/material-slider.tsx';
 import type { Quality } from '../scene/graphics-quality.ts';
 import { LandscapeSurvey, previewPhases } from './authoring/landscape-survey.tsx';
 import {

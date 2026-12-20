@@ -1,4 +1,9 @@
-import { AREA, BLOCK_SIZE, GRID_SIZE, type Volume } from '../../drawing/extrusion.ts';
+import {
+    AREA,
+    BLOCK_SIZE,
+    GRID_SIZE,
+    type Volume
+} from '../../drawing/extrusion.ts';
 import { surfaceCorners } from './surface-corners.ts';
 
 // One empty corner after each row and plane prevents adjacent samples wrapping at the boundary.

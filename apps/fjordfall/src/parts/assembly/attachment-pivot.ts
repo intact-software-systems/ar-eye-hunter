@@ -1,10 +1,16 @@
-import { adjacentCell, AREA, computeVolume, GRID_SIZE, type Volume } from '../../drawing/extrusion.ts';
-import { type WorldObject } from '../../world/fjord-world.ts';
+import {
+    adjacentCell,
+    AREA,
+    computeVolume,
+    GRID_SIZE,
+    type Volume
+} from '../../drawing/extrusion.ts';
+import type { WorldObject } from '../../world/fjord-world.ts';
 import { mechanismClip } from '../mechanism-clip.ts';
 import { turnContacts, unsupportedBlocks } from '../part-contacts.ts';
 import { computeCentralPivot, type ObjectPart } from '../part-selection.ts';
 import { coordinates, outward } from './attachment-fit.ts';
-import { type Assembly } from './invention.ts';
+import type { Assembly } from './invention.ts';
 import { isSpinSupported } from './is-spin-supported.ts';
 
 const axes = ['x', 'y', 'z'] as const;

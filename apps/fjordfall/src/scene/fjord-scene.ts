@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import type { Attention } from './companion-interest.ts';
+
+import type { Attention } from './companions/invention-interest.ts';
 
 import { ThreeRigidModels } from '../../../../packages/game-assets/three/three-rigid-models.ts';
 
 import type { Explorer } from '../controls/explorer/explorer.ts';
 import type { SceneHit } from '../drawing/extrusion.ts';
 import type { BlockStroke } from '../drawing/sculpt/block-stroke.ts';
-import type { PartPose } from '../parts/animation.ts';
+import type { PartPose } from '../parts/animation/animation.ts';
 import type { ExplorerActivity } from '../play/explorer-activity.ts';
 import type { GesturePose } from '../play/explorer-gesture.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
@@ -21,9 +22,10 @@ import type {
     WorldObject
 } from '../world/fjord-world.ts';
 import { BuildCamera } from './camera/build-camera.ts';
-import { type CameraView } from './camera/camera-framing.ts';
-import { meetingTicks, type CompanionGesture } from './companion-reaction.ts';
-import { type BuildMarker } from './editing/build-markers.ts';
+import type { CameraView } from './camera/camera-framing.ts';
+import { meetingTicks, type CompanionGesture } from './companions/companion-reaction.ts';
+import { neighbourToy, type Neighbours } from './companions/neighbour-toy.ts';
+import type { BuildMarker } from './editing/build-markers.ts';
 import { displayCreations } from './editing/display-creations.ts';
 import {
     castRay,
@@ -43,9 +45,8 @@ import {
     survey
 } from './editing/stage-editor.ts';
 import { FacePreview, type ButterflyTarget } from './face/face-preview.ts';
-import { type GraphicsQuality } from './graphics-quality.ts';
+import type { GraphicsQuality } from './graphics-quality.ts';
 import { hitsVisibleActor } from './hits-visible-actor.ts';
-import { neighbourToy, type Neighbours } from './neighbour-toy.ts';
 import { drawPhoto, type Photo } from './rendering/draw-frame.ts';
 import { play } from './rendering/play-frame.ts';
 import { SceneStage, type ScenePreview } from './rendering/scene-stage.ts';

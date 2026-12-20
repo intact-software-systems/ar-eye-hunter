@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { createAdventureMemory } from '../../../../apps/fjordfall/src/controls/session/adventure-memory.ts';
+import { createAdventureMemory } from '../../../../apps/fjordfall/src/controls/session/rendering/create-adventure-memory.ts';
 import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/guide/starters.ts';
 import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';

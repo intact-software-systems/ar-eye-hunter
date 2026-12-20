@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
+
 import { setAbility } from '../../../../../apps/fjordfall/src/abilities/ability.ts';
 import { defaultExplorer } from '../../../../../apps/fjordfall/src/controls/explorer/explorer.ts';
-import { sceneOptions } from '../../../../../apps/fjordfall/src/controls/session/start-rendering.ts';
-import { wholeCreation } from '../../../../../apps/fjordfall/src/parts/animation-track.ts';
+import { sceneOptions } from '../../../../../apps/fjordfall/src/controls/session/rendering/start-rendering.ts';
+import { wholeCreation } from '../../../../../apps/fjordfall/src/parts/animation/animation-track.ts';
 import { transportClip } from '../../../../../apps/fjordfall/src/parts/transport/transport-clip.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import type { Drawing } from '../layers/drawing-layers.ts';
-import { ProjectionCanvas } from '../layers/projection-canvas.tsx';
+import { ProjectionCanvas } from '../layers/projection/projection-canvas.tsx';
 import { inkBounds } from '../layers/selection/drawing-selection.ts';
 import type { Studio } from '../world/studio.ts';
 import { colourThemes, previewTheme } from './colour-theme.ts';

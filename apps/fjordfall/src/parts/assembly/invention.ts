@@ -1,5 +1,11 @@
 import { computeLooseMounts, isExposedFace } from '../../drawing/block-mount.ts';
-import { AREA, computeVolume, GRID_SIZE, MAX_DEPTH, type Volume } from '../../drawing/extrusion.ts';
+import {
+    AREA,
+    computeVolume,
+    GRID_SIZE,
+    MAX_DEPTH,
+    type Volume
+} from '../../drawing/extrusion.ts';
 import { visibleSurface } from '../../drawing/sculpt/block-stroke.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { createPart, type ObjectPart } from '../part-selection.ts';

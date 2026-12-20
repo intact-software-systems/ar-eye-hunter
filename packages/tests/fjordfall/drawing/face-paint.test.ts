@@ -1,15 +1,16 @@
 import { expect, it } from 'vitest';
+
 import { AREA } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { shapePresets } from '../../../../apps/fjordfall/src/drawing/forms/shape-presets.ts';
 import { reconcileCreation } from '../../../../apps/fjordfall/src/drawing/revision/reconcile-creation.ts';
 import { protectedPartIssue } from '../../../../apps/fjordfall/src/drawing/revision/reconcile-parts.ts';
 import { sculptStroke } from '../../../../apps/fjordfall/src/drawing/sculpt/block-stroke.ts';
-import { shapePresets } from '../../../../apps/fjordfall/src/drawing/shape-presets.ts';
 import { designSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-design.ts';
-import { editProjection, projectBlocks } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
+import { editProjection, projectBlocks } from '../../../../apps/fjordfall/src/layers/projection/block-projections.ts';
 import { isVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
-import { materialSample } from '../../../../apps/fjordfall/src/materials/material-sample.ts';
-import { modelTarget } from '../../../../apps/fjordfall/src/materials/pattern-target.ts';
-import { previewPattern } from '../../../../apps/fjordfall/src/materials/pixel-pattern.ts';
+import { modelTarget } from '../../../../apps/fjordfall/src/materials/patterns/pattern-target.ts';
+import { previewPattern } from '../../../../apps/fjordfall/src/materials/patterns/pixel-pattern.ts';
+import { materialSample } from '../../../../apps/fjordfall/src/materials/picker/material-sample.ts';
 import { effectTargets } from '../../../../apps/fjordfall/src/materials/surface-editor.tsx';
 import { mergeWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/merge-world.ts';
 import { computeSketchEdit } from '../../../../apps/fjordfall/src/parts/part-selection.ts';

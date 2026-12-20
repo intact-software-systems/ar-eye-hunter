@@ -1,9 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+    useEffect,
+    useRef,
+    useState
+} from 'react';
 import { Raycaster, Vector2 } from 'three';
 
 import type { SceneHit } from '../../drawing/extrusion.ts';
 import { pickSurface } from '../../scene/editing/scene-picking.ts';
-import { useStage } from '../trick-stage.tsx';
+import { useStage } from '../tricks/trick-stage.tsx';
 import type { ShapeDialogProps } from './use-shape-preview.ts';
 
 export interface Patch {

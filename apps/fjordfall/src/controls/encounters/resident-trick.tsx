@@ -5,7 +5,7 @@ import { SwimPreview } from '../../swimming/swim-preview.tsx';
 import type { ResidentName } from '../../terrain/residents.ts';
 import { createWorld, type WorldObject } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
-import { computeResidentTrick } from '../compute-resident-trick.ts';
+import { computeResidentTrick } from '../tricks/compute-resident-trick.ts';
 
 interface ResidentTrickProps {
     readonly name: Exclude<ResidentName, 'Pip'>;

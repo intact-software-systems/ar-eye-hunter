@@ -1,6 +1,15 @@
 import { expect, it } from 'vitest';
-import { AREA, computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { computeFamily, families, suggestFamily } from '../../../../apps/fjordfall/src/drawing/shape-family.ts';
+
+import {
+    AREA,
+    computeVolume,
+    createSketch
+} from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import {
+    computeFamily,
+    families,
+    suggestFamily
+} from '../../../../apps/fjordfall/src/drawing/forms/shape-family.ts';
 
 const sketch = createSketch();
 const cup = {

@@ -4,7 +4,7 @@ import type { Studio } from '../world/studio.ts';
 import type { swimTrial } from './prepare-island.ts';
 import { ReleaseControls } from './release-position.tsx';
 import { SwimPath } from './swim-path.tsx';
-import type { useWorkshopNavigation } from './use-workshop-navigation.ts';
+import type { useWorkshopNavigation } from './workshop/use-workshop-navigation.ts';
 
 interface SwimReleaseProps {
     readonly clearParked: () => void;

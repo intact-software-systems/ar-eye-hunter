@@ -1,6 +1,6 @@
 import type { ShapeSettings } from '../../drawing/sculpt/shape-patch.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { ModelPreview } from '../trick-stage.tsx';
+import { ModelPreview } from '../tricks/trick-stage.tsx';
 import { useDrag } from './use-drag.ts';
 
 function ShapeCube({ yaw, pitch }: { readonly yaw: number; readonly pitch: number; }) {

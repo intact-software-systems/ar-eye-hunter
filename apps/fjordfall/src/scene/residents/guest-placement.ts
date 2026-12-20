@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-import { computeGuestLanding, type GuestLanding } from '../../play/resident-guest.ts';
 import type { PlayFrame } from '../../play/solo-play.ts';
+import { computeGuestLanding, type GuestLanding } from '../../play/village/resident-guest.ts';
 import type { FjordWorld, WorldObject } from '../../world/fjord-world.ts';
 
 export class GuestPlacement {

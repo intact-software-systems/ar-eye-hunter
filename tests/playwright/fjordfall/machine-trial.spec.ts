@@ -1,12 +1,16 @@
 import { expect, test } from '@playwright/test';
 
 import { extrude } from '../../../apps/fjordfall/src/library/village/village-drawing.ts';
-import { wholeCreation } from '../../../apps/fjordfall/src/parts/animation-track.ts';
+import { wholeCreation } from '../../../apps/fjordfall/src/parts/animation/animation-track.ts';
 import { transportClip } from '../../../apps/fjordfall/src/parts/transport/transport-clip.ts';
 import { SELF } from '../../../apps/fjordfall/src/rules/object-rule.ts';
 import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../apps/fjordfall/src/world/world-file.ts';
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('follow a self-starting belt without repeating its name', async ({ page }) => {
     await page.goto('/#studio');

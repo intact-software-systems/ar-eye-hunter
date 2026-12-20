@@ -7,7 +7,11 @@ import { stickMotion } from '../input/touch-layout.ts';
 import { MeetResident } from '../meet-resident.tsx';
 import type { PlayControls } from '../play-session.tsx';
 import { ShapeDialog } from '../profiles/shape-handle.tsx';
-import { FocusActions, useCreationActions, type Actions } from './focus-actions.tsx';
+import {
+    FocusActions,
+    useCreationActions,
+    type Actions
+} from './focus-actions.tsx';
 import { HomeSpot } from './home-spot.tsx';
 import { ShoreHop } from './shore-hop.tsx';
 import { SwimActions } from './swim-actions.tsx';

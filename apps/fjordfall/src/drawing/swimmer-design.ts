@@ -1,12 +1,19 @@
 import type { Drawing } from '../layers/drawing-layers.ts';
 import { resolveVisibleLayerBlocks } from '../layers/resolve-visible-layer-blocks.ts';
-import { restPose } from '../parts/animation.ts';
+import { restPose } from '../parts/animation/animation.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { exposedFaces } from './exposed-faces.ts';
-import { AREA, computeVolume, GRID_SIZE, resolveFaceInk, type Sketch, type Volume } from './extrusion.ts';
-import { fishProfile, type FishProfile } from './fish-profile.ts';
-import { roundSketch } from './round-sketch.ts';
+import {
+    AREA,
+    computeVolume,
+    GRID_SIZE,
+    resolveFaceInk,
+    type Sketch,
+    type Volume
+} from './extrusion.ts';
+import { fishProfile, type FishProfile } from './forms/fish-profile.ts';
+import { roundSketch } from './forms/round-sketch.ts';
 
 export interface SwimmerDesign {
     readonly useMaterial?: boolean;

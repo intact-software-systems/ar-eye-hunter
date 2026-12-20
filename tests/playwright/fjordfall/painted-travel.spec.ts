@@ -3,8 +3,9 @@ import {
     test,
     type Page
 } from '@playwright/test';
+
+import { art } from '../../../apps/fjordfall/audit/art.ts';
 import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
-import { art } from '../../../apps/fjordfall/audit/strokes.ts';
 import { sketches } from '../../../apps/fjordfall/audit/wonder/sketches.ts';
 import {
     button,

@@ -6,7 +6,7 @@ import {
     createSketch,
     GRID_SIZE
 } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { firstShape } from '../../../../apps/fjordfall/src/drawing/first-shape.ts';
+import { firstShape } from '../../../../apps/fjordfall/src/drawing/forms/first-shape.ts';
 
 function firstColumns(paint: (x: number, y: number) => number) {
     const paper = createSketch();

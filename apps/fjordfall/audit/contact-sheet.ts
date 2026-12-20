@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import sharp from 'sharp';
 
-import { art } from './strokes.ts';
+import { art } from './art.ts';
 
 const folder = process.env.FJORDFALL_CAPTURE ?? 'tmp/angles';
 

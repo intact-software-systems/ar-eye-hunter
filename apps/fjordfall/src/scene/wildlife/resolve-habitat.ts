@@ -1,6 +1,11 @@
 import type { PlayFrame } from '../../play/solo-play.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
-import { columnEdits, groundLevel, terrainCell, type Cell } from '../../terrain/voxel-world.ts';
+import {
+    columnEdits,
+    groundLevel,
+    terrainCell,
+    type Cell
+} from '../../terrain/voxel-world.ts';
 import type { GroundPoint } from '../../world/fjord-world.ts';
 import type { Planting } from '../landscape/meadow/compute-meadow.ts';
 

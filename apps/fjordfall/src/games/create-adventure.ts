@@ -1,13 +1,25 @@
 import { Either } from '@shared/resilience/Either.ts';
 
 import { setAbility } from '../abilities/ability.ts';
-import { withGait, withoutGait, type Gait } from '../abilities/travel-design.ts';
+import {
+    withGait,
+    withoutGait,
+    type Gait
+} from '../abilities/travel/travel-design.ts';
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
 import { starter } from '../drawing/guide/starters.ts';
 import { PlayObject } from '../play/play-object.ts';
 import { scoreOf } from '../rules/tunes.ts';
-import { createTerrain, type Terrain, type TerrainMaterial } from '../terrain/landscapes.ts';
-import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
+import {
+    createTerrain,
+    type Terrain,
+    type TerrainMaterial
+} from '../terrain/landscapes.ts';
+import {
+    createObject,
+    type FjordWorld,
+    type WorldObject
+} from '../world/fjord-world.ts';
 import { validateWorld } from '../world/world-file.ts';
 import { brokenBridge } from './broken-bridge.ts';
 import { floodedVillage } from './creative/flooded-village.ts';

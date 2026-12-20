@@ -1,6 +1,14 @@
-import { adjacentCell, AREA, type Sketch } from '../extrusion.ts';
+import {
+    adjacentCell,
+    AREA,
+    type Sketch
+} from '../extrusion.ts';
 import { applySculpt } from './apply-sculpt.ts';
-import { columnEdits, type ColumnEdit, type SurfaceColumns } from './column-edits.ts';
+import {
+    columnEdits,
+    type ColumnEdit,
+    type SurfaceColumns
+} from './column-edits.ts';
 
 interface SculptSurfaceInput extends SurfaceColumns {
     readonly sketch: Sketch;

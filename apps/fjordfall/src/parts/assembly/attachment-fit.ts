@@ -1,5 +1,10 @@
-import { AREA, GRID_SIZE, MAX_DEPTH, type Volume } from '../../drawing/extrusion.ts';
-import { type Assembly } from './invention.ts';
+import {
+    AREA,
+    GRID_SIZE,
+    MAX_DEPTH,
+    type Volume
+} from '../../drawing/extrusion.ts';
+import type { Assembly } from './invention.ts';
 
 export const outward = { Left: 0, Right: 1, Top: 2, Bottom: 3, Front: 5 };
 

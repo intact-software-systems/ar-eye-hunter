@@ -1,9 +1,9 @@
 import { useState } from 'react';
 
-import { chooseCorner } from '../../play/favourite-corner.ts';
+import { chooseCorner } from '../../play/companions/favourite-corner.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import { waterGarden, type CompanionBond } from '../../world/companion-choice.ts';
-import { postHomes } from '../session/use-routines.ts';
+import { postHomes } from '../companions/use-routines.ts';
 import type { FriendListProps } from './my-friends.tsx';
 
 function revealRouteChoice(element: HTMLElement | null) {

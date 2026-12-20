@@ -1,14 +1,20 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
-import { type OutlineOption } from '../../drawing/outline-options.ts';
+
+import type { OutlineOption } from '../../drawing/forms/outline-options.ts';
+import { canAdjustOutlineDepth, type OutlineChoice } from '../../drawing/forms/outline-volume.ts';
 import { computeOutlineRegions, type OutlineRegion } from '../../drawing/outline-regions.ts';
-import { canAdjustOutlineDepth, type OutlineChoice } from '../../drawing/outline-volume.ts';
-import { type Drawing } from '../../layers/drawing-layers.ts';
+import type { Drawing } from '../../layers/drawing-layers.ts';
 import { repairOutline } from '../../layers/repair-outline.ts';
-import { type WorldObject } from '../fjord-world.ts';
+import type { WorldObject } from '../fjord-world.ts';
 import { update } from './edit-blocks.ts';
 import { changeOutlineChoice, type OutlineEdit } from './outline-choice.ts';
-import { createOutlinePreview, polishPreview, protectionReason, type ToyChoice } from './preview-shapes.ts';
-import { type StudioSession } from './studio-session.ts';
+import {
+    createOutlinePreview,
+    polishPreview,
+    protectionReason,
+    type ToyChoice
+} from './preview-shapes.ts';
+import type { StudioSession } from './studio-session.ts';
 
 export type ToyShape = 'Sculpt' | 'Plush' | 'Blocky' | 'Fan out' | 'Deep band' | 'Full body';
 

@@ -1,4 +1,4 @@
-import type { AnimationClip, AnimationKey } from '../animation.ts';
+import type { AnimationClip, AnimationKey } from '../animation/animation.ts';
 
 export type Transport =
     | { readonly kind: 'Gripper'; readonly axis: 'x' | 'z'; readonly distance: number; readonly rise: number; }

@@ -6,9 +6,9 @@ import {
 } from 'react';
 
 import type { Studio } from '../../world/studio.ts';
+import type { ChangeVersions } from '../collection/use-versions.ts';
 import { downloadJson } from '../download-json.ts';
 import type { LibraryVersion } from '../library-version.ts';
-import { type ChangeVersions } from '../use-versions.ts';
 import {
     libraryBackup,
     readBackup,

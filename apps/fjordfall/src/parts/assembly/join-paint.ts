@@ -1,10 +1,16 @@
-import { adjacentCell, AREA, computeVolume, MAX_DEPTH, type Volume } from '../../drawing/extrusion.ts';
+import {
+    adjacentCell,
+    AREA,
+    computeVolume,
+    MAX_DEPTH,
+    type Volume
+} from '../../drawing/extrusion.ts';
 import {
     sameFinish,
     withFaceFinishes,
     withFacePaint
 } from '../../materials/face-paint.ts';
-import { resolvePaintFinish } from '../../materials/paint-finish.ts';
+import { resolvePaintFinish } from '../../materials/finishes/paint-finish.ts';
 import type { Assembly } from './invention.ts';
 
 export function joinPaint(

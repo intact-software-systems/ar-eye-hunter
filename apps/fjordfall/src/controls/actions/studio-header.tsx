@@ -1,4 +1,11 @@
-import { Box, Boxes, Pencil, Play, Redo2, Undo2 } from 'lucide-react';
+import {
+    Box,
+    Boxes,
+    Pencil,
+    Play,
+    Redo2,
+    Undo2
+} from 'lucide-react';
 import { useRef, type MouseEvent } from 'react';
 
 import { FieldGuide } from '../../drawing/guide/field-guide.tsx';

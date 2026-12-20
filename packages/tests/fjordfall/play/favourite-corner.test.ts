@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
+
 import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { CompanionRoutine } from '../../../../apps/fjordfall/src/play/companion-routine.ts';
-import { chooseCorner, outingMood } from '../../../../apps/fjordfall/src/play/favourite-corner.ts';
+import { CompanionRoutine } from '../../../../apps/fjordfall/src/play/companions/companion-routine.ts';
+import { chooseCorner, outingMood } from '../../../../apps/fjordfall/src/play/companions/favourite-corner.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';

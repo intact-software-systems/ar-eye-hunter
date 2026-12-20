@@ -4,8 +4,8 @@ import {
     setAbility
 } from '../../abilities/ability.ts';
 import { copyWorld } from '../../library/placement/copy-world.ts';
+import { followingCompanion, type CompanionMovement } from '../../play/companions/travelling-companion.ts';
 import { PlayObject } from '../../play/play-object.ts';
-import { followingCompanion, type CompanionMovement } from '../../play/travelling-companion.ts';
 import { inside } from '../../terrain/voxel-world.ts';
 import {
     createWorld,

@@ -6,7 +6,7 @@ import {
     computeTravelFit,
     isTravelPart,
     type travelParts
-} from '../../abilities/travel-parts.ts';
+} from '../../abilities/travel/travel-parts.ts';
 import { computeSize, type Volume } from '../../drawing/extrusion.ts';
 import type { SoloFrame } from '../../play/solo-play.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';

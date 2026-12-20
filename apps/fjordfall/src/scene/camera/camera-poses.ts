@@ -1,6 +1,10 @@
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 
-import { cameraViews, perspectiveView, type CameraView } from './camera-framing.ts';
+import {
+    cameraViews,
+    perspectiveView,
+    type CameraView
+} from './camera-framing.ts';
 
 export interface CameraPose {
     readonly view: CameraView | 'Free';

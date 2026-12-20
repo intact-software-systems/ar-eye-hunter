@@ -2,10 +2,14 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
 import { setAbility } from '../../../../../apps/fjordfall/src/abilities/ability.ts';
-import { travelParts } from '../../../../../apps/fjordfall/src/abilities/travel-parts.ts';
+import { travelParts } from '../../../../../apps/fjordfall/src/abilities/travel/travel-parts.ts';
 import { starter } from '../../../../../apps/fjordfall/src/drawing/guide/starters.ts';
 import { createTestCourse } from '../../../../../apps/fjordfall/src/play/create-test-course.ts';
-import { idleInput, SoloPlay, type PlayInput } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
+import {
+    idleInput,
+    SoloPlay,
+    type PlayInput
+} from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { createObject, createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../../apps/fjordfall/src/world/world-file.ts';

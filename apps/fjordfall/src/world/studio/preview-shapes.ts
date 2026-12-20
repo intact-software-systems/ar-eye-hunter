@@ -1,17 +1,18 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
-import { depthVariants } from '../../drawing/depth-variants.ts';
-import { type Sketch } from '../../drawing/extrusion.ts';
-import { firstShape } from '../../drawing/first-shape.ts';
-import { fullBody } from '../../drawing/full-body.ts';
-import { computeOutlineOptions, toOutlineSketch } from '../../drawing/outline-options.ts';
+
+import type { Sketch } from '../../drawing/extrusion.ts';
+import { computeToyForms } from '../../drawing/forms/compute-toy-forms.ts';
+import { depthVariants } from '../../drawing/forms/depth-variants.ts';
+import { firstShape } from '../../drawing/forms/first-shape.ts';
+import { fullBody } from '../../drawing/forms/full-body.ts';
+import { computeOutlineOptions, toOutlineSketch } from '../../drawing/forms/outline-options.ts';
+import { resolveFillInk, type OutlineChoice } from '../../drawing/forms/outline-volume.ts';
 import { computeOutlineRegions, type OutlineRegion } from '../../drawing/outline-regions.ts';
-import { resolveFillInk, type OutlineChoice } from '../../drawing/outline-volume.ts';
-import { computeToyForms } from '../../drawing/polish-sketch.ts';
 import { bakedSketch, type Drawing } from '../../layers/drawing-layers.ts';
 import { repairOutline } from '../../layers/repair-outline.ts';
-import { type WorldObject } from '../fjord-world.ts';
+import type { WorldObject } from '../fjord-world.ts';
 import { changeOutlineChoice } from './outline-choice.ts';
-import { type OutlinePreview, type ToyShape } from './outline-preview.ts';
+import type { OutlinePreview, ToyShape } from './outline-preview.ts';
 
 export interface ToyChoice {
     readonly flatPaint: boolean;

@@ -3,11 +3,23 @@ import {
     rainbowWidth,
     resolveTerrainBank,
     type RainbowBridge
-} from '../play/rainbow-bridge.ts';
+} from '../play/effects/rainbow-bridge.ts';
 import type { Terrain, TerrainMaterial } from '../terrain/landscapes.ts';
-import { groundLevel, protectedCell, terrainCell } from '../terrain/voxel-world.ts';
-import { createWorld, type FjordWorld, type GroundPoint } from '../world/fjord-world.ts';
-import { computeFootprint, overlaps, type Footprint } from '../world/geometry/footprint.ts';
+import {
+    groundLevel,
+    protectedCell,
+    terrainCell
+} from '../terrain/voxel-world.ts';
+import {
+    createWorld,
+    type FjordWorld,
+    type GroundPoint
+} from '../world/fjord-world.ts';
+import {
+    computeFootprint,
+    overlaps,
+    type Footprint
+} from '../world/geometry/footprint.ts';
 import { validateWorld } from '../world/world-file.ts';
 import { bridgeTerrain, goldArch } from './broken-bridge.ts';
 

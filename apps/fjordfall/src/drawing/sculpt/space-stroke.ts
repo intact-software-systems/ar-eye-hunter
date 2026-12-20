@@ -1,8 +1,14 @@
-import { type WorldObject } from '../../world/fjord-world.ts';
-import { adjacentCell, AREA, GRID_SIZE, MAX_DEPTH, resolveFaceInk } from '../extrusion.ts';
+import type { WorldObject } from '../../world/fjord-world.ts';
+import {
+    adjacentCell,
+    AREA,
+    GRID_SIZE,
+    MAX_DEPTH,
+    resolveFaceInk
+} from '../extrusion.ts';
 import { applyShape } from './apply-shape.ts';
 import { connectedLine } from './connected-line.ts';
-import { type SpaceGuide } from './space-guide.ts';
+import type { SpaceGuide } from './space-guide.ts';
 
 function* path(guide: SpaceGuide, points: readonly number[]) {
     // connectedLine crosses one face at a time on the drawing grid.

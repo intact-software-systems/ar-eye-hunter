@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 
-import { GameEditor } from '../../games/game-editor.tsx';
+import { GameEditor } from '../../games/editor/game-editor.tsx';
 import { openTerrain, TerrainEditor } from '../../terrain/terrain-editor.tsx';
 import type { Studio } from '../../world/studio.ts';
 import { PinnedTools } from '../settings/pinned-tools.tsx';

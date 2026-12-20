@@ -25,8 +25,8 @@ import {
 import { resolveSaveIdentity, useSaveRoster } from '../terrain/save-identity.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
+import { LibraryPanel } from './collection/library-panel.tsx';
 import { downloadJson } from './download-json.ts';
-import { LibraryPanel } from './library-panel.tsx';
 import { WorldFiles } from './world-files.tsx';
 
 interface LibraryMenuProps {

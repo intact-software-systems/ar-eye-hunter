@@ -1,10 +1,20 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
-import { proposeTravel } from '../../../apps/fjordfall/src/abilities/travel-design.ts';
+import { proposeTravel } from '../../../apps/fjordfall/src/abilities/travel/travel-design.ts';
 import { starterTerrain } from '../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 
-import { advanceFrames, button, drawInQuickWorld, picture, worldFile } from './studio-controls.ts';
+import {
+    advanceFrames,
+    button,
+    drawInQuickWorld,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 const start = new Date('2026-01-01T12:00:00Z');
 

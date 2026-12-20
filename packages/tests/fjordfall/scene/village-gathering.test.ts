@@ -1,6 +1,7 @@
 import { Group } from 'three';
 import { expect, it } from 'vitest';
-import { littleFjordVillage, villagePlank } from '../../../../apps/fjordfall/src/games/little-fjord-village.ts';
+
+import { littleFjordVillage, villagePlank } from '../../../../apps/fjordfall/src/games/village/little-fjord-village.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { VillageGathering } from '../../../../apps/fjordfall/src/scene/residents/village-gathering.ts';
 import type { WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';

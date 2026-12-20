@@ -1,12 +1,21 @@
-import { type RefObject } from 'react';
-import { type DrawingOptions } from '../../layers/drawing-options.tsx';
-import { type DrawingFeed } from '../../layers/live-drawing.tsx';
+import type { RefObject } from 'react';
+
+import type { DrawingOptions } from '../../layers/drawing-options.tsx';
+import type { DrawingFeed } from '../../layers/live-drawing.tsx';
 import { cursorAfterKey } from '../../terrain/map/cursor-after-key.ts';
-import { type Studio } from '../../world/studio.ts';
-import { type Sketch } from '../extrusion.ts';
+import type { Studio } from '../../world/studio.ts';
+import type { Sketch } from '../extrusion.ts';
 import { BoardStroke } from './board-stroke.ts';
-import { bindWheel, cell, midpoint, toBoardContact, zoomAt, type Contact, type DrawingView } from './board-view.ts';
-import { type Stroke } from './stroke.ts';
+import {
+    bindWheel,
+    cell,
+    midpoint,
+    toBoardContact,
+    zoomAt,
+    type Contact,
+    type DrawingView
+} from './board-view.ts';
+import type { Stroke } from './stroke.ts';
 
 export interface BoardProps {
     readonly feed: RefObject<DrawingFeed>;

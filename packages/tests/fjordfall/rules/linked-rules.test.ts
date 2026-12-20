@@ -5,13 +5,18 @@ import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout
 import { isVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
 import { copyWorld } from '../../../../apps/fjordfall/src/library/placement/copy-world.ts';
 import { externalReferences } from '../../../../apps/fjordfall/src/library/placement/external-references.ts';
-import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { createClip } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { reconnectRule, removeRule } from '../../../../apps/fjordfall/src/rules/linked-rules.ts';
 import type { ObjectRule } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import { computeRuleCandidate, createRuleDraft } from '../../../../apps/fjordfall/src/rules/rule-draft.ts';
 import { duplicateCreations } from '../../../../apps/fjordfall/src/world/collection.ts';
-import { createObject, createWorld, deleteObject, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    deleteObject,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { readWorldFile, validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const world = createWorld('cove');

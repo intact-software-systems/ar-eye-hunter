@@ -10,8 +10,8 @@ import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { PreviewCanvas } from '../scene/preview-canvas.tsx';
 import { AbilityDemo } from './ability-demo.ts';
-import { type MotionDemo } from './demo-input.ts';
-import type { TravelControl } from './travel-design.ts';
+import type { MotionDemo } from './demo-input.ts';
+import type { TravelControl } from './travel/travel-design.ts';
 
 interface MotionPreviewProps extends RuleFocus {
     readonly choice: MotionDemo | TravelControl | 'Pick up' | 'Move';

@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 
-import { createGuideReader } from '../../../../apps/fjordfall/src/controls/session/create-display-reader.ts';
+import { createGuideReader } from '../../../../apps/fjordfall/src/controls/session/rendering/create-display-reader.ts';
 import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/guide/starters.ts';
 import { companionGuide, computeRockClearance } from '../../../../apps/fjordfall/src/games/companion-guide.ts';
 import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
-import { GameSession } from '../../../../apps/fjordfall/src/games/game-session.ts';
+import { GameSession } from '../../../../apps/fjordfall/src/games/session/game-session.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
 import { walkingFootprint } from '../../../../apps/fjordfall/src/play/physics/collision.ts';

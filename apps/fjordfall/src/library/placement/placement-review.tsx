@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import type { LibraryActions } from '../library-panel.tsx';
+import type { LibraryActions } from '../collection/library-panel.tsx';
 import type { LibraryVersion } from '../library-version.ts';
 import { previewUpdates } from './preview-updates.ts';
 

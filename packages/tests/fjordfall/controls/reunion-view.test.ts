@@ -1,8 +1,12 @@
 import { expect, it } from 'vitest';
 
-import { createReunionView } from '../../../../apps/fjordfall/src/controls/session/reunion-view.ts';
+import { createReunionView } from '../../../../apps/fjordfall/src/controls/session/rendering/create-reunion-view.ts';
 import { openAdventure } from '../../../../apps/fjordfall/src/games/outcomes/open-adventure.ts';
-import { idleInput, SoloPlay, type PlayInput } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import {
+    idleInput,
+    SoloPlay,
+    type PlayInput
+} from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const forward = { ...idleInput, aspect: 390 / 844, move: 1 };

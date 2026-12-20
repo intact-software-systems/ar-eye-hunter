@@ -3,9 +3,13 @@ import { expect, it } from 'vitest';
 
 import { mechanismClip } from '../../../../apps/fjordfall/src/parts/mechanism-clip.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
+import { neighbourToy } from '../../../../apps/fjordfall/src/scene/companions/neighbour-toy.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
-import { neighbourToy } from '../../../../apps/fjordfall/src/scene/neighbour-toy.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 it('passes a miniature of a visible nearby harmless drawing, never a friend or machine', () => {
     const world = createWorld('cove');

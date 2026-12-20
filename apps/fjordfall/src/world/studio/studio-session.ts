@@ -2,8 +2,8 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import { RoomCopies } from '../../library/room-copies.ts';
 import type { RoomSession } from '../../multiplayer/room-session.ts';
-import type { PartPose } from '../../parts/animation.ts';
-import { type PartTool } from '../../parts/part-selection.ts';
+import type { PartPose } from '../../parts/animation/animation.ts';
+import type { PartTool } from '../../parts/part-selection.ts';
 import { GraphicsQuality, type Quality } from '../../scene/graphics-quality.ts';
 import type { TerrainTool } from '../../terrain/terrain-editor.tsx';
 import { CompanionChoice } from '../companion-choice.ts';

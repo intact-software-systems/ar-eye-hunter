@@ -6,7 +6,7 @@ import {
     resolveFaceInk,
     type Volume
 } from '../drawing/extrusion.ts';
-import type { OutlineOption } from '../drawing/outline-options.ts';
+import type { OutlineOption } from '../drawing/forms/outline-options.ts';
 
 interface ThumbnailProps {
     readonly option: OutlineOption;

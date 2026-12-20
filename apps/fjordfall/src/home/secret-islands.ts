@@ -1,8 +1,12 @@
 import { defaults } from '../abilities/ability.ts';
-import { type Sketch } from '../drawing/extrusion.ts';
+import type { Sketch } from '../drawing/extrusion.ts';
 import { extrude } from '../library/village/village-drawing.ts';
 import { pine } from '../terrain/archipelago-shore.ts';
-import { baseLevel, createTerrain, type TerrainMaterial } from '../terrain/landscapes.ts';
+import {
+    baseLevel,
+    createTerrain,
+    type TerrainMaterial
+} from '../terrain/landscapes.ts';
 import {
     createObject,
     createWorld,

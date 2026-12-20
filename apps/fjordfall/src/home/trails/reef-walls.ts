@@ -1,4 +1,4 @@
-import { type TerrainMaterial } from '../../terrain/landscapes.ts';
+import type { TerrainMaterial } from '../../terrain/landscapes.ts';
 
 export function reefWalls(edits: Record<string, TerrainMaterial>) {
     // Leave the central swim lanes clear at all depths, including the

@@ -1,5 +1,9 @@
 import { colourNames } from '../../drawing/palette.ts';
-import { directionalGesture, gestures, type ShapeSettings } from '../../drawing/sculpt/shape-patch.ts';
+import {
+    directionalGesture,
+    gestures,
+    type ShapeSettings
+} from '../../drawing/sculpt/shape-patch.ts';
 
 export function PatchOptions(
     { settings, change }: {

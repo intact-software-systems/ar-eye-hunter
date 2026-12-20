@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
-import { withGait } from '../../../../apps/fjordfall/src/abilities/travel-design.ts';
-import { travelParts } from '../../../../apps/fjordfall/src/abilities/travel-parts.ts';
+import { withGait } from '../../../../apps/fjordfall/src/abilities/travel/travel-design.ts';
+import { travelParts } from '../../../../apps/fjordfall/src/abilities/travel/travel-parts.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { computePlaySpace } from '../../../../apps/fjordfall/src/play/physics/play-space.ts';
 import { PlayObject } from '../../../../apps/fjordfall/src/play/play-object.ts';

@@ -1,6 +1,6 @@
 import { extrude } from '../library/village/village-drawing.ts';
 import { SELF } from '../rules/object-rule.ts';
-import { type TerrainMaterial } from '../terrain/landscapes.ts';
+import type { TerrainMaterial } from '../terrain/landscapes.ts';
 import { createObject, createWorld } from '../world/fjord-world.ts';
 
 export function iceCave(world: ReturnType<typeof createWorld>, edits: Record<string, TerrainMaterial>) {

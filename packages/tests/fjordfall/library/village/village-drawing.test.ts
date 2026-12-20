@@ -5,7 +5,7 @@ import { AREA, computeVolume } from '../../../../../apps/fjordfall/src/drawing/e
 import { sculptStroke } from '../../../../../apps/fjordfall/src/drawing/sculpt/block-stroke.ts';
 import { createVillageDrawing } from '../../../../../apps/fjordfall/src/library/village/village-drawing.ts';
 import { villageParts } from '../../../../../apps/fjordfall/src/library/village/village-part.ts';
-import { sampleAnimation } from '../../../../../apps/fjordfall/src/parts/animation.ts';
+import { sampleAnimation } from '../../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { createTerrain } from '../../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { inspectWorld } from '../../../../../apps/fjordfall/src/world/world-file.ts';

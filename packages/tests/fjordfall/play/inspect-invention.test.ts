@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
+
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { restingCompanion } from '../../../../apps/fjordfall/src/play/companions/travelling-companion.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { restingCompanion } from '../../../../apps/fjordfall/src/play/travelling-companion.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const world = { ...createWorld('bay'), sketch: createTrout() };

@@ -8,9 +8,9 @@ import {
     createSketch,
     GRID_SIZE
 } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { computeOutlineOptions, toOutlineSketch } from '../../../../apps/fjordfall/src/drawing/outline-options.ts';
+import { computeOutlineOptions, toOutlineSketch } from '../../../../apps/fjordfall/src/drawing/forms/outline-options.ts';
+import { shapePresets } from '../../../../apps/fjordfall/src/drawing/forms/shape-presets.ts';
 import { computeOutlineRegions } from '../../../../apps/fjordfall/src/drawing/outline-regions.ts';
-import { shapePresets } from '../../../../apps/fjordfall/src/drawing/shape-presets.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import { toDrawing } from '../../../../apps/fjordfall/src/materials/face-paint.ts';
 

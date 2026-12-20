@@ -1,8 +1,13 @@
 import { useRef } from 'react';
 import type { PointerEvent } from 'react';
-import { restPose, type AnimationKey } from '../parts/animation.ts';
+
+import { restPose, type AnimationKey } from '../parts/animation/animation.ts';
+import {
+    recordedClip,
+    recordingLimit,
+    recordMotion
+} from '../parts/animation/record-motion.ts';
 import type { PartTool } from '../parts/part-selection.ts';
-import { recordedClip, recordingLimit, recordMotion } from '../parts/record-motion.ts';
 import type { Studio } from '../world/studio.ts';
 import type { FjordScene } from './fjord-scene.ts';
 

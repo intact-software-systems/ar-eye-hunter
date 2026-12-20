@@ -40,7 +40,7 @@ node_modules/.bin/tsx apps/fjordfall/audit/contact-sheet.ts whale robot
 
 Omit names for all thirteen. Use a fresh FJORDFALL_CAPTURE directory for
 each comparison and FJORDFALL_ORIGIN for another local build. Defaults are
-tmp/angles and http://127.0.0.1:4596/. The [recipes](../strokes.ts) count each
+tmp/angles and http://127.0.0.1:4596/. The [recipes](../art.ts) count each
 stroke, fill, tool change and colour change once. Camera actions are separate.
 
 The [replay](../angles.ts) uses a clean touch WebKit page per drawing at

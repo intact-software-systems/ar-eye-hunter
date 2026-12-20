@@ -8,7 +8,7 @@ import {
 } from 'vitest';
 
 import { AbilityDemo } from '../../../../../apps/fjordfall/src/abilities/ability-demo.ts';
-import { travelParts } from '../../../../../apps/fjordfall/src/abilities/travel-parts.ts';
+import { travelParts } from '../../../../../apps/fjordfall/src/abilities/travel/travel-parts.ts';
 import { createTestCourse } from '../../../../../apps/fjordfall/src/play/create-test-course.ts';
 import {
     idleInput,
@@ -23,7 +23,12 @@ import type { WorldObject } from '../../../../../apps/fjordfall/src/world/fjord-
 import { LaunchPreview } from '../../../../../apps/fjordfall/src/world/release/launch-preview.tsx';
 import { Studio } from '../../../../../apps/fjordfall/src/world/studio.ts';
 import { WorldLibrary } from '../../../../../apps/fjordfall/src/world/world-library.ts';
-import { art, boot, models, world } from './travel-fixture.ts';
+import {
+    art,
+    boot,
+    models,
+    world
+} from './travel-fixture.ts';
 
 function extent(creation: CreationMesh, frame: PlayFrame, aspect: number) {
     const camera = new THREE.PerspectiveCamera(58, aspect, .025, 300);

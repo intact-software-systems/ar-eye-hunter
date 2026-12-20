@@ -1,7 +1,13 @@
 import { expect, it } from 'vitest';
-import { depthVariants } from '../../../../apps/fjordfall/src/drawing/depth-variants.ts';
-import { AREA, computeVolume, createSketch, GRID_SIZE } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { computeToyForms } from '../../../../apps/fjordfall/src/drawing/polish-sketch.ts';
+
+import {
+    AREA,
+    computeVolume,
+    createSketch,
+    GRID_SIZE
+} from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { computeToyForms } from '../../../../apps/fjordfall/src/drawing/forms/compute-toy-forms.ts';
+import { depthVariants } from '../../../../apps/fjordfall/src/drawing/forms/depth-variants.ts';
 
 function drawing(paint: (x: number, y: number) => number) {
     const grid = createSketch().grid.map((_, i) => paint(i % GRID_SIZE, Math.floor(i / GRID_SIZE)));

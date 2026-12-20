@@ -1,4 +1,4 @@
-import { wholeCreation } from '../../parts/animation-track.ts';
+import { wholeCreation } from '../../parts/animation/animation-track.ts';
 import { transportClip } from '../../parts/transport/transport-clip.ts';
 import { SELF } from '../../rules/object-rule.ts';
 import {

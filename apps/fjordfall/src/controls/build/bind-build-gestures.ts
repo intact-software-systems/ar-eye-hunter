@@ -10,7 +10,11 @@ import {
     type GestureOptions
 } from './build-selection.ts';
 import { SculptCursor } from './sculpt-cursor.ts';
-import { extendStroke, finishStroke, type FaceStroke } from './surface-stroke.ts';
+import {
+    extendStroke,
+    finishStroke,
+    type FaceStroke
+} from './surface-stroke.ts';
 
 export function bindBuildGestures(gestures: GestureOptions, cameraOnly: boolean) {
     const { canvas, scene } = gestures;

@@ -1,9 +1,13 @@
 import { useLayoutEffect, useRef } from 'react';
 
 import { AREA, GRID_SIZE } from '../../drawing/extrusion.ts';
-import { projectBlocks, resolveDrawingSide, type BlockGrid } from '../../layers/block-projections.ts';
 import { outlineBlocks } from '../../layers/outline-blocks.ts';
-import { paintProjection } from '../../layers/projection-canvas.tsx';
+import {
+    projectBlocks,
+    resolveDrawingSide,
+    type BlockGrid
+} from '../../layers/projection/block-projections.ts';
+import { paintProjection } from '../../layers/projection/projection-canvas.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { PartPair } from './part-pairs.ts';
 

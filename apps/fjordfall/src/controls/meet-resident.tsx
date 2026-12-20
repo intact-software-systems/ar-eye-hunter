@@ -5,9 +5,9 @@ import {
 } from 'react';
 
 import { createSketch } from '../drawing/extrusion.ts';
-import { FaceWorkshop } from '../drawing/face-workshop.tsx';
+import { FaceWorkshop } from '../drawing/face/face-workshop.tsx';
 import { QuickSketch } from '../drawing/quick-sketch.tsx';
-import { isLittleFjordVillage } from '../games/little-fjord-village.ts';
+import { isLittleFjordVillage } from '../games/village/little-fjord-village.ts';
 import type { Drawing } from '../layers/drawing-layers.ts';
 import type { LibraryVersion } from '../library/library-version.ts';
 import { UseCopy } from '../library/placement/use-copy.tsx';

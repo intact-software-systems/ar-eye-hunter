@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { sceneOptions } from '../../../../apps/fjordfall/src/controls/session/start-rendering.ts';
+import { sceneOptions } from '../../../../apps/fjordfall/src/controls/session/rendering/start-rendering.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';

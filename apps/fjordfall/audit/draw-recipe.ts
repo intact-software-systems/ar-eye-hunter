@@ -2,7 +2,7 @@ import type { Page } from 'playwright';
 
 import { button } from '../../../tests/playwright/fjordfall/studio-controls.ts';
 import { colours } from '../src/drawing/palette.ts';
-import { art } from './strokes.ts';
+import { art } from './art.ts';
 
 async function paperPoint(page: Page) {
     const bounds = (await page.getByLabel('Drawing canvas').boundingBox())!;

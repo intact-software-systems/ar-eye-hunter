@@ -2,11 +2,17 @@ import { readFile } from 'node:fs/promises';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as THREE from 'three';
-import { afterEach, expect, it, vi } from 'vitest';
+import {
+    afterEach,
+    expect,
+    it,
+    vi
+} from 'vitest';
+
 import { recordDisposals } from '../../game-assets/three/record-disposals.ts';
 
 import { AREA } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { createClip } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
@@ -14,7 +20,11 @@ import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-q
 import * as previewCanvas from '../../../../apps/fjordfall/src/scene/preview-canvas.tsx';
 import { SwimPreview } from '../../../../apps/fjordfall/src/swimming/swim-preview.tsx';
 import { swimStarter } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { parseRigidModel, ThreeRigidModels } from '../../../game-assets/three/three-rigid-models.ts';
 
 const world = createWorld('bay');

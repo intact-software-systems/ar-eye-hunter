@@ -1,4 +1,4 @@
-import type { BlockGrid } from './block-projections.ts';
+import type { BlockGrid } from './projection/block-projections.ts';
 
 export function outlineBlocks(
     pen: CanvasRenderingContext2D,

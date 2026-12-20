@@ -1,15 +1,16 @@
-import { type RallarDataStore } from '@shared-web/browser/rallar-data.ts';
+import type { RallarDataStore } from '@shared-web/browser/rallar-data.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
-import { type CompanionMovement } from '../play/travelling-companion.ts';
+
+import type { CompanionMovement } from '../play/companions/travelling-companion.ts';
 import { companionId } from './bonds/introductions.ts';
 import { isBond, maxCount } from './bonds/is-bond.ts';
 import { restore, select } from './bonds/roster.ts';
 import { decodeStoredBond } from './decode-stored-bond.ts';
-import { type GroundPoint } from './fjord-world.ts';
-import { type decorations } from './house-decorations.ts';
-import { type TrickPreference } from './trick-preference.ts';
+import type { GroundPoint } from './fjord-world.ts';
+import type { decorations } from './house-decorations.ts';
+import type { TrickPreference } from './trick-preference.ts';
 
 export type TrickMove = 'Hop' | 'Spin' | 'Wiggle';
 

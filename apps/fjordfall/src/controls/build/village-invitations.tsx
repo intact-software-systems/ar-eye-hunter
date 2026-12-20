@@ -1,5 +1,9 @@
 import { packBasket, spreadBlanket } from '../../games/picnic.ts';
-import { addTrail, wheelAction, workshopWheel } from '../../games/village-invitations.ts';
+import {
+    addTrail,
+    wheelAction,
+    workshopWheel
+} from '../../games/village/village-invitations.ts';
 import { useResidentChoice } from '../../terrain/resident-choice.tsx';
 import type { FjordWorld } from '../../world/fjord-world.ts';
 

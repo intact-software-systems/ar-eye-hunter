@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
+
 import { MotionPreview } from '../../abilities/motion-preview.tsx';
-import { followingCompanion } from '../../play/travelling-companion.ts';
+import { followingCompanion } from '../../play/companions/travelling-companion.ts';
 import { prepareIsland } from '../../swimming/prepare-island.ts';
 import { SwimPreview } from '../../swimming/swim-preview.tsx';
 import type { WorldObject } from '../fjord-world.ts';

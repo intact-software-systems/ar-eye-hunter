@@ -5,7 +5,7 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import { PartColours, partColours } from '../abilities/part-colours.tsx';
 import { computeVolume } from '../drawing/extrusion.ts';
-import { fishProfile } from '../drawing/fish-profile.ts';
+import { fishProfile } from '../drawing/forms/fish-profile.ts';
 import { MountPicker } from '../drawing/mount-picker.tsx';
 import { resolveSwimHeading } from '../play/swimming/resolve-swim-heading.ts';
 import { isStripedFin, stripedFin } from '../scene/creations/striped-fin.ts';

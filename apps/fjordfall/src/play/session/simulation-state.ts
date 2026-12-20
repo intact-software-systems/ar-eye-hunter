@@ -1,13 +1,14 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
-import { isLittleFjordVillage } from '../../games/little-fjord-village.ts';
-import { VillageAdventures } from '../../games/village-adventures.ts';
-import { walkingDeck } from '../village-walk.ts';
+
+import { isLittleFjordVillage } from '../../games/village/little-fjord-village.ts';
+import { VillageAdventures } from '../../games/village/village-adventures.ts';
+import { walkingDeck } from '../village/village-walk.ts';
 
 import { AbilityTrial } from '../../abilities/ability-trial.ts';
 import { adventureFor, type Adventure } from '../../games/create-adventure.ts';
 import { startChallenge } from '../../games/creative/challenge.ts';
 import { fantasyDestination } from '../../games/fantasy/destination.ts';
-import { GameSession } from '../../games/game-session.ts';
+import { GameSession } from '../../games/session/game-session.ts';
 import type { HostPermissions } from '../../multiplayer/host-permissions.ts';
 import type { sounds } from '../../rules/rule-actions.ts';
 import { RuleTimeline } from '../../rules/rule-timeline.ts';
@@ -16,22 +17,22 @@ import type {
     GroundPoint,
     WorldObject
 } from '../../world/fjord-world.ts';
+import type { CompanionMovement } from '../companions/travelling-companion.ts';
+import { RainbowCrossing } from '../effects/rainbow-crossing.ts';
+import { WorldEffectSession } from '../effects/world-effect-session.ts';
 import { Participant, step } from '../participant.ts';
 import type { FallenBranch } from '../physics/fallen-branch.ts';
-import { LooseToys } from '../physics/loose-toys.ts';
 import { MachineTrial } from '../physics/machine-trial.ts';
 import { computePlaySpace } from '../physics/play-space.ts';
 import { Pulley } from '../physics/pulley.ts';
 import { shellFactory, type ShellFactory } from '../physics/shell-factory.ts';
+import { LooseToys } from '../physics/toys/loose-toys.ts';
 import { resolveSpawn, type WalkingPosition } from '../physics/walking-position.ts';
 import type { PlayObject } from '../play-object.ts';
-import { RainbowCrossing } from '../rainbow-crossing.ts';
-import { ResidentInvitation } from '../resident-guest.ts';
 import type { Camera, SoloPlay } from '../solo-play.ts';
 import { FishMeal } from '../swimming/fish-meal.ts';
 import { swimShore } from '../swimming/swimming-space.ts';
-import type { CompanionMovement } from '../travelling-companion.ts';
-import { WorldEffectSession } from '../world-effect-session.ts';
+import { ResidentInvitation } from '../village/resident-guest.ts';
 import { createPlayObjects } from './create-play-objects.ts';
 
 export class SimulationState {

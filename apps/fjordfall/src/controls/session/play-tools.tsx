@@ -1,8 +1,8 @@
 import { Volume2, VolumeX } from 'lucide-react';
 
 import { effectRadius, type RainbowBridgeControl } from '../../abilities/world-effect.ts';
+import { bridgeReach } from '../../play/effects/rainbow-bridge.ts';
 import { explorerGestures } from '../../play/explorer-gesture.ts';
-import { bridgeReach } from '../../play/rainbow-bridge.ts';
 import { useResidentChoice } from '../../terrain/resident-choice.tsx';
 import type * as PlaySession from '../play-session.tsx';
 import { useExplorer, useSoundSettings } from '../settings/device-settings.tsx';

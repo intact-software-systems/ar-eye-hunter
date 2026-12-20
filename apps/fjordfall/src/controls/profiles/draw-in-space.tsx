@@ -1,13 +1,22 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState
+} from 'react';
 
-import { AREA, computeVolume, MAX_DEPTH } from '../../drawing/extrusion.ts';
+import {
+    AREA,
+    computeVolume,
+    MAX_DEPTH
+} from '../../drawing/extrusion.ts';
 import type { SpaceGuide } from '../../drawing/sculpt/space-guide.ts';
 import { computeSpaceStroke, type Section } from '../../drawing/sculpt/space-stroke.ts';
-import { ProjectionCanvas } from '../../layers/projection-canvas.tsx';
+import { ProjectionCanvas } from '../../layers/projection/projection-canvas.tsx';
 import { focusTool } from '../../parts/selection-draft.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { ModelPreview } from '../trick-stage.tsx';
+import { ModelPreview } from '../tricks/trick-stage.tsx';
 import { PlaneSize } from './profile-views.tsx';
 import { useDrawingPlane } from './use-drawing-plane.ts';
 import type { ShapeDialogProps } from './use-shape-preview.ts';

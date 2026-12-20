@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { activeGait } from '../../../../../apps/fjordfall/src/abilities/travel-design.ts';
+import { activeGait } from '../../../../../apps/fjordfall/src/abilities/travel/travel-design.ts';
 import { createSketch, MAX_DEPTH } from '../../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { createAdventure } from '../../../../../apps/fjordfall/src/games/create-adventure.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';

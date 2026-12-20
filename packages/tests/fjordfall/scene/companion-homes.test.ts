@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { restingFriends } from '../../../../apps/fjordfall/src/scene/companion-homes.ts';
+import { restingFriends } from '../../../../apps/fjordfall/src/scene/companions/homes/companion-homes.ts';
 import { FogLamps } from '../../../../apps/fjordfall/src/scene/landscape/fog-lamps.ts';
 import { Precipitation } from '../../../../apps/fjordfall/src/scene/landscape/precipitation.ts';
 import { placeCompanionHome } from '../../../../apps/fjordfall/src/scene/rendering/stage-visitors.ts';

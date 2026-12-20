@@ -1,9 +1,15 @@
-import type { BlockGrid } from '../../layers/block-projections.ts';
 import type { Drawing } from '../../layers/drawing-layers.ts';
 import { lockedDrawingBlocks } from '../../layers/locked-drawing-blocks.ts';
+import type { BlockGrid } from '../../layers/projection/block-projections.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { computeStroke } from '../board/stroke.ts';
-import { AREA, computeVolume, GRID_SIZE, resolveFaceInk, type Volume } from '../extrusion.ts';
+import {
+    AREA,
+    computeVolume,
+    GRID_SIZE,
+    resolveFaceInk,
+    type Volume
+} from '../extrusion.ts';
 import { visibleSurface } from './block-stroke.ts';
 import { intersectProfile } from './intersect-profile.ts';
 import { strokeProfileWidth } from './stroke-profile-width.ts';

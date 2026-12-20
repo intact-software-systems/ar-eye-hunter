@@ -1,7 +1,12 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import {
+    createContext,
+    useContext,
+    useState,
+    type ReactNode
+} from 'react';
 
 import { createSketch } from '../../drawing/extrusion.ts';
-import { firstShape } from '../../drawing/first-shape.ts';
+import { firstShape } from '../../drawing/forms/first-shape.ts';
 import { QuickSketch } from '../../drawing/quick-sketch.tsx';
 import { creativeSpot } from '../../play/creative-spot.ts';
 import { createObject, type GroundPoint } from '../../world/fjord-world.ts';

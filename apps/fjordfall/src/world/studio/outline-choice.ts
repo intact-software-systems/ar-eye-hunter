@@ -1,14 +1,14 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
-import { computeOutlineOptions, toOutlineSketch } from '../../drawing/outline-options.ts';
-import { computeOutlineRegions } from '../../drawing/outline-regions.ts';
+import { computeOutlineOptions, toOutlineSketch } from '../../drawing/forms/outline-options.ts';
 import {
     canAdjustOutlineDepth,
     computeRoundDepth,
     isOutlineDepth,
     type OutlineChoice
-} from '../../drawing/outline-volume.ts';
-import { strokeEffects } from '../../drawing/round-sections.ts';
+} from '../../drawing/forms/outline-volume.ts';
+import { strokeEffects } from '../../drawing/forms/round-sections.ts';
+import { computeOutlineRegions } from '../../drawing/outline-regions.ts';
 import { computeThickness, type ThicknessAction } from '../../drawing/thickness-selection.ts';
 import type { Drawing } from '../../layers/drawing-layers.ts';
 import type { OutlinePreview } from './outline-preview.ts';

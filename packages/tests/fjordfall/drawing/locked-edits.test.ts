@@ -1,11 +1,24 @@
 import { expect, it } from 'vitest';
+
 import { finishSculpting, startSculpting } from '../../../../apps/fjordfall/src/controls/sculpt-gesture.ts';
-import { computeVolume, createSketch, type Sketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import {
+    computeVolume,
+    createSketch,
+    type Sketch
+} from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { sculptFootprint, type BlockStroke } from '../../../../apps/fjordfall/src/drawing/sculpt/block-stroke.ts';
-import { computeSilhouette } from '../../../../apps/fjordfall/src/drawing/sculpt/silhouette.ts';
-import { editProjection, projectBlocks } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
-import { bakedSketch, composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { computeSilhouette } from '../../../../apps/fjordfall/src/drawing/sculpt/silhouette/silhouette.ts';
+import {
+    bakedSketch,
+    composeDrawing,
+    drawingLayer
+} from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
+import { editProjection, projectBlocks } from '../../../../apps/fjordfall/src/layers/projection/block-projections.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { openStudioView, type StudioView } from '../../../../apps/fjordfall/src/world/studio-view.ts';
 
 const world = createWorld('bay');

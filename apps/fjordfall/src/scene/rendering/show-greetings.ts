@@ -1,5 +1,9 @@
 import { physicsFor } from '../../play/physics/material-physics.ts';
-import { meetingFocus, meetingTicks, reactionAtTick } from '../companion-reaction.ts';
+import {
+    meetingFocus,
+    meetingTicks,
+    reactionAtTick
+} from '../companions/companion-reaction.ts';
 import type { SceneStage } from './scene-stage.ts';
 
 // A chair or bed sets the resting position. Each reaction moves relative to that seat.

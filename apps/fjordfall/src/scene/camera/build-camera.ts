@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+
 import {
     direction,
     followDrawing,
@@ -14,7 +15,11 @@ import { captureCamera } from './capture-camera.ts';
 
 import { COVE_GROUND } from '../../world/cove.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { computePreviewBounds, fitFrame, tangent } from './camera-fit.ts';
+import {
+    computePreviewBounds,
+    fitFrame,
+    tangent
+} from './camera-fit.ts';
 import { CameraPoses, type CameraPose } from './camera-poses.ts';
 
 function workspaceKey({ worldId, room, mode, purpose, item, companions = [] }: BuildCamera.Workspace) {

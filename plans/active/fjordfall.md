@@ -792,7 +792,7 @@ controls and low-frequency readouts. See [decisions FJ1–FJ15](../../docs/decis
   to the parent transform. Support per-part abilities, pivot, direction, travel and lighting.
   Keep stationary cells in the parent mesh. Picking, visible geometry, interaction and
   camera anchors follow transforms. Remap copied references and surface broken references.
-- [ ] **Animation.** In `parts/animation.ts` and `parts/timeline.tsx` record translation,
+- [ ] **Animation.** In `parts/animation/animation.ts` and `parts/animation/timeline.tsx` record translation,
   rotation and scale at key times. Interpolate position and scale and continuous angular
   motion. Scrub, preview, edit, remove, loop, reverse, repeat and adjust duration and speed.
   Provide Flap, Swing, Pulse, Bounce, Shake and Spin. Abilities and rules start and stop
@@ -831,8 +831,8 @@ controls and low-frequency readouts. See [decisions FJ1–FJ15](../../docs/decis
 
 ### Phase 5 • Games and templates
 
-- [ ] **Rules of play.** Create `games/game-definition.ts`, `games/game-session.ts` and
-  `games/game-editor.tsx`. Configure collectibles, ordered checkpoints, timers, scores,
+- [ ] **Rules of play.** Create `games/game-definition.ts`, `games/session/game-session.ts` and
+  `games/editor/game-editor.tsx`. Configure collectibles, ordered checkpoints, timers, scores,
   teams, spawn points, inventory, victory conditions, respawn and session leaderboards.
   Include free play. Expose objective progress, time, place and restart in the HUD. Use
   host ticks, one award per eligible contact, stable tie handling and checkpoint respawn.
@@ -874,7 +874,7 @@ controls and low-frequency readouts. See [decisions FJ1–FJ15](../../docs/decis
 ### Phase 7 • Personal library and private sharing
 
 - [ ] **Local library.** Extend `world/world-library.ts`, `world/studio-files.ts` and
-  `library/library-panel.tsx` for named folders, thumbnails, reusable creations, worlds and
+  `library/collection/library-panel.tsx` for named folders, thumbnails, reusable creations, worlds and
   game templates. Keep version history. Restore as a new revision. Export/import separately.
   Copy parts, abilities, rules and clips, remap internal IDs, and require a new selection
   for external references. Never import session authority or executable content.

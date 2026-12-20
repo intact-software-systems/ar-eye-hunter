@@ -1,12 +1,21 @@
 import { expect, it } from 'vitest';
 
-import { adjacentCell, AREA, computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import {
+    adjacentCell,
+    AREA,
+    computeVolume,
+    createSketch
+} from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { spaceGuide } from '../../../../apps/fjordfall/src/drawing/sculpt/space-guide.ts';
 import { computeSpaceStroke } from '../../../../apps/fjordfall/src/drawing/sculpt/space-stroke.ts';
-import { projectBlocks, resolveDrawingSide } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
+import { projectBlocks, resolveDrawingSide } from '../../../../apps/fjordfall/src/layers/projection/block-projections.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const centre = 2080;
 const sketch = createSketch();

@@ -1,4 +1,4 @@
-import { MaterialSlider } from '../../materials/material-slider.tsx';
+import { MaterialSlider } from '../../materials/picker/material-slider.tsx';
 import {
     materialFor,
     materials,

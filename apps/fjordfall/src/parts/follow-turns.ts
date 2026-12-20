@@ -1,4 +1,8 @@
-import { restPose, sampleAnimation, type PartPose } from './animation.ts';
+import {
+    restPose,
+    sampleAnimation,
+    type PartPose
+} from './animation/animation.ts';
 import type { ObjectPart } from './part-selection.ts';
 
 export const turnLimit = 30;

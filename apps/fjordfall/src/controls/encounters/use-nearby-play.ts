@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-import { meetingPlace } from '../../play/playground-friends.ts';
+import { meetingPlace } from '../../play/companions/playground-friends.ts';
 import { haveMet, type CompanionBond } from '../../world/companion-choice.ts';
 import { favouriteExchange } from '../../world/trick-preference.ts';
 import { pairDance } from './use-greeting.ts';

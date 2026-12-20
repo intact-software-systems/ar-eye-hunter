@@ -7,8 +7,8 @@ import {
     computeVolume,
     createSketch
 } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { firstShape } from '../../../../apps/fjordfall/src/drawing/first-shape.ts';
-import { computeSilhouette, type SilhouetteEdit } from '../../../../apps/fjordfall/src/drawing/sculpt/silhouette.ts';
+import { firstShape } from '../../../../apps/fjordfall/src/drawing/forms/first-shape.ts';
+import { computeSilhouette, type SilhouetteEdit } from '../../../../apps/fjordfall/src/drawing/sculpt/silhouette/silhouette.ts';
 import { drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import {
     createObject,

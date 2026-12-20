@@ -1,4 +1,4 @@
-import type { CompanionChoice, CompanionBond } from '../companion-choice.ts';
+import type { CompanionBond, CompanionChoice } from '../companion-choice.ts';
 import { clearTrickPreference } from '../trick-preference.ts';
 import { cleanIntroductions, companionId } from './introductions.ts';
 

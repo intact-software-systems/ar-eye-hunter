@@ -1,11 +1,12 @@
 import { useContext } from 'react';
+
 import { abilityLabel } from '../../abilities/ability.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
-import { type WorldObject } from '../fjord-world.ts';
-import { type Studio } from '../studio.ts';
+import type { WorldObject } from '../fjord-world.ts';
+import type { Studio } from '../studio.ts';
 import { toggleMember } from './group-tools.tsx';
 import { MachineTrace } from './machine-connections.tsx';
-import { type ObjectIntent } from './object-panel.tsx';
+import type { ObjectIntent } from './object-panel.tsx';
 
 function buildCards(objects: readonly WorldObject[], list: ObjectIntent) {
     const cards = objects.map((object) => {

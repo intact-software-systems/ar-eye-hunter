@@ -1,4 +1,9 @@
-import { type CompanionBond, type CompanionHouse, type GrowthStage, type HomeDecoration } from '../companion-choice.ts';
+import type {
+    CompanionBond,
+    CompanionHouse,
+    GrowthStage,
+    HomeDecoration
+} from '../companion-choice.ts';
 import { decorations } from '../house-decorations.ts';
 
 export function areDiscoveries(value: unknown): value is NonNullable<CompanionBond['discoveries']> {

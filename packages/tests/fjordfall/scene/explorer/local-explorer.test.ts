@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { explorerLooks } from '../../../../../apps/fjordfall/src/controls/explorer/explorer.ts';
-import { sceneOptions } from '../../../../../apps/fjordfall/src/controls/session/start-rendering.ts';
+import { sceneOptions } from '../../../../../apps/fjordfall/src/controls/session/rendering/start-rendering.ts';
 import { instantiate } from '../../../../../apps/fjordfall/src/games/templates.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { disposeTree } from '../../../../../apps/fjordfall/src/scene/dispose-tree.ts';

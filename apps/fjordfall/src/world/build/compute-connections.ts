@@ -1,8 +1,8 @@
 import { SELF, type ObjectRule } from '../../rules/object-rule.ts';
 import { isAnimationAction } from '../../rules/rule-actions.ts';
 import { targetLabel } from '../../rules/rule-sentence.ts';
-import { type WorldObject } from '../fjord-world.ts';
-import { type StudioView } from '../studio-view.ts';
+import type { WorldObject } from '../fjord-world.ts';
+import type { StudioView } from '../studio-view.ts';
 
 export interface Connection {
     readonly id: string;

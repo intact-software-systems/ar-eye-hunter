@@ -1,7 +1,11 @@
 import { computeLooseMounts } from '../drawing/block-mount.ts';
-import { AREA, computeVolume, GRID_SIZE } from '../drawing/extrusion.ts';
-import { resolveFillInk } from '../drawing/outline-volume.ts';
-import { projectBlocks, resolveDrawingSide } from '../layers/block-projections.ts';
+import {
+    AREA,
+    computeVolume,
+    GRID_SIZE
+} from '../drawing/extrusion.ts';
+import { resolveFillInk } from '../drawing/forms/outline-volume.ts';
+import { projectBlocks, resolveDrawingSide } from '../layers/projection/block-projections.ts';
 import { paintFaces } from '../materials/face-paint.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 
@@ -26,7 +30,8 @@ export function stageFace(source: WorldObject, copy: WorldObject): WorldObject {
     const { width, height, blocks, face } = view;
     const block = Math.floor(design.face / 6);
     const x = (block % GRID_SIZE - volume.minX + .5) * width / (volume.maxX - volume.minX + 1);
-    const y = (Math.floor(block % AREA / GRID_SIZE) - volume.minRow + .5) * height / (volume.maxRow - volume.minRow + 1);
+    const y = (Math.floor(block % AREA / GRID_SIZE) - volume.minRow + .5) * height /
+        (volume.maxRow - volume.minRow + 1);
     const eyeRow = width < 5 && design.style === 'Pair' ? '.#.#.' : eyes[design.style];
     const rows = [eyeRow];
     if (design.mouth) {
@@ -35,9 +40,7 @@ export function stageFace(source: WorldObject, copy: WorldObject): WorldObject {
         }
         rows.push(...mouths[design.mouth]);
     }
-    const offsets = rows.flatMap((row, dy) =>
-        [...row].flatMap((mark, dx) => mark === '#' ? [{ dx: dx - 2, dy }] : [])
-    );
+    const offsets = rows.flatMap((row, dy) => [...row].flatMap((mark, dx) => mark === '#' ? [{ dx: dx - 2, dy }] : []));
 
     // Slide the expression to the nearest intact patch. Never bridge a hole or add blocks.
     let best = Infinity;

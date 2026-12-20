@@ -3,8 +3,8 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { setAbility } from '../abilities/ability.ts';
 import type { Drawing } from '../layers/drawing-layers.ts';
 import type { LibraryVersion } from '../library/library-version.ts';
-import type { PartPose } from '../parts/animation.ts';
-import type { CompanionMovement } from '../play/travelling-companion.ts';
+import type { PartPose } from '../parts/animation/animation.ts';
+import type { CompanionMovement } from '../play/companions/travelling-companion.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import {
     createWorld,

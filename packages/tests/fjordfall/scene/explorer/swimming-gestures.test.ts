@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
-import { sceneOptions } from '../../../../../apps/fjordfall/src/controls/session/start-rendering.ts';
+import { sceneOptions } from '../../../../../apps/fjordfall/src/controls/session/rendering/start-rendering.ts';
 import { explorerGestures } from '../../../../../apps/fjordfall/src/play/explorer-gesture.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { disposeTree } from '../../../../../apps/fjordfall/src/scene/dispose-tree.ts';

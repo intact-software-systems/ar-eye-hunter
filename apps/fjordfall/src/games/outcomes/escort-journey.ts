@@ -1,7 +1,7 @@
-import { type Participant } from '../../play/participant.ts';
-import { type PlayObject } from '../../play/play-object.ts';
-import { type GameDefinition } from '../game-definition.ts';
-import { type GameSession } from '../game-session.ts';
+import type { Participant } from '../../play/participant.ts';
+import type { PlayObject } from '../../play/play-object.ts';
+import type { GameDefinition } from '../game-definition.ts';
+import type { GameSession } from '../session/game-session.ts';
 import { move, near } from './adventure-movement.ts';
 
 export class EscortJourney {

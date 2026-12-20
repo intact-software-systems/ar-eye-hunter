@@ -1,13 +1,17 @@
 import { expect, it } from 'vitest';
 
-import { travelParts } from '../../../../apps/fjordfall/src/abilities/travel-parts.ts';
+import { travelParts } from '../../../../apps/fjordfall/src/abilities/travel/travel-parts.ts';
 import { computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import { drawingGift } from '../../../../apps/fjordfall/src/library/drawing-gift.ts';
 import { extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { stripedFin } from '../../../../apps/fjordfall/src/scene/creations/striped-fin.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { readWorldFile } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const base = createObject(createWorld('private'), 'private-object', { x: -5, z: 6 });

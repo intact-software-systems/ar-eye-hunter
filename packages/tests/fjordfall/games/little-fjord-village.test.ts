@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
-import { littleFjordVillage } from '../../../../apps/fjordfall/src/games/little-fjord-village.ts';
+
+import { littleFjordVillage } from '../../../../apps/fjordfall/src/games/village/little-fjord-village.ts';
 import { extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
-import { villageCrossing, VillageWalk } from '../../../../apps/fjordfall/src/play/village-walk.ts';
+import { villageCrossing, VillageWalk } from '../../../../apps/fjordfall/src/play/village/village-walk.ts';
 import { createObject, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 

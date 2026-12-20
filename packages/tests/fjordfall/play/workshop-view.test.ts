@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
-import { littleFjordVillage } from '../../../../apps/fjordfall/src/games/little-fjord-village.ts';
-import { millTrail } from '../../../../apps/fjordfall/src/home/trails/mill.ts';
+
+import { littleFjordVillage } from '../../../../apps/fjordfall/src/games/village/little-fjord-village.ts';
+import { millTrail } from '../../../../apps/fjordfall/src/home/trails/mill-trail.ts';
 import { extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';

@@ -1,6 +1,6 @@
-import { type TerrainMaterial } from '../landscapes.ts';
-import { type Cell } from '../voxel-world.ts';
-import { type Room } from './room-plan.ts';
+import type { TerrainMaterial } from '../landscapes.ts';
+import type { Cell } from '../voxel-world.ts';
+import type { Room } from './room-plan.ts';
 
 interface Stair {
     readonly room: Room;

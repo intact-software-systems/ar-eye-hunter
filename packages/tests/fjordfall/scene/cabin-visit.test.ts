@@ -1,11 +1,19 @@
 import * as THREE from 'three';
-import { expect, it, vi } from 'vitest';
+import {
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
-import { followingCompanion } from '../../../../apps/fjordfall/src/play/travelling-companion.ts';
-import { CabinVisit } from '../../../../apps/fjordfall/src/scene/cabin-visit.ts';
-import { cabinFurniture, cabinScale, createCompanionHouse } from '../../../../apps/fjordfall/src/scene/companion-house.ts';
+import { followingCompanion } from '../../../../apps/fjordfall/src/play/companions/travelling-companion.ts';
+import { CabinVisit } from '../../../../apps/fjordfall/src/scene/companions/homes/cabin-visit.ts';
+import {
+    cabinFurniture,
+    cabinScale,
+    createCompanionHouse
+} from '../../../../apps/fjordfall/src/scene/companions/homes/companion-house.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 

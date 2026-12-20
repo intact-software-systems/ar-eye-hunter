@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 
-import { resolveGuestActivity, type ResidentGuest } from '../../play/resident-guest.ts';
+import { resolveGuestActivity, type ResidentGuest } from '../../play/village/resident-guest.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import { ResidentPortrait } from '../../terrain/resident-choice.tsx';
 import type { ResidentName } from '../../terrain/residents.ts';

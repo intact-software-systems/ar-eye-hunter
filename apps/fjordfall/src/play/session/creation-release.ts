@@ -1,10 +1,10 @@
 import { controlsMotion } from '../../abilities/ability.ts';
+import type { CompanionMovement } from '../companions/travelling-companion.ts';
 import { Participant, step } from '../participant.ts';
 import type { PlaySpace } from '../physics/play-space.ts';
 import { resolveSpawn } from '../physics/walking-position.ts';
 import type { PlayObject } from '../play-object.ts';
 import { frameArrival } from '../travel/participant-camera.ts';
-import type { CompanionMovement } from '../travelling-companion.ts';
 import { verticalFovDegrees } from '../visibility.ts';
 import { moveCompanion } from './move-companion.ts';
 import { setCompanion } from './set-companion.ts';

@@ -6,11 +6,11 @@ import {
 
 import { exposedFaces } from '../../../../apps/fjordfall/src/drawing/exposed-faces.ts';
 import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { projectBlocks } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
+import { projectBlocks } from '../../../../apps/fjordfall/src/layers/projection/block-projections.ts';
 import { readVersionFile } from '../../../../apps/fjordfall/src/library/library-version.ts';
-import { applyFinish } from '../../../../apps/fjordfall/src/materials/apply-finish.ts';
-import { computeFinishArea, type FinishScope } from '../../../../apps/fjordfall/src/materials/finish-area.ts';
+import { applyFinish } from '../../../../apps/fjordfall/src/materials/finishes/apply-finish.ts';
+import { computeFinishArea, type FinishScope } from '../../../../apps/fjordfall/src/materials/finishes/finish-area.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { SurfaceAtlas } from '../../../../apps/fjordfall/src/scene/voxel-mesh.ts';
 import {

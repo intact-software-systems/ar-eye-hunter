@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { ShoreMotion } from '../../../../../apps/fjordfall/src/scene/landscape/shore-motion.ts';
+import { ShoreMotion } from '../../../../../apps/fjordfall/src/scene/landscape/cove/shore-motion.ts';
 
 it('a wake travels from the swimming drawing towards the bank, bends reeds, then dies away', () => {
     const motion = new ShoreMotion();

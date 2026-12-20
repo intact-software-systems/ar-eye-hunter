@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
+
 import { ingredientChoices } from '../../../../apps/fjordfall/src/games/game-definition.ts';
-import { GameSession } from '../../../../apps/fjordfall/src/games/game-session.ts';
+import { GameSession } from '../../../../apps/fjordfall/src/games/session/game-session.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
 import { walkingFootprint } from '../../../../apps/fjordfall/src/play/physics/collision.ts';

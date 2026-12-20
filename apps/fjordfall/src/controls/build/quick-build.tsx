@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+    useEffect,
+    useRef,
+    useState
+} from 'react';
+
+import { Preview } from '../../library/collection/portrait-card.tsx';
 import { versionHeads, type LibraryVersion } from '../../library/library-version.ts';
 import { UseCopy } from '../../library/placement/use-copy.tsx';
-import { Preview } from '../../library/portrait-card.tsx';
 import { groundLevel } from '../../terrain/voxel-world.ts';
 import type { GroundPoint } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';

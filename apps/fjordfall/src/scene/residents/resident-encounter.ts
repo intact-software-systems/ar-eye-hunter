@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import type { ThreeRigidModels } from '../../../../../packages/game-assets/three/three-rigid-models.ts';
 
-import { isLittleFjordVillage } from '../../games/little-fjord-village.ts';
+import { isLittleFjordVillage } from '../../games/village/little-fjord-village.ts';
 import type { PlayFrame } from '../../play/solo-play.ts';
 import type { FjordWorld, GroundPoint } from '../../world/fjord-world.ts';
 import type { CreationMesh } from '../creations/creation-mesh.ts';

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { projectBlocks, resolveDrawingSide } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
+import { projectBlocks, resolveDrawingSide } from '../../../../apps/fjordfall/src/layers/projection/block-projections.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 it.each([[0, 'Back'], [1, 'Right'], [2, 'Front'], [3, 'Left']] as const)('finds the original trout drawing with forward %i at %s', (forward, side) => {

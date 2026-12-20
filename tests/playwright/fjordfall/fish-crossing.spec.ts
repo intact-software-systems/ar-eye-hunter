@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { littleFjordVillage } from '../../../apps/fjordfall/src/games/little-fjord-village.ts';
+import { littleFjordVillage } from '../../../apps/fjordfall/src/games/village/little-fjord-village.ts';
 import { extrude } from '../../../apps/fjordfall/src/library/village/village-drawing.ts';
 import { createObject } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 

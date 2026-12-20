@@ -1,6 +1,10 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import {
+    useMemo,
+    useState,
+    type ReactNode
+} from 'react';
 
-import { ProjectionCanvas } from '../layers/projection-canvas.tsx';
+import { ProjectionCanvas } from '../layers/projection/projection-canvas.tsx';
 import { computeStroke } from './board/stroke.ts';
 import { GRID_SIZE, type Sketch } from './extrusion.ts';
 import { colourNames, colours } from './palette.ts';

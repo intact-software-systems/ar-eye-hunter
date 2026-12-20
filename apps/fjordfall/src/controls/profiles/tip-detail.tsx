@@ -1,6 +1,11 @@
 import { useLayoutEffect, useRef } from 'react';
 
-import { AREA, computeVolume, GRID_SIZE, type Sketch } from '../../drawing/extrusion.ts';
+import {
+    AREA,
+    computeVolume,
+    GRID_SIZE,
+    type Sketch
+} from '../../drawing/extrusion.ts';
 import type { Patch } from './use-patch.ts';
 
 export function TipDetail({ base, patch }: { readonly base: Sketch; readonly patch: Patch; }) {

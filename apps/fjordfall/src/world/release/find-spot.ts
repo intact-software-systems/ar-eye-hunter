@@ -1,5 +1,9 @@
-import { type Placement } from '../collection.ts';
-import { type FjordWorld, type GroundPoint, type WorldObject } from '../fjord-world.ts';
+import type { Placement } from '../collection.ts';
+import type {
+    FjordWorld,
+    GroundPoint,
+    WorldObject
+} from '../fjord-world.ts';
 import { computeFootprint, type Footprint } from '../geometry/footprint.ts';
 import { computeWaterDepth } from '../geometry/placement-bounds.ts';
 import { createClearanceCheck, createSiteCheck } from './site-clearance.ts';

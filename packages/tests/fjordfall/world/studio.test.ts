@@ -14,7 +14,7 @@ import {
 import type { LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
 import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/publication/room-edits.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
-import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { createClip } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import type { ObjectPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { defaultBehavior } from '../../../../apps/fjordfall/src/play/autonomy.ts';
 import {

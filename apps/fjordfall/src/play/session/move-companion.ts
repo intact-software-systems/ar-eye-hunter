@@ -1,7 +1,11 @@
+import {
+    flightReach,
+    flyAlongside,
+    scoutAhead
+} from '../companions/travelling-companion.ts';
 import type { Participant } from '../participant.ts';
 import { swimAlongside } from '../swimming/swim-alongside.ts';
 import type { Steering } from '../swimming/swimmer-view.ts';
-import { flightReach, flyAlongside, scoutAhead } from '../travelling-companion.ts';
 import type { SimulationState } from './simulation-state.ts';
 
 export function moveCompanion(

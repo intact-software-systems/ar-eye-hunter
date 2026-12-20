@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
+
 import { AREA, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { favouriteInks, materialSample } from '../../../../apps/fjordfall/src/materials/material-sample.ts';
+import { favouriteInks, materialSample } from '../../../../apps/fjordfall/src/materials/picker/material-sample.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const grid = createSketch().grid.slice();

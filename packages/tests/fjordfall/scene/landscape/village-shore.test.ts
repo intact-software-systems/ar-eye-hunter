@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
-import { littleFjordVillage } from '../../../../../apps/fjordfall/src/games/little-fjord-village.ts';
+
+import { littleFjordVillage } from '../../../../../apps/fjordfall/src/games/village/little-fjord-village.ts';
 import { VillageShore } from '../../../../../apps/fjordfall/src/scene/landscape/village-shore.ts';
 
 const terrain = littleFjordVillage('test').terrain!;

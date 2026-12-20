@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { BLOCK_SIZE } from '../../drawing/extrusion.ts';
-import type { PartPose } from '../../parts/animation.ts';
+import type { PartPose } from '../../parts/animation/animation.ts';
 import { samplePartPose } from '../../parts/follow-turns.ts';
 import type { ObjectPart } from '../../parts/part-selection.ts';
 import type { SoloFrame } from '../../play/solo-play.ts';

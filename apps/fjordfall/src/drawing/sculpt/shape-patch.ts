@@ -1,12 +1,17 @@
-import { type Drawing } from '../../layers/drawing-layers.ts';
+import type { Drawing } from '../../layers/drawing-layers.ts';
 import { wrapScarf } from '../../materials/wrap-scarf.ts';
-import { type WorldObject } from '../../world/fjord-world.ts';
-import { AREA, computeVolume, GRID_SIZE, type SceneHit } from '../extrusion.ts';
+import type { WorldObject } from '../../world/fjord-world.ts';
+import {
+    AREA,
+    computeVolume,
+    GRID_SIZE,
+    type SceneHit
+} from '../extrusion.ts';
 import { protectedPartIssue } from '../revision/reconcile-parts.ts';
 import { movePatch } from './move-patch.ts';
 import { reflect } from './reflected-blocks.ts';
 import { sculptPatch } from './sculpt-patch.ts';
-import { computeSilhouette } from './silhouette.ts';
+import { computeSilhouette } from './silhouette/silhouette.ts';
 
 export const gestures = [
     'Pull / push',

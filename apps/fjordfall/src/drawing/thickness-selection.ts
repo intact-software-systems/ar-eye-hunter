@@ -1,7 +1,7 @@
 import { selectArea } from '../layers/selection/drawing-selection.ts';
 import { AREA, GRID_SIZE } from './extrusion.ts';
+import { computeRoundSections, type ColumnThickness } from './forms/round-sections.ts';
 import { floodPixels } from './outline-regions.ts';
-import { computeRoundSections, type ColumnThickness } from './round-sections.ts';
 
 export interface ThicknessSelectionEdit {
     readonly mode: 'Pick' | 'Add' | 'Remove';

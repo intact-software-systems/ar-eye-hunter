@@ -1,16 +1,25 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
-import { type RefObject } from 'react';
+
+import type { RefObject } from 'react';
+
 import { drawOnLayer, type Drawing } from '../../layers/drawing-layers.ts';
-import { type DrawingOptions } from '../../layers/drawing-options.tsx';
-import { type DrawingFeed } from '../../layers/live-drawing.tsx';
+import type { DrawingOptions } from '../../layers/drawing-options.tsx';
+import type { DrawingFeed } from '../../layers/live-drawing.tsx';
 import { mergeWorld } from '../../multiplayer/publication/merge-world.ts';
 import { replaceObject, type FjordWorld } from '../../world/fjord-world.ts';
-import { type Studio } from '../../world/studio.ts';
+import type { Studio } from '../../world/studio.ts';
 import { GRID_SIZE, type Sketch } from '../extrusion.ts';
-import { type BoardProps } from './board-gesture.ts';
-import { cell, drawHints, drawPointer, renderBoard, revealCursor, type DrawingView } from './board-view.ts';
+import type { BoardProps } from './board-gesture.ts';
+import {
+    cell,
+    drawHints,
+    drawPointer,
+    renderBoard,
+    revealCursor,
+    type DrawingView
+} from './board-view.ts';
 import { StrokePath } from './stroke-path.ts';
-import { type Stroke } from './stroke.ts';
+import type { Stroke } from './stroke.ts';
 
 function magnifyFill(pen: CanvasRenderingContext2D, step: number, index: number) {
     const { width, height } = pen.canvas;

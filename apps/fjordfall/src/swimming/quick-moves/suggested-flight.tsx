@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { proposeTravel } from '../../abilities/travel-design.ts';
+import { proposeTravel } from '../../abilities/travel/travel-design.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import { releaseCreation } from '../../world/release-creation.ts';
 import { prepareLaunch } from '../../world/release/launch.ts';

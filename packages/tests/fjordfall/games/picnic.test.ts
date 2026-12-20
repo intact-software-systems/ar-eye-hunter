@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest';
-import { littleFjordVillage } from '../../../../apps/fjordfall/src/games/little-fjord-village.ts';
-import { packBasket, picnicAtMarket, spreadBlanket } from '../../../../apps/fjordfall/src/games/picnic.ts';
+
+import {
+    packBasket,
+    picnicAtMarket,
+    spreadBlanket
+} from '../../../../apps/fjordfall/src/games/picnic.ts';
+import { littleFjordVillage } from '../../../../apps/fjordfall/src/games/village/little-fjord-village.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 it('opens the picnic only when a carried or hoisted basket comes down beside the market', () => {

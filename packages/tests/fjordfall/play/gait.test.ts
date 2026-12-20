@@ -8,8 +8,8 @@ import {
     proposeTravel,
     withoutGait,
     withTravelPart
-} from '../../../../apps/fjordfall/src/abilities/travel-design.ts';
-import { computeTravelFit, travelParts } from '../../../../apps/fjordfall/src/abilities/travel-parts.ts';
+} from '../../../../apps/fjordfall/src/abilities/travel/travel-design.ts';
+import { computeTravelFit, travelParts } from '../../../../apps/fjordfall/src/abilities/travel/travel-parts.ts';
 import { PlayObject } from '../../../../apps/fjordfall/src/play/play-object.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';

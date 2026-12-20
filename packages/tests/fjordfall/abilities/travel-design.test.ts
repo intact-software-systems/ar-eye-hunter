@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 
 import { defaults, setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
-import { proposeTravel, withTravelPart } from '../../../../apps/fjordfall/src/abilities/travel-design.ts';
+import { proposeTravel, withTravelPart } from '../../../../apps/fjordfall/src/abilities/travel/travel-design.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { wholeCreation } from '../../../../apps/fjordfall/src/parts/animation-track.ts';
-import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { wholeCreation } from '../../../../apps/fjordfall/src/parts/animation/animation-track.ts';
+import { createClip } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const world = { ...createWorld('bay'), sketch: createTrout() };

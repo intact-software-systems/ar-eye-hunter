@@ -7,8 +7,12 @@ import {
     computeVolume,
     createSketch
 } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { bakedSketch, composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
-import { createClip, sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import {
+    bakedSketch,
+    composeDrawing,
+    drawingLayer
+} from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
+import { createClip, sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import {
     computePair,
     findPairs,

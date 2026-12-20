@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { questWarnings } from '../../../../apps/fjordfall/src/games/quest.ts';
+
+import { questWarnings } from '../../../../apps/fjordfall/src/games/editor/quest.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';

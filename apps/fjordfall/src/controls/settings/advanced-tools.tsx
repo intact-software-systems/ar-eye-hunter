@@ -4,7 +4,7 @@ import {
     type ReactNode
 } from 'react';
 
-import type { ToolTask } from '../persistence/device-preferences.ts';
+import type { ToolTask } from './device-preferences.ts';
 import { useDeviceSettings } from './device-settings.tsx';
 
 export const TrayVisible = createContext(true);

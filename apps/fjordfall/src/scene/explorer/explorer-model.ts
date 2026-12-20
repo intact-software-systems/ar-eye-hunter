@@ -4,10 +4,15 @@ import type { Explorer } from '../../controls/explorer/explorer.ts';
 import type { ExplorerActivity } from '../../play/explorer-activity.ts';
 import type { GesturePose } from '../../play/explorer-gesture.ts';
 import { eyeHeight } from '../../play/visibility.ts';
-import { dressExplorer } from './explorer-clothing.ts';
-import { createExplorerHead } from './explorer-head.ts';
+import { createExplorerHead } from './create-explorer-head.ts';
+import { dressExplorer } from './dress-explorer.ts';
 import { coats } from './explorer-palette.ts';
-import { parka, scarfTail, sleeve, trousers } from './parka.ts';
+import {
+    parka,
+    scarfTail,
+    sleeve,
+    trousers
+} from './parka.ts';
 import { walkingPose } from './walking-pose.ts';
 
 const sides = [-1, 1];

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
-import { littleFjordVillage, villagePlank } from '../../../../apps/fjordfall/src/games/little-fjord-village.ts';
-import { blockedLanding, meetingPlace } from '../../../../apps/fjordfall/src/play/playground-friends.ts';
+
+import { littleFjordVillage, villagePlank } from '../../../../apps/fjordfall/src/games/village/little-fjord-village.ts';
+import { blockedLanding, meetingPlace } from '../../../../apps/fjordfall/src/play/companions/playground-friends.ts';
 import { createObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const world = littleFjordVillage('bend');

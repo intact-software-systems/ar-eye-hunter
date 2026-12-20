@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 
 import type { SoloFrame } from '../../play/solo-play.ts';
 import { firstPersonRadius } from '../camera/camera-fit.ts';
-import { meetingTicks } from '../companion-reaction.ts';
+import { meetingTicks } from '../companions/companion-reaction.ts';
 import type { SceneStage } from './scene-stage.ts';
 import { showGreetings } from './show-greetings.ts';
 

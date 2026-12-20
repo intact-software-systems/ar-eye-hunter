@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
-import { isFinishFile, readFinishFile } from '../../../../apps/fjordfall/src/materials/finish-file.ts';
-import { isPatternFile, readPatternFile } from '../../../../apps/fjordfall/src/materials/pattern-file.ts';
+
+import { isFinishFile, readFinishFile } from '../../../../apps/fjordfall/src/materials/storage/finish-file.ts';
+import { isPatternFile, readPatternFile } from '../../../../apps/fjordfall/src/materials/storage/pattern-file.ts';
 const pattern = { tile: [1, 0, 16, 64, 4, 0, 3, 0, 1, 0, 56, 0, 3, 0, 1, 0], scale: 2, turns: 1, channel: 'Both' };
 const entry = { format: 'fjordfall-pattern-v1', name: 'Aurora', pattern };
 it('round trips a named pattern without any world, player or device information', async () => {

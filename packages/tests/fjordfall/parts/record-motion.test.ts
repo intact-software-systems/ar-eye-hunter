@@ -2,9 +2,14 @@ import { MeshLambertMaterial } from 'three';
 import { expect, it } from 'vitest';
 
 import { createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { restPose, sampleAnimation, validateAnimation, type AnimationKey } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import {
+    restPose,
+    sampleAnimation,
+    validateAnimation,
+    type AnimationKey
+} from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
+import { recordedClip, recordMotion } from '../../../../apps/fjordfall/src/parts/animation/record-motion.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
-import { recordedClip, recordMotion } from '../../../../apps/fjordfall/src/parts/record-motion.ts';
 import { focusTool } from '../../../../apps/fjordfall/src/parts/selection-draft.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';

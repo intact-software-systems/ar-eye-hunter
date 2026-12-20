@@ -1,5 +1,5 @@
 import { adjacentCell, type Volume } from '../extrusion.ts';
-import { type BlockStroke } from './block-stroke.ts';
+import type { BlockStroke } from './block-stroke.ts';
 import { reflect } from './reflected-blocks.ts';
 
 export interface ColumnEdit {

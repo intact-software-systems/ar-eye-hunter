@@ -1,13 +1,18 @@
 import { SELF } from '../../rules/object-rule.ts';
 import { sizes } from '../../terrain/landscapes.ts';
-import {
-    type CompanionAffection,
-    type CompanionBond,
-    type CompanionGame,
-    type CompanionOuting,
-    type CompanionPersonality
+import type {
+    CompanionAffection,
+    CompanionBond,
+    CompanionGame,
+    CompanionOuting,
+    CompanionPersonality
 } from '../companion-choice.ts';
-import { areDiscoveries, checkSouvenir, isGarden, isHouse } from './home-memories.ts';
+import {
+    areDiscoveries,
+    checkSouvenir,
+    isGarden,
+    isHouse
+} from './home-memories.ts';
 import { isTrickBook } from './trick-book.ts';
 
 export const maxCount = 9999;

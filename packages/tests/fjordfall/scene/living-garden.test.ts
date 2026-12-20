@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { colours } from '../../../../apps/fjordfall/src/drawing/palette.ts';
-import { GardenPlant } from '../../../../apps/fjordfall/src/scene/living-garden.ts';
+import { GardenPlant } from '../../../../apps/fjordfall/src/scene/garden-plant.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const world = createWorld('garden');

@@ -5,7 +5,12 @@ import type { PlayObject } from '../play-object.ts';
 import { bellPulse } from './bell-pulse.ts';
 import { swimWaypoint } from './swim-waypoint.ts';
 import { steerSwimmer, type Steering } from './swimmer-view.ts';
-import { avoidObstacle, canSwim, drift, turnInPlace } from './swimming-space.ts';
+import {
+    avoidObstacle,
+    canSwim,
+    drift,
+    turnInPlace
+} from './swimming-space.ts';
 import { travelAshore } from './travel-ashore.ts';
 
 export const swimModes = ['Free swim', 'Stay nearby', 'Follow path'] as const;

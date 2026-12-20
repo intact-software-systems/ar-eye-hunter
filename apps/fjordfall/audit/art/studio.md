@@ -43,7 +43,7 @@ paint, undo and first placement before the transparency correction.
 ### Material comparisons
 
 WebKit, 390 × 844, Low graphics, reduced motion. Redraw the mug and robot
-from [the audit strokes](../strokes.ts), choose Smooth and open Magic paint.
+from [the audit strokes](../art.ts), choose Smooth and open Magic paint.
 Select Pine for the mug and Sky blue for the robot. Turn once in Day.
 Each pair of rows reads Clay, Carved wood, Jelly, Crystal, then Magical,
 Metal, Porcelain and Toy plastic. The heart and eyes stay separate from the

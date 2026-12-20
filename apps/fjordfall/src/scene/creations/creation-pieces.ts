@@ -1,16 +1,26 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import * as THREE from 'three';
 
-import { paintedWheelPair } from '../../abilities/vehicle-form.ts';
+import { paintedWheelPair } from '../../abilities/travel/vehicle-form.ts';
 import { computeLooseMounts } from '../../drawing/block-mount.ts';
-import { BLOCK_SIZE, blockCenter, computeSize, type Volume } from '../../drawing/extrusion.ts';
+import {
+    BLOCK_SIZE,
+    blockCenter,
+    computeSize,
+    type Volume
+} from '../../drawing/extrusion.ts';
 import { visibleSurface } from '../../drawing/sculpt/block-stroke.ts';
-import { createClip } from '../../parts/animation.ts';
+import { createClip } from '../../parts/animation/animation.ts';
 import type { ObjectPart, PartTool } from '../../parts/part-selection.ts';
 import { computeFinLength } from '../../play/swimming/swimmer-view.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { MountedFace } from '../face/mounted-face.ts';
-import { computePaintFootprint, createVoxelMesh, type VoxelMesh } from '../voxel-mesh.ts';
+import {
+    computePaintFootprint,
+    createVoxelMesh,
+    type VoxelMesh
+} from '../voxel-mesh.ts';
 import { MountedFin } from './mounted-fin.ts';
 import { SurfaceNets } from './surface-nets.ts';
 import { SwimWave } from './swim-wave.ts';

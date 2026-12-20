@@ -1,8 +1,12 @@
 import { expect, it } from 'vitest';
 
 import { computeStroke } from '../../../../apps/fjordfall/src/drawing/board/stroke.ts';
-import { AREA, computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import {
+    AREA,
+    computeVolume,
+    createSketch
+} from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { createClip } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
 import { butterfly } from '../drawing/butterfly.ts';

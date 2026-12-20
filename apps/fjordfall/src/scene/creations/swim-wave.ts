@@ -4,7 +4,7 @@ import {
     BLOCK_SIZE,
     type Volume
 } from '../../drawing/extrusion.ts';
-import { fishProfile } from '../../drawing/fish-profile.ts';
+import { fishProfile } from '../../drawing/forms/fish-profile.ts';
 import type { SoloFrame } from '../../play/solo-play.ts';
 import { bellPulse } from '../../play/swimming/bell-pulse.ts';
 import { resolveSwimHeading } from '../../play/swimming/resolve-swim-heading.ts';

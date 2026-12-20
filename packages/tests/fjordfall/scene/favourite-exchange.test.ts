@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest';
 
-import { meetingFocus, meetingTicks, reactionAtTick } from '../../../../apps/fjordfall/src/scene/companion-reaction.ts';
+import {
+    meetingFocus,
+    meetingTicks,
+    reactionAtTick
+} from '../../../../apps/fjordfall/src/scene/companions/companion-reaction.ts';
 import type { CompanionBond } from '../../../../apps/fjordfall/src/world/companion-choice.ts';
 import { favouriteExchange } from '../../../../apps/fjordfall/src/world/trick-preference.ts';
 

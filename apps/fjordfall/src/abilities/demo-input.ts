@@ -1,7 +1,7 @@
 import { idleInput } from '../play/solo-play.ts';
-import { type WorldObject } from '../world/fjord-world.ts';
-import { type Ability } from './ability.ts';
-import { type MotionRecipe } from './recipes/motion-recipe.ts';
+import type { WorldObject } from '../world/fjord-world.ts';
+import type { Ability } from './ability.ts';
+import type { MotionRecipe } from './recipes/motion-recipe.ts';
 
 export type MotionDemo = MotionRecipe | { readonly kind: 'React'; };
 

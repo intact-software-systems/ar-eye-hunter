@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { cabinScale, fitInsideHouse } from '../../../../apps/fjordfall/src/scene/companion-house.ts';
+import { cabinScale, fitInsideHouse } from '../../../../apps/fjordfall/src/scene/companions/homes/companion-house.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 

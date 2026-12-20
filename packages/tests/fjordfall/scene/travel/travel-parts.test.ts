@@ -3,18 +3,24 @@ import {
     expect,
     it
 } from 'vitest';
+
 import { recordDisposals } from '../../../game-assets/three/record-disposals.ts';
 
-import { travelParts } from '../../../../../apps/fjordfall/src/abilities/travel-parts.ts';
+import { travelParts } from '../../../../../apps/fjordfall/src/abilities/travel/travel-parts.ts';
 import { createTrout } from '../../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { createClip } from '../../../../../apps/fjordfall/src/parts/animation.ts';
+import { createClip } from '../../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import {
     idleInput,
     SoloPlay
 } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { readWorldFile } from '../../../../../apps/fjordfall/src/world/world-file.ts';
-import { art, boot, models, world } from './travel-fixture.ts';
+import {
+    art,
+    boot,
+    models,
+    world
+} from './travel-fixture.ts';
 
 function visible(creation: CreationMesh, tint: number) {
     const meshes: THREE.Mesh[] = [];

@@ -1,10 +1,19 @@
 import { createTestCourse } from '../play/create-test-course.ts';
-import { idleInput, SoloPlay, type PlayFrame, type PlayInput } from '../play/solo-play.ts';
+import {
+    idleInput,
+    SoloPlay,
+    type PlayFrame,
+    type PlayInput
+} from '../play/solo-play.ts';
 import { eyeHeight } from '../play/visibility.ts';
 import { computePreviewBounds, computePreviewDistance } from '../scene/camera/camera-fit.ts';
-import { type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
+import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { defaults, type Ability } from './ability.ts';
-import { demoInput, recipeControls, type MotionDemo } from './demo-input.ts';
+import {
+    demoInput,
+    recipeControls,
+    type MotionDemo
+} from './demo-input.ts';
 
 function model(item: WorldObject) {
     const { swim, behavior, abilities, disabledRules, ...rest } = item;

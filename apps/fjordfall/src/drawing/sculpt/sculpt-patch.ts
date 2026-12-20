@@ -1,9 +1,13 @@
-import { type Drawing } from '../../layers/drawing-layers.ts';
+import type { Drawing } from '../../layers/drawing-layers.ts';
 import { lockedDrawingBlocks } from '../../layers/locked-drawing-blocks.ts';
-import { type WorldObject } from '../../world/fjord-world.ts';
+import type { WorldObject } from '../../world/fjord-world.ts';
 import { adjacentCell, computeVolume } from '../extrusion.ts';
-import { remapPull, sculptStroke, type BlockStroke } from './block-stroke.ts';
-import { type PatchEdit } from './shape-patch.ts';
+import {
+    remapPull,
+    sculptStroke,
+    type BlockStroke
+} from './block-stroke.ts';
+import type { PatchEdit } from './shape-patch.ts';
 
 export function sculptPatch(item: WorldObject, source: Drawing | undefined, edit: PatchEdit) {
     const { amount, hit, gesture, mirror, protect } = edit;

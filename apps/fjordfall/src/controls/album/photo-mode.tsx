@@ -1,4 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import {
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
 
 import type { PhotoFocus } from '../../scene/camera/render-focused-photo.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
@@ -8,7 +12,12 @@ import { PhotoWeather } from '../photo-weather.tsx';
 import { usePlayDialog } from '../session/use-play-dialog.ts';
 import { useExplorer } from '../settings/device-settings.tsx';
 import { PhotoAlbum } from './photo-album.tsx';
-import { centered, photoCrop, shapes, type Framing } from './photo-crop.ts';
+import {
+    centered,
+    photoCrop,
+    shapes,
+    type Framing
+} from './photo-crop.ts';
 import { createPhotoCanvas, usePhotoPreview } from './use-photo-preview.ts';
 
 import './photo-mode.css';

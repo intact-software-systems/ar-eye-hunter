@@ -12,7 +12,7 @@ import {
     computeVolume,
     MAX_DEPTH
 } from './extrusion.ts';
-import { shapePresets } from './shape-presets.ts';
+import { shapePresets } from './forms/shape-presets.ts';
 
 interface DepthToolsProps extends RuleFocus {
     readonly round?: boolean;

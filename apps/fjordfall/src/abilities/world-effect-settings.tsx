@@ -5,7 +5,7 @@ import {
     useState
 } from 'react';
 
-import { bridgeReach } from '../play/rainbow-bridge.ts';
+import { bridgeReach } from '../play/effects/rainbow-bridge.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import {
     bridgeDrawingRange,

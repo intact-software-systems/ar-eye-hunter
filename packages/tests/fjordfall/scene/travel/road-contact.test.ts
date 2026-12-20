@@ -1,8 +1,12 @@
-import { InstancedMesh, Matrix4, MeshLambertMaterial } from 'three';
+import {
+    InstancedMesh,
+    Matrix4,
+    MeshLambertMaterial
+} from 'three';
 import { expect, it } from 'vitest';
 
-import { paintMotion } from '../../../../../apps/fjordfall/src/abilities/painted-motion.ts';
-import { withGait } from '../../../../../apps/fjordfall/src/abilities/travel-design.ts';
+import { paintMotion } from '../../../../../apps/fjordfall/src/abilities/travel/painted-motion.ts';
+import { withGait } from '../../../../../apps/fjordfall/src/abilities/travel/travel-design.ts';
 import { BLOCK_SIZE } from '../../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { PlayObject } from '../../../../../apps/fjordfall/src/play/play-object.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 
-import { MaterialSlider } from '../../materials/material-slider.tsx';
+import { MaterialSlider } from '../../materials/picker/material-slider.tsx';
 import { PersonalityPicker } from '../../swimming/personality-picker.tsx';
 import { RestControls } from '../../swimming/rest-controls.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';

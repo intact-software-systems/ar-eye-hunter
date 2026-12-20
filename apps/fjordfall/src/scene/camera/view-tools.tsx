@@ -5,7 +5,7 @@ import {
 } from 'react';
 
 import { selectInRectangle } from '../../controls/build/build-selection.ts';
-import { resolveDrawingSide } from '../../layers/block-projections.ts';
+import { resolveDrawingSide } from '../../layers/projection/block-projections.ts';
 import type { Studio } from '../../world/studio.ts';
 import type { FjordScene } from '../fjord-scene.ts';
 import type { CameraView } from './camera-framing.ts';

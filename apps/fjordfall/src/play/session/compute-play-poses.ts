@@ -1,8 +1,8 @@
 import type { Adventure } from '../../games/create-adventure.ts';
+import type { CompanionMovement } from '../companions/travelling-companion.ts';
 import { step } from '../participant.ts';
 import type { PlayObject } from '../play-object.ts';
 import type { SoloFrame } from '../solo-play.ts';
-import type { CompanionMovement } from '../travelling-companion.ts';
 
 interface PlayPoseInput {
     readonly directions?: ReadonlyMap<string, number>;

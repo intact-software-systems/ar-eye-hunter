@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { activeGait } from '../../abilities/travel-design.ts';
+import { activeGait } from '../../abilities/travel/travel-design.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { Display } from '../use-play-session.ts';
 import type { PlayerInput } from './player-input.ts';

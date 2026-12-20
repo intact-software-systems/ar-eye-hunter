@@ -1,13 +1,21 @@
 import { drawingGift } from '../library/drawing-gift.ts';
-import { createClip } from '../parts/animation.ts';
+import { createClip } from '../parts/animation/animation.ts';
 import { turnPivot } from '../parts/assembly/attachment-pivot.ts';
 import { computePair, findPairs } from '../parts/pairs/part-pairs.ts';
 import { prepareIsland, swimTrial } from '../swimming/prepare-island.ts';
-import { replaceObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
+import {
+    replaceObject,
+    type FjordWorld,
+    type WorldObject
+} from '../world/fjord-world.ts';
 import { prepareLaunch } from '../world/release/launch.ts';
 import type { Studio } from '../world/studio.ts';
-import { travelPairs, withTravelPart, type TravelControl } from './travel-design.ts';
-import { travelParts } from './travel-parts.ts';
+import {
+    travelPairs,
+    withTravelPart,
+    type TravelControl
+} from './travel/travel-design.ts';
+import { travelParts } from './travel/travel-parts.ts';
 
 // Start from visible artwork, without the original's rules, controls or hidden parts.
 export function variationDrawing(item: WorldObject) {

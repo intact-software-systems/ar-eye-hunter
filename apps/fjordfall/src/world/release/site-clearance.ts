@@ -1,7 +1,11 @@
 import { swimClearance } from '../../play/swimming/swimming-space.ts';
 import { swimmingWater } from '../../terrain/swimming-water.ts';
 import { COVE_GROUND } from '../cove.ts';
-import { type FjordWorld, type GroundPoint, type WorldObject } from '../fjord-world.ts';
+import type {
+    FjordWorld,
+    GroundPoint,
+    WorldObject
+} from '../fjord-world.ts';
 import {
     computeFootprint,
     onGround,
@@ -11,7 +15,7 @@ import {
     type Footprint
 } from '../geometry/footprint.ts';
 import { createTerrainFitCheck } from './create-terrain-fit-check.ts';
-import { type Surface } from './find-spot.ts';
+import type { Surface } from './find-spot.ts';
 
 interface Clearance {
     readonly members: readonly WorldObject[];

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { gardenTrail } from '../../../apps/fjordfall/src/home/trails/garden.ts';
+
+import { gardenTrail } from '../../../apps/fjordfall/src/home/trails/garden-trail.ts';
 import { idleInput, SoloPlay } from '../../../apps/fjordfall/src/play/solo-play.ts';
 import { validateWorld } from '../../../apps/fjordfall/src/world/world-file.ts';
 it('rides the cloud lift and lands on the garden', () => {

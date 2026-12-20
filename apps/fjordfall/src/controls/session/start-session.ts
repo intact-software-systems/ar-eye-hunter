@@ -2,8 +2,8 @@ import { adventureFor } from '../../games/create-adventure.ts';
 import { challengeName } from '../../games/creative/challenge.ts';
 import { SoloPlay } from '../../play/solo-play.ts';
 import type { Playback, SessionDependencies } from '../use-play-session.ts';
+import { startRendering } from './rendering/start-rendering.ts';
 import { startAtEntry } from './start-at-entry.ts';
-import { startRendering } from './start-rendering.ts';
 
 function previewSettings(testing: Playback['view']['testing']) {
     if (testing?.kind === 'object') {

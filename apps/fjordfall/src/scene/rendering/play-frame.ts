@@ -1,12 +1,12 @@
 import type { PlayFrame, SoloFrame } from '../../play/solo-play.ts';
 import { frameEncounter } from '../camera/frame-encounter.ts';
-import { reactionTicks } from '../companion-reaction.ts';
+import { reactionTicks } from '../companions/companion-reaction.ts';
+import { ShoreLife } from '../landscape/cove/shore-life.ts';
 import { hasWindRidge, HighlandWind } from '../landscape/highland-wind.ts';
-import { ShoreLife } from '../landscape/shore-life.ts';
 import { VillageShore } from '../landscape/village-shore.ts';
 import { visiblePlayers } from '../player-avatars.ts';
 
-import { type FjordScene } from '../fjord-scene.ts';
+import type { FjordScene } from '../fjord-scene.ts';
 import type { SceneStage } from './scene-stage.ts';
 import { showPlayPoses } from './show-play-poses.ts';
 import { stream } from './stage-terrain.ts';

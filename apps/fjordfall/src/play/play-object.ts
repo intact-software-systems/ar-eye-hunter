@@ -1,23 +1,32 @@
 import { abilityRules } from '../abilities/ability.ts';
-import { computeTravelSize } from '../abilities/travel-parts.ts';
-import { paintedWheelPair } from '../abilities/vehicle-form.ts';
-import { BLOCK_SIZE, blockCenter, computeSize, computeVolume } from '../drawing/extrusion.ts';
-import { fishProfile } from '../drawing/fish-profile.ts';
-import { animationRules } from '../parts/animation-rules.ts';
+import { computeTravelSize } from '../abilities/travel/travel-parts.ts';
+import { paintedWheelPair } from '../abilities/travel/vehicle-form.ts';
+import {
+    BLOCK_SIZE,
+    blockCenter,
+    computeSize,
+    computeVolume
+} from '../drawing/extrusion.ts';
+import { fishProfile } from '../drawing/forms/fish-profile.ts';
+import { animationRules } from '../parts/animation/animation-rules.ts';
 import { TurnFollower } from '../parts/follow-turns.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import { supportAt } from '../terrain/voxel-world.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { computeFootprint, type Footprint } from '../world/geometry/footprint.ts';
-import type { CompanionRoutine } from './companion-routine.ts';
-import type { Inspection } from './inspection.ts';
+import type { CompanionRoutine } from './companions/companion-routine.ts';
+import type { Inspection } from './companions/inspection.ts';
 import type { Cart } from './physics/cart.ts';
 import { walkingFootprint } from './physics/collision.ts';
 import type { Grip } from './physics/gripper.ts';
 import type { Hoist } from './physics/hoist.ts';
 import { materialFor, physicsFor } from './physics/material-physics.ts';
 import { occupiedBounds, type OccupiedBounds } from './physics/occupied-bounds.ts';
-import { gateLift, obstructed, type PlaySpace } from './physics/play-space.ts';
+import {
+    gateLift,
+    obstructed,
+    type PlaySpace
+} from './physics/play-space.ts';
 import { transportTools } from './physics/transport-contact.ts';
 import { resolveSwimHeading } from './swimming/resolve-swim-heading.ts';
 

@@ -1,15 +1,15 @@
 import { expect, it } from 'vitest';
 
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
-import { withGait } from '../../../../apps/fjordfall/src/abilities/travel-design.ts';
+import { withGait } from '../../../../apps/fjordfall/src/abilities/travel/travel-design.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/guide/starters.ts';
 import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
+import { companionModel } from '../../../../apps/fjordfall/src/play/companions/travelling-companion.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { companionModel } from '../../../../apps/fjordfall/src/play/travelling-companion.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { stripedFin } from '../../../../apps/fjordfall/src/scene/creations/striped-fin.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';

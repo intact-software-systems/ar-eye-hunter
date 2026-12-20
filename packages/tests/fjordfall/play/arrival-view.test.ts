@@ -2,7 +2,7 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 
 import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
-import { travelParts } from '../../../../apps/fjordfall/src/abilities/travel-parts.ts';
+import { travelParts } from '../../../../apps/fjordfall/src/abilities/travel/travel-parts.ts';
 import { secretIslands } from '../../../../apps/fjordfall/src/home/secret-islands.ts';
 import {
     idleInput,

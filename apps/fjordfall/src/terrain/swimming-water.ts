@@ -1,5 +1,5 @@
-import { type GroundPoint } from '../world/fjord-world.ts';
-import { type Terrain } from './landscapes.ts';
+import type { GroundPoint } from '../world/fjord-world.ts';
+import type { Terrain } from './landscapes.ts';
 import { groundLevel, terrainCell } from './voxel-world.ts';
 
 export interface SwimClearance {

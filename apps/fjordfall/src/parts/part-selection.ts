@@ -1,10 +1,25 @@
-import { AREA, computeVolume, GRID_SIZE, type Sketch } from '../drawing/extrusion.ts';
+import {
+    AREA,
+    computeVolume,
+    GRID_SIZE,
+    type Sketch
+} from '../drawing/extrusion.ts';
 import { sameFaces } from '../materials/face-paint.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { validateAnimation, type AnimationClip, type Axis, type PartPose } from './animation.ts';
+import {
+    validateAnimation,
+    type AnimationClip,
+    type Axis,
+    type PartPose
+} from './animation/animation.ts';
 import type { PathLesson } from './movement-path.ts';
 import { turnContacts } from './part-contacts.ts';
-import { computeFaceMask, computeMask, type FacePoint, type SelectionStroke } from './selection-mask.ts';
+import {
+    computeFaceMask,
+    computeMask,
+    type FacePoint,
+    type SelectionStroke
+} from './selection-mask.ts';
 
 export const clipAbilities = ['Manual', 'Automatic', 'Interact', 'Touch', 'Approach', 'Light up'] as const;
 export const partAbilities = [...clipAbilities, 'Follow turns'] as const;

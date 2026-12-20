@@ -1913,7 +1913,7 @@ keeping creations in place and preserving weather and light. **Undo** brings bac
 
 [Ability editor](src/abilities/ability-editor.tsx) previews an isolated candidate through Studio. [Rule editor](src/rules/rule-editor.tsx) saves explicit drafts. [Rule timeline](src/rules/rule-timeline.ts) schedules delayed actions by simulation tick.
 
-[Parts](src/parts/part-editor.tsx) use stable occupied cells and [clip sampling](src/parts/animation.ts).
+[Parts](src/parts/part-editor.tsx) use stable occupied cells and [clip sampling](./src/parts/animation/animation.ts).
 [Terrain](src/terrain/voxel-world.ts) owns sparse edits and the support query for [play](src/play/physics/play-space.ts) and [chunk meshes](src/scene/landscape/terrain-mesh.ts).
 
 ```repository-navigation-v1
@@ -1956,11 +1956,11 @@ keeping creations in place and preserving weather and light. **Undo** brings bac
 
 - [Abilities](src/abilities/ability-editor.tsx) and [advanced rules](src/rules/rule-editor.tsx)
   edit candidates. [RuleTimeline](src/rules/rule-timeline.ts) schedules their effects.
-- [PartEditor](src/parts/part-editor.tsx) and [animation](src/parts/animation.ts) share
+- [PartEditor](src/parts/part-editor.tsx) and [animation](./src/parts/animation/animation.ts) share
   local block IDs with [CreationMesh](src/scene/creations/creation-mesh.ts).
 - [Terrain cells](src/terrain/voxel-world.ts) feed [streamed chunks](src/scene/landscape/terrain-mesh.ts).
-  [Templates](src/games/templates.ts) create editable [games](src/games/game-session.ts).
-- [LibraryPanel](src/library/library-panel.tsx) presents local versions.
+  [Templates](src/games/templates.ts) create editable [games](./src/games/session/game-session.ts).
+- [LibraryPanel](./src/library/collection/library-panel.tsx) presents local versions.
   [CloudLibrary](src/library/cloud-library.ts) coordinates [sync](src/library/version-sync.ts)
   and [private copies](src/library/private-copy.ts) through [RallarStorage](src/library/rallar-storage.ts).
 

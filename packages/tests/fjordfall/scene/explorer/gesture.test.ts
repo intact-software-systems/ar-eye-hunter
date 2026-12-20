@@ -1,10 +1,14 @@
 import { expect, it } from 'vitest';
 
 import { setAbility } from '../../../../../apps/fjordfall/src/abilities/ability.ts';
-import { sceneOptions } from '../../../../../apps/fjordfall/src/controls/session/start-rendering.ts';
+import { sceneOptions } from '../../../../../apps/fjordfall/src/controls/session/rendering/start-rendering.ts';
 import { createTrout } from '../../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { extrude } from '../../../../../apps/fjordfall/src/library/village/village-drawing.ts';
-import { idleInput, SoloPlay, type PlayFrame } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
+import {
+    idleInput,
+    SoloPlay,
+    type PlayFrame
+} from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { eyeHeight, frustum } from '../../../../../apps/fjordfall/src/play/visibility.ts';
 import { PlayerAvatars } from '../../../../../apps/fjordfall/src/scene/player-avatars.ts';
 import { editTerrain } from '../../../../../apps/fjordfall/src/terrain/edit-terrain.ts';

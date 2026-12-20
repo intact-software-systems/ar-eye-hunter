@@ -1,6 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import {
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
 
-import type { Axis } from './animation.ts';
+import type { Axis } from './animation/animation.ts';
 import { mechanismClip } from './mechanism-clip.ts';
 import type { ObjectPart } from './part-selection.ts';
 

@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
+
 import { computeVolume } from '../../drawing/extrusion.ts';
 import { drawingGift } from '../../library/drawing-gift.ts';
 import { assemble, sides } from './invention.ts';
-import { type AssemblyProps, type Fit } from './use-assembly.ts';
+import type { AssemblyProps, Fit } from './use-assembly.ts';
 import { orientKitPart } from './workshop-kit.ts';
 
 interface PreviewProps extends Omit<AssemblyProps, 'close'> {

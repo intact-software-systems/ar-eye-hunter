@@ -20,16 +20,16 @@ import {
     type TouchLayout
 } from '../input/touch-layout.ts';
 import {
-    readDevicePreferences,
-    writeDevicePreference,
-    type DeviceChange,
-    type DeviceChoices
-} from '../persistence/device-preferences.ts';
-import {
     decodeSoundSettings,
     type SoundBank,
     type SoundSettings
 } from '../sound-bank.ts';
+import {
+    readDevicePreferences,
+    writeDevicePreference,
+    type DeviceChange,
+    type DeviceChoices
+} from './device-preferences.ts';
 import { SceneryPack } from './scenery-pack.tsx';
 import { defaultWorkspace } from './workspace-layout.ts';
 import { WorkspaceSettings } from './workspace-settings.tsx';

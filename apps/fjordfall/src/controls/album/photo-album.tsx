@@ -1,10 +1,19 @@
 import { Either } from '@shared/resilience/Either.ts';
+
 import { Camera, Images } from 'lucide-react';
-import { useState, type MouseEvent, type RefObject } from 'react';
+import {
+    useState,
+    type MouseEvent,
+    type RefObject
+} from 'react';
 
 import type { LibraryVersion } from '../../library/library-version.ts';
 import { PanelStep, usePanelStep } from '../actions/panel-step.tsx';
-import { deviceAlbum, type AlbumEdit, type Postcard } from './device-album.ts';
+import {
+    deviceAlbum,
+    type AlbumEdit,
+    type Postcard
+} from './device-album.ts';
 import { Gallery } from './gallery.tsx';
 
 import './photo-album.css';

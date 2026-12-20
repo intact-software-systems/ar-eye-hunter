@@ -1,7 +1,7 @@
 import { computeVolume } from '../drawing/extrusion.ts';
 import type { Drawing } from '../layers/drawing-layers.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { computeFinishOwners, resolveLockedLayer } from './finish-area.ts';
+import { computeFinishOwners, resolveLockedLayer } from './finishes/finish-area.ts';
 
 interface InkCoverage {
     readonly counts: Map<number, number>;

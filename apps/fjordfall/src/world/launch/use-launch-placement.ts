@@ -1,13 +1,19 @@
 import { useState } from 'react';
-import { type CompanionMovement } from '../../play/travelling-companion.ts';
-import { type Terrain } from '../../terrain/landscapes.ts';
+
+import type { CompanionMovement } from '../../play/companions/travelling-companion.ts';
+import type { Terrain } from '../../terrain/landscapes.ts';
 import { starterTerrain } from '../../terrain/starter-terrain.ts';
-import { createWorld, projectName, type FjordWorld, type WorldObject } from '../fjord-world.ts';
-import { type Destination } from '../release-creation.ts';
+import {
+    createWorld,
+    projectName,
+    type FjordWorld,
+    type WorldObject
+} from '../fjord-world.ts';
+import type { Destination } from '../release-creation.ts';
 import { prepareLaunch, type LaunchKind } from '../release/launch.ts';
-import { type Studio } from '../studio.ts';
+import type { Studio } from '../studio.ts';
 import { useLaunchRelease } from './launch-actions.tsx';
-import { type LaunchChoice } from './launch-studio.tsx';
+import type { LaunchChoice } from './launch-studio.tsx';
 
 export function createLaunchWorld(studio: Studio, landscape: Terrain['landscape']): FjordWorld {
     return {

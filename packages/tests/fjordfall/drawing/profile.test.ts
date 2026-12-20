@@ -1,9 +1,19 @@
 import { expect, it } from 'vitest';
 
-import { AREA, computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { computeProfile, profileGuide, profileStencil, profileStroke, roofProfile } from '../../../../apps/fjordfall/src/drawing/sculpt/profile.ts';
-import { projectBlocks, resolveDrawingSide } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
+import {
+    AREA,
+    computeVolume,
+    createSketch
+} from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import {
+    computeProfile,
+    profileGuide,
+    profileStencil,
+    profileStroke,
+    roofProfile
+} from '../../../../apps/fjordfall/src/drawing/sculpt/profile.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
+import { projectBlocks, resolveDrawingSide } from '../../../../apps/fjordfall/src/layers/projection/block-projections.ts';
 import { assemble } from '../../../../apps/fjordfall/src/parts/assembly/invention.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';

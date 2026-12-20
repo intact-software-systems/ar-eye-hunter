@@ -2,7 +2,7 @@ import Ajv from 'ajv';
 import { expect, it } from 'vitest';
 
 import { createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { createClip } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import {
     computeCellSelection,
     computeColumnSelection,

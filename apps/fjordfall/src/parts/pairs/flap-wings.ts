@@ -1,6 +1,6 @@
-import { enableTravel } from '../../abilities/travel-design.ts';
+import { enableTravel } from '../../abilities/travel/travel-design.ts';
 import type { FjordWorld, WorldObject } from '../../world/fjord-world.ts';
-import { createClip, type AnimationKey } from '../animation.ts';
+import { createClip, type AnimationKey } from '../animation/animation.ts';
 import type { PairDraft } from './part-pairs.ts';
 import type { WingPair } from './suggest-wings.ts';
 

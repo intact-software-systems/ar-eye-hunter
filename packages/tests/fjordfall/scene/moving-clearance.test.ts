@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { createClip } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { createMovingClearanceCheck } from '../../../../apps/fjordfall/src/scene/editing/moving-clearance.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';

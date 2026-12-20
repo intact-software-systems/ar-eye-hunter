@@ -4,8 +4,12 @@ import { useSoundSettings } from '../controls/settings/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import { SoundPicker } from '../rules/sound-picker.tsx';
-import { controlsMotion, type Ability, type AbilitySettings } from './ability.ts';
-import { groundSpeed } from './travel-design.ts';
+import {
+    controlsMotion,
+    type Ability,
+    type AbilitySettings
+} from './ability.ts';
+import { groundSpeed } from './travel/travel-design.ts';
 
 interface SettingFields {
     readonly settings: AbilitySettings;

@@ -6,8 +6,8 @@ import {
     type RefObject
 } from 'react';
 
-import { horizontalSides } from '../../layers/block-projections.ts';
-import { ViewOptions } from '../../layers/view-options.tsx';
+import { horizontalSides } from '../../layers/projection/block-projections.ts';
+import { ViewOptions } from '../../layers/projection/view-options.tsx';
 import type { Studio } from '../../world/studio.ts';
 import type { FjordScene } from '../fjord-scene.ts';
 import { cameraViews, type CameraView } from './camera-framing.ts';

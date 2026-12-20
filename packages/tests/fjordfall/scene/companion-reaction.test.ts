@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest';
-import { companionEncounter, companionReaction, meetingTicks, reactionAtTick } from '../../../../apps/fjordfall/src/scene/companion-reaction.ts';
+
+import {
+    companionEncounter,
+    companionReaction,
+    meetingTicks,
+    reactionAtTick
+} from '../../../../apps/fjordfall/src/scene/companions/companion-reaction.ts';
 
 it('lets a companion recognise home, a neighbour and a new adventure', () => {
     expect(companionReaction('Brave', 'Home')).toBe('Proud');

@@ -14,7 +14,11 @@ import { blockDestinations } from './reflected-blocks.ts';
 import { sculptSurface } from './sculpt-surface.ts';
 import { targets } from './stroke-targets.ts';
 import { surfaceColumns } from './surface-columns.ts';
-import { exposed, wrapFaces, type SculptPart } from './surface-faces.ts';
+import {
+    exposed,
+    wrapFaces,
+    type SculptPart
+} from './surface-faces.ts';
 
 export const shapes = [
     'Brush',

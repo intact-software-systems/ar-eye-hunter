@@ -1,7 +1,12 @@
 import { expect, it } from 'vitest';
+
 import { festivalTrout, festivalWorld } from '../../../../apps/fjordfall/src/games/festival.ts';
-import { pictureStory, readStory, rehearseFrom } from '../../../../apps/fjordfall/src/games/picture-story.ts';
-import { storyStarter } from '../../../../apps/fjordfall/src/games/story-starter.ts';
+import {
+    pictureStory,
+    readStory,
+    rehearseFrom
+} from '../../../../apps/fjordfall/src/games/story/picture-story.ts';
+import { storyStarter } from '../../../../apps/fjordfall/src/games/story/story-starter.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';

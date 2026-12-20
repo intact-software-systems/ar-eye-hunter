@@ -1,4 +1,4 @@
-import { canTransform, type TravelForm } from '../abilities/vehicle-form.ts';
+import { canTransform, type TravelForm } from '../abilities/travel/vehicle-form.ts';
 import type { ActiveWorldEffect } from '../abilities/world-effect.ts';
 import { computeVolume } from '../drawing/extrusion.ts';
 import { visibleSurface } from '../drawing/sculpt/block-stroke.ts';
@@ -13,18 +13,18 @@ import type {
     WorldObject
 } from '../world/fjord-world.ts';
 import type { WorldPortal } from '../world/storage/workspace-slot.ts';
-import type { CompanionRoutine, RoutineStop } from './companion-routine.ts';
+import type { CompanionRoutine, RoutineStop } from './companions/companion-routine.ts';
+import type { CompanionMovement } from './companions/travelling-companion.ts';
+import type { RainbowBridge } from './effects/rainbow-bridge.ts';
 import { explorerActivity } from './explorer-activity.ts';
 import type { ExplorerGesture, GesturePose } from './explorer-gesture.ts';
 import { nearestVisible } from './nearest-interaction.ts';
 import { defaultWalkingPitch, Participant } from './participant.ts';
 import type { CartPose } from './physics/cart.ts';
-import type { LooseToys } from './physics/loose-toys.ts';
 import type { Pulley } from './physics/pulley.ts';
+import type { LooseToys } from './physics/toys/loose-toys.ts';
 import { resolveSpawn } from './physics/walking-position.ts';
 import type { PlayObject } from './play-object.ts';
-import type { RainbowBridge } from './rainbow-bridge.ts';
-import type { ResidentGuest } from './resident-guest.ts';
 import { advanceSolo } from './session/advance-solo.ts';
 import {
     canIntroduce,
@@ -37,15 +37,19 @@ import { changeEffect, effectControl } from './session/effect-control.ts';
 import { exploreShore, shoreFriend } from './session/explore-shore.ts';
 import { visibleObjects } from './session/frames.ts';
 import { setCompanion } from './session/set-companion.ts';
-import { decorateHome, pauseForGame, setRoutines } from './session/set-routines.ts';
+import {
+    decorateHome,
+    pauseForGame,
+    setRoutines
+} from './session/set-routines.ts';
 import { simulate } from './session/simulate.ts';
 import { SimulationState } from './session/simulation-state.ts';
 import { steeredHome } from './session/steered-home.ts';
 import { FishMeal } from './swimming/fish-meal.ts';
 import type { SwimmerView } from './swimming/swimmer-view.ts';
 import { exitVehicle } from './travel/vehicle-interaction.ts';
-import type { CompanionMovement } from './travelling-companion.ts';
 import { TripCamera } from './trip-camera.ts';
+import type { ResidentGuest } from './village/resident-guest.ts';
 import { whaleCabin } from './whale-cabin.ts';
 
 export interface WalkingView extends GroundPoint {

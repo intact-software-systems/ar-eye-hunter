@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
-import { createCompanionHouse } from '../../../../../apps/fjordfall/src/scene/companion-house.ts';
+import { createCompanionHouse } from '../../../../../apps/fjordfall/src/scene/companions/homes/companion-house.ts';
 import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { Precipitation } from '../../../../../apps/fjordfall/src/scene/landscape/precipitation.ts';
 import { WeatherShelter } from '../../../../../apps/fjordfall/src/scene/landscape/weather-shelter.ts';

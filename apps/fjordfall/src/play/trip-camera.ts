@@ -3,7 +3,11 @@ import { cameraDepth } from '../terrain/swimming-water.ts';
 import { groundLevel } from '../terrain/voxel-world.ts';
 import type { Participant } from './participant.ts';
 import type { PlayObject } from './play-object.ts';
-import type { PlayFrame, PlayInput, SoloFrame } from './solo-play.ts';
+import type {
+    PlayFrame,
+    PlayInput,
+    SoloFrame
+} from './solo-play.ts';
 import type { SwimmerView } from './swimming/swimmer-view.ts';
 import { computeChaseOffset } from './travel/compute-chase-offset.ts';
 import { resolveTripShots } from './travel/resolve-trip-shots.ts';

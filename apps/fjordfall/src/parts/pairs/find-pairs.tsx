@@ -1,11 +1,22 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState
+} from 'react';
+
 import { MotionPreview } from '../../abilities/motion-preview.tsx';
-import { type RuleFocus } from '../../rules/rule-editor.tsx';
-import { type WorldObject } from '../../world/fjord-world.ts';
+import type { RuleFocus } from '../../rules/rule-editor.tsx';
+import type { WorldObject } from '../../world/fjord-world.ts';
 import { focusTool } from '../selection-draft.ts';
 import { flapWings } from './flap-wings.ts';
 import { PairPreview } from './pair-preview.tsx';
-import { computePair, findPairs, type PairDraft, type PartPair } from './part-pairs.ts';
+import {
+    computePair,
+    findPairs,
+    type PairDraft,
+    type PartPair
+} from './part-pairs.ts';
 import { suggestWings, type WingPair } from './suggest-wings.ts';
 
 import './find-pairs.css';

@@ -6,7 +6,7 @@ import {
     createSketch,
     GRID_SIZE
 } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { firstShape } from '../../../../apps/fjordfall/src/drawing/first-shape.ts';
+import { firstShape } from '../../../../apps/fjordfall/src/drawing/forms/first-shape.ts';
 import { starterNames, starterVariation } from '../../../../apps/fjordfall/src/layers/editable-starters.ts';
 
 it('respects authored starter depth until the player redraws it', () => {

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
+
 import { createShellFactory } from '../../../../apps/fjordfall/src/library/village/create-shell-factory.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
-import { MountedPulley } from '../../../../apps/fjordfall/src/scene/creations/mounted-pulley.ts';
 import { disposeTree } from '../../../../apps/fjordfall/src/scene/dispose-tree.ts';
+import { MountedPulley } from '../../../../apps/fjordfall/src/scene/inventions/mounted-pulley.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 it('points along the linked shell belts in opposite directions and holds still with reduced motion', () => {

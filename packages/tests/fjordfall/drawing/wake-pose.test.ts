@@ -1,16 +1,24 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
-import { wakePose, wakeTravel } from '../../../../apps/fjordfall/src/drawing/wake-pose.ts';
-import { replyPose } from '../../../../apps/fjordfall/src/drawing/wake-reply.ts';
-import { createClip, restPose, sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { replyPose } from '../../../../apps/fjordfall/src/drawing/wake/reply-pose.ts';
+import { wakePose, wakeTravel } from '../../../../apps/fjordfall/src/drawing/wake/wake-pose.ts';
+import {
+    createClip,
+    restPose,
+    sampleAnimation
+} from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { focusTool } from '../../../../apps/fjordfall/src/parts/selection-draft.ts';
 import { nearClip, verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { BuildCamera } from '../../../../apps/fjordfall/src/scene/camera/build-camera.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { motionPreview } from '../../../../apps/fjordfall/src/swimming/motion-picker.tsx';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 it.each(['Spin', 'Swing', 'Bob'] as const)('keeps a single dot in the phone frame throughout the first %s', (name) => {
     const paper = createWorld('dot');

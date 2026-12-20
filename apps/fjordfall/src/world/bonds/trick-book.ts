@@ -1,4 +1,4 @@
-import { type CompanionTrick } from '../companion-choice.ts';
+import type { CompanionTrick } from '../companion-choice.ts';
 
 function isTrick(value: unknown): value is CompanionTrick {
     if (

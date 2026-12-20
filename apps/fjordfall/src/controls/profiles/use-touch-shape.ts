@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react';
 
-import { computeShapePatch, directionalGesture, type ShapeSettings } from '../../drawing/sculpt/shape-patch.ts';
+import {
+    computeShapePatch,
+    directionalGesture,
+    type ShapeSettings
+} from '../../drawing/sculpt/shape-patch.ts';
 import { shapeHint } from './patch-options.tsx';
 import { useDrag } from './use-drag.ts';
 import { useShapePreview, type ShapeDialogProps } from './use-shape-preview.ts';

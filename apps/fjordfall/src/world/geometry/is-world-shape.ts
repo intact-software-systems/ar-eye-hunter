@@ -1,10 +1,15 @@
 import Ajv from 'ajv';
 
 import { abilities } from '../../abilities/ability.ts';
-import { gaits, rideFeels } from '../../abilities/travel-design.ts';
+import { gaits, rideFeels } from '../../abilities/travel/travel-design.ts';
 import { worldEffects } from '../../abilities/world-effect.ts';
 import { AREA, MAX_DEPTH } from '../../drawing/extrusion.ts';
-import { eyeSettings, eyeStyles, faceDetails, faceStepLimit } from '../../drawing/face-details.ts';
+import {
+    eyeSettings,
+    eyeStyles,
+    faceDetails,
+    faceStepLimit
+} from '../../drawing/face/face-details.ts';
 import {
     drawingStyles,
     grainDirections,
@@ -18,7 +23,12 @@ import { partIdSchema, partsSchema } from '../../parts/parts-schema.ts';
 import { behaviors } from '../../play/autonomy.ts';
 import { materials } from '../../play/physics/material-physics.ts';
 import { personalities, swimModes } from '../../play/swimming/swim.ts';
-import { arrivalTriggers, inputTriggers, SELF, variableChecks } from '../../rules/object-rule.ts';
+import {
+    arrivalTriggers,
+    inputTriggers,
+    SELF,
+    variableChecks
+} from '../../rules/object-rule.ts';
 import {
     animationActions,
     nonAnimationActions,

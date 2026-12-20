@@ -2,15 +2,19 @@ import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { suggestFace } from '../../../../apps/fjordfall/src/drawing/face/suggest-face.ts';
 import { starter } from '../../../../apps/fjordfall/src/drawing/guide/starters.ts';
-import { suggestFace } from '../../../../apps/fjordfall/src/drawing/suggest-face.ts';
-import { projectBlocks, resolveDrawingSide } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
+import { projectBlocks, resolveDrawingSide } from '../../../../apps/fjordfall/src/layers/projection/block-projections.ts';
 import { extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
 import { showStage } from '../../../../apps/fjordfall/src/multiplayer/show-stage.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { hasSoloDesign } from '../../../../apps/fjordfall/src/world/solo-design.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 

@@ -3,7 +3,7 @@ import {
     type AnimationClip,
     type Axis,
     type Triple
-} from './animation.ts';
+} from './animation/animation.ts';
 
 interface Rotation {
     readonly axis: Axis;

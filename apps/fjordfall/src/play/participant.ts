@@ -1,11 +1,15 @@
-import type { TravelForm } from '../abilities/vehicle-form.ts';
+import type { TravelForm } from '../abilities/travel/vehicle-form.ts';
 import type { inputTriggers, ObjectRule } from '../rules/object-rule.ts';
 import { computeWalkingSpeed } from '../terrain/travel-surface.ts';
 import type { Footprint } from '../world/geometry/footprint.ts';
 import { nearestInteraction } from './nearest-interaction.ts';
 import { attachCart } from './physics/cart.ts';
 import { walkingFootprint } from './physics/collision.ts';
-import { dropFloor, entryIssue, type PlaySpace } from './physics/play-space.ts';
+import {
+    dropFloor,
+    entryIssue,
+    type PlaySpace
+} from './physics/play-space.ts';
 import { sweep } from './physics/sweep.ts';
 import type { WalkingPosition } from './physics/walking-position.ts';
 import type { PlayObject } from './play-object.ts';

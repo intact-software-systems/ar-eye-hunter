@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { homeWelcome, welcomePose } from '../../../../apps/fjordfall/src/controls/home-welcome.tsx';
+import { homeWelcome, welcomePose } from '../../../../apps/fjordfall/src/controls/companions/home-welcome.tsx';
 import type { CompanionBond } from '../../../../apps/fjordfall/src/world/companion-choice.ts';
 
 const bond: CompanionBond = {

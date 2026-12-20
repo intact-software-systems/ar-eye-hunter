@@ -1,8 +1,12 @@
 import { defaults } from '../abilities/ability.ts';
 import { extrude } from '../library/village/village-drawing.ts';
 import { pine } from '../terrain/archipelago-shore.ts';
-import { type TerrainMaterial } from '../terrain/landscapes.ts';
-import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
+import type { TerrainMaterial } from '../terrain/landscapes.ts';
+import {
+    createObject,
+    type FjordWorld,
+    type WorldObject
+} from '../world/fjord-world.ts';
 import { wheel } from './whale-cabin.ts';
 
 export function floatingGarden(world: FjordWorld, edits: Record<string, TerrainMaterial>): WorldObject[] {

@@ -1,4 +1,5 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import { Paintbrush } from 'lucide-react';
 import {
     useLayoutEffect,
@@ -8,7 +9,7 @@ import {
 } from 'react';
 
 import type { PreviewDrawing } from '../controls/stage-renderer.ts';
-import { ModelPreview } from '../controls/trick-stage.tsx';
+import { ModelPreview } from '../controls/tricks/trick-stage.tsx';
 import {
     colourNames,
     colours,
@@ -19,7 +20,7 @@ import {
 } from '../drawing/palette.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { resolvePaintFinish, withDrawingStyle } from './paint-finish.ts';
+import { resolvePaintFinish, withDrawingStyle } from './finishes/paint-finish.ts';
 import { effectTargets, withPaintFinish } from './surface-editor.tsx';
 import './magic-paint.css';
 

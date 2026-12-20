@@ -7,9 +7,9 @@ side, first and second roles, then offline return to the first role's world.
 Rows follow the table. Used production build e8934318a9 with Chromium touch
 emulation and Metal, default settings, independent local profiles. Replayed
 team-made points with a pointer via [Draw mine](../draw-recipe.ts). Sources
-are [original](../strokes.ts), [Wonder](../wonder/sketches.ts),
+are [original](../art.ts), [Wonder](../wonder/sketches.ts),
 [Challenge](../challenge/subjects.ts), [Playing](../playing/drawings.ts) and
-[eight additions](strokes.ts). Kept each set's intended marks from the plan.
+[eight additions](additions.ts). Kept each set's intended marks from the plan.
 
 Each role took six choices after drawing. Make 3D, dismiss any automatic
 preview if needed, Try shapes, choose the treatment below, Use shape, Bring

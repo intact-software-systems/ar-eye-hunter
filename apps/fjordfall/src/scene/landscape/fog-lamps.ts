@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import type { CompanionHouse } from '../../world/companion-choice.ts';
 import type { GroundPoint } from '../../world/fjord-world.ts';
-import { createHouseLights, fitHouseLights } from '../companion-house.ts';
+import { createHouseLights, fitHouseLights } from '../companions/homes/companion-house.ts';
 
 export class FogLamps extends THREE.Group {
     private readonly bulbs: { light: THREE.PointLight; halo: ReturnType<typeof createFogHalo>; }[] = [];

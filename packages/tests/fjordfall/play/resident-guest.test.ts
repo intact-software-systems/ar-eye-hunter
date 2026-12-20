@@ -5,8 +5,8 @@ import { applyRecipe, createRecipe } from '../../../../apps/fjordfall/src/abilit
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { computeVolume, GRID_SIZE } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { createVillageDrawing, extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
-import { resolveGuestActivity } from '../../../../apps/fjordfall/src/play/resident-guest.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { resolveGuestActivity } from '../../../../apps/fjordfall/src/play/village/resident-guest.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { AREA, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { roundSketch } from '../../../../apps/fjordfall/src/drawing/round-sketch.ts';
+import { roundSketch } from '../../../../apps/fjordfall/src/drawing/forms/round-sketch.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { motionPreview } from '../../../../apps/fjordfall/src/swimming/motion-picker.tsx';
 import { prepareIsland, swimTrial } from '../../../../apps/fjordfall/src/swimming/prepare-island.ts';

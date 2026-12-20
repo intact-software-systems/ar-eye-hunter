@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
-import { createClip } from '../../../../../apps/fjordfall/src/parts/animation.ts';
+import { createClip } from '../../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import type { ObjectPart } from '../../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';

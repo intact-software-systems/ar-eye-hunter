@@ -7,9 +7,9 @@ import {
     MoveRight
 } from 'lucide-react';
 
-import { activeGait } from '../../abilities/travel-design.ts';
+import { activeGait } from '../../abilities/travel/travel-design.ts';
 import { actionLabelKey } from '../../play/action-label.ts';
-import { toyMoves } from '../../play/physics/loose-toys.ts';
+import { toyMoves } from '../../play/physics/toys/loose-toys.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { PlayerInput } from '../input/player-input.ts';
 import type { Display } from '../use-play-session.ts';

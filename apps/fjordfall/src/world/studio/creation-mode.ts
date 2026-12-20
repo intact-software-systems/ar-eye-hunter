@@ -1,8 +1,8 @@
 import { computeVolume } from '../../drawing/extrusion.ts';
-import { firstShape } from '../../drawing/first-shape.ts';
+import { firstShape } from '../../drawing/forms/first-shape.ts';
 import { createObject, placeObject } from '../fjord-world.ts';
 import { fitsDraftWorkspace } from '../storage/workspace-size.ts';
-import { type StudioMode } from '../studio-view.ts';
+import type { StudioMode } from '../studio-view.ts';
 import { inspectWorld, validateWorld } from '../world-file.ts';
 import { suggestOutline } from './outline-preview.ts';
 import { previewRevision } from './revision-preview.ts';

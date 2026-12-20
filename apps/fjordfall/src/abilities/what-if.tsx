@@ -1,12 +1,21 @@
 import { X } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import {
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
 
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import { SwimPreview } from '../swimming/swim-preview.tsx';
 import { AbilityIcon } from './ability-icon.tsx';
 import { MotionPreview } from './motion-preview.tsx';
-import type { TravelControl } from './travel-design.ts';
-import { keepVariation, paddleVariation, travelVariation, variationDrawing } from './variation.ts';
+import type { TravelControl } from './travel/travel-design.ts';
+import {
+    keepVariation,
+    paddleVariation,
+    travelVariation,
+    variationDrawing
+} from './variation.ts';
 import './what-if.css';
 
 export function WhatIf({ studio, item }: RuleFocus) {

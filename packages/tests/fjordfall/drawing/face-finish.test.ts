@@ -1,11 +1,15 @@
 import { expect, it } from 'vitest';
 
+import { shapePresets } from '../../../../apps/fjordfall/src/drawing/forms/shape-presets.ts';
 import { reconcileCreation } from '../../../../apps/fjordfall/src/drawing/revision/reconcile-creation.ts';
 import { protectedPartIssue } from '../../../../apps/fjordfall/src/drawing/revision/reconcile-parts.ts';
-import { shapePresets } from '../../../../apps/fjordfall/src/drawing/shape-presets.ts';
 import { designSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-design.ts';
-import { editProjection, projectBlocks } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
-import { isVersion, readVersionFile, type LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
+import { editProjection, projectBlocks } from '../../../../apps/fjordfall/src/layers/projection/block-projections.ts';
+import {
+    isVersion,
+    readVersionFile,
+    type LibraryVersion
+} from '../../../../apps/fjordfall/src/library/library-version.ts';
 import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement/preview-updates.ts';
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
 import { mergeWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/merge-world.ts';
@@ -13,7 +17,11 @@ import { packWorld, unpackWorld } from '../../../../apps/fjordfall/src/multiplay
 import { computeSketchEdit } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { SurfaceAtlas } from '../../../../apps/fjordfall/src/scene/voxel-mesh.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validWorkspace, type WorkspaceSlot } from '../../../../apps/fjordfall/src/world/storage/workspace-slot.ts';
 import { inspectWorld, readWorldFile } from '../../../../apps/fjordfall/src/world/world-file.ts';
 

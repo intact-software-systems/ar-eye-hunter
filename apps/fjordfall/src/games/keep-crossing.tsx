@@ -5,8 +5,12 @@ import { canSwitchWorld, portalLabel } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import { adventureFor } from './create-adventure.ts';
 import { challengeName } from './creative/challenge.ts';
-import { proposedCrossing, repairedVillage, timberCrossing } from './kept-crossing.ts';
-import { storyHarbour } from './story-harbour.ts';
+import {
+    proposedCrossing,
+    repairedVillage,
+    timberCrossing
+} from './kept-crossing.ts';
+import { storyHarbour } from './story/story-harbour.ts';
 
 interface Proposal {
     readonly home: FjordWorld;

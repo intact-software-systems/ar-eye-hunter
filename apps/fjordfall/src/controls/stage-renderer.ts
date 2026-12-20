@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import type { PartTool } from '../parts/part-selection.ts';
-import { cabinFurniture, createCompanionHouse } from '../scene/companion-house.ts';
+import { cabinFurniture, createCompanionHouse } from '../scene/companions/homes/companion-house.ts';
 import { CreationMesh } from '../scene/creations/creation-mesh.ts';
 import { disposeTree } from '../scene/dispose-tree.ts';
 import { setFixedSun, setSunlight } from '../scene/landscape/sunlight.ts';

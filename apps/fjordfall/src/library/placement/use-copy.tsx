@@ -6,8 +6,8 @@ import {
 } from 'react';
 
 import type { Studio } from '../../world/studio.ts';
-import type { LibraryActions } from '../library-panel.tsx';
-import { type LibraryVersion } from '../library-version.ts';
+import type { LibraryActions } from '../collection/library-panel.tsx';
+import type { LibraryVersion } from '../library-version.ts';
 import type { WorkingDraft } from '../working-drafts.ts';
 import { copyWorld } from './copy-world.ts';
 import { externalReferences, requiresLinks } from './external-references.ts';

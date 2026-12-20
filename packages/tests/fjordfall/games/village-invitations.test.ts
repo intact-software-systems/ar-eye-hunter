@@ -1,7 +1,12 @@
 import { expect, it } from 'vitest';
+
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { littleFjordVillage, villagePlank } from '../../../../apps/fjordfall/src/games/little-fjord-village.ts';
-import { addTrail, findWonder, workshopWheel } from '../../../../apps/fjordfall/src/games/village-invitations.ts';
+import { littleFjordVillage, villagePlank } from '../../../../apps/fjordfall/src/games/village/little-fjord-village.ts';
+import {
+    addTrail,
+    findWonder,
+    workshopWheel
+} from '../../../../apps/fjordfall/src/games/village/village-invitations.ts';
 import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
 import { SimulationState } from '../../../../apps/fjordfall/src/play/session/simulation-state.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';

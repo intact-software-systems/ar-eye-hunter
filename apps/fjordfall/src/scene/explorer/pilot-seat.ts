@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 
-import { AREA, BLOCK_SIZE, GRID_SIZE } from '../../drawing/extrusion.ts';
+import {
+    AREA,
+    BLOCK_SIZE,
+    GRID_SIZE
+} from '../../drawing/extrusion.ts';
 import type { CreationMesh } from '../creations/creation-mesh.ts';
 import type { Piece } from '../creations/creation-pieces.ts';
 

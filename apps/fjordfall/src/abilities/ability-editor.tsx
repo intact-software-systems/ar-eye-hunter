@@ -32,7 +32,7 @@ import {
 } from './ability.ts';
 import { DemoButton } from './demo-button.tsx';
 import { PortalPicker } from './portal-picker.tsx';
-import { TravelAppearance } from './travel-appearance.tsx';
+import { TravelAppearance } from './travel/travel-appearance.tsx';
 import { WhatIf } from './what-if.tsx';
 import { WorldEffectChoice, WorldEffectSettings } from './world-effect-settings.tsx';
 

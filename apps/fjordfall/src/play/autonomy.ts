@@ -1,7 +1,7 @@
 import { nearbyRadius } from '../abilities/ability.ts';
 import { effectRadius } from '../abilities/world-effect.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
-import { inspectStep } from './inspection.ts';
+import { inspectStep } from './companions/inspection.ts';
 import type { Participant } from './participant.ts';
 import { touchesSolid } from './physics/collision.ts';
 import type { PlaySpace } from './physics/play-space.ts';

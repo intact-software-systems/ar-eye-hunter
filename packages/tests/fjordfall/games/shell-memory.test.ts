@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { createShellMemory } from '../../../../apps/fjordfall/src/controls/session/shell-memory.ts';
+import { createShellMemory } from '../../../../apps/fjordfall/src/controls/session/rendering/create-shell-memory.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';

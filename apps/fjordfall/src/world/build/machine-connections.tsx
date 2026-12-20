@@ -1,8 +1,17 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import {
+    createContext,
+    useContext,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type ReactNode,
+    type RefObject
+} from 'react';
+
 import { targetLabel } from '../../rules/rule-sentence.ts';
-import { type WorldObject } from '../fjord-world.ts';
-import { type StudioView } from '../studio-view.ts';
-import { type Studio } from '../studio.ts';
+import type { WorldObject } from '../fjord-world.ts';
+import type { StudioView } from '../studio-view.ts';
+import type { Studio } from '../studio.ts';
 
 import './machine-connections.css';
 import { computeConnections, type Connection } from './compute-connections.ts';

@@ -1,8 +1,12 @@
-import { BLOCK_SIZE, blockCenter, type Volume } from '../../drawing/extrusion.ts';
-import type { AnimationClip } from '../../parts/animation.ts';
+import {
+    BLOCK_SIZE,
+    blockCenter,
+    type Volume
+} from '../../drawing/extrusion.ts';
+import type { AnimationClip } from '../../parts/animation/animation.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { overlaps, type Footprint } from '../../world/geometry/footprint.ts';
-import { type PlayObject } from '../play-object.ts';
+import type { PlayObject } from '../play-object.ts';
 import { overlapsHeight, touchesSolid } from './collision.ts';
 
 export interface Tool {

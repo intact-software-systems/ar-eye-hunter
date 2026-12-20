@@ -1,5 +1,5 @@
 import { adjacentCell } from '../drawing/extrusion.ts';
-import { movesIndependently } from './animation.ts';
+import { movesIndependently } from './animation/animation.ts';
 import type { ObjectPart } from './part-selection.ts';
 
 export function unsupportedBlocks(parts: readonly ObjectPart[]) {

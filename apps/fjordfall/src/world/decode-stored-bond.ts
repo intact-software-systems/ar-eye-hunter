@@ -1,8 +1,19 @@
-import { areDiscoveries, checkSouvenir, isGarden, isHouse } from './bonds/home-memories.ts';
+import {
+    areDiscoveries,
+    checkSouvenir,
+    isGarden,
+    isHouse
+} from './bonds/home-memories.ts';
 import { cleanIntroductions, companionId } from './bonds/introductions.ts';
-import { isAffection, isBond, isOuting, isPersonality, validGame } from './bonds/is-bond.ts';
+import {
+    isAffection,
+    isBond,
+    isOuting,
+    isPersonality,
+    validGame
+} from './bonds/is-bond.ts';
 import { areTricks, isTrickBook } from './bonds/trick-book.ts';
-import { type CompanionBond, type CompanionChoice } from './companion-choice.ts';
+import type { CompanionBond, CompanionChoice } from './companion-choice.ts';
 
 function decodeBond(value: unknown): CompanionBond | undefined {
     if (!value || typeof value !== 'object') {

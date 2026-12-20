@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 
 import type { LibraryVersion } from '../../library/library-version.ts';
 import { BeforeAfter, beforeChoices } from './before-after.tsx';
-import { storyPages, type Postcard, type StoryChange } from './device-album.ts';
+import {
+    storyPages,
+    type Postcard,
+    type StoryChange
+} from './device-album.ts';
 import { GuestCopy } from './guest-copy.tsx';
 import type { AlbumAction } from './photo-album.tsx';
 import { usePostcardUrl } from './use-postcard-url.ts';

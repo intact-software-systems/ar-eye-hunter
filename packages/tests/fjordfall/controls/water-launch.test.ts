@@ -14,13 +14,18 @@ import { SoundBank } from '../../../../apps/fjordfall/src/controls/sound-bank.ts
 import { usePlaySession, type SessionProps } from '../../../../apps/fjordfall/src/controls/use-play-session.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
-import { wholeCreation } from '../../../../apps/fjordfall/src/parts/animation-track.ts';
-import { createClip, restPose } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { wholeCreation } from '../../../../apps/fjordfall/src/parts/animation/animation-track.ts';
+import { createClip, restPose } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
 import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-quality.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
-import { createObject, createWorld, type FjordWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type FjordWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { prepareLaunch } from '../../../../apps/fjordfall/src/world/release/launch.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';

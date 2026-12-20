@@ -1,7 +1,12 @@
 import { expect, it } from 'vitest';
 
-import { AREA, computeVolume, createSketch, GRID_SIZE } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { editProjection, projectBlocks } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
+import {
+    AREA,
+    computeVolume,
+    createSketch,
+    GRID_SIZE
+} from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { editProjection, projectBlocks } from '../../../../apps/fjordfall/src/layers/projection/block-projections.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const grid = createSketch().grid.map((_, i) => {
@@ -65,7 +70,9 @@ it('keeps a camera attachment in the second layer of a taper', () => {
     const mounted = { ...model, camera: { block: crown + GRID_SIZE, yaw: 0, pitch: 0 } };
     const view = projectBlocks(mounted).Top;
     expect(editProjection(mounted, view, {
-        action: 'Taper', ink: 5, points: [view.blocks.indexOf(crown)]
+        action: 'Taper',
+        ink: 5,
+        points: [view.blocks.indexOf(crown)]
     })).toMatch(/camera/i);
 });
 

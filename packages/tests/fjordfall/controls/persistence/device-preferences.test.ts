@@ -8,7 +8,7 @@ import {
     explorerLooks,
     type Explorer
 } from '../../../../../apps/fjordfall/src/controls/explorer/explorer.ts';
-import { readDevicePreferences, writeDevicePreference } from '../../../../../apps/fjordfall/src/controls/persistence/device-preferences.ts';
+import { readDevicePreferences, writeDevicePreference } from '../../../../../apps/fjordfall/src/controls/settings/device-preferences.ts';
 
 it('defaults wildlife on and remembers quiet play independently of other preferences across reopen', async () => {
     const initial = await readDevicePreferences();

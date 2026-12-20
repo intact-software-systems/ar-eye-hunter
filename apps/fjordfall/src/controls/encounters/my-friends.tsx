@@ -6,7 +6,7 @@ import { savedWorldName } from '../../terrain/favourites/world-favourites.ts';
 import { LandscapePreview } from '../../terrain/landscape-preview.tsx';
 import { companionId } from '../../world/bonds/introductions.ts';
 import { haveMet, type CompanionBond } from '../../world/companion-choice.ts';
-import type { ActiveCompanion } from '../session/use-play-companion.ts';
+import type { ActiveCompanion } from '../companions/use-play-companion.ts';
 import { DanceLesson, FavouriteGame } from './favourite-game.tsx';
 import { sharedGreeting } from './use-greeting.ts';
 import type { Visit } from './use-introductions.ts';

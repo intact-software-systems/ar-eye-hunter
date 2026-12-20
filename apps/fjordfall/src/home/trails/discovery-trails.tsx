@@ -1,14 +1,15 @@
 import { useState } from 'react';
+
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import { projectName, type FjordWorld } from '../../world/fjord-world.ts';
 import { visibleArtwork } from '../../world/miniature-copy.ts';
 import { validateWorld } from '../../world/world-file.ts';
-import { forestTrail } from './forest.ts';
-import { gardenTrail } from './garden.ts';
-import { millTrail } from './mill.ts';
+import { forestTrail } from './forest-trail.ts';
+import { gardenTrail } from './garden-trail.ts';
+import { millTrail } from './mill-trail.ts';
 import { diveReef, reefTrail } from './reef.ts';
-import { valleyTrail } from './valley.ts';
-import { wildernessTrail } from './wilderness.ts';
+import { valleyTrail } from './valley-trail.ts';
+import { wildernessTrail } from './wilderness-trail.ts';
 
 const trails = [
     {

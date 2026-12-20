@@ -1,7 +1,20 @@
 import { expect, it } from 'vitest';
-import { AREA, computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { editProjection, projectBlocks, sides } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
-import { bakedSketch, composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
+
+import {
+    AREA,
+    computeVolume,
+    createSketch
+} from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import {
+    bakedSketch,
+    composeDrawing,
+    drawingLayer
+} from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
+import {
+    editProjection,
+    projectBlocks,
+    sides
+} from '../../../../apps/fjordfall/src/layers/projection/block-projections.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const grid = createSketch().grid.slice();

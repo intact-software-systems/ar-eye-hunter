@@ -18,7 +18,7 @@ import {
 import { ExplorerEditor } from '../controls/explorer/explorer-editor.tsx';
 import { DeviceSettings } from '../controls/settings/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
-import { LibraryPanel } from '../library/library-panel.tsx';
+import { LibraryPanel } from '../library/collection/library-panel.tsx';
 import { Together } from '../multiplayer/together.tsx';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { useResidentChoice } from '../terrain/resident-choice.tsx';

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
-import { suggestFace } from '../../../../apps/fjordfall/src/drawing/suggest-face.ts';
+import { suggestFace } from '../../../../apps/fjordfall/src/drawing/face/suggest-face.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 

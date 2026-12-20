@@ -1,5 +1,5 @@
+import { art } from '../art.ts';
 import { subjects } from '../challenge/subjects.ts';
-import { art } from '../strokes.ts';
 import { sketches } from '../wonder/sketches.ts';
 
 export const drawings: typeof art = {

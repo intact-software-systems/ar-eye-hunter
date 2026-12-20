@@ -1,8 +1,14 @@
 import { setAbility, type AbilitySettings } from '../abilities/ability.ts';
-import type { Gait, rideFeels } from '../abilities/travel-design.ts';
+import type { Gait, rideFeels } from '../abilities/travel/travel-design.ts';
 import type { WorldEffect } from '../abilities/world-effect.ts';
 import { createSketch, type Sketch } from '../drawing/extrusion.ts';
-import type { eyeSettings, eyeStyles, faceDetails, FacialFeature, FeaturePosition } from '../drawing/face-details.ts';
+import type {
+    eyeSettings,
+    eyeStyles,
+    faceDetails,
+    FacialFeature,
+    FeaturePosition
+} from '../drawing/face/face-details.ts';
 import type { PaintProperties, surfaceEffects } from '../drawing/palette.ts';
 import type { GameDefinition } from '../games/game-definition.ts';
 import { bakedSketch, type Drawing } from '../layers/drawing-layers.ts';
@@ -17,7 +23,7 @@ import {
     type LinkedRule
 } from '../rules/linked-rules.ts';
 import { SELF, type ObjectRule } from '../rules/object-rule.ts';
-import { type RuleAction } from '../rules/rule-actions.ts';
+import type { RuleAction } from '../rules/rule-actions.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 
 export interface GroundPoint {

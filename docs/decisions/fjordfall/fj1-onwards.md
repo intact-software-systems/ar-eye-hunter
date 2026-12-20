@@ -230,7 +230,7 @@
 - Options: Require an authored path, move only the rendered model, or simulate free swimming with optional containment and paths.
 - Decision: Use free swimming by default. Check the turning footprint against edited water cells. Use the same fixed-step simulation for the isolated preview and Play. Copy the creation with fresh identifiers, validate the destination and enter it only after a successful save. Keep the source workspace private.
 - Reason: A first swimmer should move immediately, stay submerged and survive export. Visual motion alone would leave interaction positions behind. Existing worlds without swimming settings remain valid. Older readers can reject the new settings.
-- Code and tests: `apps/fjordfall/src/play/swimming/swim.ts`, `apps/fjordfall/src/swimming/swim-workshop.tsx`, `packages/tests/fjordfall/play/swim.test.ts`, `tests/playwright/fjordfall/first-swim.spec.ts`
+- Code and tests: `apps/fjordfall/src/play/swimming/swim.ts`, `apps/fjordfall/src/swimming/workshop/swim-workshop.tsx`, `packages/tests/fjordfall/play/swim.test.ts`, `tests/playwright/fjordfall/first-swim.spec.ts`
 - Source: [First play plan on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/blob/4481df6c52ca096b7e82b96af6bcffcbc3ef3aef/plans/active/fjordfall-first-play.md).
 
 ### FJ20
@@ -252,7 +252,7 @@
 - Options: Create another island, reload the current project with a copy, or append a copy to the current project while preserving the open workspace.
 - Decision: Offer the current solo landscape alongside other saved destinations when creating a new model. Check available water and protect unfinished edits. Save the new object with a fresh identity before recording the change in Build history. Keep the drawing and private draft. Cancel, a stale project, a conflict or a failed save must leave the original world unchanged.
 - Reason: Choosing an island first should lead back to that island. Reloading the project would discard in-memory undo history. Active multiplayer sessions and game worlds keep their existing rules.
-- Code and tests: `apps/fjordfall/src/swimming/swim-workshop.tsx`, `apps/fjordfall/src/world/studio.ts`, `apps/fjordfall/src/world/studio-files.ts`, `packages/tests/fjordfall/world/studio.test.ts`, `tests/playwright/fjordfall/first-swim.spec.ts`
+- Code and tests: `apps/fjordfall/src/swimming/workshop/swim-workshop.tsx`, `apps/fjordfall/src/world/studio.ts`, `apps/fjordfall/src/world/studio-files.ts`, `packages/tests/fjordfall/world/studio.test.ts`, `tests/playwright/fjordfall/first-swim.spec.ts`
 - Source: [First play plan on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/blob/4481df6c52ca096b7e82b96af6bcffcbc3ef3aef/plans/active/fjordfall-first-play.md).
 
 ### FJ22
@@ -307,7 +307,7 @@
 - Options: Write an additional version for each edit or list the latest saved private workspace snapshots alongside versions.
 - Decision: Show valid unplaced solo creations in Working drafts. When editing an existing placement, show the saved draft that was put aside. Edit autosaved copy gives the player an independent creation. Keep as version stores a design in My creations for backup, sharing or placement. Suppress an unchanged working draft when the same design already has a saved version. Never link a placement to a mutable workspace.
 - Reason: The original River marker survived reload in its own world. Switching to another world left no way to use that work without returning to the first world and saving or placing it. Reading the saved workspaces avoids duplicating every edit in the library.
-- Code and tests: `apps/fjordfall/src/library/working-drafts.ts`, `apps/fjordfall/src/library/library-panel.tsx`, `apps/fjordfall/src/world/world-library.ts`, `tests/playwright/fjordfall/cross-world-copy.spec.ts`
+- Code and tests: `apps/fjordfall/src/library/working-drafts.ts`, `apps/fjordfall/src/library/collection/library-panel.tsx`, `apps/fjordfall/src/world/world-library.ts`, `tests/playwright/fjordfall/cross-world-copy.spec.ts`
 - Source: [Workspace evidence on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7705606930).
 
 ### FJ27
@@ -381,7 +381,7 @@
 - Reason: On desktop, tablet and phone, a two-block pupil on a six-block trout released with all six blocks assigned to Eye. Hiding that part opened a hole. A same-colour probe showed why colour alone cannot distinguish the pupil from the body.
 - Source: [Layered eye investigation on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7709255903).
 - Matching: Check the active private draft, valid drawing, depth, grid and ownership of the surviving blocks at the original pupil pixel. Removing a front or back block preserves the remaining layers. A new block in an unowned gap uses the column fallback. Checking every override also rejected Paint and Remove on unrelated body blocks. Both regressions now keep the shallow eye.
-- Code and tests: `apps/fjordfall/src/drawing/swimmer-design.ts`, `apps/fjordfall/src/layers/resolve-visible-layer-blocks.ts`, `apps/fjordfall/src/swimming/swim-workshop.tsx`, `packages/tests/fjordfall/drawing/layered-eye.test.ts`, `tests/playwright/fjordfall/layered-eye.spec.ts`.
+- Code and tests: `apps/fjordfall/src/drawing/swimmer-design.ts`, `apps/fjordfall/src/layers/resolve-visible-layer-blocks.ts`, `apps/fjordfall/src/swimming/workshop/swim-workshop.tsx`, `packages/tests/fjordfall/drawing/layered-eye.test.ts`, `tests/playwright/fjordfall/layered-eye.spec.ts`.
 
 ### FJ33
 

@@ -1,7 +1,11 @@
 import { useSyncExternalStore } from 'react';
 
 import type { CompanionChoice } from '../world/companion-choice.ts';
-import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
+import {
+    createObject,
+    type FjordWorld,
+    type WorldObject
+} from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 
 export function useSaveRoster(studio: Studio) {

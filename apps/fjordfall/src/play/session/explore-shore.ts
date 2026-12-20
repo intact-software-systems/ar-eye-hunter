@@ -1,6 +1,6 @@
 import { hasShellBank, shellBank } from '../../terrain/shell-bank.ts';
+import { flightReach } from '../companions/travelling-companion.ts';
 import { branchFits, FallenBranch } from '../physics/fallen-branch.ts';
-import { flightReach } from '../travelling-companion.ts';
 import type { SimulationState } from './simulation-state.ts';
 
 export function exploreShore(session: SimulationState) {

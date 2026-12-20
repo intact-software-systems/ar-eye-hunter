@@ -9,7 +9,7 @@ import {
     useState
 } from 'react';
 
-import { companionReaction, type Encounter } from '../../scene/companion-reaction.ts';
+import { companionReaction, type Encounter } from '../../scene/companions/companion-reaction.ts';
 import type { LifeReaction } from '../../scene/life-performance.ts';
 import {
     favouriteInteraction,
@@ -21,7 +21,7 @@ import {
     type CompanionPersonality
 } from '../../world/companion-choice.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { LifeStage } from '../trick-stage.tsx';
+import { LifeStage } from '../tricks/trick-stage.tsx';
 
 interface FriendProps {
     readonly startPlaying: boolean;

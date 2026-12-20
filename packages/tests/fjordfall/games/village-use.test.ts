@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
-import { littleFjordVillage, villagePlank } from '../../../../apps/fjordfall/src/games/little-fjord-village.ts';
+
+import { littleFjordVillage, villagePlank } from '../../../../apps/fjordfall/src/games/village/little-fjord-village.ts';
 import { extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
-import { resolveGuestActivity } from '../../../../apps/fjordfall/src/play/resident-guest.ts';
-import { assignUse, seatFits } from '../../../../apps/fjordfall/src/play/village-use.ts';
-import { villageCrossing, VillageWalk } from '../../../../apps/fjordfall/src/play/village-walk.ts';
+import { resolveGuestActivity } from '../../../../apps/fjordfall/src/play/village/resident-guest.ts';
+import { assignUse, seatFits } from '../../../../apps/fjordfall/src/play/village/village-use.ts';
+import { villageCrossing, VillageWalk } from '../../../../apps/fjordfall/src/play/village/village-walk.ts';
 import type { FjordWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 

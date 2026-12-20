@@ -1,7 +1,11 @@
 import { expect, it } from 'vitest';
 
-import { AREA, computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { spinProfile } from '../../../../apps/fjordfall/src/drawing/spin-profile.ts';
+import {
+    AREA,
+    computeVolume,
+    createSketch
+} from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { spinProfile } from '../../../../apps/fjordfall/src/drawing/forms/spin-profile.ts';
 
 const paper = createSketch();
 const half = { ...paper, grid: paper.grid.map((_, i) => i % 64 === 40 && i >= 640 && i < 1920 ? 2 : 0) };

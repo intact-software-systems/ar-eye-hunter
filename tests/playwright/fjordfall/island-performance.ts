@@ -1,12 +1,17 @@
 import { expect, test } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
+
 import { createTrout } from '../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../apps/fjordfall/src/play/solo-play.ts';
 import { lagoonSites } from '../../../apps/fjordfall/src/terrain/lagoon-sites.ts';
 import { createTerrain, type TerrainMaterial } from '../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { swimmingWater } from '../../../apps/fjordfall/src/terrain/swimming-water.ts';
 import { protectedCell } from '../../../apps/fjordfall/src/terrain/voxel-world.ts';
-import { createObject, createWorld, type WorldObject } from '../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../apps/fjordfall/src/world/fjord-world.ts';
 import { button } from './studio-controls.ts';
 
 test('closing each preview releases its WebGL context and leaves the workshop available', async ({ page }) => {

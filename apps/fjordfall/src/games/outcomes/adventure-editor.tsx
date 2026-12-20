@@ -1,15 +1,21 @@
 import { useMemo, useState } from 'react';
-import { villageCrossing } from '../../play/village-walk.ts';
+
+import { villageCrossing } from '../../play/village/village-walk.ts';
 import { projectName } from '../../world/fjord-world.ts';
 import { canSwitchWorld } from '../../world/studio-view.ts';
 import { validateWorld } from '../../world/world-file.ts';
-import { isLittleFjordVillage } from '../little-fjord-village.ts';
+import { isLittleFjordVillage } from '../village/little-fjord-village.ts';
 
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { FjordWorld } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
 import { outcomes } from '../game-definition.ts';
-import { adventureIssue, openAdventure, roles, type AdventureGoal } from './open-adventure.ts';
+import {
+    adventureIssue,
+    openAdventure,
+    roles,
+    type AdventureGoal
+} from './open-adventure.ts';
 
 interface Props {
     readonly studio: Studio;

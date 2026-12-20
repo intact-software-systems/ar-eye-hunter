@@ -1,6 +1,6 @@
 import { groundLevel } from '../../terrain/voxel-world.ts';
 import type { GroundPoint } from '../../world/fjord-world.ts';
-import { CompanionRoutine, type RoutineStop } from '../companion-routine.ts';
+import { CompanionRoutine, type RoutineStop } from '../companions/companion-routine.ts';
 import type { PlayObject } from '../play-object.ts';
 import type { SimulationState } from './simulation-state.ts';
 

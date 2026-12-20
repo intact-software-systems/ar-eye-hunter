@@ -1,14 +1,18 @@
 import { useMemo, useState } from 'react';
 
-import { isLittleFjordVillage, villagePlank } from '../../games/little-fjord-village.ts';
-import { openForBusiness } from '../../games/village-business.ts';
+import { isLittleFjordVillage, villagePlank } from '../../games/village/little-fjord-village.ts';
+import { openForBusiness } from '../../games/village/open-for-business.ts';
 import { villageUses } from '../../library/village/village-part.ts';
-import { assignUse, seatFits } from '../../play/village-use.ts';
-import { villageCrossing } from '../../play/village-walk.ts';
+import { assignUse, seatFits } from '../../play/village/village-use.ts';
+import { villageCrossing } from '../../play/village/village-walk.ts';
 import { VillageInvitations } from './village-invitations.tsx';
 
 import { replaceObject } from '../../world/fjord-world.ts';
-import type { FjordWorld, GroundPoint, WorldObject } from '../../world/fjord-world.ts';
+import type {
+    FjordWorld,
+    GroundPoint,
+    WorldObject
+} from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
 import { validateWorld } from '../../world/world-file.ts';
 import { MarketVisit } from './market-visit.tsx';

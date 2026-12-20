@@ -1,12 +1,23 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import {
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
+
 import { originalStarter } from '../../layers/editable-starters.ts';
-import { type CompanionMovement } from '../../play/travelling-companion.ts';
+import type { CompanionMovement } from '../../play/companions/travelling-companion.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import { WorldChoices } from '../../terrain/world-choices.tsx';
-import { type WorldObject } from '../fjord-world.ts';
-import { type Destination } from '../release-creation.ts';
-import { launches, launchTypes, type Launch, type LaunchKind, type LaunchSearch } from '../release/launch.ts';
-import { type Studio } from '../studio.ts';
+import type { WorldObject } from '../fjord-world.ts';
+import type { Destination } from '../release-creation.ts';
+import {
+    launches,
+    launchTypes,
+    type Launch,
+    type LaunchKind,
+    type LaunchSearch
+} from '../release/launch.ts';
+import type { Studio } from '../studio.ts';
 import { CompanionPreview } from './companion-preview.tsx';
 import { friendNotice } from './launch-actions.tsx';
 import { LaunchHeader } from './launch-header.tsx';

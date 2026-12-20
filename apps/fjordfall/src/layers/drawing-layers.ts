@@ -1,6 +1,12 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import { computeStroke, type Stroke } from '../drawing/board/stroke.ts';
-import { AREA, createSketch, MAX_DEPTH, type Sketch } from '../drawing/extrusion.ts';
+import {
+    AREA,
+    createSketch,
+    MAX_DEPTH,
+    type Sketch
+} from '../drawing/extrusion.ts';
 import { layerSpan, layerStart } from './layer-depth.ts';
 
 export const directions = ['Front', 'Back', 'Centre'] as const;

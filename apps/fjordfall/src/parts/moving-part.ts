@@ -1,9 +1,13 @@
 import { AREA, computeVolume } from '../drawing/extrusion.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { createClip, type AnimationKey } from './animation.ts';
+import { createClip, type AnimationKey } from './animation/animation.ts';
 import { nearestContact } from './assembly/attachment-pivot.ts';
 import { turnContacts, unsupportedBlocks } from './part-contacts.ts';
-import { computeCentralPivot, validateParts, type ObjectPart } from './part-selection.ts';
+import {
+    computeCentralPivot,
+    validateParts,
+    type ObjectPart
+} from './part-selection.ts';
 
 export const movingDetails = ['Ear', 'Beak', 'Fin', 'Tail', 'Wheel'] as const;
 

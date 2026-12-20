@@ -2,7 +2,7 @@ import { PawPrint } from 'lucide-react';
 import { useLayoutEffect } from 'react';
 
 import type { FjordScene } from '../../scene/fjord-scene.ts';
-import type { ActiveCompanion, usePlayCompanion } from '../session/use-play-companion.ts';
+import type { ActiveCompanion, usePlayCompanion } from '../companions/use-play-companion.ts';
 import { CarePanel, conflictMessage } from './care-panel.tsx';
 import { DrawTogether } from './draw-together.tsx';
 import { Greeting } from './greeting.tsx';

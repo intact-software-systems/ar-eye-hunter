@@ -7,7 +7,7 @@ import { BehaviorEditor } from '../play/behavior-editor.tsx';
 import { EditSwimming } from '../swimming/edit-swimming.tsx';
 import { PersonalityPicker } from '../swimming/personality-picker.tsx';
 import { RestControls } from '../swimming/rest-controls.tsx';
-import { SwimWorkshop } from '../swimming/swim-workshop.tsx';
+import { SwimWorkshop } from '../swimming/workshop/swim-workshop.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 

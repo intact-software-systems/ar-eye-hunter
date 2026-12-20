@@ -68,8 +68,8 @@ at equal scale. Compare the same drawings through Wake up. Record how many
 repairs are needed and which features disappear. Keep the current result as
 the control even if it already wins.
 
-- In the [drawing conversion](../../apps/fjordfall/src/drawing/outline-options.ts)
-  and [regional profiles](../../apps/fjordfall/src/drawing/round-sections.ts),
+- In the [drawing conversion](../../apps/fjordfall/src/drawing/forms/outline-options.ts)
+  and [regional profiles](../../apps/fjordfall/src/drawing/forms/round-sections.ts),
   trace how ink becomes depth. First test a broad oval with an asymmetric
   thin stroke and a stepped rectangle. Use the existing profiles where they
   suffice. Try smoothly graduated depth inside broad ink, shallow tips and

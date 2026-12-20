@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 
 import { DepthSlider } from '../drawing/depth.tsx';
 import { GRID_SIZE } from '../drawing/extrusion.ts';
-import { canAdjustOutlineDepth } from '../drawing/outline-volume.ts';
+import { canAdjustOutlineDepth } from '../drawing/forms/outline-volume.ts';
 import { colourNames } from '../drawing/palette.ts';
 import { DrawingPixels } from '../layers/drawing-pixels.tsx';
 import type { Studio } from '../world/studio.ts';

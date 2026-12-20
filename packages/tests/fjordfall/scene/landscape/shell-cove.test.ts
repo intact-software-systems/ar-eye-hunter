@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
 import { disposeTree } from '../../../../../apps/fjordfall/src/scene/dispose-tree.ts';
-import { ShellCove } from '../../../../../apps/fjordfall/src/scene/landscape/shell-cove.ts';
+import { ShellCove } from '../../../../../apps/fjordfall/src/scene/landscape/cove/shell-cove.ts';
 import { shellBank } from '../../../../../apps/fjordfall/src/terrain/shell-bank.ts';
 
 const wake = { x: 13.5, z: 27.5, tick: 12 };

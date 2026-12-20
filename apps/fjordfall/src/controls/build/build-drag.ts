@@ -1,4 +1,8 @@
-import { previewPlacement, selectInRectangle, type GestureOptions } from './build-selection.ts';
+import {
+    previewPlacement,
+    selectInRectangle,
+    type GestureOptions
+} from './build-selection.ts';
 
 interface Motion {
     readonly event: PointerEvent;

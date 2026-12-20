@@ -1,17 +1,25 @@
 import { expect, it } from 'vitest';
 
 import { bridgeTerrain } from '../../../../apps/fjordfall/src/games/broken-bridge.ts';
-import { proposedCrossing, repairedVillage, timberCrossing } from '../../../../apps/fjordfall/src/games/kept-crossing.ts';
+import {
+    proposedCrossing,
+    repairedVillage,
+    timberCrossing
+} from '../../../../apps/fjordfall/src/games/kept-crossing.ts';
 import { extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
+import { restingCompanion } from '../../../../apps/fjordfall/src/play/companions/travelling-companion.ts';
+import { resolveRainbowBridge } from '../../../../apps/fjordfall/src/play/effects/rainbow-bridge.ts';
 import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
 import { walkingFootprint } from '../../../../apps/fjordfall/src/play/physics/collision.ts';
 import { computePlaySpace } from '../../../../apps/fjordfall/src/play/physics/play-space.ts';
-import { resolveRainbowBridge } from '../../../../apps/fjordfall/src/play/rainbow-bridge.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { restingCompanion } from '../../../../apps/fjordfall/src/play/travelling-companion.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
-import { createObject, createWorld, type FjordWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type FjordWorld
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const world = { ...createWorld('post'), sketch: extrude(['5555', '5555'], 3), terrain: bridgeTerrain() };

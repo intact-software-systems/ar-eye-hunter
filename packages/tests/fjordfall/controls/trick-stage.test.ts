@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { computeTrickPose } from '../../../../apps/fjordfall/src/controls/trick-stage.tsx';
+import { computeTrickPose } from '../../../../apps/fjordfall/src/controls/tricks/trick-stage.tsx';
 
 it('leaps and lands, turns all the way around and rocks to both sides', () => {
     const rest = computeTrickPose(undefined, 0, false);

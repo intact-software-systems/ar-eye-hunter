@@ -12,7 +12,7 @@ import { DevicePreferences } from '../../../../apps/fjordfall/src/controls/setti
 import { SoundBank } from '../../../../apps/fjordfall/src/controls/sound-bank.ts';
 import { WorkshopPanel } from '../../../../apps/fjordfall/src/controls/workshop-panel.tsx';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import * as projection from '../../../../apps/fjordfall/src/layers/projection-canvas.tsx';
+import * as projection from '../../../../apps/fjordfall/src/layers/projection/projection-canvas.tsx';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import * as previewCanvas from '../../../../apps/fjordfall/src/scene/preview-canvas.tsx';
 import { SwimPath } from '../../../../apps/fjordfall/src/swimming/swim-path.tsx';

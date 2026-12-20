@@ -1,4 +1,4 @@
-import type { art } from '../strokes.ts';
+import type { art } from '../art.ts';
 
 export const subjects: typeof art = {
     snail: [

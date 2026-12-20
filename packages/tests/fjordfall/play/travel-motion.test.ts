@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
-import { travelParts } from '../../../../apps/fjordfall/src/abilities/travel-parts.ts';
+import { travelParts } from '../../../../apps/fjordfall/src/abilities/travel/travel-parts.ts';
 import { createTestCourse } from '../../../../apps/fjordfall/src/play/create-test-course.ts';
 import {
     idleInput,

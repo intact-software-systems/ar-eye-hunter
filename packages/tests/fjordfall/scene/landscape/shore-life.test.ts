@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { createTrout } from '../../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import type { PlayFrame } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
-import { ShoreLife } from '../../../../../apps/fjordfall/src/scene/landscape/shore-life.ts';
+import { ShoreLife } from '../../../../../apps/fjordfall/src/scene/landscape/cove/shore-life.ts';
 import { createObject, createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 it('the rock yields while walking through it or driving behind it, without hiding the foam', () => {

@@ -11,12 +11,12 @@ import {
     families,
     suggestFamily,
     type ShapeFamily
-} from '../../drawing/shape-family.ts';
-import { spinProfile } from '../../drawing/spin-profile.ts';
-import { ProjectionCanvas } from '../../layers/projection-canvas.tsx';
+} from '../../drawing/forms/shape-family.ts';
+import { spinProfile } from '../../drawing/forms/spin-profile.ts';
+import { ProjectionCanvas } from '../../layers/projection/projection-canvas.tsx';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { ModelPreview } from '../trick-stage.tsx';
+import { ModelPreview } from '../tricks/trick-stage.tsx';
 import { useShapePreview, type ShapeDialogProps } from './use-shape-preview.ts';
 import './family-picker.css';
 

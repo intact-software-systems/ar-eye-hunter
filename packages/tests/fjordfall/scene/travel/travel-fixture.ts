@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
+
 import { defaults } from '../../../../../apps/fjordfall/src/abilities/ability.ts';
-import { travelParts } from '../../../../../apps/fjordfall/src/abilities/travel-parts.ts';
+import { travelParts } from '../../../../../apps/fjordfall/src/abilities/travel/travel-parts.ts';
 import {
     createObject,
     createWorld,

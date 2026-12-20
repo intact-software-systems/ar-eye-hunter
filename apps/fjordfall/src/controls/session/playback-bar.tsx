@@ -1,7 +1,15 @@
-import { Camera, Menu, RotateCcw } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import {
+    Camera,
+    Menu,
+    RotateCcw
+} from 'lucide-react';
+import {
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
 
-import { isLittleFjordVillage } from '../../games/little-fjord-village.ts';
+import { isLittleFjordVillage } from '../../games/village/little-fjord-village.ts';
 import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
 import { isReveal } from '../../play/trip-camera.ts';
 import { HomeButton } from '../actions/home-button.tsx';
@@ -15,7 +23,13 @@ import { ExplorationMap } from '../map/exploration-map.tsx';
 import type * as PlaySession from '../play-session.tsx';
 import { useSoundSettings } from '../settings/device-settings.tsx';
 import { DrawingForm } from './drawing-form.tsx';
-import { EffectButton, ExplorerGestures, Mute, PlaySpeed, PlayTools } from './play-tools.tsx';
+import {
+    EffectButton,
+    ExplorerGestures,
+    Mute,
+    PlaySpeed,
+    PlayTools
+} from './play-tools.tsx';
 import { usePlayDialog } from './use-play-dialog.ts';
 
 import './playback-bar.css';

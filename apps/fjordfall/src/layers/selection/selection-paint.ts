@@ -1,5 +1,5 @@
 import { adjacentCell, GRID_SIZE } from '../../drawing/extrusion.ts';
-import { type Selection } from './drawing-selection.ts';
+import type { Selection } from './drawing-selection.ts';
 
 interface Projection extends Selection {
     readonly horizontal: boolean;

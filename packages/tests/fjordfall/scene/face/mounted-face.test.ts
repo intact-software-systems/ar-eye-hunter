@@ -2,13 +2,17 @@ import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
-import { travelParts } from '../../../../../apps/fjordfall/src/abilities/travel-parts.ts';
-import { createClip } from '../../../../../apps/fjordfall/src/parts/animation.ts';
+import { travelParts } from '../../../../../apps/fjordfall/src/abilities/travel/travel-parts.ts';
+import { createClip } from '../../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { FacePreview } from '../../../../../apps/fjordfall/src/scene/face/face-preview.ts';
 import { motionPreview } from '../../../../../apps/fjordfall/src/swimming/motion-picker.tsx';
-import { createObject, createWorld, type FaceDesign } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type FaceDesign
+} from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { parseRigidModel, ThreeRigidModels } from '../../../../game-assets/three/three-rigid-models.ts';
 
 const world = createWorld('bay');

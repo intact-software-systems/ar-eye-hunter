@@ -1,6 +1,17 @@
-import { createRef, useCallback, useMemo, useRef, type RefObject } from 'react';
+import {
+    createRef,
+    useCallback,
+    useMemo,
+    useRef,
+    type RefObject
+} from 'react';
+
 import { PhotoAlbum } from '../controls/album/photo-album.tsx';
-import { sampleAnimation, type AnimationClip, type PartPose } from '../parts/animation.ts';
+import {
+    sampleAnimation,
+    type AnimationClip,
+    type PartPose
+} from '../parts/animation/animation.ts';
 import { focusTool } from '../parts/selection-draft.ts';
 import { idleInput, SoloPlay } from '../play/solo-play.ts';
 import type { SwimPoint } from '../play/swimming/swim.ts';

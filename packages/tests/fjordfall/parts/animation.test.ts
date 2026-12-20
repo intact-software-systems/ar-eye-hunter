@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest';
 
-import { createClip, sampleAnimation, type AnimationClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import {
+    createClip,
+    sampleAnimation,
+    type AnimationClip
+} from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 
 const clip: AnimationClip = {
     name: 'Rotor',

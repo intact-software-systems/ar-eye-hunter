@@ -1,5 +1,11 @@
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react';
-import { type PartPair } from './part-pairs.ts';
+import {
+    ArrowDown,
+    ArrowLeft,
+    ArrowRight,
+    ArrowUp
+} from 'lucide-react';
+
+import type { PartPair } from './part-pairs.ts';
 
 const moves = [
     ['left', ArrowLeft, -1, 0],

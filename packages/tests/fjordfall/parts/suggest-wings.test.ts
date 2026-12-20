@@ -2,9 +2,17 @@ import { expect, it } from 'vitest';
 
 import { previewTheme } from '../../../../apps/fjordfall/src/drawing/colour-theme.ts';
 import { computeDrawingIdeas } from '../../../../apps/fjordfall/src/drawing/compute-drawing-ideas.ts';
-import { AREA, computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { computeOutlineOptions, toOutlineSketch } from '../../../../apps/fjordfall/src/drawing/outline-options.ts';
-import { bakedSketch, composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
+import {
+    AREA,
+    computeVolume,
+    createSketch
+} from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { computeOutlineOptions, toOutlineSketch } from '../../../../apps/fjordfall/src/drawing/forms/outline-options.ts';
+import {
+    bakedSketch,
+    composeDrawing,
+    drawingLayer
+} from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import { suggestWings } from '../../../../apps/fjordfall/src/parts/pairs/suggest-wings.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';

@@ -1,6 +1,12 @@
 import type { Explorer } from '../../controls/explorer/explorer.ts';
 import { LandscapeBlocks } from '../landscape/landscape-blocks.ts';
-import { gold, ice, ink, leather, wool } from './explorer-palette.ts';
+import {
+    gold,
+    ice,
+    ink,
+    leather,
+    wool
+} from './explorer-palette.ts';
 
 const sides = [-1, 1];
 

@@ -5,7 +5,7 @@ import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { checkPartContacts } from '../../../../apps/fjordfall/src/drawing/sculpt/check-part-contacts.ts';
 import { spaceGuide } from '../../../../apps/fjordfall/src/drawing/sculpt/space-guide.ts';
 import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
-import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { createClip } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { turnPivot } from '../../../../apps/fjordfall/src/parts/assembly/attachment-pivot.ts';
 import { assemble } from '../../../../apps/fjordfall/src/parts/assembly/invention.ts';
 import { turnPose } from '../../../../apps/fjordfall/src/parts/follow-turns.ts';
@@ -13,7 +13,11 @@ import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.
 import { focusTool } from '../../../../apps/fjordfall/src/parts/selection-draft.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { hasSoloDesign } from '../../../../apps/fjordfall/src/world/solo-design.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 

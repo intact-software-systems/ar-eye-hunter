@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { storyHarbour } from '../../../../apps/fjordfall/src/games/story-harbour.ts';
+
+import { storyHarbour } from '../../../../apps/fjordfall/src/games/story/story-harbour.ts';
 import { moveObjects } from '../../../../apps/fjordfall/src/play/move-objects.ts';
 import { blocksTransition, computePlaySpace } from '../../../../apps/fjordfall/src/play/physics/play-space.ts';
 import { canAdvance } from '../../../../apps/fjordfall/src/play/physics/travel-clearance.ts';

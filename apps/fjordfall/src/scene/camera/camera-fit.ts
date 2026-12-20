@@ -1,11 +1,11 @@
-import { computeTravelSize } from '../../abilities/travel-parts.ts';
+import { computeTravelSize } from '../../abilities/travel/travel-parts.ts';
 import {
     BLOCK_SIZE,
     blockCenter,
     computeSize,
     computeVolume
 } from '../../drawing/extrusion.ts';
-import type { AnimationClip } from '../../parts/animation.ts';
+import type { AnimationClip } from '../../parts/animation/animation.ts';
 import { nearClip, verticalFovDegrees } from '../../play/visibility.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 

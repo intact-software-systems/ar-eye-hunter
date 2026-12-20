@@ -18,10 +18,10 @@ import {
     gaits,
     type Gait,
     type TravelControl
-} from '../abilities/travel-design.ts';
+} from '../abilities/travel/travel-design.ts';
 import { suggestSwimmer } from '../drawing/swimmer-design.ts';
-import { saveAnimation, wholeCreation } from '../parts/animation-track.ts';
-import { createClip } from '../parts/animation.ts';
+import { saveAnimation, wholeCreation } from '../parts/animation/animation-track.ts';
+import { createClip } from '../parts/animation/animation.ts';
 import { createWorld, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { QuickMoves } from './quick-moves/quick-moves.tsx';

@@ -1,4 +1,4 @@
-import type { CompanionMovement } from '../../play/travelling-companion.ts';
+import type { CompanionMovement } from '../../play/companions/travelling-companion.ts';
 import './companion-movement.css';
 
 interface MovementPickerProps {

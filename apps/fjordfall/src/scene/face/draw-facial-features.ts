@@ -1,4 +1,4 @@
-import { faceStepLimit, type FeaturePosition } from '../../drawing/face-details.ts';
+import { faceStepLimit, type FeaturePosition } from '../../drawing/face/face-details.ts';
 import type { FaceDesign } from '../../world/fjord-world.ts';
 import type { EffectMarks } from '../world-effect/effect-marks.ts';
 

@@ -1,8 +1,18 @@
-import { Boxes, Brush, Heart, Shapes } from 'lucide-react';
-import { useContext, useLayoutEffect, useState, type ReactNode } from 'react';
+import {
+    Boxes,
+    Brush,
+    Heart,
+    Shapes
+} from 'lucide-react';
+import {
+    useContext,
+    useLayoutEffect,
+    useState,
+    type ReactNode
+} from 'react';
 
 import { ChallengeGoalContext, useWorkshopStep } from '../drawing/guide/challenge-hints.tsx';
-import { FinishDrawing } from '../materials/finish-drawing.tsx';
+import { FinishDrawing } from '../materials/finishes/finish-drawing.tsx';
 import { Reconnect } from '../rules/reconnect.tsx';
 import { SuggestedFlight } from '../swimming/quick-moves/suggested-flight.tsx';
 import { chooseSculpt, localSculptName } from '../world/build/brush-tools.tsx';
@@ -13,7 +23,11 @@ import { TrayVisible } from './settings/advanced-tools.tsx';
 import { PinnedTools } from './settings/pinned-tools.tsx';
 import type { WorkspacePins } from './settings/workspace-layout.ts';
 import type { SoundBank } from './sound-bank.ts';
-import { observeToolTray, ToolTrayHeader, useToolTray } from './tool-tray.tsx';
+import {
+    observeToolTray,
+    ToolTrayHeader,
+    useToolTray
+} from './tool-tray.tsx';
 import { WorkshopActions, WorkshopTools } from './workshop-tools.tsx';
 
 import './shape-tools.css';

@@ -1,6 +1,6 @@
 import { AREA, GRID_SIZE } from '../../drawing/extrusion.ts';
 import { colours } from '../../drawing/palette.ts';
-import { projectBlocks, resolveDrawingSide } from '../../layers/block-projections.ts';
+import { projectBlocks, resolveDrawingSide } from '../../layers/projection/block-projections.ts';
 import { inkBounds } from '../../layers/selection/drawing-selection.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 

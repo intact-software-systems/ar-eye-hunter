@@ -4,7 +4,7 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { BLOCK_SIZE } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
-import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { createClip } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { materials, physicsFor } from '../../../../apps/fjordfall/src/play/physics/material-physics.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { SELF, type ObjectRule } from '../../../../apps/fjordfall/src/rules/object-rule.ts';

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
-import { millTrail } from '../../../../apps/fjordfall/src/home/trails/mill.ts';
+
+import { millTrail } from '../../../../apps/fjordfall/src/home/trails/mill-trail.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { PipKettle } from '../../../../apps/fjordfall/src/scene/residents/pip-kettle.ts';

@@ -1,11 +1,15 @@
-import { expect, it, vi } from 'vitest';
+import {
+    expect,
+    it,
+    vi
+} from 'vitest';
 
-import { createSoundscape } from '../../../../../apps/fjordfall/src/controls/session/create-soundscape.ts';
+import { createSoundscape } from '../../../../../apps/fjordfall/src/controls/session/rendering/create-soundscape.ts';
 import { SoundBank } from '../../../../../apps/fjordfall/src/controls/sound-bank.ts';
 import { starter, starterPatterns } from '../../../../../apps/fjordfall/src/drawing/guide/starters.ts';
 import { createAdventure } from '../../../../../apps/fjordfall/src/games/create-adventure.ts';
+import { questWarnings } from '../../../../../apps/fjordfall/src/games/editor/quest.ts';
 import { fantasyDestination } from '../../../../../apps/fjordfall/src/games/fantasy/destination.ts';
-import { questWarnings } from '../../../../../apps/fjordfall/src/games/quest.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createObject, createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -24,7 +28,7 @@ it.each(['Boat', 'Fly'] as const)('can rescue the family by %s and start again w
     const echoes = vi.spyOn(audio, 'echo');
     const finish = vi.spyOn(audio, 'play');
     const sound = createSoundscape(audio, fantasyDestination(project.game))!;
-    const phrases: { passengers: readonly string[]; notes: readonly number[] }[] = [];
+    const phrases: { passengers: readonly string[]; notes: readonly number[]; }[] = [];
     echoes.mockImplementation((notes) => phrases.push({ passengers: frame.game!.inventory, notes }));
     for (let tick = 0; tick < 600 && !frame.game?.result; tick++) {
         frame = play.advance(1 / 60, { ...idleInput, move: 1 });

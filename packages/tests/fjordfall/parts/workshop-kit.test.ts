@@ -1,12 +1,22 @@
 import { expect, it } from 'vitest';
 
-import { adjacentCell, AREA, computeVolume, GRID_SIZE, MAX_DEPTH } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import {
+    adjacentCell,
+    AREA,
+    computeVolume,
+    GRID_SIZE,
+    MAX_DEPTH
+} from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
-import { sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 import { assemble } from '../../../../apps/fjordfall/src/parts/assembly/invention.ts';
 import { workshopKit, type KitChoice } from '../../../../apps/fjordfall/src/parts/assembly/workshop-kit.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const world = createWorld('bay');

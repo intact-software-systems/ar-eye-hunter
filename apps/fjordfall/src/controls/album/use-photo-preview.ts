@@ -1,4 +1,9 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import {
+    useLayoutEffect,
+    useRef,
+    useState,
+    type RefObject
+} from 'react';
 
 import type { PhotoFocus } from '../../scene/camera/render-focused-photo.ts';
 import { drawBadge } from './draw-badge.ts';

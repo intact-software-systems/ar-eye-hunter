@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { littleFjordVillage } from '../../../../apps/fjordfall/src/games/little-fjord-village.ts';
+
+import { littleFjordVillage } from '../../../../apps/fjordfall/src/games/village/little-fjord-village.ts';
 import {
     landmarks,
     mapArea,

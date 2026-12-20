@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState
+} from 'react';
 
-import type { CompanionGesture } from '../../scene/companion-reaction.ts';
+import type { CompanionGesture } from '../../scene/companions/companion-reaction.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
 import { companionId } from '../../world/bonds/introductions.ts';
 import { haveMet, type CompanionBond } from '../../world/companion-choice.ts';
 import type { GroundPoint } from '../../world/fjord-world.ts';
 import type { FavouriteExchange } from '../../world/trick-preference.ts';
-import type { ActiveCompanion, usePlayCompanion } from '../session/use-play-companion.ts';
+import type { ActiveCompanion, usePlayCompanion } from '../companions/use-play-companion.ts';
 import { useAmbientWildlife } from '../settings/device-settings.tsx';
 import type { NeighbourPlay } from './neighbour-game.tsx';
 import { pairDance } from './use-greeting.ts';

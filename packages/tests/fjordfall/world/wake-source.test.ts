@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { wakeSource } from '../../../../apps/fjordfall/src/drawing/wake-arrival.tsx';
+import { wakeSource } from '../../../../apps/fjordfall/src/drawing/wake/wake-arrival.tsx';
 import { findDraftVersion } from '../../../../apps/fjordfall/src/library/working-drafts.ts';
 import { motionPreview } from '../../../../apps/fjordfall/src/swimming/motion-picker.tsx';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';

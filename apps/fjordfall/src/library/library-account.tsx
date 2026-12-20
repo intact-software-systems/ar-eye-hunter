@@ -1,10 +1,15 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+    useEffect,
+    useRef,
+    useState,
+    type FormEvent
+} from 'react';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { AccountCopies } from './account-copies.tsx';
 import { CloudLibrary } from './cloud-library.ts';
-import type { LibraryActions } from './library-panel.tsx';
+import type { LibraryActions } from './collection/library-panel.tsx';
 import type { LibraryVersion } from './library-version.ts';
 import { RallarStorage } from './rallar-storage.ts';
 

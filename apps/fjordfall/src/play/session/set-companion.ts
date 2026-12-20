@@ -1,14 +1,14 @@
 import { TurnFollower } from '../../parts/follow-turns.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { Participant } from '../participant.ts';
-import type { SoloPlay } from '../solo-play.ts';
 import {
     adventureMovement,
     arrivingCompanion,
     companionModel,
     followingCompanion,
     restingCompanion
-} from '../travelling-companion.ts';
+} from '../companions/travelling-companion.ts';
+import { Participant } from '../participant.ts';
+import type { SoloPlay } from '../solo-play.ts';
 import { createPlayObjects } from './create-play-objects.ts';
 import { moveCompanion } from './move-companion.ts';
 import {

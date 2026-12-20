@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
-import { cabinFurniture, createCompanionHouse, fitInsideHouse, nestPicture, setCabinGate } from '../../../../apps/fjordfall/src/scene/companion-house.ts';
+import {
+    cabinFurniture,
+    createCompanionHouse,
+    fitInsideHouse,
+    nestPicture,
+    setCabinGate
+} from '../../../../apps/fjordfall/src/scene/companions/homes/companion-house.ts';
 import type { CompanionHouse } from '../../../../apps/fjordfall/src/world/companion-choice.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 

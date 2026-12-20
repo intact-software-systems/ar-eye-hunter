@@ -1,10 +1,20 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import {
+    useEffect,
+    useRef,
+    useState,
+    type PointerEvent
+} from 'react';
+
 import { computeStroke } from '../../drawing/board/stroke.ts';
 import { AREA, GRID_SIZE } from '../../drawing/extrusion.ts';
-import { MaterialSlider } from '../../materials/material-slider.tsx';
-import { type Generation, type Terrain } from '../landscapes.ts';
+import { MaterialSlider } from '../../materials/picker/material-slider.tsx';
+import type { Generation, Terrain } from '../landscapes.ts';
 import { cursorAfterKey } from './cursor-after-key.ts';
-import { colours, drawMap, startingRow } from './draw-map.ts';
+import {
+    colours,
+    drawMap,
+    startingRow
+} from './draw-map.ts';
 import type { WorldMap } from './world-map.ts';
 import './map-painter.css';
 

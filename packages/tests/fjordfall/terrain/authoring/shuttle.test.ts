@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
+
 import { computeSize, computeVolume } from '../../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { starter, starterPatterns } from '../../../../../apps/fjordfall/src/drawing/guide/starters.ts';
-import { storyHarbour } from '../../../../../apps/fjordfall/src/games/story-harbour.ts';
+import { storyHarbour } from '../../../../../apps/fjordfall/src/games/story/story-harbour.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { defaultRoom, roomPlan } from '../../../../../apps/fjordfall/src/terrain/authoring/room-plan.ts';
 import { shuttle } from '../../../../../apps/fjordfall/src/terrain/authoring/shuttle.ts';

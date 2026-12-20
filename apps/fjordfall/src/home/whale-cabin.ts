@@ -1,8 +1,16 @@
 import { defaults } from '../abilities/ability.ts';
-import { computeSize, computeVolume, type Sketch } from '../drawing/extrusion.ts';
+import {
+    computeSize,
+    computeVolume,
+    type Sketch
+} from '../drawing/extrusion.ts';
 import { extrude } from '../library/village/village-drawing.ts';
-import { type TerrainMaterial } from '../terrain/landscapes.ts';
-import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
+import type { TerrainMaterial } from '../terrain/landscapes.ts';
+import {
+    createObject,
+    type FjordWorld,
+    type WorldObject
+} from '../world/fjord-world.ts';
 
 const hull = extrude([
     '     33           44',

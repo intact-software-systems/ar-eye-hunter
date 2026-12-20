@@ -4,13 +4,17 @@ import { expect, it } from 'vitest';
 import { BLOCK_SIZE } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { drawingStyles } from '../../../../apps/fjordfall/src/drawing/palette.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
-import { isFinishFile } from '../../../../apps/fjordfall/src/materials/finish-file.ts';
-import { resolvePaintFinish, withDrawingStyle } from '../../../../apps/fjordfall/src/materials/paint-finish.ts';
+import { resolvePaintFinish, withDrawingStyle } from '../../../../apps/fjordfall/src/materials/finishes/paint-finish.ts';
+import { isFinishFile } from '../../../../apps/fjordfall/src/materials/storage/finish-file.ts';
 import { withPaintFinish } from '../../../../apps/fjordfall/src/materials/surface-editor.tsx';
 import { physicsFor } from '../../../../apps/fjordfall/src/play/physics/material-physics.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
-import { createObject, createWorld, type FjordWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type FjordWorld
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { inspectWorld, validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const race = instantiate(createWorld('race'), 'Race');

@@ -1,14 +1,14 @@
-import { paintMotion } from '../../abilities/painted-motion.ts';
 import { motionConflict } from '../../abilities/recipes/motion-conflict.ts';
 import { createRecipe } from '../../abilities/recipes/motion-recipe.ts';
+import { paintMotion } from '../../abilities/travel/painted-motion.ts';
 import {
     activeGait,
     proposeGait,
     proposeTravel,
     type Gait,
     type TravelControl
-} from '../../abilities/travel-design.ts';
-import { wheelCentres } from '../../abilities/wheel-pixels.ts';
+} from '../../abilities/travel/travel-design.ts';
+import { wheelCentres } from '../../abilities/travel/wheel-pixels.ts';
 import { suggestSwimmer } from '../../drawing/swimmer-design.ts';
 import { PlayObject } from '../../play/play-object.ts';
 import type { FjordWorld, WorldObject } from '../../world/fjord-world.ts';

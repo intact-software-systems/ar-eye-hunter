@@ -1,10 +1,15 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState
+} from 'react';
 
 import { AREA } from '../../drawing/extrusion.ts';
 import type { ProfileComputed, ProfileGuide } from '../../drawing/sculpt/profile.ts';
-import { projectBlocks, resolveDrawingSide } from '../../layers/block-projections.ts';
-import { paintProjection, ProjectionCanvas } from '../../layers/projection-canvas.tsx';
-import { ModelPreview } from '../trick-stage.tsx';
+import { projectBlocks, resolveDrawingSide } from '../../layers/projection/block-projections.ts';
+import { paintProjection, ProjectionCanvas } from '../../layers/projection/projection-canvas.tsx';
+import { ModelPreview } from '../tricks/trick-stage.tsx';
 
 interface ProfileProps {
     readonly guide: ProfileGuide;

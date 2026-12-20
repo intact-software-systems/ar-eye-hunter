@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent } from 'react';
 
-import { companionReaction } from '../../scene/companion-reaction.ts';
+import { companionReaction } from '../../scene/companions/companion-reaction.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
 import { companionId, friendPair } from '../../world/bonds/introductions.ts';
 import type { CompanionBond } from '../../world/companion-choice.ts';

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 
 import { Thumbnail } from '../../rules/target-picker.tsx';
-import { nestPicture } from '../../scene/companion-house.ts';
-import { harmless } from '../../scene/neighbour-toy.ts';
+import { nestPicture } from '../../scene/companions/homes/companion-house.ts';
+import { harmless } from '../../scene/companions/neighbour-toy.ts';
 import { cabin } from '../../world/house-decorations.ts';
 import type { FriendListProps, IntroductionProps } from './my-friends.tsx';
 import { pairDance } from './use-greeting.ts';

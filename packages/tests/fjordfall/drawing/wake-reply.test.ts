@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
-import { replyPose } from '../../../../apps/fjordfall/src/drawing/wake-reply.ts';
-import { restPose } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { replyPose } from '../../../../apps/fjordfall/src/drawing/wake/reply-pose.ts';
+import { restPose } from '../../../../apps/fjordfall/src/parts/animation/animation.ts';
 
 it('answers the requested side immediately and settles back onto the current motion', () => {
     const lifted = { ...restPose, translation: [0, 2, 0] as const };

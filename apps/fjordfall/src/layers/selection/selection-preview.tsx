@@ -7,7 +7,13 @@ import {
 
 import { GRID_SIZE } from '../../drawing/extrusion.ts';
 import { DrawingPixels } from '../drawing-pixels.tsx';
-import { selectArea, selectLasso, selectPart, type Selection, type SelectionTransform } from './drawing-selection.ts';
+import {
+    selectArea,
+    selectLasso,
+    selectPart,
+    type Selection,
+    type SelectionTransform
+} from './drawing-selection.ts';
 
 export type SelectionMethod = 'Box' | 'Lasso' | 'Part';
 export const emptyPart: Selection = { ...selectArea(0, 0), mask: [] };

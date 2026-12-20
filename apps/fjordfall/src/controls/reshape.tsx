@@ -10,12 +10,12 @@ import {
     drawingGrid,
     silhouetteTools,
     type SilhouetteEdit
-} from '../drawing/sculpt/silhouette.ts';
-import { ProjectionCanvas } from '../layers/projection-canvas.tsx';
+} from '../drawing/sculpt/silhouette/silhouette.ts';
+import { ProjectionCanvas } from '../layers/projection/projection-canvas.tsx';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { useShapePreview, type ShapeDialogProps } from './profiles/use-shape-preview.ts';
-import { ModelPreview } from './trick-stage.tsx';
+import { ModelPreview } from './tricks/trick-stage.tsx';
 import './reshape.css';
 
 const views = ['Drawing', 'Both', '3D'] as const;

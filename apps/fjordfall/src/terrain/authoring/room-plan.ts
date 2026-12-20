@@ -1,9 +1,20 @@
-import { computeSize, computeVolume, GRID_SIZE, type Sketch } from '../../drawing/extrusion.ts';
+import {
+    computeSize,
+    computeVolume,
+    GRID_SIZE,
+    type Sketch
+} from '../../drawing/extrusion.ts';
 import { starter } from '../../drawing/guide/starters.ts';
 import { createObject, type FjordWorld } from '../../world/fjord-world.ts';
 import { computeFootprint, overlaps } from '../../world/geometry/footprint.ts';
-import { type Terrain, type TerrainMaterial } from '../landscapes.ts';
-import { groundLevel, inside, protectedCell, terrainCell, type Cell } from '../voxel-world.ts';
+import type { Terrain, TerrainMaterial } from '../landscapes.ts';
+import {
+    groundLevel,
+    inside,
+    protectedCell,
+    terrainCell,
+    type Cell
+} from '../voxel-world.ts';
 import { approachLength } from './stairs.ts';
 import { walls } from './walls.ts';
 

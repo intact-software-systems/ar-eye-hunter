@@ -1,19 +1,19 @@
 import * as THREE from 'three';
 
+import { restingCompanion } from '../../play/companions/travelling-companion.ts';
 import { rotateOffset } from '../../play/physics/transport-contact.ts';
-import { restingCompanion } from '../../play/travelling-companion.ts';
 import { groundLevel } from '../../terrain/voxel-world.ts';
 import type { CompanionHouse, GrowthStage } from '../../world/companion-choice.ts';
 import type { FjordWorld, WorldObject } from '../../world/fjord-world.ts';
 import { computeFootprint } from '../../world/geometry/footprint.ts';
 import { supported } from '../../world/geometry/placement-bounds.ts';
-import { CabinVisit } from '../cabin-visit.ts';
-import { cabinScale, createCompanionHouse } from '../companion-house.ts';
-import { InventionInterest, type Attention } from '../companion-interest.ts';
-import { type CompanionGesture } from '../companion-reaction.ts';
+import type { CompanionGesture } from '../companions/companion-reaction.ts';
+import { CabinVisit } from '../companions/homes/cabin-visit.ts';
+import { cabinScale, createCompanionHouse } from '../companions/homes/companion-house.ts';
+import { InventionInterest, type Attention } from '../companions/invention-interest.ts';
 import { disposeTree } from '../dispose-tree.ts';
+import { GardenPlant } from '../garden-plant.ts';
 import { LandscapeBlocks } from '../landscape/landscape-blocks.ts';
-import { GardenPlant } from '../living-garden.ts';
 import { ResidentEncounter } from '../residents/resident-encounter.ts';
 
 import { drawPlay } from './play-frame.ts';

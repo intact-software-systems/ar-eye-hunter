@@ -1,7 +1,15 @@
-import { type GroundPoint } from '../world/fjord-world.ts';
-import { type Terrain } from './landscapes.ts';
-import { blockedChannel, swimmingWater, type SwimClearance } from './swimming-water.ts';
-import { groundLevel, inside, terrainCell } from './voxel-world.ts';
+import type { GroundPoint } from '../world/fjord-world.ts';
+import type { Terrain } from './landscapes.ts';
+import {
+    blockedChannel,
+    swimmingWater,
+    type SwimClearance
+} from './swimming-water.ts';
+import {
+    groundLevel,
+    inside,
+    terrainCell
+} from './voxel-world.ts';
 
 export const lagoonSearchRadius = 16;
 

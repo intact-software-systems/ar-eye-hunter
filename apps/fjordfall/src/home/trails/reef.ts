@@ -1,9 +1,18 @@
-import { type Sketch } from '../../drawing/extrusion.ts';
+import type { Sketch } from '../../drawing/extrusion.ts';
 import { extrude } from '../../library/village/village-drawing.ts';
-import { wholeCreation } from '../../parts/animation-track.ts';
-import { createClip, restPose, type AnimationClip } from '../../parts/animation.ts';
+import { wholeCreation } from '../../parts/animation/animation-track.ts';
+import {
+    createClip,
+    restPose,
+    type AnimationClip
+} from '../../parts/animation/animation.ts';
 import { SELF } from '../../rules/object-rule.ts';
-import { createObject, createWorld, type FjordWorld, type WorldObject } from '../../world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type FjordWorld,
+    type WorldObject
+} from '../../world/fjord-world.ts';
 import { lagoon } from './lagoon.ts';
 
 function crossing(item: WorldObject) {
