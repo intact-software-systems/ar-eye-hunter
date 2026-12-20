@@ -91,6 +91,7 @@ test('launch a boat in a distant painted lake and undo a second map choice', asy
     await button(page, 'Preview here').click();
     const preview = page.getByLabel('Boat placement preview');
     await expect(preview).toBeVisible();
+    await button(page, 'Position').click();
     const first = await page.getByText(/Moon lake · Water/).innerText();
     await button(page, 'Choose on map').click();
     await map.press('ArrowDown');
@@ -130,6 +131,7 @@ test('turn before the first preview to launch along a narrow channel', async ({ 
     await expect(workshop.getByText(/Water · 60, 0/)).toBeVisible();
     await expect(button(page, 'Whole world')).toBeVisible();
     await button(page, 'Preview here').click();
+    await button(page, 'Position').click();
     await expect(page.getByText(/Moon lake · Water · 60, 0 · 90°/)).toBeVisible();
     await expect(button(page, 'Set sail')).toBeEnabled();
 });
@@ -154,6 +156,7 @@ test('choose a grassy area to fly above as a bird', async ({ page }) => {
     await expect(workshop.getByText(/Grass · 10,/)).toBeVisible();
     await expect(workshop.getByText(/fly above the landscape/i)).toBeVisible();
     await button(page, 'Preview here').click();
+    await button(page, 'Position').click();
     await expect(page.getByText(/Blank world · Air · 10,/)).toBeVisible();
     await expect(button(page, 'Take flight')).toBeEnabled();
 });
@@ -163,6 +166,7 @@ test('try a distant building site, back out of a map change and cancel without c
     for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Launch as…', 'Building', 'Blank world']) {
         await button(page, name).click();
     }
+    await button(page, 'Position').click();
     const site = page.getByText(/Blank world · Land/);
     const initial = await site.innerText();
     await button(page, 'Choose on map').click();
@@ -359,6 +363,7 @@ test('choose a distant painted swimming home and keep that lake after turning', 
     await map.click({ position: { x: box.width * 188 / 256, y: box.height / 2 } });
     await button(page, 'Preview here').click();
     await button(page, 'Turn creation').click();
+    await button(page, 'Position').click();
     await expect(page.getByText(/Moon lake · Water .*90°/)).toBeVisible();
     await expect(button(page, 'Find water')).toHaveCount(0);
     await button(page, 'Meet companion').click();

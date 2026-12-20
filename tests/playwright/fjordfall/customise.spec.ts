@@ -32,7 +32,7 @@ test('customise a preview, cancel, then place one copy with the chosen physics a
         const weight = page.getByRole('slider', { name: 'Weight' });
         await expect(weight).not.toHaveValue('10');
         await weight.press('End');
-        await choose(page, 'Choose world', 'Fjordfall · 0 objects', 'Move left', 'Turn creation');
+        await choose(page, 'Choose world', 'Fjordfall · 0 objects', 'Move left', 'Turn creation', 'Position');
         const dialog = page.getByRole('dialog');
         const point = (await dialog.innerText()).match(/(-?\d+(?:\.\d+)?), (-?\d+(?:\.\d+)?) · 90°/);
         if (!point) {

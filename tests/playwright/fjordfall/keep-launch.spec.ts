@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+
 import { button, picture, worldFile } from './studio-controls.ts';
 
 test('keep the selected swim spot once and steer immediately', async ({ page }) => {
@@ -41,7 +42,24 @@ test('practice is separate from previewing a flight in the current world', async
     await expect(page.getByText(/Practice only/)).toBeInViewport({ ratio: .98, timeout: 2000 });
     await picture(page, 'practice');
     await button(page, 'Preview here').click();
+    const destination = page.getByText('Preview · Fjordfall · Air', { exact: true });
+    const heading = page.getByText(/\d+°/);
+    for (const [width, height] of [[320, 568], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        await picture(page, 'flight-' + width);
+        await expect.soft(heading).toBeHidden({ timeout: 500 });
+        await expect.soft(destination).toBeInViewport({ ratio: .98, timeout: 500 });
+        await expect.soft(button(page, 'Turn creation')).toBeInViewport({ ratio: .98, timeout: 500 });
+        await expect.soft(page.getByText(/Your original stays in Fjordfall/)).toBeInViewport({ ratio: .98 });
+    }
+    const position = button(page, 'Position');
+    await position.press('Enter');
+    await expect(heading).toHaveText(/· -?[\d.]+, -?[\d.]+ · 0°/);
     await button(page, 'Turn creation').click();
+    await expect(heading).toHaveText(/· -?[\d.]+, -?[\d.]+ · 90°/);
+    await position.press('Enter');
+    await expect(heading).toBeHidden();
+    await page.setViewportSize({ width: 320, height: 568 });
     await button(page, 'Back').click();
     await button(page, 'Preview here').click();
     await picture(page, 'keep-air');

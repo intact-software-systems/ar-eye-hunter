@@ -82,7 +82,14 @@ for (const compact of [false, true]) {
                 await page.setViewportSize({ width: 568, height: 320 });
             }
             await draw(page, 'bird');
-            await tap(page, 'Bring to life', 'Fly', 'Preview here', 'Fly above swimmer', 'Keep here · Take flight');
+            await tap(page, 'Bring to life', 'Fly', 'Preview here', 'Fly above swimmer');
+            if (compact) {
+                await tap(page, 'Position');
+                await expect(page.getByText(/Preview · Archipelago · Air/)).toHaveText(
+                    /· -?\d+(?:\.\d{1,2})?, -?\d+(?:\.\d{1,2})? · \d+°$/
+                );
+            }
+            await tap(page, 'Keep here · Take flight');
             await expect(button(page, 'Ascend')).toBeVisible();
             await page.keyboard.down('r');
             await expect(page.getByText(/Away from home/)).toBeVisible();

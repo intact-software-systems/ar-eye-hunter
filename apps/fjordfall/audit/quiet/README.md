@@ -24,6 +24,9 @@
 | 8 | [Guide](build.md) uses the current control names. [Keyboard checks](../../../../tests/playwright/fjordfall/quiet-keyboard.spec.ts) cover Tab, Escape, browser Back, larger text and reduced motion. |
 | 9 | [Six-size comparison and whole journey](after/README.md) include shortfalls and the open first-time maker trial. |
 
+The [phone flight comparison](flight.md) shows how a landscape screen
+can keep movement and the destination in view together.
+
 ## Verification notes
 
 The production build and test type check passed. Six cold-start and offline

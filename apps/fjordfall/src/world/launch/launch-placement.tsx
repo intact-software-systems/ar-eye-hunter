@@ -24,6 +24,7 @@ export function LaunchPlacement(props: PlacementProps) {
     const { initial, studio, back, cancel } = props;
     const [history, change] = useState<readonly Launch[]>('issue' in initial ? [] : [initial]);
     const [map, showMap] = useState(false);
+    const [precise, showPosition] = useState(false);
     const [feedback, report] = useState('');
     const trial = history.at(-1);
     const { button: mapButton, remember } = useLaunchReturn(map, '.launch-content');
@@ -61,6 +62,8 @@ export function LaunchPlacement(props: PlacementProps) {
                     trial={trial}
                     place={place}
                     undo={history.length > 1 ? undo : undefined}
+                    precise={precise}
+                    togglePosition={() => showPosition(!precise)}
                     map={() => {
                         remember();
                         showMap(true);
@@ -111,6 +114,8 @@ function LaunchMap({ copy, place }: LaunchMapProps) {
 
 interface AdjustProps {
     readonly trial: Launch;
+    readonly precise: boolean;
+    readonly togglePosition: () => void;
     readonly place: (next: Launch, point: GroundPoint) => void;
     readonly undo: (() => void) | undefined;
     readonly map: () => void;
@@ -119,7 +124,7 @@ interface AdjustProps {
     readonly report: (feedback: string) => void;
 }
 
-function LaunchAdjust({ trial, place, undo, map, mapButton, feedback, report }: AdjustProps) {
+function LaunchAdjust({ trial, place, undo, map, mapButton, feedback, report, precise, togglePosition }: AdjustProps) {
     const { x, z, turns } = trial.item;
     const swimmer = trial.kind === 'Bird' ? trial.destination.objects.findLast((object) => object.swim) : undefined;
     function move(dx: number, dz: number, turn = false) {
@@ -133,8 +138,12 @@ function LaunchAdjust({ trial, place, undo, map, mapButton, feedback, report }: 
     }
     return (
         <>
-            <div className="row">
-                <strong>Preview · {trial.world.name} · {trial.surface} · {x}, {z} · {turns * 90}°</strong>
+            <div className="row launch-position">
+                <strong>
+                    Preview · {trial.world.name} · {trial.surface}
+                    {precise && ` · ${Number(x.toFixed(2))}, ${Number(z.toFixed(2))} · ${turns * 90}°`}
+                </strong>
+                <button aria-expanded={precise} onClick={togglePosition}>Position</button>
                 {trial.world.terrain && <button ref={mapButton} onClick={map}>Choose on map</button>}
             </div>
             {swimmer && (

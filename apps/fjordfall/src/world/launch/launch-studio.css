@@ -9,6 +9,10 @@
 .launch-types button{display:grid;text-align:left;grid-template-columns:minmax(105px,25%) 1fr;gap:8px;padding:12px;}
 .launch-types strong {color:var(--mint);}
 .launch-adjust {grid-template-columns:repeat(4,minmax(0,1fr));}
+.launch-position { overflow-wrap: anywhere; }
+.launch-position button { padding: 4px; min-width: max-content; }
+.launch-position button:last-child:not([aria-expanded]) { min-width: 68px; }
+.launch-position button[aria-expanded=true] { color: var(--mint); border-color: currentColor; }
 .launch-adjust button:nth-child(n+5){grid-column:span 2;font-size:14px;padding:5px;}
 .swim-workshop:has(.launch-adjust) .swim-window {min-height:min(36dvh,53vw);}
 .motion-controls .row button {flex:1;padding:6px;}
@@ -44,6 +48,41 @@ dialog.swim-workshop:has(.launch-options) { overflow: hidden; gap: 8px; padding:
 @media (max-height: 500px) {
     .launch-details .world-choices { overflow: visible; flex-shrink: 0; }
     .launch-content, .launch-details, .launch-options:not([hidden]) { gap: 8px; }
+}
+
+@media (max-width: 520px), (max-height: 500px) {
+    dialog.swim-workshop[open]:has(.launch-adjust) {
+        inset: 0;
+        width: 100dvw;
+        max-width: 100dvw;
+        height: 100dvh;
+        max-height: 100dvh;
+        border-radius: 0;
+        padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+            max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+        gap: 4px;
+    }
+    .launch-content:has(.launch-adjust) { flex: 1; gap: 6px; }
+    .launch-content:has(.launch-adjust) > .swim-window { flex-grow: 1; }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+    .launch-content:has(.launch-adjust) {
+        display: grid;
+        grid-template-columns: minmax(0,1fr) minmax(242px,1.2fr);
+        gap: 4px 8px;
+        align-content: start;
+    }
+    .launch-content:has(.launch-adjust) > .swim-window {
+        grid-column: 1;
+        grid-row: 1 / span 6;
+        height: 100%;
+        max-height: calc(100dvh - 132px);
+        position: sticky;
+        top: 0;
+    }
+    .launch-content:has(.launch-adjust) > :not(.swim-window) { grid-column: 2; }
+    .launch-adjust { gap: 4px; }
 }
 
 .friend-world { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
