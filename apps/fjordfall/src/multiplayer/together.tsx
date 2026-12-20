@@ -327,7 +327,7 @@ function RoomChoice({ previous, choose, cancel }: ChoiceProps) {
             <button autoFocus={previous === 'Join'} onClick={() => choose('Join')}>Join</button>
             <span>Enter a friend’s room code.</span>
             <button autoFocus={previous === 'Show'} onClick={() => choose('Show')}>Put on a show</button>
-            <span>Invite friends to make your drawings dance.</span>
+            <span>Invite friends to a private visit with selected drawings.</span>
             <button autoFocus={previous === 'Gift'} onClick={() => choose('Gift')}>Make a gift</button>
             <span>Save one drawing for a friend to edit.</span>
             <button onClick={cancel}>Cancel</button>
@@ -346,7 +346,8 @@ function StagePreview({ stage }: { readonly stage: FjordWorld; }) {
                 ))}
             </div>
             <small>
-                Only these miniatures go on stage. Choose Play together for a duet. In Play, interact to dance and sing.
+                Keep the code private. Only these miniatures go on stage. Your originals stay here. Choose Play together
+                for a duet. In Play, interact to dance and sing.
             </small>
         </>
     );

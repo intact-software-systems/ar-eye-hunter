@@ -1242,6 +1242,15 @@ test('a private show introduces just one chosen drawing without sharing the proj
     await button(page, 'Preview stage').click();
     await expect(page.getByLabel('Invitation preset')).toHaveValue('View only');
     await expect(page.getByLabel('Include my drawing canvas')).toHaveCount(0);
+    await expect(page.getByText(/Keep the code private/)).toBeVisible();
+    await button(page, 'Cancel').click();
+    await page.keyboard.press('Escape');
+    expect(await exported(page)).toEqual(original);
+    await button(page, 'Worlds').click();
+    await button(page, 'Together').click();
+    await button(page, 'Put on a show').click();
+    await page.getByRole('dialog').getByRole('button', { name: /Fjordfall.*Creation 1/ }).click();
+    await button(page, 'Preview stage').click();
     await page.getByLabel('Invitation preset').selectOption('Play together');
     await page.getByLabel('Create account').check();
     await page.getByLabel('Username').fill(host.username);
@@ -1426,15 +1435,18 @@ test('a guest brings the villager home and both players can leave the reunion in
 
 test('a guest offers a saved copy while the host reviews the part', async ({ page, browser, baseURL }) => {
     const host = await startPlayer(page);
-    const guest = await startPlayer(await browser.newPage({ baseURL }));
-    const visitor = guest.page;
+    const visitor = await browser.newPage({ baseURL });
+    const dropMessages = await simulateOutage(visitor);
+    const guest = await startPlayer(visitor);
     for (const artist of [page, visitor]) {
         await button(artist, 'Try the trout').click();
         await place(artist);
         await expect(button(artist, 'Saved')).toBeVisible();
     }
     const original = await exported(visitor);
-    await together(guest, await share(host));
+    const maker = await exported(page);
+    const code = await share(host);
+    await together(guest, code);
     await expect(button(visitor, 'Guest · 1')).toBeVisible();
     await button(visitor, 'Build').click();
     await button(visitor, 'Creation 1').click();
@@ -1450,11 +1462,21 @@ test('a guest offers a saved copy while the host reviews the part', async ({ pag
     await button(visitor, 'Apply changes').click();
     await button(page, 'Review 1').click();
     await expect(page.getByText(/Parts 0 → 1/)).toBeVisible();
+    dropMessages(true);
     await button(page, 'Approve changes').click();
     await page.keyboard.press('Escape');
+    await expect(button(page, 'Host · 2')).toBeVisible();
+    await expect(visitor.getByRole('alert')).toContainText('Connection lost');
+    dropMessages(false);
+    await leave(visitor);
+    expect(await exported(visitor)).toEqual(original);
+    await together(guest, code, { register: false });
     await expect(button(visitor, 'Guest · 2')).toBeVisible();
-    expect((await exported(page)).objects[0].parts).toMatchObject([{ name: 'Gift', clip: { name: 'Hinge' } }]);
+    for (const artist of [page, visitor]) {
+        expect((await exported(artist)).objects[0].parts).toMatchObject([{ name: 'Gift', clip: { name: 'Hinge' } }]);
+    }
     await leave(visitor);
     expect(await exported(visitor)).toEqual(original);
     await leave(page);
+    expect(await exported(page)).toEqual(maker);
 });
