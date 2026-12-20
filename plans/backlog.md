@@ -265,7 +265,10 @@ and it has no status list.
 - After a relay's own receipt ended with a child unconfirmed, the origin's
   resend that goes to that child and to a session a newer layout placed below
   the relay is refused whole, so the new session misses that resend (#1210,
-  D1126; limits page).
+  D1126; limits page). Serving only the new session needs one of three
+  contract changes: a hop per prepared copy in `ALOutboundDispatchPlan`, the
+  ended record's hops passed to the relay's planner, or one retransmission per
+  hop with its own attempt identity.
 - An ordered late joiner stalls about 8 s over RTC (found in #1207, not fixed
   there; shown on `main`'s code too): it NACKs a sequence it was never in the
   audience for beside the one it missed; the missed one is repaired at once

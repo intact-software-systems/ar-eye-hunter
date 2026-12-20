@@ -99,6 +99,7 @@ export function decodeALOutboundEffectPayload<TPrepared>(
         'phase',
         'sentPositions',
         'servedRecipientPeerIds',
+        'receiptless',
         'entry',
         'replaceExisting',
         'msgId',
@@ -257,7 +258,10 @@ function decodeALOutboundSendEffect<TPrepared>(
         'attemptIdentity',
         'phase',
         'servedRecipientPeerIds'
-    ], ['sentPositions']);
+    ], ['sentPositions', 'receiptless']);
+    if (payload.receiptless !== undefined && payload.receiptless !== true) {
+        throw new TypeError('Persisted AL receiptless send marker must be true');
+    }
     const message = decodeALOutboundMessageReference(payload.message);
     const sentPositions = decodeALOutboundSentPositionRecord(payload.sentPositions);
     const msg = preparedRead.message;
@@ -287,7 +291,8 @@ function decodeALOutboundSendEffect<TPrepared>(
         sentPositions,
         servedRecipientPeerIds: payload.servedRecipientPeerIds === null
             ? null
-            : decodeALOutboundServedRecipientPeerIds(payload.servedRecipientPeerIds)
+            : decodeALOutboundServedRecipientPeerIds(payload.servedRecipientPeerIds),
+        ...(payload.receiptless === true ? { receiptless: true } : {})
     };
 }
 

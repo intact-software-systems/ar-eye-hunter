@@ -537,7 +537,7 @@ message is answered from it
   current layout names for the copy that the row never waited on, and indexes
   their controls under the message's sender, so the copy goes on to a session
   a newer layout placed below it and its answers reach the row (D1126,
-  [`toALInboundWidenedHopsRow`](./control/to-al-inbound-late-placed-hops-row.ts));
+  [`toALInboundWidenedHopsRow`](./control/to-al-inbound-widened-hops-row.ts));
 - from the origin, or from any sender that is not one of its child hops once
   the recorded parent left (no longer a member of the room, or no longer
   reachable), the relay writes that sender as the parent of its row and
@@ -558,7 +558,7 @@ message is answered from it
   for the first copy. Under a `receiver` or `leader` receipt, a peer the receipt does not count opens a row on the copy
   of the peer it first admitted the message from when its current layout names next hops for it, ending with the
   status of its own ACK, which it still sends again (D1126,
-  [`toALInboundOpenedHopsRow`](./control/to-al-inbound-late-placed-hops-row.ts)). A relay row's answer needs its own
+  [`toALInboundOpenedHopsRow`](./control/to-al-inbound-widened-hops-row.ts)). A relay row's answer needs its own
   readiness already.
 
 A copy on the other carrier than the message's first admission is answered as

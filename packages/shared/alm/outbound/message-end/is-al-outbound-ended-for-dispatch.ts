@@ -3,7 +3,9 @@ import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-snapsh
 import type { ALOutboundAckTrackingPlan, ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';
 import type { ALOutboundCommitDispatchOptions } from '../compute-al-outbound-dispatch.ts';
 
-/** What the end of a message reads of a dispatch: its stored row's end and child hops, its open receipt, and its plan. */
+/**
+ * What the end of a message reads of a dispatch: its stored row's end and child hops, its open receipt, and its plan.
+ */
 export interface ALOutboundEndedDispatchInput<TPrepared> {
     readonly read: {
         readonly storedMessage:
@@ -20,22 +22,28 @@ export interface ALOutboundEndedDispatchInput<TPrepared> {
     readonly options: Pick<ALOutboundCommitDispatchOptions, 'retriedForward'>;
 }
 
-/** Whether the message's end refuses this dispatch: nothing more is sent for an ended message, but its retried forward to a late-placed hop. */
+/**
+ * Whether the message's end refuses this dispatch: nothing more is sent for an ended message, but its retried forward
+ * to a late-placed hop.
+ */
 export function isALOutboundEndedForDispatch<TPrepared>(input: ALOutboundEndedDispatchInput<TPrepared>): boolean {
     return input.read.storedMessage?.ended === true && !isALOutboundLatePlacedRetriedForward(input);
 }
 
 /**
- * Whether this dispatch is a relay's copy-bearing retried forward with no receipt row open: one sent after the relay's
- * own receipt ended. It sends the copy only and opens no receipt row and no timer, so the relay never retries toward
- * the hops it sends to and never settles a receipt for them; the origin's next resend is what serves them again
- * (D1126).
+ * Whether this dispatch is a relay's copy-bearing retried forward of an ended message under a `receiver` or `leader`
+ * receipt with no receipt row open: one sent after the relay's own receipt ended, which only the late-placed hop rule
+ * lets through. It sends the copy only and opens no receipt row and no timer, so the relay never retries toward the
+ * hops it sends to and never settles a receipt for them; the origin's next resend is what serves them again (D1126).
+ * Every other retried forward keeps its receipt tracking.
  */
 export function isALOutboundReceiptlessRetriedForward<TPrepared>(
     input: ALOutboundEndedDispatchInput<TPrepared>
 ): boolean {
     const { read, options } = input;
-    return options.retriedForward === true && read.pendingAck === undefined && read.plan.preparedMessages.length > 0;
+    const mode = read.plan.ackTracking?.mode;
+    return options.retriedForward === true && read.storedMessage?.ended === true && read.pendingAck === undefined &&
+        mode !== undefined && isALLogicalReceiptMode(mode) && read.plan.preparedMessages.length > 0;
 }
 
 /**

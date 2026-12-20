@@ -264,8 +264,9 @@ function computeReceiptWrites<TPrepared>(
     if (input.completesReceiptAtAdmission) {
         return RECEIPT_COMPLETE_AT_ADMISSION;
     }
+    // A relay's retried forward with no receipt open sends its copy only: no receipt row, no timer (D1126).
     return isALOutboundReceiptlessRetriedForward(input.dispatch)
-        ? toReceiptlessForwardWrites(input.dispatch.read.msg)
+        ? NO_RECEIPT_WRITES
         : computeAckTrackingWrites(input.dispatch, messageExpiresAtMs);
 }
 
@@ -325,6 +326,7 @@ function computePreparedEffects<TPrepared>(
     const sentPositions = toALOutboundRecordedSentPositions(read);
     const { servedRecipientPeerIds, preparedMessages } = read.plan;
     const sends = toALOutboundAttemptSends({ msgId: read.msg.id.msgId, phase, attemptIdentity, preparedMessages });
+    const receiptless = isALOutboundReceiptlessRetriedForward(input) ? { receiptless: true as const } : {};
     return sends.map(({ effectId, prepared, preparedFingerprint }, index) => ({
         effectId,
         expireAtTimestamp: reference.expiresAtMs,
@@ -336,7 +338,8 @@ function computePreparedEffects<TPrepared>(
             attemptIdentity,
             phase,
             sentPositions,
-            servedRecipientPeerIds: servedRecipientPeerIds?.[index] ?? null
+            servedRecipientPeerIds: servedRecipientPeerIds?.[index] ?? null,
+            ...receiptless
         }
     }));
 }
@@ -477,8 +480,9 @@ export interface ALOutboundCommitSettlementsInput<TPrepared> {
 
 /**
  * What a committed dispatch states at once: each message it superseded, and the receipt it completed -- only when
- * this commit itself completed it, which its sent row's end marker states. A commit that ends a message for another
- * reason states its own fact.
+ * this commit itself completed it, which its sent row's end marker on a row not ended before states. A commit that
+ * ends a message for another reason states its own fact, and the receiptless retried forward of an ended message
+ * keeps the marker and states none (D1126).
  */
 export function toALOutboundCommitSettlements<TPrepared>(
     input: ALOutboundCommitSettlementsInput<TPrepared>
@@ -490,9 +494,8 @@ export function toALOutboundCommitSettlements<TPrepared>(
         replacementMsgId: input.msg.id.msgId,
         detail: 'A newer message replaced this one at its admission.'
     }));
-    const completesReceipt = input.bundle.mutations.some((mutation) =>
-        mutation.kind === 'set-sent-message' && mutation.ended
-    );
+    const completesReceipt = input.read.storedMessage?.ended !== true &&
+        input.bundle.mutations.some((mutation) => mutation.kind === 'set-sent-message' && mutation.ended);
     const completion = completesReceipt ? toCompletedReceiptFact(input.read) : undefined;
     const refusal = resolveALOutboundReplanRefusalSettlement(
         input.msg,
@@ -581,19 +584,6 @@ function computeAckTrackingWrites<TPrepared>(
     return toOpenReceiptWrites(input, pending, messageExpiresAtMs);
 }
 
-/**
- * A relay's retried forward with no receipt open sends its copy only: it opens no receipt row and no timer, and deletes
- * the completed row its record kept, which would otherwise stop the send (`readALOutboundSendGuards`).
- */
-function toReceiptlessForwardWrites(msg: ALMessage): ALOutboundReceiptWrites<never> {
-    return {
-        mutations: [{ kind: 'delete-pending-ack', originPeerId: msg.id.senderId, msgId: msg.id.msgId }],
-        durableEffects: [],
-        endedTimeoutEffectIds: [],
-        completesReceipt: false
-    };
-}
-
 /** The open receipt row a dispatch's tracking now fully confirms is deleted with its repair count, and its timer ends. */
 function toCompletedRowWrites(msg: ALMessage, current: ALOutboundPendingAckSnapshot): ALOutboundReceiptWrites<never> {
     return {
@@ -661,6 +651,7 @@ function toSentMessageMutation<TPrepared>(
             outboxKey: canonicalEntry.key,
             supersedenceKey: read.plan.supersedenceTracking?.key ?? null
         } satisfies ALOutboundSentMessageSnapshot,
-        ended: sent.completesReceipt
+        // An ended message stays ended: a relay's retried forward of it to a late-placed hop opens nothing (D686, D1126).
+        ended: sent.completesReceipt || read.storedMessage?.ended === true
     };
 }

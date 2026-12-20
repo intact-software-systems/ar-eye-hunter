@@ -62,8 +62,9 @@ export function toALOutboundStandingRefusals(
 
 /**
  * The peers a repair of the message routes nothing through: the row's standing refusals and, under `hop` and `subtree`,
- * whose row expects only the origin's own hops, every peer the message's NACK history holds a terminal NACK of that the
- * row never counts acked, such as a recipient below a relay (D1126).
+ * whose row expects only the origin's own hops, every recipient the message's NACK history holds a terminal NACK for
+ * that the row never counts acked, such as a recipient below a relay (D1126). A NACK names its recipient in
+ * `logicalRecipientPeerId`: a relay that forwards it rewrites `fromPeerId` to itself, the hop the repair must still use.
  */
 export function toALOutboundStandingRefusedPeerIds(
     receipt: ALOutboundPendingAckSnapshot | undefined,
@@ -77,8 +78,10 @@ export function toALOutboundStandingRefusedPeerIds(
         return refusedPeerIds;
     }
     const historyRefusedPeerIds = nacks
-        .filter((nack) => isALTerminalNackReason(nack.reason) && !receipt.ackedPeerIds.includes(nack.fromPeerId))
-        .map((nack) => nack.fromPeerId);
+        .filter((nack) =>
+            isALTerminalNackReason(nack.reason) && !receipt.ackedPeerIds.includes(nack.logicalRecipientPeerId)
+        )
+        .map((nack) => nack.logicalRecipientPeerId);
     return [...new Set([...refusedPeerIds, ...historyRefusedPeerIds])];
 }
 

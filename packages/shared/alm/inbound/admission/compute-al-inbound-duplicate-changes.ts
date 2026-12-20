@@ -20,7 +20,7 @@ import {
     isALInboundCopyFromFirstAdmissionPeer,
     toALInboundOpenedHopsRow,
     toALInboundWidenedHopsRow
-} from '../control/to-al-inbound-late-placed-hops-row.ts';
+} from '../control/to-al-inbound-widened-hops-row.ts';
 import { toALInboundFirstAdmission } from '../lane/al-inbound-live-id-marker.ts';
 import { isALPendingAckComplete, isALPendingAckUpwardRecipient } from '../transition-al-pending-ack.ts';
 import { toALInboundCopyCarrierMutations } from './al-inbound-buffered-copy-carriers.ts';
