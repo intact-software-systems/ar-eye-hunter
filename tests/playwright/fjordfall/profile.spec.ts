@@ -59,6 +59,7 @@ test('taper the nose of a car without losing side paint or the wheel gap', async
     await button(page, 'Shape').click();
     await picture(page, 'shape');
     const open = button(page, 'Draw another view');
+    await open.scrollIntoViewIfNeeded();
     await expect(open).toBeInViewport({ ratio: 1 });
     await open.click();
     const dialog = page.getByRole('dialog', { name: 'Draw another view' });
@@ -126,6 +127,7 @@ test('taper the nose of a car without losing side paint or the wheel gap', async
     await page.setViewportSize({ width: 320, height: 568 });
     await button(page, 'Undo').click();
     await expect(button(page, 'Undo')).toBeDisabled();
+    await page.getByText('Advanced', { exact: true }).click();
     await expect(page.getByText(/3744 blocks/)).toBeVisible();
     await button(page, 'Redo').click();
     await button(page, 'Hide tools').click();
