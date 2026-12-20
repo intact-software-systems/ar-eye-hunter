@@ -263,6 +263,7 @@ describe('an AR Eye owner page that loads into a room another session directs', 
         const root = createRoot(container);
         await renderArenaOperations(arena, root);
         const appoint = requireButton(container, 'Appoint this SPA');
+        expect(container.querySelector('.director-panel strong')?.textContent).toBe('fresh');
         expect(appoint.disabled).toBe(false);
 
         await act(async () => appoint.click());

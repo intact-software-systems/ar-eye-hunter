@@ -12,6 +12,7 @@ import type {
     RallarPageReloadSignal,
     RallarPageReloadStorageReclaimedSignal
 } from './rallar-page-reload-facade.ts';
+import { createDefaultTabSessionStorage } from './tab-session-storage.ts';
 
 export namespace BrowserPageReload {
     export interface Input {
@@ -139,9 +140,6 @@ function isStorageSuperseded(event: ALStorageEvent): boolean {
 export function createDefaultBrowserPageReload(): BrowserPageReload {
     return new BrowserPageReload({
         pageBuild: getPageBuild(),
-        tabStorage: {
-            getItem: (key) => sessionStorage.getItem(key),
-            setItem: (key, value) => sessionStorage.setItem(key, value)
-        }
+        tabStorage: createDefaultTabSessionStorage()
     });
 }

@@ -2,6 +2,7 @@ import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contra
 import { Try } from '@shared/resilience/Either.ts';
 
 import type { RallarPageReloadFacade } from './rallar-page-reload-facade.ts';
+import { createDefaultTabSessionStorage } from './tab-session-storage.ts';
 
 export namespace PageReloadAtSafePoint {
     export interface Input {
@@ -33,10 +34,13 @@ export class PageReloadAtSafePoint {
     #safe = false;
     #done = false;
 
-    /** One per page: it reads and clears the mark the tab's previous page left at its signalled reload. */
+    /**
+     * Takes the mark the tab's previous page left at its signalled reload: the first instance built on a page reads and
+     * clears it, so a later one on the same page answers `wasOpenedBySignal()` false.
+     */
     constructor(input: PageReloadAtSafePoint.Input) {
         this.#input = input;
-        this.#openedBySignal = readSignalledReloadMark(input.tabStorage);
+        this.#openedBySignal = takeSignalledReloadMark(input.tabStorage);
         this.#unsubscribe = input.pageReload.onSignal(() => {
             this.#signalled = true;
             this.#reloadWhenDue();
@@ -60,7 +64,8 @@ export class PageReloadAtSafePoint {
     /**
      * Whether this page was opened by a reload this primitive started on a signal in the tab before it. A reload by
      * hand, a first load, or a reload after a signalled one is not, and neither is any page in a tab that refuses its
-     * storage. An app that keeps something in the tab only for a signalled reload honours it only here.
+     * storage. An app that keeps something in the tab only for a signalled reload honours it only here. Known limit: a
+     * reload that is started but does not happen leaves the mark, so the tab's next load by hand answers true, once.
      */
     wasOpenedBySignal(): boolean {
         return this.#openedBySignal;
@@ -93,8 +98,8 @@ export class PageReloadAtSafePoint {
     }
 }
 
-/** The tab's mark, cleared once read, so a later reload by hand is not taken for a signalled one. */
-function readSignalledReloadMark(tabStorage: PageReloadAtSafePoint.Input['tabStorage']): boolean {
+/** Reads the tab's mark and clears it, so a later reload by hand is not taken for a signalled one. */
+function takeSignalledReloadMark(tabStorage: PageReloadAtSafePoint.Input['tabStorage']): boolean {
     return Try.compute(() => {
         const marked = tabStorage.getItem(SIGNALLED_RELOAD_KEY) !== null;
         tabStorage.removeItem(SIGNALLED_RELOAD_KEY);
@@ -113,10 +118,6 @@ export function startDefaultPageReloadAtSafePoint(
     return startPageReloadAtSafePoint({
         pageReload,
         reload: () => window.location.reload(),
-        tabStorage: {
-            getItem: (key) => sessionStorage.getItem(key),
-            setItem: (key, value) => sessionStorage.setItem(key, value),
-            removeItem: (key) => sessionStorage.removeItem(key)
-        }
+        tabStorage: createDefaultTabSessionStorage()
     });
 }

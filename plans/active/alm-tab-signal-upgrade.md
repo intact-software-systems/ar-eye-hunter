@@ -5,14 +5,12 @@ Status: not started; its own pull request after #1205 merges. #1205 built the si
 
 ## Open ruling (#1205, D1116 Q8, provisional since 2026-12-20)
 
-"After a player goes from a match result back to the tournament bracket and the page then reloads, should the result
-show again?" Options: "Keep the rule for every reload and change the journey"; "Remember the outcome only when the
-reload signal is held at that return (Recommended)"; "Drop the sessionStorage memory". Answer: the recommended option,
-decided overnight under the maintainer's standing instruction of 2026-12-20 by the analysis session, not the
-maintainer's own pick; awaiting the maintainer's ruling. As built, the page decides at the reload: a reload the
-signal starts marks the tab, and only the page it opens honours the remembered return, so a signalled reload stays
-quiet at the bracket whether the signal came before or after the return, and a reload by hand shows the result again.
-D1116 records the options' consequences.
+"After a player returns to the bracket and the page reloads, should the result show again?" Options: "1. Only stay
+quiet after an automatic upgrade reload (Recommended)"; "2. Never show it again after any reload"; "3. Always show it
+again, as on main". Answer: option 1, decided overnight under the maintainer's standing instruction of 2026-12-20 by
+the analysis session, not the maintainer's own pick; awaiting the maintainer's ruling. Built: quiet after an automatic
+reload whether the signal came before or after the return; shown again after a reload by hand. D1116 records the
+detail.
 
 ## What the readiness plan asks
 

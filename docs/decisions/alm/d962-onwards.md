@@ -5140,20 +5140,16 @@ The question and its options, word for word as put to the maintainer:
 - Provisional (awaiting ruling), inside Q8, 2026-12-20: which reload of the tournament bracket hides the result its
   player left. The ar-eye-tournaments lane of run 50571076586 failed at `tournament-journey.ts:137`: after a return to
   the bracket and a reload, the journey waits 15 s for the final's result, which the remembered outcome hid; on `main`
-  it shows again after a reload. The question put, word for word: "After a player goes from a match result back to the
-  tournament bracket and the page then reloads, should the result show again?" Options:
-  1. "Keep the rule for every reload and change the journey": no product change; the journey loses its check that a
-     completed result recovers after a reload.
-  2. "Remember the outcome only when the reload signal is held at that return (Recommended)": a signalled reload stays
-     quiet at the bracket; a manual reload shows the result again, as on `main`; the journey is unchanged; a small
-     product change.
-  3. "Drop the sessionStorage memory": a signalled reload shows again the result the player just left, against Q8's
-     intent.
+  it shows again after a reload. The question as put to the maintainer's relay: "After a player returns to the bracket
+  and the page reloads, should the result show again?" Options:
+  1. "Only stay quiet after an automatic upgrade reload (Recommended)".
+  2. "Never show it again after any reload".
+  3. "Always show it again, as on main".
 
-  Answer: option 2, decided overnight under the maintainer's standing instruction of 2026-12-20 ("Choose evidence first
+  Answer: option 1, decided overnight under the maintainer's standing instruction of 2026-12-20 ("Choose evidence first
   if the recommended option is a hand-wave opinion by an agent. Then choose recommended options through the night."),
-  by the analysis session, not the maintainer's own pick. Built so that the stated consequence holds as written:
-  the page decides at the reload, not at the return, since a signal can come after the return while the player waits
+  by the analysis session, not the maintainer's own pick. Built: quiet after an automatic reload whether the signal came
+  before or after the return; shown again after a reload by hand. The page decides at the reload, not at the return, since a signal can come after the return while the player waits
   at the bracket, and the page then reloads at once. `PageReloadAtSafePoint` marks the tab's `sessionStorage` just
   before the reload it starts on a signal; the page that reload opens reads and clears the mark
   (`wasOpenedBySignal()`). `use-returned-arena-outcome.ts` keeps every return in the tab's `sessionStorage` and
