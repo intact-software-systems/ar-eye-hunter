@@ -1,8 +1,22 @@
+import { observedTransitions } from './observations.ts';
 import {
-    routes,
+    routes as reviewed,
     type Route
 } from './routes.ts';
 
+const observed = new URLSearchParams(location.search).has('observed');
+if (observed) {
+    const link = document.querySelector<HTMLAnchorElement>('#switch')!;
+    link.textContent = 'Back to reviewed routes';
+    link.href = './';
+    document.querySelector('#measure')!.textContent = 'Size';
+    document.querySelector('h1')!.textContent = document.title = 'Observed transitions';
+    document.querySelector('#guide')!.textContent =
+        'Raw baseline samples. Device selects a test project. Check the recorded dimensions before drawing conclusions.';
+    document.querySelector('footer')!.textContent =
+        'The same label can represent different screens. Following a label does not prove a continuous journey.';
+}
+const routes = observed ? await observedTransitions().catch(() => []) : reviewed;
 const filters = document.querySelector('form')!;
 const search = document.querySelector('input')!;
 const from = document.querySelector<HTMLSelectElement>('[name=from]')!;
@@ -13,15 +27,28 @@ const follow = document.querySelector<HTMLButtonElement>('#follow')!;
 const previous = document.querySelector<HTMLButtonElement>('#previous')!;
 const history: { route: Route; values: string[]; query: string; }[] = [];
 const fields = ['from', 'mode', 'priority', 'evidence', 'work'] as const;
-const selectors = fields.map((field) => {
+const selectors = fields.flatMap((field) => {
     const control = document.querySelector<HTMLSelectElement>('[name=' + field + ']')!;
-    const options = new Set(routes.map((route) => route[field]));
-    for (const option of [...options].sort()) {
-        control.add(new Option(option, option));
+    if (observed && field !== 'from') {
+        control.closest('label')!.remove();
+        return [];
     }
-    return { field, control };
+    return [{ field, control }];
 });
 let selected: Route | undefined;
+
+function updateOptions() {
+    const available = routes.filter((route) => !route.device || route.device === device.value);
+    for (const { field, control } of selectors) {
+        const value = control.value;
+        const options = new Set(available.map((route) => route[field]));
+        control.options.length = 1;
+        for (const option of [...options].sort()) {
+            control.add(new Option(option, option));
+        }
+        control.value = options.has(value) ? value : '';
+    }
+}
 
 function matches(route: Route) {
     const query = search.value.trim().toLowerCase();
@@ -87,7 +114,10 @@ function render(prefer?: Route) {
         };
         row.insertCell().append(button);
         row.insertCell().textContent = route.to;
-        row.insertCell().textContent = route.priority;
+        row.insertCell().textContent = 'size' in route ? String(route.size) : route.priority;
+    }
+    if (prefer) {
+        rows.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'center' });
     }
 }
 
@@ -111,14 +141,29 @@ previous.onclick = () => {
         render(step.route);
     }
 };
-filters.oninput = () => {
+filters.oninput = (event) => {
     history.length = 0;
+    if (event.target === device) {
+        updateOptions();
+    }
     render();
 };
 filters.onsubmit = (event) => event.preventDefault();
 filters.onreset = () => {
     history.length = 0;
     // The browser restores the form defaults after dispatching reset.
-    requestAnimationFrame(() => render());
+    requestAnimationFrame(() => {
+        updateOptions();
+        render();
+    });
 };
-render();
+if (observed && !routes.length) {
+    filters.remove();
+    document.querySelector('.workspace')!.remove();
+    document.querySelector('#count')!.textContent =
+        'Could not load observations.tsv. Reload to retry or return to reviewed routes.';
+}
+else {
+    updateOptions();
+    render();
+}

@@ -12,8 +12,9 @@
             <div>
                 <p class="eyebrow">Fjordfall &nbsp; / &nbsp; Find Your Way</p>
                 <h1>Navigation Atlas</h1>
+                <a id="switch" href="?observed">Browse observed transitions</a>
             </div>
-            <p>Choose a tap to compare the screens. Follow its destination to inspect the next choices and ways back.</p>
+            <p id="guide">Choose a tap to compare the screens. Follow its destination to inspect the next choices and ways back.</p>
         </header>
         <form>
             <label>Find a route<input type="search" placeholder="Try Shape or Fly preview"></label>
@@ -29,7 +30,7 @@
         <div class="workspace">
             <section aria-label="Routes">
                 <table>
-                    <thead><tr><th>From</th><th>Tap</th><th>To</th><th>Priority</th></tr></thead>
+                    <thead><tr><th>From</th><th>Tap</th><th>To</th><th id="measure">Priority</th></tr></thead>
                     <tbody></tbody>
                 </table>
             </section>

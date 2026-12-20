@@ -1,0 +1,289 @@
+Bringing to life	abilities.spec.ts
+Bringing to life	ability-trials.spec.ts
+Bringing to life	awakening.spec.ts
+Bringing to life	become.spec.ts
+Bringing to life	borrow-motion.spec.ts
+Bringing to life	companion.spec.ts
+Bringing to life	companion-home.spec.ts
+Bringing to life	companion-movement.spec.ts
+Bringing to life	companion-notice.spec.ts
+Bringing to life	companion-shell.spec.ts
+Bringing to life	companion-tap.spec.ts
+Bringing to life	companion-tricks.spec.ts
+Bringing to life	creative-flight.spec.ts
+Bringing to life	dragon-flight.spec.ts
+Bringing to life	drawing-assists.spec.ts
+Bringing to life	drawing-character.spec.ts
+Bringing to life	drawing-finishes.spec.ts
+Bringing to life	drawing-ideas.spec.ts
+Bringing to life	drawing-paper.spec.ts
+Bringing to life	drawing-replay.spec.ts
+Bringing to life	drawing-side.spec.ts
+Bringing to life	drawing-table.spec.ts
+Bringing to life	edit-swimming.spec.ts
+Bringing to life	evolving-creatures.spec.ts
+Bringing to life	finish-drawing.spec.ts
+Bringing to life	first-flight.spec.ts
+Bringing to life	first-friend.spec.ts
+Bringing to life	first-swim.spec.ts
+Bringing to life	fit-creature.spec.ts
+Bringing to life	friend-dance.spec.ts
+Bringing to life	legged-drawings.spec.ts
+Bringing to life	magic-paint.spec.ts
+Bringing to life	movement-style.spec.ts
+Bringing to life	musical-drawings.spec.ts
+Bringing to life	pip.spec.ts
+Bringing to life	quick-moves.spec.ts
+Bringing to life	quick-wheels.spec.ts
+Bringing to life	rename-flight.spec.ts
+Bringing to life	resident-tricks.spec.ts
+Bringing to life	suggested-flight.spec.ts
+Bringing to life	swimming-copy.spec.ts
+Bringing to life	transformations.spec.ts
+Bringing to life	wake-drawing.spec.ts
+Bringing to life	walking-teapot.spec.ts
+Bringing to life	watch-and-learn.spec.ts
+Bringing to life	what-if.spec.ts
+Adventures	adventure-companion.spec.ts
+Adventures	adventure-return.spec.ts
+Adventures	adventures.spec.ts
+Adventures	broken-bridge.spec.ts
+Adventures	creative-adventures.spec.ts
+Adventures	deep-blue.spec.ts
+Adventures	festival.spec.ts
+Adventures	fish-crossing.spec.ts
+Adventures	games.spec.ts
+Adventures	lagoon-lantern.spec.ts
+Adventures	little-village.spec.ts
+Adventures	lost-lighthouse.spec.ts
+Adventures	machine-trace.spec.ts
+Adventures	mission-results.spec.ts
+Adventures	open-adventure.spec.ts
+Adventures	play-adventure.spec.ts
+Adventures	porch-light.spec.ts
+Adventures	rainbow-bridge.spec.ts
+Adventures	secret-islands.spec.ts
+Adventures	shell-factory.spec.ts
+Adventures	shell-race.spec.ts
+Adventures	test-game.spec.ts
+Adventures	trace-signal.spec.ts
+Adventures	village.spec.ts
+Adventures	village-adventures.spec.ts
+Personal work	album.spec.ts
+Personal work	companion-personality.spec.ts
+Personal work	cross-world-copy.spec.ts
+Personal work	drawing-gift.spec.ts
+Personal work	drawing-history.spec.ts
+Personal work	festival-postcard.spec.ts
+Personal work	library.spec.ts
+Personal work	library-play.spec.ts
+Personal work	library-portraits.spec.ts
+Personal work	library-postcards.spec.ts
+Personal work	living-gallery.spec.ts
+Personal work	picture-story.spec.ts
+Personal work	quiet-personal.spec.ts
+Personal work	save-identity.spec.ts
+Personal work	shore-postcard.spec.ts
+Personal work	then-and-now.spec.ts
+Personal work	turntable.spec.ts
+Personal work	variation-family.spec.ts
+Personal work	wake-postcard.spec.ts
+Playing	ambient-wildlife.spec.ts
+Playing	badge-photo.spec.ts
+Playing	cabin-life.spec.ts
+Playing	context-actions.spec.ts
+Playing	contextual-tools.spec.ts
+Playing	controller.spec.ts
+Playing	explorer-gestures.spec.ts
+Playing	explorer-play.spec.ts
+Playing	field-controls.spec.ts
+Playing	garden.spec.ts
+Playing	highland-wind.spec.ts
+Playing	loose-toys.spec.ts
+Playing	meadow.spec.ts
+Playing	neighbours.spec.ts
+Playing	nordic-walk.spec.ts
+Playing	northern-sky.spec.ts
+Playing	outing.spec.ts
+Playing	painted-travel.spec.ts
+Playing	photo.spec.ts
+Playing	play-hints.spec.ts
+Playing	play-speed.spec.ts
+Playing	portal.spec.ts
+Playing	quiet-explore.spec.ts
+Playing	ready-ride.spec.ts
+Playing	rearrange-and-preview.spec.ts
+Playing	reef-visibility.spec.ts
+Playing	ride-character.spec.ts
+Playing	ride-feel.spec.ts
+Playing	rider.spec.ts
+Playing	rough-ground.spec.ts
+Playing	scene-visibility.spec.ts
+Playing	shape-in-play.spec.ts
+Playing	shore-greeting.spec.ts
+Playing	shore-layout.spec.ts
+Playing	shore-life.spec.ts
+Playing	sky-weather.spec.ts
+Playing	sound.spec.ts
+Playing	transports.spec.ts
+Playing	travel.spec.ts
+Playing	travel-ashore.spec.ts
+Playing	trip-camera.spec.ts
+Playing	underwater.spec.ts
+Playing	water-surface.spec.ts
+Playing	water-trails.spec.ts
+Playing	wear.spec.ts
+Playing	weather.spec.ts
+Playing	weather-surfaces.spec.ts
+Playing	wilderness.spec.ts
+Making	animate.spec.ts
+Making	appearance.spec.ts
+Making	bend-part.spec.ts
+Making	clay.spec.ts
+Making	cover.spec.ts
+Making	customise.spec.ts
+Making	face.spec.ts
+Making	face-details.spec.ts
+Making	face-finish.spec.ts
+Making	face-position.spec.ts
+Making	fallen-branch.spec.ts
+Making	fin-repair.spec.ts
+Making	fine-curves.spec.ts
+Making	finish-area.spec.ts
+Making	finish-comparison.spec.ts
+Making	first-mark.spec.ts
+Making	fresh-paper.spec.ts
+Making	full-body.spec.ts
+Making	full-depth.spec.ts
+Making	keep-launch.spec.ts
+Making	layered-eye.spec.ts
+Making	living-details.spec.ts
+Making	mix-parts.spec.ts
+Making	model-framing.spec.ts
+Making	paint-edge.spec.ts
+Making	panel-steps.spec.ts
+Making	parts.spec.ts
+Making	phone-workspace.spec.ts
+Making	polish-3d.spec.ts
+Making	projection-hints.spec.ts
+Making	quiet-paper.spec.ts
+Making	quiet-shape.spec.ts
+Making	quiet-workshop.spec.ts
+Making	region-thickness.spec.ts
+Making	reshape.spec.ts
+Making	sculpt.spec.ts
+Making	shape-by-touch.spec.ts
+Making	shape-family.spec.ts
+Making	shape-handle.spec.ts
+Making	short-workshop.spec.ts
+Making	show-stage.spec.ts
+Making	smooth-surface.spec.ts
+Making	soft-join.spec.ts
+Making	space.spec.ts
+Making	studio.spec.ts
+Making	studio-details.spec.ts
+Making	surprise.spec.ts
+Making	template.spec.ts
+Making	texture-brush.spec.ts
+Making	tool-trays.spec.ts
+Making	top-width.spec.ts
+Making	touch.spec.ts
+Making	toy-studio.spec.ts
+Making	try-shapes.spec.ts
+Making	workshop.spec.ts
+Making	workshop-reveal.spec.ts
+Making	wrap.spec.ts
+Arrival	arrivals.spec.ts
+Arrival	borrow-landmark.spec.ts
+Arrival	choice.spec.ts
+Arrival	colour-theme.spec.ts
+Arrival	companion-choice.spec.ts
+Arrival	contextual-help.spec.ts
+Arrival	discovery.spec.ts
+Arrival	discovery-trails.spec.ts
+Arrival	explorer.spec.ts
+Arrival	eye-settings.spec.ts
+Arrival	first-visit.spec.ts
+Arrival	guide.spec.ts
+Arrival	home.spec.ts
+Arrival	home-button.spec.ts
+Arrival	home-view.spec.ts
+Arrival	introduce.spec.ts
+Arrival	landmarks.spec.ts
+Arrival	launch.spec.ts
+Arrival	map.spec.ts
+Arrival	my-island.spec.ts
+Arrival	outfit.spec.ts
+Arrival	quiet-arrival.spec.ts
+Arrival	quiet-keyboard.spec.ts
+Arrival	season-settings.spec.ts
+Arrival	shape-choices.spec.ts
+Arrival	touch-layout.spec.ts
+Arrival	wake-arrival.spec.ts
+Arrival	wayfinding.spec.ts
+Arrival	workspace-layout.spec.ts
+Arrival	world-favourites.spec.ts
+Arrival	world-map.spec.ts
+Arrival	world-navigation.spec.ts
+Building	attach.spec.ts
+Building	attachment-fit.spec.ts
+Building	basket-wave.spec.ts
+Building	build-intents.spec.ts
+Building	build-selection.spec.ts
+Building	delivery-line.spec.ts
+Building	draw-play-repeat.spec.ts
+Building	invention-physics.spec.ts
+Building	inventions.spec.ts
+Building	logic-blocks.spec.ts
+Building	machine-trial.spec.ts
+Building	mechanisms.spec.ts
+Building	mobile-crane.spec.ts
+Building	part-pairs.spec.ts
+Building	quick-build.spec.ts
+Building	quiet-build.spec.ts
+Building	repeat.spec.ts
+Building	rule-reuse.spec.ts
+Building	rule-steps.spec.ts
+Building	signal-draft.spec.ts
+Building	singing-cove.spec.ts
+Building	teach-joint.spec.ts
+Building	terrain.spec.ts
+Building	variables.spec.ts
+Building	walk-inside.spec.ts
+Building	world-effects.spec.ts
+System states	backup.spec.ts
+System states	fullscreen.spec.ts
+System states	interrupted-swim.spec.ts
+System states	offline.spec.ts
+System states	phone-comparison.spec.ts
+System states	pressure.spec.ts
+System states	resize.spec.ts
+System states	scenery-pack.spec.ts
+System states	studio-feedback.spec.ts
+System states	workshop-recovery.spec.ts
+System states	world-file-recovery.spec.ts
+System states	worth-showing-performance.spec.ts
+Placement	creation-journey.spec.ts
+Placement	direct-placement.spec.ts
+Placement	find-spot.spec.ts
+Placement	keep-home.spec.ts
+Placement	launch-area.spec.ts
+Placement	park-creation.spec.ts
+Placement	park-swimmer.spec.ts
+Placement	placement-back.spec.ts
+Placement	quiet-destinations.spec.ts
+Placement	quiet-placement.spec.ts
+Placement	shore-hop.spec.ts
+Placement	shore-release.spec.ts
+Placement	step-ashore.spec.ts
+Placement	visit-creation.spec.ts
+Placement	water-destination.spec.ts
+Placement	workshop-destination.spec.ts
+Shared worlds	draw-together.spec.ts
+Shared worlds	favourite-exchange.spec.ts
+Shared worlds	invitation.spec.ts
+Shared worlds	invitations.spec.ts
+Shared worlds	local-wifi.spec.ts
+Shared worlds	pairing.spec.ts
+Shared worlds	post.spec.ts
+Shared worlds	profile.spec.ts

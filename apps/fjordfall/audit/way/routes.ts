@@ -1,5 +1,5 @@
 export interface Route {
-    readonly mode: 'Home' | 'Create' | 'World' | 'Play';
+    readonly mode: 'Home' | 'Create' | 'World' | 'Play' | 'Unclassified';
     readonly from: string;
     readonly action: string;
     readonly to: string;

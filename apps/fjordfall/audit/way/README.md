@@ -44,6 +44,8 @@ Keep a fresh, empty world, an unfinished drawing, a placed swimmer and a returni
 
 ## Navigation Atlas
 
+[Baseline sweep and failures](sweep.md) · [Observed rows](observations.tsv) · [Test groups](owners.tsv) · [Real device session sheet](field.md)
+
 From the repository root run `node_modules/.bin/vite apps/fjordfall/audit/way --host 127.0.0.1` and open the local URL it prints. The [review page](index.html) is separate from the game. It loads local evidence without a player account. GitHub displays its source. The linked reports above are the readable alternative.
 
 The initial map has 44 entries. Choose Phone or iPad and filter by the starting mode, screen, saved state, priority or evidence. Select the tap in a row to compare the two frames. **Follow destination** lists recorded choices from that state. **Previous view** retraces the reviewer's selections. Reset clears the filters. Full-size images open separately. The map describes the baseline even after a correction ships.
