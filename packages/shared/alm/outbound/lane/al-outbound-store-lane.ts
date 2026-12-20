@@ -771,6 +771,7 @@ export class ALOutboundStoreLane<TPrepared> {
                 attempts: effect.attempts
             });
             sendControls.releaseWhenSettled(msgId, result);
+            await this.predecessorGate.expediteSuccessor(effect, payload, result);
             return result;
         }
         catch (error) {

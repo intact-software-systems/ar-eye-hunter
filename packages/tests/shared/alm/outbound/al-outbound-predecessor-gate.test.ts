@@ -105,7 +105,7 @@ describe('the predecessor gate on an ordered track\'s first sends', () => {
         expect(harness.carrier.sent).toEqual(['m-1', 'm-2']);
     });
 
-    it('names a due predecessor the batch did not select ahead of its remaining claims, and charges the held send no attempt', async () => {
+    it('holds a send behind a due predecessor the batch did not select, naming nothing; the next two selections send both', async () => {
         const harness = createGateHarness();
         // A page of rows due after `m-2` and before `m-1`: the selection that takes `m-2` takes them, never `m-1`.
         const unordered = Array.from({ length: AL_OUTBOUND_WORK_PAGE_SIZE - 1 }, (_, index) => `u-${index + 1}`);
@@ -120,36 +120,47 @@ describe('the predecessor gate on an ordered track\'s first sends', () => {
         vi.setSystemTime(Date.now() + AL_SUBMISSION_NOT_READY_RETRY_MS + 2);
         await runOutboundWorkTask(harness.runtime);
 
-        expect(harness.carrier.calls.slice(heldCalls)).toEqual(['m-1', ...unordered]);
+        expect(harness.carrier.calls.slice(heldCalls)).toEqual(unordered);
         expect(await readFirstSendAttempts(harness, 'm-2')).toBe(0);
+        // The next selection takes the predecessor alone. Its completion names `m-2`, but as the batch's last ordinary
+        // claim it opens no place (D1125, provisional), so `m-2` goes at its own due time, one selection later.
+        await runOutboundWorkTask(harness.runtime);
+        expect(harness.carrier.sent).toEqual([...unordered, 'm-1']);
         vi.setSystemTime(Date.now() + AL_SUBMISSION_NOT_READY_RETRY_MS);
         await runOutboundWorkTask(harness.runtime);
-        expect(harness.carrier.sent).toEqual(['m-1', ...unordered, 'm-2']);
+        expect(harness.carrier.sent).toEqual([...unordered, 'm-1', 'm-2']);
     });
 
-    it('names a pending predecessor only once it is due: one in its carrier\'s retry delay would take a place for nothing', async () => {
+    it('names the successor\'s pending first send to the batch once a first send completes, ahead of the remaining claims', async () => {
+        const harness = createGateHarness();
+        // Due before `m-2` and after `m-1`: the selection that takes `m-1` takes them, never `m-2`.
+        const unordered = Array.from({ length: AL_OUTBOUND_WORK_PAGE_SIZE - 1 }, (_, index) => `u-${index + 1}`);
+        harness.carrier.answers.set('m-1', [{ ...NOT_READY, retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS - 10 }]);
+        unordered.forEach((name) => harness.carrier.answers.set(name, [{ ...NOT_READY, retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS - 5 }]));
+        await admitTrackSends(harness, ['m-1', 'm-2']);
+        await admitTrackSends(harness, unordered, { orderingKey: undefined });
+        await runUntilNothingDue(harness);
+        const heldCalls = harness.carrier.calls.length;
+
+        vi.setSystemTime(Date.now() + AL_SUBMISSION_NOT_READY_RETRY_MS);
+        await runOutboundWorkTask(harness.runtime);
+
+        expect(harness.carrier.calls.slice(heldCalls)).toEqual(['m-1', 'm-2', ...unordered]);
+    });
+
+    it('names nothing for a held send\'s predecessor, due or not: the predecessor\'s completion names the held send', async () => {
         const harness = createGateHarness();
         const retryAfterMs = 200;
         harness.carrier.answers.set('m-1', [{ ...NOT_READY, retryAfterMs }]);
         await admitTrackSends(harness, ['m-1', 'm-2']);
         await runUntilNothingDue(harness);
-        const named: string[] = [];
-        const gate = new ALOutboundPredecessorGate({
-            admissionStore: harness.stores.admissionStore,
-            isEnded: () => false,
-            expediteRow: (effectId) => named.push(effectId),
-            nowMs: Date.now
-        });
-        const held = await readFirstSendSnapshot(harness, 'm-2');
-        if (held.payload.kind !== 'send-prepared') {
-            throw new Error('Expected the first send of m-2');
-        }
+        const { gate, named } = createNamingGate(harness);
+        const held = toPreparedSend(await readFirstSendSnapshot(harness, 'm-2'));
 
         expect(await gate.readHold(held, held.payload)).toEqual({ status: 'not-ready', readyAtMs: Date.now() + AL_SUBMISSION_NOT_READY_RETRY_MS });
-        expect(named).toEqual([]);
         vi.setSystemTime(Date.now() + retryAfterMs);
         expect(await gate.readHold(held, held.payload)).toMatchObject({ status: 'not-ready' });
-        expect(named).toEqual([(await readFirstSendSnapshot(harness, 'm-1')).effectId]);
+        expect(named).toEqual([]);
     });
 
     it('attempts a first send at once when its predecessor\'s first send settled in an earlier batch', async () => {
@@ -233,6 +244,19 @@ describe('the predecessor gate on an ordered track\'s first sends', () => {
         await runUntilNothingDue(harness);
 
         expect(harness.carrier.sent).toEqual(['m-2@c']);
+    });
+
+    it('holds a first send to a recipient whose own nearest lower send is pending, past a predecessor that serves another', async () => {
+        const harness = createGateHarness(ADDRESSED_PLANNER);
+        harness.carrier.answers.set('m-1@b', [NOT_READY]);
+        await admitTrackSends(harness, ['m-1@b', 'm-2@c', 'm-3@b']);
+
+        await runUntilNothingDue(harness);
+        expect(harness.carrier.sent).toEqual(['m-2@c']);
+
+        vi.setSystemTime(Date.now() + AL_SUBMISSION_NOT_READY_RETRY_MS);
+        await runUntilNothingDue(harness);
+        expect(harness.carrier.sent).toEqual(['m-2@c', 'm-1@b', 'm-3@b']);
     });
 
     it('runs a held send again no sooner than a not-ready carrier runs its predecessor: one hold per retry delay', async () => {
@@ -354,10 +378,20 @@ async function readFirstSendSnapshot(
     harness: GateHarness,
     name: string
 ): Promise<ALOutboundEffectSnapshot<OutboundTestPayload>> {
+    return (await readSendSnapshots(harness, name))[0]!;
+}
+
+/** The work of every send the named message's dispatches wrote, first send first. */
+async function readSendSnapshots(
+    harness: GateHarness,
+    name: string
+): Promise<readonly ALOutboundEffectSnapshot<OutboundTestPayload>[]> {
     const { admissionStore } = harness.stores;
     const stored = await admissionStore.readStoredMessage(harness.admitted.get(name)!.id.msgId);
-    const entry = await admissionStore.readWork(toALOutboundWorkKey(NAMESPACE, stored!.sendEffectIds[0]!));
-    return await admissionStore.readWorkSnapshot(entry!, undefined);
+    return await Promise.all(stored!.sendEffectIds.map(async (effectId) => {
+        const entry = await admissionStore.readWork(toALOutboundWorkKey(NAMESPACE, effectId));
+        return await admissionStore.readWorkSnapshot(entry!, undefined);
+    }));
 }
 
 /** Commits a gap NACK's repair of the named message, as a repair hint's run does. */
@@ -391,4 +425,106 @@ async function commitRepair(harness: GateHarness, name: string): Promise<void> {
         repairHint: undefined
     }));
     expect(committed).toBe(true);
+}
+
+// The other way round: only a first send of an ordered track that completed names anything, and only its successor's
+// pending first send. Each case runs the gate itself over one store whose successor `m-2` is pending and due.
+describe('the successor a completed first send names to the batch', () => {
+    it('names the successor\'s pending first send once the first send completed', async () => {
+        const { harness, gate, named } = await createPendingPairOnTrack();
+
+        await gate.expediteSuccessor(...toSettled(await readFirstSendSnapshot(harness, 'm-1')), { status: 'completed' });
+
+        expect(named).toEqual([(await readFirstSendSnapshot(harness, 'm-2')).effectId]);
+    });
+
+    it('names nothing for a first send that did not complete', async () => {
+        const { harness, gate, named } = await createPendingPairOnTrack();
+
+        await gate.expediteSuccessor(
+            ...toSettled(await readFirstSendSnapshot(harness, 'm-1')),
+            { status: 'not-ready', readyAtMs: Date.now() + AL_SUBMISSION_NOT_READY_RETRY_MS }
+        );
+
+        expect(named).toEqual([]);
+    });
+
+    it('names nothing for a repair that completed', async () => {
+        const { harness, gate, named } = await createPendingPairOnTrack();
+        await commitRepair(harness, 'm-1');
+        const repair = (await readSendSnapshots(harness, 'm-1')).find((send) =>
+            send.payload.kind === 'send-prepared' && send.payload.attemptIdentity !== 'initial'
+        )!;
+
+        await gate.expediteSuccessor(...toSettled(repair), { status: 'completed' });
+
+        expect(named).toEqual([]);
+    });
+
+    it('names nothing for an unordered send that completed', async () => {
+        const { harness, gate, named } = await createPendingPairOnTrack();
+        await admitTrackSends(harness, ['unordered'], { orderingKey: undefined });
+
+        await gate.expediteSuccessor(...toSettled(await readFirstSendSnapshot(harness, 'unordered')), { status: 'completed' });
+
+        expect(named).toEqual([]);
+    });
+
+    it('names nothing when the successor has no pending first send: none admitted, or one already sent', async () => {
+        const { harness, gate, named } = await createPendingPairOnTrack();
+        const second = await readFirstSendSnapshot(harness, 'm-2');
+        await gate.expediteSuccessor(...toSettled(second), { status: 'completed' });
+        await runOutboundWorkTask(harness.runtime);
+        expect(harness.carrier.sent).toEqual(['m-1', 'm-2']);
+
+        await gate.expediteSuccessor(...toSettled(await readFirstSendSnapshot(harness, 'm-1')), { status: 'completed' });
+
+        expect(named).toEqual([]);
+    });
+});
+
+/** `m-1` and `m-2` of one track, both pending and due, and a gate over their store that records what it names. */
+async function createPendingPairOnTrack(): Promise<NamingGate & { readonly harness: GateHarness; }> {
+    const harness = createGateHarness();
+    harness.carrier.answers.set('m-1', [NOT_READY]);
+    await admitTrackSends(harness, ['m-1', 'm-2']);
+    await runUntilNothingDue(harness);
+    vi.setSystemTime(Date.now() + AL_SUBMISSION_NOT_READY_RETRY_MS);
+    return { harness, ...createNamingGate(harness) };
+}
+
+interface NamingGate {
+    readonly gate: ALOutboundPredecessorGate<OutboundTestPayload>;
+    readonly named: string[];
+}
+
+/** A gate over the harness's store, beside the lane's own, that records each row it names instead of naming it. */
+function createNamingGate(harness: GateHarness): NamingGate {
+    const named: string[] = [];
+    const gate = new ALOutboundPredecessorGate<OutboundTestPayload>({
+        admissionStore: harness.stores.admissionStore,
+        isEnded: () => false,
+        expediteRow: (effectId) => named.push(effectId),
+        nowMs: Date.now
+    });
+    return { gate, named };
+}
+
+type ALOutboundPreparedSendSnapshot = ALOutboundEffectSnapshot<OutboundTestPayload> & {
+    readonly payload: Extract<ALOutboundEffectSnapshot<OutboundTestPayload>['payload'], { kind: 'send-prepared'; }>;
+};
+
+function toPreparedSend(snapshot: ALOutboundEffectSnapshot<OutboundTestPayload>): ALOutboundPreparedSendSnapshot {
+    if (snapshot.payload.kind !== 'send-prepared') {
+        throw new Error(`Expected a send, not ${snapshot.payload.kind}`);
+    }
+    return snapshot as ALOutboundPreparedSendSnapshot;
+}
+
+/** A send's work and payload, as the lane hands them to the gate once the send's claim settled. */
+function toSettled(
+    snapshot: ALOutboundEffectSnapshot<OutboundTestPayload>
+): [ALOutboundPreparedSendSnapshot, ALOutboundPreparedSendSnapshot['payload']] {
+    const send = toPreparedSend(snapshot);
+    return [send, send.payload];
 }

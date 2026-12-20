@@ -33,7 +33,33 @@ export namespace ALOutboundPredecessorGate {
     }
 }
 
-/** A predecessor's first send its successor waits for: its row, its message, and whether the batch can claim it now. */
+/** A first send's place on its track. */
+interface ALOutboundTrackPosition {
+    readonly trackKey: string;
+    readonly seq: number;
+}
+
+/** One sequence of a send's track, and the recipients of the send no sequence between them served. */
+interface ALOutboundTrackSequence {
+    readonly trackKey: string;
+    readonly seq: number;
+    readonly phase: ALOutboundPreparedSend<unknown>['phase'];
+    readonly uncovered: ReadonlySet<string> | null;
+}
+
+/** What a sequence's first sends serve (`all`: every recipient), and those of them still pending. */
+interface ALOutboundSequenceFirstSends {
+    readonly served: ReadonlySet<string> | 'all';
+    readonly pending: readonly ALOutboundPendingFirstSend[];
+}
+
+/** One first send as the walk read it: whom it serves, and the send while it is pending to the walk's recipients. */
+interface ALOutboundReadFirstSend {
+    readonly served: readonly string[] | null;
+    readonly pending: ALOutboundPendingFirstSend | undefined;
+}
+
+/** A first send of the track still pending: its row, its message, and whether the batch can claim it now. */
 interface ALOutboundPendingFirstSend {
     readonly effectId: string;
     readonly message: ALMessage;
@@ -41,13 +67,16 @@ interface ALOutboundPendingFirstSend {
 }
 
 /**
- * The sender resends a track's backlog oldest first (the maintainer's ruling): a first send of an ordered message
- * waits while its predecessor's first send to an overlapping audience is still pending, and names that send to the
- * running batch. Only what can still be sent holds it: a predecessor that ended or was superseded, or whose send row
- * is gone, settled, or completed by this batch's own claims, holds nothing. An expired predecessor holds nothing
- * either: its track's index row expires with it, so the read finds no predecessor. A held send is not attempted: it
- * answers `not-ready`, which charges it no attempt, and is due again no sooner than a not-ready carrier's retry delay,
- * so a held send never spins.
+ * The sender resends a track's backlog oldest first (the maintainer's ruling), both ways round:
+ * - It holds a first send of an ordered message while, for any of its recipients, the nearest lower message's first
+ *   send to that recipient is still pending. Only what can still be sent holds it: a predecessor that ended or was
+ *   superseded, or whose send row is gone, settled, or completed by this batch's own claims, holds nothing; an expired
+ *   one neither, as its track's index row expires with it. A held send is not attempted: it answers `not-ready`, which
+ *   charges it no attempt, and is due again no sooner than a not-ready carrier's retry delay, so it never spins. It
+ *   names nothing: a held predecessor named in turn would only walk the backlog down one place at a time.
+ * - It names the pending, due first sends of a completed first send's successor to the running batch, so a backlog
+ *   drains from its lowest pending send up within one batch rather than one send per due time.
+ * Every row it names goes through `ALOutboundRepairExpedite`, whose one bound holds it with every other named row.
  */
 export class ALOutboundPredecessorGate<TPrepared> {
     private readonly input: ALOutboundPredecessorGate.Input<TPrepared>;
@@ -81,60 +110,111 @@ export class ALOutboundPredecessorGate<TPrepared> {
         if (pending.length === 0) {
             return undefined;
         }
-        pending.filter((send) => send.claimable).forEach((send) => this.input.expediteRow(send.effectId, 1));
         const readyAtMs = this.input.nowMs() + AL_SUBMISSION_NOT_READY_RETRY_MS;
         return { status: 'not-ready', readyAtMs: Math.min(readyAtMs, effect.expireAtTimestamp) };
     }
 
+    /**
+     * After a send's own claim settled: a first send that completed hands the batch its track successor's pending
+     * first sends, which would otherwise wait for their own due time and a later selection.
+     */
+    async expediteSuccessor(
+        effect: ALOutboundEffectSnapshot<TPrepared>,
+        payload: ALOutboundPreparedSend<TPrepared>,
+        result: ALWorkAttemptResult
+    ): Promise<void> {
+        const position = toALOutboundTrackPosition(effect, payload);
+        if (result.status !== 'completed' || position === undefined) {
+            return;
+        }
+        const successor = await this.readSequenceFirstSends({
+            trackKey: position.trackKey,
+            seq: position.seq + 1,
+            phase: payload.phase,
+            uncovered: null
+        });
+        successor?.pending.filter((send) => send.claimable).forEach((send) => this.input.expediteRow(send.effectId, 1));
+    }
+
+    /**
+     * Walks the track down from `seq - 1` to each recipient's nearest lower message: a send that serves every recipient
+     * the row records (`null`) stops at the first one, as does a lower message that serves all of them.
+     */
     private async readPendingPredecessorSends(
         effect: ALOutboundEffectSnapshot<TPrepared>,
         payload: ALOutboundPreparedSend<TPrepared>
     ): Promise<readonly ALOutboundPendingFirstSend[]> {
-        const message = effect.canonicalMessage;
-        const trackKey = message === undefined ? undefined : toALOrderingTrackKey(message);
-        const seq = message?.ordering?.seq;
-        const firstSend = payload.attemptIdentity === AL_OUTBOUND_INITIAL_ATTEMPT_IDENTITY && payload.pastEnd !== true;
-        if (!firstSend || trackKey === undefined || seq === undefined) {
+        const position = toALOutboundTrackPosition(effect, payload);
+        if (position === undefined) {
             return [];
         }
-        const predecessor = await this.input.admissionStore.readOrderingPredecessor(trackKey, seq - 1);
-        if (predecessor?.stored === undefined || predecessor.stored.ended || this.input.isEnded(predecessor.msgId)) {
-            return [];
+        const { trackKey, seq } = position;
+        const uncovered = payload.servedRecipientPeerIds === null ? null : new Set(payload.servedRecipientPeerIds);
+        for (let lowerSeq = seq - 1; uncovered === null || uncovered.size > 0; lowerSeq -= 1) {
+            const lower = await this.readSequenceFirstSends({
+                trackKey,
+                seq: lowerSeq,
+                phase: payload.phase,
+                uncovered
+            });
+            if (lower === undefined || lower.pending.length > 0 || uncovered === null || lower.served === 'all') {
+                return lower?.pending ?? [];
+            }
+            lower.served.forEach((peerId) => uncovered.delete(peerId));
+        }
+        return [];
+    }
+
+    /** One sequence's first sends; undefined when the track's live index holds no row for it. */
+    private async readSequenceFirstSends(
+        lower: ALOutboundTrackSequence
+    ): Promise<ALOutboundSequenceFirstSends | undefined> {
+        const predecessor = await this.input.admissionStore.readOrderingPredecessor(lower.trackKey, lower.seq);
+        if (predecessor?.stored === undefined) {
+            return undefined;
         }
         const attempt = {
             msgId: predecessor.msgId,
-            phase: payload.phase,
+            phase: lower.phase,
             attemptIdentity: AL_OUTBOUND_INITIAL_ATTEMPT_IDENTITY
         };
-        const firstSends = predecessor.stored.sendEffectIds.filter((effectId) =>
-            isALOutboundAttemptSend(effectId, attempt)
+        const sends = await Promise.all(
+            predecessor.stored.sendEffectIds
+                .filter((effectId) => isALOutboundAttemptSend(effectId, attempt))
+                .map((effectId) => this.readFirstSend(effectId, lower.uncovered))
         );
-        const pending = (await Promise.all(
-            firstSends.map((effectId) => this.readPendingSend(effectId, payload.servedRecipientPeerIds))
-        )).filter((send) => send !== undefined);
-        return pending.length > 0 && await this.isStillSent(pending[0]!.message) ? pending : [];
+        const served = sends.some((send) => send.served === null)
+            ? 'all'
+            : new Set(sends.flatMap((send) => send.served ?? []));
+        const pending = sends.flatMap((send) => send.pending === undefined ? [] : [send.pending]);
+        const ended = predecessor.stored.ended || this.input.isEnded(predecessor.msgId);
+        const held = pending.length > 0 && !ended && await this.isStillSent(pending[0]!.message);
+        return { served, pending: held ? pending : [] };
     }
 
-    /** A send row its claim would still run: settled neither in the store nor by this batch's own claims. */
-    private async readPendingSend(
+    /**
+     * One first send: whom it serves (`null`: every recipient its row records, or a row gone, whose audience nobody can
+     * read), and the send itself while its claim would still run it to one of `uncovered`.
+     */
+    private async readFirstSend(
         effectId: string,
-        servedRecipientPeerIds: readonly string[] | null
-    ): Promise<ALOutboundPendingFirstSend | undefined> {
+        uncovered: ReadonlySet<string> | null
+    ): Promise<ALOutboundReadFirstSend> {
         const key = toALOutboundWorkKey(this.input.admissionStore.namespace, effectId);
-        if (this.completedInBatch.has(toKeyAsString(key))) {
-            return undefined;
-        }
         const entry = await this.input.admissionStore.readWork(key);
-        if (entry === undefined || !NOT_COMPLETED_RETRYABLE_STATUSES.has(entry.status)) {
-            return undefined;
+        if (entry === undefined) {
+            return { served: null, pending: undefined };
         }
         const snapshot = await this.input.admissionStore.readWorkSnapshot(entry, undefined);
-        if (snapshot.canonicalMessage === undefined || !servesAny(snapshot.payload, servedRecipientPeerIds)) {
-            return undefined;
+        const served = snapshot.payload.kind === 'send-prepared' ? snapshot.payload.servedRecipientPeerIds : null;
+        const settled = this.completedInBatch.has(toKeyAsString(key)) ||
+            !NOT_COMPLETED_RETRYABLE_STATUSES.has(entry.status);
+        if (settled || snapshot.canonicalMessage === undefined || !overlaps(served, uncovered)) {
+            return { served, pending: undefined };
         }
         // A row not due yet is left to its own retry delay: the batch claims a named row only once it is due.
         const claimable = NEW_AND_RETRY_STATUSES.has(entry.status) && snapshot.retryAtMs <= this.input.nowMs();
-        return { effectId, message: snapshot.canonicalMessage, claimable };
+        return { served, pending: { effectId, message: snapshot.canonicalMessage, claimable } };
     }
 
     /** The guards the predecessor's own send reads before its carrier runs: a superseded or ended message is not sent. */
@@ -143,16 +223,19 @@ export class ALOutboundPredecessorGate<TPrepared> {
     }
 }
 
+/** Where a first send sits on its ordered track; undefined for any other send. */
+function toALOutboundTrackPosition<TPrepared>(
+    effect: ALOutboundEffectSnapshot<TPrepared>,
+    payload: ALOutboundPreparedSend<TPrepared>
+): ALOutboundTrackPosition | undefined {
+    const message = effect.canonicalMessage;
+    const trackKey = message === undefined ? undefined : toALOrderingTrackKey(message);
+    const seq = message?.ordering?.seq;
+    const firstSend = payload.attemptIdentity === AL_OUTBOUND_INITIAL_ATTEMPT_IDENTITY && payload.pastEnd !== true;
+    return firstSend && trackKey !== undefined && seq !== undefined ? { trackKey, seq } : undefined;
+}
+
 /** `null` on either side is every recipient the row records, so it overlaps any audience. */
-function servesAny<TPrepared>(
-    payload: ALOutboundDurableEffect<TPrepared>,
-    servedRecipientPeerIds: readonly string[] | null
-): boolean {
-    if (
-        servedRecipientPeerIds === null || payload.kind !== 'send-prepared' || payload.servedRecipientPeerIds === null
-    ) {
-        return true;
-    }
-    const served = new Set(payload.servedRecipientPeerIds);
-    return servedRecipientPeerIds.some((peerId) => served.has(peerId));
+function overlaps(served: readonly string[] | null, uncovered: ReadonlySet<string> | null): boolean {
+    return served === null || uncovered === null || served.some((peerId) => uncovered.has(peerId));
 }
