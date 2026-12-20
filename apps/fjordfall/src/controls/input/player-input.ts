@@ -55,6 +55,8 @@ export class PlayerInput {
     private vertical = 0;
     private stickX = 0;
     private stickY = 0;
+    // A brief steering gesture can finish between home indicator updates.
+    steeringSamples = 0;
     press(code: string, source: number | 'keyboard' = 'keyboard') {
         const held = this.keys.get(code) ?? new Set<number | 'keyboard'>();
         held.add(source);
@@ -128,6 +130,9 @@ export class PlayerInput {
             honk: this.edges.has(binding.honk) || actions.honk,
             lights: this.edges.has(binding.lights) || actions.lights
         };
+        if (input.move || input.turn || input.strafe || input.lift) {
+            this.steeringSamples++;
+        }
         this.edges.clear();
         this.horizontal = 0;
         this.vertical = 0;

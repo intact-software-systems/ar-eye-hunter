@@ -13,11 +13,14 @@ export function HomeSpot(controls: PlayControls & { readonly occupied: WorldObje
 function HomeActions({ controls, item }: { readonly controls: PlayControls; readonly item: WorldObject; }) {
     const { props: { studio }, session } = controls;
     const { world, status, busy, draftSaving, draftSaveFailed } = studio.snapshot();
-    const [kept, confirm] = useState<WorldObject>();
+    const [kept, confirm] = useState<{ item: WorldObject; steeringSamples: number; }>();
     const [issue, report] = useState('');
     const [away, setAway] = useState(false);
     useEffect(() => {
         const id = setInterval(() => {
+            if (kept && session.input.steeringSamples !== kept.steeringSamples) {
+                confirm(undefined);
+            }
             const point = session.steeredHome(item);
             setAway(
                 typeof point === 'string' || point.turns !== item.turns ||
@@ -31,7 +34,7 @@ function HomeActions({ controls, item }: { readonly controls: PlayControls; read
             );
         }, 300);
         return () => clearInterval(id);
-    }, [session.steeredHome, item]);
+    }, [session.steeredHome, session.input, item, kept]);
     const disabled = status !== 'Saved' || busy || draftSaving || draftSaveFailed;
     function choose(keep: boolean) {
         const next = keep ? session.steeredHome(item) : undefined;
@@ -44,11 +47,13 @@ function HomeActions({ controls, item }: { readonly controls: PlayControls; read
         if (message) {
             return;
         }
-        confirm(next ? studio.snapshot().world.objects.find((object) => object.id === next.id) : undefined);
+        const saved = next && studio.snapshot().world.objects.find((object) => object.id === next.id);
+        confirm(saved ? { item: saved, steeringSamples: session.input.steeringSamples } : undefined);
+        setAway(false);
         session.input.clear();
         session.restart();
     }
-    const accepted = kept === item;
+    const accepted = kept?.item === item;
     const saving = status === 'Saving';
     const hint = status === 'Conflict'
         ? 'Changed in another tab'

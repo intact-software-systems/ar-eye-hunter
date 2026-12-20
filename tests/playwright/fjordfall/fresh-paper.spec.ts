@@ -61,3 +61,18 @@ test('a failed paper save leaves the original in Home and permits a safe retry',
     await tap(page, 'Home', 'Draw new', 'Resume drawing', 'Resume 1');
     expect((await worldFile(page)).world).toEqual(original);
 });
+
+test('switch directly between two unfinished drawings on paper', async ({ page }) => {
+    await page.goto('/');
+    await tap(page, 'Start drawing', 'Try the trout');
+    const first = (await worldFile(page)).world;
+    await tap(page, 'Close', 'Home screen', 'Draw new', 'Draw mine');
+    await page.getByLabel('Drawing canvas').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const second = (await worldFile(page)).world;
+    expect(second.sketch).not.toEqual(first.sketch);
+    await tap(page, 'Close', 'Resume drawing', 'Resume 1');
+    expect((await worldFile(page)).world).toEqual(first);
+    await tap(page, 'Close', 'Resume drawing', 'Resume 1');
+    expect((await worldFile(page)).world).toEqual(second);
+});

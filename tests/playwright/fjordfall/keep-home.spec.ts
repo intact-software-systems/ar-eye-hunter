@@ -71,7 +71,6 @@ test('change a flight home twice, undo the second and keep the first altitude', 
     }
     await climb();
     await picture(page, 'flight');
-    await button(page, 'Keep playing').click();
     await climb();
     await button(page, 'Undo').click();
     await expect(button(page, 'Saved')).toBeVisible();
