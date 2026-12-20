@@ -44,7 +44,7 @@ interface Props {
     readonly close: () => void;
 }
 
-export function Wardrobe({ design, change, close }: Props) {
+function useSavedLooks(design: Explorer) {
     const [looks, show] = useState<readonly Look[]>([]);
     const [busy, wait] = useState(true);
     const [notice, report] = useState('');
@@ -91,33 +91,21 @@ export function Wardrobe({ design, change, close }: Props) {
         };
         void write(kind === 'Add' ? [...looks, look] : looks.map((old) => old === selected ? look : old), look);
     }
-    const { move = 'Wave', answer = 'Look' } = design.greeting ?? {};
+    return { looks, busy, notice, selected, select, name, rename, taken, write, save };
+}
+
+export function Wardrobe({ design, change, close }: Props) {
+    const { looks, busy, notice, selected, select, name, rename, taken, write, save } = useSavedLooks(design);
     return (
         <>
             <div className="explorer-looks">
                 <button onClick={close}>Back to looks</button>
             </div>
             <div className="explorer-choices wardrobe">
-                <label>
-                    My greeting<select
-                        value={move}
-                        onChange={(e) =>
-                            change({ ...design, greeting: { move: explorerGestures[e.target.selectedIndex], answer } })}
-                    >
-                        {explorerGestures.map((m) => <option key={m}>{m}</option>)}
-                    </select>
-                </label>
-                <label>
-                    Friend answers<select
-                        value={answer}
-                        onChange={(e) =>
-                            change({ ...design, greeting: { move, answer: answers[e.target.selectedIndex] } })}
-                    >
-                        {answers.map((m) => <option key={m}>{m}</option>)}
-                    </select>
-                </label>
+                <Greeting design={design} change={change} />
                 <input
                     aria-label="Look name"
+                    disabled={busy}
                     value={name}
                     maxLength={24}
                     placeholder="Look name"
@@ -151,6 +139,31 @@ export function Wardrobe({ design, change, close }: Props) {
                     </>
                 )}
             </div>
+        </>
+    );
+}
+
+function Greeting({ design, change }: Pick<Props, 'design' | 'change'>) {
+    const { move = 'Wave', answer = 'Look' } = design.greeting ?? {};
+    return (
+        <>
+            <label>
+                My greeting<select
+                    value={move}
+                    onChange={(e) =>
+                        change({ ...design, greeting: { move: explorerGestures[e.target.selectedIndex], answer } })}
+                >
+                    {explorerGestures.map((m) => <option key={m}>{m}</option>)}
+                </select>
+            </label>
+            <label>
+                Friend answers<select
+                    value={answer}
+                    onChange={(e) => change({ ...design, greeting: { move, answer: answers[e.target.selectedIndex] } })}
+                >
+                    {answers.map((m) => <option key={m}>{m}</option>)}
+                </select>
+            </label>
         </>
     );
 }

@@ -43,6 +43,9 @@ test('a touch rule opens another object and lets the fish through a closed gate'
     await button(page, 'Drive').click();
     await button(page, 'Keep ability').click();
     await drawBarrier(page, 4);
+    // Entering immediately would start beside the new barrier, away from the driver.
+    await button(page, 'Edit tools').click();
+    await button(page, 'Creation 1').click();
     await button(page, 'Enter world').click();
     await button(page, 'Drive Creation 1').click();
     await page.keyboard.down('w');
@@ -187,9 +190,10 @@ test('other tabs cannot overwrite newer worlds by switching or editing', async (
     await page.getByLabel('Name', { exact: true }).fill('Local edits');
     await page.getByLabel('Name', { exact: true }).blur();
     await button(page, 'Close').click();
-    await expect(page.getByRole('alert')).toContainText('another tab');
+    await expect(page.getByRole('alert').filter({ hasText: 'another tab' })).toBeVisible();
     expect((await worldFile(page)).world.name).toBe('Local edits');
     await other.reload();
+    await button(other, 'More tools').click();
     await expect(button(other, 'Clear')).toBeVisible();
 });
 
@@ -198,6 +202,7 @@ test('deleting a portal destination explains the linked rule and undo restores i
     await button(page, 'Try the trout').click();
     await place(page);
     await drawBarrier(page, 4);
+    await button(page, 'Edit tools').click();
     await button(page, 'Creation 1').click();
     await button(page, 'Teleport').click();
     await page.getByLabel('Destination').selectOption({ label: 'Creation 2' });
@@ -276,6 +281,7 @@ test('a stale drawing tab cannot orphan a newer private draft', async ({ page, c
     await expect(button(page, 'Saved')).toBeVisible();
     const other = await context.newPage();
     await other.goto('/#studio');
+    await button(other, 'More tools').click();
     await expect(button(other, 'Clear')).toBeVisible();
     await button(page, 'Make 3D').click();
     const name = page.getByLabel('Object name');
@@ -283,7 +289,7 @@ test('a stale drawing tab cannot orphan a newer private draft', async ({ page, c
     await name.blur();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(other, 'Clear').click();
-    await expect(other.getByRole('alert')).toContainText('another tab');
+    await expect(other.getByRole('alert').filter({ hasText: 'another tab' })).toBeVisible();
     await page.reload();
     await expect(name).toHaveValue('Ferry');
 });

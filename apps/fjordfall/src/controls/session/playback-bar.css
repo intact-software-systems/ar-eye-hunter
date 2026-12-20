@@ -57,8 +57,17 @@
     border-radius: var(--group-radius) var(--group-radius) 0 0;
     gap: var(--group-gap);
     padding: var(--group-gap) var(--group-gap) max(var(--group-gap), env(safe-area-inset-bottom));
+    overflow: hidden;
+}
+.play-menu-content {
+    display: flex;
+    flex-direction: column;
+    gap: inherit;
+    overflow: auto;
+    overscroll-behavior: contain;
     scroll-padding-block: var(--group-gap);
 }
+.play-menu-content > * { flex-shrink: 0; }
 .play-options:has(.play-reset)::backdrop { background: #070e1733; }
 @media (orientation:landscape), (min-width:800px) {
     .play dialog.play-options[open]:has(.play-reset) {

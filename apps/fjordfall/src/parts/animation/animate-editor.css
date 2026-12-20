@@ -31,6 +31,7 @@
 .mechanism-tools button[aria-pressed=true] { background:#24564f; outline:2px solid var(--mint); }
 .motion-surface span[data-stop] { pointer-events: auto; cursor: grab; }
 .motion-surface span[aria-current=true] { background: #aa490b; }
+.build:has(.motion-surface) .build-body { gap: 4px; }
 
 .transport-scale { display:flex; align-items:center; gap:8px; }
 .transport-scale svg { width:104px; flex:none; height:auto; color:var(--soft); }

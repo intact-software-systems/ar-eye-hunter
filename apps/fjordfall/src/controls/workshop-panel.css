@@ -89,6 +89,7 @@
 @media (orientation: portrait) and (max-height: 700px) {
     .studio.workshop > .inspector.workshop-panel { padding: 0 4px; gap: 4px; }
     .studio.workshop > .workshop-panel { max-height: 50dvh; }
+    .studio.workshop > .workshop-panel:has(.paint-settings) { max-height: max(308px, 50dvh); }
     .workshop-panel .workshop-strip button {
         height: 44px;
         gap: 0;

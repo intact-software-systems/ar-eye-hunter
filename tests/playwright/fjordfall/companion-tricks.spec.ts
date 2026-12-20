@@ -200,7 +200,8 @@ test('retry a temporary lesson in a scrolled book and keep repeated moves withou
     await expect(button(page, 'Spin')).toBeDisabled();
     await button(page, 'Teach trick').click();
     await expect(page.getByRole('alert').filter({ hasText: 'session only' })).toBeVisible();
-    await expect(button(page, 'Retry saving')).toBeInViewport({ ratio: 1 });
+    // WebKit can round a scrolled control's edge by a fraction of a pixel.
+    await expect(button(page, 'Retry saving')).toBeInViewport({ ratio: .99 });
     await expect(button(page, 'Retry saving')).toBeFocused();
     await page.evaluate(() => window.dispatchEvent(new Event('restore-companion-storage')));
     await button(page, 'Retry saving').click();
@@ -299,13 +300,13 @@ test('preview edits immediately in landscape with reduced motion and replay the 
             ['Undo', '2/2 · Spin']
         ]
     ) {
-        await expect(button(page, move)).toBeInViewport({ ratio: 1 });
+        await expect(button(page, move)).toBeInViewport({ ratio: .99 });
         await button(page, move).click();
         await expect(cue).toHaveText(expected, { timeout: 700 });
         await expect(cue).toBeInViewport({ ratio: 1 });
         expect(await button(page, 'Teach trick').isEnabled()).toBe(true);
     }
-    await expect(page.getByText('Hop · Spin', { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText('Hop · Spin', { exact: true })).toBeInViewport({ ratio: .99 });
     await button(page, 'Preview').click();
     await expect(cue).toHaveText('1/2 · Hop');
     await expect(cue).toHaveText('2/2 · Spin');

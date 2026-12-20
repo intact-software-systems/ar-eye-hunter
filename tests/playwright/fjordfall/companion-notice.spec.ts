@@ -4,6 +4,8 @@ import { button, drawSquare, picture, worldFile } from './studio-controls.ts';
 
 test('a curious friend notices an invention but leaves it alone', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    // Meet in portrait so the camera steps back enough to include both creations after rotation.
+    await page.setViewportSize({ width: 390, height: 844 });
     await drawSquare(page);
     for (const name of ['Make 3D', 'Parts', 'Combine']) {
         await button(page, name).click();

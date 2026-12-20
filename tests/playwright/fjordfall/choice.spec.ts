@@ -20,7 +20,11 @@ test('Fjordfall starts with Pip and keeps visibility separate from play and expo
     const hide = button(page, 'Hide residents');
     const show = button(page, 'Show residents');
     await button(page, 'Play menu').click();
+    await hide.scrollIntoViewIfNeeded();
     await expect(hide).toBeInViewport({ ratio: 1 });
+    for (const control of [button(page, 'Mute'), button(page, 'Close')]) {
+        await expect(control).toBeInViewport({ ratio: .99 });
+    }
     await picture(page, 'playing');
     const speed = page.getByLabel('Play speed');
     await speed.selectOption('0.25');

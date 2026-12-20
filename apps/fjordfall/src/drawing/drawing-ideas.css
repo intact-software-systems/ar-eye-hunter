@@ -58,7 +58,7 @@ dialog.drawing-ideas[open] {
     }
     .drawing-ideas > svg { grid-column: 1; grid-row: 1 / 5; height: 100%; }
     .idea-list button { flex-direction: row; }
-    .idea-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .idea-list { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
     .idea-list svg:first-child { width: 35%; }
 }
 

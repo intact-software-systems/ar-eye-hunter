@@ -4,7 +4,7 @@
     gap: 5px;
     padding: 10px;
 }
-.selection-method button:last-child { flex: 0 0 96px; }
+.selection-method button:last-child { flex: 0 1 max-content; white-space: normal; }
 .drawing-selection-actions, .selection-footer { display: grid; gap: 5px; }
 .selection-size { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .selection-size label { font-size: 14px; gap: 4px; }

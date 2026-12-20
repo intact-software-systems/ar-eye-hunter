@@ -127,6 +127,7 @@ test('equip a trout with wings and wheels offline', async ({ page, browserName }
     await button(page, 'Place').click();
     const before = (await worldFile(page)).world.objects[0];
     await button(page, 'Close').click();
+    await button(page, 'Edit tools').click();
     await button(page, 'Edit creation').click();
     await button(page, 'Parts').click();
     await button(page, 'Wings').click();

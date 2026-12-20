@@ -55,7 +55,12 @@ test('only a confirmed drawing gets a first hop on return', async ({ page }) => 
             await button(page, label).click();
         }
         await page.getByLabel('New drawing blocks').click();
-        for (const label of ['Preview here', action, 'Resume play']) {
+        await button(page, 'Preview here').click();
+        if (action === 'Place') {
+            await expect(page.getByText('Objects cannot overlap.')).toBeVisible();
+            await button(page, 'Try nearby land').click();
+        }
+        for (const label of [action, 'Resume play']) {
             await button(page, label).click({ timeout: 5000 });
         }
         if (action === 'Cancel') {

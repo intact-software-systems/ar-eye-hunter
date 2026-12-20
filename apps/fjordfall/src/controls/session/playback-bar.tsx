@@ -165,35 +165,37 @@ function PlayOptions(controls: PlayOptionsProps) {
                 <Mute />
                 <button onClick={close}>Close</button>
             </div>
-            {rate !== 0 && <CameraTools controls={controls} inGame={!!world.game} />}
-            {rate !== 0 && occupied && !occupied.abilities?.rideable && (
-                <>
-                    {!session.hud.prompt.startsWith('Exit ') && (
-                        <span className="cargo-prompt">{session.hud.prompt}</span>
-                    )}
-                    <button
-                        onClick={() => {
-                            session.exitVehicle(occupied.id);
-                            close();
-                        }}
-                    >
-                        Exit {occupied.name}
-                    </button>
-                </>
-            )}
-            <PlaySpeed {...controls} />
-            {onFoot && <ExplorerGestures {...controls} />}
-            <PlayTools {...controls} onFoot={onFoot} />
-            {!props.studio.room && !world.game && isLittleFjordVillage(world) && <VillageHints />}
-            <button
-                className="play-reset"
-                onClick={() => {
-                    close();
-                    controls.replay();
-                }}
-            >
-                <RotateCcw /> Reset
-            </button>
+            <div className="play-menu-content">
+                {rate !== 0 && <CameraTools controls={controls} inGame={!!world.game} />}
+                {rate !== 0 && occupied && !occupied.abilities?.rideable && (
+                    <>
+                        {!session.hud.prompt.startsWith('Exit ') && (
+                            <span className="cargo-prompt">{session.hud.prompt}</span>
+                        )}
+                        <button
+                            onClick={() => {
+                                session.exitVehicle(occupied.id);
+                                close();
+                            }}
+                        >
+                            Exit {occupied.name}
+                        </button>
+                    </>
+                )}
+                <PlaySpeed {...controls} />
+                {onFoot && <ExplorerGestures {...controls} />}
+                <PlayTools {...controls} onFoot={onFoot} />
+                {!props.studio.room && !world.game && isLittleFjordVillage(world) && <VillageHints />}
+                <button
+                    className="play-reset"
+                    onClick={() => {
+                        close();
+                        controls.replay();
+                    }}
+                >
+                    <RotateCcw /> Reset
+                </button>
+            </div>
         </dialog>
     );
 }

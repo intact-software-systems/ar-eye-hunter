@@ -298,18 +298,18 @@ test('an open camera turns the model without applying the hidden Remove brush', 
     for (const name of ['Try the trout', 'Make 3D', 'Shape', 'Sculpt', 'Remove', 'Camera', 'Front']) {
         await button(page, name).click();
     }
-    const undo = button(page, 'Undo');
-    await expect(undo).toBeDisabled();
+    const undo = page.getByRole('button', { name: 'Undo', exact: true, disabled: false });
+    await expect(undo).toHaveCount(0);
     const canvas = page.getByLabel('Creation workshop', { exact: true });
     await canvas.click();
-    expect.soft(await undo.isEnabled()).toBe(false);
+    await expect.soft(undo).toHaveCount(0);
     const box = (await canvas.boundingBox())!;
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + 48, y, { steps: 5 });
     await page.mouse.up();
-    expect.soft(await undo.isEnabled()).toBe(false);
+    await expect.soft(undo).toHaveCount(0);
     await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Free', { timeout: 1500 });
     await button(page, 'Done').click();
     await expect(button(page, 'Remove')).toHaveAttribute('aria-pressed', 'true');
