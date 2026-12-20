@@ -58,6 +58,7 @@ export async function openRecoveryOwner({
     const drain = captureOutboundWorkRunnable(engine);
     const settlements: ALDeliverySettlement[] = [];
     const connecting = createBrowserWebSocketQueueBox({
+        onOrderingSkip: () => {},
         nowEpochMs: Date.now,
         workNowEpochMs: Date.now,
         durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,

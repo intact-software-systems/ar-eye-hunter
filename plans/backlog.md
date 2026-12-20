@@ -1026,7 +1026,7 @@ and it has no status list.
     admission buffers); a write then sets the later of the stored expiry, `now +
     2 * orderingTrackTtlMs` and those slots' expiries, two lifetimes because the
     row must outlive the ordering snapshot each admission writes
-    (`isALOrderingSnapshotLive`). Every admission on a track rewrites the row
+    (`isALOrderingRecordLive`). Every admission on a track rewrites the row
     only to extend its expiry today (`computeDeliveryProgressRetention`,
     `packages/shared/alm/inbound/prepare-al-inbound-commit-bundle.ts`), so every
     other writer on the track that read it loses its compare-and-set. Writing
@@ -1481,10 +1481,24 @@ and it has no status list.
   runs. Read from the code, not run; on `main` before the C2-a reclaim, which
   handles only its own `schema-mismatch` reset this way. It needs a red test
   before any change.
+- The browser's capture fence after missing storage holds on an incidental
+  pause, not on anything awaited. In
+  `packages/tests/shared-web/connection/browser-rtc-capture-acquisition.test.ts`
+  ("fences capture after missing storage with replaced authentication") the
+  authentication replacement is queued as a microtask during the synchronous
+  storage read, and the send fails only because
+  `await this.writeStorageAdmission(delivery)` in
+  `packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`
+  yields one turn before the fence is read. Shown by a break on #1195's branch:
+  a synchronous downgrade fails the four cases, the same plus one
+  `await Promise.resolve()` passes all 45. On `main` too. Either the test
+  changes authentication at a real await, as its "unavailable" case does, or the
+  downgrade reads the fence after an await on what can change it.
 - ALM sender repair, what D1125 left: on a slow sending page
   (hosted runners at 38 to 42 ms/op) a relayed gap repair still left 18 to
   23 s after the request, measured with #1211's "Repairs to the front",
-  which does not land (D1125); `main` was not measured on such runners, past the receiver's 7 to 10.5 s hold. Profile what
+  which does not land (D1125), past the receiver's 7 to 10.5 s hold; `main` was
+  not measured on such runners. Profile what
   occupies the page's main thread: round 2 of #1211 measured it late for 80 to
   86 % of every outbound step (admissions, hint and repair claims, batch
   reservations, release flushes). Measure first; no change is chosen.

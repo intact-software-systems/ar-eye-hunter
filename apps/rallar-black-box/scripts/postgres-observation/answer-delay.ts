@@ -61,7 +61,7 @@ export function delayFirstAnswer(
     const deliver = worker.deliver;
     const requestedMs = answerDelays(mode).server;
     let armed = true;
-    worker.deliver = async function (effect, observed) {
+    worker.deliver = async function (effect, observed, claim) {
         if (
             armed && isRtcDispatch(effect, observed) &&
             decodeRtcSignalingEnvelope(observed.msg).right?.signalType === 'Answer'
@@ -76,7 +76,7 @@ export function delayFirstAnswer(
             const heldMs = requestedMs ? performance.now() - start : 0;
             writeEvidence(storage, 'server', { effectId, requestedMs, heldMs });
         }
-        return deliver.call(this, effect, observed);
+        return deliver.call(this, effect, observed, claim);
     };
 }
 

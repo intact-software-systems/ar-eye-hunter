@@ -15,11 +15,14 @@ import { SUBSCRIPTION_ABSENCE_MS } from './scenarios/topic-subscription/topic-su
 export const ALM_OUTBOUND_DIAGNOSTICS_TOPIC = 'rallar.browser.alm.outbound_diagnostics';
 export const ALM_INBOUND_DIAGNOSTICS_TOPIC = 'rallar.browser.alm.inbound_diagnostics';
 export const ALM_STORAGE_DIAGNOSTICS_TOPIC = 'rallar.browser.alm.storage';
+/** A recipient that records track breaks states each skip its app is told of here, the skip itself as `data`. */
+export const ALM_TOLD_SKIP_TOPIC = 'rallar.browser.messages.ordering_track_break';
 
 export type AlmConformanceDiagnosticsTopic =
     | typeof ALM_OUTBOUND_DIAGNOSTICS_TOPIC
     | typeof ALM_INBOUND_DIAGNOSTICS_TOPIC
-    | typeof ALM_STORAGE_DIAGNOSTICS_TOPIC;
+    | typeof ALM_STORAGE_DIAGNOSTICS_TOPIC
+    | typeof ALM_TOLD_SKIP_TOPIC;
 
 interface AlmConformanceDiagnosticWaitInput {
     readonly step: AlmConformanceStepInput;

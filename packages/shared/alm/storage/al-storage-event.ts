@@ -35,7 +35,9 @@ export type ALStoragePersistOutcome = 'granted' | 'denied' | 'unsupported';
  * after the store id, as `<store id>/<lane>`. `recovery-owner-invoked` names no store either: the
  * browser states it, with the cursor it handed a channel's recovery owner, on this same port. `ordering-tracks` is the
  * number of ordering snapshots an inbound store holds after the eviction pass a new track runs (D191);
- * `delivered-markers` the number of delivered markers it holds after the pass a new marker runs.
+ * `delivered-markers` the number of delivered markers it holds after the pass a new marker runs. `conversations-listed`
+ * names the lane of a session's inbound store, as a recovery does, once per connect: its first list of the session's
+ * conversations ended, so the reads of its start-up are over, though it may have run no work.
  */
 export type ALStorageEvent =
     | Readonly<{ kind: 'reset'; storeId: string; event: ALStorageResetEvent; }>
@@ -44,7 +46,8 @@ export type ALStorageEvent =
     | Readonly<{ kind: 'persist'; outcome: ALStoragePersistOutcome; }>
     | (Readonly<{ kind: 'recovery-owner-invoked'; }> & ALInboundResyncCursor)
     | Readonly<{ kind: 'ordering-tracks'; storeId: string; tracks: number; }>
-    | Readonly<{ kind: 'delivered-markers'; storeId: string; markers: number; }>;
+    | Readonly<{ kind: 'delivered-markers'; storeId: string; markers: number; }>
+    | Readonly<{ kind: 'conversations-listed'; storeId: string; }>;
 
 export type ALStorageEventSink = (event: ALStorageEvent) => void;
 

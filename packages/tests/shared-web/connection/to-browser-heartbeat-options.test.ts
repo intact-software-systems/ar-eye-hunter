@@ -12,10 +12,12 @@ import {
 } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import { toBrowserHeartbeatOptions } from '@shared-web/browser/connection/to-browser-heartbeat-options.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupPresencePublicationKey } from '@shared/api/group-types.ts';
 import type { PublicationCrypto } from '@shared/signature/publication-crypto.ts';
 
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
@@ -49,6 +51,8 @@ const OPTIONS: BrowserConnectOptions = {
     deliverySettlements: { ws: () => {}, rtc: () => {} },
     diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
     onResyncRequired: () => {},
+    onOrderingSkip: () => {},
+    appHandOvers: new BrowserMessageHandOvers(),
     publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,

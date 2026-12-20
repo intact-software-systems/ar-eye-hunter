@@ -137,6 +137,7 @@ const CARRIER_SCENARIO_IDS = {
         'seeded-loss-stream',
         'lost-stream-start',
         'lost-stream-start-bounded',
+        'ordering-skips-told',
         'edge-order-stream',
         'edge-order-loss-stream',
         'edge-order-reload',

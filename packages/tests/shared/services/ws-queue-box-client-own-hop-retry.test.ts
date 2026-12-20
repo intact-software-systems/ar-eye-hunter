@@ -247,6 +247,7 @@ function createOwnHopRetryFixture(): OwnHopRetryFixture {
     const controlAdmissions: ControlAdmissionObservation[] = [];
     const service = createOutboundRuntimeWithWorkTask(() =>
         createDefaultWsQueueBoxClientService({
+            onOrderingSkip: () => {},
             qosProvider: {},
             outbox: new InMemoryQueueBox(new Map()),
             socket,
@@ -289,6 +290,7 @@ function createCheckpointedOwnHopRetryFixture(dbName: string): CheckpointedOwnHo
     queueEngine.start();
     const service = createOutboundRuntimeWithWorkTask(() =>
         createDefaultWsQueueBoxClientService({
+            onOrderingSkip: () => {},
             qosProvider: {},
             queueEngine,
             outbox: new InMemoryQueueBox(new Map()),

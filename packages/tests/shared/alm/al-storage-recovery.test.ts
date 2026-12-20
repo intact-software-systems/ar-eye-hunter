@@ -116,7 +116,8 @@ describe('storage recovery outcome of a durable store', () => {
         expect(store.events).toHaveLength(1);
     });
 
-    // The session inbound pair is shared by both carriers' lanes, and each claims only its own carrier's rows.
+    // The session inbound pair is shared by both carriers' lanes, and each claims only its own carrier's rows. Each
+    // session lane also states, once, that its start-up list of conversations ended, which precedes its first batch.
     it('reports one outcome per carrier lane of a shared pair, each from its own first work batch', async () => {
         const events: ALStorageEvent[] = [];
         const stores = createDefaultIndexedDbALInboundRuntimeStores({
@@ -132,7 +133,9 @@ describe('storage recovery outcome of a durable store', () => {
         await ws.runtime.ready();
 
         expect(events).toEqual([
+            { kind: 'conversations-listed', storeId: `${STORE_ID}/ws` },
             toRecoveryEvent({ kind: 'storage-created' }, 'ws'),
+            { kind: 'conversations-listed', storeId: `${STORE_ID}/rtc` },
             toRecoveryEvent({ kind: 'storage-created' }, 'rtc')
         ]);
     });

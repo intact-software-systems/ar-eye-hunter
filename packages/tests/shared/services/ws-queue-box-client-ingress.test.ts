@@ -89,6 +89,7 @@ describe('WS client typed ingress and transport effects', () => {
         const engine = new InboxOutboxEngine();
         engine.start();
         const replay = createDefaultWsQueueBoxClientService({
+            onOrderingSkip: () => {},
             qosProvider: {},
             outbox: new InMemoryQueueBox(),
             socket: new JsonWebSocketClient('ws://configured-server', createPassThroughTransportFaultPort()),
@@ -452,6 +453,7 @@ async function createClientIngressFixture(
         maxDeliveredMarkers: undefined
     });
     const service = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         qosProvider: {},
         outbox,
         socket: client,

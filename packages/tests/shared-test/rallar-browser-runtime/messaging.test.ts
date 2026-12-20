@@ -8,9 +8,11 @@ import {
 
 import type {
     BlackBoxRallarConnectDiagnostics,
+    BlackBoxRallarEvent,
     BlackBoxRallarWsSendDiagnostics
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
 import type { BlackBoxRallarRuntime } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime-contract.ts';
+import { BLACK_BOX_RALLAR_TRACK_BREAK_TOPIC } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/messaging/black-box-rallar-typed-channels.ts';
 import {
     decodeBlackBoxRallarSendCommand,
     decodeBlackBoxRallarSendInput,
@@ -18,6 +20,7 @@ import {
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/messaging/decode-black-box-rallar-send-input.ts';
 import type { RallarMessage } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
@@ -471,6 +474,46 @@ it('emits received WebSocket payloads and releases their subscription on close',
     expect(facade.records.wsMessageUnsubscribeCount).toBe(1);
 });
 
+it('states each ordering skip its app is told of as a diagnostic when the connect records them, and stops listening on close', async () => {
+    const page = listenForTrackBreaks();
+    const runtime = await loadRuntime();
+    await runtime.connect({
+        connection: 'aliceRtc',
+        actor: 'alice',
+        roomId: 'bb-group',
+        roomRef,
+        rallar: {
+            ...account,
+            applicationId: 'app-1',
+            workspaceId: 'workspace-a',
+            scope: { applicationId: 'app-1', workspaceId: 'workspace-a' },
+            roomRef,
+            transport: 'messages.rtc',
+            typeId: 'chat.message',
+            topicId: 'chat',
+            trackBreakListener: 'record'
+        }
+    });
+
+    page.tell(GAVE_UP_SKIP);
+
+    expect(readTrackBreakDiagnostics()).toEqual([
+        expect.objectContaining({ kind: 'diagnostic', connection: 'aliceRtc', data: GAVE_UP_SKIP })
+    ]);
+    await runtime.close();
+    page.tell(GAVE_UP_SKIP);
+    expect(readTrackBreakDiagnostics()).toHaveLength(1);
+});
+
+it('states no ordering skip when the connect records none', async () => {
+    const page = listenForTrackBreaks();
+    await loadConnectedMessageRuntime('messages.rtc');
+
+    page.tell(GAVE_UP_SKIP);
+
+    expect(readTrackBreakDiagnostics()).toEqual([]);
+});
+
 it('emits typed channel deliveries once per selector, with the roster a room send carried, and releases their subscription on close', async () => {
     const { runtime } = await loadConnectedMessageRuntime();
 
@@ -596,6 +639,39 @@ function mockGlobalReadyPeers(): void {
         activePeerIds: readyPeerIds,
         readyPeerIds
     });
+}
+
+/** A skip of 2 and 3 on bob's `chat` conversation, given up, as the page's track break listener is told it. */
+const GAVE_UP_SKIP: ALInboundOrderingSkip = {
+    orderingKey: 'chat',
+    senderId: 'bob-session',
+    epoch: 0,
+    fromSeq: 2,
+    throughSeq: 3,
+    reason: 'gave-up',
+    carrier: 'rtc'
+};
+
+/** The page's track break listeners, as the product keeps them: each one told every skip until it unsubscribes. */
+function listenForTrackBreaks(): { readonly tell: (skip: ALInboundOrderingSkip) => void; } {
+    const listeners = new Set<(skip: ALInboundOrderingSkip) => void>();
+    facade.behavior.onOrderingTrackBreak.mockImplementation((listener) => {
+        listeners.add(listener);
+        return () => {
+            listeners.delete(listener);
+        };
+    });
+    return {
+        tell: (skip) => {
+            for (const listener of [...listeners]) {
+                listener(skip);
+            }
+        }
+    };
+}
+
+function readTrackBreakDiagnostics(): readonly BlackBoxRallarEvent[] {
+    return events.filter((event) => event.topic === BLACK_BOX_RALLAR_TRACK_BREAK_TOPIC);
 }
 
 async function loadConnectedMessageRuntime(

@@ -15,6 +15,7 @@ import {
 } from '@shared/al-contracts/al-contract.ts';
 import { AL_CONTROL_ACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { DEFAULT_AL_REPOSITORY_TTL_MS, normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { ALOutboundAdmissionMutations } from '@shared/alm/outbound/admission/al-outbound-admission-mutations.ts';
@@ -207,6 +208,28 @@ describe('outbound sequence minting', () => {
         expect(result.verdict.kind).toBe('admitted');
         expect(result.message.ordering?.seq).toBeUndefined();
         expect((await stores.admissionStore.readSentMessage(message.id.msgId))?.msg.ordering?.seq).toBeUndefined();
+    });
+});
+
+describe('the WS server\'s mint, which keeps no stored setting per track (ruling 2026-12-19)', () => {
+    it('admits stored and unstored sends on one track in turn, writing the head as `{ seq }` alone', async () => {
+        const computeStateWrites = vi.spyOn(ALOutboundAdmissionMutations.prototype, 'computeStateWrites');
+        onTestFinished(() => computeStateWrites.mockRestore());
+        const { runtime } = createMintingRuntime(createDefaultOutboundTestStores());
+        const ordering = { orderingKey: 'game-1', epoch: 1 };
+
+        const seqs = [
+            await enqueueMintedSeq(runtime, createRoundEvent('unstored', ordering)),
+            await enqueueMintedSeq(runtime, createRoundEvent('stored', ordering, 'local-inbox')),
+            await enqueueMintedSeq(runtime, createRoundEvent('unstored-again', ordering))
+        ];
+
+        expect(seqs).toEqual([1, 2, 3]);
+        const headValues = computeStateWrites.mock.results
+            .flatMap(({ value }) => value as ReturnType<ALOutboundAdmissionMutations['computeStateWrites']>)
+            .filter(({ guard }) => guard?.kind === 'ordering-head')
+            .map(({ value }) => value);
+        expect(headValues).toEqual([{ seq: 1 }, { seq: 2 }, { seq: 3 }]);
     });
 });
 
@@ -484,7 +507,11 @@ function createBrowserMintingRuntime(stores: OutboundTestStores): ALOutboundMess
     });
 }
 
-function createRoundEvent(name: string, ordering: Readonly<{ orderingKey: string; epoch: number; }>): ALMessage {
+function createRoundEvent(
+    name: string,
+    ordering: Readonly<{ orderingKey: string; epoch: number; }>,
+    durability?: ALDurabilityAlgo
+): ALMessage {
     return newALBroadcastMessage(
         {
             createdAtEpochMs: Date.now(),
@@ -493,7 +520,12 @@ function createRoundEvent(name: string, ordering: Readonly<{ orderingKey: string
             scope: 'room',
             typeId: 'app.event.v1',
             resource: { name },
-            options: { groupRef: ROOM, ttlMs: ROUND_EVENT_TTL_MS, ordering }
+            options: {
+                groupRef: ROOM,
+                ttlMs: ROUND_EVENT_TTL_MS,
+                ordering,
+                ...(durability === undefined ? {} : { qos: { durability: { algo: durability } } })
+            }
         }
     );
 }

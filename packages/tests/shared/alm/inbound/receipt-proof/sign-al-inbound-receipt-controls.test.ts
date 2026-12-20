@@ -32,6 +32,7 @@ import { Either } from '@shared/resilience/Either.ts';
 import { toTestALAckPayload, verifyTestALReceiptControl } from '../../../../al-control-test-payloads.ts';
 import { createAvailablePublicationCryptoFixture } from '../../../signature/publication-crypto-fixtures.ts';
 import {
+    completeEveryWorkRow,
     createInboundTestMessage,
     createInboundTestRuntime,
     createInboundTestStores,
@@ -122,7 +123,7 @@ describe('signALInboundReceiptControls', () => {
         expect(signed.durableEffects.filter((_, at) => at !== index))
             .toEqual(bundle.durableEffects.filter((_, at) => at !== index));
         expect(signed.mutations).toEqual(bundle.mutations);
-        expect(validateALInboundCommitBundle(signed, NAMESPACE).right).toBeDefined();
+        expect(validateALInboundCommitBundle(signed, NAMESPACE, 'witnessed').right).toBeDefined();
     });
 
     it('leaves a control whose sign failed out, writes one receipt-sign diagnostic and keeps a bundle the store validates', async () => {
@@ -151,7 +152,7 @@ describe('signALInboundReceiptControls', () => {
             reason: 'sign-failed: refused',
             ...toALMessageTrace(marked.msg)
         }]);
-        expect(validateALInboundCommitBundle(signed, NAMESPACE).right).toBeDefined();
+        expect(validateALInboundCommitBundle(signed, NAMESPACE, 'witnessed').right).toBeDefined();
         expect(signed.mutations).toEqual(bundle.mutations);
     });
 
@@ -169,7 +170,7 @@ describe('signALInboundReceiptControls', () => {
 
         expect(signed.durableEffects).toEqual(bundle.durableEffects);
         expect(events.map((event) => event.kind)).toEqual(['receipt-sign']);
-        expect(validateALInboundCommitBundle(signed, NAMESPACE).right).toBeDefined();
+        expect(validateALInboundCommitBundle(signed, NAMESPACE, 'witnessed').right).toBeDefined();
     });
 });
 
@@ -433,9 +434,7 @@ describe('the receipt controls an RTC counted recipient sends', () => {
         let dispatchable = false;
         const fixture = createSigningRuntime({ name: 'ordered-reject', canDispatchMessage: () => dispatchable });
         await admitAsRecipient(fixture, createOrderedReceiverUnicast('reject-1', 1), false);
-        for (const key of await fixture.stores.workQueue.getAllKeys()) {
-            await fixture.stores.workQueue.removeItem(key);
-        }
+        await completeEveryWorkRow(fixture.stores.workQueue);
         dispatchable = true;
 
         await fixture.runtime.admitIncomingMessage(createOrderedReceiverUnicast('reject-2', 2), RTC_SOURCE);

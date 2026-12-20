@@ -33,3 +33,11 @@ export async function advanceUntil(
         await drainUntil(condition, 20);
     }
 }
+
+/**
+ * Waits `milliseconds` of real time whatever fake timers a suite installed, as work outside the event loop (a WebCrypto
+ * sign on a loaded machine) does.
+ */
+export async function waitRealTime(milliseconds: number): Promise<void> {
+    await new Promise<void>((resolve) => REAL_SET_TIMEOUT(resolve, milliseconds));
+}

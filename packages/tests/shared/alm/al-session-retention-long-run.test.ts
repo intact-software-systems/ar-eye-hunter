@@ -11,6 +11,7 @@ import {
 import { DEFAULT_AL_REPOSITORY_TTL_MS } from '@shared/alm/ALStoreRetention.ts';
 import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { computeALInboundPlanningObservations } from '@shared/alm/inbound/al-inbound-planner-snapshot.ts';
+import { AL_INBOUND_WORK_LEASE_MS } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { toALOutboundVersionKey } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import type { ALOutboundDispatchPlan } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
@@ -48,6 +49,8 @@ const ORDERED_TRACKS = 200;
 const AFTER_LAST_STEP_MS = AL_VOLATILE_SESSION_MAX_AGE_MS + AL_RECEIPT_DEADLINE_GRACE_MS + 1;
 const EMPTY_LEDGER_USAGE = { admissions: 0, bytes: 0, oldestAgeMs: 0, tracks: 0 };
 const DRAIN_ROUND_LIMIT = 50;
+/** The lifetime `createInboundTestMessage` gives each copy. */
+const INBOUND_TEST_TTL_MS = 60_000;
 /** An inbound track's two rows: its ordering snapshot and its delivered marker. */
 const TRACK_ROW_KEY = /:(ordering|delivered):track-\d+:/;
 
@@ -160,10 +163,15 @@ describe('a volatile session over a simulated hour', () => {
 
         expect(budget.readReport(Date.now()).usage).toEqual(EMPTY_LEDGER_USAGE);
         expect(backend.workQueue.peekKeys()).toEqual([]);
-        // Only the tracks are left, two rows each, and none of them grows with the messages it carried; the
-        // tracks whose last arrival is older than the repository hour are already gone.
+        // Only the tracks are left, two rows each at most, and none of them grows with the messages it carried: a
+        // track's delivered marker is gone an hour after its last arrival, its record an hour after its last write.
         expect(backend.peekKeys().filter((key) => !TRACK_ROW_KEY.test(key))).toEqual([]);
-        expect(backend.peekKeys()).toHaveLength(2 * computeTrackCountWithinTheHour(Date.now()));
+        expect(backend.peekKeys().filter((key) => key.includes(':delivered:'))).toHaveLength(
+            computeTrackCountWithinTheHour(Date.now(), computeLastTrackArrivalAtMs)
+        );
+        expect(backend.peekKeys().filter((key) => key.includes(':ordering:'))).toHaveLength(
+            computeTrackCountWithinTheHour(Date.now(), computeLastTrackWriteAtMs)
+        );
 
         vi.setSystemTime(lastArrivalAtMs + DEFAULT_AL_REPOSITORY_TTL_MS + 1);
         volatileStores.evictExpired();
@@ -281,11 +289,22 @@ function createStepArrivals(step: number): readonly ALMessage[] {
     return [...opened, ...continued, createInboundTestMessage({ msgId: `unordered-${step}` })];
 }
 
-/** The tracks whose last arrival lies within the repository hour before `nowMs`. */
-function computeTrackCountWithinTheHour(nowMs: number): number {
+/** The tracks whose row of a kind, last written at `computeLastWriteAtMs`, lies within the repository hour before `nowMs`. */
+function computeTrackCountWithinTheHour(nowMs: number, computeLastWriteAtMs: (track: number) => number): number {
     return Array.from({ length: ORDERED_TRACKS }, (_, track) => track)
-        .filter((track) => computeLastTrackArrivalAtMs(track) + DEFAULT_AL_REPOSITORY_TTL_MS > nowMs)
+        .filter((track) => computeLastWriteAtMs(track) + DEFAULT_AL_REPOSITORY_TTL_MS > nowMs)
         .length;
+}
+
+/**
+ * A track's record is written last by the look that ends its last copy's delivery window (the fixture's minute lifetime
+ * and one work lease past its arrival), at the first step at or after that window's end; where no step follows, by
+ * that arrival.
+ */
+function computeLastTrackWriteAtMs(track: number): number {
+    const arrivedAtMs = computeLastTrackArrivalAtMs(track);
+    const windowEndStep = Math.ceil((arrivedAtMs - SESSION_START_MS + INBOUND_TEST_TTL_MS + AL_INBOUND_WORK_LEASE_MS) / STEP_MS);
+    return windowEndStep < SIMULATED_STEPS ? SESSION_START_MS + windowEndStep * STEP_MS : arrivedAtMs;
 }
 
 /** A track's second sequence arrives the step after it opened; the last step's tracks never get one. */

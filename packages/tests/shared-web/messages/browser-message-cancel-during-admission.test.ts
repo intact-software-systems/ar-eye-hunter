@@ -315,6 +315,7 @@ async function openWsClient(outboundDiagnostics: ALOutboundRuntimeDiagnosticsEve
     vi.stubGlobal('WebSocket', TestWebSocket);
     const socket = new JsonWebSocketClient(() => 'ws://cancel-during-admission-test', createPassThroughTransportFaultPort());
     const ws = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         qosProvider: {},
         socket,
         sessionId: SESSION_ID,

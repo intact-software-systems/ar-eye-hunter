@@ -29,6 +29,12 @@ export interface CreateAlmConformanceRecipesInput {
      */
     readonly recoveryOwner?: 'record';
     /**
+     * Absent, no connect listens for ordering skips and no cell waits for one it was told: the hosted combined recipe
+     * shares one connect across its cells. `record` installs the harness's recording track break listener on each
+     * recipient's connect (`rallar.messages.onOrderingTrackBreak`), and lets a cell wait for the skips its app was told.
+     */
+    readonly trackBreakListener?: 'record';
+    /**
      * Absent, no cell's roles meet before its body: the hosted combined recipe orders its blocks with barriers of its
      * own, and a caller without a started distributed run has no participants to meet.
      */
@@ -159,6 +165,7 @@ export type AlmConformanceScenarioId =
     | 'left-sender-own-refusal'
     | 'lost-stream-start'
     | 'lost-stream-start-bounded'
+    | 'ordering-skips-told'
     | 'no-fallback-after-deadline'
     | 'no-leader-refused'
     | 'not-yet-in-sync'
@@ -276,9 +283,14 @@ export type AlmConformanceMessages =
         readonly order?: 'edge';
     };
 
-/** How a scenario's waiting connect judges readiness: the count of its ready RTC peers that settles the connect. */
+/**
+ * How a scenario's waiting connect judges readiness: the count of its ready RTC peers that settles the connect. Where the
+ * lane records told skips, only recipients' connects record them, unless `toldSkipsOnEveryRole`: a cell whose every page
+ * receives a track it may give a sequence of up.
+ */
 export interface AlmConformanceConnect {
     readonly minReadyPeers: number;
+    readonly toldSkipsOnEveryRole?: true;
 }
 
 /**

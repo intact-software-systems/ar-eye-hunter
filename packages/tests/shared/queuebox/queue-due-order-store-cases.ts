@@ -21,6 +21,8 @@ export interface DueEntryOptions {
     readonly expiryTs?: Temporal.Instant;
     readonly createdAt?: Temporal.Instant;
     readonly attempts?: number;
+    /** A reserved row's reservation start; `DUE_NOW` unless named. */
+    readonly startTs?: Temporal.Instant;
 }
 
 export function createDueEntry(resourceId: string, options: DueEntryOptions): ResourceEntry {
@@ -38,7 +40,7 @@ export function createDueEntry(resourceId: string, options: DueEntryOptions): Re
         },
         status,
         dequeueAudit: {
-            startTs: status === EntityStatus.RESERVED ? DUE_NOW : undefined,
+            startTs: status === EntityStatus.RESERVED ? options.startTs ?? DUE_NOW : undefined,
             endTs: undefined,
             nextTs: options.nextTs,
             attempts: options.attempts ?? (status === EntityStatus.RESERVED ? 1 : 0)
@@ -167,6 +169,36 @@ export function describeQueueDueOrderStoreCases(storeName: string, createQueueAt
                 cursor: { typeId: DUE_TYPE_ID, status: EntityStatus.NEW, position: 'a' }
             })).rejects.toThrow(TypeError);
         });
+    });
+}
+
+/**
+ * A browser store reads reserved rows by reservation start, which a renewal moves later (D1110): a page of renewed
+ * reservations cannot hide one that was not renewed. The unrenewed row is created last and its key sorts last, so
+ * neither creation order nor key order would put it first.
+ */
+export function describeQueueReservedDueOrderCases(storeName: string, createQueueAt: DueOrderQueueFactory): void {
+    it(`a ${storeName} due page of reserved rows holds the oldest reservation start first, whatever its creation or key`, async () => {
+        const queue = await createQueueAt('reserved-due-page');
+        for (const id of ['a-renewed', 'b-renewed']) {
+            await queue.enqueue(createDueEntry(id, { nextTs: undefined, status: EntityStatus.RESERVED }));
+        }
+        await queue.enqueue(createDueEntry('z-unrenewed', {
+            nextTs: undefined,
+            status: EntityStatus.RESERVED,
+            createdAt: DUE_CREATED_AT.add({ seconds: 1 }),
+            startTs: DUE_NOW.subtract({ seconds: 5 })
+        }));
+
+        const page = await queue.readWorkPage({
+            typeId: DUE_TYPE_ID,
+            status: EntityStatus.RESERVED,
+            maxToRead: 1,
+            order: 'due',
+            cursor: null
+        });
+
+        expect(toResourceIds(page.entries)).toEqual(['z-unrenewed']);
     });
 }
 

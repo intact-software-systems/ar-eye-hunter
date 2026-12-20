@@ -1,5 +1,5 @@
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
-import { EntityStatus, NOT_COMPLETED_RETRYABLE_STATUSES } from '../../queuebox/ResourceEntry.ts';
+import { NOT_COMPLETED_RETRYABLE_STATUSES } from '../../queuebox/ResourceEntry.ts';
 import { jsonEquals } from '../../repository/state-utils.ts';
 import { toError } from '../../resilience/to-error.ts';
 import type { ALAdmissionBackend } from '../al-admission-backend.ts';
@@ -38,6 +38,8 @@ import {
     toALInboundWorkKey,
     type ALInboundDurableEffectWrite
 } from './al-inbound-work-entry.ts';
+import { readALSessionUntoldWait } from './session-conversation/al-session-conversation-read.ts';
+import { resolveALInboundRowPredecessor } from './session-conversation/resolve-al-inbound-row-predecessor.ts';
 
 /** A delivery on its track, and which tracks the runtime reading it observes. */
 interface ALInboundOrderedDeliveryInput {
@@ -51,9 +53,22 @@ export interface ALInboundOrderedDeliveryRead {
     readonly predecessor: ALInboundDeliveryPredecessor | undefined;
 }
 
+/**
+ * What a delivery waits on: a delivery row still to run (`effect`), a session's predecessor whose delivery ended for good
+ * (`unfinished`), told in its place before the delivery goes on, or nothing this track can order (`resync-required`).
+ */
 export type ALInboundDeliveryPredecessor =
     | { readonly kind: 'effect'; }
+    | ALInboundUnfinishedPredecessor
     | { readonly kind: 'resync-required'; };
+
+/** A session's predecessor whose delivery row ended for good: its slot's track and sequence, and the row it names. */
+export interface ALInboundUnfinishedPredecessor {
+    readonly kind: 'unfinished';
+    readonly trackKey: string;
+    readonly seq: number;
+    readonly effectId: string;
+}
 
 /** The delivery row a track's slot names, and the carrier whose lane claims it. */
 export interface ALInboundOrderedSuccessor {
@@ -110,7 +125,7 @@ export class ALInboundDurableEffectStore {
                 completedThrough,
                 predecessor: next === undefined
                     ? await this.readOwnPredecessor(session, { trackKey, seq: beforeSeq, observer, completedThrough })
-                    : await this.readDeliveryPredecessor(session, next)
+                    : await this.readDeliveryPredecessor(session, next, observer)
             };
         });
     }
@@ -138,12 +153,17 @@ export class ALInboundDurableEffectStore {
             const predecessor = await this.readReachingSlotMessage(session, waitedSlot);
             const waited = predecessor === undefined
                 ? await this.readOrderingPredecessor(session, waitedSlot)
-                : await this.readDeliveryPredecessor(session, predecessor);
+                : await this.readDeliveryPredecessor(session, predecessor, delivery.observer);
             if (waited !== undefined) {
                 return waited;
             }
         }
-        return owedFirst ? undefined : await this.readOwedPredecessor(session, delivery);
+        if (owedFirst) {
+            return undefined;
+        }
+        const untoldKey = `${this.namespace}:ordering:${delivery.trackKey}`;
+        return await this.readOwedPredecessor(session, delivery) ??
+            await readALSessionUntoldWait(session, untoldKey, delivery);
     }
 
     private async readOwedPredecessor(
@@ -151,7 +171,7 @@ export class ALInboundDurableEffectStore {
         delivery: ALInboundOrderedDeliveryInput & ALInboundDeliveryPosition
     ): Promise<ALInboundDeliveryPredecessor | undefined> {
         const owed = await this.readOwedSlotMessageBelow(session, delivery);
-        return owed === undefined ? undefined : await this.readDeliveryPredecessor(session, owed);
+        return owed === undefined ? undefined : await this.readDeliveryPredecessor(session, owed, delivery.observer);
     }
 
     /**
@@ -291,8 +311,8 @@ export class ALInboundDurableEffectStore {
     /**
      * What a delivery waits on when the sequence it waits on, `waited.seq`, has no stored slot: that sequence while the
      * track has not reached it. Once the track passed it, no delivery will complete it: a newer message of its key
-     * deleted it, or it expired. The WS server steps over it (`undefined`, D1106); a session is answered
-     * `resync-required`, as is either observer once the track itself is gone.
+     * deleted it, or it expired. Either observer steps over it (`undefined`, D1106), a session once it told its app of
+     * it (`readALSessionUntoldWait`); either is answered `resync-required` once the track itself is gone.
      */
     private async readOrderingPredecessor(
         database: Pick<ALAdmissionBackend, 'read'>,
@@ -305,34 +325,35 @@ export class ALInboundDurableEffectStore {
         if (ordering === undefined) {
             return { kind: 'resync-required' };
         }
-        if (ordering.lastContiguousSeq < waited.seq) {
-            return { kind: 'effect' };
-        }
-        return waited.observer === 'every-track' ? undefined : { kind: 'resync-required' };
+        return ordering.lastContiguousSeq < waited.seq ? { kind: 'effect' } : undefined;
     }
 
+    /**
+     * What the delivery after a slot waits on, by the row the slot names: that row while it may still run. Its status
+     * alone decides a row gone or ended (`resolveALInboundRowPredecessor`); its owner, any other.
+     */
     private async readDeliveryPredecessor(
         session: ALAdmissionReadSession,
-        snapshot: ALInboundOrderedDeliverySnapshot
+        snapshot: ALInboundOrderedDeliverySnapshot,
+        observer: ALOrderingObserver
     ): Promise<ALInboundDeliveryPredecessor> {
         if (snapshot.delivery === undefined) {
             return { kind: 'effect' };
         }
-        const entry = await session.readWork(toALInboundWorkKey(this.namespace, snapshot.delivery.effectId));
-        if (entry === undefined) {
-            return { kind: 'resync-required' };
+        const { effectId } = snapshot.delivery;
+        const entry = await session.readWork(toALInboundWorkKey(this.namespace, effectId));
+        const byStatus = resolveALInboundRowPredecessor(entry, { ...snapshot, effectId }, observer);
+        if (byStatus.kind !== 'owner-check') {
+            return byStatus;
         }
-        if (!NOT_COMPLETED_RETRYABLE_STATUSES.has(entry.status) && entry.status !== EntityStatus.COMPLETED) {
-            return { kind: 'resync-required' };
-        }
-        const effect = decodeALInboundWorkEntry(entry, this.namespace);
+        const effect = decodeALInboundWorkEntry(byStatus.entry, this.namespace);
         try {
             assertALInboundDeliveryOwner(effect.payload, snapshot);
         }
         catch (error) {
-            throw new ALAdmissionCorruptionError(JSON.stringify(entry.key), toError(error));
+            throw new ALAdmissionCorruptionError(JSON.stringify(byStatus.entry.key), toError(error));
         }
-        return { kind: NOT_COMPLETED_RETRYABLE_STATUSES.has(entry.status) ? 'effect' : 'resync-required' };
+        return { kind: NOT_COMPLETED_RETRYABLE_STATUSES.has(byStatus.entry.status) ? 'effect' : 'resync-required' };
     }
 
     async persistEffect(tx: ALAdmissionWorkWriteContext, effect: ALInboundDurableEffectWrite): Promise<void> {

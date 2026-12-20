@@ -10,8 +10,10 @@ import type { ALOrderingObservation, ALSeqRange } from '../../al-contracts/al-ru
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { computeALInboundWitnessedCompletedThrough } from './admission/al-inbound-delivery-progress.ts';
+import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
 import type {
     ALInboundAdmissionMutation,
+    ALInboundAdmissionObservations,
     ALInboundBufferedReleaseReadDto,
     ALInboundCommitBundle,
     ALInboundDurableEffect,
@@ -27,6 +29,11 @@ import {
     isALInboundRecipientReceiptIntent,
     resolveALInboundReceiptStanding
 } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
+import { toALSessionDeliverableRestated } from './session-conversation/to-al-session-deliverable-restated.ts';
+import {
+    ownsALInboundDeliverySlot,
+    toALSessionDeliveryEffects
+} from './session-conversation/to-al-session-delivery-effects.ts';
 
 export interface ALInboundEffectPreparationDependencies {
     readonly newControlId: () => string;
@@ -47,6 +54,11 @@ export interface ALInboundEffectFacts {
 
 export interface PrepareALInboundCommitBundleInput {
     readonly read: ALInboundMessageReadDto | ALInboundBufferedReleaseReadDto;
+    /**
+     * A session (`addressed`) keeps its ordered delivery rows one claim past their copy's end
+     * (`toALSessionDeliveryEffects`).
+     */
+    readonly orderingObserver: ALOrderingObserver;
     readonly mutations: readonly ALInboundAdmissionMutation[];
     readonly effects: readonly ALInboundEffectIntent[];
     readonly facts: ALInboundEffectFacts;
@@ -90,9 +102,17 @@ export function prepareALInboundCommitBundle(
 ): ALInboundCommitBundle {
     const { read } = input;
     const msg = toPreparedALInboundMessage(read);
-    const durableEffects = computeDurableEffects(input);
+    const durableEffects = toALSessionDeliveryEffects({
+        orderingObserver: input.orderingObserver,
+        namespace: read.namespace,
+        readSnapshots: read.kind === 'incoming' ? read.bufferedSnapshots : [read.snapshot],
+        mutations: input.mutations
+    }, computeDurableEffects(input));
     const deliveryMutations = computeDeliveryOwnerMutations(input, durableEffects);
-    const mutations = [...deliveryMutations, ...computeDeliveryProgressRetention(input, deliveryMutations)];
+    const mutations = toALSessionDeliverableRestated([
+        ...deliveryMutations,
+        ...computeDeliveryProgressRetention(input, deliveryMutations)
+    ]);
     const ownedWorkExpiries = [
         ...durableEffects.flatMap((effect) =>
             isALInboundMessageRetainingWork(effect.payload) ? [effect.expireAtTimestamp] : []
@@ -309,23 +329,27 @@ function computeDeliveryOwnerMutations(
             continue;
         }
         const pendingIndex = mutations.findIndex((mutation) =>
-            mutation.kind === 'set-buffered' && ownsDeliverySlot(payload, mutation.snapshot)
+            mutation.kind === 'set-buffered' && ownsALInboundDeliverySlot(payload, mutation.snapshot)
         );
         const pending = mutations[pendingIndex];
         if (pending?.kind === 'set-buffered') {
             // This bundle also writes the owner row of the slot it is creating, so its expiry already covers it.
-            mutations[pendingIndex] = toDeliveryOwnerMutation(pending.snapshot, effect, effect.expireAtTimestamp);
+            mutations[pendingIndex] = toALInboundDeliveryOwnerMutation(
+                pending.snapshot,
+                effect.effectId,
+                effect.expireAtTimestamp
+            );
             continue;
         }
-        const stored = snapshots.find((candidate) => ownsDeliverySlot(payload, candidate));
+        const stored = snapshots.find((candidate) => ownsALInboundDeliverySlot(payload, candidate));
         if (stored === undefined) {
             continue;
         }
         // A slot must never outlive the owner row it names; only that row's own bundle re-extends it.
         mutations.push(
-            toDeliveryOwnerMutation(
+            toALInboundDeliveryOwnerMutation(
                 stored,
-                effect,
+                effect.effectId,
                 Math.min(effect.expireAtTimestamp, stored.ownerRetainUntilMs)
             )
         );
@@ -333,9 +357,10 @@ function computeDeliveryOwnerMutations(
     return mutations;
 }
 
-function toDeliveryOwnerMutation(
+/** `snapshot`'s slot, owned by the delivery row `effectId`, until `expireAtTimestamp`. */
+export function toALInboundDeliveryOwnerMutation(
     snapshot: ALInboundOrderedDeliverySnapshot,
-    effect: ALInboundDurableEffectWrite,
+    effectId: string,
     expireAtTimestamp: number
 ): ALInboundAdmissionMutation {
     return {
@@ -348,19 +373,10 @@ function toDeliveryOwnerMutation(
             carrier: snapshot.carrier,
             copyCarriers: snapshot.copyCarriers,
             completesThrough: snapshot.completesThrough,
-            delivery: { effectId: effect.effectId }
+            delivery: { effectId, untilMs: expireAtTimestamp }
         },
         expireAtTimestamp
     };
-}
-
-function ownsDeliverySlot(
-    payload: Extract<ALInboundDurableEffect, { readonly kind: 'dispatch-local' | 'release-buffered'; }>,
-    snapshot: ALInboundOrderedDeliverySnapshot
-): boolean {
-    return payload.kind === 'release-buffered'
-        ? snapshot.trackKey === payload.trackKey && snapshot.seq === payload.seq
-        : snapshot.msg.id.msgId === payload.message.msgId && snapshot.msg.id.senderId === payload.message.senderId;
 }
 
 /** Retain completion evidence for the full lifetime of every admitted dependency on its track. */
@@ -381,20 +397,46 @@ function computeDeliveryProgressRetention(
     const witnessed = read.orderingAcceptance.observation.status === 'witnessed'
         ? read.orderingAcceptance.nextSnapshot
         : undefined;
-    return [{
+    return [toALInboundDeliveryProgressRetention({
+        observed,
+        completedThrough: witnessed === undefined ? completedThrough : computeALInboundWitnessedCompletedThrough({
+            completedThrough,
+            previousPosition: read.observations.ordering?.snapshot?.lastContiguousSeq ?? 0,
+            witnessedPosition: witnessed.lastContiguousSeq
+        }),
+        nowMs: read.nowMs,
+        orderingTrackTtlMs: read.orderingTrackTtlMs,
+        slots: buffered
+    })];
+}
+
+export interface ToALInboundDeliveryProgressRetentionInput {
+    /** The progress row as the bundle read it. */
+    readonly observed: NonNullable<ALInboundAdmissionObservations['deliveryProgress']>;
+    readonly completedThrough: number;
+    readonly nowMs: number;
+    readonly orderingTrackTtlMs: number;
+    /** The slots the bundle writes on the track. */
+    readonly slots: readonly ALInboundAdmissionMutation[];
+}
+
+/** The track's progress at `completedThrough`, kept as long as the track and every slot the bundle writes on it. */
+export function toALInboundDeliveryProgressRetention(
+    input: ToALInboundDeliveryProgressRetentionInput
+): ALInboundAdmissionMutation {
+    const { observed } = input;
+    return {
         kind: 'set-delivery-progress',
         trackKey: observed.trackKey,
         value: {
-            completedThrough: witnessed === undefined ? completedThrough : computeALInboundWitnessedCompletedThrough({
-                completedThrough,
-                previousPosition: read.observations.ordering?.snapshot?.lastContiguousSeq ?? 0,
-                witnessedPosition: witnessed.lastContiguousSeq
-            }),
+            completedThrough: input.completedThrough,
             expireAtTimestamp: Math.max(
                 observed.value?.expireAtTimestamp ?? 0,
-                read.nowMs + read.orderingTrackTtlMs,
-                ...buffered.map((mutation) => mutation.expireAtTimestamp)
+                input.nowMs + input.orderingTrackTtlMs,
+                ...input.slots.flatMap((mutation) =>
+                    mutation.kind === 'set-buffered' ? [mutation.expireAtTimestamp] : []
+                )
             )
         }
-    }];
+    };
 }

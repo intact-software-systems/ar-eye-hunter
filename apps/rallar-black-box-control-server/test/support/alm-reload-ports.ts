@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import type { BlackBoxRallarDeliveryObservation } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
 import { decodeBlackBoxRallarConfigFields } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-connection-config.ts';
 import type { RallarBlackBoxTestMessagesReceivedResultValue } from '@shared-test/rallar-bb-test/alm/rallar-black-box-alm-result-values.ts';
+import { ALM_TOLD_SKIP_TOPIC } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-diagnostic-waits.ts';
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestCommandOutcome,
@@ -20,7 +21,10 @@ import { resolveLatestWaitEvent } from '@shared-test/rallar-bb-test/wait/wait-ev
 import { computeWaitDeadlineEpochMs } from '@shared-test/rallar-bb-test/wait/wait-for-event.ts';
 import { AL_CONTROL_ACK_TYPE_ID, AL_CONTROL_NACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
-import { AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER } from '@shared/al-contracts/al-message-resource-limits.ts';
+import {
+    AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER,
+    AL_MESSAGE_RESOURCE_LIMITS
+} from '@shared/al-contracts/al-message-resource-limits.ts';
 import { resolveALOutboundStoreDurability } from '@shared/al-contracts/al-policy.ts';
 import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace.ts';
@@ -101,6 +105,8 @@ export interface PortMessage {
     gapRequests: PortGapRequest[];
     /** When an arrival first revealed this message missing; undefined until one did. */
     gapRevealedAtMs: number | undefined;
+    /** A receiver that is a browser session gave this missing message up, so it no longer holds its successors. */
+    givenUp: boolean;
     /** The roster the sender's room snapshot held when it sent, which its room target carries. */
     readonly rosterVersion: number;
     /** The snapshot floor the send states; undefined for a send that states none. */
@@ -185,6 +191,11 @@ type PortHold =
     | Readonly<{ kind: 'message'; msgId: string; }>
     | Readonly<{ kind: 'control'; controlType: string | undefined; carrier: 'rtc' | 'ws'; }>;
 
+/** A browser session gives a gap up once every renewal interval passed after it opened, unstretched here. */
+const SESSION_GIVE_UP_MS = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs.reduce(
+    (sum, intervalMs) => sum + intervalMs,
+    0
+);
 const HELD_ORIGINAL_MARKERS = ['delivery-reload', 'durable-takeover', 'checkpoint-recovery', 'flush-on-hide'];
 
 const HOLD_MSG_ID_REFERENCE = /^\{resultCache\.(.+)\.value\.msgId\}$/u;
@@ -247,6 +258,8 @@ export class AlmReloadPorts {
     private readonly memberSendHandles = new Set<string>();
     /** Whether the receiver's connect installed the recording recovery owner on its channel. */
     recoveryOwnerInstalled = false;
+    /** The pages whose connect installed the recording track break listener, which alone state a told skip. */
+    private readonly trackBreakListeners = new Set<PortRole>();
     private deliveries = 0;
     private readonly volatileSessions: Readonly<Record<PortRole, AlmReloadVolatileSession>> = {
         sender: new AlmReloadVolatileSession(AL_VOLATILE_SESSION_LIMITS),
@@ -427,6 +440,12 @@ export class AlmReloadPorts {
         this.acceptedLayoutSince.set(role, this.now);
         if (role === 'receiver') {
             this.recoveryOwnerInstalled = command.rallar?.recoveryOwner === 'record';
+        }
+        if (command.rallar?.trackBreakListener === 'record') {
+            this.trackBreakListeners.add(role);
+        }
+        else {
+            this.trackBreakListeners.delete(role);
         }
         if (role === 'sender') {
             const namedLimits = command.rallar?.almPublicationLimits;
@@ -1035,6 +1054,7 @@ export class AlmReloadPorts {
             deliveredIndex: undefined,
             gapRequests: [],
             gapRevealedAtMs: undefined,
+            givenUp: false,
             rosterVersion: this.group.rosterVersion,
             floor: toPortFloor(command.minSnapshotVersion, this.group.snapshotVersion),
             attemptCarriers: [],
@@ -1113,7 +1133,7 @@ export class AlmReloadPorts {
         }
         return this.messages.find((candidate) =>
             candidate.command.orderingKey === orderingKey && candidate.command.seq !== undefined &&
-            candidate.command.seq < seq && !candidate.submitted && this.isHeld(candidate)
+            candidate.command.seq < seq && !candidate.submitted && !candidate.givenUp && this.isHeld(candidate)
         );
     }
 
@@ -1150,7 +1170,52 @@ export class AlmReloadPorts {
                     this.admitGapRequest(held, requester, requestNumber);
                 }
             }
+            this.giveUpSessionGap(held);
         }
+    }
+
+    /**
+     * Over RTC each receiver is a browser session that gives a missing message up once every renewal interval passed
+     * after the gap opened, unstretched, and hands on the successors it held behind it. The model gives up only once a
+     * request found the sender's repair budget spent: its clock jumps past every interval before a repair that is
+     * still owed lands, which a page does not see. Over WS the server orders the track and keeps waiting. Each receiver
+     * still in the room tells its app the skip, which only a page whose connect installed the recording listener states.
+     */
+    private giveUpSessionGap(held: PortMessage): void {
+        const { gapRevealedAtMs } = held;
+        if (
+            gapRevealedAtMs === undefined || held.givenUp || held.submitted || held.command.carrier === 'ws' ||
+            !held.gapRequests.some((request) => request.outcome === 'exhausted') ||
+            this.now < gapRevealedAtMs + SESSION_GIVE_UP_MS
+        ) {
+            return;
+        }
+        held.givenUp = true;
+        for (const role of held.recipientRoles) {
+            if (this.trackBreakListeners.has(role) && !this.group.left.has(role)) {
+                this.recordToldGiveUp(role, held);
+            }
+        }
+        this.releaseBuffered(held);
+    }
+
+    private recordToldGiveUp(role: PortRole, held: PortMessage): void {
+        const { orderingKey, seq } = held.command;
+        this.toRuntime(role).recordEvent({
+            kind: 'diagnostic',
+            topic: ALM_TOLD_SKIP_TOPIC,
+            payload: {
+                data: {
+                    orderingKey,
+                    senderId: 'sender',
+                    epoch: 0,
+                    fromSeq: seq,
+                    throughSeq: seq,
+                    reason: 'gave-up',
+                    carrier: 'rtc'
+                }
+            }
+        });
     }
 
     /**
@@ -1218,6 +1283,7 @@ export class AlmReloadPorts {
                 this.recordBufferedRelease(orderingKey, successor);
             }
             this.recordReceiverMessage(successor);
+            this.acknowledgeDelivered(successor);
         }
     }
 
@@ -1538,28 +1604,37 @@ export class AlmReloadPorts {
         if (isALDeliveryTerminal(this.readDeliveryLifecycle(message))) {
             return;
         }
-        // S3a: a send that names no ack is receipted by default; only an explicit `none` ends at transport acceptance.
-        const receipted = message.command.ack !== 'none';
         message.submitted = true;
         message.state = 'transport-accepted';
         this.recordReceiverMessage(message);
+        this.acknowledgeDelivered(message);
+        this.releaseBuffered(message);
+    }
+
+    /**
+     * The delivered copy's acknowledgement, unless a fault holds it: the receiver's hop ACK over RTC, the server's
+     * receipts over WS. A released copy is acknowledged the same way: over RTC by the release
+     * (`computeBufferedAcknowledgements`), over WS by its recipient once the server's re-check sends the held row on.
+     */
+    private acknowledgeDelivered(message: PortMessage): void {
         const ackHeld = [...this.holds.values()].some((hold) =>
             hold.kind === 'control' && hold.controlType === 'ack' && hold.carrier === message.activeCarrier
         );
-        if (!ackHeld) {
-            this.completeReceipt(
-                message,
-                this.participants.filter((participant) => message.deliveredRecipientRoles.includes(participant.role))
-                    .map((participant) => participant.sessionId)
-            );
-            if (message.activeCarrier === 'rtc') {
-                this.admitReceiverAck(message);
-            }
-            else if (receipted) {
-                this.admitServerReceipts(message);
-            }
+        if (ackHeld) {
+            return;
         }
-        this.releaseBuffered(message);
+        this.completeReceipt(
+            message,
+            this.participants.filter((participant) => message.deliveredRecipientRoles.includes(participant.role))
+                .map((participant) => participant.sessionId)
+        );
+        if (message.activeCarrier === 'rtc') {
+            this.admitReceiverAck(message);
+        }
+        // S3a: a send that names no ack is receipted by default; only an explicit `none` ends at transport acceptance.
+        else if (message.command.ack !== 'none') {
+            this.admitServerReceipts(message);
+        }
     }
 
     /** Reads and retains the canonical deadline transition before any observer or delivery owner acts. */

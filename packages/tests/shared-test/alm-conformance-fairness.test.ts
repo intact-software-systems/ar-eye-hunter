@@ -17,6 +17,7 @@ import type {
     RallarBlackBoxTestRecipe
 } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
+import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import { createALInboundOrderingCounters } from '@shared/alm/inbound/admission/al-inbound-ordering-counters.ts';
 import { toIdleALOutboundCongestionEpisodeFigures } from '@shared/alm/outbound/congestion/al-outbound-congestion-episodes.ts';
@@ -268,17 +269,23 @@ describe('own-share-under-inbound', () => {
     );
 });
 
+/** 64 on every carrier (ruled 2026-12-19); the rtc two-agent family's limit was raised for it (below). */
+const BUFFERED_COUNT = 64;
+const BUFFERED_SEND_BUDGET_MS = 2_000;
+
 describe('buffered-track-drains', () => {
     const toCues = (carrier: AlmConformanceCarrier): string => `alm-${carrier}-buffered-track-drains-cues`;
 
-    it.each(FAIRNESS_CARRIERS['buffered-track-drains'])(
-        'holds seq 2 at the %s transport while seq 3 to 66 leave bare and paced behind it, and the receiver delivers all 66',
-        (carrier) => {
+    it.each([['ws', BUFFERED_COUNT], ['rtc', BUFFERED_COUNT]] as const)(
+        'holds seq 2 at the %s transport while %i later sends leave bare and paced behind it, and the receiver delivers them all',
+        (carrier, bufferedCount) => {
             const scenario = findScenario(carrier, 'buffered-track-drains');
-            const bufferedSeqs = Array.from({ length: 64 }, (_, offset) => offset + 3);
+            const bufferedSeqs = Array.from({ length: bufferedCount }, (_, offset) => offset + 3);
 
             // Seq 1 opens the receiver's track; seq 2 is held by its message id once its send returned it, so the
-            // track's head stays monotonic while its arrival comes after seq 3 to 66.
+            // track's head stays monotonic while its arrival comes after the later sends. Those are held by the type
+            // while they are paced out and leave together, then seq 2 right after: a browser session's 7 s wait for
+            // the gap starts at their release, not at the first of them.
             expect(toCommandNames(scenario.sender)).toEqual([
                 ...RAISED_SENDER_PROLOGUE,
                 'send-1',
@@ -288,7 +295,9 @@ describe('buffered-track-drains', () => {
                 'send-2',
                 `hold-message-2-${carrier}`,
                 `release-${carrier}`,
+                `hold-buffered-${carrier}`,
                 'buffered-sends',
+                `release-buffered-${carrier}`,
                 `release-message-2-${carrier}`,
                 'observe-admitted-2',
                 'assert-admitted-2',
@@ -302,13 +311,24 @@ describe('buffered-track-drains', () => {
                 remaining: 'until-cleared'
             });
             expect(findCommand(scenario.sender, `release-message-2-${carrier}`)).toMatchObject({ kind: 'fault.inject', remaining: 0 });
-            // One iteration of the literal sends and their pauses, so the 64 share one budget of 2,000 ms a send: run
+            const typeHold = findCommand(scenario.sender, `hold-${carrier}`);
+            if (typeHold.kind !== 'fault.inject' || typeHold.carrier !== carrier) {
+                throw new Error('The hold of seq 2 is not a transport fault of the cell\'s carrier.');
+            }
+            // The later sends' hold is the scenario's type hold that covered seq 2 until its message hold took over.
+            expect(findCommand(scenario.sender, `hold-buffered-${carrier}`)).toMatchObject({
+                kind: 'fault.inject',
+                match: typeHold.match,
+                remaining: 'until-cleared'
+            });
+            expect(findCommand(scenario.sender, `release-buffered-${carrier}`)).toMatchObject({ kind: 'fault.inject', remaining: 0 });
+            // One iteration of the literal sends and their pauses, so they share one budget of 2,000 ms a send: run
             // 45258793437 took 1,326 ms an iteration at 4 ms a storage read.
             const loop = findCommand(scenario.sender, 'buffered-sends');
             if (loop.kind !== 'loop') {
                 throw new Error('buffered-sends is not a loop.');
             }
-            expect(loop).toMatchObject({ count: 1, timeoutMs: 128_000 });
+            expect(loop).toMatchObject({ count: 1, timeoutMs: bufferedCount * BUFFERED_SEND_BUDGET_MS });
             const prefix = `${scenario.sender.recipeId}-`;
             expect(loop.commands.map((command) => command.commandId?.replace(prefix, '')))
                 .toEqual(bufferedSeqs.flatMap((seq) => [`send-${seq}`, `pause-${seq}`]));
@@ -329,7 +349,7 @@ describe('buffered-track-drains', () => {
             const fromHeldSendMs = scenario.sender.commands
                 .slice(senderNames.indexOf(`hold-${carrier}`), senderNames.indexOf(`${toCues(carrier)}-sender-cue-released-2-sent`) + 1)
                 .reduce((sum, command) => sum + (command.timeoutMs ?? 0), 0);
-            expect(sends).toHaveLength(66);
+            expect(sends).toHaveLength(bufferedCount + 2);
             const ttls = new Set(sends.map((send) => 'ttlMs' in send ? send.ttlMs : undefined));
             expect(ttls.size).toBe(1);
             const [ttlMs] = [...ttls];
@@ -347,7 +367,7 @@ describe('buffered-track-drains', () => {
                 expect(pause).toMatchObject({ absent: true, timeoutMs: 75 });
             }
             // The count opens once the sender cued the release of seq 2, so it owns one send's budget past the cue.
-            expect(received).toMatchObject({ count: 66, absent: false, windowMs: 27_000, timeoutMs: 28_000 });
+            expect(received).toMatchObject({ count: bufferedCount + 2, absent: false, windowMs: 27_000, timeoutMs: 28_000 });
         }
     );
 
@@ -372,7 +392,7 @@ describe('buffered-track-drains', () => {
         const senderBodyMs = scenario.sender.commands.slice(RAISED_SENDER_PROLOGUE.indexOf('storage-counters-connected'), cueSend + 2)
             .reduce((sum, command) => sum + (command.timeoutMs ?? 0), 0);
         expect(scenario.receiver.commands[cueWait]?.timeoutMs).toBe(senderBodyMs);
-        expect(senderBodyMs).toBeGreaterThan(128_000);
+        expect(senderBodyMs).toBeGreaterThan(BUFFERED_COUNT * BUFFERED_SEND_BUDGET_MS);
         for (const recipe of [scenario.sender, scenario.receiver]) {
             expect(computeAlmRecipeRunTimeoutMs(recipe, ORDINARY_RUN_MS), recipe.recipeId)
                 .toBe(ORDINARY_RUN_MS + senderBodyMs);
@@ -442,14 +462,22 @@ describe('ALM_LANE_FAMILY_TIMEOUT_MS', () => {
         return computeAlmLaneWorstCaseCellMs([scenario.sender, scenario.receiver]);
     }
 
-    it('clears the rtc two-agent family\'s measured time with its two extended cells at their worst, each failed and waited out', () => {
+    it('clears the rtc two-agent family\'s measured time with its two extended cells and its unmeasured one at their worst, each failed and waited out', () => {
         // Run 45009025510 took 846 s for the family over rtc, of which an estimated 150 s was churn-bounded-tracks and
-        // 90 s buffered-track-drains.
+        // 90 s buffered-track-drains. ordering-skips-told came after that run, so it counts at its worst.
         const measuredBaseMs = 846_000 - 150_000 - 90_000;
+        const skipsTold = createAlmConformanceRecipes(toConformanceInput('rtc'))
+            .find((candidate) => candidate.scenarioId === 'ordering-skips-told');
+        if (skipsTold === undefined) {
+            throw new Error('ordering-skips-told is not in the rtc catalog.');
+        }
         const worstCaseMs = measuredBaseMs + computeWorstCaseCellMs('churn-bounded-tracks') +
-            computeWorstCaseCellMs('buffered-track-drains');
+            computeWorstCaseCellMs('buffered-track-drains') +
+            computeAlmLaneWorstCaseCellMs([skipsTold.sender, skipsTold.receiver]);
 
-        expect(worstCaseMs).toBeLessThan(ALM_LANE_FAMILY_TIMEOUT_MS);
+        // 2,490 s at 64 buffered sends; the limit adds the 192 s it cleared the family by before ordering-skips-told.
+        expect(worstCaseMs).toBe(2_490_000);
+        expect(ALM_LANE_FAMILY_TIMEOUT_MS).toBe(worstCaseMs + 192_000);
     });
 });
 

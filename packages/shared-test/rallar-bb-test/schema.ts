@@ -419,6 +419,25 @@ const waitMatchSchema = strictObjectSchema(RALLAR_BLACK_BOX_COMMAND_OBJECT_FIELD
     }
 });
 
+/** The WS and RTC waits' count: an exact non-negative integer, or a range naming `min`, `max` or both. */
+const waitCountSchema: JsonSchema = {
+    oneOf: [
+        { type: 'integer', minimum: 0 },
+        {
+            type: 'object',
+            required: ['min'],
+            properties: { min: { type: 'integer', minimum: 0 }, max: { type: 'integer', minimum: 0 } },
+            additionalProperties: false
+        },
+        {
+            type: 'object',
+            required: ['max'],
+            properties: { max: { type: 'integer', minimum: 0 } },
+            additionalProperties: false
+        }
+    ]
+};
+
 const assertOperatorSchema: JsonSchema = {
     type: 'string',
     enum: RALLAR_BLACK_BOX_ASSERT_OPERATORS.filter((operator) => operator !== 'equals')
@@ -646,11 +665,15 @@ const COMMAND_SCHEMAS: Readonly<Record<RallarBlackBoxTestCommandKind, JsonSchema
         failFast: booleanSchema,
         continueOnFailure: booleanSchema
     }),
-    wait: strictCommandSchema('wait', {
-        match: waitMatchSchema,
-        absent: { const: true },
-        timeoutFrom: { type: 'string', pattern: WAIT_TIMEOUT_FROM_PATTERN_SOURCE }
-    }),
+    wait: {
+        ...strictCommandSchema('wait', {
+            match: waitMatchSchema,
+            absent: { const: true },
+            timeoutFrom: { type: 'string', pattern: WAIT_TIMEOUT_FROM_PATTERN_SOURCE },
+            count: waitCountSchema
+        }),
+        exclusiveOf: [{ properties: ['absent', 'count'], message: 'A wait takes either absent or count, not both.' }]
+    },
     assert: {
         properties: { kind: { const: 'assert' } },
         oneOf: [

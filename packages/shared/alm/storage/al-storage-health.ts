@@ -100,4 +100,9 @@ export class ALStorageHealth {
         const storeId = lane === undefined ? this.input.storeId : `${this.input.storeId}/${lane}`;
         this.input.storage({ kind: 'recovery', storeId, outcome });
     }
+
+    /** A session lane's first list of its conversations ended: named `<store id>/<lane>`, as a recovery is. */
+    recordConversationsListed(lane: string): void {
+        this.input.storage({ kind: 'conversations-listed', storeId: `${this.input.storeId}/${lane}` });
+    }
 }

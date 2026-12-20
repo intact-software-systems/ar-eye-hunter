@@ -7,6 +7,7 @@ import { createDefaultBrowserSessionQosInputs } from '@shared-web/browser/compos
 import { browserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import * as connectionHttp from '@shared-web/browser/connection/connection-http-api.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import type { RallarPageReloadSignal } from '@shared-web/browser/page-reload/rallar-page-reload-facade.ts';
 import * as websocketFactory from '@shared-web/browser/websocket/create-browser-web-socket-queue-box.ts';
 import { AL_ADMISSION_SCHEMA_ID, openIndexedDbAdmissionDatabase } from '@shared/alm/open-indexed-db-admission-database.ts';
@@ -144,6 +145,8 @@ async function initConnect(storage?: ALStorageEventSink) {
         deliverySettlements: { ws: () => {}, rtc: () => {}, holds: () => false },
         diagnosticsPorts: toRallarDiagnosticsPorts({ storage }),
         onResyncRequired: () => {},
+        onOrderingSkip: () => {},
+        appHandOvers: new BrowserMessageHandOvers(),
         publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS

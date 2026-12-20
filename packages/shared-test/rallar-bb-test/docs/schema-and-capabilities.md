@@ -88,6 +88,15 @@ exactly one `{resultCache.<commandId>.<path>}` reference with the `wait.timeoutF
 when the wait starts. A reference naming no finite number fails the wait with `RALLAR_BLACK_BOX_WAIT_INVALID`, and any
 other text is refused when the recipe is loaded.
 
+## Wait Counts
+
+`wait.count` takes the form of the WS and RTC waits' `count`: an exact non-negative integer, or a `{min,max}` range
+with either end. A wait without it ends at its first match, so two identical events read as one. A counting wait holds
+its whole window instead, then counts the matching events its history holds: it passes, with `value.count`, only when
+the number is the count or falls in the range, and otherwise fails with `RALLAR_BLACK_BOX_WAIT_COUNT_MISMATCHED`.
+With `timeoutMs: 0` it reads the history once. A count beside `absent: true`, or one that names no bound, is refused
+when the recipe is loaded.
+
 ## Wait Result References
 
 A `{resultCache.<commandId>.<path>}` token in `wait.match.contains` stands for the string or number
@@ -892,7 +901,11 @@ each receiver, matched by the receiver's peer id and the request number as a flo
 later request can commit first. Both request waits share one hold budget of 30 s,
 counted from the end of the origin's third send (`timeoutFrom`): the 10.5 s the
 receivers' renewal schedule takes at its most stretched, and 19.5 s for the relay and
-the origin's commit, a remainder the cell asserts nothing about. Every receiver enters
+the origin's commit, a remainder the cell asserts nothing about. Its margin in the
+receivers' own clock is narrower: request 3 leaves 3 to 4.5 s after the gap opened and
+a receiver gives the gap up from 7 s, so between the latest request 3 and the earliest
+give-up about 2.5 s remain for the relay, the origin's commit and release, and the
+repair's way back. Every receiver enters
 each origin's track at the first, releases the third from its buffer and hands it to
 its application (the release's `dispatch-decision` reads `port-returned`), and omits
 nothing; that wait counts the track budget from the page's entry into the track: the
@@ -1026,10 +1039,16 @@ twice, by the repair and at the release; it proves no `before-entry` position wa
 handles `acknowledged`. `lost-stream-start-bounded` runs over `rtc` alone, since the WS server hop orders the track
 by another rule: it proves the bounded hold. The sender holds send 1 by its message id, sends 2 and 3 and waits for the
 gap NACK about its track, then keeps the hold until the receiver cues that it entered (a cue on the cell's own cue
-type, which the sender subscribes in its arming run). The receiver waits for the `entered` position its hold's end
-states, prior `1`, within the verdict budget, which covers the hold's end 7 to 10.5 s after the gap; it then reads 2
-and 3 in sequence order, cues, proves the absence of a third arrival while the sender releases send 1, and reads send
-1 refused `before-entry` (prior `0`). The sender reads handle 1 `failed`. `seeded-jitter-stream` runs over `ws` alone, since an RTC channel applies no
+type, which the sender subscribes in its arming run). The receiver, a browser session, gives the gap up 7 to 10.5 s
+after it opened and states no `entered` position for it; it waits for its app to be told `started-here` for 1, which
+every run of the cell records (only the lane runs it, and the lane records track breaks). It then reads 2 and 3 in
+sequence order within a budget that covers the give-up, cues,
+proves the absence of a third arrival while the sender releases send 1, and reads send 1 refused `before-entry` (prior
+`0`). The sender reads handle 1 `failed`. `ordering-skips-told` (in the range repair cells, over `rtc` alone) holds
+send 2 by its message id, sends 3 with a 4 s lifetime and 4 with the default once the receiver cued that it delivered
+1; the receiver gives 2 up, finds 3 past its lifetime, and reads 1 and 4 in order and nothing more; it waits first
+for its app to be told `gave-up` for 2 and `held-message-expired` for 3, as every run of the cell records. The sender
+releases 2 only once the receiver cued the fourth. `seeded-jitter-stream` runs over `ws` alone, since an RTC channel applies no
 delay: a seeded jitter of 0 to 80 ms is held on the cell's data frames while twenty sends are sent and each read
 acknowledged. Two facts prove the jitter disturbed the stream: its release must read at least twenty delayed frames
 (`acted.delay`, one per send), and the sender must have admitted a gap NACK about its track, which the server sends
@@ -1129,10 +1148,13 @@ admitted only under the share: it is `acknowledged`, and its `stats`, read once 
 arrivals, reads `rallar.alm.inbound.admissions` `gte` 20, `rallar.alm.own.admissions` `lt` 10 and
 `rallar.alm.overloaded` false; it then reconnects without the field. `buffered-track-drains` (`ws` and `rtc`) sends seq
 1 on one ordering key and observes it `transport-accepted`, so it opens the receiver's track; it then holds seq 2 by the
-message id its send returned (the type's hold covers it until that id is known), sends seq 3 to 66 as 64 literal bare
-send commands (a loop index counts from 0 and a sequence is not substituted), each followed by a 75 ms absence wait as
-the pause, all in one iteration of a `loop` whose budget is that of 64 loop sends (2,000 ms each), and releases seq 2,
-which alone is observed admitted; it then cues `released-2`. The sends leave in sequence order, since a stated sequence
+message id its send returned (the type's hold covers it until that id is known), holds the type again, sends seq 3 to
+66 on both carriers (64, ruled 2026-12-19) as literal bare send commands (a loop index counts from 0 and a sequence is not substituted),
+each followed by a 75 ms absence wait as the pause, all in one iteration of a `loop` whose budget is 2,000 ms a send,
+releases the type, so those sends leave together and the receiver's gap opens only then, and releases seq 2, which
+alone is observed admitted; it then cues `released-2`. The cell assumes the gap closes before a browser session's 7 to
+10.5 s wait runs out: a premise, not a promise; over `rtc` it failed in hosted run 50596648729 until #1214 (the sender
+resent the held backlog out of sequence order). The sends leave in sequence order, since a stated sequence
 at or below the track's head is refused `unsupported`; the hold reorders their arrival. Seq 1 goes first so the
 receiver opens the track with no gap and the cell exercises the buffered drain alone: holding seq 1 instead would make
 the receiver open at 0 and ask the sender for seq 1, a repair this cell does not observe. All carry `ack: 'none'`,
@@ -1672,6 +1694,20 @@ states the same invocation as `recovery-owner-invoked` on `rallar.browser.alm.st
 `ordering-resync` receiver waits for. A connect with a `messageSelector` subscribes the lanes directly and
 opens no channel, so it declares no owner; absent, the channel declares none and a message the receiver can
 no longer order is dropped, as a product channel does by default.
+
+### The lane-only `rallar.trackBreakListener` connect field
+
+`rtc.connect.rallar.trackBreakListener` is `'record'` or absent; any other value fails the connect. Like
+`recoveryOwner` it is validated in the page only. `record` subscribes the page's
+`rallar.messages.onOrderingTrackBreak` listener once, whatever the connect subscribes, and states every skip the app
+is told of as a `rallar.browser.messages.ordering_track_break` diagnostic whose `data` is the skip itself:
+`orderingKey`, `senderId`, `epoch`, `fromSeq`, `throughSeq`, `reason` and `carrier`. The close releases it with the
+page's other subscriptions. The lane sets it on each recipient's connect when its input says `trackBreakListener:
+'record'`, and a cell waits for a told skip by `payloadFields` on those fields, never by key order. A recipient that
+waits for none ends its cell with two absent waits of `timeoutMs` 0 after its closing `stats`, `none-told-on-track`
+and `none-told-on-key`: they read the cell's own history for a told skip whose `orderingKey` starts with the cell's
+`alm-<carrier>-<scenarioKey>` prefix or is the bare scenario key, and fail the cell on one. Absent, the page listens
+for none, and a skip the browser tells reaches no listener of the cell.
 
 ### The `rallar.messageSelector.access` connect field
 

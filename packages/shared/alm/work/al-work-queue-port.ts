@@ -41,6 +41,8 @@ export type ALWorkOutcome =
 export interface ALWorkLease {
     readonly entry: ResourceEntry;
     readonly leaseUntilMs: number;
+    /** Reserved by the lease-timeout sweep: another claim held the row until its lease lapsed. */
+    readonly recovered: boolean;
 }
 
 /** A row this owner reserved: its lease as the reservation stamped it, which a renewal never moves. */
@@ -185,15 +187,19 @@ async function renewALWorkLeases(
     if (leases.length === 0) {
         return new Map();
     }
+    const recoveredKeys = new Set(
+        leases.filter((lease) => lease.recovered).map((lease) => toKeyAsString(lease.entry.key))
+    );
     const renewed = await input.queue.renewReservations(
         leases.map((lease) => lease.entry),
         Temporal.Duration.from({ milliseconds: computeALWorkRenewalOutliveMs(input.leaseMs) })
     );
     return new Map(
-        [...renewed.values()].map((entry) => [
-            toKeyAsString(entry.key),
-            { entry, leaseUntilMs: computeALWorkLeaseUntilMs(entry, input.leaseMs) }
-        ])
+        [...renewed.values()].map((entry) => {
+            const key = toKeyAsString(entry.key);
+            const leaseUntilMs = computeALWorkLeaseUntilMs(entry, input.leaseMs);
+            return [key, { entry, leaseUntilMs, recovered: recoveredKeys.has(key) }];
+        })
     );
 }
 
@@ -221,8 +227,12 @@ async function claimALWork(
             maxCount: maxCount - recoveredFirst.size - pending.size,
             observedEntries
         });
-    return [...pending.values(), ...recoveredFirst.values(), ...recoveredNext.values()]
-        .map((entry) => toALWorkClaim(entry, input.leaseMs));
+    return [
+        ...[...pending.values()].map((entry) => toALWorkClaim(entry, input.leaseMs, false)),
+        ...[...recoveredFirst.values(), ...recoveredNext.values()].map((entry) =>
+            toALWorkClaim(entry, input.leaseMs, true)
+        )
+    ];
 }
 
 /**
@@ -242,7 +252,7 @@ async function claimObservedALWork(
         maxCount: observedEntries.length,
         observedEntries
     });
-    return [...pending.values()].map((entry) => toALWorkClaim(entry, input.leaseMs));
+    return [...pending.values()].map((entry) => toALWorkClaim(entry, input.leaseMs, false));
 }
 
 async function reservePendingALWork(
@@ -306,7 +316,7 @@ async function finalizeExhaustedALWork(
     if (reserved.size < maxCount) {
         spendALWorkLeaseSweep(input.leaseRecovery, 'finalization', nowMs);
     }
-    return [...reserved.values()].map(({ entry }) => toALWorkClaim(entry, leaseMs));
+    return [...reserved.values()].map(({ entry }) => toALWorkClaim(entry, leaseMs, false));
 }
 
 /**
@@ -330,11 +340,12 @@ function assertReservedWorkStart(
     }
 }
 
-function toALWorkClaim(entry: ResourceEntry, leaseMs: number): ALWorkClaim {
+function toALWorkClaim(entry: ResourceEntry, leaseMs: number, recovered: boolean): ALWorkClaim {
     return {
         entry,
         attempts: entry.dequeueAudit.attempts,
-        leaseUntilMs: computeALWorkLeaseUntilMs(entry, leaseMs)
+        leaseUntilMs: computeALWorkLeaseUntilMs(entry, leaseMs),
+        recovered
     };
 }
 

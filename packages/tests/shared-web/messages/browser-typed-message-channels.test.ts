@@ -37,6 +37,7 @@ import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import type { OnInboxMessageCallback } from '@shared/services/queue-message-callbacks.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import { waitForOwnedQueueWork } from '../../shared/wait-for-owned-queue-work.ts';
 import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
@@ -1131,6 +1132,8 @@ function createSharedInboundCarriers(callbacks: {
     const stores = createDefaultInMemoryALInboundRuntimeStores();
     const [ws, rtc] = (['ws', 'rtc'] as const).map((carrier) => {
         const runtime = new ALInboundMessageRuntime({
+            onOrderingSkip: () => {},
+            appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
             ...createDefaultALInboundRuntimeResources({
                 selfPeerId: 'session-1',
                 stores,

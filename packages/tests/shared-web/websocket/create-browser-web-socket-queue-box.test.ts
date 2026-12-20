@@ -190,6 +190,7 @@ describe('createBrowserWebSocketQueueBox', () => {
             factory.mockRestore();
         });
         await expect(createBrowserWebSocketQueueBox({
+            onOrderingSkip: () => {},
             nowEpochMs: Date.now,
             workNowEpochMs: Date.now,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
@@ -231,6 +232,7 @@ describe('createBrowserWebSocketQueueBox', () => {
         onTestFinished(() => controller.abort());
 
         const initialized = createBrowserWebSocketQueueBox({
+            onOrderingSkip: () => {},
             nowEpochMs: Date.now,
             workNowEpochMs: Date.now,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
@@ -294,6 +296,7 @@ describe('createBrowserWebSocketQueueBox', () => {
         onTestFinished(() => controller.abort());
 
         const initialized = createBrowserWebSocketQueueBox({
+            onOrderingSkip: () => {},
             nowEpochMs: Date.now,
             workNowEpochMs: Date.now,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
@@ -345,6 +348,7 @@ describe('createBrowserWebSocketQueueBox', () => {
         const controller = new AbortController();
         onTestFinished(() => controller.abort());
         const initialized = createBrowserWebSocketQueueBox({
+            onOrderingSkip: () => {},
             nowEpochMs: Date.now,
             workNowEpochMs: Date.now,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
@@ -413,6 +417,7 @@ describe('createBrowserWebSocketQueueBox', () => {
         const controller = new AbortController();
         onTestFinished(() => controller.abort());
         const initialized = createBrowserWebSocketQueueBox({
+            onOrderingSkip: () => {},
             nowEpochMs: Date.now,
             workNowEpochMs: Date.now,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
@@ -577,6 +582,7 @@ async function openWsClient(input: OpenWsClientInput): Promise<WsQueueBoxClientS
     const qboxEngine = new InboxOutboxEngine();
     onTestFinished(() => qboxEngine.stop());
     const initialized = createBrowserWebSocketQueueBox({
+        onOrderingSkip: () => {},
         nowEpochMs: input.nowEpochMs ?? Date.now,
         workNowEpochMs: input.workNowEpochMs ?? input.nowEpochMs ?? Date.now,
         durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,

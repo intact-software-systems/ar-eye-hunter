@@ -19,6 +19,7 @@ import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/crea
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { toTestALAckPayload } from '../../../al-control-test-payloads.ts';
 
 const SCOPE = { applicationId: 'app-1', workspaceId: 'workspace-1' };
@@ -184,6 +185,8 @@ function createRuntime(
 ): InboundControlRuntime {
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
     const runtime = new ALInboundMessageRuntime({
+        onOrderingSkip: () => {},
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: 'self',
             nowMs,

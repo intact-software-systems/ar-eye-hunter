@@ -203,6 +203,7 @@ export const facadeBehavior = {
     disconnect: vi.fn<BlackBoxBrowserRallarRuntimeDependency['disconnect']>(),
     isConnected: vi.fn<BlackBoxBrowserRallarRuntimeDependency['isConnected']>(),
     readUsage: vi.fn<BlackBoxBrowserMessagesDependency['readUsage']>(),
+    onOrderingTrackBreak: vi.fn<BlackBoxBrowserMessagesDependency['onOrderingTrackBreak']>(),
     roomStateRefresh: vi.fn<BlackBoxBrowserRallarRuntimeDependency['refreshRoomState']>(),
     hasRoomSnapshot: vi.fn<BlackBoxBrowserRallarRuntimeDependency['hasRoomSnapshot']>(),
     roomJoin: vi.fn<BlackBoxBrowserRoomsDependency['join']>(),
@@ -366,7 +367,8 @@ const messages: BlackBoxBrowserMessagesDependency = {
             };
         }
     },
-    readUsage: () => facadeBehavior.readUsage()
+    readUsage: () => facadeBehavior.readUsage(),
+    onOrderingTrackBreak: (listener) => facadeBehavior.onOrderingTrackBreak(listener)
 };
 
 const rtc: BlackBoxBrowserRtcDependency = {
@@ -562,6 +564,7 @@ export function resetBrowserRuntimeFacadeTestDouble(): void {
     facadeBehavior.disconnect.mockResolvedValue(undefined);
     facadeBehavior.isConnected.mockReturnValue(true);
     facadeBehavior.readUsage.mockReturnValue(IDLE_SESSION_REPORT);
+    facadeBehavior.onOrderingTrackBreak.mockImplementation(() => () => {});
     facadeBehavior.typedSubscribeAnswer.mockReturnValue('active');
     facadeBehavior.readConnectionGenerationId.mockResolvedValue('generation-1');
     facadeBehavior.roomStateRefresh.mockResolvedValue(undefined);

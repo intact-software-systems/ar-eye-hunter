@@ -19,6 +19,11 @@ export type JsonSchema = Readonly<{
         properties: readonly string[];
         message: string;
     }>[];
+    /** Each entry names properties of which an object may hold at most one. */
+    readonly exclusiveOf?: readonly Readonly<{
+        properties: readonly string[];
+        message: string;
+    }>[];
     readonly minimum?: number;
     readonly exclusiveMinimum?: number;
     readonly maximum?: number;
@@ -182,6 +187,11 @@ function validateObjectProperties(input: SchemaObjectInput): void {
     for (const requirement of schema.requiredAnyOf ?? []) {
         if (!requirement.properties.some((property) => value[property] !== undefined)) {
             errors.push({ path, message: requirement.message });
+        }
+    }
+    for (const exclusion of schema.exclusiveOf ?? []) {
+        if (exclusion.properties.filter((property) => value[property] !== undefined).length > 1) {
+            errors.push({ path, message: exclusion.message });
         }
     }
     const properties = schema.properties ?? {};

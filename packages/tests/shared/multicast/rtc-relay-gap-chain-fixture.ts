@@ -10,7 +10,8 @@ import type { GroupPublicationTopicPermissions } from '@shared/api/group-publica
 import { importEcdsaP256PublicKey } from '@shared/signature/ecdsa-p256-signature.ts';
 
 import { drainUntil } from '../advance-until.ts';
-import type { AvailablePublicationCrypto } from '../signature/publication-crypto-fixtures.ts';
+import { InboundTestReceiptSignatures } from '../alm/inbound-runtime-test-fixture.ts';
+import { SLOW_SIGN_MS, toSlowlySigningPublicationCrypto, type AvailablePublicationCrypto } from '../signature/publication-crypto-fixtures.ts';
 import type { SessionNextHops } from './rtc-layout-mesh-fixture.ts';
 import {
     PUBLICATION_TOPIC_ID,
@@ -46,6 +47,11 @@ export interface GapChain {
     /** The relay session's inbound rows. */
     readonly relayRows: ALAdmissionMemoryState;
     readonly frames: readonly ALMessage[];
+    /**
+     * Every WebCrypto signature the relays' and the leaf's page keys started, receipt or publication proof, which a drain
+     * waits for before it calls the chain quiet.
+     */
+    readonly receiptSignatures: InboundTestReceiptSignatures;
 }
 
 /** Every track of the chain is `at-least-once`, so the origin repairs it whatever receipt it asks for. */
@@ -59,8 +65,11 @@ interface GapChainInput {
     readonly ttlMsBySeq?: Readonly<Record<number, number>>;
     /** The leaf's open edges, its starting layout and its overlap; absent, its edge to the relay alone. */
     readonly leaf?: Pick<ChainHopInput, 'neighbourPeerIds' | 'initialOverlay' | 'replacedLayoutOverlapMs'>;
-    /** `refused`: the leaf's page refuses every signature it is asked for; absent, it signs with its key. */
-    readonly leafSigning?: 'refused';
+    /**
+     * `refused`: the leaf's page refuses every signature it is asked for; `slowly`: each of its signatures settles
+     * `SLOW_SIGN_MS` of real time late; absent, it signs with its key at once.
+     */
+    readonly leafSigning?: 'refused' | 'slowly';
     /** The origin's starting layout; absent, its one next hop `r` and no adjacency. */
     readonly originLayout?: SessionNextHops;
     /** A second subscriber `d`, frozen into every sequence's audience beside the leaf; absent, the leaf alone. */
@@ -137,22 +146,28 @@ export async function createGapChain(input: GapChainInput): Promise<GapChain> {
             input.originLayout
         );
     const pair = createObservedVolatileInboundPair(RELAY_NAMESPACE);
-    const relay = createChainHop(chain, {
+    const receiptSignatures = new InboundTestReceiptSignatures();
+    const createHop = (hop: ChainHopInput & { readonly publicationCrypto?: AvailablePublicationCrypto; }) =>
+        createChainHop(chain, {
+            ...hop,
+            publicationCrypto: receiptSignatures.toObservedPublicationCrypto(hop.publicationCrypto ?? chain.keys[hop.selfPeerId]!)
+        });
+    const relay = createHop({
         selfPeerId: 'r',
         neighbourPeerIds: ['a', ...(input.relayChildPeerIds ?? ['c'])],
         inboundVolatileStores: pair.stores,
         initialOverlay: input.relayLayout
     });
-    const secondRelay = input.secondRelay === undefined ? undefined : createChainHop(chain, { selfPeerId: 'b', ...input.secondRelay });
-    const thirdRelay = input.thirdRelay === undefined ? undefined : createChainHop(chain, {
+    const secondRelay = input.secondRelay === undefined ? undefined : createHop({ selfPeerId: 'b', ...input.secondRelay });
+    const thirdRelay = input.thirdRelay === undefined ? undefined : createHop({
         selfPeerId: 'u',
         ...input.thirdRelay,
         topicSubscriptions: input.thirdRelaySubscribes ? createRtcTopicSubscriptionsFixture([PUBLICATION_TOPIC_ID]) : undefined
     });
-    const fourthRelay = input.fourthRelay === undefined ? undefined : createChainHop(chain, { selfPeerId: 'y', ...input.fourthRelay });
-    const leaf = createChainHop(chain, {
+    const fourthRelay = input.fourthRelay === undefined ? undefined : createHop({ selfPeerId: 'y', ...input.fourthRelay });
+    const leaf = createHop({
         selfPeerId: 'c',
-        publicationCrypto: input.leafSigning === undefined ? undefined : await toSigningRefusedCrypto(chain.keys.c!),
+        publicationCrypto: await toLeafCrypto(chain.keys.c!, input.leafSigning),
         neighbourPeerIds: input.leaf?.neighbourPeerIds ?? ['r'],
         initialOverlay: input.leaf?.initialOverlay,
         replacedLayoutOverlapMs: input.leaf?.replacedLayoutOverlapMs,
@@ -182,7 +197,18 @@ export async function createGapChain(input: GapChainInput): Promise<GapChain> {
     thirdRelay?.acceptSnapshot(snapshot);
     fourthRelay?.acceptSnapshot(snapshot);
     leaf.acceptSnapshot(snapshot);
-    return { chain, relay, secondRelay, thirdRelay, fourthRelay, leaf, relayRows: pair.state, frames };
+    return { chain, relay, secondRelay, thirdRelay, fourthRelay, leaf, relayRows: pair.state, frames, receiptSignatures };
+}
+
+async function toLeafCrypto(crypto: AvailablePublicationCrypto, signing: GapChainInput['leafSigning']): Promise<AvailablePublicationCrypto> {
+    switch (signing) {
+        case undefined:
+            return crypto;
+        case 'refused':
+            return await toSigningRefusedCrypto(crypto);
+        case 'slowly':
+            return toSlowlySigningPublicationCrypto(crypto, SLOW_SIGN_MS);
+    }
 }
 
 /** `crypto` whose private key is its public one: the page verifies as before, and every signature it makes fails. */
@@ -269,7 +295,9 @@ export async function advanceChainBy(gap: GapChain, ms: number): Promise<void> {
 
 /**
  * Runs the chain's due work, one real event-loop turn at a time, until `QUIET_TURNS` turns in a row change nothing.
- * A chain still busy after `QUIET_MAX_TURNS` turns fails the test, naming the clock it spun at.
+ * A turn that left a signature pending is not quiet, once it settled: WebCrypto signs on no turn of the event loop,
+ * and the control it signs is written after it. A chain still busy after `QUIET_MAX_TURNS` turns fails the test,
+ * naming the clock it spun at.
  */
 export async function drainChainUntilQuiet(gap: GapChain): Promise<void> {
     let activity = readChainActivity(gap);
@@ -279,8 +307,9 @@ export async function drainChainUntilQuiet(gap: GapChain): Promise<void> {
             throw new Error(`The chain was still busy after ${QUIET_MAX_TURNS} turns at ${new Date().toISOString()}`);
         }
         await drainUntil(() => false, 1);
+        const signed = await gap.receiptSignatures.settle();
         const next = readChainActivity(gap);
-        quietTurns = next === activity ? quietTurns + 1 : 0;
+        quietTurns = !signed && next === activity ? quietTurns + 1 : 0;
         activity = next;
     }
 }

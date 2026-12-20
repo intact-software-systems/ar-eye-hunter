@@ -92,6 +92,37 @@ describe('storage counter window', () => {
         }
     );
 
+    // The start-up list of a lane that starts after the connect is a read of the connect, not of the send.
+    it.each(ALM_CONFORMANCE_CARRIERS)(
+        'opens each lane volatile-default window over %s only once both inbound lanes ended their first conversation list',
+        (carrier) => {
+            const lane = { ...toConformanceInput(carrier), trackBreakListener: 'record' as const };
+            const combined = createAlmConformanceRecipes(toConformanceInput(carrier)).find((candidate) => candidate.scenarioId === 'volatile-default')!;
+            expect(combined.sender.commands.some((command) => command.commandId?.includes('-inbound-started-')))
+                .toBe(false);
+            const scenario = createAlmConformanceRecipes(lane).find((
+                candidate
+            ) => candidate.scenarioId === 'volatile-default')!;
+            for (const recipe of [scenario.sender, scenario.receiver]) {
+                const ids = recipe.commands.map((command) => command.commandId);
+                const opening = ids.indexOf(`${recipe.recipeId}-storage-window-open`);
+                for (const lane of ['ws', 'rtc']) {
+                    const index = ids.indexOf(`${recipe.recipeId}-inbound-started-${lane}`);
+                    expect(index, recipe.recipeId).toBeGreaterThan(ids.indexOf(`${recipe.recipeId}-connect`));
+                    expect(index, recipe.recipeId).toBeLessThan(opening);
+                    expect(recipe.commands[index], recipe.recipeId).toMatchObject({
+                        kind: 'wait',
+                        match: {
+                            topic: 'rallar.browser.alm.storage',
+                            contains: '"kind":"conversations-listed","storeId":"browser-session-inbound:' +
+                                `{resultCache.${recipe.recipeId}-connect.value.sessionId}/${lane}"`
+                        }
+                    });
+                }
+            }
+        }
+    );
+
     it.each(ALM_CONFORMANCE_CARRIERS)(
         'requires admission operations on both durable-opt-in pages over %s',
         async (carrier) => {
