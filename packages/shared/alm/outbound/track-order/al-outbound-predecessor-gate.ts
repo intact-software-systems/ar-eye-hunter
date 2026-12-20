@@ -7,6 +7,7 @@ import {
     type Key,
     type ResourceEntry
 } from '../../../queuebox/ResourceEntry.ts';
+import { ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
 import type { ALWorkAttemptResult } from '../../work/al-work-loop.ts';
 import type { ALWorkOutcome } from '../../work/al-work-queue-port.ts';
 import type {
@@ -32,7 +33,10 @@ export namespace ALOutboundPredecessorGate {
         >;
         /** Whether this page ended the message, before its store row says so. */
         readonly isEnded: (msgId: string) => boolean;
-        /** Runs a row of this lane ahead of the batch's remaining claims, once a place opens (`ALOutboundRepairExpedite`). */
+        /**
+         * Runs a row of this lane ahead of the batch's remaining claims, once a place opens
+         * (`ALOutboundRepairExpedite`).
+         */
         readonly expediteRow: (effectId: string, maxRuns: number) => void;
         readonly nowMs: () => number;
     }
@@ -71,7 +75,7 @@ interface ALOutboundPendingFirstSend {
     readonly claimable: boolean;
 }
 
-/** No sequence of this track is read: what the walk records for a sequence whose rows it cannot read. */
+/** No sequence of this track is read: what the walk records for a sequence whose rows do not decode. */
 const AL_OUTBOUND_UNREAD_SEQUENCE: ALOutboundSequenceFirstSends = { served: 'all', pending: [] };
 
 /**
@@ -86,12 +90,15 @@ const AL_OUTBOUND_UNREAD_SEQUENCE: ALOutboundSequenceFirstSends = { served: 'all
  * - It names the pending, due first sends of a completed first send's successor to the running batch, so a backlog
  *   drains from its lowest pending send up within one batch rather than one send per due time. Each row is named at
  *   most once a batch, however many of the completed message's copies name it.
- * The walk reads at most a page of lower sequences: past them nothing holds, so a send can pass a pending one only
- * behind more than a page of lower messages that all serve other recipients. A lower message with no `initial` first
- * send (one dispatched at dequeue, whose sends this gate never holds) serves nobody here, so the walk goes on below it:
- * that can hold a send behind an older one, never let it pass a pending `initial` send. A sequence whose rows fail to read or decode (a settled row's canonical message already gone, or a store
- * failure) holds nothing, names nothing and ends the walk: another message's row never fails this claim, and naming a
- * successor never changes the result of the send that completed. Every row it names goes through
+ * The walk reads at most a page of lower sequences: past them nothing holds, so a send can pass a pending one behind
+ * more than a page of lower messages that all serve other recipients, or behind a lower sequence that does not decode.
+ * A lower message with no `initial` first send (one dispatched at dequeue, whose sends this gate never holds) serves
+ * nobody here, so the walk goes on below it: that can hold a send behind an older one, never let it pass a pending
+ * `initial` send. A sequence whose rows do
+ * not decode (a settled row's canonical message already gone) holds nothing and ends the walk, so another message's
+ * corrupt row never fails this claim; any other read failure fails it, as every read before its attempt does, rather
+ * than let it pass a predecessor it could not read. Naming a successor is best-effort: a failed read names nothing
+ * and never changes the result of the send that completed. Every row it names goes through
  * `ALOutboundRepairExpedite`, whose one bound holds it with every other named row.
  */
 export class ALOutboundPredecessorGate<TPrepared> {
@@ -169,7 +176,7 @@ export class ALOutboundPredecessorGate<TPrepared> {
             seq: position.seq + 1,
             phase: payload.phase,
             uncovered: null
-        });
+        }).catch(() => undefined);
         for (const send of successor?.pending ?? []) {
             if (send.claimable && !this.namedInBatch.has(send.effectId)) {
                 this.namedInBatch.add(send.effectId);
@@ -220,8 +227,11 @@ export class ALOutboundPredecessorGate<TPrepared> {
         try {
             return await this.readStoredSequenceFirstSends(sequence);
         }
-        catch {
-            return AL_OUTBOUND_UNREAD_SEQUENCE;
+        catch (error) {
+            if (error instanceof ALAdmissionCorruptionError) {
+                return AL_OUTBOUND_UNREAD_SEQUENCE;
+            }
+            throw error;
         }
     }
 

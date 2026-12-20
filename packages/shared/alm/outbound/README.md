@@ -729,13 +729,15 @@ besides the turns that already run first. After a selection of no ordinary claim
 before it began, one place stays open until the next selection: the slack is that one row. A repair's hint and its send
 are named by nothing: each is claimed by a later batch's selection.
 
-An ordered track's backlog leaves oldest first (D1128, [`ALOutboundPredecessorGate`](./track-order/al-outbound-predecessor-gate.ts)).
+An ordered track's backlog leaves oldest first (D1128,
+[`ALOutboundPredecessorGate`](./track-order/al-outbound-predecessor-gate.ts)).
 A first send of an ordered message is not attempted while, for any of its recipients, the nearest lower message's
 first send to that recipient is still pending: new, retrying or reserved, not completed by the running batch's own
 claims, before its deadline, its message not ended, its send guards still `current` and its receipt not complete. The
 gate walks the track down from the sequence below with the existing reads, each lower message removing the recipients
 it serves, for at most `AL_OUTBOUND_WORK_PAGE_SIZE` (16) lower sequences: past them nothing holds, so a send can pass a
-pending one only behind more than 16 lower messages that all serve other recipients. A held send answers `not-ready`,
+pending one behind more than 16 lower messages that all serve other recipients, or behind a lower sequence that does
+not decode. A held send answers `not-ready`,
 which refunds its attempt, and is due again 50 ms later (`AL_SUBMISSION_NOT_READY_RETRY_MS`), capped at its expiry;
 the hold names nothing. A pending predecessor holds its successors until it is sent, ends, is superseded or expires,
 so the hold is bounded by its TTL, not by sending, and one recipient's stuck leg holds a successor row that serves
@@ -746,7 +748,7 @@ failed read names nothing and never changes the send's result. Repairs, retransm
 forwards, dequeue-phase first sends (attempt identity `["queue", …]`, the durable lane's dequeued `WS_OUTBOX` and
 `RTC_OUTBOX` rows) and unordered sends are never held; dequeue-phase sends are not covered by the gate. A predecessor
 that settled, expired, was superseded or cancelled, has a complete receipt, or was never admitted holds nothing, and
-so does a sequence whose rows fail to read or decode.
+so does a sequence whose rows do not decode; any other read failure fails the held send's claim.
 
 The parked row's key (`toALOutboundPendingControlId`: sender, control id and type) holds one control. A repeat of the
 parked control, compared without its per-copy transport fields, waits on it, `pending-control`, writing nothing; a

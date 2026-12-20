@@ -350,6 +350,27 @@ describe('the predecessor gate on an ordered track\'s first sends', () => {
         expect(harness.carrier.sent).toEqual(['m-2']);
     });
 
+    it('sends no first send ahead of a pending predecessor whose row a transient store failure leaves unread', async () => {
+        const harness = createGateHarness();
+        harness.carrier.answers.set('m-1', [NOT_READY_FOR_LONG]);
+        await admitTrackSends(harness, ['m-1']);
+        await runUntilNothingDue(harness);
+        const unread = (await readFirstSendSnapshot(harness, 'm-1')).entry.key;
+        const reads = harness.stores.admissionStore;
+        const readWork = reads.readWork.bind(reads);
+        vi.spyOn(reads, 'readWork').mockImplementation(async (key) => {
+            if (isKeysEqual(key, unread)) {
+                throw new Error('store unavailable');
+            }
+            return await readWork(key);
+        });
+        await admitTrackSends(harness, ['m-2']);
+
+        await runUntilNothingDue(harness);
+
+        expect(harness.carrier.sent).toEqual([]);
+    });
+
     it('attempts a first send whose pending predecessor\'s receipt is already complete: that send completes unsent', async () => {
         const harness = createGateHarness();
         harness.carrier.answers.set('m-1', [NOT_READY_FOR_LONG]);
@@ -361,7 +382,16 @@ describe('the predecessor gate on an ordered track\'s first sends', () => {
         vi.spyOn(reads, 'readSendGuards').mockImplementation(async (message, send) => {
             const guards = await readGuards(message, send);
             return message.id.msgId === predecessorMsgId && guards.kind === 'current'
-                ? { ...guards, receiptState: { ...guards.receiptState!, expectedPeerIds: [] } }
+                ? {
+                    ...guards,
+                    receiptState: {
+                        ...guards.receiptState!,
+                        expectedPeerIds: ['receiver'],
+                        ackedPeerIds: ['receiver'],
+                        outsideAudiencePeerIds: [],
+                        refusedPeers: []
+                    }
+                }
                 : guards;
         });
         await admitTrackSends(harness, ['m-2']);

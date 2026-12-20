@@ -6931,7 +6931,7 @@ option texts were the drafted options with their costs. The shortened wording sh
     `readSendGuards`); each lower message removes the recipients it serves, and the walk stops at
     an empty set, a message serving everyone, a sequence with no index row, or after
     `AL_OUTBOUND_WORK_PAGE_SIZE` (16) lower sequences. Past that bound nothing holds, so a send can
-    pass a pending lower send only behind more than 16 lower messages that all serve other
+    pass a pending lower send behind more than 16 lower messages that all serve other
     recipients. Pending means the send row is new, retrying or reserved and before its deadline, it
     did not settle `completed` earlier in the running batch (an in-memory set the lane clears at
     each selection: a batch releases its claims only as it ends), its message has not ended, its
@@ -6940,9 +6940,11 @@ option texts were the drafted options with their costs. The shortened wording sh
     expired, superseded, cancelled, receipt-complete or never admitted holds nothing. A pending
     predecessor holds its successors until it is sent, ends, is superseded or expires: bounded by
     its TTL, not by sending. One recipient's stuck leg holds a successor row that serves several
-    recipients, the others included. A sequence whose rows fail to read or decode (a settled row
-    whose canonical message is already gone, a corrupt row, a store failure) holds nothing and ends
-    the walk: another message's row never fails the held send's claim. A lower message with no
+    recipients, the others included. A sequence whose rows do not decode (a settled row whose
+    canonical message is already gone, a corrupt row) holds nothing and ends the walk, the second way
+    a send can pass a pending lower one; another message's corrupt row never fails this claim. Any
+    other read failure (a store error) fails the claim, as every read before an attempt does, rather
+    than let the send pass a predecessor it could not read. A lower message with no
     `initial` first send (dispatched at dequeue) serves nobody in the walk, which goes on below it:
     that can hold a send behind an older one, never let it pass a pending `initial` send; stopping
     there instead would. A held send answers `not-ready` (its attempt is refunded) due again
@@ -6952,13 +6954,13 @@ option texts were the drafted options with their costs. The shortened wording sh
     pending, due first sends through `ALOutboundRepairExpedite.expediteRow(id, 1)`, so a backlog
     drains from its lowest pending send upwards inside the running batch. Each successor row is
     named at most once a batch (an in-memory set cleared at each selection, as the completed set
-    is), so a message's k completed copies do not name each successor copy k times. They take
-    places in D1125's one bound, with no second counter, and so depend on its provisional
-    selection-close rule: a successor named after the batch's last selected claim began goes to
-    the next selection. Successor rows compete with repair hints for the same places and held
-    slots: the held rows are capped at a page (`maxHeldRows`), and a hint named once successor rows
-    fill them is not held, so it falls back to the batch its commit owes. Naming runs after the send settled and outside its attempt: a
-    failed read names nothing and never changes the completed send's result.
+    is), so a message's k completed copies do not name each successor copy k times. They take places
+    in D1125's one bound, with no second counter, and so depend on its provisional selection-close
+    rule: a successor named after the batch's last selected claim began goes to the next selection.
+    Successor rows compete with repair hints for the same places and held slots: the held rows are
+    capped at a page (`maxHeldRows`), and a hint named once successor rows fill them is not held, so
+    it falls back to the batch its commit owes. Naming runs after the send settled and outside its
+    attempt: a failed read names nothing and never changes the completed send's result.
   - Repairs, retransmits, first-hop resends, past-end forwards (D1126), dequeue-phase first sends
     and unordered sends pass ungated. Dequeue-phase first sends are not covered: their attempt
     identity is `["queue", attempts, startTs]`, not `initial`
@@ -7026,9 +7028,10 @@ option texts were the drafted options with their costs. The shortened wording sh
   | #1195 with this, cbcebd1a3c | 5 pass (one run's copy was not lost); 66; gap to repair under 0.11 s | 4 pass, 1 fail at the count (38); gap to repair 0.3 to 2.0 s; no skips            |
 
   Every pass had at least one drain with `promoted` above 0. D573's charge was not read; what was
-  read is the seq 2 copies the receiver refused: 1 a run on both #1195 bases and 4 to 5 on `main`, whose rewrite stays on
-  through the 64 sends. Every measured repair on the #1195 bases arrived inside the receiver's 7 s
-  wait (2.6 s at most); at 6x on #1195's head none arrived before it gave up.
+  read is the seq 2 copies the receiver refused: 1 a run on both #1195 bases and 4 to 5 on `main`,
+  whose rewrite stays on through the 64 sends. Every measured repair on the #1195 bases arrived
+  inside the receiver's 7 s wait (2.6 s at most); at 6x on #1195's head none arrived before it gave
+  up.
 - Code and tests: `packages/shared/alm/outbound/track-order/al-outbound-predecessor-gate.ts`,
   `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`; tests
   `packages/tests/shared/alm/outbound/al-outbound-held-backlog-order.test.ts` and
