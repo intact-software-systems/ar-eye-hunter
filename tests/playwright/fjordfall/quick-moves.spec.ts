@@ -2,6 +2,33 @@ import { expect, test } from '@playwright/test';
 
 import { button, worldFile } from './studio-controls.ts';
 
+test('Moves points to swimming and the trout highlights Swim now even on dry land', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Moves']) {
+        await button(page, name).click();
+    }
+    const life = button(page, 'Bring to life');
+    await expect.soft(life).toContainText(/Swim.*Fly.*Drive/, { timeout: 2000 });
+    await expect.soft(life).toHaveAccessibleDescription(/Swim.*Fly.*Drive/, { timeout: 2000 });
+    await life.click();
+    const swim = button(page, 'Swim now');
+    await expect(swim).toBeEnabled();
+    await expect(swim).toHaveCSS('background-color', 'rgb(96, 237, 195)', { timeout: 2000 });
+    await expect(button(page, 'Fly now')).not.toHaveCSS('background-color', 'rgb(96, 237, 195)');
+    await expect(page.getByRole('group', { name: 'Customise' })).toBeVisible();
+});
+
+test('a car can still swim without a swimming recommendation', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'More starters', 'Car', 'Use starter', 'Make 3D', 'Bring to life']) {
+        await button(page, name).click();
+    }
+    const swim = button(page, 'Swim now');
+    await expect(swim).toBeEnabled();
+    await expect(swim).not.toHaveCSS('background-color', 'rgb(96, 237, 195)');
+    await expect(button(page, 'Drive now')).toBeEnabled();
+});
+
 for (const move of ['Drive', 'Walk', 'Crawl', 'Swim']) {
     test(move + ' now gives control of one editable copy', async ({ page, hasTouch }) => {
         if (move === 'Walk' || move === 'Crawl') {

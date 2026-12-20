@@ -49,8 +49,8 @@ export function proposeMoves({ studio, source }: QuickMovesProps): MoveChoices {
     }
     const preferred = resolvePreferredMove(source);
     const local = offers.filter((offer) => offer.destination === origin);
-    const candidates = local.length ? local : offers;
-    const suggested = candidates.find((offer) => offer.move === preferred) ?? candidates[0];
+    const candidates = preferred === 'Swim' || !local.length ? offers : local;
+    const suggested = candidates.find((offer) => offer.move === preferred) ?? local[0] ?? offers[0];
     const shore = proposeShore(studio, source, origin);
     if (shore) {
         offers.push(shore);
@@ -97,12 +97,17 @@ function driveNow(studio: Studio, origin: FjordWorld, source: WorldObject) {
 const landStart = { kind: 'Vehicle', fallback: 'Grasslands' } as const;
 const skyStart = { kind: 'Bird', fallback: 'Sky Islands' } as const;
 
+function travelModel({ studio, source }: QuickMovesProps, origin: FjordWorld, move: TravelControl | Gait) {
+    if (move === 'Drive') {
+        return driveNow(studio, origin, source);
+    }
+    return move === 'Fly' ? proposeTravel(origin, source, move) : proposeGait(origin, source, move);
+}
+
 function proposeTravelMoves(studio: Studio, source: WorldObject, origin: FjordWorld) {
     const offers: MoveOffer[] = [];
     for (const move of ['Fly', 'Drive', 'Walk', 'Crawl'] as const) {
-        const model = move === 'Drive' ? driveNow(studio, origin, source) : move === 'Fly'
-            ? proposeTravel(origin, source, move)
-            : proposeGait(origin, source, move);
+        const model = travelModel({ studio, source }, origin, move);
         if (typeof model === 'string') {
             continue;
         }
