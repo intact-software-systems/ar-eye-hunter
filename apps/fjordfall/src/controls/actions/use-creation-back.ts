@@ -2,6 +2,13 @@ import { useEffect, useRef } from 'react';
 
 import type { Studio } from '../../world/studio.ts';
 
+interface BackNavigation {
+    readonly studio: Studio;
+    readonly active: boolean;
+    readonly back: () => void;
+    readonly home: () => void;
+}
+
 // Remember visits, never copies of the world. WorkspaceTabs owns the drafts and previews.
 export function useCreationBack(studio: Studio, home: () => void) {
     const { mode, pending, draft, world, editing } = studio.snapshot();
@@ -23,32 +30,28 @@ export function useCreationBack(studio: Studio, home: () => void) {
         const previous = stages.at(-2);
         if (previous) {
             stages.pop();
+            studio.mode(previous);
+            return;
         }
-        if (previous || current.mode !== 'Draw') {
-            studio.mode(previous ?? (current.mode === 'Build' && draft ? 'Create' : 'Draw'));
-        }
-        else {
+        if (current.mode === 'Draw') {
             home();
+            return;
         }
+        studio.mode(current.mode === 'Build' && draft ? 'Create' : 'Draw');
     }
     useEffect(() => {
         if (studio.room) {
             return;
         }
-        if (path.current.world !== world.id) {
+        const stages = path.current.stages;
+        if (path.current.world !== world.id || mode === 'Draw') {
             path.current = { world: world.id, stages: [mode] };
         }
-        const stages = path.current.stages;
-        if (stages.at(-1) !== mode) {
-            if (mode === 'Draw') {
-                path.current.stages = [mode];
-            }
-            else if (stages.at(-2) === mode) {
-                stages.pop();
-            }
-            else {
-                stages.push(mode);
-            }
+        else if (stages.at(-2) === mode) {
+            stages.pop();
+        }
+        else if (stages.at(-1) !== mode) {
+            stages.push(mode);
         }
         return listenForBack({ studio, active, back, home });
     }, [studio, world.id, mode, active, pending, editing, home]);
@@ -73,11 +76,14 @@ function dismissTools() {
     return !!hide;
 }
 
-interface BackNavigation {
-    readonly studio: Studio;
-    readonly active: boolean;
-    readonly back: () => void;
-    readonly home: () => void;
+function dismissDialog(dialog: HTMLDialogElement) {
+    const exit = dialog.querySelector<HTMLButtonElement>('[data-creation-back]');
+    if (exit) {
+        exit.click();
+    }
+    else if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) {
+        dialog.close();
+    }
 }
 
 function listenForBack({ studio, active, back, home }: BackNavigation) {
@@ -95,35 +101,27 @@ function listenForBack({ studio, active, back, home }: BackNavigation) {
         const dialog = document.querySelector<HTMLDialogElement>('dialog[open]:focus-within') ??
             document.querySelector<HTMLDialogElement>('dialog[open]');
         if (dialog) {
-            const exit = dialog.querySelector<HTMLButtonElement>('[data-creation-back]');
-            if (exit) {
-                exit.click();
-            }
-            else if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) {
-                dialog.close();
-            }
-            arm();
-        }
-        else if (!active && dismissTools()) {
-            arm();
+            dismissDialog(dialog);
         }
         else if (active) {
             back();
-            arm();
         }
-        else {
+        else if (!dismissTools()) {
             home();
+            return;
         }
+        arm();
     }
     function escape(event: KeyboardEvent) {
         if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) {
             return;
         }
-        if (active || dismissTools()) {
-            event.preventDefault();
-            if (active) {
-                back();
-            }
+        if (!active && !dismissTools()) {
+            return;
+        }
+        event.preventDefault();
+        if (active) {
+            back();
         }
     }
     window.addEventListener('popstate', previous);

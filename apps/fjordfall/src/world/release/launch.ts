@@ -99,9 +99,10 @@ export function prepareWaterPlacement(input: DestinationCopy & { readonly gridSn
     const { destination, gridSnap } = input;
     const boat = pending.abilities?.enabled.includes('Float');
     const item = findSpot(destination, { pending, gridSnap, clearAhead: boat ? 4 : 0 }, 'Water');
-    return typeof item === 'string'
-        ? item
-        : trial({ destination, item, kind: boat ? 'Boat' : 'Building', surface: 'Water' });
+    if (typeof item === 'string') {
+        return item;
+    }
+    return trial({ destination, item, kind: boat ? 'Boat' : 'Building', surface: 'Water' });
 }
 
 export function prepareLaunch(input: LaunchInput): Launch | LaunchSearch | string {
@@ -115,7 +116,7 @@ export function prepareLaunch(input: LaunchInput): Launch | LaunchSearch | strin
     }
     const conflict = source.abilities?.enabled.find((name) =>
         name !== ability && !(isTravelControl(ability) && isTravelControl(name)) &&
-        (controlsMotion(name) || name === 'Move' || name === 'Follow' || name === 'Pick up' || name === 'Spin')
+        (controlsMotion(name) || ['Move', 'Follow', 'Pick up', 'Spin'].includes(name))
     );
     if (conflict) {
         return 'Remove ' + conflict + ' first to launch as ' + kind + '.';
@@ -160,20 +161,17 @@ function findLaunchSpot(
     }
     const surface = launches[kind].surface;
     const item = findSpot(destination, { pending, radius, clearAhead: kind === 'Boat' ? 4 : 0 }, surface);
-    if (kind === 'Vehicle' && (typeof item === 'string' || mode === 'map')) {
-        const land = findSpot(destination, { pending, radius }, 'Land');
-        if (
-            typeof land !== 'string' &&
-            (typeof item === 'string' || Math.hypot(land.x - pending.x, land.z - pending.z) <
-                    Math.hypot(item.x - pending.x, item.z - pending.z))
-        ) {
-            return { destination, kind, item: land, surface: 'Land' as const };
-        }
-        if (typeof item === 'string') {
-            return 'No clear road or land nearby. Try another area.';
-        }
+    if (kind !== 'Vehicle' || (mode === 'initial' && typeof item !== 'string')) {
+        return typeof item === 'string' ? item : { destination, kind, item, surface, companion };
     }
-    return typeof item === 'string' ? item : { destination, kind, item, surface, companion };
+    const land = findSpot(destination, { pending, radius }, 'Land');
+    const distance = (spot: GroundPoint) => Math.hypot(spot.x - pending.x, spot.z - pending.z);
+    if (typeof land !== 'string' && (typeof item === 'string' || distance(land) < distance(item))) {
+        return { destination, kind, item: land, surface: 'Land' };
+    }
+    return typeof item === 'string'
+        ? 'No clear road or land nearby. Try another area.'
+        : { destination, kind, item, surface, companion };
 }
 
 function findSwimmingHome(

@@ -10,12 +10,8 @@ import {
 import { decodeWorkspace, type WorkspaceLayout } from '../settings/workspace-layout.ts';
 import { decodeSoundSettings, type SoundSettings } from '../sound-bank.ts';
 
-const tasks = ['placement', 'paper', 'sculpture', 'build'] as const;
+const tasks = ['placement', 'sculpture', 'build'] as const;
 export type ToolTask = typeof tasks[number];
-
-function decodeAdvanced(value: unknown) {
-    return tasks.filter((task) => Array.isArray(value) && value.includes(task));
-}
 
 export interface DeviceChoices {
     readonly advanced: readonly ToolTask[];
@@ -44,8 +40,9 @@ function openDevicePreferences() {
 export async function readDevicePreferences(): Promise<DeviceChoices> {
     const store = await openDevicePreferences();
     try {
+        const advanced = await store.get('advanced');
         return {
-            advanced: decodeAdvanced(await store.get('advanced')),
+            advanced: Array.isArray(advanced) ? tasks.filter((task) => advanced.includes(task)) : [],
             explorer: decodeExplorer(await store.get('explorer')),
             sound: decodeSoundSettings(await store.get('sound')),
             workspace: decodeWorkspace(await store.get('workspace')),

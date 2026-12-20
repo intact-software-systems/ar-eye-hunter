@@ -58,10 +58,10 @@ const notices = {
     wildlife: { label: 'Ambient wildlife', failure: 'This choice lasts for this session.' }
 };
 
-export function useAdvancedSettings() {
+export function useDeviceSettings() {
     const settings = useContext(DeviceContext);
     if (!settings) {
-        throw new Error('Advanced tools need device preferences.');
+        throw new Error('Settings need device preferences.');
     }
     return settings;
 }
@@ -75,10 +75,7 @@ export function useAmbientWildlife() {
 }
 
 export function useExplorer() {
-    const settings = useContext(DeviceContext);
-    if (!settings) {
-        throw new Error('Explorer controls need device preferences.');
-    }
+    const settings = useDeviceSettings();
     return {
         explorer: settings.explorer,
         busy: settings.busy,
@@ -88,10 +85,7 @@ export function useExplorer() {
 }
 
 export function useSoundSettings() {
-    const settings = useContext(DeviceContext);
-    if (!settings) {
-        throw new Error('Sound controls need device preferences.');
-    }
+    const settings = useDeviceSettings();
     return {
         sound: settings.sound,
         busy: settings.busy,
@@ -183,16 +177,13 @@ export function DevicePreferences({ children, audio }: DevicePreferencesProps) {
 }
 
 export function DeviceSettings({ studio }: { readonly studio: Studio; }) {
-    const settings = useContext(DeviceContext);
+    const settings = useDeviceSettings();
     const controls = useRef<HTMLFieldSetElement>(null);
     const workspace = useRef<HTMLFieldSetElement>(null);
     const scenery = useRef<HTMLFieldSetElement>(null);
     function jump(target: HTMLFieldSetElement | null) {
         target?.focus({ preventScroll: true });
         target?.scrollIntoView({ block: 'start' });
-    }
-    if (!settings) {
-        throw new Error('Settings need device preferences.');
     }
     return (
         <div className="device-settings">

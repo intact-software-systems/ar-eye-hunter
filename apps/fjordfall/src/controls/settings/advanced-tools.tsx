@@ -5,7 +5,7 @@ import {
 } from 'react';
 
 import type { ToolTask } from '../persistence/device-preferences.ts';
-import { useAdvancedSettings } from './device-settings.tsx';
+import { useDeviceSettings } from './device-settings.tsx';
 
 export const TrayVisible = createContext(true);
 
@@ -16,7 +16,7 @@ interface AdvancedToolsProps {
 
 export function AdvancedTools({ task, children }: AdvancedToolsProps) {
     const visible = useContext(TrayVisible);
-    const { advanced, busy, notice, save } = useAdvancedSettings();
+    const { advanced, busy, notice, save } = useDeviceSettings();
     const remembered = advanced.includes(task);
     function remember() {
         const value = remembered ? advanced.filter((other) => other !== task) : [...advanced, task];

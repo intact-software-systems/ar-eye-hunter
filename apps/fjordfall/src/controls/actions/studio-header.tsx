@@ -15,9 +15,9 @@ import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
 import type { Studio } from '../../world/studio.ts';
 import { ObjectCommands } from '../build/object-commands.tsx';
 import type { SoundBank } from '../sound-bank.ts';
-import { useCreationBack } from './creation-back.ts';
 import { HomeButton } from './home-button.tsx';
 import { ResumePaper } from './resume-paper.tsx';
+import { useCreationBack } from './use-creation-back.ts';
 
 interface StudioHeaderProps {
     readonly resume: boolean;
