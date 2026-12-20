@@ -93,6 +93,30 @@ No large change observed in this sample. Room tests ran concurrently.
 Callbacks cannot establish input-to-display latency or physical phone
 performance. No CPU attribution is possible from these timings.
 
+## Review and final replay
+
+Independent review asked what happens if the player climbs again immediately
+after saving. Removing the tap on Keep playing reproduced a stuck confirmation.
+The [flight test](../../../../tests/playwright/fjordfall/keep-home.spec.ts)
+now climbs twice without that tap. On dc43f0a8a1 a new steering input clears
+the confirmation at the next status update. An idle simulation still leaves
+Draw another available. Undo and Redo restored the two heights on one ID.
+
+The two phone profiles passed all 20 cases for new homes, fresh paper and
+the complete journey. A suspected stale shelf when switching directly
+between drawings did not reproduce. The [draft test](../../../../tests/playwright/fjordfall/fresh-paper.spec.ts)
+compares exports after each switch. All nine final journey and draft checks passed across desktop Chromium and both phone profiles. All 2,661 unit tests passed again. The production build and test type
+check passed. Six first-visit tests measured **1,963,347 gzip response
+bytes** including offline installation, leaving 36,653 bytes under budget.
+
+On the preceding build all 22 older creation journey checks passed.
+The [room replay](../../../../tests/playwright/fjordfall/multiplayer.spec.ts)
+passed 38 of 40 checks. Two failures also reproduced separately on frozen
+a4fe308e1a with the same Chromium configuration. Tab did not focus Settings
+in the shared project dialog (line 727), and the phone screenshot did not
+show the expected hover marker in the sampled region (line 1078). Both
+remain open. Neither assertion was weakened.
+
 ## Still open
 
 The browser runs used scripted controls, including keyboard steering.
