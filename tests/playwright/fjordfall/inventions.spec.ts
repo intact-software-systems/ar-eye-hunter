@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test';
 
+import { failDatabaseOpen } from './fail-database-open.ts';
 import {
     button,
     drawBoot,
     drawSquare,
     hasDrawingAndWater,
+    holdWorldSave,
     picture,
     place,
     worldFile
@@ -88,6 +90,28 @@ test('attach a saved trout to a boot and play with the invention as one creation
     expect(world.objects[1].parts?.[0]).toMatchObject({ name: 'Creation 1', clip: { name: 'Spin' } });
 });
 
+const drawingHint = /your own drawing.*My library.*world/i;
+
+test('Combine waits for a successful search before explaining how to add a drawing', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Make 3D', 'Parts']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.evaluate(holdWorldSave, false);
+    await button(page, 'Combine').click();
+    await expect(page.getByText('Finding your drawings…')).toBeVisible();
+    await expect(page.getByText(drawingHint)).toHaveCount(0);
+    await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
+    await expect(page.getByText(drawingHint)).toBeVisible({ timeout: 2000 });
+    await button(page, 'Cancel').click();
+    await failDatabaseOpen(page, 'fjordfall-library', 'once');
+    await button(page, 'Combine').click();
+    await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+    await expect(page.getByText(drawingHint)).toHaveCount(0);
+    await expect(button(page, 'Wing')).toBeEnabled();
+});
+
 test('cancel both kit and saved drawing previews without attaching a part', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
@@ -95,12 +119,24 @@ test('cancel both kit and saved drawing previews without attaching a part', asyn
         await button(page, name).click();
     }
     const source = page.getByLabel('Copy from');
-    await picture(page, 'choose-part');
     await expect(page.getByLabel('Invention preview')).toHaveCount(0, { timeout: 1600 });
     const choices = page.getByRole('group', { name: 'Choose a part' });
     await expect(choices.getByRole('button')).toHaveCount(8);
-    await expect(choices).toBeInViewport({ ratio: .98 });
+    const hint = page.getByText(drawingHint);
+    for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
+        await page.setViewportSize(size);
+        await picture(page, 'choose-part-' + size.width);
+        await expect.soft(hint).toBeInViewport({ ratio: 1, timeout: 1500 });
+        await expect.soft(choices).toBeInViewport({ ratio: .98, timeout: 1500 });
+        for (const part of await choices.getByRole('button').all()) {
+            await part.click({ trial: true, timeout: 1800 });
+        }
+        await expect(source).toBeInViewport({ ratio: 1 });
+        await expect(button(page, 'Cancel')).toBeInViewport({ ratio: 1 });
+    }
+    await page.setViewportSize({ width: 320, height: 568 });
     await choices.getByRole('button', { name: 'Lamp' }).click();
+    await expect(hint).toHaveCount(0);
     const preview = page.getByLabel('Invention preview');
     const lamp = await preview.screenshot();
     await source.selectOption({ label: 'Sail · Kit' });
@@ -118,6 +154,7 @@ test('cancel both kit and saved drawing previews without attaching a part', asyn
     }
     const dialog = page.getByRole('dialog');
     await expect(source.locator('option:checked')).toHaveText('Creation 1 · Fjordfall');
+    await expect(hint).toHaveCount(0);
     expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     await dialog.getByRole('button', { name: 'Top', exact: true }).click();
     await expect(button(page, 'Attach part')).toBeEnabled();

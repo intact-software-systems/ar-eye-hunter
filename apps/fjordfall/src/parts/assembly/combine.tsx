@@ -93,6 +93,9 @@ function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close
                                 close={close}
                             />
                         )}
+                    {!room && index === undefined && !library?.notice && (
+                        <small>To copy your own drawing, save it in My library or place it in a world.</small>
+                    )}
                 </>
             )}
             {library?.notice && <small role="alert">{library.notice}</small>}

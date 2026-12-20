@@ -47,3 +47,9 @@ Resume still restores the previous play position. After moving a fish that may l
 One Creator could not tell what Auto would change on paper. Compact drawing controls now say Size. Choosing a width shows the value in pixels. Choosing Size returns to the tool default, which can vary with pressure and tool. The accessible name remains Brush width. The [compact regression](../../../../tests/playwright/fjordfall/contextual-tools.spec.ts) failed on Auto, then passed on WebKit and Chromium at 320 and 390 pixels, including selection and reset. The compact label still leaves the reset behaviour implicit.
 
 Both Creators explored starters. Those choices are editable examples. Neither selected a bird there. The [paper check](budgets.md) confirmed that drawing directly also works. We left that choice open and added no new starters.
+
+## Where do my own parts come from?
+
+Both Inventors used a kit wing. The second expected a drawing picker at Combine. With no other saved drawing there were eight kit choices and no explanation of how to get an original into that list.
+
+The [first-use message](repeat/choose-part-320.png) now explains that a drawing can be saved in My library or placed in a world. It only appears after a successful empty solo lookup, and goes away once a part is chosen. The first attempt squeezed buttons together in landscape. All eight now pass click checks in [short landscape](repeat/choose-part-568.png) and portrait on both engines. The [regression](../../../../tests/playwright/fjordfall/inventions.spec.ts) also checks the pending and error paths. Whether a fresh player can complete the two-drawing task remains open.
