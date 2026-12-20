@@ -171,8 +171,8 @@ The phone Creator expected [Play now](effortless/wake-before.jpg) to start playi
 
 | Wake up | Preview | Movement and destination |
 | --- | --- | --- |
-| Phone | [Reply](effortless/phone-reply.png) | [Choose](effortless/phone-choose.png) |
-| Tablet | [Reply](effortless/tablet-reply.png) | [Choose](effortless/tablet-choose.png) |
+| Phone | [Reply](effortless/390-reply.png) | [Choose](effortless/390-choose.png) |
+| Tablet | [Reply](effortless/820-reply.png) | [Choose](effortless/820-choose.png) |
 
 Six initial checks caught Escape, browser Back or Change movement leaving the preview or losing focus. One dismissal now returns to Choose how to play. Back to drawing deliberately leaves the preview. The [Wake checks](../../../../tests/playwright/fjordfall/wake-arrival.spec.ts) exercise both exits. The first pass cleared 22 checks. Review added focus on the destination group and a check for the copy warning after failure. All 18 focused rechecks passed. Keeping the chooser separate lets players see the destination before committing.
 
@@ -209,3 +209,20 @@ Saving and switching automatically would have changed the player's work without 
 ### Header recheck
 
 The first large-text repair above still split Saved and crowded Home. Both header tests failed. Let the labels use the flexible gap in the drawing bar. The [repaired header](effortless/header-final.png) fits at 320 × 568 with 20-pixel control text. Eight checks passed. Standard-size 320 × 568 screen captures matched the previous build byte for byte in both engines.
+
+## 8B and 8C · Current routes and the thirteen budgets
+
+The [interactive route records](current-routes.ts) add Wake, both unfinished-work returns and the folded library controls. Older observations remain separate. The following captures replay the [original budgets](budgets.md) in WebKit at both widths with touch enabled. Counts exclude inspection, waiting, scrolling and drawing time.
+
+| State | 390 × 844 | 820 × 1180 | Actions on each |
+| --- | --- | --- | --- |
+| Start and Undo | [Paper](effortless/390-paper.jpg) | [Paper](effortless/820-paper.jpg) | Start drawing 1. Undo 1. A centre touch painted one cell, then zero after Undo. |
+| Trout to 3D | [Model](effortless/390-model.jpg) | [Model](effortless/820-model.jpg) | Make 3D 1. Cancel from Shape by touch 1, leaving Shape open. Home from 3D 1. |
+| Placement | [Preview](effortless/390-preview.jpg) | [Preview](effortless/820-preview.jpg) | Bring into my world 1. More tools → Advanced 2. Keep here 1 from the valid default. |
+| Repeat | [Saved](effortless/390-saved.jpg) | [Saved](effortless/820-saved.jpg) | Draw another 1. After a centre tap the export had one new cell and one 490-cell trout. |
+| Edit and play | Selected resident | Selected resident | Edit creation 1, or Edit tools → Edit creation 2 just after placement. Play and Edit each 1. Home from Play 1. |
+| Return | Swim from Archipelago | Swim from Archipelago | Apply changes → Resume 1 to Follow fish and Become fish. Home → My library 1 to Creation 1. |
+
+All 13 sampled categories still met their budgets. An early script looked for Resume without starting Play first. That caller offers Play. The swimmer caller with a live session offers Resume (accessible name Resume play). Replaying from the correct caller resolved the difference. Specialist actions displaced from the saved screen remain under Edit tools. Draw another opens paper directly. Precise paint controls remain beside the stroke choices.
+
+The repeat candidate at e9bc177309 used 1,981,455 compressed response bytes in both first-visit measurements. All ten first-visit and offline checks passed. Later changes require a fresh measurement.

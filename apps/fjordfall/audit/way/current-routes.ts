@@ -2,6 +2,59 @@ import type { Route } from './routes.ts';
 
 export const current: readonly Route[] = [
     {
+        area: 'Arrival',
+        mode: 'Create',
+        from: 'Wake up preview',
+        action: 'Choose how to play',
+        to: 'Movement and destination choices',
+        priority: 'Clear',
+        evidence: 'Replay',
+        work: 'Draft',
+        note:
+            'Replaces Play now. The movement button places a copy. Opening this step leaves the paper untouched. See drawing/wake/wake-arrival.tsx and wake-arrival.spec.ts.',
+        exit: 'Change movement, Escape or browser Back returns to the preview. Back to drawing leaves it.',
+        images: ['effortless/{size}-reply.png', 'effortless/{size}-choose.png']
+    },
+    {
+        area: 'Personal work',
+        mode: 'Home',
+        from: 'Library card with a blocked copy',
+        action: 'Back to placement',
+        to: 'Unfinished Build preview',
+        priority: 'Clear',
+        evidence: 'Replay',
+        work: 'Draft',
+        note:
+            'Even if Draw hid the pending placement, this opens Build in one action. See library/placement/use-copy.tsx and library-play.spec.ts.',
+        exit: 'Cancel abandons the preview. Keep here commits it. The blocked copy was never placed.'
+    },
+    {
+        area: 'Personal work',
+        mode: 'Home',
+        from: 'Library over an unfinished resident edit',
+        action: 'Back to drawing',
+        to: 'Create with Apply changes and Cancel',
+        priority: 'Clear',
+        evidence: 'Replay',
+        work: 'Draft',
+        note:
+            'When an active edit is hidden under Draw or Build, return to the model. See world/studio/open-draft-copy.ts and library-play.spec.ts.',
+        exit: 'Cancel leaves the resident unchanged.'
+    },
+    {
+        area: 'Personal work',
+        mode: 'Home',
+        from: 'Saved drawing',
+        action: 'Copies, gifts & files',
+        to: 'Additional actions on this card',
+        priority: 'Clear',
+        evidence: 'Replay',
+        work: 'Placed',
+        note:
+            'Duplicate, gift and file actions share one disclosure. Opening it shares nothing. See library/collection/library-card.tsx and drawing-gift.spec.ts.',
+        exit: 'Use the same button to fold the choices.'
+    },
+    {
         area: 'Playing',
         mode: 'Home',
         from: 'Home with live swimmer',
@@ -183,7 +236,7 @@ export const current: readonly Route[] = [
         work: 'Draft',
         note:
             'The hint names the left and right picture edges. Front is an available single placement. See recheck.md, parts/assembly/combine.tsx and attachment-fit.spec.ts.',
-        exit: 'Front switches to a single wing before attachment.'
+        exit: 'Attach pair adds both. Front switches to a single wing before attachment.'
     },
     {
         area: 'Building',
