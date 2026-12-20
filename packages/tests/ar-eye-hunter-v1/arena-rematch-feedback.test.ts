@@ -24,6 +24,7 @@ import { MatchWinnerOverlay } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/
 import type { ArenaConnection } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-connection-contracts.ts';
 import {
     createSignallingPageReload,
+    createTabStorage,
     startQuietPageReloadAtSafePoint
 } from '../shared-web/page-reload/page-reload-fixtures.ts';
 
@@ -132,7 +133,7 @@ it('finishes only when the current membership confirmation is visible, and cance
 it('reloads a signalled page when its player chooses Play again, before confirming the next match', async () => {
     const facade = createSignallingPageReload();
     const reload = vi.fn<() => void>();
-    pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
+    pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: createTabStorage() });
     // A hand-over that keeps the room would hold the page on its build, so a client that asked for one would not reload.
     arena = {
         ...arena,
@@ -153,7 +154,7 @@ it('hands the room over before a signalled director page reloads at Play again',
     const facade = createSignallingPageReload();
     const reload = vi.fn<() => void>();
     const handOver = Promise.withResolvers<'released'>();
-    pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
+    pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: createTabStorage() });
     arena = { ...arena, handOverDirector: () => handOver.promise };
     await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
     facade.signal();
@@ -172,7 +173,7 @@ it('confirms the next match on a signalled director page that keeps the room', a
     const facade = createSignallingPageReload();
     const reload = vi.fn<() => void>();
     const setRematchReady = vi.fn(async () => undefined);
-    pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
+    pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: createTabStorage() });
     // A director that skipped the hand-over would reload, so only the room it kept holds the page on its build.
     arena = { ...arena, setRematchReady, handOverDirector: async () => 'kept' };
     await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
@@ -190,7 +191,7 @@ it('confirms on its build when the hand-over fails, no longer handing over', asy
     const setRematchReady = vi.fn(async () => undefined);
     const failure = new Error('The room could not be read.');
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
+    pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: createTabStorage() });
     arena = {
         ...arena,
         setRematchReady,
@@ -213,7 +214,7 @@ it('stays on its build and confirms when the room has another director it could 
     const facade = createSignallingPageReload();
     const reload = vi.fn<() => void>();
     const setRematchReady = vi.fn(async () => undefined);
-    pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
+    pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: createTabStorage() });
     arena = { ...arena, setRematchReady, handOverDirector: async () => 'superseded' };
     await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
     facade.signal();
@@ -230,7 +231,7 @@ it('ends the hand-over and sends nothing once its player leaves the result', asy
     const setRematchReady = vi.fn(async () => undefined);
     const handOver = Promise.withResolvers<'kept'>();
     const handOverDirector = vi.fn<ArenaConnection['handOverDirector']>(() => handOver.promise);
-    pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
+    pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: createTabStorage() });
     arena = { ...arena, setRematchReady, handOverDirector };
     await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
     facade.signal();

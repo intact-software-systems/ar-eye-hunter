@@ -8,7 +8,7 @@ import { FIXED_CHALLENGES } from '../../../../apps/dropworks/src/challenges/chal
 import type { WorkshopConnection } from '../../../../apps/dropworks/src/multiplayer/workshop-connection.ts';
 import type { WorkshopRound } from '../../../../apps/dropworks/src/multiplayer/workshop-round.ts';
 import { WorkshopView } from '../../../../apps/dropworks/src/multiplayer/workshop-view.ts';
-import { createSignallingPageReload } from '../../shared-web/page-reload/page-reload-fixtures.ts';
+import { createSignallingPageReload, createTabStorage } from '../../shared-web/page-reload/page-reload-fixtures.ts';
 
 /** The board as the view reads it: its page elements, and a player, overlay and scene that draw nothing. */
 function createBoard(): WorkshopView.Board {
@@ -73,7 +73,7 @@ function openSignalledView() {
     const view = new WorkshopView({
         board: createBoard(),
         localOnly: false,
-        pageReload: startPageReloadAtSafePoint({ pageReload: facade, reload })
+        pageReload: startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: createTabStorage() })
     });
     facade.signal();
     return { view, reload };

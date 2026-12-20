@@ -5152,10 +5152,18 @@ The question and its options, word for word as put to the maintainer:
 
   Answer: option 2, decided overnight under the maintainer's standing instruction of 2026-12-20 ("Choose evidence first
   if the recommended option is a hand-wave opinion by an agent. Then choose recommended options through the night."),
-  by the analysis session, not the maintainer's own pick. `use-returned-arena-outcome.ts` keeps the outcome in the
-  tab's `sessionStorage` only when `app.tsx` passes `pageReload.isSignalled()` at the return; pinned by
-  `app-diagnostics-lifecycle.test.ts` ("shows the result again when its player reloads the tournament bracket by hand",
-  "opens the page a signalled return to the tournament bracket reloads without the result its player left").
+  by the analysis session, not the maintainer's own pick. Built so that the stated consequence holds as written:
+  the page decides at the reload, not at the return, since a signal can come after the return while the player waits
+  at the bracket, and the page then reloads at once. `PageReloadAtSafePoint` marks the tab's `sessionStorage` just
+  before the reload it starts on a signal; the page that reload opens reads and clears the mark
+  (`wasOpenedBySignal()`). `use-returned-arena-outcome.ts` keeps every return in the tab's `sessionStorage` and
+  honours it only on a page a signal opened. So a signalled reload stays quiet at the bracket, the signal held before
+  the return or arriving after it; a reload by hand shows the result again, as on `main`, a reload by hand after a
+  signalled one included; a tab that refuses its storage shows it again. Pinned by `app-diagnostics-lifecycle.test.ts`
+  ("shows the result again when its player reloads the tournament bracket by hand", "opens the page a signalled
+  return to the tournament bracket reloads without the result its player left", "opens the page a signal reloads at
+  the tournament bracket without the result its player left", "shows the result again when its player reloads by
+  hand after a signalled reload") and `page-reload-at-safe-point.test.ts` ("the page a reload opens").
 - Builder's calls inside the rulings, not maintainer rulings (2026-12-19, by agreement with the coordinating
   session): "once per server build" holds per tab across reloads, remembered in the tab's `sessionStorage`, because a
   page whose web host still serves an older bundle than the API would otherwise reload into the same bundle and be

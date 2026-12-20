@@ -9,7 +9,10 @@ Status: not started; its own pull request after #1205 merges. #1205 built the si
 show again?" Options: "Keep the rule for every reload and change the journey"; "Remember the outcome only when the
 reload signal is held at that return (Recommended)"; "Drop the sessionStorage memory". Answer: the recommended option,
 decided overnight under the maintainer's standing instruction of 2026-12-20 by the analysis session, not the
-maintainer's own pick; awaiting the maintainer's ruling. D1116 records the options' consequences.
+maintainer's own pick; awaiting the maintainer's ruling. As built, the page decides at the reload: a reload the
+signal starts marks the tab, and only the page it opens honours the remembered return, so a signalled reload stays
+quiet at the bracket whether the signal came before or after the return, and a reload by hand shows the result again.
+D1116 records the options' consequences.
 
 ## What the readiness plan asks
 

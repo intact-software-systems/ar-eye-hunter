@@ -1,5 +1,15 @@
 // @vitest-environment happy-dom
-import { arenaRoomRef, ArenaRuntimeTestHarness, arenaSnapshot, emitAuthState, mockRallar, session, waitForState } from './arena-runtime-test-harness.ts';
+import {
+    arenaRoomRef,
+    ArenaRuntimeTestHarness,
+    arenaSnapshot,
+    emitAuthState,
+    mockRallar,
+    renderArenaOperations,
+    requireButton,
+    session,
+    waitForState
+} from './arena-runtime-test-harness.ts';
 
 import type { RallarRoomState } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import { createRallarGameEnvelope } from '@shared-web/game/mod.ts';
@@ -9,7 +19,6 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ArenaOperations } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/arena-operations.tsx';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 
@@ -226,24 +235,10 @@ describe('AR Eye Quick Join action and controls', () => {
     });
 
     async function renderOperations(): Promise<void> {
-        const current = arena.current;
-        if (!current) {
-            throw new Error('Arena hook is not mounted');
-        }
-        await act(async () =>
-            root.render(createElement(ArenaOperations, {
-                arena: current,
-                localColor: '#00ffff',
-                matchRemainingMs: 0
-            }))
-        );
+        await renderArenaOperations(arena, root);
     }
 
     function button(label: string): HTMLButtonElement {
-        const found = [...container.querySelectorAll('button')].find((element) => element.textContent === label);
-        if (!found) {
-            throw new Error(`Missing button: ${label}`);
-        }
-        return found;
+        return requireButton(container, label);
     }
 });

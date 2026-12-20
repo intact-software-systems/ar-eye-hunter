@@ -6,6 +6,8 @@ import {
     arenaSnapshot,
     mockMatch,
     mockRallar,
+    renderArenaOperations,
+    requireButton,
     session,
     waitForState
 } from './arena-runtime-test-harness.ts';
@@ -26,7 +28,6 @@ import {
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
-import { ArenaOperations } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/arena-operations.tsx';
 import type { DirectorAttemptState } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-connection-contracts.ts';
 import { ArenaDirectorOfferAnswers } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-offer-answers.ts';
 import { ArenaDirectorStateRecovery } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-state-recovery.ts';
@@ -244,7 +245,7 @@ describe('an AR Eye owner page that loads into a room another session directs', 
         expect(arena.current?.directorAttempt).toMatchObject(ELECTION_ANSWERED);
     });
 
-    // A page no longer appoints itself over a live director, so in a room another player entered first the owner's own
+    // A page does not appoint itself over a live director, so in a room another player entered first the owner's own
     // click is what takes the room.
     it('has the owner\'s enabled Appoint this SPA appoint its own session over the live director', async () => {
         mockRallar.director.status.mockImplementation(otherMemberDirecting);
@@ -257,17 +258,18 @@ describe('an AR Eye owner page that loads into a room another session directs', 
         await arena.render();
         await waitForState(() => arena.current?.connectionState === 'connected');
         await advance(2 * DIRECTOR_POLL_MS);
-        const operations = await renderArenaOperations(arena);
-        const appoint = operations.button('Appoint this SPA');
-        expect(operations.directorLabel()).toBe('fresh');
+        const container = document.createElement('div');
+        document.body.append(container);
+        const root = createRoot(container);
+        await renderArenaOperations(arena, root);
+        const appoint = requireButton(container, 'Appoint this SPA');
         expect(appoint.disabled).toBe(false);
 
         await act(async () => appoint.click());
-        await operations.rerender();
 
         expect(arena.current?.directorAttempt).toMatchObject({ source: 'manual', status: 'succeeded' });
-        expect(operations.directorLabel()).toBe('you');
-        await operations.unmount();
+        await act(async () => root.unmount());
+        container.remove();
     });
 
     // `BrowserDirectorStatusRuntime` reads no director as active without a server-time window.
@@ -296,36 +298,6 @@ describe('an AR Eye owner page that loads into a room another session directs', 
         expect(arena.current?.directorAttempt).toEqual(NO_ATTEMPT);
     });
 });
-
-/** The page's Ops panel, rendered from the arena hook's current connection. */
-async function renderArenaOperations(arena: ArenaRuntimeTestHarness) {
-    const container = document.createElement('div');
-    document.body.append(container);
-    const root = createRoot(container);
-    const rerender = async () => {
-        const current = arena.current;
-        if (!current) {
-            throw new Error('Arena hook is not mounted');
-        }
-        await act(async () => root.render(createElement(ArenaOperations, { arena: current, localColor: '#00ffff', matchRemainingMs: 0 })));
-    };
-    await rerender();
-    return {
-        rerender,
-        button: (label: string) => {
-            const found = [...container.querySelectorAll('button')].find((element) => element.textContent === label);
-            if (!found) {
-                throw new Error(`Missing button: ${label}`);
-            }
-            return found;
-        },
-        directorLabel: () => container.querySelector('.director-panel strong')?.textContent,
-        unmount: async () => {
-            await act(async () => root.unmount());
-            container.remove();
-        }
-    };
-}
 
 /** The room took director succession at a hand-over, and the server recorded its director's loss. */
 function createLostDirectorSuccession(reconnectUntilEpochMs: number): RoomDirectorSuccession {

@@ -44,9 +44,9 @@ export async function joinRelicHuntersWithKeeper(keeper: Page, hunter: Page): Pr
  * on a button that has since been disabled waits for the whole test timeout. Each pass therefore
  * clicks "Appoint this SPA" only while the page shows it enabled (not director, no attempt pending),
  * bounds that click, and retries until the start control settles enabled. A page does not appoint
- * over another player's live director, so a room that player entered first needs this click; the
- * click waits for two animation frames, and a software-rendered page draws one in about 750 ms on a
- * hosted runner, so the bound leaves room for several.
+ * over another player's live director, so a room that player entered first needs this click. The
+ * click waits for animation frames, and the owner's software-rendered page drew one about every
+ * 300 ms when measured, on main as well, so the bound leaves room for several.
  */
 export async function appointArenaDirector(scope: Page | Locator): Promise<void> {
     const appoint = scope.getByRole('button', { name: 'Appoint this SPA', exact: true });

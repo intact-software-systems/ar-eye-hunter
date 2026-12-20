@@ -13,7 +13,7 @@ const SERVER: PlatformBuild = { id: 'b'.repeat(40), committedAtEpochMs: 2_000 };
 function openPage() {
     const pageReload = new BrowserPageReload({ pageBuild: PAGE, tabStorage: createTabStorage() });
     const reload = vi.fn<() => void>();
-    const atSafePoint = startPageReloadAtSafePoint({ pageReload: pageReload.facade, reload });
+    const atSafePoint = startPageReloadAtSafePoint({ pageReload: pageReload.facade, reload, tabStorage: createTabStorage() });
     return {
         atSafePoint,
         reload,
@@ -123,7 +123,8 @@ describe('a page reload at the app\'s safe point', () => {
         for (let pageLife = 0; pageLife < 3; pageLife += 1) {
             const pageReload = new BrowserPageReload({ pageBuild: PAGE, tabStorage: REFUSING_TAB_STORAGE });
             const reload = vi.fn<() => void>();
-            startPageReloadAtSafePoint({ pageReload: pageReload.facade, reload }).reloadIfSafe(true);
+            startPageReloadAtSafePoint({ pageReload: pageReload.facade, reload, tabStorage: REFUSING_TAB_STORAGE })
+                .reloadIfSafe(true);
             pageReload.serverBuildSink(SERVER);
 
             expect(reload).not.toHaveBeenCalled();
@@ -142,5 +143,44 @@ describe('a page reload at the app\'s safe point', () => {
         later.atSafePoint.stop();
         later.signalNewerServer();
         expect(later.reload).not.toHaveBeenCalled();
+    });
+
+    describe('the page a reload opens', () => {
+        /** A page in the given tab whose app is at its safe point, and the quiet page a reload of it opens next. */
+        function openPageIn(tabStorage: ReturnType<typeof createTabStorage>) {
+            const pageReload = new BrowserPageReload({ pageBuild: PAGE, tabStorage });
+            const atSafePoint = startPageReloadAtSafePoint({ pageReload: pageReload.facade, reload: () => {}, tabStorage });
+            atSafePoint.reloadIfSafe(true);
+            return { atSafePoint, signalNewerServer: () => pageReload.serverBuildSink(SERVER) };
+        }
+
+        it('knows a signal reloaded it, and the page after it does not', () => {
+            const tab = createTabStorage();
+            const first = openPageIn(tab);
+            expect(first.atSafePoint.wasOpenedBySignal()).toBe(false);
+            first.signalNewerServer();
+
+            expect(openPageIn(tab).atSafePoint.wasOpenedBySignal()).toBe(true);
+            expect(openPageIn(tab).atSafePoint.wasOpenedBySignal()).toBe(false);
+        });
+
+        it('takes a reload with no signal held for a reload by hand', () => {
+            const tab = createTabStorage();
+            openPageIn(tab).atSafePoint.reloadIfSignalled();
+
+            expect(openPageIn(tab).atSafePoint.wasOpenedBySignal()).toBe(false);
+        });
+
+        it('never knows a signal reloaded it in a tab that refuses its storage', () => {
+            const pageReload = new BrowserPageReload({ pageBuild: PAGE, tabStorage: createTabStorage() });
+            const reload = vi.fn<() => void>();
+            startPageReloadAtSafePoint({ pageReload: pageReload.facade, reload, tabStorage: REFUSING_TAB_STORAGE })
+                .reloadIfSafe(true);
+            pageReload.serverBuildSink(SERVER);
+            expect(reload).toHaveBeenCalledTimes(1);
+
+            const next = startPageReloadAtSafePoint({ pageReload: pageReload.facade, reload, tabStorage: REFUSING_TAB_STORAGE });
+            expect(next.wasOpenedBySignal()).toBe(false);
+        });
     });
 });

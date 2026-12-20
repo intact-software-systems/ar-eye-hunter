@@ -5,22 +5,20 @@ import { Try } from '@shared/resilience/Either.ts';
 const RETURNED_OUTCOME_KEY = 'ar-eye-hunter.arena.returned-outcome';
 
 /**
- * The id of the last outcome this tab's player returned from. A return made while the page holds its reload signal is
- * kept in the tab's sessionStorage across the reload it starts: the reloaded page's tournament still holds that match,
- * and its result must not show again (D1116 Q8). Any other return is kept only in the page, so a reload by hand shows
- * the result again. Every outcome has its own id, so a later result shows. A tab that refuses its storage remembers
- * nothing and shows the result again.
+ * The id of the last outcome this tab's player returned from. Each return is kept in the tab's sessionStorage, and a
+ * page honours it only when a signal reloaded it (`PageReloadAtSafePoint.wasOpenedBySignal`): the reloaded page's
+ * tournament still holds that match, and its result must not show again (D1116 Q8), whether the signal came before
+ * the return or after it. A reload by hand shows the result again. Every outcome has its own id, so a later result
+ * shows. A tab that refuses its storage remembers nothing and shows the result again.
  */
-export function useReturnedArenaOutcome(): readonly [
+export function useReturnedArenaOutcome(openedBySignal: boolean): readonly [
     string | undefined,
-    (outcomeId: string, keptAcrossReload: boolean) => void
+    (outcomeId: string) => void
 ] {
-    const [returnedFrom, setReturnedFrom] = useState(readReturnedArenaOutcome);
-    return [returnedFrom, (outcomeId, keptAcrossReload) => {
+    const [returnedFrom, setReturnedFrom] = useState(() => openedBySignal ? readReturnedArenaOutcome() : undefined);
+    return [returnedFrom, (outcomeId) => {
         setReturnedFrom(outcomeId);
-        if (keptAcrossReload) {
-            Try.compute(() => sessionStorage.setItem(RETURNED_OUTCOME_KEY, outcomeId));
-        }
+        Try.compute(() => sessionStorage.setItem(RETURNED_OUTCOME_KEY, outcomeId));
     }];
 }
 

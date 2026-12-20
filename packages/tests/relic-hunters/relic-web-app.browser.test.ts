@@ -66,6 +66,7 @@ import { createBrowserTestStorage } from '../shared-test/browser-test-storage.ts
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import {
     createSignallingPageReload,
+    createTabStorage,
     startQuietPageReloadAtSafePoint
 } from '../shared-web/page-reload/page-reload-fixtures.ts';
 import { createTimedOutRoundSnapshots } from './relic-timeout-snapshot-fixture.ts';
@@ -811,7 +812,7 @@ it('keeps a signalled page on its expedition\'s results and into the rematch unt
     const facade = createSignallingPageReload();
     const reload = vi.fn<() => void>();
 
-    await renderApp(startPageReloadAtSafePoint({ pageReload: facade, reload }));
+    await renderApp(startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: createTabStorage() }));
     await waitFor(() => rallarMock.wsMessageHandler !== undefined && container.querySelector('.victory-panel') !== null);
     facade.signal();
     expect(reload).not.toHaveBeenCalled();

@@ -292,7 +292,7 @@ describe('AR Eye Hunter page reload', () => {
     function openSignalledApp() {
         const facade = createSignallingPageReload();
         const reload = vi.fn<() => void>();
-        const pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload });
+        const pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: sessionStorage });
         root = createRoot(container);
         return {
             reload,
@@ -311,12 +311,16 @@ describe('AR Eye Hunter page reload', () => {
         await act(async () => bracket?.click());
     }
 
-    /** The app as a reload opens it again in the same tab, no longer signalled. */
+    /**
+     * The app as a reload opens it again in the same tab, no longer signalled: a signalled reload if the page before
+     * reloaded on its signal, else a reload by hand.
+     */
     async function reopenApp(arena: ArenaConnection) {
         await act(async () => root?.unmount());
         root = createRoot(container);
         mockArena.current = arena;
-        await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
+        const pageReload = startQuietPageReloadAtSafePoint(sessionStorage);
+        await act(async () => root?.render(createElement(App, { pageReload })));
     }
 
     it('reloads a signalled director between matches, never during one', async () => {
@@ -365,10 +369,39 @@ describe('AR Eye Hunter page reload', () => {
         expect(container.querySelector('[aria-label="Match results"]')).toBeNull();
     });
 
-    it('shows a later result in the tab its player returned from an earlier one', async () => {
+    it('opens the page a signal reloads at the tournament bracket without the result its player left', async () => {
+        const completed = createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament });
+        const app = openSignalledApp();
+        await app.render(completed);
+        await returnToBracket();
+
+        app.signal();
+        expect(app.reload).toHaveBeenCalledTimes(1);
+        await reopenApp(completed);
+
+        expect(container.querySelector('[aria-label="Match results"]')).toBeNull();
+    });
+
+    it('shows the result again when its player reloads by hand after a signalled reload', async () => {
+        const completed = createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament });
+        const app = openSignalledApp();
+        await app.render(completed);
+        app.signal();
+        await returnToBracket();
+        await reopenApp(completed);
+        expect(container.querySelector('[aria-label="Match results"]')).toBeNull();
+
+        await reopenApp(completed);
+
+        expect(container.querySelector('[aria-label="Match results"]')).not.toBeNull();
+    });
+
+    it('shows a later result on the page a signal reloaded after its player returned from an earlier one', async () => {
         const app = openSignalledApp();
         await app.render(createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament }));
+        app.signal();
         await returnToBracket();
+        expect(app.reload).toHaveBeenCalledTimes(1);
 
         await reopenApp(createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete', 'match-2'), tournament }));
 

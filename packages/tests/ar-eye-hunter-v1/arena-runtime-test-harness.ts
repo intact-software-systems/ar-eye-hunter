@@ -17,6 +17,7 @@ import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { AsyncNotifications } from '@shared/cache/async-notifications.ts';
 
 import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
+import { ArenaOperations } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/arena-operations.tsx';
 import type { GameRealtimeMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { arenaRecentRooms, arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
 import { useRallarArena, type ArenaConnection } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/use-rallar-arena.ts';
@@ -249,6 +250,24 @@ export class ArenaRuntimeTestHarness {
         vi.restoreAllMocks();
         vi.clearAllMocks();
     }
+}
+
+/** Renders the page's Ops panel into `root` from the arena hook's current connection; again to show a later one. */
+export async function renderArenaOperations(arena: ArenaRuntimeTestHarness, root: Root): Promise<void> {
+    const current = arena.current;
+    if (!current) {
+        throw new Error('Arena hook is not mounted');
+    }
+    await act(async () => root.render(createElement(ArenaOperations, { arena: current, localColor: '#00ffff', matchRemainingMs: 0 })));
+}
+
+/** The button in `container` whose whole text is `label`. */
+export function requireButton(container: ParentNode, label: string): HTMLButtonElement {
+    const found = [...container.querySelectorAll('button')].find((element) => element.textContent === label);
+    if (!found) {
+        throw new Error(`Missing button: ${label}`);
+    }
+    return found;
 }
 
 export async function emitAuthState(state: RallarAuthState): Promise<void> {

@@ -8,7 +8,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 
 import { OnlineMatch } from '../../../apps/grumpy-town/src/online/online-match.ts';
 import { configureTestCacheRepositories } from '../configure-test-cache-repositories.ts';
-import { createSignallingPageReload } from '../shared-web/page-reload/page-reload-fixtures.ts';
+import { createSignallingPageReload, createTabStorage } from '../shared-web/page-reload/page-reload-fixtures.ts';
 
 const TOWN: GroupRef = { applicationId: 'grumpy-town', workspaceId: 'friends', groupId: 'square' };
 
@@ -22,7 +22,7 @@ function openTownPage() {
     const match = new OnlineMatch({
         root: document.createElement('div'),
         browser,
-        pageReload: startPageReloadAtSafePoint({ pageReload: facade, reload }),
+        pageReload: startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: createTabStorage() }),
         onLeave: () => {},
         onSolo: () => {}
     });

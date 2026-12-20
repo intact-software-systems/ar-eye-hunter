@@ -26,7 +26,7 @@ interface AppProps {
 export default function App({ pageReload }: AppProps) {
     const arena = useRallarArena();
     const presentation = useArenaPresentation(arena, Date.now);
-    const [returnedFrom, writeReturnedFrom] = useReturnedArenaOutcome();
+    const [returnedFrom, writeReturnedFrom] = useReturnedArenaOutcome(pageReload.wasOpenedBySignal());
     const outcome = resolveShownArenaOutcome(presentation.winnerMatch, arena, returnedFrom);
     usePageReloadAtSafePoint(pageReload, isArenaReloadSafePoint({ arena, showsOutcome: outcome !== undefined }));
     const [operationsOpen, setOperationsOpen] = useState(() =>
@@ -79,7 +79,7 @@ export default function App({ pageReload }: AppProps) {
                 pageReload={pageReload}
                 onReturnToBracket={() => {
                     if (outcome) {
-                        writeReturnedFrom(outcome.id, pageReload.isSignalled());
+                        writeReturnedFrom(outcome.id);
                     }
                     setOperationsOpen(true);
                     requestAnimationFrame(() => document.querySelector('[aria-label="Tournaments"]')?.scrollIntoView());
