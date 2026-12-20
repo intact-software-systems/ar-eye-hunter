@@ -47,7 +47,10 @@ export interface GapChain {
     /** The relay session's inbound rows. */
     readonly relayRows: ALAdmissionMemoryState;
     readonly frames: readonly ALMessage[];
-    /** Every signature the relays' and the leaf's pages started, which a drain waits for before it calls the chain quiet. */
+    /**
+     * Every WebCrypto signature the relays' and the leaf's page keys started, receipt or publication proof, which a drain
+     * waits for before it calls the chain quiet.
+     */
     readonly receiptSignatures: InboundTestReceiptSignatures;
 }
 

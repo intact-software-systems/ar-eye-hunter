@@ -37,7 +37,7 @@ interface RelayPath {
     readonly leaf: RtcRelayOverlayFixture;
     readonly registry: BrowserRallarDeliveryRegistry;
     readonly backend: InMemoryAdmissionBackend;
-    /** Every signature the relay's and the leaf's pages started. */
+    /** Every WebCrypto signature the relay's and the leaf's page keys started, receipt or publication proof. */
     readonly receiptSignatures: InboundTestReceiptSignatures;
 }
 

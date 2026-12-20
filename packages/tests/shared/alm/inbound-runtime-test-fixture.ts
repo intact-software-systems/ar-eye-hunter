@@ -381,9 +381,10 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
 }
 
 /**
- * Holds each receipt signature a runtime's signer started until it settles. WebCrypto signs outside the event loop, so
- * a signature may outlast any number of the store's turns: on a loaded machine, a run that counted turns alone ended
- * before the control it signed was written.
+ * Holds each signature it observes until it settles: every receipt proof a runtime's signer started, and, through
+ * `toObservedPublicationCrypto`, every WebCrypto signature of a page's key, receipt and publication proofs alike.
+ * WebCrypto signs outside the event loop, so a signature may outlast any number of the store's turns: on a loaded
+ * machine, a run that counted turns alone ended before the control it signed was written.
  */
 export class InboundTestReceiptSignatures {
     /** Each pending signature's settlement, whichever way it settles. */
@@ -397,7 +398,10 @@ export class InboundTestReceiptSignatures {
         return { kind: 'signed', signer: { signReceiptProof: (control) => this.hold(signer.signReceiptProof(control)) } };
     }
 
-    /** `crypto` whose every WebCrypto signature this holds: an RTC session signs its receipts with its page key. */
+    /**
+     * `crypto` whose every WebCrypto signature this holds, whatever it signs: an RTC session signs its receipts, and its
+     * own publications, with its page key.
+     */
     toObservedPublicationCrypto(crypto: AvailablePublicationCrypto): AvailablePublicationCrypto {
         return toPublicationCryptoSigningWith(crypto, (algorithm, key, data) => this.hold(crypto.subtle.sign(algorithm, key, data)));
     }
