@@ -39,7 +39,7 @@ const item: WorldObject = {
 const rock = { ...createObject(bay, 'rock', { x: 19, z: 27.5 }), sketch: createTrout() };
 const world = { ...bay, objects: [item, rock] };
 
-async function openEditor(fish = item) {
+async function openEditor(fish = item, scale?: number) {
     let slot: WorldSlot = { world: { ...bay, objects: [fish, rock] }, savedAt: 1 };
     const nextId = () => 'initial';
     const library = new WorldLibrary({
@@ -60,6 +60,9 @@ async function openEditor(fish = item) {
     studio.select(fish.id);
     await studio.editCreation();
     expect(studio.snapshot().editing).toEqual(fish);
+    if (scale !== undefined) {
+        expect(studio.update({ ...fish, scale })).toBe(true);
+    }
 
     const panel = document.body.appendChild(document.createElement('div'));
     const root = createRoot(panel);
@@ -99,6 +102,28 @@ it('keeps the obstacle in the loop trial and records only the repaired draft as 
         expect(studio.snapshot().world).toEqual(world);
         studio.history(false);
         expect(studio.selection).toEqual(item);
+    }
+    finally {
+        await close();
+    }
+});
+
+it('repairs a path that clips a rock after growing without leaving a valid home', async () => {
+    const first = { x: 14.5, z: 27.5, depth: .12 };
+    const fish: WorldObject = {
+        ...item,
+        scale: .5,
+        swim: { ...item.swim!, mode: 'Follow path', route: [first, { ...first, x: 15.5 }] }
+    };
+    expect(inspectWorld({ ...bay, objects: [fish, rock] }).issues).toEqual([]);
+    const { studio, panel, click, close } = await openEditor(fish, 1);
+    try {
+        click('Edit swimming');
+        expect(panel.textContent).toContain('Keep the swim path clear of solid creations.');
+        click('Remove last point');
+        click('Done');
+        expect(studio.selection).toEqual({ ...fish, scale: 1, swim: { ...fish.swim, route: [first] } });
+        expect(studio.snapshot().world.objects).toEqual([fish, rock]);
     }
     finally {
         await close();

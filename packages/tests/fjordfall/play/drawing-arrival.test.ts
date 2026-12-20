@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { createTestCourse } from '../../../../apps/fjordfall/src/play/create-test-course.ts';
+import { createTestCourse, swimmingCourse } from '../../../../apps/fjordfall/src/play/create-test-course.ts';
 import { idleInput, SoloPlay, type PlayFrame } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { releaseSites } from '../../../../apps/fjordfall/src/swimming/prepare-island.ts';
@@ -15,6 +15,25 @@ import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library
 
 const world = { ...createWorld('bay'), terrain: swimStarter('Archipelago') };
 const trout = { ...createObject(world, 'trout', { x: 0, z: 0 }), sketch: createTrout() };
+
+it('tries a perched draft at the surface and refuses a course that cannot fit its swim loop', () => {
+    const draft: WorldObject = {
+        ...trout,
+        height: 5,
+        solid: false,
+        swim: { mode: 'Free swim', personality: 'Curious', radius: 6, route: [] }
+    };
+    const course = swimmingCourse(world, draft, 'Resident');
+    expect(validateWorld(course!)).toEqual([]);
+    expect(course!.objects[0].height ?? 0).toBe(0);
+    expect(draft.height).toBe(5);
+
+    const loop: WorldObject = {
+        ...draft,
+        swim: { ...draft.swim!, mode: 'Follow path', route: [{ x: 180, z: 0, depth: .12 }] }
+    };
+    expect(swimmingCourse(world, loop, 'Resident')).toBeUndefined();
+});
 
 it('keeps linked targets in a private swimming trial and restores the original edit', () => {
     let serial = 0;
@@ -42,6 +61,8 @@ it('keeps linked targets in a private swimming trial and restores the original e
     session.view = { ...session.view, mode: 'Create', busy: false, status: 'Saved', world: original, draft: fish, editing: fish };
     tryObject(session, fish, 'creation');
     const trial = session.view.testing!.world;
+    expect(trial.terrain).toEqual(world.terrain);
+    expect(trial.objects[0]).toEqual(fish);
     expect(trial.objects.map((item) => item.id)).toEqual([fish.id, bell.id]);
     expect(validateWorld(trial)).toEqual([]);
     finishTest(session, false);

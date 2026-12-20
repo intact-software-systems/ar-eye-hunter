@@ -1,0 +1,32 @@
+.power-picker, .power-change {
+    display: grid;
+    gap: 4px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.power-picker > button {
+    flex-direction: column;
+    min-height: 48px;
+    padding: 2px;
+    gap: 2px;
+    font-size: 14px;
+    line-height: 1.15;
+}
+.power-picker > button .ability-icon { width: 22px; height: 22px; }
+.power-picker > button[aria-pressed=true] {
+    border-color: var(--mint);
+    box-shadow: inset 0 -3px var(--mint);
+}
+.power-change { grid-template-columns: 1fr 2fr; }
+.power-change > span, .power-picker > small { grid-column: 1 / -1; }
+
+.more-powers {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+.more-powers > button {
+    flex: 1 0 min-content;
+    padding-inline: 4px;
+    font-size: 14px;
+    line-height: 1.15;
+}

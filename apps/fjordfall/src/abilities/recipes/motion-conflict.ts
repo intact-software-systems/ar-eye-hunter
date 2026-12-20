@@ -1,8 +1,8 @@
 import type { WorldObject } from '../../world/fjord-world.ts';
 import {
     abilityLabel,
-    controlsMotion,
-    isTravelControl
+    isTravelControl,
+    movesCreation
 } from '../ability.ts';
 import type { MotionRecipe } from './motion-recipe.ts';
 
@@ -18,10 +18,7 @@ export function motionConflict(item: WorldObject, recipe: MotionRecipe) {
         return 'Remove the existing movement path first.';
     }
     const travel = recipe.kind === 'Fly' || recipe.kind === 'Vehicle';
-    const owner = enabled.find((name) =>
-        (controlsMotion(name) && !(travel && isTravelControl(name))) ||
-        ['Follow', 'Move', 'Spin', 'Pick up', 'Open and close'].includes(name)
-    );
+    const owner = enabled.find((name) => movesCreation(name) && !(travel && isTravelControl(name)));
     if (owner) {
         return 'Remove ' + abilityLabel(owner) + ' in Abilities first.';
     }

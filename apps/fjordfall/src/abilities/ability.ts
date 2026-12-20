@@ -57,9 +57,12 @@ export function controlsMotion(name: Ability) {
     return isTravelControl(name) || name === 'Float';
 }
 
+export function movesCreation(name: Ability) {
+    return !['Light up', 'Play sound', 'Bounce', 'Teleport'].includes(name);
+}
+
 export function hasNonSwimmingMotion(item: WorldObject) {
-    return !!item.behavior ||
-        !!item.abilities?.enabled.some((name) => !['Light up', 'Play sound', 'Bounce', 'Teleport'].includes(name));
+    return !!item.behavior || !!item.abilities?.enabled.some(movesCreation);
 }
 
 export function setAbility(item: WorldObject, name: Ability, on: boolean): WorldObject {
@@ -85,7 +88,7 @@ export function abilityConflict(item: WorldObject): string {
         return 'A rider needs a Move path without another behaviour.';
     }
     const control = enabled.find(controlsMotion);
-    const owners = enabled.filter((name) => ['Follow', 'Move', 'Pick up', 'Spin', 'Open and close'].includes(name));
+    const owners = enabled.filter((name) => movesCreation(name) && !controlsMotion(name));
     if (control) {
         owners.unshift(control);
     }

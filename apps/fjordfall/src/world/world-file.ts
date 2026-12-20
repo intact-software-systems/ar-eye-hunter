@@ -10,6 +10,7 @@ import {
 import { gameIssues } from '../games/game-definition.ts';
 import { validDrawing } from '../layers/drawing-layers.ts';
 import { validFacePaint } from '../materials/face-paint.ts';
+import { swimSiteIssue } from '../play/swimming/swim-issue.ts';
 import { validateTerrain } from '../terrain/validate-terrain.ts';
 import { groupIssue } from './collection.ts';
 import type { FjordWorld } from './fjord-world.ts';
@@ -112,7 +113,11 @@ function inspectPlacements(world: FjordWorld, issues: string[]) {
         return { world: undefined, issues };
     }
     const placed: PlacementBounds[] = [];
-    for (const box of bounds) {
+    for (const [index, box] of bounds.entries()) {
+        const water = swimSiteIssue(world.objects[index], world);
+        if (water) {
+            issues.push(water);
+        }
         const issue = placementIssue(box, placed, world.terrain);
         if (issue) {
             issues.push(issue);

@@ -1,7 +1,7 @@
 import { abilityConflict } from '../../abilities/ability.ts';
 import { computeLooseMounts } from '../../drawing/block-mount.ts';
 import { validateParts } from '../../parts/part-selection.ts';
-import { swimIssue } from '../../play/swimming/swim-issue.ts';
+import { swimMotionIssue } from '../../play/swimming/swim-issue.ts';
 import {
     animationIssue,
     resolvedActions,
@@ -35,7 +35,7 @@ export function objectIssues(item: WorldObject, cells: Uint8Array, world: FjordW
             issues.push('Choose a movement target that does not lead back to this creation.');
         }
     }
-    const problem = swimIssue(item, world);
+    const problem = swimMotionIssue(item);
     if (problem) {
         issues.push(problem);
     }

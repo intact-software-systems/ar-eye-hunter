@@ -13,7 +13,6 @@ import {
 
 import { ChallengeGoalContext, useWorkshopStep } from '../drawing/guide/challenge-hints.tsx';
 import { Reconnect } from '../rules/reconnect.tsx';
-import { SuggestedFlight } from '../swimming/quick-moves/suggested-flight.tsx';
 import { chooseSculpt, localSculptName } from '../world/build/brush-tools.tsx';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
@@ -83,7 +82,7 @@ interface WorkshopTrayProps extends WorkshopProps {
 function WorkshopTray({ tools, ...props }: WorkshopTrayProps) {
     const { tray, active, choose, sculpt, disabled } = tools;
     const { studio, item } = props;
-    const { tool, brush, editing } = studio.snapshot();
+    const { tool, brush } = studio.snapshot();
     const { open, show } = tray;
     const goal = useContext(ChallengeGoalContext);
     return (
@@ -109,8 +108,6 @@ function WorkshopTray({ tools, ...props }: WorkshopTrayProps) {
             <div className="workshop-tools" key={active} hidden={!open}>
                 <Reconnect studio={studio} item={item} />
                 <ChallengeGoalContext value={open && goal !== 'Place in world' ? goal : undefined}>
-                    {active === 'Powers' && !goal && !studio.room && !editing &&
-                        <SuggestedFlight studio={studio} source={item} />}
                     <TrayVisible value={open}>
                         <WorkshopTools {...props} active={active} choose={choose} finishKept={() => show(false)} />
                     </TrayVisible>

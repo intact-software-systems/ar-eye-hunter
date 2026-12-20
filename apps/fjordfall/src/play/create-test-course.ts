@@ -3,7 +3,7 @@ import { GRID_SIZE } from '../drawing/extrusion.ts';
 import { linkedObjects } from '../library/placement/external-references.ts';
 import { SELF } from '../rules/object-rule.ts';
 import { releaseSites } from '../swimming/prepare-island.ts';
-import { createTerrain, type TerrainMaterial } from '../terrain/landscapes.ts';
+import { createTerrain, type Terrain, type TerrainMaterial } from '../terrain/landscapes.ts';
 import { swimStarter } from '../terrain/starter-terrain.ts';
 import { transformCollection } from '../world/collection.ts';
 import {
@@ -14,6 +14,7 @@ import {
     type WorldObject
 } from '../world/fjord-world.ts';
 import { computeFootprint, projectedRadius } from '../world/geometry/footprint.ts';
+import { swimSiteIssue } from './swimming/swim-issue.ts';
 
 function track(trailer: boolean) {
     const edits: Record<string, TerrainMaterial> = {};
@@ -86,18 +87,22 @@ function platform(item: WorldObject) {
 
 export function swimmingCourse(world: FjordWorld, source: WorldObject, origin: 'Resident' | 'Library') {
     const objects = linkedObjects(world, source);
-    const course = createWorld('workshop');
-    // A resident already has a validated habitat. Keep its routes and linked targets in their original places.
-    if (origin === 'Resident' && world.terrain) {
-        return { ...course, terrain: world.terrain, objects };
+    // A draft can acquire Swim before its home moves to water.
+    if (origin === 'Resident' && world.terrain && !swimSiteIssue(source, world)) {
+        return { ...createWorld('workshop'), terrain: world.terrain, objects };
     }
     const targets = objects.slice(1);
-    const island = swimStarter('Sky Islands');
-    for (const terrain of targets.length && world.terrain ? [world.terrain, island] : [island]) {
-        const [site] = releaseSites({ terrain, objects: targets }, source);
-        if (site) {
-            const fish = transformCollection({ pending: source }, { ...source, ...site.water });
-            return { ...course, terrain, objects: [fish.pending, ...targets] };
+    const local = targets.length && world.terrain ? fitSwimCourse(world.terrain, source, targets) : undefined;
+    return local ?? fitSwimCourse(swimStarter('Sky Islands'), source, targets);
+}
+
+function fitSwimCourse(terrain: Terrain, source: WorldObject, targets: readonly WorldObject[]) {
+    const course = createWorld('workshop');
+    for (const site of releaseSites({ terrain, objects: targets }, source)) {
+        const { pending } = transformCollection({ pending: source }, { ...source, ...site.water, height: 0 });
+        const trial = { ...course, terrain, objects: [pending, ...targets] };
+        if (!swimSiteIssue(pending, trial)) {
+            return trial;
         }
     }
 }

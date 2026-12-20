@@ -5,12 +5,26 @@ import { computeFootprint, overlaps } from '../../world/geometry/footprint.ts';
 import { swimClearance } from './swimming-space.ts';
 
 export function swimIssue(item: WorldObject, world: FjordWorld) {
+    return swimMotionIssue(item) || swimSiteIssue(item, world);
+}
+
+export function swimMotionIssue(item: WorldObject) {
+    if (item.swim && hasNonSwimmingMotion(item)) {
+        return 'Remove other movement before swimming.';
+    }
+    if (item.swim?.mode === 'Follow path' && !item.swim.route.length) {
+        return 'Add a swim point.';
+    }
+    return '';
+}
+
+export function swimSiteIssue(item: WorldObject, world: FjordWorld, check: 'Home only' | 'Full route' = 'Full route') {
     const settings = item.swim;
     if (!settings) {
         return '';
     }
-    if (item.height || hasNonSwimmingMotion(item)) {
-        return 'Remove other movement before swimming.';
+    if (item.height) {
+        return 'Choose water at the surface before swimming.';
     }
     const terrain = world.terrain;
     const clearance = swimClearance(item);
@@ -19,10 +33,7 @@ export function swimIssue(item: WorldObject, world: FjordWorld) {
     if (!terrain || !swimmingWater(terrain, item, { ...clearance, height })) {
         return 'Choose deeper open water.';
     }
-    if (settings.mode === 'Follow path') {
-        if (!settings.route.length) {
-            return 'Add a swim point.';
-        }
+    if (check === 'Full route' && settings.mode === 'Follow path') {
         const solids = world.objects.filter((other) => other.id !== item.id && other.solid).map((other) =>
             computeFootprint(other)
         );
