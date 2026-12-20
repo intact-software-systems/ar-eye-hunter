@@ -496,7 +496,10 @@ describe('a request\'s second control, whose hint row already exists', () => {
         const [first, second] = admissions;
         expect(first).toMatchObject({ outcome: 'committed', commitAttemptCount: 1 });
         expect(first!.readOperationCount).toBeGreaterThan(0);
-        // As on main: its own control history entry commits, and the hint row its request already holds is not rewritten.
+        // Its own control history entry commits in one write; the hint row its request already holds is read, not
+        // rewritten. Three read sessions and one write are what origin/main's admission spends in this harness; the 18
+        // reads are this branch's diagnostic count, which main does not state (the store's own counter moved by 19
+        // between the two verdicts on both).
         expect(second).toMatchObject({
             outcome: 'committed',
             commitAttemptCount: 1,
