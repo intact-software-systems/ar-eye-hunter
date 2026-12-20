@@ -147,7 +147,7 @@ pair when that gap already asks over the same carrier and has a scheduled ask st
 - **What it costs.** Today the next arrival repeats an ask that was lost on the way; with step A the next ask is the
   scheduled one. And every scheduled ask names the message that revealed the gap
   (`packages/shared/alm/inbound/gap-renewal/al-inbound-gap-ask.ts:117-124`), which the sender reads before it answers
-  (`al-outbound-repair-admission.ts:167-173`); once that message has ended at the sender, the later asks get nothing,
+  (`al-outbound-repair-admission.ts:169-180`); once that message has ended at the sender, the later asks get nothing,
   where today a later arrival names a live one. Neither is measured.
 - **What it gives the shipped path.** Little. A Relic round track never holds more than one message behind a gap, so
   nothing changes for Relic. Only client state-sync events gain, and only when two or more queue behind a gap on a
@@ -238,15 +238,17 @@ revealed a gap asks for it, and either carrier's lane may skip it (`compute-al-s
 ### 5.3 `hop` and `subtree` receipts
 
 **Today.** They are a preview, out of reach of the browser's send option (`al-contract.ts:141`;
-`packages/shared/al-contracts/normalize-al-qos-policy.ts:480-490`), and no code outside tests asks for them. Under
+`packages/shared/al-contracts/normalize-al-qos-policy.ts:480-490`), and no application code asks for them; `hop` is only the policy's default for a message that states no delivery
+(`normalize-al-qos-policy.ts:324`), which a browser send always does. Under
 them a receiver behind a relay gets no gap repair, by D706 and the ruling of D1126, F1h: "Keep D706 and state the
 limit (Recommended)" (`docs/decisions/alm/d962-onwards.md:6424-6430`). Three gates hold that closed
 (`packages/shared/alm/inbound/control/al-inbound-control-admission.ts:446-450`,
 `packages/shared/alm/outbound/control/validate-al-outbound-relayed-nack.ts:27-47`,
 `is-al-inbound-recipient-receipt.ts:43-54`).
 
-**Design, step B1. The ruled limit stays as it is.** The three gates apply to the report as they apply to the gap
-NACK: under `hop` and `subtree` a receiver signs no report and a relay forwards none. Nothing is refused and nothing
+**Design, step B1. The ruled limit stays as it is.** The three gates judge one message each, so the report
+passes them through the message each missing range names (section 6): a range revealed under `hop` or `subtree` is not
+listed, and a relay forwards a report under the same checks as a gap NACK for that message. Nothing is refused and nothing
 new is asked.
 
 **Design, step B2.** There the report is the receiver's own word about delivery, end to end, and a `hop` receipt
@@ -268,10 +270,12 @@ nothing at the origin orders two controls of one receiver.
   record. A `local-inbox` record survives a reload, so its life does too, and the held messages it reports are still
   held. A volatile record dies with the page, so the next page starts a new life. A record dropped at the
   256-conversation cap or as unreadable starts a new life the same way.
-- Each report carries a number that grows only in commits that already write the record: the opening of a gap, an
-  ask, a held arrival, a skip. A report drawn by a repeated copy carries the current number and writes nothing.
-- The origin keeps, per conversation and receiver, the newest report: it takes a report of the same life with the
-  same or a higher number, or of a life made later, and ignores every other one. A new life voids the old life's
+- Each report carries a number that lives in the record and grows in every commit that writes the record, so it
+  adds no write. A report drawn by a repeated copy carries the current number and writes nothing.
+- The origin keeps, per conversation and receiver, the newest report: it replaces what it holds only on a
+  higher number of the same life, or on a life made later. A report with the same number is a repeat and changes
+  nothing. Step B2's delivery bounds, which come from the delivery-progress row and not from the record, are merged by
+  taking the highest, never replaced. A new life voids the old life's
   "holding": those copies are gone, so the origin may resend them.
 - A message the new life entered above is one it was never owed. The report shows it below the position and outside
   this life, and the origin counts the receiver out for that message, as a `before-entry` NACK does today
@@ -286,7 +290,7 @@ nothing at the origin orders two controls of one receiver.
 **Today.** For a receipted message a relay that forwards holds a pending row. It completes when the relay is ready
 and every child confirmed, then sends one closing ACK up
 (`packages/shared/alm/inbound/transition-al-pending-ack.ts:205-207`;
-`packages/shared/alm/inbound/admission/compute-al-inbound-admission.ts:429-446`). The relay's own forward row waits
+`packages/shared/alm/inbound/admission/compute-al-inbound-admission.ts:429-443`). The relay's own forward row waits
 for the child's ACK and gives up after three windows of 2 s (`normalize-al-qos-policy.ts:326`, `:332`;
 `al-outbound-repair-admission.ts:269-307`). Both rows live on the per-message ACK of the receivers below. The row
 also carries ruled behaviour: it follows a resend that arrives through a new parent
@@ -296,7 +300,9 @@ for a child placed late (`:137-157`), the fix ruled in D1126, F1r and F2: "Fix a
 
 **Design, step B1. The row lives on what it lives on today.** The ACK stays, so the relay's rows, the ruled fix and
 #1200's retry schedule are untouched. A relay passes a report toward the origin as it passes a gap NACK today,
-rewriting only who it is from and to and lowering the hop count, which lie outside the signature. It does not read it.
+by the message the report's first missing range names, rewriting only who it is from and to and lowering the hop
+count, which lie outside the signature. A report with no missing range, one that only says "holding" or "skipped",
+is routed by the room's layout alone, as an unheld gap NACK is today (`resolve-rtc-upstream-peer-id.ts:172-183`).
 
 **Design, step B2. The row would live on nothing, and the design does not choose that without the maintainer.** If
 the ACK of a hop-ordered message goes, a relay's rows for it never complete: each forward row would run its three
@@ -344,9 +350,17 @@ Rules:
 - **The origin answers a report as it answers a gap NACK today**, per missing sequence and never outside the audience
   it froze for that sequence (D1118; `packages/shared/multicast/publication/compute-rtc-repair-target-admission.ts:43-46`).
   The request budget and the hop limit carry over unchanged.
-- **"Holding" never confirms.** It stops the origin's resends of those messages, and it keeps the receipt of a held
-  message from running out while the receiver has it, which the plan's product statement asks for ("a send handle that
-  does not say `failed` while the receiver holds the message"). In step B1 the confirmation is still the ACK.
+- **"Holding" never confirms.** It stops the origin's resends of those messages. It does not change the receipt: a
+  held message's receipt still ends by its retry count, as today, because that count is one per message for all
+  receivers (`packages/shared/alm/outbound/attempt-deadline/compute-al-outbound-attempt-deadline.ts:23-29`). The plan's "a send handle
+  that does not say `failed` while the receiver holds the message" needs a count per receiver, which is slice 4's
+  (M4), paused. In step B1 the confirmation is still the ACK.
+- **Each missing range names the message that revealed it**, which the gap already stores
+  (`al-session-conversation.ts:23-34`). Every check and route a gap NACK passes today reads one named message, at
+  the relay (`al-inbound-control-admission.ts:260-321`) and at the origin (`al-outbound-repair-admission.ts:169-180`);
+  a report is routed, gated and answered by those messages in the same places. Receipt kinds are set per message, so
+  a range revealed under `hop` or `subtree` is not listed (5.3). The report is signed when any listed range's terms
+  sign; a receipted range whose signature fails is left out of the report.
 - **Step B2 only, never a false confirmation.** Only "delivered from … through" confirms. When the list of skipped
   ranges is full, "delivered from" moves up past the range that is dropped, so the report says nothing about it; that
   message's receipt then runs out at the sender. A receipted message froze the receiver's key when it was sent
@@ -387,9 +401,9 @@ There is no migration, no window in which both are spoken, and no legacy kept.
   sender of a refused frame is told nothing (`packages/shared/services/web-rtc-rx-streamer-service.ts:250-251`).
 - **The old controls keep their ids**, because WS and unordered RTC traffic still use them. So a new page refuses
   them by content, over RTC, for a hop-ordered message: a gap NACK and a `missing-seq` repair request, which name
-  their ordering key; and a `before-entry` NACK, at the point where the origin already reads the message a NACK names
-  (`al-outbound-repair-admission.ts:167-173`). In step B2 the ACK too, which names no ordering and for which the
-  origin reads nothing today, so that refusal needs a read that is not there now.
+  their ordering key; and a `before-entry` NACK, which names no ordering and for which the origin reads no message today
+  (`al-outbound-repair-admission.ts:169-180`), so that refusal needs a read that is not there now. In step B2 the ACK
+  too, with the same missing read.
 - **What a mixed room sees, for hop order over RTC only:** between an old and a new page, and between two new pages
   with an old relay on the way, no gap is repaired; a gap ends in the receiver's give-up and the app is told the
   skip. In step B2 no ordered receipt completes between them either, and such a send ends `receipt-exhausted`.
@@ -401,8 +415,10 @@ There is no migration, no window in which both are spoken, and no legacy kept.
 - **Stored state, which does reach shipped apps.** The receiver's conversation record gains required fields, and a
   record of the previous build lacks them. With no migration, the path ruled on 2026-12-18 applies as built: "Drop it
   and tell the app (Recommended)". Each `local-inbox` conversation stored by the previous build is dropped at its
-  next message and its app is told `conversation-broken` once, on WS conversations too, because every page keeps the
-  same record. A volatile conversation does not outlive the reload anyway. The schema id is not changed: that would
+  next message, and its held copies with it. The app is told `conversation-broken` for the sequences the drop may
+  have cost it, and nothing when the page held none and the next message is the next in order
+  (`al-session-conversation.ts:149-153`). This reaches WS conversations too, because every page keeps the same record,
+  and it happens the other way round in a rollback or in an old tab that takes over. A volatile conversation does not outlive the reload anyway. The schema id is not changed: that would
   empty the whole ALM database, unsent durable messages included, and tell nobody
   (`docs/rallar-alm-limits.md:652`). How many pages hold a `local-inbox` ordered conversation at an upgrade: not
   measured.
@@ -422,23 +438,23 @@ the path (the WS server's transport admission store), and the AppInbox cost, whi
 
 ## 9. Questions for the maintainer
 
-One at a time, in this order. Each is worded to be answered without this document. Q3 to Q5 are asked only if Q1
-picks the larger report.
+One at a time, in this order. Each is worded to be answered without this document. Q2 is asked if Q1 picks a report; Q3 to Q5
+only for the larger one.
 
 **Q1. How much of slice 3 to build.**
 
 "Slice 3, 'one report'. You chose it knowing no shipped app would use it yet; this is only about how much of it to
 build. What the code shows: today only the server sends ordered messages to pages, over WebSocket (Relic's round
-changes and state-sync events). Between pages over RTC only the test lanes do. Three things were not known when you
-chose. One: the report would not replace today's repair controls, because WebSocket and unordered messages keep
+changes and state-sync events). Between pages over RTC only the test lanes do. Three things you were not told when you chose. One: the report would not replace today's repair controls, because WebSocket and unordered messages keep
 using them, so ordered messages would have two repair protocols, the old one on WebSocket and the report on RTC,
-until the paused WebSocket slice. Two: after the upgrade, a page that kept an ordered conversation in storage is told
-once that the conversation broke. Three: if the report also carries delivery confirmations, relays lose a fix you
+until the paused WebSocket slice. Two: after the upgrade, a page that kept an ordered conversation in storage drops it, and
+its app is told the conversation broke wherever that may have cost messages. Three: if the report also carries delivery confirmations, relays lose a fix you
 ruled earlier ('Fix at the relay') and a preview receipt kind must be refused. How much should be built?"
 
 1. **The report for gaps only (Recommended).** One signed report replaces the two controls a page sends for a
    missing message, and tells the sender which later messages the page is holding and which it skipped. Delivery
-   confirmations stay as they are, so relays and receipts are untouched. A wire change between pages over RTC: until
+   confirmations stay as they are, so relays and receipts are untouched; a held message's receipt still ends as today
+   until the paused sender slice. A wire change between pages over RTC: until
    old tabs reload, ordered messages between old and new tabs get no gap repair, and the app is told the skip.
    Measured (unit level, one message lost, 20 behind it, with receipts): 24 controls and about 30 kB, against 64 and
    about 79 kB today. Nothing in a browser is measured.
@@ -447,7 +463,7 @@ ruled earlier ('Fix at the relay') and a preview receipt kind must be refused. H
    Measured (same case): 5 controls and about 8 kB. Nothing in a browser is measured.
 3. **No report; today's controls ask once per gap.** No wire change. A page stops asking again for every message held
    behind a gap. This is what the closed pull request #1172 did; it loses the repeat that today covers a lost first
-   ask. The server's code is untouched and it receives fewer of the controls it already handles.
+   ask, and later asks name the first message, which the sender may already have ended. The server's code is untouched and it receives fewer of the controls it already handles.
    Measured (same case): 26 controls and about 31 kB. On the shipped WebSocket path it changes nothing for Relic and
    little for state-sync; how often a gap opens there is not measured.
 4. **Build nothing now.** Keep this design until an app sends ordered messages between pages.
@@ -461,7 +477,7 @@ answers as if it had never been meant to get the message, the sender counts that
 'acknowledged' although one receiver skipped the message."
 
 1. **Failed, with a reason of its own that names the receivers (Recommended).** The handle ends `failed`, "skipped by
-   a receiver", when the receiver's report arrives. True, and the app can act on it.
+   a receiver", when the receiver's report arrives. A new public reason on the handle.
    Not measured.
 2. **Acknowledged, with the skipping receivers listed.** The handle ends `acknowledged` once all others confirmed; the
    skippers appear in a list beside it. Closest to today; an app that reads only the state sees success.
@@ -537,6 +553,8 @@ chain, then browsers. Nothing here has been run beyond section 3.
   than an ask, a report forwarded under a `hop` receipt. The mixed-version refusals of section 7 get one test each
   way, an old relay between two new pages included. The upgrade's `conversation-broken` gets a test on a record of
   the previous shape. The full-scope lane over `rtc` and `rtc-with-ws-fallback` is asked for before it is run.
+- **Slice 3's traffic limit**, for the plan's section 8: per conversation and receiver, one report per gap opening,
+  scheduled ask, skip and repeated copy, and none otherwise; checked by M-1's counts as a committed test.
 - **Not proof:** the sizes and counts of section 3 say nothing about a browser, a real link or a loaded machine.
 
 ## 11. Risks and what is open
