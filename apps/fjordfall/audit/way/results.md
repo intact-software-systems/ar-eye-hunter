@@ -28,8 +28,11 @@ The exclusions covered two account runs, two desktop hint runs and two tablet ru
 
 All 144 adjacent Home, library, invitation, keyboard and chooser checks passed on WebKit and Chromium at phone width. That run preceded the last missing-marker guard. Another 22 focused checks passed with the guard on phone and tablet.
 
+Another 130 phone and tablet checks passed before the final card refactor and Combine change. On the updated build all 62 Home, discovery trail, invention and Keep here checks passed. Both desktop hint cases passed. A local [guest offer](../../../../tests/playwright/fjordfall/multiplayer.spec.ts) passed through review and return, approval and leaving the room with both private worlds intact.
 
-The production build passed with a large-chunk warning. Desktop and phone each measured **1,978,721 gzip response bytes** on the first visit, 21,279 below the 2,000,000 limit. The ten first-visit and offline checks passed. The app unit run passed 2,665 tests in 341 files. Test type checking, the separate Atlas type check and the scoped source style check passed.
+The [returning explorer](recheck.md#after-a-fresh-visit) now has a choice between the editor and starting Play. A [separate two-drawing attempt](recheck.md#two-drawings-of-my-own) completed with a detour. Combine now prefers another saved drawing when the first option exactly matches the current one. Neither change has been retested by a first-time player.
+
+The production build including the Home and Combine changes passed with a large-chunk warning. Desktop and phone each measured **1,979,218 gzip response bytes** on the first visit, 20,782 below the 2,000,000 limit. The ten first-visit and offline checks passed. The app unit run passed 2,665 tests in 341 files. Test type checking, the separate Atlas type check and the scoped source style check passed.
 
 ## Still open
 

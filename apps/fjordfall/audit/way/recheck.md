@@ -61,3 +61,7 @@ After another blocked edit the explorer opened a new world, edited a hull copy, 
 Combine now prefers a saved drawing that differs from the current object in solo play. The current item remains available for intentional copies. Comparing the complete saved object avoids excluding a different version by name alone. This changes the first preview. It leaves the earlier protection against replacing active work intact. We have no unaided timing after the change.
 
 The [regression](../../../../tests/playwright/fjordfall/inventions.spec.ts) opens Combine from each saved drawing. It caught a trout previewing itself. After the change, [the boot offers the trout](recheck/boot-with-trout.png) and [the trout offers the boot](recheck/trout-with-boot.png). Choosing the same drawing still works. A copy with different metadata is a different object even if it looks identical.
+
+## What counts as turning?
+
+One later tablet repeat of the failed workspace save stopped steering as soon as Away from home appeared. The export had turned by 0.00413 radians. The check needed at least 0.005 to distinguish it from zero. Eight unchanged repeats passed. The [two steering journeys](../../../../tests/playwright/fjordfall/keep-home.spec.ts) now use the same 350 ms turn, followed by the visible cue. The heading and object count checks are unchanged. All twenty repeated checks passed.

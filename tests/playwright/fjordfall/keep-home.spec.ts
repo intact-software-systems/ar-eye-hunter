@@ -7,6 +7,12 @@ import {
 import { failDatabaseOpen } from './fail-database-open.ts';
 import { button, holdWorldSave, picture, worldFile } from './studio-controls.ts';
 
+async function turnFish(page: Page) {
+    // Away from home can appear on the first steering sample, before a visible turn.
+    await page.keyboard.press('a', { delay: 350 });
+    await expect(page.getByText(/Away from home/)).toBeVisible({ timeout: 1800 });
+}
+
 for (const [scenario, database] of [
     ['pending world save', ''],
     ['failed world save', 'fjordfall'],
@@ -18,9 +24,7 @@ for (const [scenario, database] of [
             await button(page, name).click();
         }
         await expect(button(page, 'Dive')).toBeVisible();
-        await page.keyboard.down('a');
-        await expect(page.getByText(/Away from home/)).toBeVisible();
-        await page.keyboard.up('a');
+        await turnFish(page);
         const draw = button(page, 'Draw');
         await expect(draw).toBeEnabled();
         if (database) {
@@ -92,10 +96,7 @@ test('steer a swimmer, change its home and reopen offline with one resident', as
     ) {
         await button(page, label).click();
     }
-    await page.keyboard.down('a');
-    await page.waitForTimeout(350);
-    await page.keyboard.up('a');
-    await expect(page.getByText(/Away from home/)).toBeVisible({ timeout: 1800 });
+    await turnFish(page);
     await checkHomeEdge(page, 'fish', false);
     await button(page, 'Keep here').click({ timeout: 3000 });
     await expect(button(page, 'Draw another')).toBeInViewport({ ratio: .98 });
