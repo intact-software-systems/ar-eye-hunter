@@ -558,6 +558,8 @@ Notes for slice 3, from this work and its neighbours:
 - #1199 adds diagnostics for the slow gap cell; its cause is read from hosted runs after it merges.
 - #1200 puts the lost not-yet-in-sync retry schedule in one admission commit.
 - A failed local RTC offer is never renegotiated (three hosted occurrences in 354 runs); it belongs to no open slice.
+- The design of slice 3, with who the report serves and the questions for the maintainer, is
+  `plans/active/alm-one-report-design.md`.
 
 ### Later, outcome-shaped
 
