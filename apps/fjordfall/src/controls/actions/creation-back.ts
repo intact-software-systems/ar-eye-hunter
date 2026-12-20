@@ -11,7 +11,7 @@ export function useCreationBack(studio: Studio, home: () => void) {
         if (current.busy || studio.savingPlacement || studio.room) {
             return;
         }
-        if (current.pending && dismissPlacementTools()) {
+        if (dismissTools()) {
             return;
         }
         if (current.pending && (current.editing || current.pending.id !== current.draft?.id)) {
@@ -54,16 +54,22 @@ export function useCreationBack(studio: Studio, home: () => void) {
     return back;
 }
 
-function dismissPlacementTools() {
-    const tools = document.querySelector('.placement-tools');
-    const control = tools?.querySelector<HTMLElement>('.advanced-tools[open] > summary') ??
-        tools?.closest('.inspector')?.querySelector<HTMLButtonElement>('.sheet > button[aria-expanded=true]');
-    if (!control) {
-        return false;
+function dismissTools() {
+    const control = document.querySelector<HTMLElement>(
+        ':is(.placement-tools,.workshop-tools:not([hidden])) .advanced-tools[open] > summary'
+    ) ?? document.querySelector<HTMLButtonElement>(
+        '.inspector:has(.placement-tools) .sheet > button[aria-expanded=true],.fold-tools[aria-expanded=true]'
+    );
+    if (control) {
+        control.click();
+        control.focus();
+        return true;
     }
-    control.click();
-    control.focus();
-    return true;
+    const hide = document.querySelector<HTMLButtonElement>(
+        '.workshop-strip > button[aria-expanded=true]:not([aria-pressed])'
+    );
+    hide?.click();
+    return !!hide;
 }
 
 interface BackNavigation {
@@ -97,6 +103,9 @@ function listenForBack({ studio, active, back, home }: BackNavigation) {
             }
             arm();
         }
+        else if (!active && dismissTools()) {
+            arm();
+        }
         else if (active) {
             back();
             arm();
@@ -106,11 +115,15 @@ function listenForBack({ studio, active, back, home }: BackNavigation) {
         }
     }
     function escape(event: KeyboardEvent) {
-        if (!active || event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) {
+        if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) {
             return;
         }
-        event.preventDefault();
-        back();
+        if (active || dismissTools()) {
+            event.preventDefault();
+            if (active) {
+                back();
+            }
+        }
     }
     window.addEventListener('popstate', previous);
     window.addEventListener('keydown', escape);

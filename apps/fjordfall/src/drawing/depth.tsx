@@ -3,7 +3,6 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { AdvancedTools } from '../controls/settings/advanced-tools.tsx';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { canTryRoundBody } from '../world/studio/outline-preview.ts';
 import {
     computeSize,
     computeVolume,
@@ -12,11 +11,12 @@ import {
 import { shapePresets } from './shape-presets.ts';
 
 interface DepthToolsProps extends RuleFocus {
+    readonly round?: boolean;
     readonly children?: ReactNode;
     readonly advanced?: ReactNode;
 }
 
-export function Depth({ studio, item, children, advanced }: DepthToolsProps) {
+export function Depth({ studio, item, round = false, children, advanced }: DepthToolsProps) {
     const sketch = item.sketch;
     function change(next: typeof sketch) {
         const changed = { ...item, sketch: next };
@@ -61,10 +61,15 @@ export function Depth({ studio, item, children, advanced }: DepthToolsProps) {
         <>
             {shaping && choices.length > 1 && <ShapeMenu choices={choices} current={active?.name} change={change} />}
             <DepthSlider label={mode === 'Create' ? 'Thickness' : 'Depth'} current={sketch.depth} resize={resize} />
-            {shaping && <SurfaceChoice studio={studio} item={item} />}
+            {shaping && <SurfaceChoice round={round} studio={studio} item={item} />}
             {children}
-            {mode === 'Create'
-                ? <AdvancedTools task="sculpture">{measurements}{advanced}</AdvancedTools>
+            {mode === 'Create' || advanced
+                ? (
+                    <AdvancedTools task={mode === 'Create' ? 'sculpture' : 'build'}>
+                        {measurements}
+                        {advanced}
+                    </AdvancedTools>
+                )
                 : measurements}
         </>
     );
@@ -134,9 +139,11 @@ function ShapeMenu({ choices, current, change }: ShapeMenuProps) {
     );
 }
 
-function SurfaceChoice({ studio, item }: RuleFocus) {
-    const { draftSource } = studio.snapshot();
-    const round = useMemo(() => draftSource && canTryRoundBody(item, draftSource), [item, draftSource]);
+interface SurfaceChoiceProps extends RuleFocus {
+    readonly round: boolean;
+}
+
+function SurfaceChoice({ studio, item, round }: SurfaceChoiceProps) {
     function choose(smooth: boolean) {
         const { surface, ...blocky } = item;
         if ((surface === 'Smooth') === smooth || studio.snapshot().draft !== item) {
@@ -160,7 +167,7 @@ function SurfaceChoice({ studio, item }: RuleFocus) {
                     Fine curves
                 </button>
             )}
-            {round && !studio.room && <button onClick={() => studio.outline('try-round')}>Try round body</button>}
+            {round && <button onClick={() => studio.outline('try-round')}>Try round body</button>}
         </div>
     );
 }

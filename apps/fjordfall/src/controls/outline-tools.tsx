@@ -39,6 +39,7 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
         <aside className="inspector workshop-panel outline-tools" aria-label="Shape preview">
             <div className="row">
                 <button onClick={() => studio.outline('cancel')}>Cancel preview</button>
+                <Profiles studio={studio} preview={preview} />
                 {adjustable && canPolishPreview(preview) && (
                     <button onClick={() => studio.outline('polish')}>Polish 3D</button>
                 )}
@@ -59,7 +60,6 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
                 {adjustable && canPolishPreview(preview) && (
                     <button onClick={() => studio.outline('try shapes')}>Try shapes</button>
                 )}
-                <Profiles studio={studio} preview={preview} />
                 {choice.profile === 'Soft' && adjustable && (
                     <DepthSlider
                         label="Depth limit"

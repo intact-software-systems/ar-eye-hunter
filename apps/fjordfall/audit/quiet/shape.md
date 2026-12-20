@@ -6,13 +6,13 @@ surface choices were below the fold. The initial [Shape check](../../../../tests
 caught the missing Thickness and Stretch controls, the offscreen preset
 and visible footprint measurements.
 
-| Phone | Short landscape | Desktop |
-| --- | --- | --- |
-| [320 × 568](shape/shape-320.jpg) | [568 × 320](shape/shape-568.jpg) | [1366 × 768](shape/shape-1366.jpg) |
+| Small phone | Phone | Short landscape | Desktop |
+| --- | --- | --- | --- |
+| [320 × 568](shape/shape-320.jpg) | [390 × 844](shape/shape-390.jpg) | [568 × 320](shape/shape-568.jpg) | [1366 × 768](shape/shape-1366.jpg) |
 
 ## What changed
 
-Shape by touch, Stretch and Sculpt lead. Stretch opens the existing Reshape
+On eligible drawings Try shapes and Polish 3D now sit together above Shape by touch, Stretch and Sculpt. Stretch opens the existing Reshape
 preview with Stretch selected. Raise patch and the other silhouette tools
 are still in that preview. Shape preset, Thickness and the surface choices
 follow. Only drawings that can safely change presets get that selector.

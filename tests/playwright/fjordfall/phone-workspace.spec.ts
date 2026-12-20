@@ -71,6 +71,7 @@ test('keep phone navigation below the world and drawing after placing an inert c
     await button(page, 'Make 3D').click();
     await expect(button(page, 'Place in world')).toBeInViewport({ ratio: 1 });
     await button(page, 'Place in world').click();
+    await button(page, 'More tools').click();
     await checkModes(page, 'Build');
     await picture(page, 'bottom-landscape');
     await button(page, 'Place').click();
@@ -139,6 +140,7 @@ test('explain disabled placement next to the action even when the phone sheet is
 test('keep the guided fish and navigation reachable on a short phone', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
+    await button(page, 'More tools').click();
     await button(page, 'Help').click();
     await page.getByRole('searchbox').fill('Fish');
     await button(page, 'Start fish').click();
@@ -183,12 +185,13 @@ test('return from an expanded phone panel after rotation without losing the sele
         await expect(button(page, 'Colour #56e5b4')).toBeVisible();
     }
     await button(page, 'Place in world').click();
+    await button(page, 'More tools').click();
     await button(page, 'Expand tools').click();
     await expect(button(page, 'Cancel')).toBeInViewport({ ratio: 1 });
     await expect(button(page, 'Place')).toBeInViewport({ ratio: 1 });
     await button(page, 'Shrink tools').click();
     await button(page, 'Hide tools').click();
-    await button(page, 'Show tools').click();
+    await button(page, 'More tools').click();
     await button(page, 'Cancel').click();
     await expect(button(page, 'Paint')).toHaveAttribute('aria-pressed', 'true');
 });
@@ -230,7 +233,7 @@ test.describe('short phone Build tray', () => {
     });
 });
 
-test('keep project, save, history and mode controls in place while switching editors', async ({ page }) => {
+test('restore project, save, history and mode controls when returning to each editor', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
     await button(page, 'Try the trout').click();
@@ -245,12 +248,17 @@ test('keep project, save, history and mode controls in place while switching edi
     for (const [width, height] of [[320, 568], [844, 390], [820, 1180], [1366, 768]]) {
         await page.setViewportSize({ width, height });
         const frame = await readFrame(page, 'Create');
-        for (const mode of ['Draw', 'Build', 'Create']) {
+        const frames = new Map([['Create', frame]]);
+        for (const mode of ['Draw', 'Build', 'Create', 'Draw', 'Build', 'Create']) {
             await button(page, mode).click();
             if (mode === 'Draw') {
                 await button(page, 'More tools').click();
             }
-            expect(await readFrame(page, mode)).toEqual(frame);
+            const positions = await readFrame(page, mode);
+            if (frames.has(mode)) {
+                expect(positions).toEqual(frames.get(mode));
+            }
+            frames.set(mode, positions);
         }
         await expect(name).toHaveValue('Harbour trout');
         await expect(button(page, 'Paint')).toHaveAttribute('aria-pressed', 'true');

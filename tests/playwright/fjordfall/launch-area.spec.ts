@@ -382,6 +382,7 @@ test('take a swimmer directly into this lake, polish the fish and keep the spot 
     const position = page.getByLabel('Release position');
     const here = (await position.innerText()).split(' · ').at(-2);
     await button(page, 'Back to Shape').click();
+    await button(page, 'Shape').click();
     await button(page, 'Polish 3D').click();
     await button(page, 'Use shape').click();
     await button(page, 'Place in water').click();

@@ -353,13 +353,11 @@
 }
 
 .studio.workshop .studio-bar .creation-back { flex: 0 0 44px; }
-.studio.workshop > header > nav > .create-tab { display:none; }
 @media (orientation:portrait) and (max-width:700px) {
-    .studio.workshop > .inspector.workshop-panel { padding:4px; gap:4px; }
+    .studio.workshop > .inspector.workshop-panel { padding:0 4px; gap:4px; }
     .workshop-panel .workshop-strip button { height:44px; line-height:1.1; gap:0; }
     .workshop-panel .workshop-actions > button { padding:0 3px; line-height:1.15; }
     .studio.workshop > header > nav { justify-content:space-evenly; }
-    .studio.workshop:has(.workshop-tools[hidden]):not(:has(.draft-audience,.challenge,dialog[open])) > header nav { display:none; }
 }
 @media (orientation:portrait) and (max-width:440px) {
     .studio.workshop .studio-bar .history {

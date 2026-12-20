@@ -8,6 +8,7 @@ import {
 import {
     useContext,
     useLayoutEffect,
+    useMemo,
     useState,
     type ReactNode
 } from 'react';
@@ -44,12 +45,14 @@ import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { WorkshopDestination } from '../world/launch/workshop-destination.tsx';
 import { findSpot } from '../world/release/find-spot.ts';
 import type { Studio } from '../world/studio.ts';
+import { canTryRoundBody } from '../world/studio/outline-preview.ts';
 import { OutlineTools } from './outline-tools.tsx';
 import { DrawInSpace } from './profiles/draw-in-space.tsx';
 import { FamilyPicker } from './profiles/family-picker.tsx';
 import { ProfileEditor } from './profiles/profile-editor.tsx';
 import { ShapeHandle } from './profiles/shape-handle.tsx';
 import { Reshape } from './reshape.tsx';
+import { TrayVisible } from './settings/advanced-tools.tsx';
 import { PinnedTools } from './settings/pinned-tools.tsx';
 import type { WorkspacePins } from './settings/workspace-layout.ts';
 import type { SoundBank } from './sound-bank.ts';
@@ -84,11 +87,9 @@ const panelCategory: Record<Panel, Category> = {
 };
 
 export function WorkshopPanel(props: WorkshopProps) {
-    const { tray, active, choose, sculpt, disabled } = useWorkshopTools(props);
-    const { studio, item } = props;
-    const { tool, brush, outline } = studio.snapshot();
-    const { open, show } = tray;
-    const goal = useContext(ChallengeGoalContext);
+    const tools = useWorkshopTools(props);
+    const { studio } = props;
+    const { outline } = studio.snapshot();
 
     return (
         <>
@@ -96,50 +97,64 @@ export function WorkshopPanel(props: WorkshopProps) {
             <aside
                 ref={observeToolTray}
                 className="inspector workshop-panel"
-                data-expanded={open && tray.expanded}
+                data-expanded={tools.tray.open && tools.tray.expanded}
                 style={outline ? { display: 'none' } : undefined}
             >
-                {!outline && (
-                    <>
-                        <PinnedTools
-                            mode="Create"
-                            disabled={() => disabled}
-                            active={(pin) =>
-                                pin === active || pin === tool || active === 'Sculpt' && pin === brush.shape}
-                            choose={choose}
-                        />
-                        <ToolTrayHeader tray={tray} closedLabel="More tools">
-                            <WorkshopStrip
-                                guideActions={!!goal && goal !== 'Place in world' &&
-                                    (!open || (active !== 'Moves' && active !== 'Abilities'))}
-                                category={panelCategory[active]}
-                                open={open}
-                                choose={choose}
-                                show={show}
-                                disabled={disabled}
-                                sculpt={sculpt}
-                            />
-                        </ToolTrayHeader>
-                        <div className="workshop-tools" key={active} hidden={!open}>
-                            <Reconnect studio={studio} item={item} />
-                            <ChallengeGoalContext value={open && goal !== 'Place in world' ? goal : undefined}>
-                                {tool === 'Paint' && !studio.room && (
-                                    <FinishDrawing
-                                        studio={studio}
-                                        item={item}
-                                        kept={() => show(false)}
-                                    />
-                                )}
-                                {active === 'Moves' && !goal && !studio.room && !studio.snapshot().editing &&
-                                    <SuggestedFlight studio={studio} source={item} />}
-                                <WorkshopTools {...props} active={active} choose={choose} />
-                            </ChallengeGoalContext>
-                        </div>
-                    </>
-                )}
+                {!outline && <WorkshopTray {...props} tools={tools} />}
                 {/* Shape previews temporarily replace the tools. Keep parked destinations and paths alive. */}
                 <WorkshopActions {...props} />
             </aside>
+        </>
+    );
+}
+
+interface WorkshopTrayProps extends WorkshopProps {
+    readonly tools: ReturnType<typeof useWorkshopTools>;
+}
+
+function WorkshopTray({ tools, ...props }: WorkshopTrayProps) {
+    const { tray, active, choose, sculpt, disabled } = tools;
+    const { studio, item } = props;
+    const { tool, brush, editing } = studio.snapshot();
+    const { open, show } = tray;
+    const goal = useContext(ChallengeGoalContext);
+    return (
+        <>
+            <PinnedTools
+                mode="Create"
+                disabled={() => disabled}
+                active={(pin) => pin === active || pin === tool || active === 'Sculpt' && pin === brush.shape}
+                choose={choose}
+            />
+            <ToolTrayHeader tray={tray} closedLabel="More tools">
+                <WorkshopStrip
+                    guideActions={!!goal && goal !== 'Place in world' &&
+                        (!open || (active !== 'Moves' && active !== 'Abilities'))}
+                    category={panelCategory[active]}
+                    open={open}
+                    choose={choose}
+                    show={show}
+                    disabled={disabled}
+                    sculpt={sculpt}
+                />
+            </ToolTrayHeader>
+            <div className="workshop-tools" key={active} hidden={!open}>
+                <Reconnect studio={studio} item={item} />
+                <ChallengeGoalContext value={open && goal !== 'Place in world' ? goal : undefined}>
+                    {tool === 'Paint' && !studio.room && (
+                        <FinishDrawing
+                            studio={studio}
+                            item={item}
+                            kept={() => show(false)}
+                        />
+                    )}
+                    {active === 'Moves' && !goal && !studio.room && !editing &&
+                        <SuggestedFlight studio={studio} source={item} />}
+                    <TrayVisible value={open}>
+                        <WorkshopTools {...props} active={active} choose={choose} />
+                    </TrayVisible>
+                </ChallengeGoalContext>
+            </div>
         </>
     );
 }
@@ -277,40 +292,58 @@ function TryMotion({ studio, item, audio }: Pick<WorkshopProps, 'studio' | 'item
     );
 }
 
+function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 'active'>) {
+    const { draftSource } = studio.snapshot();
+    const focus = { studio, item };
+    const round = useMemo(() => !studio.room && !!draftSource && canTryRoundBody(item, draftSource), [
+        studio.room,
+        item,
+        draftSource
+    ]);
+    return (
+        <>
+            {round && (
+                <div className="model-views">
+                    <button onClick={() => studio.outline('try shapes')}>Try shapes</button>
+                    <button onClick={() => studio.outline('polish')}>Polish 3D</button>
+                </div>
+            )}
+            <div className="shape-actions" role="group" aria-label="Shape by hand">
+                {!studio.room && <ShapeHandle {...focus} />}
+                {!studio.room && <Reshape {...focus} start="Stretch" />}
+                <button onClick={() => choose('Sculpt')}>
+                    <Hammer />Sculpt
+                </button>
+            </div>
+            <Depth
+                round={round}
+                {...focus}
+                advanced={
+                    <>
+                        {children}
+                        <PhysicalProperties {...focus} />
+                    </>
+                }
+            >
+                <div className="model-views" role="group" aria-label="Explore shapes and views">
+                    {!studio.room && <button onClick={() => studio.outline('open')}>Preview shape</button>}
+                    {round && <FamilyPicker {...focus} />}
+                    {!studio.room && <ProfileEditor {...focus} />}
+                    {!studio.room && <DrawInSpace {...focus} />}
+                    <ProjectionEditor {...focus} />
+                </div>
+                {!studio.room && <TryMotion {...focus} audio={audio} />}
+            </Depth>
+        </>
+    );
+}
+
 function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsProps) {
     const { editing } = studio.snapshot();
     const focus = { studio, item };
     switch (active) {
         case 'Shape':
-            return (
-                <>
-                    <div className="shape-actions" role="group" aria-label="Shape by hand">
-                        {!studio.room && <ShapeHandle {...focus} />}
-                        {!studio.room && <Reshape {...focus} start="Stretch" />}
-                        <button onClick={() => choose('Sculpt')}>
-                            <Hammer />Sculpt
-                        </button>
-                    </div>
-                    <Depth
-                        {...focus}
-                        advanced={
-                            <>
-                                {children}
-                                <PhysicalProperties {...focus} />
-                            </>
-                        }
-                    >
-                        <div className="model-views" role="group" aria-label="Explore shapes and views">
-                            {!studio.room && <button onClick={() => studio.outline('open')}>Preview shape</button>}
-                            {!studio.room && <FamilyPicker {...focus} />}
-                            {!studio.room && <ProfileEditor {...focus} />}
-                            {!studio.room && <DrawInSpace {...focus} />}
-                            <ProjectionEditor {...focus} />
-                        </div>
-                        {!studio.room && <TryMotion {...focus} audio={audio} />}
-                    </Depth>
-                </>
-            );
+            return <ShapeTools studio={studio} item={item} audio={audio} choose={choose}>{children}</ShapeTools>;
         case 'Paint':
         case 'Sculpt':
             return <StrokeTools {...focus} />;

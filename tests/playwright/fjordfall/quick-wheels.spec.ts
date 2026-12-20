@@ -9,7 +9,7 @@ test('Drive now uses the two painted tyres and starts nose first', async ({ page
     await button(page, 'Draw mine').click();
     art.sports = drawings.sports;
     await drawRecipe(page, 'sports');
-    for (const label of ['Make 3D', 'Try shapes', 'Round', 'Use shape', 'Bring to life', 'Drive now']) {
+    for (const label of ['Make 3D', 'Shape', 'Try shapes', 'Round', 'Use shape', 'Bring to life', 'Drive now']) {
         await button(page, label).click();
     }
     await expect(button(page, 'Exit Creation 1')).toBeVisible();

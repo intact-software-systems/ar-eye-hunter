@@ -1,6 +1,5 @@
 import {
     useEffect,
-    useMemo,
     useRef,
     useState,
     type ReactNode,
@@ -11,7 +10,6 @@ import { selectInRectangle } from '../../controls/build/build-selection.ts';
 import { horizontalSides, resolveDrawingSide } from '../../layers/block-projections.ts';
 import { ViewOptions } from '../../layers/view-options.tsx';
 import type { Studio } from '../../world/studio.ts';
-import { canTryRoundBody } from '../../world/studio/outline-preview.ts';
 import type { FjordScene } from '../fjord-scene.ts';
 import { cameraViews, type CameraView } from './camera-framing.ts';
 import './view-tools.css';
@@ -239,19 +237,13 @@ interface WorkshopCameraProps extends Props, CameraMenu {
 }
 
 type FocusHint = 'new' | 'showing' | 'seen';
-interface ShortcutProps extends Pick<WorkshopCameraProps, 'scene' | 'studio' | 'open' | 'item'> {
+interface ShortcutProps extends Pick<WorkshopCameraProps, 'scene' | 'open' | 'item'> {
     readonly view: CameraView | 'Free';
     readonly hint: FocusHint;
     readonly seen: () => void;
 }
 
-function WorkshopShortcuts({ scene, studio, open, item, hint, seen, view }: ShortcutProps) {
-    const { draftSource, outline, tool } = studio.snapshot();
-    const polish = useMemo(() => item && draftSource && !outline && canTryRoundBody(item, draftSource), [
-        item,
-        draftSource,
-        outline
-    ]);
+function WorkshopShortcuts({ scene, open, item, hint, seen, view }: ShortcutProps) {
     const painted = item && resolveDrawingSide(item.forward);
     const angle = view === painted
         ? { label: '3D angle', view: '3D' as const }
@@ -259,23 +251,10 @@ function WorkshopShortcuts({ scene, studio, open, item, hint, seen, view }: Shor
 
     return (
         <>
-            {polish && !open && !studio.room && tool === 'Orbit' && hint !== 'showing' && (
-                <>
-                    <button
-                        className="polish-shape"
-                        style={{ bottom: 52 }}
-                        onClick={() => studio.outline('try shapes')}
-                    >
-                        Try shapes
-                    </button>
-                    <button aria-label="Polish 3D" className="polish-shape" onClick={() => studio.outline('polish')}>
-                        ✦ Polish 3D
-                    </button>
-                </>
-            )}
             {angle.view && !open && (
                 <button
                     className="painted-side"
+                    data-initial={hint === 'new' && view === '3D'}
                     onClick={() => {
                         seen();
                         scene.snap(angle.view!);

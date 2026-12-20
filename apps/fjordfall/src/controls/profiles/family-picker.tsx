@@ -6,17 +6,12 @@ import { spinProfile } from '../../drawing/spin-profile.ts';
 import { ProjectionCanvas } from '../../layers/projection-canvas.tsx';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { canTryRoundBody } from '../../world/studio/outline-preview.ts';
 import { ModelPreview } from '../trick-stage.tsx';
 import { useShapePreview, type ShapeDialogProps } from './use-shape-preview.ts';
 import './family-picker.css';
 
 export function FamilyPicker({ studio, item }: RuleFocus) {
     const [base, open] = useState<WorldObject>();
-    const source = studio.snapshot().draftSource;
-    if (!source || !canTryRoundBody(item, source)) {
-        return null;
-    }
     return (
         <>
             <button onClick={() => open(item)}>Shape family</button>
@@ -25,15 +20,8 @@ export function FamilyPicker({ studio, item }: RuleFocus) {
     );
 }
 
-function FamilyDialog(props: ShapeDialogProps) {
-    const { item, studio, close } = props;
-    const { apply, notice } = useShapePreview(props, 'Shape family');
-    const ref = useRef<HTMLDialogElement>(null);
-    useLayoutEffect(() => {
-        ref.current?.showModal();
-    }, []);
+function useFamilyModel(item: WorldObject) {
     const [family, choose] = useState<ShapeFamily | 'Spin a profile'>(() => suggestFamily(item.sketch));
-    const [yaw, turn] = useState(.55);
     const [point, mark] = useState(-1);
     const [wall, size] = useState(1);
     const [open, setOpen] = useState(true);
@@ -63,7 +51,20 @@ function FamilyDialog(props: ShapeDialogProps) {
         : family === 'Freeform'
         ? 'Original drawing. Pick a body style to experiment.'
         : 'Tap a colour to make that patch thinner.';
-    const status = notice || (typeof result === 'string' ? result : tip);
+    const status = typeof result === 'string' ? result : tip;
+    return { family, choose, mark, point, axis, spin, model, vessel, status, open, setOpen, wall, size };
+}
+
+function FamilyDialog(props: ShapeDialogProps) {
+    const { item, studio, close } = props;
+    const { apply, notice } = useShapePreview(props, 'Shape family');
+    const ref = useRef<HTMLDialogElement>(null);
+    useLayoutEffect(() => {
+        ref.current?.showModal();
+    }, []);
+    const { family, choose, mark, point, axis, spin, model, vessel, status, open, setOpen, wall, size } =
+        useFamilyModel(item);
+    const [yaw, turn] = useState(.55);
     return (
         <dialog ref={ref} className="family-picker" aria-label="Shape family" onCancel={close}>
             <div className="profile-row">
@@ -88,7 +89,7 @@ function FamilyDialog(props: ShapeDialogProps) {
                 yaw={yaw}
                 mark={(point) => family !== 'Freeform' && mark(point)}
             />
-            <small role="status">{status}</small>
+            <small role="status">{notice || status}</small>
             {vessel
                 ? (
                     <div className="profile-row">

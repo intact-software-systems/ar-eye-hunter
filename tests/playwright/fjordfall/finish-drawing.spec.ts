@@ -53,7 +53,7 @@ async function startBoot(page: Page) {
 test('Round already has Soft and Done leaves the shape as the only undo step', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await startBoot(page);
-    for (const step of ['Make 3D', 'Try shapes', 'Round', 'Use shape', 'Paint', 'Try finishes']) {
+    for (const step of ['Make 3D', 'Shape', 'Try shapes', 'Round', 'Use shape', 'Paint', 'Try finishes']) {
         await button(page, step).click();
     }
     await expect(button(page, 'Soft')).toHaveAttribute('aria-pressed', 'true', { timeout: 2000 });

@@ -12,6 +12,7 @@ test('polish on a small phone, compare the original and place a smooth copy offl
     }
     const paper = (await worldFile(page)).world.sketch;
     await page.keyboard.press('Escape');
+    await button(page, 'Shape').click();
     for (const [width, height] of [[320, 568], [480, 320]]) {
         await page.setViewportSize({ width, height });
         for (const name of ['Polish 3D', 'Show original', 'Show polished', 'Cancel preview']) {
@@ -37,7 +38,7 @@ test('polish on a small phone, compare the original and place a smooth copy offl
 test('choose a toy from the drawing and compare a one-sided painting without losing the finish', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
-    for (const step of ['Start drawing', 'Try the trout', 'Make 3D', 'Polish 3D']) {
+    for (const step of ['Start drawing', 'Try the trout', 'Make 3D', 'Shape', 'Polish 3D']) {
         await button(page, step).click();
     }
     for (const option of ['Sculpt', 'Plush', 'Blocky']) {

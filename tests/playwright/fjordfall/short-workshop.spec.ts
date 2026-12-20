@@ -20,8 +20,7 @@ async function checkFirstView(page: Page) {
             'Parts',
             'Moves',
             'Place in world',
-            'Bring to life',
-            'Polish 3D'
+            'Bring to life'
         ]
     ) {
         const control = button(page, name);
@@ -57,6 +56,8 @@ for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
                 await picture(page, 'shape-' + size.width);
                 for (
                     const option of [
+                        'Polish 3D',
+                        'Try shapes',
                         'Shape by touch',
                         'Stretch',
                         'Sculpt',

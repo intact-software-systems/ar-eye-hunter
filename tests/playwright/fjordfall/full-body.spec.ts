@@ -16,6 +16,7 @@ test('keep the racing stripe and two separate tyre tracks on a broad car', async
     for (
         const label of [
             'Make 3D',
+            'Shape',
             'Try shapes',
             'Full body',
             'My original',
@@ -48,7 +49,7 @@ test('review openings before giving the teapot a fuller body', async ({ page }) 
     await button(page, 'Draw mine').click();
     art.teapot = drawings.teapot;
     await drawRecipe(page, 'teapot');
-    for (const label of ['Make 3D', 'Try shapes', 'Round', 'Check holes', 'Cancel preview']) {
+    for (const label of ['Make 3D', 'Shape', 'Try shapes', 'Round', 'Check holes', 'Cancel preview']) {
         await button(page, label).click({ timeout: 3000 });
     }
     await expect(button(page, 'Round')).toHaveAttribute('aria-pressed', 'true', { timeout: 2000 });
@@ -77,7 +78,7 @@ test('the narrow bicycle keeps the rim on the centre plane', async ({ page }) =>
     await button(page, 'Draw mine').click();
     art.bicycle = subjects.bicycle;
     await drawRecipe(page, 'bicycle');
-    for (const label of ['Make 3D', 'Try shapes', 'Full body', 'Use shape', 'Place in world', 'Place']) {
+    for (const label of ['Make 3D', 'Shape', 'Try shapes', 'Full body', 'Use shape', 'Place in world', 'Place']) {
         await button(page, label).click({ timeout: 3500 });
     }
     const { world } = await worldFile(page);

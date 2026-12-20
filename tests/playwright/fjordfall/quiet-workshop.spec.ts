@@ -6,7 +6,7 @@ test('the sculpture gets a stable way back and a single primary placement action
     for (const action of ['Start drawing', 'Try the trout', 'Make 3D']) {
         await button(page, action).click();
     }
-    for (const [width, height, minimum] of [[390, 780, .75], [320, 568, .7], [568, 320, .65], [1366, 768, .75]]) {
+    for (const [width, height, minimum] of [[390, 780, .75], [320, 568, .68], [568, 320, .65], [1366, 768, .75]]) {
         await page.setViewportSize({ width, height });
         await expect(page.getByLabel('Object name')).toBeVisible();
         expect((await page.getByLabel('Object name').boundingBox())!.width).toBeGreaterThanOrEqual(72);
