@@ -17,6 +17,7 @@ import {
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { toALOutboundRepairDispatchInput } from '@shared/alm/outbound/al-outbound-repair-retransmission.ts';
 import { AL_OUTBOUND_WORK_PAGE_SIZE, toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
+import { ALOutboundBatchExpedite } from '@shared/alm/outbound/batch-expedite/al-outbound-batch-expedite.ts';
 import {
     toALOutboundRepairGapAttemptIdentity,
     toALOutboundRepairRequesterKey
@@ -610,26 +611,37 @@ describe('the successor a completed first send names to the batch', () => {
         expect(named).toEqual([]);
     });
 
-    it('names each of the successor\'s copies once per batch, however many of the first send\'s copies complete', async () => {
+    it('names each of the successor\'s copies once a batch, however many of the first send\'s copies complete: the batch\'s one bound drops a repeat', async () => {
         const harness = createGateHarness(TWO_COPY_PLANNER);
         harness.carrier.answers.set('m-1', [NOT_READY, NOT_READY]);
         await admitTrackSends(harness, ['m-1', 'm-2']);
         await runUntilNothingDue(harness);
         vi.setSystemTime(Date.now() + AL_SUBMISSION_NOT_READY_RETRY_MS);
-        const { gate, named } = createNamingGate(harness);
+        const named: string[] = [];
+        const batchExpedite = new ALOutboundBatchExpedite({
+            expedite: (effectId) => named.push(effectId),
+            maxHeldRows: AL_OUTBOUND_WORK_PAGE_SIZE
+        });
+        const gate = new ALOutboundPredecessorGate<OutboundTestPayload>({
+            admissionStore: harness.stores.admissionStore,
+            isEnded: () => false,
+            expediteRow: (effectId, maxRuns) => batchExpedite.expediteRow(effectId, maxRuns),
+            nowMs: Date.now
+        });
         const successorIds = (await readSendSnapshots(harness, 'm-2')).map((send) => send.effectId);
         const completeEveryCopy = async () => {
             for (const copy of await readSendSnapshots(harness, 'm-1')) {
                 await gate.expediteSuccessor(...toSettled(copy), { status: 'completed' });
             }
         };
+        // Three ordinary claims: the selection's place and the first claim's take one copy each.
+        batchExpedite.setSelection(3, () => false);
 
         await completeEveryCopy();
+        batchExpedite.startClaim({ expedited: false });
+        await completeEveryCopy();
+
         expect(named).toEqual(successorIds);
-        gate.startBatch();
-        await completeEveryCopy();
-
-        expect(named).toEqual([...successorIds, ...successorIds]);
     });
 
     it('names no successor send that is not yet due', async () => {

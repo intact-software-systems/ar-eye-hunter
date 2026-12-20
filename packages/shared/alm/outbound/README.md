@@ -742,8 +742,8 @@ which refunds its attempt, and is due again 50 ms later (`AL_SUBMISSION_NOT_READ
 the hold names nothing. A pending predecessor holds its successors until it is sent, ends, is superseded or expires,
 so the hold is bounded by its TTL, not by sending, and one recipient's stuck leg holds a successor row that serves
 several. When an ordered first send's claim completes, the gate names its successor's pending, due first sends through
-`ALOutboundRepairExpedite.expediteRow(id, 1)`, each row at most once a batch, so they take places and held slots in
-the same one bound as a repair's rows and compete with repair hints for them. Naming runs after the send settled: a
+`ALOutboundBatchExpedite.expediteRow(id, 1)`, which names each row at most once a batch, so they take places and held
+slots in the same one bound as a parked control's replays and compete with them. Naming runs after the send settled: a
 failed read names nothing and never changes the send's result. Repairs, retransmits, first-hop resends, past-end
 forwards, dequeue-phase first sends (attempt identity `["queue", …]`, the durable lane's dequeued `WS_OUTBOX` and
 `RTC_OUTBOX` rows) and unordered sends are never held; dequeue-phase sends are not covered by the gate. A predecessor

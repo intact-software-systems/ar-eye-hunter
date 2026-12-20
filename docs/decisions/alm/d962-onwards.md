@@ -6900,9 +6900,11 @@ option texts were the drafted options with their costs. The shortened wording sh
 
 - Date: 2026-12-20
 - Status: In force
-- Other entries: amends D1125 (its one batch bound also counts the ordered-track successor rows
-  this names). Builds on #1211's `ALOutboundRepairExpedite`; leaves `al-work-loop.ts`, the queue's
-  claim order and every store unchanged. D1125's governing statement holds here too: every time in
+- Other entries: builds on D1125's one per-batch bound as its split lands it (#1215),
+  `ALOutboundBatchExpedite` (`batch-expedite/al-outbound-batch-expedite.ts`): the ordered-track
+  successor rows this names are the bound's second caller, beside a parked control's replays, as
+  D1125 already states. Leaves D1125, `al-work-loop.ts`, the queue's claim order and every store
+  unchanged. D1125's governing statement holds here too: every time in
   this entry is a measurement, not a promise.
 - Question, as shown to the maintainer on 2026-12-20 (a question card, relayed by the analysis
   session): "#1195's failed hosted cell is a real loss case. After a short RTC outage a sender
@@ -6951,16 +6953,17 @@ option texts were the drafted options with their costs. The shortened wording sh
     `AL_SUBMISSION_NOT_READY_RETRY_MS` (50 ms) later, capped at its expiry: no faster than a
     not-ready carrier runs the same row today, so it never spins. The hold names nothing.
   - Successor. When an ordered first send's claim completes, the gate names its successor N+1's
-    pending, due first sends through `ALOutboundRepairExpedite.expediteRow(id, 1)`, so a backlog
-    drains from its lowest pending send upwards inside the running batch. Each successor row is
-    named at most once a batch (an in-memory set cleared at each selection, as the completed set
-    is), so a message's k completed copies do not name each successor copy k times. They take places
-    in D1125's one bound, with no second counter, and so depend on its provisional selection-close
-    rule: a successor named after the batch's last selected claim began goes to the next selection.
-    Successor rows compete with repair hints for the same places and held slots: the held rows are
-    capped at a page (`maxHeldRows`), and a hint named once successor rows fill them is not held, so
-    it falls back to the batch its commit owes. Naming runs after the send settled and outside its
-    attempt: a failed read names nothing and never changes the completed send's result.
+    pending, due first sends through `ALOutboundBatchExpedite.expediteRow(id, 1)`, so a backlog
+    drains from its lowest pending send upwards inside the running batch. The bound names each row
+    at most once a batch (it drops a repeat of a row it named or holds since the selection), so a
+    message's k completed copies do not name each successor copy k times; the gate keeps no count
+    of its own. They take places in D1125's one bound, with no second counter, and so depend on its
+    provisional selection-close rule: a successor named after the batch's last selected claim began
+    goes to the next selection. Successor rows compete with a parked control's replays for the same
+    places and held slots: the held rows are capped at a page (`maxHeldRows`), and a row named once
+    they are full is not held, so it waits for a batch to select it. Naming runs after the send
+    settled and outside its attempt: a failed read names nothing and never changes the completed
+    send's result.
   - Repairs, retransmits, first-hop resends, past-end forwards (D1126), dequeue-phase first sends
     and unordered sends pass ungated. Dequeue-phase first sends are not covered: their attempt
     identity is `["queue", attempts, startTs]`, not `initial`
@@ -7000,7 +7003,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   delivered in two runs. The receiver's control-admission turns inside drains fell to 0: oldest
   first did remove the NACK turns, and the drains then completed 0 or 1 sends each.
 - Lane, as built (098c512d54 merged into #1195's head ada144c1d5, local, measured; it depends on
-  #1211's provisional selection-close rule), the cell unchanged, over rtc, 5 runs each:
+  D1125's provisional selection-close rule, then on #1211's branch), the cell unchanged, over rtc, 5 runs each:
   unthrottled, all 66 delivered in order, no track break, seq 2 first after the release, release to
   last arrival 1.8 to 2.6 s, every run failing only `promoted-release` (the conflict below); at 6x
   CPU throttle, no track break and seq 2 first, release to last arrival 12.5 to 25.2 s, 66 delivered

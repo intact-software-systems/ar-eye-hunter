@@ -34,8 +34,8 @@ export namespace ALOutboundPredecessorGate {
         /** Whether this page ended the message, before its store row says so. */
         readonly isEnded: (msgId: string) => boolean;
         /**
-         * Runs a row of this lane ahead of the batch's remaining claims, once a place opens
-         * (`ALOutboundRepairExpedite`).
+         * Runs a row of this lane ahead of the batch's remaining claims, once a place opens, each row once a batch
+         * (`ALOutboundBatchExpedite`).
          */
         readonly expediteRow: (effectId: string, maxRuns: number) => void;
         readonly nowMs: () => number;
@@ -88,8 +88,7 @@ const AL_OUTBOUND_UNREAD_SEQUENCE: ALOutboundSequenceFirstSends = { served: 'all
  *   never spins. It names nothing: a held predecessor named in turn would only walk the backlog down one place at a
  *   time.
  * - It names the pending, due first sends of a completed first send's successor to the running batch, so a backlog
- *   drains from its lowest pending send up within one batch rather than one send per due time. Each row is named at
- *   most once a batch, however many of the completed message's copies name it.
+ *   drains from its lowest pending send up within one batch rather than one send per due time.
  * The walk reads at most a page of lower sequences: past them nothing holds, so a send can pass a pending one behind
  * more than a page of lower messages that all serve other recipients, or behind a lower sequence that does not decode.
  * A lower message with no `initial` first send (one dispatched at dequeue, whose sends this gate never holds) serves
@@ -99,7 +98,8 @@ const AL_OUTBOUND_UNREAD_SEQUENCE: ALOutboundSequenceFirstSends = { served: 'all
  * corrupt row never fails this claim; any other read failure fails it, as every read before its attempt does, rather
  * than let it pass a predecessor it could not read. Naming a successor is best-effort: a failed read names nothing
  * and never changes the result of the send that completed. Every row it names goes through
- * `ALOutboundRepairExpedite`, whose one bound holds it with every other named row.
+ * `ALOutboundBatchExpedite`, whose one bound holds it with every other named row and names it at most once a batch,
+ * however many of the completed message's copies name it.
  */
 export class ALOutboundPredecessorGate<TPrepared> {
     private readonly input: ALOutboundPredecessorGate.Input<TPrepared>;
@@ -108,17 +108,14 @@ export class ALOutboundPredecessorGate<TPrepared> {
      * store still reads them reserved.
      */
     private completedInBatch = new Set<string>();
-    /** The successor rows this batch named: each name takes a place in the batch's one bound. */
-    private namedInBatch = new Set<string>();
 
     constructor(input: ALOutboundPredecessorGate.Input<TPrepared>) {
         this.input = input;
     }
 
-    /** As a batch selects its claims: no claim of it settled yet, and no successor named. */
+    /** As a batch selects its claims: no claim of it settled yet. */
     startBatch(): void {
         this.completedInBatch = new Set();
-        this.namedInBatch = new Set();
     }
 
     recordSettled(key: Key, result: ALWorkAttemptResult): void {
@@ -178,8 +175,7 @@ export class ALOutboundPredecessorGate<TPrepared> {
             uncovered: null
         }).catch(() => undefined);
         for (const send of successor?.pending ?? []) {
-            if (send.claimable && !this.namedInBatch.has(send.effectId)) {
-                this.namedInBatch.add(send.effectId);
+            if (send.claimable) {
                 this.input.expediteRow(send.effectId, 1);
             }
         }
