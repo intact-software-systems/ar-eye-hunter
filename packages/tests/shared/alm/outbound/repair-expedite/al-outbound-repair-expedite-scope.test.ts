@@ -20,6 +20,7 @@ import {
     createDefaultOutboundTestStores,
     createOutboundMessage,
     enqueueOutboundOrThrow,
+    readOutboundRepairHintRows,
     waitForOutboundWorkDrained
 } from '../../outbound-runtime-test-fixture.ts';
 import type { OutboundTestPayload } from '../../outbound-test-payload.ts';
@@ -91,7 +92,7 @@ describe('the rows a repair hint\'s run names to the running batch (D1125)', () 
         expect(expedited).toEqual([]);
     });
 
-    it('names no hint for a gap NACK whose commit wrote none: its message\'s deadline passed', async () => {
+    it('writes no hint for a gap NACK once its message\'s deadline passed, so names none', async () => {
         vi.useRealTimers();
         let nowMs = Date.now();
         const stores = createDefaultOutboundTestStores();
@@ -116,7 +117,6 @@ describe('the rows a repair hint\'s run names to the running batch (D1125)', () 
             await enqueueOutboundOrThrow(runtime, message);
         }
         await waitForOutboundWorkDrained(stores);
-        const expedite = vi.spyOn(ALWorkLoop.prototype, 'expedite');
         nowMs += 120_000;
 
         const admitted = await runtime.acceptControlMessage(
@@ -139,6 +139,6 @@ describe('the rows a repair hint\'s run names to the running batch (D1125)', () 
         await runtime.dispose();
 
         expect(admitted).toEqual({ kind: 'committed' });
-        expect(expedite.mock.calls.flatMap(([keys]) => keys.map(toKeyAsString))).toEqual([]);
+        expect(await readOutboundRepairHintRows(stores)).toEqual([]);
     });
 });

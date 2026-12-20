@@ -15,7 +15,7 @@ import {
     createDefaultOutboundTestStores,
     createOutboundMessage,
     enqueueOutboundOrThrow,
-    type OutboundTestStores
+    readOutboundRepairHintRows
 } from '../outbound-runtime-test-fixture.ts';
 import type { OutboundTestPayload } from '../outbound-test-payload.ts';
 
@@ -79,13 +79,6 @@ async function acknowledgeAsRelay(
     expect(await runtime.acceptControlMessage(ack, 'peer')).toEqual({ kind: 'committed' });
 }
 
-async function readRepairHintResources(stores: OutboundTestStores): Promise<readonly string[]> {
-    const rows = await Promise.all(
-        (await stores.workQueue.getAllKeys()).map((key) => stores.workQueue.getItem(key))
-    );
-    return rows.flatMap((row) => row?.resource.includes('"kind":"repair-hint"') ? [row.resource] : []);
-}
-
 describe('a receipt recipient outside the audience is never a retry target', () => {
     afterEach(() => {
         vi.useRealTimers();
@@ -119,7 +112,7 @@ describe('a receipt recipient outside the audience is never a retry target', () 
         await vi.advanceTimersByTimeAsync(102);
 
         expect(replanned).toEqual([['r3']]);
-        const hints = await readRepairHintResources(stores);
+        const hints = await readOutboundRepairHintRows(stores);
         expect(hints).toHaveLength(1);
         expect(hints[0]).toContain('"failedPeerIds":["r3"]');
     });

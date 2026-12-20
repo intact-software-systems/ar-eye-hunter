@@ -37,7 +37,8 @@ interface HeldRow {
  *   names; otherwise the place takes the row held back longest, or the first row named once it began. Every other row
  *   is held back.
  * - A hint's run names the send rows of the dispatches it committed: one per prepared copy of each message it repairs,
- *   for at most a page of messages (a paged request's follow-up hint is not named), and a send names nothing.
+ *   for at most a page of messages (a paged request's follow-up hint is not named). A send row's run names no row; a
+ *   pending control's replay names the hint row its commit wrote, through `expediteHint`, in a place of its own.
  * - Once the batch's last ordinary claim began, no place opens until the next selection, and a row named meanwhile is
  *   held (provisional, awaiting ruling). Named then, it would hold open a batch none of whose own claims waits behind
  *   it, while the rows committed meanwhile and its due retries wait for its end (hosted run 50599100565 kept one open

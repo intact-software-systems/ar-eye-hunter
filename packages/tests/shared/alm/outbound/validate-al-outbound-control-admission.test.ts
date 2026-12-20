@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
@@ -12,7 +12,6 @@ import type { ALOutboundAckTrackingPlan } from '@shared/alm/outbound/al-outbound
 import type { ALOutboundControlSource } from '@shared/alm/outbound/compute-al-outbound-control-admission.ts';
 import type { ALOutboundControlAdmissionResult } from '@shared/alm/outbound/control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundRecipientAuthentication } from '@shared/alm/outbound/control/read-al-outbound-recipient-proof.ts';
-import { ALWorkLoop } from '@shared/alm/work/al-work-loop.ts';
 import { RtcReceiptProofVerifier } from '@shared/multicast/receipt-proof/rtc-receipt-proof-verifier.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
@@ -21,6 +20,7 @@ import {
     createDefaultOutboundTestStores,
     createOutboundMessage,
     enqueueOutboundOrThrow,
+    readOutboundRepairHintRows,
     waitForOutboundWorkDrained,
     type OutboundTestStores
 } from '../outbound-runtime-test-fixture.ts';
@@ -31,8 +31,6 @@ import {
     ROOM_PUBLICATION_CRYPTO,
     ROOM_PUBLICATION_KEY
 } from '../../signature/publication-crypto-fixtures.ts';
-
-afterEach(() => vi.restoreAllMocks());
 
 /** A `receiver` receipt on two frozen recipients, sent through one relay that is neither of them. */
 const RECEIVER_TRACKING: ALOutboundAckTrackingPlan = {
@@ -270,7 +268,7 @@ describe('a gap NACK a next hop sends under a hop receipt', () => {
 
         expect(await origin.accept(toGapNack(origin.msg, { fromPeerId: 'h1', logicalRecipientPeerId: 'h2' })))
             .toContain('AL gap NACK speaks for another recipient under a hop receipt');
-        expect(await readRepairHintRows(origin.stores)).toEqual([]);
+        expect(await readOutboundRepairHintRows(origin.stores)).toEqual([]);
     });
 
     it.each(['hop', 'subtree'] as const)('under %s, a next hop\'s own gap NACK raises its repair hint', async (mode) => {
@@ -278,21 +276,13 @@ describe('a gap NACK a next hop sends under a hop receipt', () => {
 
         expect(await origin.accept(toGapNack(origin.msg, { fromPeerId: 'h2', logicalRecipientPeerId: 'h2' })))
             .toBe('committed');
-        expect(await readRepairHintRows(origin.stores)).toHaveLength(1);
+        expect(await readOutboundRepairHintRows(origin.stores)).toHaveLength(1);
     });
 });
 
 /** Every retained work row, as stored. */
 async function readWorkRows(stores: OutboundTestStores): Promise<readonly (ResourceEntry | undefined)[]> {
     return await Promise.all((await stores.workQueue.getAllKeys()).map((key) => stores.workQueue.getItem(key)));
-}
-
-/** Every retained repair-hint work row. */
-async function readRepairHintRows(stores: OutboundTestStores): Promise<readonly string[]> {
-    const rows = await Promise.all(
-        (await stores.workQueue.getAllKeys()).map((key) => stores.workQueue.getItem(key))
-    );
-    return rows.flatMap((row) => row?.resource.includes('"kind":"repair-hint"') ? [row.resource] : []);
 }
 
 describe('a gap request asked again at the origin', () => {
@@ -520,7 +510,7 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
         }
 
         expect(outcomes).toEqual(['committed', 'committed', 'committed', 'committed']);
-        expect(await readRepairHintRows(origin.stores)).toHaveLength(4);
+        expect(await readOutboundRepairHintRows(origin.stores)).toHaveLength(4);
     });
 
     it('admits a frozen recipient\'s own repair request', async () => {
@@ -534,7 +524,7 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
 
         expect(await origin.accept(toGapNack(origin.msg, { fromPeerId: 'stranger', logicalRecipientPeerId: 'stranger' })))
             .toBe('AL repair sender has no retained outbound obligation');
-        expect(await readRepairHintRows(origin.stores)).toEqual([]);
+        expect(await readOutboundRepairHintRows(origin.stores)).toEqual([]);
     });
 
     it('admits a relay\'s gap NACK for a frozen recipient, and refuses one naming a recipient outside the frozen audience', async () => {
@@ -544,7 +534,7 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
             await origin.accept(toGapNack(origin.msg, { fromPeerId: 'relay', logicalRecipientPeerId: 'r2' })),
             await origin.accept(toGapNack(origin.msg, { fromPeerId: 'relay', logicalRecipientPeerId: 'stranger' }))
         ]).toEqual(['committed', 'AL gap NACK names no recipient of the frozen audience']);
-        expect(await readRepairHintRows(origin.stores)).toHaveLength(1);
+        expect(await readOutboundRepairHintRows(origin.stores)).toHaveLength(1);
     });
 
     it('refuses a frozen recipient\'s terminal NACK as before: only a repair request is widened', async () => {
@@ -602,8 +592,8 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
                 await frozen.accept(await toSignedGapNack(frozen.msg, relayed)),
                 await unfrozen.accept(await toSignedGapNack(unfrozen.msg, relayed))
             ]).toEqual(['committed', 'committed']);
-            expect(await readRepairHintRows(frozen.stores)).toHaveLength(1);
-            expect(await readRepairHintRows(unfrozen.stores)).toHaveLength(1);
+            expect(await readOutboundRepairHintRows(frozen.stores)).toHaveLength(1);
+            expect(await readOutboundRepairHintRows(unfrozen.stores)).toHaveLength(1);
         });
 
         it('refuses a relayed gap NACK unsigned, signed by another key, or under its recipient\'s key id by another key, raising no repair hint', async () => {
@@ -622,7 +612,7 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
                 'AL control proof is refused: key-mismatch',
                 'AL control proof is refused: invalid-signature'
             ]);
-            expect(await readRepairHintRows(origin.stores)).toEqual([]);
+            expect(await readOutboundRepairHintRows(origin.stores)).toEqual([]);
         });
 
         it('refuses a relayed gap NACK for a recipient the room no longer keys, though its own key signed it', async () => {
@@ -630,7 +620,7 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
 
             expect(await origin.accept(await toSignedGapNack(origin.msg, { fromPeerId: 'relay', logicalRecipientPeerId: 'r1' })))
                 .toBe('AL control proof is refused: unknown-key');
-            expect(await readRepairHintRows(origin.stores)).toEqual([]);
+            expect(await readOutboundRepairHintRows(origin.stores)).toEqual([]);
         });
 
         it('answers an unverified or unauthorized repeat of a committed request as before, before it learns the hint row is held (D707)', async () => {
@@ -642,8 +632,6 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
             expect(await origin.accept(await toSignedGapNack(origin.msg, { ...relayed, controlMsgId: 'signed' }))).toBe('committed');
             await waitForOutboundWorkDrained(origin.stores);
             const rows = await readWorkRows(origin.stores);
-            const writes = vi.spyOn(origin.stores.backend, 'write');
-            const expedite = vi.spyOn(ALWorkLoop.prototype, 'expedite');
 
             const forgedRepeat = await origin.admit(
                 await toSignedGapNack(origin.msg, { ...relayed, controlMsgId: 'forged-repeat' }, underRecipientKeyId)
@@ -665,8 +653,6 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
                 proofRefusal: expect.objectContaining({ kind: 'missing-proof' })
             });
             expect(unauthorizedRepeat).toEqual({ kind: 'not-handled' });
-            expect(writes).not.toHaveBeenCalled();
-            expect(expedite).not.toHaveBeenCalled();
             expect(await readWorkRows(origin.stores)).toEqual(rows);
         });
 

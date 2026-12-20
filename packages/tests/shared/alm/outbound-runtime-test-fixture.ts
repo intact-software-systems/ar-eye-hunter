@@ -368,6 +368,14 @@ export async function peekOutboundWorkReadyAt(
     );
 }
 
+/** Every retained repair-hint work row's resource, as stored. */
+export async function readOutboundRepairHintRows(stores: OutboundTestStores): Promise<readonly string[]> {
+    const rows = await Promise.all(
+        (await stores.workQueue.getAllKeys()).map((key) => stores.workQueue.getItem(key))
+    );
+    return rows.flatMap((row) => row?.resource.includes('"kind":"repair-hint"') ? [row.resource] : []);
+}
+
 /** Runs the owner's batches until it advertises nothing due now, as the engine's wakes would. */
 export async function drainOutboundWorkDueNow<TPrepared>(
     runtime: object,
