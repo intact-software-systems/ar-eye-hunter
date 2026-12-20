@@ -14,7 +14,8 @@ import { validateRallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/c
 import type {
     RallarBlackBoxTestAlmUsage,
     RallarBlackBoxTestCommand,
-    RallarBlackBoxTestRecipe
+    RallarBlackBoxTestRecipe,
+    RallarBlackBoxTestTransportFaultInjectCommand
 } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
@@ -27,6 +28,10 @@ import {
     AL_VOLATILE_SESSION_MAX_AGE_MS,
     AL_VOLATILE_SESSION_MAX_BYTES
 } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
+import {
+    createScriptedTransportFaultPort,
+    type ScriptedTransportFault
+} from '@shared/transport-faults/transport-fault-port.ts';
 
 import { toConformanceInput } from './alm-conformance-test-input.ts';
 import { computeAlmLaneWorstCaseCellMs } from './compute-alm-lane-worst-case-cell-ms.ts';
@@ -84,6 +89,27 @@ function isFairnessScenario(scenario: AlmConformanceScenario): boolean {
 function toRoleRecipes(scenario: AlmConformanceScenario): readonly RallarBlackBoxTestRecipe[] {
     return [scenario.sender, scenario.receiver, scenario.recipientB, scenario.successor, scenario.sibling]
         .filter((recipe): recipe is RallarBlackBoxTestRecipe => recipe !== undefined);
+}
+
+/**
+ * A recipe's RTC fault as the page injects it, its message id read as `msgId`: a strip-proof rewrite becomes the port's,
+ * and its release a spent drop, as the page resolves it.
+ */
+function toScriptedRtcFault(command: RallarBlackBoxTestTransportFaultInjectCommand, msgId: string): ScriptedTransportFault {
+    const { faultId, match, remaining } = command;
+    const action = command.action;
+    if (typeof action === 'object' && 'rewrite' in action && action.rewrite !== 'strip-proof') {
+        throw new Error(`${faultId} rewrites a frame other than by stripping its proof.`);
+    }
+    return {
+        faultId,
+        carrier: 'rtc',
+        match: { controlType: match.controlType, typeId: match.typeId, msgId: match.msgId === undefined ? undefined : msgId },
+        action: typeof action === 'object' && 'rewrite' in action
+            ? (remaining === 0 ? 'drop' : { rewrite: { kind: 'strip-proof' } })
+            : action,
+        remaining
+    };
 }
 
 /** Runs the named `stats` read and the assertions that follow it, the page answering with `ledger`. */
@@ -335,7 +361,15 @@ describe('buffered-track-drains', () => {
                 match: typeHold.match,
                 remaining: 'until-cleared'
             });
-            expect(findCommand(scenario.sender, `release-buffered-${carrier}`)).toMatchObject({ kind: 'fault.inject', remaining: 0 });
+            const bufferedHold = findCommand(scenario.sender, `hold-buffered-${carrier}`);
+            expect(findCommand(scenario.sender, `release-buffered-${carrier}`)).toMatchObject({
+                kind: 'fault.inject',
+                faultId: 'faultId' in bufferedHold ? bufferedHold.faultId : undefined,
+                remaining: 0
+            });
+            // Over rtc the later sends' hold is a fault of its own, injected after seq 2's loss, so seq 2's frames
+            // meet the loss first; over ws it is the type hold again.
+            expect('faultId' in bufferedHold && bufferedHold.faultId === typeHold.faultId).toBe(carrier === 'ws');
             // One iteration of the literal sends and their pauses, so they share one budget of 2,000 ms a send: run
             // 45258793437 took 1,326 ms an iteration at 4 ms a storage read.
             const loop = findCommand(scenario.sender, 'buffered-sends');
@@ -411,6 +445,33 @@ describe('buffered-track-drains', () => {
             expect(computeAlmRecipeRunTimeoutMs(recipe, ORDINARY_RUN_MS), recipe.recipeId)
                 .toBe(ORDINARY_RUN_MS + senderBodyMs);
         }
+    });
+
+    it('loses every rtc copy of seq 2 while the later sends are held, so no copy of it waits for their release', () => {
+        const scenario = findScenario('rtc', 'buffered-track-drains');
+        const names = toCommandNames(scenario.sender);
+        const faults = createScriptedTransportFaultPort();
+        const typeHold = findCommand(scenario.sender, 'hold-rtc');
+        if (typeHold.kind !== 'fault.inject' || typeHold.carrier !== 'rtc') {
+            throw new Error('The hold of seq 2 is not an rtc transport fault.');
+        }
+        const { typeId } = typeHold.match;
+        const toFrame = (msgId: string) => JSON.stringify({ id: { msgId }, payload: { typeId } });
+        const injectThrough = (name: string): void => {
+            for (const command of scenario.sender.commands.slice(0, names.indexOf(name) + 1)) {
+                if (command.kind === 'fault.inject' && command.carrier === 'rtc') {
+                    faults.inject(toScriptedRtcFault(command, 'seq-2'));
+                }
+            }
+        };
+
+        injectThrough('hold-buffered-rtc');
+        expect(faults.decideSend('rtc', toFrame('seq-2')).kind).toBe('rewrite');
+        expect(faults.decideSend('rtc', toFrame('seq-3')).kind).toBe('drop');
+        faults.clear();
+        injectThrough('release-buffered-rtc');
+        expect(faults.decideSend('rtc', toFrame('seq-2')).kind).toBe('rewrite');
+        expect(faults.decideSend('rtc', toFrame('seq-3')).kind).toBe('pass');
     });
 
     it('reads a promoted release on rtc, where the receiver is the hop that buffered the track', async () => {

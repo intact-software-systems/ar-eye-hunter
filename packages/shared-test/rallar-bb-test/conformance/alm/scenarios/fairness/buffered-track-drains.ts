@@ -10,6 +10,7 @@ import {
     toHeldFaultCommands,
     toHeldMessageFaultCommands,
     toHeldSendCommands,
+    toRtcDropFaultCommand,
     toRtcRewriteFaultCommand
 } from '../../alm-conformance-fault-commands.ts';
 import { toAdmissionCommands, toSendCommand } from '../../alm-conformance-message-commands.ts';
@@ -120,7 +121,7 @@ function toBufferedSends(sender: AlmConformanceStepInput): readonly RallarBlackB
         { ...toTrackSend(sender, 1), ttlMs },
         ...toSentCommands({ ...sender, index: 1 }),
         ...toHeldSeqSendCommands(sender, [{ ...toTrackSend(sender, HELD_SEQ), ttlMs }]),
-        ...toHeldFaultCommands(sender, 'hold-buffered', 'until-cleared'),
+        ...toBufferedHoldCommands(sender, 'hold'),
         {
             kind: 'loop',
             commandId: toCommandId(sender, 'buffered-sends'),
@@ -142,9 +143,8 @@ function toBufferedSends(sender: AlmConformanceStepInput): readonly RallarBlackB
  * completes. An RTC `drop` cannot lose a copy: it settles the attempt before submission, which the sender reads as
  * `not-ready`. A send held at submission over `rtc` would stay pending, and the sender sends no later message of the
  * track while an earlier first send is pending (D1128): seq 3 to 66 would wait behind it and the receiver would buffer
- * none of them. A known race stays open (D1128): `hold-buffered` follows the type hold's release at once, so seq 2's
- * next attempt can be held again before its lost copy leaves; it then leaves at `release-buffered`, one command before
- * its loss ends, and may arrive intact.
+ * none of them. `hold-buffered` follows the type hold's release at once, before seq 2's next attempt, so over `rtc` it
+ * is a fault the page meets after seq 2's loss ({@link toBufferedHoldCommands}): no copy of seq 2 is held again.
  */
 function toHeldSeqSendCommands(
     sender: AlmConformanceStepInput,
@@ -168,6 +168,25 @@ function toHeldSeqSendCommands(
 }
 
 /**
+ * The hold of the later sends, by the scenario's type, and its release. Over `ws` it is the type hold that covered seq
+ * 2. Over `rtc` it is a fault of its own: a page meets its faults in the order they were first injected and the first
+ * that matches a frame acts on it, and injecting a fault id again keeps its place. The type hold that covered seq 2 was
+ * injected before seq 2's loss and would drop seq 2's next attempt, so its copy would wait for `release-buffered`; this
+ * hold is injected after the loss, so every copy of seq 2 meets its loss first and leaves stripped while the later sends
+ * are held.
+ */
+function toBufferedHoldCommands(
+    sender: AlmConformanceStepInput,
+    phase: 'hold' | 'release'
+): readonly RallarBlackBoxTestCommand[] {
+    const name = `${phase}-buffered`;
+    const remaining = phase === 'hold' ? 'until-cleared' : 0;
+    return sender.input.carrier === 'rtc'
+        ? [toRtcDropFaultCommand(sender, `${name}-rtc`, remaining)]
+        : toHeldFaultCommands(sender, name, remaining);
+}
+
+/**
  * The buffered sends leave together once they are all sent, and seq 2 right after them (over `rtc` its first send
  * already completed, so only its repair follows), and its admission is observed: the receiver's gap is open from seq
  * 3's arrival until seq 2's, one fault command later. The cell assumes that gap closes before a browser session's 7 to
@@ -178,7 +197,7 @@ function toReleaseCommands(sender: AlmConformanceStepInput): readonly RallarBlac
     const step = { ...sender, index: HELD_SEQ };
     const name = `release-message-${HELD_SEQ}`;
     return [
-        ...toHeldFaultCommands(sender, 'release-buffered', 0),
+        ...toBufferedHoldCommands(sender, 'release'),
         ...(sender.input.carrier === 'rtc'
             ? [toRtcRewriteFaultCommand(sender, {
                 name: `${name}-rtc`,
@@ -208,7 +227,7 @@ function computeBufferedTrackTtlMs(sender: AlmConformanceStepInput): number {
         ...toReleasedCueCommands(sender)
     ], BUFFERED_TRACK_LIFETIME);
     const holdBufferedMs = computeCommandsTimeoutMs(
-        toHeldFaultCommands(sender, 'hold-buffered', 'until-cleared'),
+        toBufferedHoldCommands(sender, 'hold'),
         BUFFERED_TRACK_LIFETIME
     );
     return heldBlockMs + holdBufferedMs + BUFFERED_SENDS_BUDGET_MS + afterLoopMs +
