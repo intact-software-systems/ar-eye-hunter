@@ -26,7 +26,8 @@
     }
 }
 
-.hud.top button.primary {
+.hud.top button.primary,
+.hud.swim-actions > button.primary {
     background: var(--ui-primary, var(--mint));
 }
 
@@ -57,7 +58,7 @@
 
 .play .hud.bottom > button:not(:hover),
 .play .hud.bottom :is(.pedals, .vehicle-tools) > button:not(:hover),
-.play .hud.swim-actions > button:not(:hover) {
+.play .hud.swim-actions > button:not(:hover, .primary) {
     background: var(--ui-control, #101f2eea);
 }
 
@@ -167,6 +168,11 @@
 .hud.swim-actions > button {
     padding: 4px 8px;
     line-height: 1.15;
+}
+
+.hud.swim-actions > .follow-fish {
+    gap: 3px;
+    padding-inline: 4px;
 }
 
 @media (max-width: 700px) {

@@ -114,7 +114,7 @@ Eight checks covered the first four Next water spot destinations on both layouts
 
 ### 4C · What counts as releasing a held control
 
-After simulated rotation, Gas reached 22 km/h and the next pointer move painted a diagonal. Cancelling a pending stroke and clearing input fixed the initial cases. Six browser checks, ten touch replays and sixteen neighbouring checks passed. Review went further. Keeping a finger down on the stick after the speed reached zero, then moving without a fresh press, accelerated to 21 km/h in both engines. This remains a failure until the old gesture can no longer steer.
+After simulated rotation, Gas reached 22 km/h and the next pointer move painted a diagonal. Cancelling a pending stroke and clearing input fixed the initial cases. Six browser checks, ten touch replays and sixteen neighbouring checks passed. Review went further. Keeping a finger down on the stick after the speed reached zero, then moving without a fresh press, accelerated to 21 km/h in both engines. This reopened the fix. The stale gesture must also end.
 
 ### 2D · First view of a new resident
 
@@ -131,3 +131,18 @@ Eight journeys used the old direct tab. They failed on both touch layouts. After
 One page moves together. Say so before the first mark. Draw straight on the grid. The focus shortcut hides the optional choices. Try the trout stays one tap away. Ideas opens the existing starters including Trace this, replacing separate Trace one and More starters. After drawing begins, find Ideas under More tools → Drawing options. The previous guide routes were corrected after review.
 
 Both new [paper checks](../../../../tests/playwright/fjordfall/first-mark.spec.ts) initially failed. The final production build passed 38 focused browser checks across both layouts and 391 drawing unit tests. In short landscape the compact cue occupies the top 24 pixels of a 224-pixel square until drawing starts. Strokes pass through it. Full-size paper remained clear. A fresh Creator run still needs to show whether players take the cue.
+
+## Closing the held input and camera findings
+
+### 4C · Release the gesture itself
+
+The stick and camera owned pointer capture even after speed dropped to zero. Movement before lifting the same finger could steer or turn the view again. The input owner now ends both drags during reset and recentres the stick. The [permanent tests](../../../../tests/playwright/fjordfall/rotation.spec.ts) cover held mouse input on touch-enabled contexts. The four new checks failed before repair and passed afterwards. All 24 rotation and neighbouring layout checks passed with 13 controller and speed tests.
+
+| Move the held pointer again after rotation | Stick before and after | Camera before and after |
+| --- | --- | --- |
+| WebKit, phone layout, mouse drag | [21 km/h](effortless/phone-stick-before.jpg) → [0 km/h](effortless/phone-stick-after.jpg) | [Lost framing](effortless/phone-camera-before.jpg) → [Held view](effortless/phone-camera-after.jpg) |
+| Chromium, tablet layout, injected touch | [21 km/h](effortless/tablet-stick-before.jpg) → [0 km/h](effortless/tablet-stick-after.jpg) | [Lost framing](effortless/tablet-camera-before.jpg) → [Held view](effortless/tablet-camera-after.jpg) |
+
+### 4B · Make the camera choice stand out
+
+Follow fish now uses a camera symbol and the primary colour when standing beside a swimmer. [Phone](effortless/phone-find-fish.png) · [Tablet](effortless/tablet-find-fish.png). The first visual review caught an inherited dark button background that reduced contrast to 1.15 to 1. Both layouts failed the added contrast check. Reusing the primary background treatment passed the 4.5 to 1 threshold. All ten [visit checks](../../../../tests/playwright/fjordfall/visit-creation.spec.ts) passed. Rounded map coordinates matched on Resume, Follow framed the whole fish and exposed Feed fish, Become fish remained separate and the export matched. Discoverability still needs the second round.

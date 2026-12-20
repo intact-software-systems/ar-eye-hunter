@@ -11,6 +11,18 @@ import {
     picture,
     worldFile
 } from './studio-controls.ts';
+import { textContrast } from './text-contrast.ts';
+
+async function readPlayerCoordinates(page: Page) {
+    await button(page, 'Map').click();
+    const map = page.getByRole('dialog', { name: 'Exploration map' });
+    const coordinates = /You · (-?\d+, -?\d+) ·/.exec(await map.innerText());
+    if (!coordinates) {
+        throw Error('No player position on the map');
+    }
+    await button(page, 'Back').click();
+    return coordinates[1];
+}
 
 async function launchTrout(page: Page, action: 'Step ashore' | 'Swim now') {
     await page.goto('/');
@@ -130,4 +142,47 @@ test('continue offline and visit the selected shore drawing without another rele
     const { world } = await worldFile(back);
     expect(world.objects).toHaveLength(1);
     expect(world.objects[0].sketch.grid).toEqual(world.sketch.grid);
+});
+
+test('Resume offers the camera to find a moved trout without taking control', async ({ page }) => {
+    await page.goto('/');
+    for (
+        const name of [
+            'Start drawing',
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago',
+            'Release fish'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const shore = await readPlayerCoordinates(page);
+    for (const name of ['Edit fish', 'Apply changes', 'Move again', 'Water']) {
+        await button(page, name).click();
+    }
+    for (let spot = 0; spot < 4; spot++) {
+        await button(page, 'Next water spot').click();
+    }
+    await button(page, 'Keep here').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const moved = (await worldFile(page)).world;
+    await button(page, 'Close').click();
+    await button(page, 'Resume play').click();
+    expect(await readPlayerCoordinates(page)).toBe(shore);
+    const follow = button(page, 'Follow fish');
+    await expect(follow).toBeInViewport({ ratio: .98 });
+    await expect(follow).toHaveAccessibleDescription('Bring the fish into view without steering it', { timeout: 1500 });
+    await picture(page, 'find-moved-fish');
+    expect.soft(await follow.evaluate(textContrast)).toBeGreaterThanOrEqual(4.5);
+    await follow.click();
+    await expect(button(page, 'Feed fish')).toBeVisible();
+    await expect(button(page, 'Become fish')).toBeVisible();
+    await expectWholeTrout(page);
+    await picture(page, 'following-moved-fish');
+    await button(page, 'Edit world').click();
+    expect((await worldFile(page)).world).toEqual(moved);
 });

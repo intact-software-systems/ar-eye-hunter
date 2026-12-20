@@ -151,14 +151,14 @@ function Stick({ input }: { input: PlayerInput; }) {
             className="stick"
             aria-label="Movement stick"
             onPointerDown={(event) => {
-                event.currentTarget.setPointerCapture(event.pointerId);
+                const target = event.currentTarget;
+                input.captureDrag(target, event.pointerId, () => {
+                    input.stick(0, 0);
+                    target.style.removeProperty('--offset');
+                });
                 move(event);
             }}
             onPointerMove={move}
-            onLostPointerCapture={(event) => {
-                input.stick(0, 0);
-                event.currentTarget.style.removeProperty('--offset');
-            }}
         >
             <span />
         </button>

@@ -116,10 +116,10 @@ export class BoardStroke {
         return true;
     }
 
-    finish(event: PointerEvent) {
+    finish(event: PointerEvent | undefined) {
         const base = this.base;
         this.base = undefined;
-        if (base && event.type === 'pointerup' && this.object === this.studio.snapshot().selected) {
+        if (base && event?.type === 'pointerup' && this.object === this.studio.snapshot().selected) {
             if (this.tool === 'Fill') {
                 this.targetFill(event, cell(this.canvas, this.view, event));
             }

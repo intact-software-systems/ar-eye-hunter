@@ -51,6 +51,7 @@ export class PlayerInput {
     }
     private readonly keys = new Map<string, Set<number | 'keyboard'>>();
     private readonly edges = new Set<string>();
+    private readonly drags = new Map<number, () => void>();
     private horizontal = 0;
     private vertical = 0;
     private stickX = 0;
@@ -84,7 +85,20 @@ export class PlayerInput {
         this.stickX = x;
         this.stickY = y;
     }
+    captureDrag(target: HTMLElement, pointerId: number, onEnd?: () => void) {
+        target.setPointerCapture(pointerId);
+        this.drags.set(pointerId, () => {
+            this.drags.delete(pointerId);
+            if (target.hasPointerCapture(pointerId)) {
+                target.releasePointerCapture(pointerId);
+            }
+            onEnd?.();
+        });
+    }
     clear() {
+        for (const endDrag of this.drags.values()) {
+            endDrag();
+        }
         this.controller.clear();
         this.keys.clear();
         this.edges.clear();
@@ -152,8 +166,10 @@ export class PlayerInput {
         }, options);
         window.addEventListener('keyup', (event) => this.release(event.code), options);
         window.addEventListener('blur', () => this.clear(), options);
+        window.matchMedia('(orientation: landscape)').addEventListener('change', () => this.clear(), options);
         document.addEventListener('visibilitychange', () => this.clear(), options);
-        canvas.addEventListener('pointerdown', (event) => canvas.setPointerCapture(event.pointerId), options);
+        document.addEventListener('lostpointercapture', (event) => this.drags.get(event.pointerId)?.(), options);
+        canvas.addEventListener('pointerdown', (event) => this.captureDrag(canvas, event.pointerId), options);
         canvas.addEventListener('pointermove', (event) => {
             if (document.pointerLockElement === canvas || canvas.hasPointerCapture(event.pointerId)) {
                 this.look(event.movementX, event.movementY);

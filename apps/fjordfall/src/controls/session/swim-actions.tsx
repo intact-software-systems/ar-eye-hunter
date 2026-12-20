@@ -1,3 +1,5 @@
+import { Camera } from 'lucide-react';
+
 import { RepeatSwimmer } from '../../swimming/repeat-swimmer.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { PhotoMode } from '../album/photo-mode.tsx';
@@ -29,7 +31,15 @@ export function SwimActions(
     return (
         swimmer && mode !== 'Fly' && (
             <div className="hud swim-actions">
-                {mode !== 'Follow' && <button onClick={() => watch('Follow')}>Follow fish</button>}
+                {mode !== 'Follow' && (
+                    <button
+                        className={mode ? 'follow-fish' : 'follow-fish primary'}
+                        aria-description="Bring the fish into view without steering it"
+                        onClick={() => watch('Follow')}
+                    >
+                        <Camera aria-hidden="true" />Follow fish
+                    </button>
+                )}
                 {mode === 'Follow' && (
                     <button
                         disabled={hud.feeding || hud.jumping}

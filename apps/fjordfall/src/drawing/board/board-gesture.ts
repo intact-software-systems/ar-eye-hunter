@@ -50,6 +50,7 @@ export class BoardGesture {
         this.feed.current.busy = () => this.contacts.size > 0 || this.markerPointer !== undefined;
         const controller = new AbortController();
         const { signal } = controller;
+        window.matchMedia('(orientation: landscape)').addEventListener('change', this.cancel, { signal });
         if (!this.studio.room) {
             this.canvas.addEventListener('keydown', this.key, { signal });
             this.canvas.addEventListener('focus', this.redraw, { signal });
@@ -78,6 +79,15 @@ export class BoardGesture {
     }
 
     private readonly hidePointer = () => this.stroke.pointers?.point(this.stroke.object, -1);
+
+    private readonly cancel = () => {
+        this.contacts.clear();
+        this.penPointer = undefined;
+        this.markerPointer = undefined;
+        this.stroke.finish(undefined);
+        this.hidePointer();
+        this.redraw();
+    };
 
     private readonly key = (event: KeyboardEvent) => {
         if (event.altKey || event.isComposing || this.contacts.size) {
