@@ -26,7 +26,8 @@ import {
     recordDelivered,
     recordToldSkip,
     type CaseState,
-    type Conversation
+    type Conversation,
+    type TrackWrite
 } from './session-gap-rule-checks.ts';
 import { createRandom, type SessionGapRuleCase, type StagedConversation, type Staging } from './session-gap-rule-staging.ts';
 import { toToldSkipListener } from './told-skip-port.ts';
@@ -340,7 +341,7 @@ function recordTrackWrite(
         return;
     }
     const atMs = Date.now();
-    const writes = step.committed.mutations.flatMap((mutation) => {
+    const writes = step.committed.mutations.flatMap((mutation): TrackWrite[] => {
         switch (mutation.kind) {
             case 'set-delivery-progress':
                 return [{ trackKey: mutation.trackKey, completedThrough: mutation.value.completedThrough, atMs }];
