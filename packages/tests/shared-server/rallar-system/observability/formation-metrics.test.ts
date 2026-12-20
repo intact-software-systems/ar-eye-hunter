@@ -268,6 +268,9 @@ describe('group formation metrics recorder', () => {
             releaseDurationMs: 1,
             lostClaimCount: 0,
             startedAtMs: 1,
+            batchStartedAtMs: 0,
+            selectionDurationMs: 0,
+            queueWaitMs: 0,
             claims: [{
                 payloadKind: 'send-prepared',
                 effectId: 'effect-1',
