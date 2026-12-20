@@ -32,7 +32,7 @@ Home showed [a placed gull and an on-paper trout](challenge/phone-32.png). My li
 
 > From here, get back to your game. Find your last creation. Start a different drawing without losing it.
 
-The run began [inside Shape by touch](challenge/lost-0.png) with Home and Play dimmed. Cancel → Play returned to [the fish](challenge/lost-2.png). Looking for one creation, the explorer found [the same image twice](challenge/lost-3.png) on Home, Placed in Archipelago and On paper in Fjordfall. My library showed one draft. Close → Create → pencil stroke → Home → My library still showed [the trout with a Play option](challenge/lost-9.png). The new stroke and the fish were not independently reopened after reload.
+The run began [inside Shape by touch](challenge/lost-0.png) with Home and Play dimmed. Cancel → Play returned to [the fish](challenge/lost-2.png). Looking for one creation, the explorer found [the same image twice](challenge/lost-3.png) on Home, Placed in Archipelago and On paper in Fjordfall. My library showed one draft. Close → Create → pencil stroke → Home → My library still showed [the trout with a Play option](challenge/lost-9.png). The explorer did not reload. A [separate scripted replay](lost.md) later recovered both the stroke and swimmer after a same-tab reload.
 
 ## Inventor · Partial on tablet
 

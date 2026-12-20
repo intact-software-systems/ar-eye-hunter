@@ -2,7 +2,7 @@
 
 [Product plan](../../../../plans/active/fjordfall-find-your-way.md) · [Previous navigation work](../navigation/README.md) · [Clarity Challenge](../quiet/README.md)
 
-[No Instructions Challenge](challenge.md) · [What Continue restores](travel.md)
+[No Instructions Challenge](challenge.md) · [What Continue restores](travel.md) · [Lost player replay](lost.md) · [UI inventory and remaining probes](inventory.md)
 
 ## Before changing the interface
 
