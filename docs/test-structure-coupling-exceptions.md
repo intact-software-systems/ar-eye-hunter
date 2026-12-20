@@ -7601,7 +7601,7 @@ moved or changed test.
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts#stops diagnostics polling when the arena network is disabled"
     },
     {
-      "id": "test-structure-coupling-89c8730ba9347dbe",
+      "id": "test-structure-coupling-1d442ce9b0885557",
       "path": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "ar-eye-later-result-after-signalled-return",
