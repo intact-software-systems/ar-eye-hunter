@@ -178,3 +178,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ174](fjordfall/fj174.md#fj174) Keep the subject clear and reveal precise tools by task — In force
 - [FJ175](fjordfall/fj175.md#fj175) Freeze new features until players can find their way on phone and iPad — In force
 - [FJ176](fjordfall/fj176.md#fj176) Follow the chosen destination and unwind placement without losing work — In force
+- [FJ177](fjordfall/fj177.md#fj177) Measure unaided choices and recovery before simplifying each activity — In force
