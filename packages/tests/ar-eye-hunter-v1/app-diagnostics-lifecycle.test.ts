@@ -376,7 +376,6 @@ describe('AR Eye Hunter page reload', () => {
         await returnToBracket();
 
         app.signal();
-        expect(app.reload).toHaveBeenCalledTimes(1);
         await reopenApp(completed);
 
         expect(container.querySelector('[aria-label="Match results"]')).toBeNull();

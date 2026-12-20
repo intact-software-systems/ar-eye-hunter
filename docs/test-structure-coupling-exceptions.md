@@ -6545,6 +6545,21 @@ moved or changed test.
       }
     },
     {
+      "id": "page-reload-safe-point-refusing-tab-opened-by-signal",
+      "domain": "Browser page reload at a safe point",
+      "owner": "Shared Web maintainers",
+      "summary": "A page in a tab that refuses its storage never knows a signal reloaded it, though the page before it reloaded on one.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#never knows a signal reloaded it in a tab that refuses its storage",
+      "coverageRelation": "The test signals a page at a safe point on refusing tab storage, reads its reload port, then asks the next page on the same storage.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "Exactly one reload, so the next page's answer follows a signalled reload.",
+        "failureRationale": "Without the reload the next page's false answer would hold for any tab, and the refusing tab would not be tested."
+      }
+    },
+    {
       "id": "page-reload-safe-point-stopped-does-nothing",
       "domain": "Browser page reload at a safe point",
       "owner": "Shared Web maintainers",
@@ -6707,6 +6722,21 @@ moved or changed test.
         "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
         "requiredConstraint": "No reload on the result and exactly one at the return to the bracket.",
         "failureRationale": "A reload on the result takes it away before its player read it, and a repeated reload loops the tab."
+      }
+    },
+    {
+      "id": "ar-eye-later-result-after-signalled-return",
+      "domain": "AR Eye Hunter page reload",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A page a signal reloaded after its player returned from one result still shows a later match's result.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts#shows a later result on the page a signal reloaded after its player returned from an earlier one",
+      "coverageRelation": "The test renders a completed tournament match, signals the page, presses Return to tournament bracket, reads the reload port, then opens the page the reload starts on a later completed match.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "Exactly one reload at the return, so the reopened page is the one a signal opened and honours the stored return.",
+        "failureRationale": "Without the signalled reload the reopened page ignores the stored return, and the later result would show for the wrong reason."
       }
     },
     {
@@ -7569,6 +7599,17 @@ moved or changed test.
       "owner": "AR Eye Hunter maintainers",
       "rationale": "The second-call assertion proves the enabled four-second interval requests one further refresh.",
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts#stops diagnostics polling when the arena network is disabled"
+    },
+    {
+      "id": "test-structure-coupling-89c8730ba9347dbe",
+      "path": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-later-result-after-signalled-return",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "One reload at the return proves the reopened page is the one a signal opened, so the stored return is in force when the later result shows.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts#shows a later result on the page a signal reloaded after its player returned from an earlier one"
     },
     {
       "id": "test-structure-coupling-4433546794accd4d",
@@ -14081,6 +14122,17 @@ moved or changed test.
       "owner": "Shared Web maintainers",
       "rationale": "The absent reload after the unsafe statement is the waiting the contract states: the signal is held, not acted on.",
       "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#waits for the safe point after a signal, then reloads once"
+    },
+    {
+      "id": "test-structure-coupling-4a200ecdaabbee15",
+      "path": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "page-reload-safe-point-refusing-tab-opened-by-signal",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Shared Web maintainers",
+      "rationale": "One reload proves the page before reloaded on its signal, so the next page's false answer is the refusing tab's, not a reload by hand's.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#never knows a signal reloaded it in a tab that refuses its storage"
     },
     {
       "id": "test-structure-coupling-e84081683bb4175a",
