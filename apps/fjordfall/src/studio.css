@@ -48,6 +48,7 @@ button, input, select, summary {
     max-width: 100%;
 }
 
+.room-setup select,
 .workshop-tools > label select, .sculpt-settings select, .reshape-title select, .workshop-tools > .swatches select,
 .explorer-choices select, .rules select, .game-objective select, .game-rounds select, .generation select, select.day-cycle {
     appearance: none;

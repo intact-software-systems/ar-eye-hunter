@@ -25,7 +25,7 @@ interface TogetherProps {
     readonly expanded?: boolean;
 }
 
-type Intent = 'Host' | 'Join' | 'Show' | 'Gift';
+type Intent = 'Host' | 'Join' | 'Show' | 'Gift' | 'Story';
 
 interface RoomSetupProps {
     readonly studio: Studio;
@@ -71,16 +71,18 @@ function RoomSetup({ studio, cancel }: RoomSetupProps) {
     const [code, setCode] = useState('');
     const [invitation, setInvitation] = useState<Invitation>('View only');
     const [capacity, setCapacity] = useState('4');
-    if (!intent) {
-        return <RoomChoice {...{ previous, choose, cancel }} />;
+    function start(choice: Intent) {
+        setInvitation(choice === 'Story' ? 'Play together' : 'View only');
+        choose(choice);
     }
-
+    if (!intent) {
+        return <RoomChoice previous={previous} cancel={cancel} choose={start} />;
+    }
     function back() {
         if (stage) {
             prepare(undefined);
             return;
         }
-        setInvitation('View only');
         remember(intent);
         choose(undefined);
     }
@@ -114,8 +116,8 @@ function RoomSetup({ studio, cancel }: RoomSetupProps) {
                 )}
         </RoomForm>
     );
-    return intent === 'Show'
-        ? <ChooseDrawings studio={studio} back={back} next={prepare} preview={stage && form} />
+    return intent === 'Show' || intent === 'Story'
+        ? <ChooseDrawings intent={intent} studio={studio} back={back} next={prepare} preview={stage && form} />
         : form;
 }
 
@@ -158,7 +160,13 @@ function RoomForm({ studio, intent, room, back, cancel, children, stage }: RoomF
                 <button type="button" onClick={back}>Back</button>
                 <button type="button" onClick={cancel}>Cancel</button>
                 <button className="primary" disabled={missingCode}>
-                    {stage ? 'Host show' : intent === 'Host' ? 'Share copy' : 'Join room'}
+                    {intent === 'Story'
+                        ? 'Host story'
+                        : stage
+                        ? 'Host show'
+                        : intent === 'Host'
+                        ? 'Share copy'
+                        : 'Join room'}
                 </button>
             </div>
         </form>
@@ -223,6 +231,40 @@ function AccountFields() {
     );
 }
 
+function WorldPreview({ world }: { readonly world: FjordWorld; }) {
+    return (
+        <div role="group" aria-label={'Sharing ' + world.name} className="host-preview">
+            <strong>Share {world.name}</strong>
+            <div>
+                {world.objects.slice(0, 3).map((item) => (
+                    <span key={item.id} role="img" aria-label={item.name}>
+                        <Thumbnail item={item} fit />
+                    </span>
+                ))}
+                {world.objects.length > 3 && <span>+{world.objects.length - 3}</span>}
+                <small>
+                    {world.objects.length === 1
+                        ? '1 placed creation'
+                        : world.objects.length + ' placed creations'}
+                </small>
+            </div>
+            {(world.game?.quest || world.game?.outcome) && (
+                <small role="group" aria-label="Adventure preview" style={{ overflowWrap: 'anywhere' }}>
+                    {world.game.outcome && <strong>{world.game.outcome} ·</strong>}
+                    {world.game.objectives.filter((step) =>
+                        step.kind !== 'Hazard' && step.kind !== 'Spawn'
+                    ).map((step) =>
+                        world.objects.find((item) =>
+                            item.id === step.object
+                        )?.name
+                    ).join(' → ')}
+                </small>
+            )}
+            <small>The original stays on this device. Only give friends the code.</small>
+        </div>
+    );
+}
+
 interface HostSettingsProps {
     readonly stage?: FjordWorld;
     readonly world: FjordWorld;
@@ -238,37 +280,7 @@ function HostSettings({ stage, world, invitation, setInvitation, capacity, setCa
         <>
             {stage
                 ? <StagePreview stage={stage} />
-                : (
-                    <div role="group" aria-label={'Sharing ' + world.name} className="host-preview">
-                        <strong>Share {world.name}</strong>
-                        <div>
-                            {world.objects.slice(0, 3).map((item) => (
-                                <span key={item.id} role="img" aria-label={item.name}>
-                                    <Thumbnail item={item} fit />
-                                </span>
-                            ))}
-                            {world.objects.length > 3 && <span>+{world.objects.length - 3}</span>}
-                            <small>
-                                {world.objects.length === 1
-                                    ? '1 placed creation'
-                                    : world.objects.length + ' placed creations'}
-                            </small>
-                        </div>
-                        {(world.game?.quest || world.game?.outcome) && (
-                            <small role="group" aria-label="Adventure preview" style={{ overflowWrap: 'anywhere' }}>
-                                {world.game.outcome && <strong>{world.game.outcome} ·</strong>}
-                                {world.game.objectives.filter((step) =>
-                                    step.kind !== 'Hazard' && step.kind !== 'Spawn'
-                                ).map((step) =>
-                                    world.objects.find((item) =>
-                                        item.id === step.object
-                                    )?.name
-                                ).join(' → ')}
-                            </small>
-                        )}
-                        <small>The original stays on this device. Only give friends the code.</small>
-                    </div>
-                )}
+                : <WorldPreview world={world} />}
             <label>
                 Invitation preset<select
                     className="invitation-preset"
@@ -328,6 +340,8 @@ function RoomChoice({ previous, choose, cancel }: ChoiceProps) {
             <span>Enter a friend’s room code.</span>
             <button autoFocus={previous === 'Show'} onClick={() => choose('Show')}>Put on a show</button>
             <span>Invite friends to a private visit with selected drawings.</span>
+            <button autoFocus={previous === 'Story'} onClick={() => choose('Story')}>Tell a story</button>
+            <span>Give a friend a first flight with two endings.</span>
             <button autoFocus={previous === 'Gift'} onClick={() => choose('Gift')}>Make a gift</button>
             <span>Save one drawing for a friend to edit.</span>
             <button onClick={cancel}>Cancel</button>
@@ -345,10 +359,15 @@ function StagePreview({ stage }: { readonly stage: FjordWorld; }) {
                     </span>
                 ))}
             </div>
-            <small>
-                Keep the code private. Only these miniatures go on stage. Your originals stay here. Choose Play together
-                for a duet. In Play, interact to dance and sing.
-            </small>
+            <small>Keep the code private. Only these miniatures go on stage. Your originals stay here.</small>
+            {stage.game
+                ? (
+                    <small>
+                        {stage.game.outcome} · {stage.game.instructions}{' '}
+                        Play together to pilot Star. Re-enter to try the other ending.
+                    </small>
+                )
+                : <small>Choose Play together for a duet. In Play, interact to dance and sing.</small>}
         </>
     );
 }

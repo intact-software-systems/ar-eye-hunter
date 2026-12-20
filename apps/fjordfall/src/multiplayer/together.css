@@ -115,3 +115,6 @@ dialog[open]:has(.room-setup, .room-choice) {
 .host-preview { display:grid; gap:4px; overflow-wrap:anywhere; }
 .host-preview > div { display:flex; align-items:center; gap:6px; }
 .host-preview [role=img] { display:grid; background:var(--ui-control,#28394a); border-radius:8px; padding:2px; }
+.room-setup .story-setting { display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr); }
+.story-setting select { width: 100%; }
+.performers.preview svg { height: clamp(44px, 8dvh, 72px); }

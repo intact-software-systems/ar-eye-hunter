@@ -51,3 +51,33 @@ test('preview performers before connecting or sending anything', async ({ page }
     await button(page, 'Cancel').click();
     await expect(button(page, 'Saved')).toBeVisible();
 });
+
+test('preview a private first flight offline and back out without changing the next invitation', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.context().setOffline(true);
+    for (const action of ['Worlds', 'Together', 'Tell a story']) {
+        await button(page, action).click();
+    }
+    const drawing = page.getByRole('dialog').getByRole('button', { name: /Creation 1/ });
+    await drawing.click();
+    await expect(page.getByLabel('Story setting')).toBeInViewport({ ratio: .98 });
+    expect((await page.getByLabel('Story setting').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(button(page, 'Preview story')).toBeInViewport({ ratio: .98 });
+    await picture(page, 'story-selection');
+    await button(page, 'Preview story').click();
+    await expect(page.getByText(/The Sleeping Mountain.*Fly Star/)).toBeVisible();
+    await expect(page.getByLabel('Invitation preset')).toHaveValue('Play together');
+    expect((await page.getByLabel('Invitation preset').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(button(page, 'Host story')).toBeInViewport({ ratio: .98 });
+    await expect(page.locator('.performers.preview svg').first()).toBeInViewport({ ratio: .98 });
+    await picture(page, 'story-preview');
+    await button(page, 'Back').click();
+    await expect(drawing).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Back').click();
+    await button(page, 'Host').click();
+    await expect(page.getByLabel('Invitation preset')).toHaveValue('View only');
+});

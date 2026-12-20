@@ -1462,6 +1462,14 @@ test('a guest offers a saved copy while the host reviews the part', async ({ pag
     await button(visitor, 'Apply changes').click();
     await button(page, 'Review 1').click();
     await expect(page.getByText(/Parts 0 → 1/)).toBeVisible();
+    await button(page, 'Return draft').click();
+    await page.keyboard.press('Escape');
+    await expect(visitor.getByRole('alert').filter({ hasText: 'returned your draft' })).toBeVisible();
+    expect((await exported(page)).objects[0].parts).toBeUndefined();
+    await button(visitor, 'Create').click();
+    await button(visitor, 'Apply changes').click();
+    await button(page, 'Review 1').click();
+    await expect(page.getByText(/Parts 0 → 1/)).toBeVisible();
     dropMessages(true);
     await button(page, 'Approve changes').click();
     await page.keyboard.press('Escape');
@@ -1479,4 +1487,58 @@ test('a guest offers a saved copy while the host reviews the part', async ({ pag
     expect(await exported(visitor)).toEqual(original);
     await leave(page);
     expect(await exported(page)).toEqual(maker);
+});
+
+test('a visitor pilots a selected drawing in a first flight story without sharing the canvas', async ({ page, peer, baseURL }) => {
+    const host = await startPlayer(page);
+    const visitor = await peer.newPage({ baseURL });
+    const guest = await startPlayer(visitor);
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
+    await drawDot(page, 0);
+    await expect(button(page, 'Saved')).toBeVisible();
+    const original = await exported(page);
+    expect(original.sketch.grid.some(Boolean)).toBe(true);
+    await page.setViewportSize({ width: 320, height: 568 });
+    for (const label of ['Worlds', 'Together', 'Tell a story']) {
+        await button(page, label).click();
+    }
+    await page.getByRole('dialog').getByRole('button', { name: /Fjordfall.*Creation 1/ }).click();
+    await expect(page.getByLabel('Story setting')).toBeInViewport({ ratio: .98 });
+    await expect(button(page, 'Preview story')).toBeInViewport({ ratio: .98 });
+    await page.getByLabel('Story setting').selectOption('The Festival of Dragons');
+    await button(page, 'Preview story').click();
+    await expect(page.getByText(/Fly Star to the high song/)).toBeVisible();
+    await expect(page.getByLabel('Invitation preset')).toHaveValue('Play together');
+    await page.getByLabel('Create account').check();
+    await page.getByLabel('Username').fill(host.username);
+    await page.getByLabel('Password').fill(host.password);
+    await button(page, 'Host story').click();
+    await button(page, 'Host · 1').click();
+    const code = await page.getByLabel('Room code').inputValue();
+    await page.keyboard.press('Escape');
+    await together(guest, code);
+    const shared = await exported(visitor);
+    expect(shared.objects.map((item) => item.name)).toEqual(['High song', 'Low sunrise', 'Dragon', 'Star']);
+    expect(shared.sketch.grid.some(Boolean)).toBe(false);
+    await button(page, 'Enter world').click();
+    await button(visitor, 'Drive Star').click();
+    await visitor.keyboard.down('w');
+    try {
+        await expect(visitor.getByText('Together won')).toBeVisible({ timeout: 20000 });
+        await expect(visitor.getByText('Day breaks over the fjord')).toBeVisible();
+    }
+    finally {
+        await visitor.keyboard.up('w');
+    }
+    await button(page, 'Edit world').click();
+    await expect(button(visitor, 'Guest · 1')).toBeVisible();
+    await button(page, 'Enter world').click();
+    await expect(button(visitor, 'Drive Star')).toBeVisible();
+    await expect(visitor.getByText('Together won')).toHaveCount(0);
+    await button(page, 'Edit world').click();
+    await leave(visitor);
+    await leave(page);
+    expect(await exported(page)).toEqual(original);
 });

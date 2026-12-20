@@ -18,7 +18,7 @@ interface GiftProps {
 export function MakeGift({ studio, back, done }: GiftProps) {
     const [gift, prepare] = useState<FjordWorld>();
     const preview = gift && <GiftPreview gift={gift} back={() => prepare(undefined)} done={done} />;
-    return <ChooseDrawings gift studio={studio} back={back} next={prepare} preview={preview} />;
+    return <ChooseDrawings intent="Gift" studio={studio} back={back} next={prepare} preview={preview} />;
 }
 
 export function LibraryGift({ item }: { readonly item: WorldObject; }) {
