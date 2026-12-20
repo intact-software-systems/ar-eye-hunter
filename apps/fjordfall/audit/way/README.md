@@ -2,6 +2,8 @@
 
 [Product plan](../../../../plans/active/fjordfall-find-your-way.md) · [Previous navigation work](../navigation/README.md) · [Clarity Challenge](../quiet/README.md)
 
+[No Instructions Challenge](challenge.md) · [What Continue restores](travel.md)
+
 ## Before changing the interface
 
 From Home, start drawing, try the trout and make it 3D. Open Shape, try Shape by touch, then cancel. You can still see the shape controls. Go Home and immediately Continue. The same model returns, but the controls have folded away. This happened on both devices below. It costs another tap to recover the panel. It is a context change, with no evidence here of lost artwork.
