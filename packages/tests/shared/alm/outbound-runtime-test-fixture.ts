@@ -827,7 +827,6 @@ export function createIndexedDbOutboundTestStores(
 /** An admission backend over fake-indexeddb that reports every logical operation to `observer`. */
 function createIndexedDbTestAdmissionBackend(dbName: string, observer: IndexedDbOperationObserver): IndexedDbAdmissionBackend {
     return new IndexedDbAdmissionBackend({
-        transactionTimings: undefined,
         schemaId: AL_ADMISSION_SCHEMA_ID,
         onStorageReset: () => {},
         dbName,

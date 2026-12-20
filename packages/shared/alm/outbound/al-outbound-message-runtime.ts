@@ -14,7 +14,6 @@ import type { ALPublicationStageLimit } from '../../al-contracts/publication/al-
 import type { ALReceiptProofKeys } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { toALMessageTrace, type ALMessageTrace } from '../../al-contracts/trace/to-al-message-trace.ts';
 import type { StateScope } from '../../api/state-types.ts';
-import type { IndexedDbTransactionTimings } from '../../persistence/indexed-db-transaction-timings.ts';
 import type { QueueBoxResourceEntryRepository } from '../../queuebox/queue-box-types.ts';
 import type { ResourceInboxResilience } from '../../queuebox/resource-inbox/resource-inbox-resilience.ts';
 import type { Key, ResourceEntry } from '../../queuebox/ResourceEntry.ts';
@@ -291,12 +290,6 @@ export interface ALOutboundRuntimeStores<TPrepared> {
     readonly storageHealth?: ALStorageHealth;
     /** Reports the pair's recovery after its first work batch; absent for a pair that recovers nothing (memory, PostgreSQL). */
     readonly storageRecovery?: ALStorageRecoveryReporter;
-    /**
-     * The page's recorder of the transactions on this pair's database, present exactly when an IndexedDB pair was
-     * opened for a page whose diagnostics are on: the lane's control admissions and repair commits then state the
-     * window of transactions they ran in. Absent for a memory or PostgreSQL pair, or a backend its caller opened.
-     */
-    readonly transactionTimings?: IndexedDbTransactionTimings;
 }
 
 /** The memory pair of a carrier runtime: nothing in it survives the document, and its lane sweeps it. */
@@ -441,11 +434,6 @@ export type ALOutboundRuntimeDiagnosticsEvent =
          * those phases and this commit's own read and commit.
          */
         & Partial<ALOutboundRepairHintPhases.Fields>
-        /**
-         * The page's IndexedDB transactions while this commit ran, present exactly when the page records them and the
-         * commit is a repair's: whether its reads and its write waited behind other transactions on the database.
-         */
-        & Partial<Readonly<{ transactionWindow: IndexedDbTransactionTimings.Window; }>>
     )
     | ALOutboundControlAdmissionDiagnostic
     | ALOutboundRelayForwardDiagnostic
@@ -482,19 +470,6 @@ export type ALOutboundRuntimeDiagnosticsEvent =
          * drains' counts differ by the losses between them.
          */
         commitConflicts: readonly ALOutboundCommitConflictCount[];
-        /** When the batch itself started, before its exhaustion sweep, selection and reservation; on the work clock. */
-        batchStartedAtMs: number;
-        /** The selection's own read; zero while the outbound owner reserves without reading a page. */
-        selectionDurationMs: number;
-        /** How long the earliest claimed row had been due when the batch started; zero when it claimed none. */
-        queueWaitMs: number;
-        /**
-         * The page's IndexedDB transactions from `batchStartedAtMs` to `startedAtMs` (the sweep, the selection and the
-         * reservation), present exactly when the lane's pair records them; see `transactionWindow` in the README.
-         */
-        claimTransactionWindow?: IndexedDbTransactionTimings.Window;
-        /** The page's IndexedDB transactions in the release flush, the batch's last `releaseDurationMs`; present as above. */
-        releaseTransactionWindow?: IndexedDbTransactionTimings.Window;
     }>
     | Readonly<{
         /** A drain whose selection is reserved, before its first claim runs; its `effect-drain` states the same `startedAtMs`. */
@@ -666,8 +641,6 @@ export namespace ALOutboundMessageRuntime {
         readonly storageHealth: ALStorageHealth | undefined;
         /** The durable pair's recovery; `undefined` for a pair that recovers nothing (memory, PostgreSQL). */
         readonly storageRecovery: ALStorageRecoveryReporter | undefined;
-        /** The durable pair's recorder of its database's transactions; `undefined` unless the page records them. */
-        readonly transactionTimings: IndexedDbTransactionTimings | undefined;
         /** The memory pair a volatile admission goes to; `undefined` keeps one backend for every admission. */
         readonly volatileStores: ALVolatileOutboundRuntimeStores<TPrepared> | undefined;
         /** The memory pair a checkpointed admission goes to; `undefined` sends it to the volatile pair. */

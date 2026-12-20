@@ -1,7 +1,6 @@
 import { Temporal } from '@js-temporal/polyfill';
 
 import type { IndexedDbOperationObserver } from '../persistence/indexed-db-operation-observer.ts';
-import type { IndexedDbTransactionTimings } from '../persistence/indexed-db-transaction-timings.ts';
 import { KeyedWriteSet } from '../persistence/keyed-write-set.ts';
 import { IndexedDbConnection } from '../persistence/open-indexed-db.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '../persistence/PersistenceProvider.ts';
@@ -78,11 +77,6 @@ export namespace IndexedDbAdmissionBackend {
         readonly workNowMs: () => number;
         readonly newWriteToken: () => string;
         readonly observer: IndexedDbOperationObserver;
-        /**
-         * The page's recorder of the database's transactions, its work queue's included, and the pair they are stated
-         * as; undefined when diagnostics are off.
-         */
-        readonly transactionTimings: IndexedDbTransactionTimings.Observation | undefined;
         readonly schemaId: string;
         readonly onStorageReset: (event: ALStorageResetEvent) => void;
         /** Absent for a backend that serves no store of a connect. */
@@ -114,7 +108,7 @@ export class IndexedDbAdmissionBackend implements ALAdmissionWorkBackend {
             });
             this.#opening = opened.opening;
             return opened.db;
-        }, input.transactionTimings);
+        });
         this.workQueue = new IndexedDbQueueBox({
             now: () => Temporal.Instant.fromEpochMilliseconds(input.workNowMs()),
             connection: this.#connection,

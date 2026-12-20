@@ -87,7 +87,6 @@ export function createDefaultALOutboundRuntimeResources<TPrepared>(
         storageResets: stores.storageResets,
         storageHealth: stores.storageHealth,
         storageRecovery: stores.storageRecovery,
-        transactionTimings: stores.transactionTimings,
         volatileStores: input.volatileStores,
         checkpointStores: input.checkpointStores,
         orderedTrackRate: input.orderedTrackRate,

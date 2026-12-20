@@ -191,7 +191,6 @@ describe('captured outbound audience read', () => {
         const releaseIdentity = Promise.withResolvers<void>();
         let holdIdentity = true;
         const backend = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             dbName: `captured-policy-${crypto.randomUUID()}`,
             storeName: 'entries',
             schemaId: AL_ADMISSION_SCHEMA_ID,

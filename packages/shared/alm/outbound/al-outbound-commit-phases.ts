@@ -1,6 +1,5 @@
 import type { ALStoreDurability } from '../../al-contracts/al-policy.ts';
 import type { ALMessageTrace } from '../../al-contracts/trace/to-al-message-trace.ts';
-import type { IndexedDbTransactionTimings } from '../../persistence/indexed-db-transaction-timings.ts';
 import type {
     ALOutboundCommitBundleOutcome,
     ALOutboundCommitOrigin,
@@ -12,32 +11,21 @@ export namespace ALOutboundPhaseTimings {
         readonly nowMs: () => number;
         /** The store's round trips so far, which a read phase counts; undefined for a step that counts none. */
         readonly getReadOperationCount: (() => number) | undefined;
-        /** The page's recorder, for a step that states its transaction window; undefined for one that does not. */
-        readonly transactionTimings: IndexedDbTransactionTimings | undefined;
-        /** Where the step's transaction window starts on `nowMs`'s clock: its own start, or that of the run it ends. */
-        readonly windowStartedAtMs: number;
-    }
-
-    /** The window a step states last on its event; empty for a step whose page records no transactions. */
-    export interface TransactionWindowField {
-        readonly transactionWindow?: IndexedDbTransactionTimings.Window;
     }
 }
 
 /**
- * Times the phases one outbound step awaits, each summed over its runs, and the transactions on the page's database
- * from the step's start: the accumulator `commit-phases`, a repair hint's phases and `control-admission` share. It
- * times and counts only: every run's result and failure passes through it unchanged.
+ * Times the phases one outbound step awaits, each summed over its runs: the accumulator `commit-phases`, a repair
+ * hint's phases and `control-admission` share. It times and counts only: every run's result and failure passes through
+ * it unchanged.
  */
 export class ALOutboundPhaseTimings<TPhase extends string> {
-    readonly windowStartedAtMs: number;
     private readonly input: ALOutboundPhaseTimings.Input;
     private readonly durationsMs = new Map<TPhase, number>();
     private readOperationCount = 0;
 
     constructor(input: ALOutboundPhaseTimings.Input) {
         this.input = input;
-        this.windowStartedAtMs = input.windowStartedAtMs;
     }
 
     async time<T>(phase: TPhase, run: () => Promise<T>): Promise<T> {
@@ -70,22 +58,6 @@ export class ALOutboundPhaseTimings<TPhase extends string> {
     getReadOperationCount(): number {
         return this.readOperationCount;
     }
-
-    /** The transactions on the page's database from the window's start to now, on the step's own clock. */
-    summarizeTransactions(): ALOutboundPhaseTimings.TransactionWindowField {
-        const { transactionTimings } = this.input;
-        if (transactionTimings === undefined) {
-            return {};
-        }
-        const nowMs = this.input.nowMs();
-        return {
-            transactionWindow: transactionTimings.summarize({
-                startMs: this.windowStartedAtMs,
-                endMs: nowMs,
-                clockNowMs: nowMs
-            })
-        };
-    }
 }
 
 export namespace ALOutboundCommitPhases {
@@ -96,12 +68,10 @@ export namespace ALOutboundCommitPhases {
         readonly typeId: string;
         readonly origin: ALOutboundCommitOrigin;
         readonly trace: ALMessageTrace;
-        /** The repair hint's run that made this commit, whose window it ends; undefined for a commit no hint's run made. */
+        /** The repair hint's run that made this commit; undefined for a commit no hint's run made. */
         readonly repairHint: ALOutboundRepairHintPhases | undefined;
         readonly nowMs: () => number;
         readonly getReadOperationCount: () => number;
-        /** The page's recorder, for a commit that states its transaction window; undefined for one that does not. */
-        readonly transactionTimings: IndexedDbTransactionTimings | undefined;
     }
 }
 
@@ -120,10 +90,7 @@ export class ALOutboundCommitPhases {
         this.input = input;
         this.timings = new ALOutboundPhaseTimings({
             nowMs: input.nowMs,
-            getReadOperationCount: input.getReadOperationCount,
-            transactionTimings: input.transactionTimings,
-            // A hint's dispatch states the transactions of the hint's whole run, its reads and plan included.
-            windowStartedAtMs: input.repairHint?.windowStartedAtMs ?? input.nowMs()
+            getReadOperationCount: input.getReadOperationCount
         });
     }
 
@@ -155,9 +122,7 @@ export class ALOutboundCommitPhases {
             commitAttemptCount: this.commitAttemptCount,
             ...this.input.trace,
             // After the trace, so every match above still finds the event: the hint whose run committed it.
-            ...this.input.repairHint?.toFields(),
-            // Last, so every match above still finds the event: the transactions the commit ran among.
-            ...this.timings.summarizeTransactions()
+            ...this.input.repairHint?.toFields()
         };
     }
 }
@@ -181,23 +146,17 @@ export namespace ALOutboundRepairHintPhases {
 
 /**
  * Times the reads and the repair plan one hint run makes before a repair dispatch, so the claim that runs the hint can
- * be split into those and the dispatch's own read and commit; the dispatch's transaction window starts where these
- * phases were created. It times only: no result passes through it changed.
+ * be split into those and the dispatch's own read and commit. It times only: no result passes through it changed.
  */
 export class ALOutboundRepairHintPhases {
-    /** Where the hint's run began, on the owner's clock: the start of its dispatch's transaction window. */
-    readonly windowStartedAtMs: number;
     private readonly input: ALOutboundRepairHintPhases.Input;
     private readonly timings: ALOutboundPhaseTimings<'read' | 'plan'>;
 
     constructor(input: ALOutboundRepairHintPhases.Input) {
         this.input = input;
-        this.windowStartedAtMs = input.nowMs();
         this.timings = new ALOutboundPhaseTimings({
             nowMs: input.nowMs,
-            getReadOperationCount: undefined,
-            transactionTimings: undefined,
-            windowStartedAtMs: this.windowStartedAtMs
+            getReadOperationCount: undefined
         });
     }
 

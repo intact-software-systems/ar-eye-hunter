@@ -116,7 +116,6 @@ function createTransactionDispatchAdmission(
     { store, backend }: AdmissionTransactionFixture
 ): ALOutboundDispatchAdmission<OutboundTestPayload> {
     return new ALOutboundDispatchAdmission<OutboundTestPayload>({
-        transactionTimings: undefined,
         lane: 'durable',
         admissionStore: store,
         toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
@@ -142,7 +141,6 @@ async function createAdmissionFixture(name: string): Promise<AdmissionTransactio
 
 function createTransactionBackend(name: string): IndexedDbAdmissionBackend {
     return new IndexedDbAdmissionBackend({
-        transactionTimings: undefined,
         schemaId: AL_ADMISSION_SCHEMA_ID,
         onStorageReset: () => {},
         dbName: `${TRANSACTION_NAMESPACE}-${name}-${crypto.randomUUID()}`,

@@ -160,7 +160,7 @@ describe('Rallar auth logout and transport cleanup contract', () => {
         const events: ALStorageEvent[] = [];
         const steps = recordDisconnectAndPurgeSteps(new DOMException('quota exceeded', 'QuotaExceededError'));
         const facade = createRallarFacade();
-        facade.setDefaults({ applicationId: 'purge-app', diagnosticsPorts: { recordIndexedDbTransactions: false, storage: (event) => events.push(event) } });
+        facade.setDefaults({ applicationId: 'purge-app', diagnosticsPorts: { storage: (event) => events.push(event) } });
         await facade.connect();
 
         await expect(facade.auth.logout()).resolves.toBeUndefined();
@@ -186,10 +186,7 @@ describe('Rallar auth logout and transport cleanup contract', () => {
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
         try {
             const facade = createRallarFacade();
-            facade.setDefaults({
-                applicationId: 'purge-app',
-                diagnosticsPorts: { recordIndexedDbTransactions: false, storage: (event) => events.push(event) }
-            });
+            facade.setDefaults({ applicationId: 'purge-app', diagnosticsPorts: { storage: (event) => events.push(event) } });
             await facade.connect();
 
             await expect(facade.auth.logout()).resolves.toBeUndefined();

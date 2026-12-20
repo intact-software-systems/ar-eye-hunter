@@ -311,23 +311,6 @@ it('preserves recording for existing callers that omit the factory selection', (
     ]);
 });
 
-it.each([true, false])('records IndexedDB transactions exactly when ALM recording is %s', (almDiagnostics) => {
-    const diagnostics = new BlackBoxRallarRuntimeDiagnostics({
-        now: () => 1,
-        publish: () => {},
-        onPublishError: (error) => {
-            throw error;
-        },
-        transportOf: resolveBlackBoxRallarTransport,
-        laneIdOf: resolveBlackBoxRallarLaneId,
-        scopeDiagnostics: blackBoxRallarScopeDiagnosticsOf
-    });
-    const ports = createBlackBoxRallarDiagnosticsPorts(diagnostics, facade.rallar.diagnostics, almDiagnostics);
-
-    expect(ports.recordIndexedDbTransactions).toBe(almDiagnostics);
-    expect(ports.transactionTimings !== undefined).toBe(almDiagnostics);
-});
-
 it('retains delivery results, retry outcomes and receipts with ALM recording Off', async () => {
     const runtime = await loadRuntime();
     onTestFinished(async () => {

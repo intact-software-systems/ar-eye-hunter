@@ -109,7 +109,6 @@ describe('outbound dispatch value ownership', () => {
         const message = createOutboundMessage('intended-message');
         const wrongEntry = QueueBoxUtilities.toResourceEntryFromMsg(createOutboundMessage('other-message'), 'outbox', Temporal.Now.instant());
         const admission = new ALOutboundDispatchAdmission<OutboundTestPayload>({
-            transactionTimings: undefined,
             lane: 'durable',
             admissionStore: store,
             toOutboxEntry: () => wrongEntry,
@@ -202,7 +201,6 @@ describe('outbound dispatch value ownership', () => {
         const message = createOutboundMessage('observed-outbox');
         const observedOutboxEntry = freezeValues(QueueBoxUtilities.toResourceEntryFromMsg(message, 'outbox', Temporal.Now.instant()));
         const admission = new ALOutboundDispatchAdmission<OutboundTestPayload>({
-            transactionTimings: undefined,
             lane: 'durable',
             admissionStore: store,
             toOutboxEntry: () => {

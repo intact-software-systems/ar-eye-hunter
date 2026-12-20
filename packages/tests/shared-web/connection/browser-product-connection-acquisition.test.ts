@@ -75,7 +75,7 @@ describe('implicit product acquisition of the owned connection', () => {
             const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
             const facade = createRallarFacade();
             onTestFinished(() => facade.disconnect());
-            facade.setDefaults({ applicationId: 'capture-app', diagnosticsPorts: { recordIndexedDbTransactions: false, signalingDiagnostics: () => {} } });
+            facade.setDefaults({ applicationId: 'capture-app', diagnosticsPorts: { signalingDiagnostics: () => {} } });
             await facade.connect({ rtcCaptureMode: 'native' });
             const receipt = facade.rtcCapture();
 
@@ -107,7 +107,7 @@ describe('implicit product acquisition of the owned connection', () => {
             release.resolve();
             await facade.disconnect();
         });
-        facade.setDefaults({ applicationId: 'capture-app', diagnosticsPorts: { recordIndexedDbTransactions: false, signalingDiagnostics: () => {} } });
+        facade.setDefaults({ applicationId: 'capture-app', diagnosticsPorts: { signalingDiagnostics: () => {} } });
         const first = facade.connect({ rtcCaptureMode: 'native' });
         await entered.promise;
         const refreshing = facade.rooms.session(roomRef).refresh().then(() => 'refreshed', (error: Error) => error);

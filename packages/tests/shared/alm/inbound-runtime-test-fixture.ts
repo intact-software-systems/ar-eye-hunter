@@ -122,7 +122,6 @@ export function createInboundTestBackendStores(input: CreateInboundTestStoresInp
     const backend = input.storage === 'memory'
         ? new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), Date.now)
         : new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: input.dbName ?? `${input.namespace}-${crypto.randomUUID()}`,

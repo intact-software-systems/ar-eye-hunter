@@ -66,7 +66,6 @@ async function createObserverGate(): Promise<ObserverGateFixture> {
     void gate.promise.catch(() => {});
     let observed = false;
     const backend = new IndexedDbAdmissionBackend({
-        transactionTimings: undefined,
         dbName: `observer-gate-${crypto.randomUUID()}`,
         storeName: 'entries',
         schemaId: AL_ADMISSION_SCHEMA_ID,

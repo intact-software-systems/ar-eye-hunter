@@ -967,7 +967,7 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
         let ownershipAfterMetric: ReturnType<BlackBoxBrowserRallarRuntimeDependency.ConnectCompletion['captureOwnershipFailure']>;
         try {
             facade.configure({ apiBaseUrl: 'https://test.invalid' });
-            facade.setDefaults({ applicationId: 'app', diagnosticsPorts: { recordIndexedDbTransactions: false, signalingDiagnostics: () => {} } });
+            facade.setDefaults({ applicationId: 'app', diagnosticsPorts: { signalingDiagnostics: () => {} } });
             const capture = mode ? { rtcCaptureContext: { run: mode } } : {};
             const completion = await facade.connect(capture);
             expect(completion.rtcCapture).toMatchObject({
@@ -1115,7 +1115,7 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
         const { page, facade } = createCaptureApplicationRuntime();
         try {
             facade.configure({ apiBaseUrl: 'https://test.invalid' });
-            facade.setDefaults({ applicationId: 'app', diagnosticsPorts: { recordIndexedDbTransactions: false, signalingDiagnostics: () => {} } });
+            facade.setDefaults({ applicationId: 'app', diagnosticsPorts: { signalingDiagnostics: () => {} } });
             const completion = await facade.connect({ rtcCaptureContext: { run: mode } });
             expect(completion.rtcCapture).toMatchObject({
                 status: 'observed',
@@ -1323,11 +1323,7 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
 
     it('preserves host selection and actual pending receipt across compatible direct SDK acquisition', async ({ signal }) => {
         const { facade, page } = createCaptureApplicationRuntime();
-        facade.setDefaults({
-            applicationId: 'app',
-            rtc: { captureMode: 'native' },
-            diagnosticsPorts: { recordIndexedDbTransactions: false, signalingDiagnostics: () => {} }
-        });
+        facade.setDefaults({ applicationId: 'app', rtc: { captureMode: 'native' }, diagnosticsPorts: { signalingDiagnostics: () => {} } });
         const entered = Promise.withResolvers<void>();
         const release = Promise.withResolvers<void>();
         const started: Promise<void>[] = [];

@@ -114,7 +114,6 @@ describe('computeALCheckpointMutations', () => {
         await fixture.backend.workQueue.enqueue({ ...createCheckpointTestEntry('work'), resource: 'rewritten' });
         expect(await write('second')).toBe(true);
         const durable = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             dbName,
             storeName: 'entries',
             nowMs: () => 1_000,

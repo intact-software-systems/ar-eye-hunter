@@ -88,7 +88,6 @@ describe('AL-owned IndexedDB operation counts', () => {
     it('counts admission reads, writes, and work operations through the backend', async () => {
         const observer = createCountingIndexedDbOperationObserver();
         const backend = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: `al-counts-${crypto.randomUUID()}`,

@@ -246,7 +246,6 @@ describe('outbound message expiry', () => {
         const clock = { nowMs: Date.now };
         const workPort = createTestALOutboundWorkPort({ ...stores, nowMs: Date.now });
         const repair = new ALOutboundRepairAdmission({
-            transactionTimings: undefined,
             admissionStore: store,
             clock,
             controlAdmission: store.createControlAdmission({

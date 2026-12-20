@@ -50,7 +50,6 @@ describe('canonical outbound payload storage', () => {
         vi.setSystemTime(1_000);
         const dbName = `canonical-cleanup-${crypto.randomUUID()}`;
         const backend = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: dbName,
@@ -86,7 +85,6 @@ describe('canonical outbound payload storage', () => {
             throw new Error('Expected canonical admission');
         }
         const restarted = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: dbName,
@@ -134,7 +132,6 @@ describe('canonical outbound payload storage', () => {
         expect((await store.readSentMessage(message.id.msgId))?.msg).toEqual(message);
         vi.setSystemTime(2_000);
         const expiryQueue = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: dbName,
@@ -156,7 +153,6 @@ describe('canonical outbound payload storage', () => {
         const backend = storage === 'memory'
             ? new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), Date.now)
             : new IndexedDbAdmissionBackend({
-                transactionTimings: undefined,
                 schemaId: AL_ADMISSION_SCHEMA_ID,
                 onStorageReset: () => {},
                 dbName: `canonical-${crypto.randomUUID()}`,

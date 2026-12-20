@@ -10,7 +10,6 @@ import {
 } from '../../al-contracts/al-message-persistence-validation.ts';
 import type { ALStoreDurability } from '../../al-contracts/al-policy.ts';
 import { toALMessageTrace } from '../../al-contracts/trace/to-al-message-trace.ts';
-import type { IndexedDbTransactionTimings } from '../../persistence/indexed-db-transaction-timings.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { NotReadyException } from '../../queuebox/resource-inbox/not-ready-exception.ts';
 import { isKeysEqual, type ResourceEntry } from '../../queuebox/ResourceEntry.ts';
@@ -178,8 +177,6 @@ export namespace ALOutboundDispatchAdmission {
         readonly decodePreparedMessage: ALOutboundPreparedMessageDecoder<TPrepared>;
         readonly clock: ALOutboundMessageRuntime.Clock;
         readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
-        /** The durable pair's recorder; undefined unless the page records IndexedDB transactions. A repair's commit-phases states its window. */
-        readonly transactionTimings: IndexedDbTransactionTimings | undefined;
         readonly dequeueTiming?: ALOutboundDequeuedAdmission.TimingSink;
         /** The carrier's signer of a first admission's frame; `undefined` commits the frame as read. */
         readonly signAdmittedMessage: ALOutboundMessageRuntime.Dependencies<TPrepared>['signAdmittedMessage'];
@@ -287,8 +284,7 @@ export class ALOutboundDispatchAdmission<TPrepared> {
             trace: toALMessageTrace(dispatch.msg),
             repairHint: dispatch.repairHint,
             nowMs: () => this.readNowMs(),
-            getReadOperationCount: () => this.admissionStore.getReadOperationCount(),
-            transactionTimings: dispatch.origin === 'repair' ? this.dependencies.transactionTimings : undefined
+            getReadOperationCount: () => this.admissionStore.getReadOperationCount()
         });
     }
 

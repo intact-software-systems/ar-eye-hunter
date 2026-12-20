@@ -245,7 +245,6 @@ function toRepair(lane: SenderFenceLane, msg: ALMessage, attemptIdentity: string
     const retransmission = new ALOutboundRepairRetransmission<OutboundTestPayload>({
         admissionStore: lane.stores.admissionStore,
         dispatchAdmission: new ALOutboundDispatchAdmission({
-            transactionTimings: undefined,
             lane: 'durable',
             admissionStore: lane.stores.admissionStore,
             toOutboxEntry: (planned) => QueueBoxUtilities.toResourceEntryFromMsg(planned, OUTBOX_TYPE, Temporal.Now.instant()),

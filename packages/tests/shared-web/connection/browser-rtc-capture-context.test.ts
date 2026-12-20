@@ -43,11 +43,7 @@ describe('SDK capture source context', () => {
     it.each(cases)('constructs the selected $expected.mode/$expected.origin receipt', async (selection) => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const facade = createRallarFacade();
-        facade.setDefaults({
-            applicationId: 'app',
-            rtc: { captureMode: 'native' },
-            diagnosticsPorts: { recordIndexedDbTransactions: false, signalingDiagnostics: () => {} }
-        });
+        facade.setDefaults({ applicationId: 'app', rtc: { captureMode: 'native' }, diagnosticsPorts: { signalingDiagnostics: () => {} } });
         const options = { rtcCaptureMode: selection.step, rtcCaptureContext: { run: selection.run, recipe: selection.recipe } };
         await facade.connect(options);
         expect(facade.rtcCapture()?.configuration).toEqual(selection.expected);

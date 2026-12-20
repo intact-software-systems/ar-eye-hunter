@@ -28,7 +28,7 @@ it('names each browser store on the storage port: an eviction as failing health 
     const scope: StateScope = { applicationId: 'recovery-app', workspaceId: crypto.randomUUID() };
     const dbName = toBrowserALRuntimeDbName(scope);
     const events: ALStorageEvent[] = [];
-    const diagnosticsPorts = toRallarDiagnosticsPorts({ recordIndexedDbTransactions: false, storage: (event) => events.push(event) });
+    const diagnosticsPorts = toRallarDiagnosticsPorts({ storage: (event) => events.push(event) });
     (await openIndexedDbAdmissionDatabase({
         dbName,
         storeName: BROWSER_AL_RUNTIME_STORE_NAME,
@@ -126,7 +126,7 @@ async function openSessionStores(
     const events: ALStorageEvent[] = [];
     configureBrowserALRuntimeStores(sessionId, {
         scope,
-        diagnosticsPorts: toRallarDiagnosticsPorts({ recordIndexedDbTransactions: false, storage: (event) => events.push(event) })
+        diagnosticsPorts: toRallarDiagnosticsPorts({ storage: (event) => events.push(event) })
     });
     const inbound = resolveBrowserSessionALInboundRuntimeStores(sessionId);
     const wsClient = resolveBrowserWsClientALOutboundRuntimeStores(sessionId);

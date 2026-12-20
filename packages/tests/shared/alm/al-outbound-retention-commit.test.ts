@@ -39,7 +39,6 @@ it.each(['get', 'put'] as const)('does not admit or retain outbound ownership ac
             vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
             const dbName = `outbound-write-deadline-${crypto.randomUUID()}`;
             const backend = new IndexedDbAdmissionBackend({
-                transactionTimings: undefined,
                 schemaId: AL_ADMISSION_SCHEMA_ID,
                 onStorageReset: () => {},
                 dbName: dbName,

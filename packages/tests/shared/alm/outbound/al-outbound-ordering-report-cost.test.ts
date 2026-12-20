@@ -124,7 +124,6 @@ function createBackend(): ALAdmissionWorkBackend {
         return new InMemoryAdmissionBackend(createInMemoryALAdmissionState(new InMemoryQueueBox(new Map())), Date.now);
     }
     return new IndexedDbAdmissionBackend({
-        transactionTimings: undefined,
         schemaId: AL_ADMISSION_SCHEMA_ID,
         onStorageReset: () => {},
         dbName: `ordering-report-cost-${crypto.randomUUID()}`,

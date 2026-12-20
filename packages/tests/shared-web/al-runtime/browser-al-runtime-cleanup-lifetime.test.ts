@@ -15,7 +15,7 @@ const storage = () => {};
 const cleanupStops: (() => void)[] = [];
 
 async function startCleanup(): Promise<() => void> {
-    const stop = await initBrowserALRuntimeExpiryEviction({ currentScope: scope, storage, intervalMs: 50, transactionTimings: undefined });
+    const stop = await initBrowserALRuntimeExpiryEviction({ currentScope: scope, storage, intervalMs: 50 });
     cleanupStops.push(stop);
     return stop;
 }

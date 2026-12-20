@@ -810,9 +810,7 @@ export class ALOutboundStoreLane<TPrepared> {
             toALOutboundWorkDiagnostic(event, {
                 lane: this.input.lane,
                 claimRuns: this.claimRuns,
-                commitConflicts: this.input.stores.admissionStore.getCommitConflictCounts(),
-                transactionTimings: this.input.stores.transactionTimings,
-                readWorkNowMs: () => this.input.runtime.workClock.nowMs()
+                commitConflicts: this.input.stores.admissionStore.getCommitConflictCounts()
             })
         );
     }
@@ -902,7 +900,6 @@ function createALOutboundLaneAdmissions<TPrepared>(
         decodePreparedMessage: runtime.decodePreparedMessage,
         clock: runtime.clock,
         diagnostics: runtime.diagnostics,
-        transactionTimings: stores.transactionTimings,
         dequeueTiming: runtime.dequeueTiming,
         signAdmittedMessage: runtime.signAdmittedMessage,
         settlements
@@ -958,7 +955,6 @@ function createALOutboundLaneRepairAdmission<TPrepared>(
         hopPeerIds: runtime.hopPeerIds,
         relayPeerId: runtime.relayForward?.peerId,
         diagnostics: runtime.diagnostics,
-        transactionTimings: stores.transactionTimings,
         settlements
     });
 }

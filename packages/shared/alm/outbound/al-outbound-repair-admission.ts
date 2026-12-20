@@ -1,7 +1,6 @@
 import { isRoomScopedALMessage, type ALMessage } from '../../al-contracts/al-contract.ts';
 import { decodeALPeerControlMessage, type ALPeerControlMessage } from '../../al-contracts/al-control.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
-import type { IndexedDbTransactionTimings } from '../../persistence/indexed-db-transaction-timings.ts';
 import { RetryableConflictError } from '../../resilience/try-with-policy.ts';
 import type { ALOutboundPendingAckSnapshot } from '../al-runtime-state-snapshots.ts';
 import type { ALWorkClaimRun } from '../work/al-work-loop.ts';
@@ -76,8 +75,6 @@ export namespace ALOutboundRepairAdmission {
         /** This owner's own peer when it relays others' copies; undefined when it never relays. */
         readonly relayPeerId: string | undefined;
         readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
-        /** The pair's recorder; undefined unless the page records IndexedDB transactions. A peer control's admission states its window. */
-        readonly transactionTimings: IndexedDbTransactionTimings | undefined;
         /**
          * The lane's guarded emitter: where a receipt and a not-yet-in-sync budget state that they ran out, and a
          * receipt whose message a revoked publisher may no longer re-send states that refusal.
@@ -172,8 +169,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
         const { clock } = this.dependencies;
         const phases = new ALOutboundControlAdmissionPhases({
             nowMs: () => clock.nowMs(),
-            getReadOperationCount: () => this.admissionStore.getReadOperationCount(),
-            transactionTimings: this.dependencies.transactionTimings
+            getReadOperationCount: () => this.admissionStore.getReadOperationCount()
         });
         const startedAtMs = clock.nowMs();
         const admitted = await this.admitAuthorizedControl(arrival, control, phases);

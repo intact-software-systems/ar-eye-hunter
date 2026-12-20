@@ -4,7 +4,6 @@ import {
     type IndexedDbOperationObserver
 } from '../persistence/indexed-db-operation-observer.ts';
 import { IndexedDbStringPersistenceProvider } from '../persistence/indexed-db-string-persistence-provider.ts';
-import type { IndexedDbTransactionTimings } from '../persistence/indexed-db-transaction-timings.ts';
 import { InMemoryQueueBox } from '../queuebox/in-memory-queue-box.ts';
 import type { Timers } from '../resilience/timers.ts';
 import {
@@ -104,8 +103,6 @@ export interface CreateIndexedDbALRuntimeStoresInput extends CreateInMemoryALRun
     readonly storageHealth: ALStorageHealth | undefined;
     /** The openings of the connect whose stores share the database; `undefined` for a pair of no connect. */
     readonly connectOpenings: ALStorageConnectOpenings | undefined;
-    /** The page's recorder of the database's transactions; `undefined` when the page's diagnostics are off. */
-    readonly transactionTimings: IndexedDbTransactionTimings | undefined;
 }
 
 export interface CreateIndexedDbALOutboundRuntimeStoresInput<TPrepared> extends CreateIndexedDbALRuntimeStoresInput {
@@ -142,8 +139,6 @@ export interface CreateDefaultALRuntimeStoresInput {
     readonly onStorageReset?: (event: ALStorageResetEvent) => void;
     readonly storageHealth?: ALStorageHealth;
     readonly connectOpenings?: ALStorageConnectOpenings;
-    /** Absent, nothing records the transactions of the pair's database: the page's diagnostics are off. */
-    readonly transactionTimings?: IndexedDbTransactionTimings;
     /** Absent, an inbound pair keeps every track until its TTL; only the browser's pairs pass a cap (D191). */
     readonly maxOrderingTracks?: number;
     readonly reportOrderingTracks?: ALInboundOrderingTracksReport;
@@ -183,7 +178,7 @@ function createIndexedDbALInboundRuntimeStores(
     if (input.inboundBackend !== undefined) {
         return toIndexedDbALInboundRuntimeStores(input, input.inboundBackend, undefined);
     }
-    const backend = createIndexedDbAdmissionBackend(input, 'inbound', input.onStorageReset);
+    const backend = createIndexedDbAdmissionBackend(input, `${input.namespace}:inbound`, input.onStorageReset);
     const storageHealth = input.storageHealth;
     const createStorageRecovery = storageHealth === undefined
         ? undefined
@@ -205,12 +200,11 @@ function createIndexedDbALOutboundRuntimeStores<TPrepared>(
     if (input.outboundBackend !== undefined) {
         return toIndexedDbALOutboundRuntimeStores(input, input.outboundBackend, {
             storageResets: undefined,
-            storageRecovery: undefined,
-            transactionTimings: undefined
+            storageRecovery: undefined
         });
     }
     const storageResets = new ALStorageResetListeners();
-    const backend = createIndexedDbAdmissionBackend(input, 'outbound', (event) => {
+    const backend = createIndexedDbAdmissionBackend(input, `${input.namespace}:outbound`, (event) => {
         storageResets.notify(event);
         input.onStorageReset(event);
     });
@@ -221,22 +215,14 @@ function createIndexedDbALOutboundRuntimeStores<TPrepared>(
         storageHealth,
         lane: undefined
     });
-    return toIndexedDbALOutboundRuntimeStores(input, backend, {
-        storageResets,
-        storageRecovery,
-        transactionTimings: input.transactionTimings
-    });
+    return toIndexedDbALOutboundRuntimeStores(input, backend, { storageResets, storageRecovery });
 }
-
-/** Which store of the namespace a backend serves: its store namespace's suffix, and the owner its transactions name. */
-type IndexedDbALRuntimePair = 'inbound' | 'outbound' | 'checkpoint';
 
 function createIndexedDbAdmissionBackend(
     input: CreateIndexedDbALRuntimeStoresInput,
-    pair: IndexedDbALRuntimePair,
+    storeNamespace: string,
     onStorageReset: (event: ALStorageResetEvent) => void
 ): IndexedDbAdmissionBackend {
-    const { transactionTimings } = input;
     const backend = new IndexedDbAdmissionBackend({
         dbName: input.dbName ?? DEFAULT_INDEXED_DB_NAME,
         storeName: IndexedDbStringPersistenceProvider.DEFAULT_STORE_NAME,
@@ -244,12 +230,11 @@ function createIndexedDbAdmissionBackend(
         workNowMs: input.workNowMs,
         newWriteToken: crypto.randomUUID.bind(crypto),
         observer: input.observer,
-        transactionTimings: transactionTimings === undefined ? undefined : { timings: transactionTimings, owner: pair },
         schemaId: input.schemaId,
         onStorageReset,
         connectOpening: input.connectOpenings === undefined
             ? undefined
-            : { openings: input.connectOpenings, storeNamespace: `${input.namespace}:${pair}` }
+            : { openings: input.connectOpenings, storeNamespace }
     });
     input.runtimeStorage?.ownBackend(backend);
     return backend;
@@ -279,12 +264,10 @@ function toIndexedDbALInboundRuntimeStores(
     };
 }
 
-/** The relays a factory-opened pair carries; all absent for a backend its caller opened. */
+/** The relays a factory-opened pair carries; both absent for a backend its caller opened. */
 interface IndexedDbALOutboundRelays {
     readonly storageResets: ALStorageResetListeners | undefined;
     readonly storageRecovery: ALStorageRecoveryReporter | undefined;
-    /** The recorder the pair's own backend was opened with, which observes no backend its caller opened. */
-    readonly transactionTimings: IndexedDbTransactionTimings | undefined;
 }
 
 function toIndexedDbALOutboundRuntimeStores<TPrepared>(
@@ -413,7 +396,7 @@ function toALCheckpointStorage<TPrepared>(
     const { namespace } = indexedDb;
     return {
         memory,
-        saved: createIndexedDbAdmissionBackend(indexedDb, 'checkpoint', indexedDb.onStorageReset),
+        saved: createIndexedDbAdmissionBackend(indexedDb, `${namespace}:checkpoint`, indexedDb.onStorageReset),
         selection: {
             keyPrefix: `${namespace}:`,
             workRanges: { namespacePrefixes: [workNamespace], canonicalScopes: [namespace] }
@@ -550,7 +533,6 @@ function toDefaultIndexedDbInput(
         schemaId: options.schemaId ?? AL_ADMISSION_SCHEMA_ID,
         onStorageReset: options.onStorageReset ?? createPassThroughALStorageResetSink(),
         storageHealth: options.storageHealth,
-        connectOpenings: options.connectOpenings,
-        transactionTimings: options.transactionTimings
+        connectOpenings: options.connectOpenings
     };
 }

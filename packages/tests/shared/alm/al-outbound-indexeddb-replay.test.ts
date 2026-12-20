@@ -248,7 +248,6 @@ describe('outbound IndexedDB durable queue replay', () => {
     it('retains an actual QueueBox reservation while a runtime send waits in the native queue', async () => {
         const dbName = `outbound-queue-owner-${crypto.randomUUID()}`;
         const backend = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: dbName,
@@ -583,7 +582,6 @@ function createAdmission(storage: 'memory' | 'indexeddb' = 'indexeddb'): ReplayA
     const backend = storage === 'memory'
         ? new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), Date.now)
         : new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: `outbound-replay-${crypto.randomUUID()}`,

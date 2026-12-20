@@ -46,7 +46,6 @@ const backends: readonly BackendCase[] = [
         name: 'IndexedDB',
         create: () =>
             new IndexedDbAdmissionBackend({
-                transactionTimings: undefined,
                 schemaId: AL_ADMISSION_SCHEMA_ID,
                 onStorageReset: () => {},
                 dbName: `admission-decode-${crypto.randomUUID()}`,
@@ -125,7 +124,6 @@ describe('admission storage envelopes', () => {
     it('persists a write token on every IndexedDB admission data row', async () => {
         const databaseName = `admission-write-token-${crypto.randomUUID()}`;
         const backend = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: databaseName,
@@ -159,7 +157,6 @@ describe('admission storage envelopes', () => {
     it('persists a per-row revision that increments on every replace', async () => {
         const databaseName = `admission-row-revision-${crypto.randomUUID()}`;
         const backend = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: databaseName,
@@ -213,7 +210,6 @@ describe('admission storage envelopes', () => {
         }
 
         const backend = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: databaseName,
@@ -235,7 +231,6 @@ describe('admission storage envelopes', () => {
         const stores = [
             new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), clock),
             new IndexedDbAdmissionBackend({
-                transactionTimings: undefined,
                 schemaId: AL_ADMISSION_SCHEMA_ID,
                 onStorageReset: () => {},
                 dbName: `admission-clock-${crypto.randomUUID()}`,
@@ -288,7 +283,6 @@ describe('admission storage envelopes', () => {
 
     it('keeps IndexedDB writes uncommitted while an asynchronous callback can still fail', async () => {
         const backend = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: `admission-async-${crypto.randomUUID()}`,
@@ -310,7 +304,6 @@ describe('admission storage envelopes', () => {
 
     it('commits IndexedDB writes after an asynchronous callback succeeds', async () => {
         const backend = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: `admission-async-success-${crypto.randomUUID()}`,
@@ -331,7 +324,6 @@ describe('admission storage envelopes', () => {
 
     it('validates expired IndexedDB payloads before cleanup', async () => {
         const backend = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: `admission-expired-${crypto.randomUUID()}`,
@@ -352,7 +344,6 @@ describe('admission storage envelopes', () => {
         async (operation) => {
             const databaseName = `admission-expiry-race-${operation}-${crypto.randomUUID()}`;
             const backend = new IndexedDbAdmissionBackend({
-                transactionTimings: undefined,
                 schemaId: AL_ADMISSION_SCHEMA_ID,
                 onStorageReset: () => {},
                 dbName: databaseName,
@@ -421,7 +412,6 @@ describe('admission storage envelopes', () => {
     it('rejects malformed IndexedDB envelopes on direct and listed reads', async () => {
         const databaseName = `admission-corrupt-${crypto.randomUUID()}`;
         const backend = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: databaseName,
@@ -559,7 +549,6 @@ describe('admission storage envelopes', () => {
 
     it('conflicts when a fenced row is deleted and recreated at the same revision', async () => {
         const backend = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: `admission-recreated-row-${crypto.randomUUID()}`,
@@ -587,7 +576,6 @@ describe('admission storage envelopes', () => {
 
     it('conflicts when a row is removed from a prefix the write phase listed', async () => {
         const backend = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: `admission-listed-removal-${crypto.randomUUID()}`,
@@ -615,7 +603,6 @@ describe('admission storage envelopes', () => {
     it('lists a matching key whose suffix starts with the maximum UTF-16 code unit', async () => {
         const databaseName = `admission-prefix-bound-${crypto.randomUUID()}`;
         const backend = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: databaseName,
@@ -636,7 +623,6 @@ describe('admission storage envelopes', () => {
     it('returns one row when requested prefixes overlap', async () => {
         const databaseName = `admission-overlapping-prefixes-${crypto.randomUUID()}`;
         const backend = new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: databaseName,

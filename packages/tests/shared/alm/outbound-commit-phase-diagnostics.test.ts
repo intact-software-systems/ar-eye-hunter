@@ -48,7 +48,6 @@ function createStores(kind: 'memory' | 'indexeddb'): ALOutboundRuntimeStores<Out
     const backend = kind === 'memory'
         ? new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), Date.now)
         : new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: `outbound-commit-phases-${crypto.randomUUID()}`,
@@ -454,15 +453,7 @@ it('states an outbound drain\'s start before its first claim, and hands only dra
     expect(drains.at(-2)).toMatchObject({ kind: 'effect-drain-started', lane: 'durable', claimedCount: 1 });
     const aborted = drains.at(-1)!;
     expect(aborted).toMatchObject({ kind: 'effect-drain', lane: 'durable', claimedCount: 1, end: 'aborted' });
-    expect(Object.keys(aborted).slice(-7)).toEqual([
-        'claims',
-        'expeditedCount',
-        'end',
-        'commitConflicts',
-        'batchStartedAtMs',
-        'selectionDurationMs',
-        'queueWaitMs'
-    ]);
+    expect(Object.keys(aborted).slice(-4)).toEqual(['claims', 'expeditedCount', 'end', 'commitConflicts']);
     const drainedCount = drains.filter((event) => event.kind === 'effect-drain' && event.end === 'drained').length;
     expect(drainedCount).toBeGreaterThan(0);
     expect(firstBatches).toHaveLength(drainedCount);
@@ -530,9 +521,10 @@ it('states each claim of an outbound drain with the effect its row held and what
             ]
         }))
     );
-    // The outbound owner reads no page before it reserves: the selection read its drain relays costs nothing.
+    // The outbound owner reads no page before it reserves, so it has no selection read and no due time to state.
     for (const drain of diagnostics.filter((event) => event.kind === 'effect-drain')) {
-        expect(drain).toMatchObject({ selectionDurationMs: 0 });
+        expect(drain).not.toHaveProperty('selectionDurationMs');
+        expect(drain).not.toHaveProperty('queueWaitMs');
     }
     await runtime.dispose();
 });

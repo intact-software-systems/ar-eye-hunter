@@ -254,7 +254,7 @@ describe('implicit message acquisition of the owned capture connection', () => {
         facade.setDefaults({
             applicationId: 'app',
             rtc: { captureMode: 'native' },
-            diagnosticsPorts: { recordIndexedDbTransactions: false, signalingDiagnostics: (event) => recorded.push(event) }
+            diagnosticsPorts: { signalingDiagnostics: (event) => recorded.push(event) }
         });
         try {
             const handle = await facade.messages.ws.send({ typeId: 'test', topicId: 'app.capture', payload: {}, ...capture });
@@ -289,7 +289,7 @@ describe('implicit message acquisition of the owned capture connection', () => {
         facade.setDefaults({
             applicationId: 'app',
             rtc: { captureMode: 'native' },
-            diagnosticsPorts: { recordIndexedDbTransactions: false, signalingDiagnostics: (event) => recorded.push(event) }
+            diagnosticsPorts: { signalingDiagnostics: (event) => recorded.push(event) }
         });
         const channel = facade.messages.channel({ typeId: 'test', topicId: 'app.capture', purpose: 'notification', access: 'members' });
         try {
@@ -328,7 +328,7 @@ describe('implicit message acquisition of the owned capture connection', () => {
     it('refuses failed Native initialization without failing or replacing its connection', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const facade = createRallarFacade();
-        facade.setDefaults({ applicationId: 'app', diagnosticsPorts: { recordIndexedDbTransactions: false, signalingDiagnostics: () => {} } });
+        facade.setDefaults({ applicationId: 'app', diagnosticsPorts: { signalingDiagnostics: () => {} } });
         const capability = vi.spyOn(RtcNativeObservationScope, 'create').mockReturnValue({ status: 'unavailable', reason: 'initialization-failed' });
         try {
             await facade.connect({ rtcCaptureMode: 'native' });
@@ -352,7 +352,7 @@ describe('implicit message acquisition of the owned capture connection', () => {
     it('binds replacement acquisition to the requested Native graph and preserves old handle history', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const facade = createRallarFacade();
-        facade.setDefaults({ applicationId: 'app', diagnosticsPorts: { recordIndexedDbTransactions: false, signalingDiagnostics: () => {} } });
+        facade.setDefaults({ applicationId: 'app', diagnosticsPorts: { signalingDiagnostics: () => {} } });
         try {
             const first = await facade.messages.ws.send({ typeId: 'test', topicId: 'app.capture', payload: {}, rtcCaptureContext: { recipe: 'native' } });
             const firstReceipt = first.rtcCapture();

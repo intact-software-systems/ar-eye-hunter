@@ -739,7 +739,6 @@ describe('Browser AL runtime IndexedDB stores', () => {
         await initBrowserALRuntimeExpiryEviction({
             currentScope: SCOPE,
             storage: diagnosticsPorts.storage,
-            transactionTimings: undefined,
             intervalMs: 50,
             signal: original.signal,
             nowMs: () => earlier
@@ -749,7 +748,6 @@ describe('Browser AL runtime IndexedDB stores', () => {
         const stop = await initBrowserALRuntimeExpiryEviction({
             currentScope: SCOPE,
             storage: diagnosticsPorts.storage,
-            transactionTimings: undefined,
             intervalMs: 50,
             signal: replacement.signal,
             nowMs: () => Date.now()
@@ -783,8 +781,6 @@ describe('Browser AL runtime IndexedDB stores', () => {
         configureBrowserALRuntimeStores(sessionId, {
             scope: SCOPE,
             diagnosticsPorts: {
-                transactionTimings: undefined,
-                mainThreadDelay: undefined,
                 groupStateDiagnostics: createPassThroughGroupStateSnapshotChangeSink(),
                 submissionReadinessFaultPort: diagnosticsPorts.submissionReadinessFaultPort,
                 transportFaultPort: createPassThroughTransportFaultPort(),
@@ -809,7 +805,7 @@ describe('Browser AL runtime IndexedDB stores', () => {
         const wsClientId = `browser-ws-client:${sessionId}`;
         configureBrowserALRuntimeStores(sessionId, {
             scope: { applicationId: 'storage-health', workspaceId: sessionId },
-            diagnosticsPorts: toRallarDiagnosticsPorts({ recordIndexedDbTransactions: false, storage: (event) => events.push(event) })
+            diagnosticsPorts: toRallarDiagnosticsPorts({ storage: (event) => events.push(event) })
         });
         const stores = resolveBrowserWsClientALOutboundRuntimeStores(sessionId);
 
@@ -902,7 +898,7 @@ describe('Browser AL runtime IndexedDB stores', () => {
         const sessionId = `markers-${crypto.randomUUID()}`;
         configureBrowserALRuntimeStores(sessionId, {
             scope: SCOPE,
-            diagnosticsPorts: toRallarDiagnosticsPorts({ recordIndexedDbTransactions: false, storage: (event) => stated.push(event) })
+            diagnosticsPorts: toRallarDiagnosticsPorts({ storage: (event) => stated.push(event) })
         });
         const inbound = createInboundTestRuntime({
             carrier: 'ws',

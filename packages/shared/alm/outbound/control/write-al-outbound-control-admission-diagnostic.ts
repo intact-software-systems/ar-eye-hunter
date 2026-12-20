@@ -2,7 +2,6 @@ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALNackPayload, ALParsedControlMessage, ALReceiptPayload } from '../../../al-contracts/al-control.ts';
 import type { ALReceiptProofRefusal } from '../../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { toALMessageTrace, type ALMessageTrace } from '../../../al-contracts/trace/to-al-message-trace.ts';
-import type { IndexedDbTransactionTimings } from '../../../persistence/indexed-db-transaction-timings.ts';
 import type { ALWorkClaimRun } from '../../work/al-work-loop.ts';
 import { ALOutboundPhaseTimings } from '../al-outbound-commit-phases.ts';
 import {
@@ -79,8 +78,6 @@ export namespace ALOutboundControlAdmissionPhases {
     export interface Input {
         readonly nowMs: () => number;
         readonly getReadOperationCount: () => number;
-        /** The page's recorder of IndexedDB transactions; undefined when its diagnostics are off. */
-        readonly transactionTimings: IndexedDbTransactionTimings | undefined;
     }
 
     /** One control admission's duration split by phase; the six durations sum to the admission's `durationMs`. */
@@ -101,11 +98,6 @@ export namespace ALOutboundControlAdmissionPhases {
         readonly readOperationCount: number;
         /** The conditional writes the attempts opened: above one, an attempt lost its write race. */
         readonly commitAttemptCount: number;
-        /**
-         * The page's IndexedDB transactions while the admission ran, present exactly when the page records them:
-         * whether its reads and commits waited behind other transactions on the database, and behind which stores.
-         */
-        readonly transactionWindow?: IndexedDbTransactionTimings.Window;
     }
 }
 
@@ -121,10 +113,7 @@ export class ALOutboundControlAdmissionPhases {
     constructor(input: ALOutboundControlAdmissionPhases.Input) {
         this.timings = new ALOutboundPhaseTimings({
             nowMs: input.nowMs,
-            getReadOperationCount: input.getReadOperationCount,
-            transactionTimings: input.transactionTimings,
-            // The admission's window starts where its phases are created, before its first read.
-            windowStartedAtMs: input.nowMs()
+            getReadOperationCount: input.getReadOperationCount
         });
     }
 
@@ -165,8 +154,7 @@ export class ALOutboundControlAdmissionPhases {
             retainDurationMs: retain,
             otherDurationMs: Math.max(0, durationMs - authorityRead - decisionRead - recipientProof - commit - retain),
             readOperationCount: timings.getReadOperationCount(),
-            commitAttemptCount: this.commitAttemptCount,
-            ...timings.summarizeTransactions()
+            commitAttemptCount: this.commitAttemptCount
         };
     }
 }

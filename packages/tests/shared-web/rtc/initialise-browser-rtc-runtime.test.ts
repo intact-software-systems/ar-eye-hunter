@@ -751,7 +751,6 @@ async function startRtcRuntimeWithStartupOffer(mode: RtcSignalingDiagnostics.Cap
     const signalingEvents: RtcSignalingDiagnostics.Event[] = [];
     const consumerEvents: ALInboundRuntimeDiagnosticsEvent[] = [];
     const configuredDiagnostics = toRallarDiagnosticsPorts({
-        recordIndexedDbTransactions: false,
         signalingDiagnostics: (event) => signalingEvents.push(event)
     });
     const networkConnectStarted = Promise.withResolvers<void>();

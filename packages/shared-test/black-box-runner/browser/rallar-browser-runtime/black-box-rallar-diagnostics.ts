@@ -1,8 +1,7 @@
 import { isRoutineBrowserDiagnostic } from '@shared-test/rallar-bb-test/browser/diagnostic-recording/is-routine-browser-diagnostic.ts';
 import {
     toRallarDiagnosticsPorts,
-    type RallarDiagnosticsPorts,
-    type RallarDiagnosticsPortsInput
+    type RallarDiagnosticsPorts
 } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import type { BrowserStateReadDiagnosticsSink } from '@shared-web/browser/state-read/diagnostics.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
@@ -177,9 +176,8 @@ export function createBlackBoxRallarDiagnosticsPorts(
     diagnostics: BlackBoxRallarRuntimeDiagnostics,
     effects: BlackBoxBrowserDiagnosticsDependency,
     almDiagnostics = true
-): RallarDiagnosticsPorts & Pick<RallarDiagnosticsPortsInput, 'recordIndexedDbTransactions'> {
-    const ports = toRallarDiagnosticsPorts({
-        recordIndexedDbTransactions: almDiagnostics,
+): RallarDiagnosticsPorts {
+    return toRallarDiagnosticsPorts({
         transportFaultPort: effects.faults,
         submissionReadinessFaultPort: effects.faults,
         indexedDbOperationObserver: {
@@ -237,8 +235,6 @@ export function createBlackBoxRallarDiagnosticsPorts(
             }
         }
     });
-    // The flag stays on the ports: they are the page's connection defaults too, from which each connect builds its own.
-    return { ...ports, recordIndexedDbTransactions: almDiagnostics };
 }
 
 /** The page's state-read sink is process-wide: one installer sets it, and close clears it. */

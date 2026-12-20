@@ -155,7 +155,6 @@ function createStore(storage: 'memory' | 'indexeddb'): ALOutboundRuntimeStores<O
     const backend = storage === 'memory'
         ? new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), Date.now)
         : new IndexedDbAdmissionBackend({
-            transactionTimings: undefined,
             schemaId: AL_ADMISSION_SCHEMA_ID,
             onStorageReset: () => {},
             dbName: `supersedence-${crypto.randomUUID()}`,

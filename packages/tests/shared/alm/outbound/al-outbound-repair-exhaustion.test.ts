@@ -186,7 +186,6 @@ function createRepairRetransmission(
     return new ALOutboundRepairRetransmission({
         admissionStore: stores.admissionStore,
         dispatchAdmission: new ALOutboundDispatchAdmission({
-            transactionTimings: undefined,
             lane: 'durable',
             admissionStore: stores.admissionStore,
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),

@@ -131,7 +131,6 @@ describe('storage faults through the IndexedDB owners', () => {
 
 function createBackend(observer: IndexedDbOperationObserver): IndexedDbAdmissionBackend {
     return new IndexedDbAdmissionBackend({
-        transactionTimings: undefined,
         schemaId: AL_ADMISSION_SCHEMA_ID,
         onStorageReset: () => {},
         dbName: `storage-faults-${crypto.randomUUID()}`,

@@ -13,7 +13,6 @@ import {
 } from '@shared/alm/write-indexed-db-admission-mutations.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { IndexedDbStringPersistenceProvider } from '@shared/persistence/indexed-db-string-persistence-provider.ts';
-import type { IndexedDbTransactionTimings } from '@shared/persistence/indexed-db-transaction-timings.ts';
 import type { StoredResourceEntry } from '@shared/queuebox/indexed-db-queue-box-entry-codec.ts';
 import type { ComputedIndexedDbQueueMutation } from '@shared/queuebox/indexed-db-queue-box-entry.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
@@ -86,8 +85,6 @@ export interface DeleteExpiredBrowserALRuntimeEntriesOptions {
     readonly storage: ALStorageEventSink;
     readonly nowMs?: number;
     readonly keyPrefixes?: readonly string[];
-    /** Times the sweep's transactions as `cleanup`'s, on the database it opens; absent, they go untimed. */
-    readonly transactionTimings?: IndexedDbTransactionTimings;
 }
 
 export interface DeleteBrowserALRuntimeEntriesForSessionOptions {
@@ -102,7 +99,6 @@ interface BrowserALRuntimeEntriesDeletion {
     readonly canonicalScopes: readonly string[];
     readonly deletionPolicy: BrowserALRuntimeDeletionPolicy;
     readonly storage: ALStorageEventSink;
-    readonly transactionTimings: IndexedDbTransactionTimings | undefined;
 }
 
 interface BrowserALRuntimeCleanupCounts {
@@ -118,8 +114,7 @@ export async function deleteExpiredBrowserALRuntimeEntries(
         workNamespaces: [],
         canonicalScopes: [],
         deletionPolicy: { kind: 'expired', nowMs: options.nowMs ?? Date.now() },
-        storage: options.storage,
-        transactionTimings: options.transactionTimings
+        storage: options.storage
     });
 }
 
@@ -148,8 +143,7 @@ export async function deleteBrowserALRuntimeEntriesForSession(
         workNamespaces: toBrowserSessionALRuntimeWorkNamespaces(sessionId),
         canonicalScopes: toBrowserSessionALCanonicalScopes(sessionId),
         deletionPolicy: { kind: 'all' },
-        storage: options.storage,
-        transactionTimings: undefined
+        storage: options.storage
     });
 }
 
@@ -188,8 +182,6 @@ export interface InitBrowserALRuntimeExpiryEvictionInput {
     /** The one database swept where the browser cannot list its databases. */
     readonly currentScope: StateScope;
     readonly storage: ALStorageEventSink;
-    /** The connect's recorder, which times each sweep's transactions as `cleanup`'s; undefined while it records none. */
-    readonly transactionTimings: IndexedDbTransactionTimings | undefined;
     readonly intervalMs?: number;
     readonly signal?: AbortSignal;
     readonly nowMs?: () => number;
@@ -235,8 +227,7 @@ async function runExpiryEviction(input: InitBrowserALRuntimeExpiryEvictionInput,
             await evictExpiredBrowserALRuntimeEntries({
                 nowMs: input.nowMs?.(),
                 currentScope: input.currentScope,
-                storage: input.storage,
-                transactionTimings: input.transactionTimings
+                storage: input.storage
             });
         },
         signal,
@@ -301,8 +292,6 @@ async function deleteBrowserALRuntimeEntriesInDatabase(
         schemaId: AL_ADMISSION_SCHEMA_ID,
         onStorageReset: toALStorageResetSink(deletion.storage, dbName)
     });
-    // The work sweep's queue box reaches this database's transactions through the same wrapped handle.
-    deletion.transactionTimings?.observe(db, 'cleanup');
     try {
         if (deletion.deletionPolicy.kind === 'expired') {
             await writeBrowserALWorkExpiryCleanup(db, deletion.deletionPolicy.nowMs);

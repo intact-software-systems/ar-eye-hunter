@@ -475,7 +475,6 @@ function createRetransmission(
     return new ALOutboundRepairRetransmission({
         admissionStore: stores.admissionStore,
         dispatchAdmission: new ALOutboundDispatchAdmission({
-            transactionTimings: undefined,
             lane: 'durable',
             admissionStore: stores.admissionStore,
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
@@ -501,7 +500,6 @@ function createRepairAdmission(
 ): ALOutboundRepairAdmission<OutboundTestPayload> {
     const clock = { nowMs: Date.now };
     return new ALOutboundRepairAdmission({
-        transactionTimings: undefined,
         admissionStore: stores.admissionStore,
         controlAdmission: stores.admissionStore.createControlAdmission({
             port: createTestALOutboundWorkPort({ ...stores, nowMs: Date.now }),

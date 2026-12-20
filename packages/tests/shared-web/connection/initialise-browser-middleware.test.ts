@@ -216,44 +216,13 @@ describe('server clock startup gate', () => {
         });
         const options = {
             ...OPTIONS,
-            diagnosticsPorts: toRallarDiagnosticsPorts({ recordIndexedDbTransactions: false, serverClockDiagnostics: (failure) => failures.push(failure) })
+            diagnosticsPorts: toRallarDiagnosticsPorts({ serverClockDiagnostics: (failure) => failures.push(failure) })
         };
 
         await expect(initialiseMiddleware(SESSION, 'rtc', options)).rejects.toBe(finished);
 
         expect(failures).toEqual([expect.objectContaining({ code: 'http', roundTripMs: undefined })]);
         expect(failures[0]!.remainingAgeMs).toBeGreaterThan(14_000);
-    });
-
-    it('samples the main thread\'s delay while the connection whose transactions it records lives', async () => {
-        onTestFinished(() => {
-            vi.restoreAllMocks();
-            vi.unstubAllGlobals();
-        });
-        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() }));
-        vi.spyOn(connectionHttp, 'readApiConfig').mockResolvedValue({
-            serverPeerId: 'server',
-            apiBaseUrl: 'http://test',
-            wsBaseUrl: 'ws://test',
-            endpoints: { createWs: '/ws' },
-            rtcReplacedLayoutOverlapMs: 15_000,
-            wsTopicPolicy: NO_DECLARATIONS
-        });
-        const diagnosticsPorts = toRallarDiagnosticsPorts({ recordIndexedDbTransactions: true });
-        const history = diagnosticsPorts.mainThreadDelay!;
-        const readNowDelayMs = (): number | undefined => history.summarizeDurationMs(performance.now(), performance.now());
-        const finished = new Error('the stores are configured');
-        let delayWhileConnecting: number | undefined;
-        vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async () => {
-            delayWhileConnecting = readNowDelayMs();
-            throw finished;
-        });
-
-        expect(readNowDelayMs()).toBeUndefined();
-        await expect(initialiseMiddleware(SESSION, 'rtc', { ...OPTIONS, diagnosticsPorts })).rejects.toBe(finished);
-
-        expect(delayWhileConnecting).toBe(0);
-        expect(readNowDelayMs()).toBeUndefined();
     });
 
     it('refuses an unavailable server clock before starting transports', async () => {
@@ -419,7 +388,7 @@ describe('browser RTC layout adoption composition', () => {
         const inboundEvents: ALInboundRuntimeDiagnosticsEvent[] = [];
         const options: BrowserConnectOptions = {
             ...OPTIONS,
-            diagnosticsPorts: toRallarDiagnosticsPorts({ recordIndexedDbTransactions: false, inboundDiagnostics: (event) => inboundEvents.push(event) })
+            diagnosticsPorts: toRallarDiagnosticsPorts({ inboundDiagnostics: (event) => inboundEvents.push(event) })
         };
 
         const { connected } = await connectWithCarrierDoubles(options, NO_DECLARATIONS);
@@ -552,10 +521,7 @@ describe('the ordering counters a connect keeps beside its inbound diagnostics p
         const forwarded: ALInboundRuntimeDiagnosticsEvent[] = [];
         const input = createBrowserTransportInput(
             SESSION,
-            {
-                ...OPTIONS,
-                diagnosticsPorts: toRallarDiagnosticsPorts({ recordIndexedDbTransactions: false, inboundDiagnostics: (event) => forwarded.push(event) })
-            },
+            { ...OPTIONS, diagnosticsPorts: toRallarDiagnosticsPorts({ inboundDiagnostics: (event) => forwarded.push(event) }) },
             TRANSPORT_DEPENDENCIES
         );
         const ws = toBrowserWebSocketQueueBoxInput(input, {
@@ -595,7 +561,6 @@ describe('the congestion episodes a connect measures across its diagnostics and 
             {
                 ...OPTIONS,
                 diagnosticsPorts: toRallarDiagnosticsPorts({
-                    recordIndexedDbTransactions: false,
                     outboundDiagnostics: (event) => forwardedDiagnostics.push(event.kind)
                 }),
                 deliverySettlements: {
