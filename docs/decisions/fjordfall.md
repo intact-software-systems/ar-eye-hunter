@@ -173,3 +173,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ169](fjordfall/fj169.md#fj169) Carry one creation through a reversible placement preview — In force
 - [FJ170](fjordfall/fj170.md#fj170) Resume a private swim preview against the current lake — In force
 - [FJ171](fjordfall/fj171.md#fj171) Follow twelve original drawings from paper through play and revision — In force
+- [FJ172](fjordfall/fj172.md#fj172) Keep the maker’s drawing distinct from a performance or visitor copy — In force

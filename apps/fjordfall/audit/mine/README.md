@@ -1,7 +1,8 @@
 # The Imagination Challenge
 
 [Plan and subject briefs](../../../../plans/active/fjordfall-the-magic-is-mine.md) ·
-[Drawing instructions](drawings.ts) · [Wing comparison](movement.md)
+[Drawing instructions](drawings.ts) · [First shapes](shape.md) · [Wing comparison and movement](movement.md) ·
+[One creation](identity.md) · [Village](village.md) · [Gallery](gallery.md) · [Trusted visits](visits.md)
 
 ## Before product edits · 6680b7d10a
 
@@ -82,3 +83,65 @@ creation after choosing nearby land where required. At 320 × 568 on Low
 with reduced motion, rotate to 568 × 320 in the movement trial. Dragon,
 fish, robot and jellyfish completed in both engines, including the Round
 retry for the robot. These scripts used pointer input on emulated layouts.
+
+## Back to the same drawing · 7a6f41b6ca
+
+The first return script looked for Resume play after leaving the full
+editor. That path offers Enter world. With that correction, the octopus
+and fish still could not keep their first edit. Their bodies already
+filled the available depth. The new **Try inward** control appears when
+an outward pull fails and an inward preview succeeds at that point. It
+shows the result before Keep edit. The truck needed it too.
+
+The next run passed 22 of 24. On both devices the robot had an empty
+centre ray. The keyboard now looks a short distance above, beside and
+below the centre for the first hit. Aimed edits and touch still use the
+chosen point. A few isolated diagonal marks can still evade this search.
+[Focused regression cases](../../../../tests/playwright/fjordfall/full-depth.spec.ts)
+cover the octopus and robot, including offline return.
+
+The repeat passed **24 of 24**. Each of the twelve drawings above went
+through the following sequence in desktop Chromium at 1366 × 768 and
+phone WebKit at 390 × 844. Both profiles ran on a desktop host.
+
+1. Draw the recipe, choose Make 3D and accept the first offer if shown.
+   Place in world, use nearby land if needed and export a reference copy.
+2. Enter world → Actions → Shape. Press Up on Touch model. Use Try inward
+   if offered. Press Escape, edit the world and compare the entire export
+   with the reference. All cancelled edits preserved the original.
+3. Repeat and choose Keep edit. The sketch changed. Every other field of
+   the object matched, including identity and placement. Go offline,
+   reload and compare the entire export with the accepted version.
+   All matched. The test used a single drawing in each fresh world.
+
+Drawing start to workshop visibility took 757–2,270 ms for these scripted
+strokes. The clock includes automation and concurrent browser work.
+These timings cannot predict how long a person will take to make a
+drawing they like. This pass tests the first shape without a movement
+lesson. See the separate shore, movement and visitor trials above for
+what happens when a drawing has a job.
+
+## Verification and field work
+
+- The Fjordfall unit run passed 2,657 tests in 340 files after the
+  swimmer discovery fix. Production build and maintained test types
+  passed. Vite still flags a large minified chunk.
+- The combined browser run passed 78 of 80. Both failures showed the
+  story thumbnail outside the compact viewport. Resizing it and shortening
+  the story description brought the entire cast into view. All four
+  show previews passed on rerun. The final shape and first-visit run
+  passed 18 of 18 in WebKit and touch Chromium.
+- Both engines measured **1,960,204 gzip response bytes** for first visit
+  with offline installation, up 7,074 from 1,953,130. That leaves
+  39,796 bytes before 2,000,000. The audit images and recordings are
+  outside the app. No new optional download was introduced.
+- Review caught a raised picnic basket, custom motor preservation and
+  rider contact. The reports record the fixes and checks. A private room
+  still needs a connection. A visitor can retain a copy. Keep codes private.
+- The twelve trials cover drawing, placement and a local edit, with
+  separate motion studies. They do not complete every imagined stunt
+  in the brief. In particular, test the working castle gate, robot cargo,
+  rock-relative dive, flower landing and loaded slope on a physical phone.
+  Compare frame pacing with the original build on that device. Run the
+  [unaided maker study](../../../../plans/active/fjordfall-the-magic-is-mine.md#the-final-test-belongs-to-the-maker)
+  separately. No participant results or blind recognition scores are available.

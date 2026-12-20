@@ -13,6 +13,26 @@ and fly over the hill to find out where the stream goes.
 Tomorrow the same fish is waiting by my jetty. I show a friend the
 first drawing. We both laugh at the feet. We keep them.
 
+## Implementation and evidence · PR #1181
+
+Start with [The Imagination Challenge](../../apps/fjordfall/audit/mine/README.md).
+It records the frozen build, twelve original drawings, clips, failed attempts
+and the repeat runs. [FJ172](../../docs/decisions/fjordfall/fj172.md#fj172)
+records what belongs to the original, an excursion and a visitor.
+
+| Initiative | Where to try it | Evidence and remaining limits |
+| --- | --- | --- |
+| Beautiful Without Trying · 1–2 | Make 3D → Try shapes, then Shape by touch | [Side views, expression, finish and joins](../../apps/fjordfall/audit/mine/shape.md) |
+| Truly Alive · 3–4 | Bring to life → Swim → Rippling or choose a ride feel | [Wing comparison, contact, attention and twelve movement trials](../../apps/fjordfall/audit/mine/movement.md) |
+| One Creation, Endless Possibilities · 5–6 | Actions → Move or Make another. Give one swimmer feet and wings. | [Interruptions, shore travel and adventure visits](../../apps/fjordfall/audit/mine/identity.md) |
+| A World of Invitations · 7–8 | Little Fjord Village → Quick build → Village | [Picnic, trail, practice wheel, wildlife and quiet play](../../apps/fjordfall/audit/mine/village.md) |
+| Look What We Made · 9–10 | My library → Living gallery, then Together for a trusted visit | [Gallery and album](../../apps/fjordfall/audit/mine/gallery.md) and [private stories and contributions](../../apps/fjordfall/audit/mine/visits.md) |
+
+The slices below remain the acceptance criteria. Operator runs cover the
+software paths. The physical-phone study and independent recognition
+checks at the end remain open. Use the reports to distinguish a measured
+result from an example still to try.
+
 ## What should change
 
 The [Creation Challenge](../../apps/fjordfall/audit/challenge/README.md)
