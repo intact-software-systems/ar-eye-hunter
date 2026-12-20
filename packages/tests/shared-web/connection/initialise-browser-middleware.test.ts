@@ -51,6 +51,7 @@ import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rall
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
@@ -271,6 +272,7 @@ describe('native observation handoff cleanup', () => {
             iceCandidates: { iceServers: [], expiresAtEpochMs: 1000 }
         }, {
             nowEpochMs: () => 1,
+            timers: { ...createDefaultTimers(), nowMs: () => 1 },
             createOfferId: () => 'offer',
             faultPort: createPassThroughTransportFaultPort(),
             signalingDiagnostics: capture.diagnostics,
@@ -331,6 +333,7 @@ describe('the inbound stores a connect hands its two carriers', () => {
             iceCandidates: { iceServers: [], expiresAtEpochMs: 1000 }
         }, {
             nowEpochMs: () => 1,
+            timers: { ...createDefaultTimers(), nowMs: () => 1 },
             createOfferId: () => 'offer',
             faultPort: createPassThroughTransportFaultPort(),
             writeRetainedSignalsDueNow: async () => [],
@@ -777,6 +780,7 @@ function createConnectionService(): WebRtcConnectionService {
         faultPort: createPassThroughTransportFaultPort(),
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs: () => Date.now(),
+        timers: createDefaultTimers(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });

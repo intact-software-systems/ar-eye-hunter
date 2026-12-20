@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import type {
@@ -131,6 +132,7 @@ async function createHeldSignalFixture(maxPeerConnections?: number): Promise<Hel
         faultPort: createPassThroughTransportFaultPort(),
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs: () => Date.now(),
+        timers: createDefaultTimers(),
         writeRetainedSignalsDueNow: async (envelopes) => {
             broughtDue.push(envelopes);
             return envelopes;

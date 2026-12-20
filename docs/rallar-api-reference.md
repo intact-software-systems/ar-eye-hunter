@@ -2917,7 +2917,13 @@ until its message expires; an audience, its origin left out, of more than 256
 sessions, which gets no report; in a cluster, a recipient an instance other
 than the dequeuing one drops between ingress and its send; and a recipient
 the dequeue drops from a send handed over from RTC, which the RTC admission
-already recorded as sent (read from the code; T1 slice 5b reproduces it first); an `ack: 'none'`
+already recorded as sent, when the report of that send misses the next RTC
+send's 1 s wait (T1 slice 5b, D1119, corrects it when the report lands in
+time: the report notes the dropped recipient and that send states it at the
+last sequence it was really sent); after a hand-over, every own RTC send of the
+track waits up to 1 s for the report, and past the wait every recipient, a late
+joiner outside the handed-over send's audience included, reads at least the
+handed-over sequence; an `ack: 'none'`
 ordered track behind a relay is repaired whichever link lost its sequence,
 since the relay passes the origin's repair copy down again, and two recipients
 reporting one gap through one relay are two repair requests at the origin; a

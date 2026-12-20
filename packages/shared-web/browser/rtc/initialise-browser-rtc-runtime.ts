@@ -243,6 +243,7 @@ export async function initialiseRtcConnectionService(
         faultPort: input.faultPort,
         createOfferId: () => crypto.randomUUID(),
         nowEpochMs,
+        timers: createDefaultTimers(),
         signalingDiagnostics: capture.diagnostics,
         writeRetainedSignalsDueNow: (envelopes) => input.webSocketQueueBox.writeRetainedInboxMessagesDueNow(envelopes),
         peerAdmission: input.peerAdmission

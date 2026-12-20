@@ -5,6 +5,7 @@ import {
     computeALOutboundRoomSentFloorMint,
     computeALOutboundRoomSentFloorReport,
     decodeALOutboundRoomSentFloorRow,
+    toALOutboundHandOverFloorMutation,
     toALOutboundLivePendingReportSeqs,
     toALOutboundRoomSentFloorExpiryMs,
     toALOutboundUnknownAudienceSeq
@@ -40,6 +41,22 @@ describe('the room-wide sent floor', () => {
         const observed = { pendingReportSeqs: [{ seq: 1, expiresAtMs: NOW_MS }, { seq: 4, expiresAtMs: 9_000 }] };
         expect(computeALOutboundRoomSentFloorMint(observed, { seq: 2, expiresAtMs: 7_000 }, NOW_MS)).toEqual({
             pendingReportSeqs: [{ seq: 2, expiresAtMs: 7_000 }, { seq: 4, expiresAtMs: 9_000 }]
+        });
+    });
+
+    it('keeps one wait for a sequence the floor already waits on: a hand-over puts it there at its end and its WS admission', () => {
+        const observed = { pendingReportSeqs: [{ seq: 2, expiresAtMs: 9_000 }] };
+        expect(computeALOutboundRoomSentFloorMint(observed, { seq: 2, expiresAtMs: 9_000 }, NOW_MS)).toEqual(observed);
+    });
+
+    it('writes a hand-over\'s sequence on the floor its end read, only while the row still holds that floor', () => {
+        const observed = { pendingReportSeqs: [{ seq: 1, expiresAtMs: 9_000 }] };
+        expect(toALOutboundHandOverFloorMutation({ trackKey: 'chat:a:0', seq: 2, observed }, 12_000, NOW_MS)).toEqual({
+            kind: 'set-room-sent-floor',
+            trackKey: 'chat:a:0',
+            observed,
+            value: { pendingReportSeqs: [{ seq: 1, expiresAtMs: 9_000 }, { seq: 2, expiresAtMs: 12_000 }] },
+            expireAtTimestamp: 12_000
         });
     });
 

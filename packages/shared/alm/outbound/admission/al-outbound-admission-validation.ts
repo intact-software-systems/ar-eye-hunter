@@ -55,6 +55,12 @@ export interface ALStoredOutboundMessage {
     readonly sendEffectIds: readonly string[];
     /** The sender stated a terminal settlement for the message: nothing more is sent, retried or repaired for it. */
     readonly ended: boolean;
+    /**
+     * Kept only on a recorded row a hand-over ended: the recorded recipients a send of this pair may have put the
+     * message on the wire toward, or that answered it, as that end read its sends and receipt. A WS dequeue that
+     * dropped one of them notes no dropped position for it (ruled 2026-12-19). Absent: any recipient may hold it.
+     */
+    readonly mayHoldPeerIds?: readonly string[];
 }
 
 /**
@@ -189,7 +195,7 @@ export function decodeALOutboundSentMessage(value: unknown, expectedMsgId: strin
         'policy',
         'creationExpiry',
         'sendEffectIds'
-    ], ['supersedenceKey', 'sentPositions', 'ended']);
+    ], ['supersedenceKey', 'sentPositions', 'ended', 'mayHoldPeerIds']);
     const reference = decodeALOutboundMessageReference(snapshot.reference);
     if (snapshot.msgId !== expectedMsgId || reference.msgId !== expectedMsgId) {
         throw new TypeError('Persisted AL outbound message identity does not match its slot');
@@ -206,12 +212,23 @@ export function decodeALOutboundSentMessage(value: unknown, expectedMsgId: strin
     if (snapshot.ended !== undefined && snapshot.ended !== true) {
         throw new TypeError('Persisted AL outbound message end marker is invalid');
     }
-    return {
-        ...value as ALStoredOutboundMessage,
-        reference,
-        sentPositions: decodeALOutboundSentPositionRecord(snapshot.sentPositions),
-        ended: snapshot.ended === true
-    };
+    const sentPositions = decodeALOutboundSentPositionRecord(snapshot.sentPositions);
+    decodeALOutboundMayHoldPeerIds(snapshot.mayHoldPeerIds, sentPositions);
+    return { ...value as ALStoredOutboundMessage, reference, sentPositions, ended: snapshot.ended === true };
+}
+
+/** A hand-over's stamp names only recipients the row records, so it is no longer than the record. */
+function decodeALOutboundMayHoldPeerIds(
+    value: PersistedALValue | undefined,
+    sentPositions: Readonly<Record<string, number>> | null
+): void {
+    requireOptionalPersistedALUniqueStringArray(value, 'outbound may-hold recipients');
+    if (
+        value !== undefined &&
+        (sentPositions === null || (value as readonly string[]).some((id) => !Object.hasOwn(sentPositions, id)))
+    ) {
+        throw new TypeError('Persisted AL outbound may-hold recipients name a recipient the row does not record');
+    }
 }
 
 export function decodeALOutboundCapturedPolicy(value: unknown): ALOutboundCapturedPolicy {

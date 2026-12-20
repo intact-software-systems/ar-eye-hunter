@@ -90,6 +90,7 @@ import type { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-ov
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
 import { pairKey } from '@shared/repository/rtt-repository.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { resolveBootstrapDegree } from '@shared/rtc/bootstrap-peer-selection.ts';
 import {
@@ -918,7 +919,8 @@ function initBrowserRtcGroupManager(
             rttReportingDegreeLimit: input.options.rttReportingDegreeLimit,
             onDesiredPeerIdsChanged: ({ rttReportingPeerIds }) =>
                 rtcRxStreamer.setRttReportingPeerIds(rttReportingPeerIds),
-            ...createBrowserRtcHeldOfferReleases(webRtcConnectionService)
+            ...createBrowserRtcHeldOfferReleases(webRtcConnectionService),
+            timers: createDefaultTimers()
         }
     );
     webRtcGroupManager.startReconcileWakes();
