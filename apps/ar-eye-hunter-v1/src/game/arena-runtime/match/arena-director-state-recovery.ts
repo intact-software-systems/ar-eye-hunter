@@ -4,7 +4,7 @@ import type { RallarGameMatchStatus } from '@shared-web/game/mod.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
-import { resolveNewestArenaSnapshot } from '@ar-eye-hunter/arena-match.ts';
+import { resolveNewestArenaAnswer } from '@ar-eye-hunter/arena-match.ts';
 import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import type { ArenaDirectorOfferAnswers } from './arena-director-offer-answers.ts';
 import { offerArenaDirectorState, readArenaOtherPlayers } from './offer-arena-director-state.ts';
@@ -33,17 +33,18 @@ const RECOVERY_BOUND_MS = PLAYER_HOSTED_ROOM_DIRECTOR_POLICY.reconnectWindowMs;
  * publishes its own (D1116 Q9): a page appointed holding none of the room's state, such as a reloaded director, or an
  * older revision of the match, such as one that missed the last ready vote, would otherwise publish an arena the
  * players refuse (`isArenaSnapshotBehindCompletedMatch`) and refuse their commands against the state they hold. It
- * offers once it is the fresh director (`offerArenaDirectorState`), holds its arena back, and refuses the intents that
- * would move it on (`acceptArenaStateIntent`), until every other player in the room's presence answered or one
- * reconnect window passed, takes the arena at the highest revision a player answered when it is ahead of its own
- * (`resolveNewestArenaSnapshot`), and then publishes the arena it holds.
+ * offers once it is the fresh director (`offerArenaDirectorState`), holds its arena back, and defers the intents that
+ * would move it on (`acceptArenaStateIntent`), until every other player the room's presence names at each read answered
+ * or one reconnect window passed, takes the arena at the highest revision a player answered when it is ahead of its own
+ * (`resolveNewestArenaAnswer`), publishes the arena it holds, and then judges the deferred intents against it.
  */
 export class ArenaDirectorStateRecovery {
     private readonly input: ArenaDirectorStateRecovery.Input;
     private page: ArenaDirectorStateRecovery.Page | undefined = undefined;
     /** Whether the page's match last read this page as its fresh director. */
     private directing = false;
-    private recovering = false;
+    /** Settles once the page took its players' arena, or failed to; set only while the page holds its arena back. */
+    private hold: Promise<void> | undefined = undefined;
 
     constructor(input: ArenaDirectorStateRecovery.Input) {
         this.input = input;
@@ -53,7 +54,7 @@ export class ArenaDirectorStateRecovery {
     attach(page: ArenaDirectorStateRecovery.Page): void {
         this.page = page;
         this.directing = false;
-        this.recovering = false;
+        this.hold = undefined;
     }
 
     /** Starts the recovery when the match now reads this page as its fresh director and did not before. */
@@ -63,11 +64,8 @@ export class ArenaDirectorStateRecovery {
             return;
         }
         const directing = isArenaLocalDirector(match.status());
-        if (directing && !this.directing && !this.recovering) {
-            this.recovering = true;
-            void this.recover(page).catch((error) => {
-                console.error(`Failed to recover the arena of room ${page.roomId} for its new director:`, error);
-            });
+        if (directing && !this.directing && this.hold === undefined) {
+            this.startRecovery(page);
         }
         this.directing = directing;
     }
@@ -77,10 +75,28 @@ export class ArenaDirectorStateRecovery {
         if (this.page) {
             this.observe(this.page.match);
         }
-        return this.recovering;
+        return this.hold !== undefined;
     }
 
-    private async recover(page: ArenaDirectorStateRecovery.Page): Promise<void> {
+    /**
+     * Settles once the page no longer holds its arena back, after it published the arena it took: true when it still
+     * directs the room, so an intent that arrived meanwhile is judged against that arena.
+     */
+    async waitForRelease(): Promise<boolean> {
+        const page = this.page;
+        await this.hold;
+        return page !== undefined && this.isDirecting(page);
+    }
+
+    private startRecovery(page: ArenaDirectorStateRecovery.Page): void {
+        const release = Promise.withResolvers<void>();
+        this.hold = release.promise;
+        void this.recover(page, release).catch((error) => {
+            console.error(`Failed to recover the arena of room ${page.roomId} for its new director:`, error);
+        });
+    }
+
+    private async recover(page: ArenaDirectorStateRecovery.Page, release: PromiseWithResolvers<void>): Promise<void> {
         try {
             const newest = await this.readNewestArena(page);
             if (newest !== undefined && this.isDirecting(page)) {
@@ -88,9 +104,11 @@ export class ArenaDirectorStateRecovery {
             }
         }
         finally {
-            if (this.page === page) {
-                this.recovering = false;
+            if (this.hold === release.promise) {
+                this.hold = undefined;
             }
+            // The intents deferred meanwhile resume after this turn, once the arena below is published.
+            release.resolve();
         }
         const snapshot = page.readSnapshot();
         if (snapshot !== undefined && this.isDirecting(page)) {
@@ -103,10 +121,12 @@ export class ArenaDirectorStateRecovery {
     private async readNewestArena(page: ArenaDirectorStateRecovery.Page): Promise<ArenaSnapshot | undefined> {
         const { timers, answers } = this.input;
         const sessionId = page.match.status().localPeerId;
-        const others = sessionId === undefined
-            ? []
-            : readArenaOtherPlayers(rallar.rooms.state().currentRoom, sessionId, timers.nowMs());
-        if (others.length === 0) {
+        // Each read asks the room's presence again, so a player that left is not waited for.
+        const readOthers = () =>
+            sessionId === undefined
+                ? []
+                : readArenaOtherPlayers(rallar.rooms.state().currentRoom, sessionId, timers.nowMs());
+        if (readOthers().length === 0) {
             return undefined;
         }
         const answered = await offerArenaDirectorState({
@@ -114,7 +134,7 @@ export class ArenaDirectorStateRecovery {
             answers,
             timers,
             deadlineAtMs: timers.nowMs() + RECOVERY_BOUND_MS,
-            isSettled: (received) => !this.isDirecting(page) || others.every((other) => received.has(other))
+            isSettled: (received) => !this.isDirecting(page) || readOthers().every((other) => received.has(other))
         });
         const roomArenas = new Map<string, ArenaSnapshot>();
         for (const [sessionId, snapshot] of answered) {
@@ -122,7 +142,8 @@ export class ArenaDirectorStateRecovery {
                 roomArenas.set(sessionId, snapshot);
             }
         }
-        return resolveNewestArenaSnapshot(page.readSnapshot(), roomArenas);
+        const newest = resolveNewestArenaAnswer(page.readSnapshot(), roomArenas);
+        return newest === undefined ? undefined : roomArenas.get(newest);
     }
 
     private isDirecting(page: ArenaDirectorStateRecovery.Page): boolean {

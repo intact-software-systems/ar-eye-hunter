@@ -28,6 +28,7 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { DirectorAttemptState } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-connection-contracts.ts';
 import { ArenaDirectorOfferAnswers } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-offer-answers.ts';
+import { ArenaDirectorStateRecovery } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-state-recovery.ts';
 import { useArenaDirectorAppointment } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/use-arena-director-appointment.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 
@@ -413,14 +414,18 @@ describe('an AR Eye page without a match runtime, as a tournament room has', () 
         const container = document.createElement('div');
         const root = createRoot(container);
         const holder: { attempt?: (source: 'auto' | 'manual') => Promise<void>; } = {};
+        const timers = createDefaultTimers();
+        const offerAnswers = new ArenaDirectorOfferAnswers();
+        const stateRecovery = new ArenaDirectorStateRecovery({ timers, answers: offerAnswers });
         function Holder() {
             holder.attempt = useArenaDirectorAppointment({
                 arenaMatchRef: { current: undefined },
                 arenaSnapshotRef: { current: undefined },
-                offerAnswers: new ArenaDirectorOfferAnswers(),
+                offerAnswers,
+                stateRecovery,
                 isCurrentNetworkGeneration: () => true,
                 currentNetworkSignal: () => new AbortController().signal,
-                timers: createDefaultTimers(),
+                timers,
                 networkGenerationRef: { current: 1 },
                 roomIdRef: { current: 'arena-1' },
                 setDirectorAttempt,

@@ -78,6 +78,8 @@ interface ArenaPage {
     readonly network: AbortController;
     /** Every director status the page's appointment set. */
     readonly directorStatuses: RallarDirectorStatus[];
+    /** Whether the page holds its arena back while it asks its players for theirs (`ArenaDirectorStateRecovery`). */
+    holdsArena(): boolean;
     /** The page's director hand-over before its reload, as its "Play again" runs it (`ArenaDirectorAppointment`). */
     handOver(signal?: AbortSignal): Promise<ArenaDirectorRelease>;
     stop(): Promise<void>;
@@ -274,6 +276,49 @@ describe('an AR Eye director that reloads at Play again', () => {
         expect(readAppointedSessionId(room)).toBe(PEER_SESSION_ID);
     });
 
+    // A page that starts to direct holds its arena back while it asks its players for theirs, and a page has one open
+    // offer (`ArenaDirectorOfferAnswers`), so a hand-over started then offers once that ends.
+    it('offers the room only once it took the newer arena its players hold when it hands over as it starts to direct', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID, LATE_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        const late = await startArenaPage(LATE_SESSION_ID, room);
+        await settleDirectorRecovery(director, [peer, late]);
+        const newest = await playReadyVoteOnlyPeerHolds(room, director, peer, late);
+        await director.stop();
+        appointSession(room, LATE_SESSION_ID);
+        const routes: ArenaRoutes = [[late, peer], [peer, late]];
+        await deliverUntil(() => late.holdsArena(), routes);
+
+        const handingOver = late.handOver();
+        await deliverUntil(() => room.commands.some((command) => command.operation === 'appoint'), routes);
+
+        expect(late.arenaSnapshotRef.current?.revision).toBe(newest.revision);
+        expect(await deliverUntilSettled(handingOver, routes)).toBe('released');
+        expect(readAppointedSessionId(room)).toBe(PEER_SESSION_ID);
+    });
+
+    // The election ranks only the pages whose capability report it still counts; a page answers the offer without one.
+    it('appoints the answering page that holds the newest revision of its match when the election ranks none of them', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID, LATE_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        const late = await startArenaPage(LATE_SESSION_ID, room);
+        await settleDirectorRecovery(director, [peer, late]);
+        const completed = createCompletedArenaSnapshot(room);
+        director.arenaSnapshotRef.current = completed;
+        late.arenaSnapshotRef.current = completed;
+        peer.arenaSnapshotRef.current = { ...completed, revision: completed.revision + 1 };
+        vi.spyOn(director.match, 'election').mockReturnValue({ ...director.match.election(), candidates: [] });
+
+        // The late page's answer reaches the director before the peer's, within one read of the answers.
+        await deliverUntilSettled(director.handOver(), [[director, [peer, late]], [late, director], [peer, director]]);
+
+        expect(room.commands.filter((command) => command.operation === 'appoint')).toEqual([
+            expect.objectContaining({ targetSessionId: PEER_SESSION_ID })
+        ]);
+    });
+
     it('keeps the room when its page has moved to another room since Play again', async () => {
         const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
         const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
@@ -377,21 +422,43 @@ describe('an AR Eye page that becomes its room\'s director', () => {
         expect(peer.arenaSnapshotRef.current?.match?.matchId).not.toBe(COMPLETED_MATCH_ID);
     });
 
+    // The page judges a command that reaches it while it holds its arena back once it took the player's match, not
+    // against the arena it came back with.
+    it('judges a ready vote that reaches it before its players answered against the completed match it then takes', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        await playCompletedMatch(room, director, peer);
+
+        await director.stop();
+        readmitSession(room, DIRECTOR_SESSION_ID);
+        const reloaded = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        // The peer's answer to the offer has not reached the reloaded page when the peer withdraws its ready vote.
+        await deliverUntil(
+            () => peer.relay.page.sent.ws.length + peer.relay.page.sent.rtc.length > peer.delivered.ws + peer.delivered.rtc,
+            [[reloaded, peer]]
+        );
+        await sendReady(peer, room, false);
+        await deliverUntil(
+            () => reloaded.arenaSnapshotRef.current?.match?.matchId === COMPLETED_MATCH_ID,
+            [[reloaded, peer], [peer, reloaded]]
+        );
+        await deliverFor(1_000, [[reloaded, peer], [peer, reloaded]]);
+
+        expect(readRoster(reloaded)).toEqual([
+            { sessionId: DIRECTOR_SESSION_ID, ready: false },
+            { sessionId: PEER_SESSION_ID, ready: false }
+        ]);
+        expect(readRoster(peer)).toEqual(readRoster(reloaded));
+    });
+
     it('takes the newer revision a player holds when it missed the room\'s last ready vote', async () => {
         const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID, LATE_SESSION_ID] });
         const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
         const peer = await startArenaPage(PEER_SESSION_ID, room);
         const late = await startArenaPage(LATE_SESSION_ID, room);
         await settleDirectorRecovery(director, [peer, late]);
-        director.arenaSnapshotRef.current = createCompletedArenaSnapshot(room);
-        await director.match.publishSnapshot(director.arenaSnapshotRef.current, { reliable: true });
-        await deliverSent(director, [peer, late]);
-        // The snapshot that carries the peer's ready vote reaches the peer only.
-        await sendRematchCommand(peer, room, { kind: 'ready', ready: true });
-        await deliverSent(peer, director);
-        await deliverSent(director, peer);
-        const newest = peer.arenaSnapshotRef.current!;
-        expect(late.arenaSnapshotRef.current!.revision).toBeLessThan(newest.revision);
+        const newest = await playReadyVoteOnlyPeerHolds(room, director, peer, late);
 
         // The director's tab closed, and the room elected the late page.
         await director.stop();
@@ -437,6 +504,26 @@ describe('an AR Eye page that becomes its room\'s director', () => {
 
         expect(peer.arenaSnapshotRef.current?.match?.matchId).toBe(rematch.match?.matchId);
         expect(peer.arenaSnapshotRef.current?.revision).toBeGreaterThanOrEqual(rematch.revision);
+    });
+
+    it('ends its hold once the players still in the room answered when a player leaves the room while it asks', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID, LATE_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        const late = await startArenaPage(LATE_SESSION_ID, room);
+        await settleDirectorRecovery(director, [peer, late]);
+        await director.stop();
+        appointSession(room, LATE_SESSION_ID);
+        const routes: ArenaRoutes = [[late, peer], [peer, late]];
+        await deliverUntil(() => late.holdsArena(), routes);
+        await deliverFor(1_000, routes);
+        // The closed director tab's session is still in the room's presence, and answers nothing.
+        expect(late.holdsArena()).toBe(true);
+
+        leaveRoom(room, DIRECTOR_SESSION_ID);
+        await deliverFor(500, routes);
+
+        expect(late.holdsArena()).toBe(false);
     });
 
     it('publishes the arena it holds once one reconnect window passes without a player\'s answer', async () => {
@@ -515,6 +602,12 @@ function readmitSession(room: ArenaRoom, sessionId: string): void {
     });
 }
 
+/** The session's page left the room: its presence no longer names it. */
+function leaveRoom(room: ArenaRoom, sessionId: string): void {
+    const current = room.snapshots[0];
+    replaceRoom(room, { ...current, activeSessions: current.activeSessions.filter((session) => session.sessionId !== sessionId) });
+}
+
 /** The room appointed the session's page as an elected appointment does, at the next director epoch. */
 function appointSession(room: ArenaRoom, sessionId: string): void {
     const current = room.snapshots[0];
@@ -583,6 +676,27 @@ async function playCompletedMatch(room: ArenaRoom, director: ArenaPage, peer: Ar
     await deliverSent(peer, director);
     await deliverSent(director, peer);
     expect(readReadySessionIds(peer)).toEqual([PEER_SESSION_ID]);
+}
+
+/**
+ * The director publishes a completed match to the peer and the late page, and the snapshot that carries the peer's
+ * ready vote reaches the peer only; answers that newer snapshot.
+ */
+async function playReadyVoteOnlyPeerHolds(
+    room: ArenaRoom,
+    director: ArenaPage,
+    peer: ArenaPage,
+    late: ArenaPage
+): Promise<ArenaSnapshot> {
+    director.arenaSnapshotRef.current = createCompletedArenaSnapshot(room);
+    await director.match.publishSnapshot(director.arenaSnapshotRef.current, { reliable: true });
+    await deliverSent(director, [peer, late]);
+    await sendRematchCommand(peer, room, { kind: 'ready', ready: true });
+    await deliverSent(peer, director);
+    await deliverSent(director, peer);
+    const newest = peer.arenaSnapshotRef.current!;
+    expect(late.arenaSnapshotRef.current!.revision).toBeLessThan(newest.revision);
+    return newest;
 }
 
 /** A completed match the given sessions played, as its director holds it. */
@@ -787,6 +901,7 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
         arenaMatchRef,
         arenaSnapshotRef,
         offerAnswers,
+        stateRecovery,
         isCurrentNetworkGeneration: () => !network.signal.aborted,
         currentNetworkSignal: () => network.signal,
         timers,
@@ -834,6 +949,7 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
         roomIdRef,
         network,
         directorStatuses,
+        holdsArena: () => stateRecovery.holds(),
         delivered: { ws: relay.page.sent.ws.length, rtc: relay.page.sent.rtc.length },
         handOver: (signal = new AbortController().signal) => rendered.value.appointment.handOverDirector(signal),
         stop: async () => {

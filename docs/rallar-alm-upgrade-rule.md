@@ -168,8 +168,8 @@ Today a page is told when the platform changed under it, and the app decides whe
   automatic attempts that fail, on the network too, back off. A player page holding a completed
   match refuses a director snapshot that would take it away, and a page that becomes the director
   asks its players for the room's arena first, for up to 5 s, takes the one at the highest arena
-  revision when it is ahead of its own before it publishes, and refuses rematch commands, hits,
-  pickups and match starts meanwhile.
+  revision when it is ahead of its own before it publishes, and judges the rematch commands, hits,
+  pickups and match starts that reach it meanwhile against that arena once it has published it.
   Black-box agent pages and
   headless agents never reload by themselves: each records the signal in its run's evidence as
   `rallar.browser.page_reload.signal`

@@ -5016,13 +5016,19 @@ The question and its options, word for word as put to the maintainer:
     event naming only the offer (`director-hand-over-offer`), every player page answers with an intent naming the offer
     and carrying the arena it holds, or none (`player-hand-over-answer`, accepted only from its own session,
     `arena-director-offer-answers.ts`; a page that answers again replaces its answer), and the director appoints, among
-    the pages holding its match at its revision or newer, the session the election ranks first, else the first that
-    answered. The director publishes the offer again each second until the answers settle it, so one lost offer does
-    not keep the room (`offer-arena-director-state.ts`). A capability report cannot prove this: it is keyed by session, and a
-    session's report from before its own reload stays counted. Without an answer the director keeps the room. It then
-    reloads once that session's heartbeat names it the fresh director and a snapshot of the same match, at least as new
-    as the one it held, has reached the page after the appointment. It asks the successor for that snapshot once its
-    heartbeat arrives, and again at its next read if the request was not sent.
+    the pages holding its match at its revision or newer, the session the election ranks first, else the one holding
+    the highest revision, then the first session in order, so the order the answers arrived in decides nothing
+    (`resolveNewestArenaAnswer`). The director publishes the offer again each second until the answers settle it, so
+    one lost offer does not keep the room (`offer-arena-director-state.ts`). A capability report cannot prove this: it
+    is keyed by session, and a session's report from before its own reload stays counted. Without an answer the
+    director keeps the room. It then reloads once that session's heartbeat names it the fresh director and a snapshot
+    of the same match, at least as new as the one it held, has reached the page after the appointment. It asks the
+    successor for that snapshot once its heartbeat arrives, and again at its next read if the request was not sent. A
+    page that holds its arena back as it starts to direct (the recovery below) offers the room only once that ends
+    (`ArenaDirectorStateRecovery.waitForRelease`), with the arena it took: a page has one open offer, and an offer
+    opened during the recovery's would end it, which would then read no answers, wait its full window and take
+    nothing. The rules that keep the room are read again after that wait, and the wait counts within the 20 s bound
+    below.
   - The whole hand-over, the answer included, is bounded at 20 s, two of AR Eye's 10 s heartbeat TTLs
     (`DEFAULT_RALLAR_GAME_HEARTBEAT_TTL_MS`, `packages/shared-web/game/match.ts`); the successor's first heartbeat and
     its snapshot each arrive within one. A successor that does not catch up in time leaves the director to appoint
@@ -5074,22 +5080,27 @@ The question and its options, word for word as put to the maintainer:
     match is never ahead of one that holds a match, since an arena that started a match never holds none again
     (`isArenaSnapshotAhead`, `packages/ar-eye-hunter/arena-match.ts`). Among the answers it takes the highest
     revision, answers at the same revision resolving to the first answering session in order, so their arrival order
-    decides nothing (`resolveNewestArenaSnapshot`). Without that, a director without the room's state splits the
+    decides nothing (`resolveNewestArenaAnswer`). Without that, a director without the room's state splits the
     room: its players refuse its snapshot without the match, and it refuses their ready and "Play again" commands as
-    against a stale preparation. The wait ends once every other player in the room's presence answered, else after
-    one reconnect window (5 s, `PLAYER_HOSTED_ROOM_DIRECTOR_POLICY`), and the page then publishes the arena it holds,
-    reliably; that is also the snapshot a hand-over's predecessor waits for. Its scene publishes again on the next
-    frame, from the arena it took.
-  - During the wait the page also refuses the intents that move its arena on (`acceptArenaStateIntent` in
+    against a stale preparation. The wait ends once every other player the room's presence names at that read
+    answered, so a player that leaves the room meanwhile is not waited for, else after one reconnect window (5 s,
+    `PLAYER_HOSTED_ROOM_DIRECTOR_POLICY`), and the page then publishes the arena it holds, reliably; that is also the
+    snapshot a hand-over's predecessor waits for. Its scene publishes again on the next frame, from the arena it took.
+  - During the wait the page also defers the intents that move its arena on (`acceptArenaStateIntent` in
     `acceptance/accept-arena-match-intent.ts`): a rematch command, a player hit, a pickup and its own match start,
     since each takes the arena's next revision and could make the arena it held win over the newer one its players
-    answer with. A rematch command is answered with `director-rematch-refused`, whose text its sender's rematch
-    controls show, and its player confirms again. A hit is dropped as a stale one is (`resolvePlayerHitIntent` refuses
-    a hit 1.5 s after it was sent), and its player fires again. A pickup is dropped, and its page does not send it
-    again while the pickup stays in the arena (`detectLocalPickup`, `sentPickupIds`), so a pickup touched during the
-    wait, at most 5 s, stays untaken by that player until it leaves the arena, and its claim holds it from other
-    players for the 4 s claim TTL (`PICKUP_CLAIM_TTL_MS`). A dropped match start leaves the director's start control
-    to be used again. A shot, which moves no arena state, is relayed as before.
+    answer with. It judges each once the wait ends and it has published the arena it took, against that arena, by the
+    intent's own rules, and only while it still directs the room (`ArenaDirectorStateRecovery.waitForRelease`); the
+    intent's delivery does not wait, since the answers that end the wait can arrive behind it. So a rematch command is
+    accepted or refused against the room's newest match, and its player need not confirm again; a pickup touched during
+    the wait is taken then, where a dropped one was lost to its player, whose page does not send it again while the
+    pickup stays in the arena (`detectLocalPickup`, `sentPickupIds`), and held from other players for the 4 s claim TTL
+    (`PICKUP_CLAIM_TTL_MS`); a hit is refused as stale when it waited more than 1.5 s after it was sent
+    (`resolvePlayerHitIntent`), and its player fires again. A shot, which moves no arena state, is relayed as before.
+    A limit: an intent deferred by a page that stops directing during the wait is dropped, not passed on to the room's
+    next director. A rematch command's player confirms again and a hit's player fires again, but a pickup is then lost
+    to its player, whose page does not send it again while the pickup stays in the arena. That takes a change of
+    director inside a wait of at most 5 s, and loses only a pickup touched during that wait.
   - Any current player of the room can now supply the arena a new director adopts: the director takes an answer from
     the session that sent it and names itself in it (an answer naming another session is not counted), and trusts the
     arena in it as its players' own. That is the player-hosted trust model of a casual room, where the director is
@@ -5191,7 +5202,7 @@ The question and its options, word for word as put to the maintainer:
     `arena-director-succession-seat.ts`, `arena-director-away-watch.ts` and `use-arena-director-appointment.ts` beside
     it; the offer's answer and the recovery's hold in `create-arena-match-runtime.ts` and
     `acceptance/accept-arena-match-intent.ts`; the scene's hold in `game-actions/use-arena-world-actions.ts`;
-    `isArenaSnapshotBehindCompletedMatch`, `isArenaSnapshotAhead` and `resolveNewestArenaSnapshot` in
+    `isArenaSnapshotBehindCompletedMatch`, `isArenaSnapshotAhead` and `resolveNewestArenaAnswer` in
     `packages/ar-eye-hunter/arena-match.ts`; `playAgainAfterReload` in
     `apps/ar-eye-hunter-v1/src/arena-ui/arena-rematch-controls.tsx`; the poll's retry in
     `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`;
@@ -5201,10 +5212,12 @@ The question and its options, word for word as put to the maintainer:
     the page's own `handOverDirector`: the hand-over to the page holding the match, not an unsynced one; no answer;
     the 20 s bound; a refused re-appointment; an abort; a sync request sent again; another room; the solo, series and
     member directors; a player page that keeps its match from a director without it, and takes a rematch; an offer
-    made again until answered; a new director that takes a player's completed match and plays on, one that takes a
-    newer revision, one that takes a player's rematch over the completed match it holds, and one that publishes its
-    own arena after the bound), `arena-director-offer-answers.test.ts`, `arena-game-realtime.test.ts` (the scene's
-    hold, the intents refused during it, and an answer naming another session),
+    made again until answered; a hand-over started during the recovery's hold; the newest holder when the election
+    ranks none; a new director that ends its hold when a player leaves during it; a new director that takes a
+    player's completed match and plays on, one that takes a newer revision, one that takes a player's rematch over the
+    completed match it holds, and one that publishes its own arena after the bound),
+    `arena-director-offer-answers.test.ts`, `arena-game-realtime.test.ts` (the scene's hold, the intents judged after
+    it, and an answer naming another session),
     `packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts` (the closed director tab by presence, the backoff,
     the backoff of attempts that fail on the network, a present director that stopped heartbeating, its silence
     counted only while the page's socket is open, the

@@ -5,7 +5,7 @@ import {
     finishArenaMatchIfDue,
     isArenaSnapshotAhead,
     isArenaSnapshotBehindCompletedMatch,
-    resolveNewestArenaSnapshot,
+    resolveNewestArenaAnswer,
     startArenaMatch
 } from '../../../packages/ar-eye-hunter/arena-match.ts';
 import { createInitialVitalsState } from '../../../packages/ar-eye-hunter/arena-player-state.ts';
@@ -149,21 +149,21 @@ describe('the newest arena a new director takes from its players\' answers', () 
     const held = toSnapshot(completed);
     const rematch = toSnapshot(startRematch(completed));
 
-    it('is the highest revision answered, in whichever order the answers came', () => {
-        expect(resolveNewestArenaSnapshot(held, new Map([['a', held], ['b', rematch]]))).toBe(rematch);
-        expect(resolveNewestArenaSnapshot(held, new Map([['b', rematch], ['a', held]]))).toBe(rematch);
-        expect(resolveNewestArenaSnapshot(undefined, new Map([['b', rematch], ['a', held]]))).toBe(rematch);
+    it('is the session that answered the highest revision, in whichever order the answers came', () => {
+        expect(resolveNewestArenaAnswer(held, new Map([['a', held], ['b', rematch]]))).toBe('b');
+        expect(resolveNewestArenaAnswer(held, new Map([['b', rematch], ['a', held]]))).toBe('b');
+        expect(resolveNewestArenaAnswer(undefined, new Map([['b', rematch], ['a', held]]))).toBe('b');
     });
 
     it('is none when no answer is ahead of the director\'s own arena', () => {
-        expect(resolveNewestArenaSnapshot(rematch, new Map([['a', held], ['b', rematch]]))).toBeUndefined();
-        expect(resolveNewestArenaSnapshot(held, new Map())).toBeUndefined();
+        expect(resolveNewestArenaAnswer(rematch, new Map([['a', held], ['b', rematch]]))).toBeUndefined();
+        expect(resolveNewestArenaAnswer(held, new Map())).toBeUndefined();
     });
 
-    it('is the answer of the first session in order among answers at the same revision', () => {
+    it('is the first session in order among answers at the same revision', () => {
         const other = { ...rematch, match: { ...rematch.match!, matchId: 'another-match' } };
-        expect(resolveNewestArenaSnapshot(held, new Map([['b', other], ['a', rematch]]))).toBe(rematch);
-        expect(resolveNewestArenaSnapshot(held, new Map([['a', rematch], ['b', other]]))).toBe(rematch);
+        expect(resolveNewestArenaAnswer(held, new Map([['b', other], ['a', rematch]]))).toBe('a');
+        expect(resolveNewestArenaAnswer(held, new Map([['a', rematch], ['b', other]]))).toBe('a');
     });
 });
 

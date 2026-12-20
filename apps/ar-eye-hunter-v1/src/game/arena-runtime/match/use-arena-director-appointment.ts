@@ -27,6 +27,7 @@ import type { DirectorAttemptSource, DirectorAttemptState } from '../arena-conne
 import { isCurrentArenaSpectator } from '../arena-participation.ts';
 import { ArenaDirectorAwayWatch } from './arena-director-away-watch.ts';
 import type { ArenaDirectorOfferAnswers } from './arena-director-offer-answers.ts';
+import type { ArenaDirectorStateRecovery } from './arena-director-state-recovery.ts';
 import { ArenaDirectorSuccessionSeat, type ArenaAppointResult } from './arena-director-succession-seat.ts';
 import { handOverArenaDirector, type ArenaDirectorRelease } from './hand-over-arena-director.ts';
 import { toCapabilityDelivery, toDirectorAttemptState } from './to-director-attempt-state.ts';
@@ -35,6 +36,7 @@ interface ArenaDirectorAppointmentInput {
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
     readonly arenaSnapshotRef: RefObject<ArenaSnapshot | undefined>;
     readonly offerAnswers: ArenaDirectorOfferAnswers;
+    readonly stateRecovery: Pick<ArenaDirectorStateRecovery, 'waitForRelease'>;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly currentNetworkSignal: () => AbortSignal;
     readonly timers: Timers;
@@ -155,6 +157,7 @@ class ArenaDirectorAppointment {
             roomRef,
             readSnapshot: () => this.input.arenaSnapshotRef.current,
             answers: this.input.offerAnswers,
+            stateRecovery: this.input.stateRecovery,
             succession: this.succession.read(roomRef, session),
             timers: this.input.timers,
             signal: AbortSignal.any([this.input.currentNetworkSignal(), signal])

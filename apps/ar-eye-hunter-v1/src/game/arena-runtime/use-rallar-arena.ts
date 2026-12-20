@@ -240,6 +240,7 @@ function useArenaMatchLifecycles({ state, messages, transport, casual }: ArenaMa
     const director = useArenaDirectorAppointment({
         timers,
         offerAnswers,
+        stateRecovery,
         arenaSnapshotRef: state.arenaSnapshotRef,
         currentNetworkSignal: state.currentNetworkSignal,
         arenaMatchRef: state.arenaMatchRef,

@@ -25,7 +25,6 @@ import {
     type ArenaRallarGameMatchHandle
 } from '../../../rallar-game-match-adapter.ts';
 import { isCurrentArenaPlayerSession } from '../../arena-participation.ts';
-import { toArenaRematchRefusedMessage } from '../../state/use-arena-state-acceptance.ts';
 import type { ArenaMatchRuntimeInput } from '../create-arena-match-runtime.ts';
 
 interface ArenaIntentOwner {
@@ -34,9 +33,6 @@ interface ArenaIntentOwner {
     readonly roomId: string;
     readonly match: ArenaRallarGameMatchHandle;
 }
-
-/** The refusal a player's rematch controls show while the room's new director recovers its arena; the player confirms again. */
-const RECOVERING_REMATCH_REFUSAL = 'The room\'s new director is gathering the match. Confirm again in a moment.';
 
 export async function acceptArenaMatchIntent(
     input: ArenaMatchRuntimeInput,
@@ -78,45 +74,59 @@ export async function acceptArenaMatchIntent(
 
 /**
  * The intents that move the room's arena on: a rematch command, a player hit, a pickup and the director's match start.
- * A new director that holds its arena back while it asks its players for theirs (`ArenaDirectorStateRecovery`)
- * refuses them, since an arena it moved on could then win over the newer one its players answer with (D1116 Q9). The
- * rematch command is answered with a refusal its sender's controls show, and its player confirms again. A hit is
- * dropped as one that went stale is (`resolvePlayerHitIntent` refuses a hit 1.5 s after it was sent); its player
- * fires again. A pickup is dropped, and its page does not send it again while the pickup stays in the arena
- * (`detectLocalPickup`). A dropped match start leaves the director's own start control to be used again.
+ * A new director that holds its arena back while it asks its players for theirs (`ArenaDirectorStateRecovery`) judges
+ * them once the hold ends, against the arena it then holds (D1116 Q9): one judged earlier would move the arena it held
+ * past the newer one its players answer with, and one dropped would be lost to its player, since a page does not send a
+ * pickup again while the pickup stays in the arena (`detectLocalPickup`). Each keeps its own rules, so a hit that waited
+ * past 1.5 s is refused as stale (`resolvePlayerHitIntent`), and its player fires again.
  */
 async function acceptArenaStateIntent(
     owner: ArenaIntentOwner,
     envelope: RallarGameEnvelope<GameRealtimeMessage>
 ): Promise<void> {
-    const { input, match } = owner;
     const message = envelope.payload;
-    const recovering = input.stateRecovery.holds();
-    if (message.protocol === GAME_PROTOCOL && message.kind === 'match-rematch-intent') {
-        if (!isArenaRematchCommand(message.command) || message.command.sessionId !== envelope.senderId) {
-            return;
-        }
-        if (recovering) {
-            await match.publishEvent(toArenaRematchRefusedMessage(message.command, RECOVERING_REMATCH_REFUSAL));
-            return;
-        }
-        await input.acceptRematchIntent(message.command, () => isCurrentArenaIntentOwner(owner));
+    const senderId = envelope.senderId;
+    if (!isArenaStateIntentFromSender(message, senderId)) {
         return;
     }
-    if (recovering) {
+    if (!owner.input.stateRecovery.holds()) {
+        await judgeArenaStateIntent(owner, message, senderId);
         return;
     }
-    if (isArenaPlayerHitIntentFromSender(message, envelope.senderId)) {
+    // The intent's delivery does not wait for the hold: the players' answers that end it can arrive behind it.
+    void judgeArenaStateIntentAfterHold(owner, message, senderId).catch((error) => {
+        console.error(`Failed to judge an intent the director of room ${owner.roomId} held back:`, error);
+    });
+}
+
+async function judgeArenaStateIntentAfterHold(
+    owner: ArenaIntentOwner,
+    message: ArenaStateIntent,
+    senderId: string
+): Promise<void> {
+    if (await owner.input.stateRecovery.waitForRelease() && isCurrentArenaIntentOwner(owner)) {
+        await judgeArenaStateIntent(owner, message, senderId);
+    }
+}
+
+async function judgeArenaStateIntent(
+    owner: ArenaIntentOwner,
+    message: ArenaStateIntent,
+    senderId: string
+): Promise<void> {
+    if (message.kind === 'match-rematch-intent') {
+        await owner.input.acceptRematchIntent(message.command, () => isCurrentArenaIntentOwner(owner));
+        return;
+    }
+    if (message.kind === 'player-hit-intent') {
         await acceptArenaPlayerHitIntent(owner, message.intent);
         return;
     }
-    if (isArenaPickupIntentFromSender(message, envelope.senderId)) {
+    if (message.kind === 'pickup-intent') {
         await acceptArenaPickupIntent(owner, message.intent);
         return;
     }
-    if (isArenaMatchStartIntentFromSender(message, envelope.senderId)) {
-        await acceptArenaMatchStartIntent(owner, message.intent, envelope.senderId);
-    }
+    await acceptArenaMatchStartIntent(owner, message.intent, senderId);
 }
 
 /** The director's own match start, accepted only while the director that sent it still directs the room. */
@@ -201,6 +211,19 @@ async function acceptArenaPickupIntent(owner: ArenaIntentOwner, intent: PickupIn
     if (isCurrentArenaIntentOwner(owner)) {
         await match.publishSnapshot(snapshot, { reliable: false });
     }
+}
+
+type ArenaStateIntent = Extract<
+    GameRealtimeMessage,
+    { kind: 'match-rematch-intent' | 'player-hit-intent' | 'pickup-intent' | 'match-start-intent'; }
+>;
+
+function isArenaStateIntentFromSender(message: GameRealtimeMessage, senderId: string): message is ArenaStateIntent {
+    if (message.protocol === GAME_PROTOCOL && message.kind === 'match-rematch-intent') {
+        return isArenaRematchCommand(message.command) && message.command.sessionId === senderId;
+    }
+    return isArenaPlayerHitIntentFromSender(message, senderId) || isArenaPickupIntentFromSender(message, senderId) ||
+        isArenaMatchStartIntentFromSender(message, senderId);
 }
 
 function isCurrentArenaIntentOwner(owner: ArenaIntentOwner): boolean {

@@ -137,22 +137,22 @@ export function isArenaSnapshotAhead(snapshot: ArenaSnapshot, other: ArenaSnapsh
 }
 
 /**
- * The newest arena among a new director's answers, by answering session, when it is ahead of the director's own
- * (`isArenaSnapshotAhead`); answers at the same revision resolve to the first session in order, so the order in
- * which the answers arrived decides nothing.
+ * The session whose answer is the newest arena among a new director's or a hand-over's answers, when it is ahead of
+ * the director's own (`isArenaSnapshotAhead`); answers at the same revision resolve to the first session in order, so
+ * the order in which the answers arrived decides nothing.
  */
-export function resolveNewestArenaSnapshot(
+export function resolveNewestArenaAnswer(
     own: ArenaSnapshot | undefined,
     answers: ReadonlyMap<string, ArenaSnapshot>
-): ArenaSnapshot | undefined {
-    let newest = own;
+): string | undefined {
+    let newest: { readonly sessionId: string; readonly snapshot: ArenaSnapshot; } | undefined;
     const bySession = [...answers].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
-    for (const [, snapshot] of bySession) {
-        if (isArenaSnapshotAhead(snapshot, newest)) {
-            newest = snapshot;
+    for (const [sessionId, snapshot] of bySession) {
+        if (isArenaSnapshotAhead(snapshot, newest?.snapshot ?? own)) {
+            newest = { sessionId, snapshot };
         }
     }
-    return newest === own ? undefined : newest;
+    return newest?.sessionId;
 }
 
 function isArenaMatchDuration(value: number): value is ArenaMatchDurationMs {

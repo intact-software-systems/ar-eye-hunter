@@ -300,7 +300,7 @@ function publishAcceptedArenaEvents(
 }
 
 /** The director's refusal of a player's rematch command, which that player's rematch controls show. */
-export function toArenaRematchRefusedMessage(command: ArenaRematchCommand, message: string): GameRealtimeMessage {
+function toArenaRematchRefusedMessage(command: ArenaRematchCommand, message: string): GameRealtimeMessage {
     return {
         protocol: GAME_PROTOCOL,
         kind: 'director-rematch-refused',
