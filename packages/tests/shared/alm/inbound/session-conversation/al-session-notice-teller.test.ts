@@ -427,10 +427,23 @@ function createScriptedTrackStore(stored: ALSessionConversation) {
 }
 
 function toTrackRead(conversation: ALSessionConversation): ALInboundOrderingTrackRead {
-    const observations = {
+    const observations: ALInboundAdmissionObservations = {
+        msgId: 'copy-3',
+        senderId: 'sender',
+        messageOwner: undefined,
+        dedup: undefined,
+        claim: undefined,
         ordering: { trackKey: TRACK_KEY, snapshot: conversation, buffered: [], evicted: false, orderingObserver: 'addressed', unreadable: false },
-        deliveryProgress: { trackKey: TRACK_KEY, value: { completedThrough: 2, expireAtTimestamp: Date.now() + 60_000 } }
-    } as unknown as ALInboundAdmissionObservations;
+        buffered: undefined,
+        deliveryProgress: { trackKey: TRACK_KEY, value: { completedThrough: 2, expireAtTimestamp: Date.now() + 60_000 } },
+        supersedence: {},
+        pendingAck: undefined,
+        acks: [],
+        nacks: [],
+        controlOwners: undefined,
+        storedMessage: undefined,
+        liveIdMarker: undefined
+    };
     return { observations, nowMs: Date.now(), orderingTrackTtlMs: 60_000 };
 }
 
