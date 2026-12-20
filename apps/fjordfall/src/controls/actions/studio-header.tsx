@@ -2,7 +2,6 @@ import {
     Box,
     Boxes,
     Pencil,
-    Play,
     Redo2,
     Undo2
 } from 'lucide-react';
@@ -15,6 +14,7 @@ import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
 import type { Studio } from '../../world/studio.ts';
 import { ObjectCommands } from '../build/object-commands.tsx';
 import type { SoundBank } from '../sound-bank.ts';
+import { EnterWorld } from './enter-world.tsx';
 import { HomeButton } from './home-button.tsx';
 import { ResumePaper } from './resume-paper.tsx';
 import { SaveState } from './save-state.tsx';
@@ -162,32 +162,5 @@ function History({ studio }: { readonly studio: Studio; }) {
                 <Redo2 />
             </button>
         </div>
-    );
-}
-
-function EnterWorld({ studio, audio, resume }: Pick<StudioHeaderProps, 'studio' | 'audio' | 'resume'>) {
-    const room = studio.room;
-    const { pending, mode } = studio.snapshot();
-    const [label, shortLabel, action = label] = room && !room.host
-        ? ['Host starts', 'Host']
-        : resume
-        ? ['Resume play', 'Resume']
-        : ['Enter world', 'Play', 'Play · Enter world'];
-    return (
-        <button
-            className={mode === 'Build' && !pending ? 'enter-world primary' : 'enter-world'}
-            aria-label={action}
-            title={label}
-            disabled={!!pending || room && (!room.host || room.offline || room.edits.saving)}
-            onClick={() => {
-                audio.unlock();
-                const arrival = !resume && studio.arrival;
-                studio.mode('Play', arrival ? { visit: arrival.id, action: 'Nearby' } : undefined);
-            }}
-        >
-            <Play fill="currentColor" />
-            <span className="full-label">{label}</span>
-            <span className="short-label">{shortLabel}</span>
-        </button>
     );
 }

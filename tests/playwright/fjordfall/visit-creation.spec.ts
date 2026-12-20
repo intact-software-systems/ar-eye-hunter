@@ -1,6 +1,16 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
-import { advanceFrames, button, hasDrawingAndWater, picture, worldFile } from './studio-controls.ts';
+import {
+    advanceFrames,
+    button,
+    hasDrawingAndWater,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 async function launchTrout(page: Page, action: 'Step ashore' | 'Swim now') {
     await page.goto('/');
@@ -24,6 +34,50 @@ async function expectWholeTrout(page: Page, label = 'Fjordfall landscape') {
         })
     ).toBe(true);
 }
+
+test('Play from an edited swimmer frames the placed fish and keeps unapplied changes', async ({ page }) => {
+    const start = new Date('2026-01-01T12:00:00Z');
+    await page.clock.install({ time: start });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    for (
+        const action of [
+            'Start drawing',
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago',
+            'Keep here',
+            'Edit world'
+        ]
+    ) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Saved')).toBeVisible();
+    const before = await worldFile(page);
+    for (const action of ['Close', 'Edit creation', 'Shape', 'Shape by touch']) {
+        await button(page, action).click();
+    }
+    await page.getByRole('group', { name: 'Shape by hand' }).getByRole('button', { name: 'Cancel' }).click();
+    const name = page.getByLabel('Object name');
+    await name.fill('River trout');
+    await name.press('Enter');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.clock.pauseAt(new Date(start.getTime() + 120000));
+    await button(page, 'Enter world').click();
+    await expect(button(page, 'Follow fish')).toBeVisible();
+    await advanceFrames(page, 8);
+    await picture(page, 'play-edited-swimmer');
+    await expectWholeTrout(page);
+    await button(page, 'Edit world').click();
+    expect((await worldFile(page)).world).toEqual(before.world);
+    await button(page, 'Close').click();
+    await button(page, 'Create').click();
+    await expect(name).toHaveValue('River trout');
+    await expect(button(page, 'Apply changes')).toBeEnabled();
+});
 
 test('a reduced-motion visit frames the whole swimmer on a postcard', async ({ page }) => {
     const start = new Date('2026-01-01T12:00:00Z');
