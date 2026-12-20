@@ -52,8 +52,8 @@ compatibility window"; "no legacy is retained").
    how many records it deleted; see
    [Reclaiming an unreadable browser store](#reclaiming-an-unreadable-browser-store).
 6. **The rule is rehearsed once.** Before 1.0, one deploy is run against the previous build and
-   its record kept. Not run: a follow-up pull request after #1205 builds it (D1116 Q5); see
-   [The rehearsal](#the-rehearsal).
+   its record kept. Ruled in two parts (D1116 Q5): a local script, run on 2026-12-21, and a hosted
+   row at the maintainer's next real deploy, not recorded yet; see [The rehearsal](#the-rehearsal).
 
 ## What an application developer does
 
@@ -288,17 +288,78 @@ What the page sees:
 
 ## The rehearsal
 
-Not run. Ruled 2026-12-19 (D1116 Q5): "Local script after merge, then hosted row (Recommended)", a
-local script in its own pull request after #1205, then a hosted observation at the maintainer's next
-real deploy. Before 1.0, the rule is rehearsed once: a deploy of the new build over a running
-previous build, with a page of the previous build open, checking what the limits page lists under
+Ruled 2026-12-19 (D1116 Q5): "Local script after merge, then hosted row (Recommended)", a local
+script in its own pull request after #1205, then a hosted observation at the maintainer's next real
+deploy. Before 1.0, the rule is rehearsed once: a deploy of the new build over a running previous
+build, with a page of the previous build open, checking what the limits page lists under
 [Upgrade skew](./rallar-alm-limits.md#upgrade-skew), that the open tab is told to reload, and that
 an unreadable browser store is reclaimed. ALM 1.0 requires it: "There is an upgrade rule. Written,
 signalled to an open tab, and rehearsed once against the previous build."
 
-| Date | Previous build | New build | What was checked | Result | Link |
-| ---- | -------------- | --------- | ---------------- | ------ | ---- |
-|      |                |           |                  |        |      |
+The local script is
+[`run-alm-upgrade-rehearsal.mts`](../tests/playwright/alm-upgrade-rehearsal/run-alm-upgrade-rehearsal.mts)
+(`npm run rehearse:alm-upgrade`). It takes two checkouts: the previous build, a `main` commit that
+holds #1205, and the new build, a later commit on top of it that changes `AL_ADMISSION_SCHEMA_ID`,
+made for the rehearsal and never merged. It runs them against one fresh PostgreSQL database on the
+same two loopback ports:
+
+1. It builds each checkout's `rallar-black-box` SPA with `vite build` and that build's
+   `RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`, and starts the previous API with the
+   same two values and its SPA with `vite preview`.
+2. In each browser engine it opens two tabs of the previous SPA, each in its own browser context and
+   logged in as its own new user. Each tab runs the build's browser runtime, bundled from that
+   build's checkout with the page build its SPA bakes in, because the SPA's bundle exposes no handle
+   to its facade. Each tab creates a room and makes one `local-outbox` room send.
+3. The deploy: it stops the SPA and the API (`SIGTERM`, the API's ordered stop), then starts the new
+   API and SPA on the same ports and database, as the hosted rollout stops every replica and starts
+   them on one checkout.
+4. It waits for each open tab's `server-build-newer` signal, and makes one more durable send from it.
+5. In each tab's context it opens a new tab of the new SPA, which joins the old tab's room: in one
+   context as another new user, in the other on the session the origin already stores, the old
+   tab's own. Each new tab makes one durable send.
+6. Each old tab makes one more durable send, and the script waits for its `storage-reclaimed`
+   signal.
+
+It writes the record as JSON and holds it to seven checks
+([`compute-alm-upgrade-rehearsal-checks.ts`](../tests/playwright/alm-upgrade-rehearsal/compute-alm-upgrade-rehearsal-checks.ts)),
+each a statement of this rule, and prints one line per check.
+
+Run twice on 2026-12-21, in Chromium, WebKit and Firefox (12 open tabs in all), all seven checks
+passed in each run. Measured, on one local machine:
+
+- The deploy, from the stop until the new SPA answered, took 778 ms in each run.
+- Every open tab signalled `server-build-newer` once, naming the previous build as its own and the
+  new one as the server's, between 7.4 s and 13.9 s after the new build answered, without a reload.
+  Its next durable send was acknowledged.
+- Every new tab's first open reclaimed the database: `reset` with reason `schema-mismatch`, the
+  previous schema id found and 17 records deleted. Its durable send was acknowledged.
+- An old tab whose new tab logged in as another user: its next durable send failed
+  `storage-unavailable` with cause `superseded`, a store stated `health` `failing` with cause
+  `superseded`, and it signalled `storage-reclaimed` once. After the new tab's login the old tab's
+  facade named the new tab's session as its own.
+- An old tab whose new tab connected on its own session was replaced (#1070): its send was refused
+  at the call ("Rallar is not connected"), and it heard no `storage-reclaimed`. It had been signalled
+  `server-build-newer` before.
+- No tab navigated after the deploy started. In WebKit each old tab reported one page error while
+  the API was down, the browser's own refusal of the WS ticket request ("Fetch API cannot load ...
+  due to access control checks"); no promise rejection went unhandled in any page.
+
+Of the entries under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew), the rehearsal exercises
+the signal to an open tab and the reclaim of a browser store of another schema. Every other entry
+names a wire or stored-shape change from before the previous build, which the two builds do not
+differ in, so none of those windows ran (D733's `copyCarriers` and `al.control.nack.v5` among
+them).
+
+What it does not show: the platform's own apps reloading at their safe points (the rehearsal tab
+only records the signal); a page of the new build against the API of the previous build, the
+window between the Cloudflare publish and the Hetzner rollout; more than one API process, or a
+rolling deploy; a rollback; a real network, a CDN or a phone. The hosted row records the next real
+Hetzner deploy.
+
+| Date       | Previous build                    | New build                                                               | What was checked                                                                                                              | Result                                   | Link                                                                    |
+| ---------- | --------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------- |
+| 2026-12-21 | `main` `595cec6b41` (holds #1205) | `2fe3e30b96`: `595cec6b41` with `AL_ADMISSION_SCHEMA_ID` changed, local | Local script, one PostgreSQL, Chromium, WebKit and Firefox: the signal, sends across the deploy, the reclaim and `superseded` | 7 of 7 checks passed in each of two runs | [#PR](https://github.com/intact-software-systems/ar-eye-hunter/pull/PR) |
+|            |                                   |                                                                         | Hosted: the maintainer's next real Hetzner deploy                                                                             | Not recorded                             |                                                                         |
 
 ## State
 
@@ -307,4 +368,4 @@ signalled to an open tab, and rehearsed once against the previous build."
 | The rule                               | Written (this document)                             |
 | The signal to an open tab              | Built (#1144, #1205); the platform's apps reload    |
 | The reclaim of a browser store         | Built; checked across two pages of one real browser |
-| The rehearsal against a previous build | Not run                                             |
+| The rehearsal against a previous build | Local script run (2026-12-21); hosted row not yet   |

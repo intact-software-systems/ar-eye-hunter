@@ -51,7 +51,7 @@ It replaces #1185 (closes unmerged once its tests are carried) and #1172 (replac
 | 7  | Two receipt leftovers (item 11)                             | Functional | #1198: one fixed, one kept as a stated limit. Reported.                                                                    |
 | 8  | Ordered room track cap (item 38 follow-up)                  | Functional | Paused (D1129): design #1212 kept, not merged.                                                                             |
 | 9  | Upgrade reclaim and the two-tab check (C2)                  | Functional | #1197. Reported: closed.                                                                                                   |
-| 10 | Tab signal and rehearsal                                    | Functional | Not started.                                                                                                               |
+| 10 | Tab signal and rehearsal                                    | Functional | Signal built (#1205). Rehearsal: local script run 2026-12-21, 7 of 7 checks; hosted row at the next real deploy.           |
 | 11 | Gate the full scope over `rtc` and the fallback carrier     | Proof      | Not started.                                                                                                               |
 | 12 | Hosted prerequisites                                        | Rest       | Needs a host secret.                                                                                                       |
 | 13 | Hosted runs                                                 | Proof      | After 12.                                                                                                                  |
@@ -153,7 +153,7 @@ it:
    built in #1118),
    the upgrade rule is written
    (decision 5, #1001) and its reclaim is built (C2, #1146 and #1197), and so is its signal to an
-   open tab (C1, #1205), but its rehearsal (G5) is not run, the developer guide,
+   open tab (C1, #1205), and its rehearsal (G5) has run locally (2026-12-21) but has no hosted row yet, the developer guide,
    limits page and runbook exist (#1001, #1012), and no game uses a capability delivered after
    Release 8. The database
    writes outside AppInbox are recorded in a registry that a blocking check reads (#959). Two single
@@ -2149,8 +2149,9 @@ Notes on the rows that need them:
   deploy together, an open tab is told to reload, the limits page lists what a skew costs, and an
   unreadable browser store is reclaimed, which is C2). Exit criterion 7 needs it, so the row is a
   Blocker now. The rule is written since #1001, in `docs/rallar-alm-upgrade-rule.md`, with what a
-  skew costs in `docs/rallar-alm-limits.md`; the signal to an open tab is built (#1205, D1116) and
-  the rehearsal (G5) is not run, so the row stays a Blocker. The reclaim (C2) is built by C2-a.
+  skew costs in `docs/rallar-alm-limits.md`; the signal to an open tab is built (#1205, D1116), and
+  the rehearsal (G5) ran as a local script on 2026-12-21 (upgrade rule, "The rehearsal") but its
+  hosted row (D1116 Q5) is not recorded, so the row stays a Blocker. The reclaim (C2) is built by C2-a.
 - **C2.** Closed by #1146 and #1197. They were the only two "Partial" rows of the matrix. Built by slice
   C2-a: a page's first open of a database of another schema, older or newer, empties it in one in-place IndexedDB upgrade and
   states the reason, the schema id found and the number of records deleted on the `storage` port's
@@ -2957,7 +2958,7 @@ triage, with its class now and where it ends:
 | P12 | Closed | Closed by the ruling "Drift is the contract (Recommended)" (2026-12-03); item 26 (a) built in #1042                            |
 | G3  | Closed | #797 and #799 closed on 2026-12-02; #745 and #896 closed on 2026-12-09 as fixed (#743 and #831; #898, #897 and #899)           |
 | G4  | Should | Queued: item 4                                                                                                                 |
-| G5  | Should | Queued: item 8                                                                                                                 |
+| G5  | Should | Item 8: local script run 2026-12-21 (7 of 7 checks); the hosted row waits for the next real deploy                             |
 | G6  | Should | Queued: item 1                                                                                                                 |
 | G8  | Should | Built: item 31 (#1117)                                                                                                         |
 | G9  | Closed | Closed by the runbook's line (#1023)                                                                                           |
@@ -3061,7 +3062,9 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
    3, #1005).
 7. _There is an upgrade rule._ Open. Ruled (decision 5); written since #1001
    (`docs/rallar-alm-upgrade-rule.md`). The reclaim (C2) is built (#1146) and checked in real
-   browsers (#1197). The signal to an open tab is built (C1, #1205); the rehearsal (G5) is not run.
+   browsers (#1197). The signal to an open tab is built (C1, #1205); the rehearsal (G5) ran as a local script on
+   2026-12-21, 7 of 7 checks in Chromium, WebKit and Firefox, and its hosted row waits for the
+   maintainer's next real deploy (D1116 Q5).
 8. _It is adopted._ Open. Of A3's list, D784 and D783 are now the maintainer's own rulings. On
    2026-12-02 the maintainer confirmed nine groups of rows made while building, Slice 8's receipt
    statements among them, and changed D403 (section 8); what remains of A3 (PL9 to PL25, PL27,
@@ -3505,6 +3508,9 @@ and added one row to the matrix.
    `docs/rallar-alm-upgrade-rule.md`); what is left is built here. Decision 5 is ruled: no wire
    freeze, a written rule, rehearsed once. Unblocked by: nothing. Its files are not read for this
    reading.
+   G5: the local script ran on 2026-12-21 (`npm run rehearse:alm-upgrade`, 7 of 7 checks in Chromium, WebKit and
+   Firefox; the upgrade rule's "The rehearsal" holds the record); the hosted row at the maintainer's next real
+   Hetzner deploy is what is left (D1116 Q5).
    C2: slice C2-a builds the reclaim in the ALM opener and the generic IndexedDB opener (ruled
    2026-12-09, C2-Q1 and C2-Q2); C2-b, the real-browser two-page check, is done in #1197 and
    fixed the reclaim's own handle blocking it in WebKit. The lease-end order that waited for the

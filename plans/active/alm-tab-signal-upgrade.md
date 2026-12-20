@@ -1,7 +1,8 @@
 # ALM upgrade rehearsal (G5)
 
-Status: not started; its own pull request after #1205 merges. #1205 built the signal that tells an open tab to reload
-(C1, D1116 Q1 to Q4 and Q6 to Q8); Git history holds this plan's slices for it.
+Status: the local script is built and run (2026-12-21, this plan's pull request); the hosted row waits for the
+maintainer's next real Hetzner deploy, so the plan stays until that row is recorded. #1205 built the signal that tells an
+open tab to reload (C1, D1116 Q1 to Q4 and Q6 to Q8); Git history holds this plan's slices for it.
 
 ## Open ruling (#1205, D1116 Q8, provisional since 2026-12-20)
 
@@ -34,3 +35,25 @@ the same ports and database, and records: the open page's reload signal (server 
 page opens and the old page's `superseded` with `storage-reclaimed`, and what the limits page lists under "Upgrade
 skew". The result is a row in the upgrade rule's rehearsal table. Then the maintainer records one row from the next real
 Hetzner deploy.
+
+## Result of the local script (2026-12-21)
+
+`npm run rehearse:alm-upgrade` (`tests/playwright/alm-upgrade-rehearsal/run-alm-upgrade-rehearsal.mts`), previous =
+`main` `595cec6b41`, new = `2fe3e30b96`, that commit with `AL_ADMISSION_SCHEMA_ID` changed, local and never merged. Two
+runs in Chromium, WebKit and Firefox: 7 of 7 checks passed in each. The upgrade rule's "The rehearsal" holds the steps,
+the measurements, what the script does not show and the table row; the limits page's "Upgrade skew" says which entries
+it ran (the signal and the reclaim; no other entry, since the two builds differ in none of those shapes).
+
+Builder's calls, not rulings (D1116 records them):
+
+- The SPA is the deploy's `vite build` served by `vite preview`; the ALM that runs in its tab is the build's browser
+  runtime bundled from the same checkout with the same page build, injected into the tab, because the SPA's bundle
+  exposes no handle to its facade. The dev server was tried first and refused: Vite's client reloads every tab when its
+  server comes back, which a deploy does not do.
+- Two contexts per engine: the new tab logs in as another user, or connects on the session the origin already stores.
+  The plan named neither.
+- Not run: the platform's own apps reloading at their safe points, a new page against the previous API, a cluster or
+  rolling deploy, a rollback.
+
+What is left: the hosted row. The maintainer dispatches **Deploy Hetzner Controller** for a real release while a page of
+the previous build is open, and records the row in the upgrade rule's table.
