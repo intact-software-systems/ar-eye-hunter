@@ -89,7 +89,7 @@ sent without a receipt stays a stated limit. Edge-order streams (`docs/rallar-al
 | 2026-12-20 | O4 again, with the corrected facts: a stuck listener stops its carrier's lane (in person)                                                               | "Keep as a limit, corrected wording (Recommended)": the limits page states the lane-wide freeze and the telling after the rows end; it supersedes the first O4 ruling's premise. Not picked: "Fix it in its own slice after #1195", "Fix it inside #1195". D1120.                                                                                                                                                                                                                                       |
 | 2026-12-20 | Principle: no time promise (in person, a governing statement, not a ruling with options)                                                                | "This is not something any application or framework can promise: "the message gets there in under 10 seconds". It is impossible. It is a best-effort promise." Said about the summary line "the sender must get the repair there in under" the receiver's 7 to 10.5 s wait. What it means for the work is not ruled. No claim is worded as a time promise; speeds are measurements. D1120. |
 | 2026-12-20 | Merge order: should #1195 wait for #1214? (in person, typed by the maintainer)                                                                          | "We merge whichever is ready first." Supersedes O5's "Fix the sender first (Recommended)" as far as ordering goes: #1195 no longer waits for #1214 or #1211, and no 6x run is a condition for it. Options shown: "Wait for #1214 only (Recommended)", "Land #1195 now, #1214 after". D1120. #1214 paused by D1129. |
-| 2026-12-20 | `buffered-track-drains` over RTC until #1214: what should the cell require? (in person)                                                                 | "Leave the test as it is (Recommended)": no assertion changes; "keep 64" stands; the RTC run can be red in the observation until #1214 lands. Not picked: "Accept told skips over RTC", "Accept skips now, restore in #1214". D1120. #1214 paused by D1129. |
+| 2026-12-20 | `buffered-track-drains` over RTC until #1214: what should the cell require? (in person)                                                                 | "Leave the test as it is (Recommended)": no assertion changes; "keep 64" stands; the RTC run can be red in the observation. Not picked: "Accept told skips over RTC", "Accept skips now, restore in #1214". D1120. #1214 paused by D1129. |
 
 Everything else here is a proposal of this plan.
 
@@ -569,8 +569,9 @@ Notes for slice 3, from this work and its neighbours:
   After an outage the sender would resend a conversation's backlog oldest first. Paused with the rest of the browser
   hop-order sender work: only the server sends hop order in production (D1129 lists the senders). With the cell
   unchanged the hold failed 5 of 5 runs unthrottled and 5 of 5 at 6x; with the cell's loss moved after submission it
-  passed 4 of 5 at 6x, where `main` failed 5 of 5. On #1216's model it released the backlog 1.8 times slower than
-  `main`, and a send stuck not-ready holds the track's later sends until it ends. The branches are kept, not merged.
+  passed 4 of 5 at 6x, where `main` failed 5 of 5. On #1216's model the hold released the backlog 4.8 times slower than
+  `main` (31.0 s to 6.5 s), its best candidate (`1ecaaafe7b`) 1.8 times, and a send stuck not-ready holds the track's
+  later sends until it ends. The branches are kept, not merged.
   It reopens with a production browser sender of hop order, or evidence that a server-sent track is harmed.
 - **Its own pull request, now: the audience check.** On `main` the RTC sender re-sends a message meant for others to a
   neighbour that asks. #1185's records hold the proof and a tried patch. No later slice waits for it.

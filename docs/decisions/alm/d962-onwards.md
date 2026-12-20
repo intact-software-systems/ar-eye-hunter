@@ -6706,8 +6706,9 @@ option texts were the drafted options with their costs. The shortened wording sh
   make the browser sender of a hop-ordered track and then the WS server keep, repair and bound its
   sends, serve the same path and are paused with them; so is the fix of the relayed gap cells'
   slow-runner failures (#1199's diagnosis), which #1211 was.
-  - "Can we keep diagnostics?": not answered by the maintainer. The analysis session put to them
-    its answer, not to keep them, with the cost and readers below. Nothing of them is on `main`.
+  - "Can we keep diagnostics?": not answered by the maintainer. The analysis session answered no,
+    the diagnostics are not kept, with the cost and readers below; the maintainer has not ruled on
+    it. Nothing of them is on `main`.
   - What `main` keeps as a result, stated: on the browser hop-order send path (used only by the
     lane), more told skips under load where a slow sender's copy arrives after the receiver's
     wait; `buffered-track-drains` over `rtc` red in the observation run (below); slower repairs at
@@ -6771,7 +6772,8 @@ option texts were the drafted options with their costs. The shortened wording sh
       (`packages/shared/alm/outbound/to-al-outbound-message.ts:5`). #1216's model adds: on `main`
       the later sends leave within 0.3 to 1.6 s and the receiver skips the stuck one within its 7
       to 10.5 s wait; the hold keeps the later sends until the stuck send ends, which can be its
-      lifetime (in run 50666729901 that would have been past 176 s). A hold that lasts to the stuck send's
+      lifetime; #1216 infers, not measured, that in run 50666729901, where seq 63 was
+      not-ready from 81.1 to 257.9 s, it would have lasted past 176 s. A hold that lasts to the stuck send's
       lifetime is not measured: in the fixture the stuck send's index row vanished 2 to 4 s after
       release, cause not found.
     - #1216's model (at `f9b9b91f90`): unit level, fake time, the real fixture runtime on memory
