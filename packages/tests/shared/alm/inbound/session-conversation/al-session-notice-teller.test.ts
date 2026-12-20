@@ -1,8 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type {
+    ALInboundAdmissionObservations,
+    ALInboundCommitBundle,
+    ALInboundOrderingTrackRead
+} from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
-import { AL_SESSION_TELLING_LEASE_MS } from '@shared/alm/inbound/session-conversation/compute-al-session-telling.ts';
+import { toALSessionConversationRead } from '@shared/alm/inbound/session-conversation/al-session-conversation-read.ts';
+import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
+import { ALSessionNoticeTeller } from '@shared/alm/inbound/session-conversation/al-session-notice-teller.ts';
+import {
+    AL_SESSION_TELLING_LEASE_MS,
+    computeALSessionTelling
+} from '@shared/alm/inbound/session-conversation/compute-al-session-telling.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import '../../../../setup-browser-indexeddb.ts';
@@ -344,3 +355,101 @@ describe('a lane held past its claim between telling a notice and removing it', 
         });
     });
 });
+
+describe('a lane whose removal of a notice it told lost, and which another lane removed', () => {
+    // The lane holds the notice's key as told; once the record no longer holds that notice, a later notice of the same
+    // track and first sequence, as a broken or evicted record's conversation stores anew, is a new one to tell.
+    it('tells a later notice of the same track and first sequence', async () => {
+        const store = createScriptedTrackStore(toTellingRecord());
+        const heard: number[] = [];
+        const teller = new ALSessionNoticeTeller({
+            admissionStore: store,
+            clock: { nowMs: () => Date.now() },
+            effectWorkerId: 'lane',
+            onOrderingSkip: (skip) => heard.push(skip.fromSeq),
+            diagnostics: undefined,
+            memory: { rememberLostCommit: () => undefined }
+        });
+
+        store.losesRemoval = true;
+        await tellDue(teller, store);
+        // Another lane removed the notice; the track's conversation stores a new notice of 3.
+        store.stored = toTellingRecord();
+        store.losesRemoval = false;
+        await tellDue(teller, store);
+
+        expect(heard).toEqual([3, 3]);
+    });
+});
+
+const TRACK_KEY = 'sender:chat';
+
+/** A record whose notice of 3, untold, the lane may tell now. */
+function toTellingRecord(): ALSessionConversation {
+    return {
+        orderingKey: 'chat',
+        senderId: 'sender',
+        epoch: 0,
+        lastContiguousSeq: 3,
+        bufferedSeqs: [],
+        updatedAtMs: Date.now(),
+        arrived: [],
+        gaps: [],
+        notices: [{
+            fromSeq: 3,
+            throughSeq: 3,
+            reason: 'held-message-expired',
+            carrier: 'ws',
+            message: { senderId: 'sender', msgId: 'copy-3' },
+            telling: null
+        }]
+    };
+}
+
+/** A store of one track's record: a claim commits and is stored; a removal commits, or loses while `losesRemoval`. */
+function createScriptedTrackStore(stored: ALSessionConversation) {
+    const store = {
+        stored,
+        losesRemoval: false,
+        orderingTrackTtlMs: 60_000,
+        readOrderingTrack: async (): Promise<ALInboundOrderingTrackRead> => toTrackRead(store.stored),
+        commitConversationStep: async (step: ALInboundCommitBundle): Promise<'committed' | 'conflict'> => {
+            const removes = step.mutations.some((mutation) => mutation.kind === 'set-delivery-progress');
+            if (removes && store.losesRemoval) {
+                return 'conflict';
+            }
+            const written = step.mutations.find((mutation) => mutation.kind === 'set-ordering');
+            store.stored = written!.snapshot as ALSessionConversation;
+            return 'committed';
+        }
+    };
+    return store;
+}
+
+function toTrackRead(conversation: ALSessionConversation): ALInboundOrderingTrackRead {
+    const observations = {
+        ordering: { trackKey: TRACK_KEY, snapshot: conversation, buffered: [], evicted: false, orderingObserver: 'addressed', unreadable: false },
+        deliveryProgress: { trackKey: TRACK_KEY, value: { completedThrough: 2, expireAtTimestamp: Date.now() + 60_000 } }
+    } as unknown as ALInboundAdmissionObservations;
+    return { observations, nowMs: Date.now(), orderingTrackTtlMs: 60_000 };
+}
+
+/** One look that tells what the stored record lets the lane tell now. */
+async function tellDue(teller: ALSessionNoticeTeller, store: ReturnType<typeof createScriptedTrackStore>): Promise<void> {
+    const track = toTrackRead(store.stored);
+    const read = toALSessionConversationRead(TRACK_KEY, track);
+    const telling = computeALSessionTelling({
+        conversation: read.conversation!,
+        completedThrough: 2,
+        buffered: [],
+        workerId: 'lane',
+        nowMs: read.nowMs
+    });
+    expect(telling.kind).toBe('tell');
+    await teller.tell({
+        track,
+        read,
+        notices: telling.kind === 'tell' ? telling.notices : [],
+        look: { atMs: read.nowMs, message: { senderId: 'sender', msgId: 'copy-3' }, tells: true, lostCommit: false, waits: false }
+    });
+}
