@@ -83,13 +83,13 @@ sent without a receipt stays a stated limit. Edge-order streams (`docs/rallar-al
 | 2026-12-20 | Should `held-message-lost` stay a separate public reason? (relayed)                                                                                     | "Keep held-message-lost (Recommended)": the message did not expire, the page ran out of time to keep it; the public list stays at eight reasons. Not picked: "Fold into held-message-expired". D1120.                                                                                                                                          |
 | 2026-12-20 | O1, seed 15: a skip told twice under 5 s of refused writes (in person; first decided overnight)                                                         | "Keep it as a limit (Recommended)": the limits page keeps the stated cost: the rule test does not by itself catch a tab that never renews; that bug has its own unit test. Not picked: "Narrow the test's excuse", "Never tell twice". D1120.                                                                                                  |
 | 2026-12-20 | O2 (C2): a skip told before any listener (in person; first decided overnight)                                                                           | "State it: subscribe first (Recommended)": it stays listed as open against Done, as a stated limit. Not picked: "Replay to a late listener", "Hold the notice for a listener". D1120.                                                                                                                                                          |
-| 2026-12-20 | O5, outage loss: `buffered-track-drains` over rtc, a sender's out-of-order backlog resend after an outage (in person)                                   | "Fix the sender first (Recommended)": the sender resends a conversation's backlog oldest first, test-first in its own change (#1214, D1128) after #1211; #1195 stays in draft until it lands, then its cell must pass under the 6x throttle. #1195 changes no cell and no burst. Not picked: "Land #1195 now, fix sender next", "State the limit, no sender fix", "Shrink the test burst". Superseded as to ordering by "We merge whichever is ready first." D1120. |
+| 2026-12-20 | O5, outage loss: `buffered-track-drains` over rtc, a sender's out-of-order backlog resend after an outage (in person)                                   | "Fix the sender first (Recommended)": the sender resends a conversation's backlog oldest first, test-first in its own change (#1214, D1128) after #1211; #1195 stays in draft until it lands, then its cell must pass under the 6x throttle. #1195 changes no cell and no burst. Not picked: "Land #1195 now, fix sender next", "State the limit, no sender fix", "Shrink the test burst". Superseded as to ordering by "We merge whichever is ready first." D1120. Paused by D1129. |
 | 2026-12-20 | O3 (C3e): the told start of `lost-stream-start-bounded` where a run records no told notice (in person; first decided overnight)                         | "Record the notice in the harness (Recommended)": every run of the cell records it; the cell waits for it in every run (`7f3f254543`). Not picked: "Accept the stated gap", "Add a product diagnostic". D1120.                                                                                                                                 |
 | 2026-12-20 | O4: a message listener that never settles (in person; first decided overnight)                                                                          | "State the limit, pin with a test (Recommended)": pinned by `al-session-unsettled-listener.test.ts` (`c48c886806`); the whole lane stops, not only the conversation. Not picked: "Stop and tell the app", "Give up and move on". D1120.                                                                                                        |
 | 2026-12-20 | O4 again, with the corrected facts: a stuck listener stops its carrier's lane (in person)                                                               | "Keep as a limit, corrected wording (Recommended)": the limits page states the lane-wide freeze and the telling after the rows end; it supersedes the first O4 ruling's premise. Not picked: "Fix it in its own slice after #1195", "Fix it inside #1195". D1120.                                                                                                                                                                                                                                       |
 | 2026-12-20 | Principle: no time promise (in person, a governing statement, not a ruling with options)                                                                | "This is not something any application or framework can promise: "the message gets there in under 10 seconds". It is impossible. It is a best-effort promise." Said about the summary line "the sender must get the repair there in under" the receiver's 7 to 10.5 s wait. What it means for the work is not ruled. No claim is worded as a time promise; speeds are measurements. D1120. |
-| 2026-12-20 | Merge order: should #1195 wait for #1214? (in person, typed by the maintainer)                                                                          | "We merge whichever is ready first." Supersedes O5's "Fix the sender first (Recommended)" as far as ordering goes: #1195 no longer waits for #1214 or #1211, and no 6x run is a condition for it. Options shown: "Wait for #1214 only (Recommended)", "Land #1195 now, #1214 after". D1120. |
-| 2026-12-20 | `buffered-track-drains` over RTC until #1214: what should the cell require? (in person)                                                                 | "Leave the test as it is (Recommended)": no assertion changes; "keep 64" stands; the RTC run can be red in the observation until #1214 lands. Not picked: "Accept told skips over RTC", "Accept skips now, restore in #1214". D1120. |
+| 2026-12-20 | Merge order: should #1195 wait for #1214? (in person, typed by the maintainer)                                                                          | "We merge whichever is ready first." Supersedes O5's "Fix the sender first (Recommended)" as far as ordering goes: #1195 no longer waits for #1214 or #1211, and no 6x run is a condition for it. Options shown: "Wait for #1214 only (Recommended)", "Land #1195 now, #1214 after". D1120. #1214 paused by D1129. |
+| 2026-12-20 | `buffered-track-drains` over RTC until #1214: what should the cell require? (in person)                                                                 | "Leave the test as it is (Recommended)": no assertion changes; "keep 64" stands; the RTC run can be red in the observation. Not picked: "Accept told skips over RTC", "Accept skips now, restore in #1214". D1120. #1214 paused by D1129. |
 
 Everything else here is a proposal of this plan.
 
@@ -154,7 +154,9 @@ Round 14 (D1120). O1 and O2 were first decided overnight under the maintainer's 
   5). The sender fix is draft PR #1214 (D1128): after an outage the sender resends a conversation's backlog oldest
   first. The picked option also said #1195 would stay in draft until it lands and its cell then pass under the 6x
   throttle; that ordering is superseded by the merge-order ruling below: #1195 no longer waits for #1214 or #1211, and
-  no 6x run is a condition for it. #1195 changes no cell and no burst.
+  no 6x run is a condition for it. #1195 changes no cell and no burst. **Paused 2026-12-20 (D1129):** #1214 and its
+  successor #1216 are paused, their branches kept and not merged; only the server sends hop order in production, so
+  `main` keeps the outage loss as a stated limit.
 - **O3 (C3e), the told start of `lost-stream-start-bounded` where a run records no told notice. Ruled by the maintainer
   in person on 2026-12-20.** Question as shown: "#1195, a test-strength question; nothing changes for apps. When the
   first message of an ordered conversation never arrives, a tab waits 7 to 10.5 s, tells the app 'started here' and
@@ -247,9 +249,10 @@ Round 14 (D1120). O1 and O2 were first decided overnight under the maintainer's 
   (12 of 66, rest told as skipped) and passes locally at normal speed 5 of 5. How often it fails hosted is not measured.
   Until #1214 fixes the resend order, what should the cell require over RTC?" Picked: "Leave the test as it is
   (Recommended)". Not picked: "Accept told skips over RTC"; "Accept skips now, restore in #1214". No assertion of the
-  cell changes; "keep 64" (2026-12-19) stands. Until #1214 lands, `buffered-track-drains` can be red in the RTC
-  observation. Why: after the cell's RTC hold is released the sender resends its held backlog out of sequence order, the
-  receiver gives an earlier sequence up while it still waits at the sender, and refuses the late copies as stale.
+  cell changes; "keep 64" (2026-12-19) stands. `buffered-track-drains` can be red in the RTC observation; #1214 is
+  paused (D1129). Why: after the cell's RTC hold is released the sender resends its held backlog out of sequence
+  order, the receiver gives an earlier sequence up while it still waits at the sender, and refuses the late copies as
+  stale.
   Nothing is silent: each skip is told to the app. Measured, not promised: hosted run 50596648729 (job 156122129341,
   head `d5db4bb48a`) delivered 12 of 66; locally, the cell only, head `6132d3e757` failed 5 of 5 under a 6x CPU throttle
   and passed 5 of 5 unthrottled, and `main` passed 5 of 5 both ways. How often it fails hosted is not measured. The RTC
@@ -301,8 +304,8 @@ sender                           receiver
   silent:                           asks again; at its own limit skips 3, tells the app, delivers 4 5
 ```
 
-**What goes away** when its slice lands, with no migration (the WS server keeps its timer rows
-until slice 6): the page's `renew-gap` rows as the
+**What goes away** when its slice lands, with no migration (the WS server keeps its timer rows;
+slice 6, which would replace them, is paused, D1129): the page's `renew-gap` rows as the
 owner of a wait, with `heldStart`; the gap NACK and repair request pair; per-message ordered confirmations; the receipt
 retry count as a message's end.
 
@@ -438,7 +441,7 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   resent with "0 before this"; nothing answers the ask for 1, which the page was never sent (D1118 with D530: a
   refused requester gets nothing back). The page gives up, is told `started-here 1-1`, and delivers 2 and 3. Order
   and notice are right; the wait is by design and is slice 4's: the sender marks a 0 that means "nothing before this
-  was sent to you", and only a marked 0 ends the wait. The red test is kept for that slice.
+  was sent to you", and only a marked 0 ends the wait. The red test is kept for that slice (paused, D1129).
 - **Renewed claims, checked 2026-12-19.** `main` has a defect from #1203 on the sending side: a claim renewed while
   held conflicts with its own commit (fixed in #1213). The receiving side does not have it: a handler held 6 s
   under a 10 s lease gets one renewal and one recorded delivery on its first attempt, on both storages; the
@@ -453,7 +456,7 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
     `this.turns.runWaiting()` between two claims (`al-work-loop.ts:793`, same on `main`), and no bound counts that
     time. Local longest drain: head 167 ms, `main` 153 ms unthrottled (cell passes); under 6x CPU throttle head
     12.1 s and 7.5 s, `main` 8.1 s and 10.2 s (cell fails both). Shown locally; the hosted difference is inferred and
-    checked on the next run. Slice 4's first item.
+    checked on the next run. Slice 4's first item (paused, D1129).
   - _Seeds._ 15: O1 above. 20: oracle correction, following Q1 and the oracle's header: `delivery-unfinished` is
     accepted exactly for a copy handed to the app whose delivery writes were all refused (`c2307540a8`, red first);
     telling it for a copy never handed, or one whose completion committed, still fails in all four modes. 31: a
@@ -471,7 +474,8 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
     S31 each fail committed tests.
 - **Left in slice 2.** The hosted full scope on the current head, then the ready gate. Ruled 2026-12-20, "We merge
   whichever is ready first.": #1195 waits neither for #1214 nor for #1211, and no 6x run is a condition for it; its
-  `buffered-track-drains` RTC run can be red in the observation until #1214 lands ("Leave the test as it is").
+  `buffered-track-drains` RTC run can be red in the observation ("Leave the test as it is"). #1214 is paused (D1129),
+  so nothing is due to change that.
 
 Open against Done (section 8), not accepted as limits:
 
@@ -486,7 +490,8 @@ Open against Done (section 8), not accepted as limits:
    ("Keep it as a limit").
 
 Not proven: the relayed cells' skip branch live, pending the hosted 15 s re-plan job; `buffered-track-drains` over rtc
-(O5), red in one hosted run and locally under a 6x CPU throttle, until #1214 lands; nothing waits for it.
+(O5), red in hosted runs (50596648729, and `main`'s 50666729901) and locally under a 6x CPU throttle; its sender fix,
+#1214, is paused (D1129); nothing waits for it.
 
 - **A conversation record the page cannot read.** As ruled: the page deletes the record and the copies held under
   it, tells the app `conversation-broken` once, and the next message enters as a fresh start. Decided while building,
@@ -555,7 +560,8 @@ Limits of task 5, stated:
 Notes for slice 3, from this work and its neighbours:
 
 - Whether a NACK for a position before the conversation's entry (`before-entry`) is answered.
-- #1199 adds diagnostics for the slow gap cell; its cause is read from hosted runs after it merges.
+- #1199 adds diagnostics for the slow gap cell; its cause is read from hosted runs after it merges. The fix of that
+  failure is paused (D1129).
 - #1200 puts the lost not-yet-in-sync retry schedule in one admission commit.
 - A failed local RTC offer is never renegotiated (three hosted occurrences in 354 runs); it belongs to no open slice.
 - The design of slice 3, with who the report serves and the questions for the maintainer, is
@@ -563,17 +569,38 @@ Notes for slice 3, from this work and its neighbours:
 
 ### Later, outcome-shaped
 
-- **Its own pull request, now, ruled 2026-12-20 (O5): the backlog order after an outage (#1214, D1128).** After an
-  outage the sender resends a conversation's backlog oldest first, built test-first, coordinated with #1211, which
-  owns that code. #1195 does not wait for it: "We merge whichever is ready first." (2026-12-20).
+- **Paused 2026-12-20 (D1129): the backlog order after an outage (#1214, #1216), ruled earlier the same day (O5).**
+  After an outage the sender would resend a conversation's backlog oldest first. Paused with the rest of the browser
+  hop-order sender work: only the server sends hop order in production (D1129 lists the senders). With the cell
+  unchanged the hold failed 5 of 5 runs unthrottled and 5 of 5 at 6x; with the cell's loss moved after submission it
+  passed 4 of 5 at 6x, where `main` failed 5 of 5. On #1216's model the hold released the backlog 4.8 times slower than
+  `main` (31.0 s to 6.5 s), its best candidate (`1ecaaafe7b`) 1.8 times, and a send stuck not-ready holds the track's
+  later sends until it ends. The branches are kept, not merged.
+  It reopens with a production browser sender of hop order, or evidence that a server-sent track is harmed.
 - **Its own pull request, now: the audience check.** On `main` the RTC sender re-sends a message meant for others to a
   neighbour that asks. #1185's records hold the proof and a tried patch. No later slice waits for it.
+
+**2026-12-20 (D1129): slice 3 is next; slices 4 to 6 are paused.** The maintainer, in person, relayed by the analysis
+session: "I think we should do slice 3. regarding slice 6, Missing messages over websockets is a bit hypothetical
+right?" To the analysis session's question whether to record "slice 3 stays open and is next, slice 6 is paused":
+"Yes." Slices 4 and 5 are paused as the analysis session read the first
+ruling, not by the maintainer's words: they make the browser sender of a hop-ordered track keep, repair and bound its
+sends, and in production only the server sends hop order; no browser app does (D1129, as D836 says). Slice 6 is paused
+by the maintainer's words above. Nothing in slices 4 to 6 is promised. They reopen with a production browser sender of
+hop order, or evidence that a server-sent track is harmed; section 6's questions for them wait with them.
+
 - **Slice 3: one report (M3, M8).** A new control replaces the pair and the ordered confirmations between pages over
   RTC. Designed first: which room a conversation belongs to, who confirms a WS copy in a mixed `rtc-with-ws-fallback`
   range, `hop` and `subtree` receipts, what a reload does to a report, and what a relay's receipt row then lives on.
+  Open, and the next slice (D1129). Its questions in section 6 (item 1: how late a sender may learn of a normal
+  delivery, and what it sees for a message the receiver skipped; and item 4's part for slice 3, any server part of
+  it) go to the maintainer before any code. It changes the
+  wire, so the design says what old and new pages do to each other. It runs between pages over RTC, a path with no
+  shipped caller today.
 - **Slice 4: the sender keeps, repairs and says (M4 to M6), with one outstanding resend per message and recipient.**
-  First item, as ruled on 2026-12-19 and in its own pull request (#1211): why a resend waits 10 to 20 s in the
-  sender's stored-work drain on relayed RTC at the default re-plan age. Round 14 shows the cause locally:
+  First item, as ruled on 2026-12-19 and in its own pull request (#1211, split as #1215; both paused, D1129): why a
+  resend waits 10 to 20 s in the sender's stored-work drain on relayed RTC at the default re-plan age. Round 14
+  shows the cause locally:
   `ALWorkLoop.shiftClaim` awaits `turns.runWaiting()` (`al-work-loop.ts:793`), which runs every waiting control
   admission between two claims with no bound on the time; `main` stalls the same under 6x CPU throttle. Slice 5's
   traffic-order baseline measures the fix. A
@@ -615,6 +642,8 @@ Slices 1 and 2 are built in the pull request that adds this plan. Each later sli
 
 ## 8. Done
 
+Not met. Slice 3 is next; slices 4 to 6 are paused (D1129), so what follows waits on them.
+
 Both promises hold in the rule test and the hosted full-scope lane on every carrier; the limits page has no entry left
 that says an ordered conversation can stop untold, other than a lost last message sent without a receipt and a listener
 that never settles (O4, ruled 2026-12-20 a stated limit); the traffic limits of slices 3 to 5 are met and checked; the
@@ -624,7 +653,8 @@ them; and `plans/active/alm-v1-production-readiness.md` records the result. Then
 ## 9. Risks
 
 - Slice 2 replaces the code where most of the 45 faults were found. The carried tests and breaks are the gate.
-- Slice 3 changes the wire. Old and new pages do not mix: the old control is refused, as earlier versions were.
+- Slice 3 changes the wire; its design says what old and new pages do to each other (proposal: they do not mix, and
+  the old control is refused, as earlier versions were).
 - Keeping messages to their lifetime costs at most 60 a conversation at 2 a second and 30 s, which are stored today; the
-  cost is in serving them, which is why slice 4 brings the single outstanding resend.
+  cost is in serving them, which is why slice 4 (paused, D1129) would bring the single outstanding resend.
 - A silent stop in a sleeping page is shown in the model only, not yet in a browser.
