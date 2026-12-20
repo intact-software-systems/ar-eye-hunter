@@ -61,7 +61,8 @@ export function swimmerFrame(
     if (!fish) {
         return frame;
     }
-    let yaw = view.mode === 'Become' ? fish.yaw + Math.PI / 2 : 0;
+    const heading = view.mode === 'Become' ? fish.yaw + Math.PI / 2 : undefined;
+    let yaw = heading ?? 0;
     // Free steering needs both the painted side and the water ahead. Guided routes frame their own target.
     if (view.mode === 'Become' && !view.landmark) {
         yaw -= Math.PI / 5;
@@ -97,6 +98,7 @@ export function swimmerFrame(
         x: x + reach * Math.sin(yaw),
         z: z + reach * Math.cos(yaw),
         y: fish.y + bounds.y - distance * Math.sin(pitch),
+        ...(heading !== undefined ? { heading } : {}),
         yaw,
         // Leave room below the swimmer for the touch actions.
         pitch: cove ? pitch : view.landmark ? -.39 : shore && aspect < .8 ? pitch - .14 : pitch

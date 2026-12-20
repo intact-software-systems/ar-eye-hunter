@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { littleFjordVillage } from '../../../../apps/fjordfall/src/games/village/little-fjord-village.ts';
 import {
     landmarks,
@@ -64,6 +65,36 @@ it('uses the avatar in third person and the camera in free flight', () => {
     expect(frame.camera.z).toBeGreaterThan(10);
     expect(observer(frame, play.walkingPosition(), undefined)).toEqual({ ...origin, y: 0 });
     expect(observer(frame, play.walkingPosition(), 'Fly').z).toBe(frame.camera.z);
+});
+it.each(['Left', 'Right'] as const)('guides a %s-facing swimmer along its actual forward path', (heading) => {
+    const fish = {
+        ...createObject(home, 'fish', { x: 22.5, z: 28.5 }),
+        sketch: createTrout(),
+        speed: 2,
+        solid: false,
+        swimDesign: { version: 1, heading },
+        swim: { mode: 'Free swim', radius: 6, personality: 'Lazy', route: [] }
+    } as const;
+    const play = new SoloPlay({ ...home, terrain: starterTerrain('Archipelago'), objects: [fish] });
+    play.exploreShore();
+    const view = { mode: 'Become', id: fish.id } as const;
+    const map = new Navigation();
+    map.target = { name: 'Rock', ...shellBank };
+    const frame = play.advance(0, idleInput, view);
+    const direction = heading === 'Left' ? 'Ahead right' : 'Behind left';
+    expect(map.update(frame, undefined, view)).toBe('Rock · ' + direction + ' · 27 m');
+    const next = play.advance(.1, { ...idleInput, move: 1 }, view).poses[0];
+    const dx = next.x - fish.x;
+    const dz = next.z - fish.z;
+    const distance = Math.hypot(dx, dz);
+    expect(distance).toBeGreaterThan(0);
+    map.target = { name: 'Pin', x: fish.x + 10 * dx / distance, z: fish.z + 10 * dz / distance };
+    expect(map.update(frame, undefined, view)).toBe('Pin · Ahead · 10 m');
+    const guided = play.advance(0, idleInput, { ...view, landmark: { x: fish.x, z: fish.z - 10 } });
+    expect(map.update(guided, undefined, view)).toBe('Pin · Ahead · 10 m');
+    const watching = { ...view, mode: 'Follow' } as const;
+    const follow = play.advance(0, idleInput, watching);
+    expect(observer(follow, undefined, watching).yaw).toBe(follow.camera.yaw);
 });
 it('measures distance and direction relative to the current heading and handles arrival', () => {
     const target = { name: 'Hill', x: 10, z: 10 };

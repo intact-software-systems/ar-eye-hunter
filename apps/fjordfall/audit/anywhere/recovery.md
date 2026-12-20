@@ -59,3 +59,29 @@ Both landscape attempts at five creations entered an empty world from Play on th
 A fresh phone explorer chose Walk and undid it, but stalled after about 0.6 seconds at (15.5, 38). A valid place to stand can still face a cliff. For suggested land sites prefer six metres of clear travel, including clearance from the shell and branch. Fall back to a valid standing site when necessary. Preserve manual aiming. In a replay the revised suggestion at (−3.5, 12.5) sustained 7 km/h for 1.6 seconds. Separate simulation checks covered Walk, Crawl and Drive.
 
 Review found the search centred its clearance check on the wrong bearing after a turn. With obstacles ahead at heading offsets of −0.6 and −0.7 radians, the first suggestion stalled after 2.185 metres and the second overlapped. Use the same heading as movement for the entire check. Both regressions now sustain two seconds of forward movement. All 111 focused checks passed.
+
+## Fresh attempts after individual repairs
+
+These were isolated, screenshot-only agent sessions. Use the [original comparison](repeat.md) for scoring. These probes changed one condition at a time across successive builds. No previous result is replaced. All nine end states matched a separate offline readback.
+
+- Phone 1, 2, 3 and 6 and landscape 4 used `ea6891efd9`. They predate the stable Fill and clearer bank. For 3 the prompt specified the grass between the pine and shore by the cabin. For 6 the prompt explicitly mentioned the bank. These are different prompts.
+- Landscape 10 used the direct trial placement action before the compact cue was restored. Five creations were present in Play, all stationary. The subsequent phone 10 run with the Explore fixes (`2ef8c08249`) exercised five different movements and found all five in the library. Walk and Crawl share the stored Drive capability with different gaits.
+- Tablet 6 and landscape 1 used the corrected bank and compact cue (`72e3a27aef` with the initial Explore label). The same bank prompt led to a walk followed by one Undo. The original swimmer matched across ID, content fingerprint and water home (13.5, 27.5). Landscape 1 used Swim now and the map. Both phone orientations finished about 11 metres from the shell. The saved fish survived. The desired precision remained unproven.
+
+| Goal | Layout | Result | First input | First s | Inputs | Wait s | Total s | Observation |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Phone | [Partial](repairs/r1p-21.jpg) | 125 31 | 5.3 | 34 | 0 | 208 | Draw first. Four to swim. Eraser shifted under tap. Turned away several times, rose to approach. Saved near rock, short of intended point. |
+| 1 | Landscape | [Partial](repairs/r1w-25.jpg) | 126 29 | 6.5 | 64 | 0 | 225 | Draw first. Seven including Map. Launched 27 m away, stalled with Ahead showing at 22 m. Saved several times, finished 11 m away. |
+| 2 | Phone | [Pass](repairs/r2p-11.jpg) | 125 30 | 8.7 | 20 | 0 | 73 | Draw first. Five through Powers. Eraser mis-tap, then Fly on placement and Play with it. Flew from treetop. |
+| 3 | Phone | [Pass](repairs/r3p-13.jpg) | 126 30 | 7.1 | 35 | 0 | 88 | Draw first. Four. With the grass specified, zoomed back after overshoot. Saved by pine and cabin shore. |
+| 4 | Landscape | [Pass](repairs/r4w-19.jpg) | 126 32 | 7.7 | 39 | 0.55 | 125 | Draw first. Seven. Drove sideways. Applied without confirming, reopened Powers, switched to Float and moved. Kept one car. |
+| 6 | Phone | [Partial](repairs/r6p-12.jpg) | 175 33 | 6.6 | 19 | 0 | 108 | Edit first. Five through Undo. Abilities detour. Walked briefly at water edge then stalled. Return home and Undo restored swimmer. |
+| 6 | Tablet | [Pass](repairs/r6t-9.jpg) | 175 31 | 7.1 | 10 | 0 | 75 | Edit first. Five. Confirmed replacing Curious, chose bank, walked and undid with one Undo. Side-on art and vehicle controls felt odd. |
+| 10 | Phone | [Pass](repairs/r10p-19.jpg) | 111 601 | 7.5 | 52 | 0 | 130 | Create first. Twelve including library. Flew, drove, walked, crawled and dove. Obstructed crawler. Follow removed steering until Become fish. |
+| 10 | Landscape | [Pass](repairs/r10w-20.jpg) | 303 287 | 7.6 | 51 | 0 | 126 | Create first. Nineteen. Empty world from Play in Draw, fresh page on Draw. Retried, recovered spawn obstruction and placed five stationary creations. |
+
+## A guide that points the way the fish swims
+
+All nine attempts above preceded this fix. In landscape the swimmer launched 27 metres from the shell and the guide said Ahead. It took repeated turns and saves to close the gap. The camera looks slightly to one side to show the drawing. Map was treating that view as the swimmer’s heading.
+
+Both left-facing and right-facing drawings reproduced the error in the running simulation. A pin ten metres directly along the measured swimming path read Ahead left. The shell read Ahead when it was Ahead right. Supply the swimmer’s heading in Become mode, including when framing a landmark. Keep the angled view and the existing Follow and Shore behaviour. All 107 focused checks passed. A bearing gives a direction. It cannot guarantee deep enough water along that line or room for a large drawing at the shore.
