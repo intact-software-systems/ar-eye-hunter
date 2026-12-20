@@ -51,7 +51,8 @@ function createHeldLists(listsEveryRound = false) {
         carrier: 'ws',
         diagnostics: undefined,
         workerId: 'worker',
-        listsEveryRound: () => listsEveryRound
+        listsEveryRound: () => listsEveryRound,
+        onFirstListed: () => undefined
     });
     return {
         memory,

@@ -161,7 +161,8 @@ export class ALInboundStoreLane {
         this.conversationLook = createALInboundConversationLook({
             ...this.dependencies,
             appHandOvers,
-            listsEveryRound: () => isALDurableWorkShared(input.durableWorkOwnership)
+            listsEveryRound: () => isALDurableWorkShared(input.durableWorkOwnership),
+            onFirstListed: () => input.stores.storageHealth?.recordConversationsListed(input.runtime.carrier)
         });
         this.admission = new ALInboundMessageAdmission({ ...this.dependencies, workPort, gapRenewalStretch });
         this.gapRenewal = new ALInboundGapRenewal({ ...this.dependencies, workPort, stretch: gapRenewalStretch });

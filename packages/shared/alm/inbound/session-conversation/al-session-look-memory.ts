@@ -25,6 +25,8 @@ export namespace ALSessionLookMemory {
         readonly workerId: string;
         /** Whether a runtime that tells the lane nothing may commit to its store, so it lists every round. */
         readonly listsEveryRound: () => boolean;
+        /** Called once, when the lane's first list of its conversations ended: the reads of its start-up are over. */
+        readonly onFirstListed: () => void;
     }
 
     /**
@@ -68,6 +70,7 @@ export class ALSessionLookMemory {
     private forgottenWhileListing = false;
     /** The tracks the last list left out because their records do not decode, until the look takes them. */
     private unreadableTrackKeys: readonly string[] = [];
+    private listedOnce = false;
 
     constructor(dependencies: ALSessionLookMemory.Dependencies) {
         this.dependencies = dependencies;
@@ -238,12 +241,20 @@ export class ALSessionLookMemory {
             }
             this.unreadableTrackKeys = listed.refused.map((refused) => refused.trackKey);
             this.nextListAtMs = this.forgottenWhileListing ? undefined : this.computeNextListAtMs(nowMs);
+            this.noteListed();
         }
         catch (error) {
             this.report('list', null, toError(error));
             this.nextListAtMs = nowMs + AL_SESSION_LOOK_RETRY_MS;
         }
         return this.nextListAtMs ?? nowMs;
+    }
+
+    private noteListed(): void {
+        if (!this.listedOnce) {
+            this.listedOnce = true;
+            this.dependencies.onFirstListed();
+        }
     }
 
     private computeNextListAtMs(nowMs: number): number {

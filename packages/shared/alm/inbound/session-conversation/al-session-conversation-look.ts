@@ -60,6 +60,8 @@ export namespace ALSessionConversationLook {
          * a second tab owning the session's work too, where the Locks API is missing or its request failed.
          */
         readonly listsEveryRound: () => boolean;
+        /** Called once, when the lane's first list of its conversations ended. */
+        readonly onFirstListed: () => void;
         /** The carrier of the lane that looks: only its own gaps ask, and either lane may skip. */
         readonly carrier: ALDeliveryCarrier;
         readonly clock: ALInboundMessageRuntime.Clock;
