@@ -10,6 +10,8 @@ import {
     vi
 } from 'vitest';
 
+import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
+import { startPageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import { toRallarRoomSummary } from '@shared-web/browser/rooms/room-group-state-translation.ts';
 import type { GroupDirectoryEntry } from '@shared/api/group-directory/group-directory-types.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
@@ -18,6 +20,10 @@ import App from '../../../apps/ar-eye-hunter-v1/src/app.tsx';
 import type { ArenaConnection, MatchDelivery } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-connection-contracts.ts';
 import { createBrowserTestStorage } from '../shared-test/browser-test-storage.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
+import {
+    createSignallingPageReload,
+    startQuietPageReloadAtSafePoint
+} from '../shared-web/page-reload/page-reload-fixtures.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean; }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -61,7 +67,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
     it('keeps the spectator role in the status strip with Stats closed', async () => {
         mockArena.current = createArenaConnection({ spectating: true });
         root = createRoot(container);
-        await act(async () => root?.render(createElement(App)));
+        await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
         const status = container.querySelector('[aria-label="Arena status"]');
         expect(status?.querySelector('[data-stat="Arena"] strong')?.textContent).toBe('Watching');
         expect(status?.querySelector('[data-stat="Match"] strong')?.textContent).toBeTruthy();
@@ -70,7 +76,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
     it('stops diagnostics polling when the arena network is disabled', async () => {
         root = createRoot(container);
         await act(async () => {
-            root?.render(createElement(App));
+            root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() }));
         });
 
         await act(async () => {
@@ -93,7 +99,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
             session: undefined
         });
         await act(async () => {
-            root?.render(createElement(App));
+            root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() }));
         });
 
         await act(async () => {
@@ -110,7 +116,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
             openRoomsError: status === 'error' ? 'unavailable' : undefined
         });
         root = createRoot(container);
-        await act(async () => root?.render(createElement(App)));
+        await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
         const operations = container.querySelector('[aria-label="Arena operations"]');
         expect(operations?.textContent?.includes('Create an arena or join from another browser session.')).toBe(status === 'ready');
         expect(operations?.textContent?.includes('Loading open arenas…')).toBe(status === 'loading');
@@ -147,7 +153,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
             }]
         });
         root = createRoot(container);
-        await act(async () => root?.render(createElement(App)));
+        await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
         const operations = container.querySelector('[aria-label="Arena operations"]');
         expect(operations?.textContent).toContain('Last loaded arenas — refresh to check availability.');
         const rows = [...(operations?.querySelectorAll<HTMLButtonElement>('.room-row') ?? [])];
@@ -183,7 +189,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         });
         root = createRoot(container);
         await act(async () => {
-            root?.render(createElement(App));
+            root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() }));
         });
         await act(async () => {
             findButton('Diag').click();
@@ -223,7 +229,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         mockArena.current = createArenaConnection({ matchDelivery: delivery });
         root = createRoot(container);
         await act(async () => {
-            root?.render(createElement(App));
+            root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() }));
         });
         await act(async () => {
             findButton('Diag').click();
@@ -242,7 +248,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
             .mockReturnValueOnce(pendingCopy.promise);
         vi.stubGlobal('navigator', { clipboard: { writeText } });
         root = createRoot(container);
-        await act(async () => root?.render(createElement(App)));
+        await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint() })));
         await act(async () => findButton('Diag').click());
         await act(async () => findButton('Copy JSON').click());
         expect(findButton('Copy failed')).toBeDefined();
@@ -263,6 +269,186 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         return button as HTMLButtonElement;
     }
 });
+
+describe('AR Eye Hunter page reload', () => {
+    let root: Root | undefined;
+    let container: HTMLDivElement;
+
+    beforeEach(() => {
+        vi.stubGlobal('localStorage', createBrowserTestStorage());
+        vi.stubGlobal('sessionStorage', createBrowserTestStorage());
+        container = document.createElement('div');
+        document.body.append(container);
+    });
+
+    afterEach(async () => {
+        await act(async () => root?.unmount());
+        root = undefined;
+        container.remove();
+        vi.unstubAllGlobals();
+    });
+
+    /** The app on a page the test signals out of date, rendered with each arena it is given. */
+    function openSignalledApp() {
+        const facade = createSignallingPageReload();
+        const reload = vi.fn<() => void>();
+        const pageReload = startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: sessionStorage });
+        root = createRoot(container);
+        return {
+            reload,
+            signal: () => facade.signal(),
+            render: async (arena: ArenaConnection) => {
+                mockArena.current = arena;
+                await act(async () => root?.render(createElement(App, { pageReload })));
+            }
+        };
+    }
+    const director = { ...arenaConnectionDefaults.directorStatus, isDirector: true };
+    const tournament = { ...arenaConnectionDefaults.tournament, mode: 'tournament' as const };
+
+    async function returnToBracket() {
+        const bracket = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Return to tournament bracket');
+        await act(async () => bracket?.click());
+    }
+
+    /**
+     * The app as a reload opens it again in the same tab, no longer signalled: a signalled reload if the page before
+     * reloaded on its signal, else a reload by hand.
+     */
+    async function reopenApp(arena: ArenaConnection) {
+        await act(async () => root?.unmount());
+        root = createRoot(container);
+        mockArena.current = arena;
+        const pageReload = startQuietPageReloadAtSafePoint(sessionStorage);
+        await act(async () => root?.render(createElement(App, { pageReload })));
+    }
+
+    it('reloads a signalled director between matches, never during one', async () => {
+        const app = openSignalledApp();
+        await app.render(createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('active'), directorStatus: director }));
+
+        app.signal();
+        expect(app.reload).not.toHaveBeenCalled();
+
+        await app.render(createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch(undefined), directorStatus: director }));
+        expect(app.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a signalled page on its match result until its player returns to the tournament bracket', async () => {
+        const app = openSignalledApp();
+        await app.render(createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament }));
+
+        app.signal();
+        expect(app.reload).not.toHaveBeenCalled();
+
+        await returnToBracket();
+        expect(app.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the result again when its player reloads the tournament bracket by hand', async () => {
+        const completed = createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament });
+        const app = openSignalledApp();
+        await app.render(completed);
+        await returnToBracket();
+        expect(container.querySelector('[aria-label="Match results"]')).toBeNull();
+
+        await reopenApp(completed);
+
+        expect(container.querySelector('[aria-label="Match results"]')).not.toBeNull();
+    });
+
+    it('opens the page a signalled return to the tournament bracket reloads without the result its player left', async () => {
+        const completed = createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament });
+        const app = openSignalledApp();
+        await app.render(completed);
+        app.signal();
+        await returnToBracket();
+
+        await reopenApp(completed);
+
+        expect(container.querySelector('[aria-label="Match results"]')).toBeNull();
+    });
+
+    it('opens the page a signal reloads at the tournament bracket without the result its player left', async () => {
+        const completed = createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament });
+        const app = openSignalledApp();
+        await app.render(completed);
+        await returnToBracket();
+
+        app.signal();
+        await reopenApp(completed);
+
+        expect(container.querySelector('[aria-label="Match results"]')).toBeNull();
+    });
+
+    it('shows the result again when its player reloads by hand after a signalled reload', async () => {
+        const completed = createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament });
+        const app = openSignalledApp();
+        await app.render(completed);
+        app.signal();
+        await returnToBracket();
+        await reopenApp(completed);
+        expect(container.querySelector('[aria-label="Match results"]')).toBeNull();
+
+        await reopenApp(completed);
+
+        expect(container.querySelector('[aria-label="Match results"]')).not.toBeNull();
+    });
+
+    it('shows a later result on the page a signal reloaded after its player returned from an earlier one', async () => {
+        const app = openSignalledApp();
+        await app.render(createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament }));
+        app.signal();
+        await returnToBracket();
+        expect(app.reload).toHaveBeenCalledTimes(1);
+
+        await reopenApp(createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete', 'match-2'), tournament }));
+
+        expect(container.querySelector('[aria-label="Match results"]')).not.toBeNull();
+    });
+
+    it('shows the result again in a tab that cannot read what its player returned from', async () => {
+        const completed = createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament });
+        const app = openSignalledApp();
+        await app.render(completed);
+        app.signal();
+        await returnToBracket();
+
+        vi.stubGlobal('sessionStorage', {
+            ...createBrowserTestStorage(),
+            getItem: () => {
+                throw new Error('The tab refuses its storage');
+            }
+        });
+        await reopenApp(completed);
+
+        expect(container.querySelector('[aria-label="Match results"]')).not.toBeNull();
+    });
+});
+
+function toArenaSnapshotWithMatch(
+    status: 'active' | 'complete' | undefined,
+    matchId = 'match-1'
+): ArenaConnection['arenaSnapshot'] {
+    const state = createInitialArenaState(7, 1_000);
+    return toArenaSnapshot(
+        {
+            ...state,
+            match: status && {
+                matchId,
+                status,
+                enrollment: 'confirmed',
+                durationMs: 60_000,
+                directorSessionId: 'session-2',
+                startedAtEpochMs: 1_000,
+                endsAtEpochMs: 61_000,
+                baseline: {}
+            }
+        },
+        'arena-1',
+        2_000
+    );
+}
 
 interface MatchDeliveryFixtureInput {
     readonly state: MatchDelivery['state'];
@@ -366,6 +552,7 @@ const arenaConnectionDefaults: Omit<ArenaConnection, 'session' | 'rooms' | 'conn
     joinAsPlayer: vi.fn(),
     leaveRoom: vi.fn(),
     appointSelfAsDirector: vi.fn(),
+    handOverDirector: vi.fn(),
     refreshDiagnostics: mockArena.refreshDiagnostics,
     requestArenaSync: vi.fn(),
     dismissPresenceNotice: vi.fn(),

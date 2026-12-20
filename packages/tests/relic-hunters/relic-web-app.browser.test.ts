@@ -32,6 +32,10 @@ import type {
     RallarTypedPayloadListener,
     RallarWsSendInput
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import {
+    startPageReloadAtSafePoint,
+    type PageReloadAtSafePoint
+} from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import { createRallarDataFacade, type RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
 import type { RallarRoomState } from '@shared-web/browser/rallar.ts';
 import type { RallarAuthFacade } from '@shared-web/browser/session/rallar-auth-facade.ts';
@@ -60,6 +64,11 @@ import { computePartyCoordination } from '../../../apps/relic-hunters-v1/src/gam
 import type { RelicSceneProps } from '../../../apps/relic-hunters-v1/src/game/relic-scene.tsx';
 import { createBrowserTestStorage } from '../shared-test/browser-test-storage.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
+import {
+    createSignallingPageReload,
+    createTabStorage,
+    startQuietPageReloadAtSafePoint
+} from '../shared-web/page-reload/page-reload-fixtures.ts';
 import { createTimedOutRoundSnapshots } from './relic-timeout-snapshot-fixture.ts';
 import { requireRelicCommandApplied } from './require-relic-command-applied.ts';
 
@@ -793,6 +802,39 @@ it('shows an explicit locked-plan waiting state after the local plan is submitte
     expect(container.textContent).toContain('1 hunter still choosing');
 });
 
+it('keeps a signalled page on its expedition\'s results and into the rematch until this hunter\'s plan is submitted', async () => {
+    rallarMock.serverPeerId = 'default-qbox-server';
+    const choosing = snapshotWithPlayers(2, 'planning');
+    const finished: RelicPublicSnapshot = { ...choosing, phase: 'finished', winnerIds: ['alice-session'] };
+    writeSession(session());
+    rallarMock.roomState = roomState(2);
+    stubSnapshotFetchSequence(finished);
+    const facade = createSignallingPageReload();
+    const reload = vi.fn<() => void>();
+
+    await renderApp(startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: createTabStorage() }));
+    await waitFor(() => rallarMock.wsMessageHandler !== undefined && container.querySelector('.victory-panel') !== null);
+    facade.signal();
+    expect(reload).not.toHaveBeenCalled();
+
+    const rematch = { ...choosing, createdAtEpochMs: finished.createdAtEpochMs + 1, updatedAtEpochMs: finished.updatedAtEpochMs + 1 };
+    await act(async () => {
+        rallarMock.wsMessageHandler?.(snapshotMessage(rematch));
+    });
+    await waitFor(() => container.querySelector('.victory-panel') === null);
+    expect(reload).not.toHaveBeenCalled();
+
+    await act(async () => {
+        rallarMock.wsMessageHandler?.(snapshotMessage({
+            ...rematch,
+            submittedPlayerIds: ['alice-session'],
+            updatedAtEpochMs: rematch.updatedAtEpochMs + 1
+        }));
+    });
+    await waitFor(() => reload.mock.calls.length > 0);
+    expect(reload).toHaveBeenCalledTimes(1);
+});
+
 it('repairs a timed-out force-resolved round from authoritative snapshot polling', async () => {
     const { timedOut, resolved } = createTimedOutRoundSnapshots();
     writeSession(session());
@@ -867,10 +909,12 @@ it('summarizes current-room occupants, readiness, and steal pressure', () => {
     expect(summary?.roomOccupants.map((player) => player.username)).toEqual(['Alice', 'Bob']);
 });
 
-async function renderApp(): Promise<void> {
+async function renderApp(
+    pageReload: PageReloadAtSafePoint = startQuietPageReloadAtSafePoint()
+): Promise<void> {
     root = createRoot(container);
     await act(async () => {
-        root?.render(createElement(App));
+        root?.render(createElement(App, { pageReload }));
     });
 }
 

@@ -1,10 +1,9 @@
-import { readServerClockEpoch } from '@shared/api/api-config.ts';
+import { decodeServerTimeResponse, type ServerTimeResponse } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import type { RemoteClockObservation } from '@shared/resilience/remote-clock.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { SOCKET_CLOCK_REPLY_PREFIX, socketClockRequest } from '@shared/websocket/socket-clock.ts';
-import type { ServerClockReadFailure } from './read-server-clock-sample.ts';
+import type { ServerClockReadFailure, ServerClockSample } from './read-server-clock-sample.ts';
 
 export interface ReadSocketClockSampleInput {
     readonly readSocket: () => Pick<WebSocket, 'readyState' | 'send' | 'addEventListener'> | undefined;
@@ -16,7 +15,7 @@ export interface ReadSocketClockSampleInput {
 /** Only the matching reply on the socket that sent the challenge can bound this round trip. */
 export async function readSocketClockSample(
     input: ReadSocketClockSampleInput
-): Promise<Either<ServerClockReadFailure, RemoteClockObservation>> {
+): Promise<Either<ServerClockReadFailure, ServerClockSample>> {
     const listeners = new AbortController();
     try {
         input.signal.throwIfAborted();
@@ -26,7 +25,7 @@ export async function readSocketClockSample(
         }
         const nonce = crypto.randomUUID();
         const prefix = SOCKET_CLOCK_REPLY_PREFIX + nonce + ' ';
-        const reply = Promise.withResolvers<number>();
+        const reply = Promise.withResolvers<ServerTimeResponse>();
         const options = { signal: listeners.signal };
         socket.addEventListener('message', (event) => {
             if (typeof event.data !== 'string' || !event.data.startsWith(prefix)) {
@@ -34,11 +33,11 @@ export async function readSocketClockSample(
             }
             try {
                 const value: ApiJsonValue = JSON.parse(event.data.slice(prefix.length));
-                const epoch = readServerClockEpoch(value, input.expectedServerPeerId);
-                if (epoch === undefined || input.readSocket() !== socket) {
-                    throw new Error('Socket clock response has an invalid time, peer or connection.');
+                const reading = decodeServerTimeResponse(value, input.expectedServerPeerId);
+                if (reading === undefined || input.readSocket() !== socket) {
+                    throw new Error('Socket clock response has an invalid time, build, peer or connection.');
                 }
-                reply.resolve(epoch);
+                reply.resolve(reading);
             }
             catch (error) {
                 reply.reject(error);
@@ -48,13 +47,14 @@ export async function readSocketClockSample(
         input.signal.addEventListener('abort', () => reply.reject(input.signal.reason), options);
         const requestStartedAtMonotonicMs = input.nowMonotonicMs();
         socket.send(socketClockRequest(nonce));
-        const remoteEpochMs = await reply.promise;
+        const reading = await reply.promise;
         input.signal.throwIfAborted();
         if (input.readSocket() !== socket || socket.readyState !== 1) {
             throw new Error('Clock socket changed during the observation.');
         }
         return Either.ofRight({
-            remoteEpochMs,
+            remoteEpochMs: reading.serverNowEpochMs,
+            serverBuild: reading.build,
             requestStartedAtMonotonicMs,
             responseReceivedAtMonotonicMs: input.nowMonotonicMs()
         });

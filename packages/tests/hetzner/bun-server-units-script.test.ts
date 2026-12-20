@@ -109,7 +109,8 @@ describe('Bun server systemd units', () => {
                     name: 'rallar-ar-eye-hunter-server-v1.service',
                     app: 'apps/ar-eye-hunter-server-v1',
                     replicas: [],
-                    build: false,
+                    // A game server is an api-v1 assembly its game's pages ask the time, so it states its build as the API does.
+                    build: true,
                     bind: [],
                     execStart: 'ExecStart=/usr/local/bin/bun run src/main.ts',
                     environment: ['EnvironmentFile=/etc/rallar/ar-eye-hunter-server-v1.env'],
@@ -119,7 +120,8 @@ describe('Bun server systemd units', () => {
                     name: 'rallar-relic-hunter-server-v1.service',
                     app: 'apps/relic-hunter-server-v1',
                     replicas: [],
-                    build: false,
+                    // A game server is an api-v1 assembly its game's pages ask the time, so it states its build as the API does.
+                    build: true,
                     bind: [],
                     execStart: 'ExecStart=/usr/local/bin/bun run src/main.ts',
                     environment: ['EnvironmentFile=/etc/rallar/relic-hunter-server-v1.env'],

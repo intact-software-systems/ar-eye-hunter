@@ -427,7 +427,7 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
             ? await captureError(() => revokeAuthSession(session, this.input.newRequestId(), options.operationOptions))
             : undefined;
         const dataCleanupError = session
-            ? await this.cleanupEndedSession(session, this.readDiagnosticsPorts())
+            ? await this.cleanupEndedSession(session)
             : undefined;
         // A failed state emit must not hide sign-out; replacement login during
         // cleanup or state emission must not be overwritten by old teardown.
@@ -459,15 +459,9 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
         return toRallarDiagnosticsPorts(this.input.connectionRuntime.readDefaults()?.diagnosticsPorts);
     }
 
-    private async cleanupEndedSession(
-        session: AuthSession,
-        diagnosticsPorts: RallarDiagnosticsPorts
-    ): Promise<Error | undefined> {
+    private async cleanupEndedSession(session: AuthSession): Promise<Error | undefined> {
         const dataCleanupError = await captureError(() => this.input.closeDataScopes(session));
-        await deleteEndedSessionALRuntimeEntries(session.sessionId, {
-            currentScope: this.resolveStorageScope(),
-            diagnosticsPorts
-        });
+        await this.deleteSessionALRuntimeEntries(session.sessionId);
         return dataCleanupError;
     }
 
@@ -477,11 +471,16 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
         replacement: AuthSession
     ): Promise<void> {
         if (replaced.sessionId !== replacement.sessionId) {
-            await deleteEndedSessionALRuntimeEntries(replaced.sessionId, {
-                currentScope: this.resolveStorageScope(),
-                diagnosticsPorts: this.readDiagnosticsPorts()
-            });
+            await this.deleteSessionALRuntimeEntries(replaced.sessionId);
         }
+    }
+
+    /** The purge's stores are the page's: what they state reaches its reload state as a connect's does. */
+    private async deleteSessionALRuntimeEntries(sessionId: string): Promise<void> {
+        await deleteEndedSessionALRuntimeEntries(sessionId, {
+            currentScope: this.resolveStorageScope(),
+            diagnosticsPorts: this.input.transportRuntime.toPageDiagnosticsPorts(this.readDiagnosticsPorts())
+        });
     }
 
     private resolveStorageScope(): StateScope {

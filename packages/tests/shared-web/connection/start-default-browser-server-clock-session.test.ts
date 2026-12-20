@@ -2,29 +2,32 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
 import { startDefaultBrowserServerClockSession } from '@shared-web/browser/connection/server-clock/start-default-browser-server-clock-session.ts';
+import type { PlatformBuild } from '@shared/api/api-config.ts';
 import { replyToSocketClockRequest } from '@shared/websocket/socket-clock.ts';
 
 class ClockSocket extends EventTarget {
     readonly readyState: WebSocket['readyState'];
     readonly requests: string[] = [];
+    readonly #build: PlatformBuild | null;
 
-    constructor(readyState: WebSocket['readyState']) {
+    constructor(readyState: WebSocket['readyState'], build: PlatformBuild | null = null) {
         super();
         this.readyState = readyState;
+        this.#build = build;
     }
 
     send(text: string): void {
         this.requests.push(text);
-        const data = replyToSocketClockRequest(text, { serverPeerId: 'server', build: null }, () => Date.now());
+        const data = replyToSocketClockRequest(text, { serverPeerId: 'server', build: this.#build }, () => Date.now());
         this.dispatchEvent(new MessageEvent('message', { data }));
     }
 }
 
-function stubTimeEndpoint(): { readonly reads: () => number; } {
+function stubTimeEndpoint(build: PlatformBuild | null = null): { readonly reads: () => number; } {
     let reads = 0;
     vi.stubGlobal('fetch', async () => {
         reads += 1;
-        return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() });
+        return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build });
     });
     return { reads: () => reads };
 }
@@ -40,7 +43,7 @@ function stubSlowRenewalsFor(slowForMs: number): () => number | undefined {
         if (firstRenewalAtMs !== undefined && performance.now() < firstRenewalAtMs + slowForMs) {
             await new Promise((resolve) => setTimeout(resolve, 600));
         }
-        return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() });
+        return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null });
     });
     return () => firstRenewalAtMs;
 }
@@ -68,11 +71,12 @@ describe('default browser clock acquisition', () => {
             readSocket: () => undefined,
             serverPeerId: 'server',
             signal: controller.signal,
-            renewalDiagnostics: () => {}
+            renewalDiagnostics: () => {},
+            serverBuildSink: () => {}
         });
         const rejection = expect(pending).rejects.toBe(reason);
         onTestFinished(() => {
-            response.resolve(Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() }));
+            response.resolve(Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null }));
             vi.unstubAllGlobals();
         });
         await entered.promise;
@@ -94,7 +98,8 @@ describe('default browser clock renewal', () => {
             readSocket: () => socket,
             serverPeerId: 'server',
             signal: undefined,
-            renewalDiagnostics: () => {}
+            renewalDiagnostics: () => {},
+            serverBuildSink: () => {}
         });
         onTestFinished(() => session.close());
 
@@ -117,7 +122,8 @@ describe('default browser clock renewal', () => {
                 readSocket: () => undefined,
                 serverPeerId: 'server',
                 signal: undefined,
-                renewalDiagnostics: (failure) => failures.push(failure)
+                renewalDiagnostics: (failure) => failures.push(failure),
+                serverBuildSink: () => {}
             });
             onTestFinished(() => session.close());
 
@@ -142,7 +148,8 @@ describe('default browser clock renewal', () => {
             readSocket: () => socket,
             serverPeerId: 'server',
             signal: undefined,
-            renewalDiagnostics: () => {}
+            renewalDiagnostics: () => {},
+            serverBuildSink: () => {}
         });
         onTestFinished(() => session.close());
         expect(endpoint.reads()).toBe(1);
@@ -153,5 +160,29 @@ describe('default browser clock renewal', () => {
         expect(socket.requests).toHaveLength(2);
         expect(endpoint.reads()).toBe(1);
         expect(session.readWindow().right).toBeDefined();
+    });
+
+    it('states the server build of each observation it adopts, over HTTP and over the socket', async () => {
+        useFakeClock();
+        const httpBuild: PlatformBuild = { id: 'a'.repeat(40), committedAtEpochMs: 1_000 };
+        const socketBuild: PlatformBuild = { id: 'b'.repeat(40), committedAtEpochMs: 2_000 };
+        stubTimeEndpoint(httpBuild);
+        const socket = new ClockSocket(1, socketBuild);
+        const builds: (PlatformBuild | null)[] = [];
+        const session = await startDefaultBrowserServerClockSession({
+            baseUrl: 'https://test',
+            readSocket: () => socket,
+            serverPeerId: 'server',
+            signal: undefined,
+            renewalDiagnostics: () => {},
+            serverBuildSink: (build) => {
+                builds.push(build);
+            }
+        });
+        onTestFinished(() => session.close());
+
+        await vi.advanceTimersByTimeAsync(20_000);
+
+        expect(builds).toEqual([httpBuild, socketBuild]);
     });
 });

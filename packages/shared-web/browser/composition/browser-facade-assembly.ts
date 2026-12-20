@@ -1,3 +1,4 @@
+import type { RallarPageReloadFacade } from '@shared-web/browser/page-reload/rallar-page-reload-facade.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarFacade, RallarTargetedChannelDefinition } from '@shared-web/browser/rallar-facade-contract.ts';
 import type { BrowserTargetedRealtimeRuntime } from '@shared-web/browser/realtime/browser-targeted-realtime-runtime.ts';
@@ -31,6 +32,7 @@ export interface CreateBrowserFacadeAssemblyInput {
     readonly peopleStats: BrowserPeopleStatsComposition;
     readonly calls: BrowserCallsComposition;
     readonly director: BrowserDirectorComposition;
+    readonly pageReload: RallarPageReloadFacade;
 }
 
 export function createBrowserFacadeAssembly(input: CreateBrowserFacadeAssemblyInput): RallarFacade {
@@ -54,6 +56,7 @@ export function createBrowserFacadeAssembly(input: CreateBrowserFacadeAssemblyIn
         ws: input.realtime.wsController.facade,
         realtime: input.realtime.realtime,
         media: input.media.media,
+        pageReload: input.pageReload,
         advanced: {
             middleware: (): ApiMiddleware => session.requireMiddleware()
         }

@@ -29,6 +29,7 @@ import {
     hydrateArenaSnapshot,
     toArenaSnapshot
 } from '@ar-eye-hunter/simulation.ts';
+import type { GameRealtimeMessage } from '../../arena-contracts.ts';
 import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import type { ArenaMatchDelivery } from '../match/use-arena-match-delivery.ts';
 import { resolveArenaActiveEvent } from './resolve-arena-active-event.ts';
@@ -210,7 +211,9 @@ async function canStartScheduledArenaMatch(
     }
     try {
         await startScheduledGameplay({ room: room.group, session, isCurrent: isCurrentOwner });
-        if (!isCurrentOwner()) return false;
+        if (!isCurrentOwner()) {
+            return false;
+        }
         input.setError(undefined);
         return true;
     }
@@ -240,13 +243,7 @@ async function acceptArenaRematch(
         participants: readRallarGameParticipants(rallar.rooms.state().currentRoom, nowEpochMs)
     });
     if (result.left) {
-        await match.publishEvent({
-            protocol: GAME_PROTOCOL,
-            kind: 'director-rematch-refused',
-            sessionId: command.sessionId,
-            completedGameId: command.completedGameId,
-            message: result.left.message
-        });
+        await match.publishEvent(toArenaRematchRefusedMessage(command, result.left.message));
         return;
     }
     const accepted = result.right;
@@ -300,4 +297,15 @@ function publishAcceptedArenaEvents(
         isCurrent() ? resolveArenaActiveEvent(previous, snapshot.activeEvent, nowEpochMs) : previous
     );
     input.setRemoteEvents((previous) => isCurrent() ? snapshot.events : previous);
+}
+
+/** The director's refusal of a player's rematch command, which that player's rematch controls show. */
+function toArenaRematchRefusedMessage(command: ArenaRematchCommand, message: string): GameRealtimeMessage {
+    return {
+        protocol: GAME_PROTOCOL,
+        kind: 'director-rematch-refused',
+        sessionId: command.sessionId,
+        completedGameId: command.completedGameId,
+        message
+    };
 }

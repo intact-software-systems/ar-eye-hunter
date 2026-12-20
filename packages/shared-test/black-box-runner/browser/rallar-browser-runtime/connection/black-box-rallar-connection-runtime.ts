@@ -13,6 +13,7 @@ import type { ScriptedTransportFault } from '@shared/transport-faults/transport-
 import {
     BlackBoxRallarRuntimeDiagnostics,
     createBlackBoxRallarConsoleDiagnostics,
+    startBlackBoxRallarPageReloadRecording,
     type BlackBoxRallarConsoleDiagnostics
 } from '../black-box-rallar-diagnostics.ts';
 import type {
@@ -163,6 +164,7 @@ export class BlackBoxRallarConnectionRuntime {
     constructor(input: BlackBoxRallarConnectionRuntime.Input) {
         this.#clock = input.clock;
         this.#foundation = createConnectionFoundation(input);
+        startBlackBoxRallarPageReloadRecording(this.#foundation.rallar.pageReload, this.#foundation.diagnostics);
         this.#controllers = createProductControllers(input, this.#foundation);
         const { crdt, director, formation, typedChannels, subscriptions } = this.#controllers;
         this.#connectOperation = new BlackBoxRallarConnectOperation({

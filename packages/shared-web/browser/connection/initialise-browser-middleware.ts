@@ -124,6 +124,7 @@ import {
     readBrowserServerExpiryEpochMs,
     type BrowserServerClockSession
 } from './server-clock/browser-server-clock-session.ts';
+import type { BrowserServerClock } from './server-clock/browser-server-clock.ts';
 import { startDefaultBrowserServerClockSession } from './server-clock/start-default-browser-server-clock-session.ts';
 import { toBrowserHeartbeatOptions } from './to-browser-heartbeat-options.ts';
 
@@ -159,6 +160,8 @@ export interface MiddlewareInitOptions {
 /** One connect's options: the caller's, and the connect's claim on its session's durable work. */
 export interface BrowserConnectOptions extends MiddlewareInitOptions {
     readonly durableWorkOwnership: ALDurableWorkOwnership;
+    /** Hears the server build each of the connect's adopted clock observations states. */
+    readonly serverBuildSink: BrowserServerClock.ServerBuildSink;
     /** The ICE expiry is server-issued, so the connect judges it with its calibrated server time. */
     readIceCandidates(signal: AbortSignal | undefined, serverNowEpochMs: () => number): Promise<IceConfig>;
 }
@@ -331,7 +334,8 @@ export async function initialiseMiddleware(
         serverPeerId: apiConfig.clockPeerId ?? apiConfig.serverPeerId,
         readSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.ws,
         signal: options.signal,
-        renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics
+        renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics,
+        serverBuildSink: options.serverBuildSink
     });
     const runtimeStorage = new ALRuntimeStorage();
     let presence: BrowserSessionPresence | undefined;

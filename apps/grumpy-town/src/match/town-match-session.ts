@@ -11,6 +11,7 @@ import type { PracticeInput } from '../practice-rules.ts';
 import type { TownMatchCheckpoints } from './agreement/match-checkpoints.ts';
 import { TownMatchExchange } from './agreement/town-match-exchange.ts';
 import { writeGuestRoundClock } from './guest-round-clock.ts';
+import { isTownMatchReloadSafePoint } from './is-town-match-reload-safe-point.ts';
 import { computeTownMatchExtension } from './match-extension.ts';
 import type { TownMatchAction } from './match-protocol.ts';
 import { TownMatchConnection } from './realtime/town-match-connection.ts';
@@ -168,6 +169,18 @@ export class TownMatchSession {
         await this.exchange.act(action);
     }
 
+    /** Whether the page may reload now without dropping its player out of a round or its result (D1116 Q6, Q8). */
+    isAtReloadSafePoint(): boolean {
+        const checkpoint = this.round.checkpoints?.getState();
+        const match = checkpoint?.committed?.state;
+        const { isDirector } = this.connection.getView();
+        return isTownMatchReloadSafePoint({
+            settledLobby: checkpoint !== undefined && this.isSettledLobby(match, checkpoint, isDirector),
+            isDirector,
+            roundClockOpen: this.clockWrite !== undefined || (match !== undefined && this.isRoundClockOpen(match))
+        });
+    }
+
     setControls(controls: PracticeInput): void {
         this.round.controls = controls;
     }
@@ -283,11 +296,7 @@ export class TownMatchSession {
     /** A director closes the guest round clock once its match has ended. */
     private async finishRoundClock(match: TownMatchState | undefined, isDirector: boolean): Promise<void> {
         const ended = match?.phase === 'finished' || match?.phase === 'interrupted';
-        const timeline = readRoomTimeline(
-            this.dependencies.browser.rooms.current()?.group.metadata ?? {},
-            'guest-play'
-        );
-        if (this.clockWrite || !isDirector || !ended || timeline?.phase !== match.matchId) {
+        if (this.clockWrite || !isDirector || !ended || !this.isRoundClockOpen(match)) {
             return;
         }
         this.clockWrite = this.publishRoundClock({ kind: 'finish' });
@@ -297,6 +306,12 @@ export class TownMatchSession {
         finally {
             this.clockWrite = undefined;
         }
+    }
+
+    /** The room's guest round clock still runs for this match. */
+    private isRoundClockOpen(match: TownMatchState): boolean {
+        const metadata = this.dependencies.browser.rooms.current()?.group.metadata ?? {};
+        return readRoomTimeline(metadata, 'guest-play')?.phase === match.matchId;
     }
 
     private isSettledLobby(

@@ -5,13 +5,11 @@ import type {
 } from 'react';
 import {
     useCallback,
-    useEffect,
     useRef
 } from 'react';
 
 import type {
     RallarCreateRoomInput,
-    RallarDirectorStatus,
     RallarRoomSummary,
     RallarRoomSwitchOperation
 } from '@shared-web/browser/rallar.ts';
@@ -27,8 +25,7 @@ import { GAME_ROOM_NAME } from '../../arena-contracts.ts';
 import type {
     ArenaConnection,
     ArenaConnectionState,
-    DirectorAttemptSource,
-    DirectorAttemptState
+    DirectorAttemptSource
 } from '../arena-connection-contracts.ts';
 import { ARENA_ROOM_SCOPE, arenaRoomEntry } from '../arena-room-entry.ts';
 import { ARENA_ROOM_NAME_THEME } from './arena-room-name-theme.ts';
@@ -42,11 +39,8 @@ interface ArenaSessionActionsInput extends ArenaDirectoryActionsInput {
     readonly attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>;
     readonly clearRoomScopedArenaState: () => void;
     readonly connect: () => Promise<void>;
-    readonly directorAttemptRef: RefObject<DirectorAttemptState>;
-    readonly directorStatusRef: RefObject<RallarDirectorStatus>;
     readonly isNetworkEnabled: () => boolean;
     readonly resetForSignedOutAuth: () => void;
-    readonly roomId: string | undefined;
     readonly roomIdRef: RefObject<string | undefined>;
     readonly rooms: readonly RallarRoomSummary[];
     readonly setConnectionState: Dispatch<SetStateAction<ArenaConnectionState>>;
@@ -86,7 +80,6 @@ export function useArenaSessionActions(
             await input.attemptDirectorAppointment('manual');
         }
     }, [input.attemptDirectorAppointment, input.isNetworkEnabled]);
-    useArenaAutomaticAppointment(input);
     return { ...authentication, ...directory, ...rooms, appointSelfAsDirector };
 }
 
@@ -336,33 +329,6 @@ async function enterArenaRoom(
     }
     adoptArenaRoom(input, room.roomId);
     await refreshRooms();
-}
-
-function useArenaAutomaticAppointment(input: ArenaSessionActionsInput): void {
-    const { connectionState, roomId, directorStatusRef, directorAttemptRef, roomIdRef, attemptDirectorAppointment } =
-        input;
-    useEffect(() => {
-        if (connectionState !== 'connected' || !roomId) {
-            return;
-        }
-        const current = directorStatusRef.current;
-        if (current.appointment) {
-            return;
-        }
-        const timer = window.setTimeout(() => {
-            const latest = directorStatusRef.current;
-            const attempt = directorAttemptRef.current;
-            if (
-                !latest.appointment &&
-                roomIdRef.current &&
-                attempt.status !== 'pending' &&
-                attempt.source !== 'auto'
-            ) {
-                void attemptDirectorAppointment('auto');
-            }
-        }, 750);
-        return () => window.clearTimeout(timer);
-    }, [attemptDirectorAppointment, connectionState, roomId]);
 }
 
 async function promoteArenaSpectator(

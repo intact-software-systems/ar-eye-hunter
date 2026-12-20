@@ -4925,6 +4925,340 @@ The question and its options, word for word as put to the maintainer:
 - Source: [PostgreSQL reproduction and recovery in #1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194#issuecomment-7863702654)
   and the maintainer's decision on [PR #1201](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201).
 
+### D1116
+
+- Date: 2026-12-19
+- Status: In force
+- Other entries: decision 5 of `plans/active/alm-v1-production-readiness.md` (2026-11-27); C1-Q1 (2026-12-09, #1144).
+- Question: how an open tab is told to reload (C1) and how the upgrade rule is rehearsed (G5). Five questions, each
+  put on its own. C1-Q2 and C1-Q3, named in #1144's follow-up, have no recorded wording or answer, so they were asked
+  fresh as Q1 to Q3.
+- Options and decision, per question:
+  - Q1, which server build counts as "the platform changed under this page": "A. A server build different from the
+    page's and committed later (Recommended)", "B. Any server build different from the page's, rollbacks included",
+    "C. A server build different from the first one this page saw". Answer: "Server build is newer (Recommended)"
+    (A). A build of `null`, on either side, never signals.
+  - Q2, what happens when the page learns it is out of date: "A. The platform states a signal on a public port, once
+    per server build, and the app decides when to reload; ALM keeps running meanwhile (Recommended)", "B. The
+    platform reloads the page itself", "C. A signal as in A, and the platform refuses new ALM sends ('superseded')
+    until the reload". Answer: "Signal the app (Recommended)" (A). The platform's own apps reload on it at a safe
+    point.
+  - Q3, how a page knows its own build: "A. Each app's build bakes in the build at build time, as a Vite define of
+    the same two values the API is given (`RALLAR_BUILD_ID`, `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`) (Recommended)",
+    "B. The build writes a static build.json beside the page, and the page fetches it at startup", "C. No page
+    build". Answer: "Baked in at build time (Recommended)" (A): all six apps and both deploy paths (`deploy.yml` and
+    the Hetzner rollout); a local build bakes in nothing.
+  - Q4, what an open page does when a tab of another build empties its ALM database under it: "A. Answer it as a
+    storage failure with a new cause 'superseded', stated failing on the storage port, and raise the same reload
+    signal as Q2 with the reason 'storage-reclaimed' (Recommended)", "B. Only the storage failure value, cause
+    'superseded', with no reload signal", "C. Keep it thrown and document it". Answer: "Storage failure plus reload
+    signal (Recommended)" (A).
+  - Q5, how the rule is rehearsed once, and when: "A. Locally, scripted, after C1-b is on main, with a hosted
+    observation at the maintainer's next real deploy (Recommended)", "B. Hosted only", "C. Locally, in this pull
+    request, with both builds cut from this branch". Answer: "Local script after merge, then hosted row
+    (Recommended)" (A). The rehearsal is a follow-up pull request, not #1205.
+  - Q6, asked after Q2, when the platform's own apps reload: the question put, word for word: "Tab signal
+    (#1205): when the platform tells one of our own apps that the server is newer, when should the app reload? Your
+    earlier ruling was 'Signal the app', with the platform's own apps reloading at a safe point; this settles what
+    'safe point' means per app. A reload at the wrong moment drops a player out of a live match or breaks a recipe
+    run. The builder mapped the safe points from the code: AR Eye when no match is active and the page is not the
+    director; Relic in the lobby, when finished, or after this player's turn is submitted; Dropworks and Grumpy Town
+    when a round is finished or the lobby is settled; the black-box operator page when nothing is being saved.
+    Black-box agent pages and headless agents are unsafe while connected to a run: they hold the run's progress in
+    memory, so a reload loses or duplicates evidence, and a server rollout would reload the whole fleet
+    mid-recipe." Options: "Reload at the next safe point; agents never (Recommended)" (each game and the operator
+    page reload by themselves at their next safe point; black-box agent pages and headless agents never reload by
+    themselves: they record the signal in their run evidence and are restarted between runs; one safe-point check
+    and one test per app; agents stay on the old build until a run ends), "Show a notice, reload on click", "Reload
+    at once everywhere". Answer: "Reload at the next safe point; agents never (Recommended)".
+  - Q7, asked after Q6's review, the question put, word for word: "Tab signal (#1205), AR Eye safe point: should the
+    director's page also reload when no match is running? The mapped rule was 'no match active and this page is not
+    the director'. Review found that every AR Eye room appoints a director automatically within 750 ms, so one page
+    per room, and every player alone in a room, would never reload while it stays in the room. When no match is
+    running the director holds nothing a reload loses: the room appoints another director within about a second and
+    the reloaded page rejoins." Options: "Director reloads too between matches (Recommended)", "Director never reloads
+    in the room". Answer: "Director reloads too between matches (Recommended)".
+  - Builder's note on Q7, not a maintainer ruling (2026-12-19): the question's premise "the room appoints another
+    director within about a second" is not what the code does. A page attempts its automatic appointment only when its
+    connection or room changes (`useArenaAutomaticAppointment`, removed for Q9, in
+    `apps/ar-eye-hunter-v1/src/game/arena-runtime/actions/use-arena-session-actions.ts`), so the other pages in the
+    room do not appoint while the director's page reloads; the reloaded page, its connection and room new, appoints
+    itself again. The room has no running director while that page is away. Between matches the director still holds
+    the room's completed match, the one its players' result shows; the follow-up question on the director's reload at a
+    completed match is Q9.
+  - Q8, asked after Q6's review, the question put, word for word: "Tab signal (#1205), the result screen: when a
+    match ends, should a page that holds a reload signal reload at once? The mapped rule counted 'finished' as a safe
+    point in Relic, Grumpy Town and Dropworks, and 'no match active' in AR Eye. Review found that this reloads the
+    page at the moment the match ends, taking the winner overlay and the rematch controls away before the player has
+    seen the result." Options: "Reload once the player leaves the result (Recommended)" (safe once the player
+    dismisses the result, starts a rematch or returns to the lobby; each app's check reads one more state it already
+    has; a player who leaves the result open stays on the old build until they act), "Reload when the match ends".
+    Answer: "Reload once the player leaves the result (Recommended)".
+  - Q9, asked after the Q7 note, the question put, word for word: "Tab signal (#1205), AR Eye director, asked again
+    because my earlier premise was wrong: a signalled director that reloads wipes the result and the rematch roster for
+    the whole room, because it alone holds the arena state and nobody takes over. What should the director do when it
+    holds a reload signal?" Answer: "Hand over first, then reload (Recommended)" (other pages retry the appointment
+    when the director goes stale; a signalled director releases its appointment, waits until a peer holding the state
+    is elected, then reloads; makes the earlier ruling true and also closes main's existing gap when a director's tab
+    closes; a change to AR Eye's director election with new tests, in this PR; the wipe is proven in a test first). The
+    corrected premise: the director holds the room's finished match, and no page replaces a director that goes away.
+  - Q10, asked after Q9, the question put, word for word: "Tab signal (#1205), AR Eye director hand-over: a member
+    cannot take the director role while the owner director is still in the room, so the ruled hand-over needs more
+    than app code. How should the owner director hand over before it reloads?" Options: "Use room director succession
+    (Recommended)" (the mechanism Dropworks and Grumpy Town already use: the director appoints the elected peer
+    atomically, waits for that peer's heartbeat and a snapshot as new as its own, then reloads; a closed tab is covered
+    by the server's recorded loss; cost: the succession helper moves from the Dropworks app into shared-web (a
+    platform change, to avoid a copy); AR Eye casual rooms switch to succession; series and tournament rooms refuse
+    succession, so their director stays on the old build while the room plays), "App only: hand over when someone is
+    eligible", "Change the server rule", "App only now; succession as its own PR". Answer: "Use room director
+    succession (Recommended)".
+- Builder's calls inside Q9 and Q10, not maintainer rulings (2026-12-19, by agreement with the coordinating session):
+  - The hand-over runs at the director's "Play again" while the page holds a signal it has not reloaded on. The
+    successor must show it holds the room's completed match before it is appointed: the director publishes an offer
+    event naming only the offer (`director-hand-over-offer`), every player page answers with an intent naming the offer
+    and carrying the arena it holds, or none (`player-hand-over-answer`, accepted only from its own session,
+    `arena-director-offer-answers.ts`; a page that answers again replaces its answer), and the director appoints, among
+    the pages holding its match at its revision or newer, the session the election ranks first, else the one holding
+    the highest revision, then the first session in order, so the order the answers arrived in decides nothing
+    (`resolveNewestArenaAnswer`). The director publishes the offer again each second until the answers settle it, so
+    one lost offer does not keep the room (`offer-arena-director-state.ts`). A capability report cannot prove this: it
+    is keyed by session, and a session's report from before its own reload stays counted. Without an answer the
+    director keeps the room. It then reloads once that session's heartbeat names it the fresh director and a snapshot
+    of the same match, at least as new as the one it held, has reached the page after the appointment. It asks the
+    successor for that snapshot once its heartbeat arrives, and again at its next read if the request was not sent. A
+    page that holds its arena back as it starts to direct (the recovery below) offers the room only once that ends
+    (`ArenaDirectorStateRecovery.waitForRelease`), with the arena it took: a page has one open offer, and an offer
+    opened during the recovery's would end it, which would then read no answers, wait its full window and take
+    nothing. The rules that keep the room are read again after that wait, and the wait counts within the 20 s bound
+    below.
+  - The whole hand-over, the answer included, is bounded at 20 s, two of AR Eye's 10 s heartbeat TTLs
+    (`DEFAULT_RALLAR_GAME_HEARTBEAT_TTL_MS`, `packages/shared-web/game/match.ts`); the successor's first heartbeat and
+    its snapshot each arrive within one. A successor that does not catch up in time leaves the director to appoint
+    itself again, keep the room, stay on its build and send its confirmation. A director whose own appointment back
+    the room refuses has been replaced (`superseded`): it stays on its build and confirms, as does a director whose
+    hand-over failed; only a released room reloads, and a director whose player leaves the result ends the hand-over
+    (its signal aborts) and sends nothing more. The succession runtime answers a refused command as a value
+    (`Either`, with the room it read back), not by throwing.
+  - A player page holding a completed match refuses a director snapshot that would take it away: one without a match,
+    or one of the same match at an older revision (`isArenaSnapshotBehindCompletedMatch`,
+    `packages/ar-eye-hunter/arena-match.ts`), as a director that reloaded without the room's state would publish. A
+    rematch starts a new match id at a newer revision, so it applies.
+  - A director alone in its room reloads at once, as before. A series occurrence's director keeps the room and stays on
+    its build, since the server refuses succession there (`computeGroupDirectorAppointment`: "Use the series
+    occurrence host offer to hand over play."); so does a director that is not the room's owner or admin, which the
+    succession rule does not let appoint another session. A tournament match has no browser director: AR Eye starts no
+    match runtime outside casual mode (`roomId: casual ? state.roomId : undefined` in `use-rallar-arena.ts`).
+  - A room takes succession at its first hand-over, not when it opens: an appointment by succession in a room without
+    one inherits the server's 5 s default heartbeat TTL, half of AR Eye's 10 s, which heartbeats each half TTL, so its
+    director would turn stale between heartbeats. Configuring first keeps the room's own appointment and its 10 s TTL;
+    the moved helper's tests state that. Its policy is the one Dropworks used, now one shared default beside the
+    runtime (`PLAYER_HOSTED_ROOM_DIRECTOR_POLICY`: 5 s reconnect window, 2 s deputy window, no deputy), which both
+    apps use.
+  - The appointment is attempted again from the 1 s director status poll while the room's presence does not hold its
+    appointed session (`arena-director-away-watch.ts`), not merely while the director's heartbeat is stale: a page that cannot
+    place the server's time reads every director as inactive, and such a page attempts nothing. A closed director tab
+    therefore leaves the room without a director until its session leaves the room's presence, when its socket closes
+    or its presence lease expires (`computeGroupPresenceSummary`), and one read after that; the one-shot rule at
+    connection and room change is gone. The check is made again right before the attempt. Attempts that the room
+    refuses or that elect another page back off from 1 s, doubling to 8 s; a page reports its capability again only
+    once half of the election's capability TTL has passed, unless its player asks. Outside casual mode, where AR Eye
+    starts no match runtime, nothing is attempted. A page attempts nothing at start while another session in the room's
+    presence is appointed, since an owner or admin may appoint over a live director. A room's own record picks the
+    rule: a room with a succession record is claimed by the shared succession rule (`refresh`, which claims a lost seat
+    as a player once its reconnect window has passed after the server's recorded loss), since the server refuses the
+    old appointment there; a page that holds none of the room's state reads that window one more reconnect window
+    later, so a page holding the match claims first and a page holding none still claims in the end. An owner's or
+    admin's "Appoint this SPA" in a room on succession appoints its own session by the succession rule. Any other room
+    is taken by the elected appointment, as before; there an elected page need not hold the match, and the snapshot
+    refusal above keeps the match on the pages that do.
+  - A page that becomes the room's fresh director by any of those paths (the elected appointment, an owner's "Appoint
+    this SPA", a succession claim, or the hand-over itself) asks the room for its arena before it publishes one: it
+    makes the same offer, and holds back its scene's snapshots (`publishCurrentArenaSnapshot`, which the scene calls
+    each frame), its relay's snapshot and its answer to a sync request (`ArenaDirectorStateRecovery.holds`,
+    `arena-director-state-recovery.ts`). The highest revision of the room's arena wins: the arena's revision is one
+    counter across its matches (`startArenaMatch` and the rematch's `startPreparedArenaMatch` each take the next one),
+    so a player's rematch at revision 51 is ahead of the completed match a director holds at 50, and a free-play arena
+    (scores and pickups, no match) at a higher revision is ahead of one that holds no match either; an arena without a
+    match is never ahead of one that holds a match, since an arena that started a match never holds none again
+    (`isArenaSnapshotAhead`, `packages/ar-eye-hunter/arena-match.ts`). Among the answers it takes the highest
+    revision, answers at the same revision resolving to the first answering session in order, so their arrival order
+    decides nothing (`resolveNewestArenaAnswer`). Without that, a director without the room's state splits the
+    room: its players refuse its snapshot without the match, and it refuses their ready and "Play again" commands as
+    against a stale preparation. The wait ends once every other player the room's presence names at that read
+    answered, so a player that leaves the room meanwhile is not waited for, else after one reconnect window (5 s,
+    `PLAYER_HOSTED_ROOM_DIRECTOR_POLICY`), and the page then publishes the arena it holds, reliably; that is also the
+    snapshot a hand-over's predecessor waits for. Its scene publishes again on the next frame, from the arena it took.
+  - During the wait the page also defers the intents that move its arena on (`acceptArenaStateIntent` in
+    `acceptance/accept-arena-match-intent.ts`): a rematch command, a player hit, a pickup and its own match start,
+    since each takes the arena's next revision and could make the arena it held win over the newer one its players
+    answer with. It judges each once the wait ends and it has published the arena it took, against that arena, by the
+    intent's own rules, and only while it still directs the room (`ArenaDirectorStateRecovery.waitForRelease`); the
+    intent's delivery does not wait, since the answers that end the wait can arrive behind it. So a rematch command is
+    accepted or refused against the room's newest match, and its player need not confirm again; a pickup touched during
+    the wait is taken then, where a dropped one was lost to its player, whose page does not send it again while the
+    pickup stays in the arena (`detectLocalPickup`, `sentPickupIds`), and held from other players for the 4 s claim TTL
+    (`PICKUP_CLAIM_TTL_MS`); a hit is refused as stale when it waited more than 1.5 s after it was sent
+    (`resolvePlayerHitIntent`), and its player fires again. A shot, which moves no arena state, is relayed as before.
+    A limit: an intent deferred by a page that stops directing during the wait is dropped, not passed on to the room's
+    next director. A rematch command's player confirms again and a hit's player fires again, but a pickup is then lost
+    to its player, whose page does not send it again while the pickup stays in the arena. That takes a change of
+    director inside a wait of at most 5 s, and loses only a pickup touched during that wait.
+  - Any current player of the room can now supply the arena a new director adopts: the director takes an answer from
+    the session that sent it and names itself in it (an answer naming another session is not counted), and trusts the
+    arena in it as its players' own. That is the player-hosted trust model of a casual room, where the director is
+    itself a player's page; a tournament room has no browser director and makes no offer.
+  - A director in the room's presence whose heartbeat is not fresh is away once this page has read it stale for one
+    more heartbeat TTL (`arena-director-away-watch.ts`), so a hung director page is replaced; the check stands behind
+    the clock-window guard above, so a page that cannot place the server's time still attempts nothing. The grace
+    counts only while this page's own socket is open (`rallar.ws.status().isOpen`), since a director's heartbeats
+    reach its players on the socket first (`sendHeartbeat`, `bestEffortFirst: 'ws'`), and a page whose socket is down
+    reads every director as silent; once it reopens, the grace counts again from its next stale read. A socket that
+    reads open but delivers nothing is not detected by this check. An automatic
+    attempt that throws, as a network error does, backs off as a refused one does.
+  - The page learns whether it holds a signal it has not reloaded on from `PageReloadAtSafePoint.isSignalled()`, the
+    same condition `reloadIfSignalled()` acts on: `rallar.pageReload.state()` names a page stale even when its tab
+    remembers that signal and does not reload, and the signal is stated once, to the subscribers present then.
+  - The succession helper has one home, `packages/shared-web/game/director/room-director-succession-runtime.ts`
+    (`RoomDirectorSuccessionRuntime`, moved from Dropworks' `workshop-succession.ts`), imported by path outside
+    `rallar.ts`; its policy is now an input. Grumpy Town keeps its own use: it already calls the shared resolver
+    (`resolveRoomDirectorSuccessionCommand`) with its own candidates and presence policy, so it holds no copy.
+- Builder's calls inside Q8, not maintainer rulings (2026-12-19, by agreement with the coordinating session): a
+  rematch must not reload its page into a match that is starting, so each app reloads before its rematch begins or
+  waits for its next break, as its code allows. AR Eye's next match starts from the result with no break, so a
+  signalled page reloads at its player's "Play again", before the confirmation is sent, and shows the result again on
+  the new build while the room's arena state holds the completed match, which its director holds; whether the
+  director's own page should reload there is Q9. Its result also ends when its
+  player returns to the tournament bracket or leaves the arena; the tab's `sessionStorage` remembers the outcome its
+  player returned from, so a page that reloads at the bracket does not show that result again, while a later one
+  shows. Relic's rematch starts its first round at once, so a page waits for its next break, this hunter's submitted
+  plan (Q6). Grumpy Town's rematch opens a lobby, a break before the next round, where a director also waits while a
+  write of the guest round clock is in flight, the close of the ended round's clock included, or while the clock names
+  the lobby's own match, which a start writes before its round is committed; it does not wait for a close that
+  failed. Dropworks has no lobby: a seat leaves the result when its host opens the
+  next attempt, and a signalled seat reloads at that attempt's first showing, before it holds a stroke or a ready
+  vote of the seat's. A page that holds the signal only after that moment waits for the next one.
+- Provisional (awaiting ruling), inside Q8, 2026-12-20: which reload of the tournament bracket hides the result its
+  player left. The ar-eye-tournaments lane of run 50571076586 failed at `tournament-journey.ts:137`: after a return to
+  the bracket and a reload, the journey waits 15 s for the final's result, which the remembered outcome hid; on `main`
+  it shows again after a reload. The question as put to the maintainer's relay: "After a player returns to the bracket
+  and the page reloads, should the result show again?" Options:
+  1. "Only stay quiet after an automatic upgrade reload (Recommended)".
+  2. "Never show it again after any reload".
+  3. "Always show it again, as on main".
+
+  Answer: option 1, decided overnight under the maintainer's standing instruction of 2026-12-20 ("Choose evidence first
+  if the recommended option is a hand-wave opinion by an agent. Then choose recommended options through the night."),
+  by the analysis session, not the maintainer's own pick. Built: quiet after an automatic reload whether the signal came
+  before or after the return; shown again after a reload by hand. The page decides at the reload, not at the return, since a signal can come after the return while the player waits
+  at the bracket, and the page then reloads at once. `PageReloadAtSafePoint` marks the tab's `sessionStorage` just
+  before the reload it starts on a signal; the page that reload opens reads and clears the mark
+  (`wasOpenedBySignal()`). `use-returned-arena-outcome.ts` keeps every return in the tab's `sessionStorage` and
+  honours it only on a page a signal opened. So a signalled reload stays quiet at the bracket, the signal held before
+  the return or arriving after it; a reload by hand shows the result again, as on `main`, a reload by hand after a
+  signalled one included; a tab that refuses its storage shows it again. Pinned by `app-diagnostics-lifecycle.test.ts`
+  ("shows the result again when its player reloads the tournament bracket by hand", "opens the page a signalled
+  return to the tournament bracket reloads without the result its player left", "opens the page a signal reloads at
+  the tournament bracket without the result its player left", "shows the result again when its player reloads by
+  hand after a signalled reload") and `page-reload-at-safe-point.test.ts` ("the page a reload opens").
+- Builder's calls inside the rulings, not maintainer rulings (2026-12-19, by agreement with the coordinating
+  session): "once per server build" holds per tab across reloads, remembered in the tab's `sessionStorage`, because a
+  page whose web host still serves an older bundle than the API would otherwise reload into the same bundle and be
+  signalled again; such a page stays on its bundle, quiet, until a later server build or a new tab, and `state()` still
+  names it stale. The `storage-reclaimed` signal is remembered per tab too, as the page build it signalled, because two tabs on two
+  bundles reclaim each other at every load; a reload onto another bundle is signalled at its own first reclaim. A tab whose `sessionStorage` cannot remember a signal is signalled neither reason, for the same loop; `state()` still names it stale. The clock decoder refuses a clock answer without `build` (the contract requires it since
+  #1144); every hosted producer states it (checked 2026-12-19), so this adds no compatibility read.
+- Code and tests, by slice of #1205:
+  - The page's own build (Q3): `packages/shared-web/browser/page-reload/page-build.ts`; the `vite.config.ts` of
+    `apps/ar-eye-hunter-v1`, `apps/relic-hunters-v1`, `apps/dropworks`, `apps/grumpy-town`, `apps/rallar-black-box`
+    and `apps/rallar-black-box-headless`; `.github/workflows/deploy.yml`,
+    `scripts/hosted-rallar/controller/rallar-public-spa-env.sh`, `rallar-controller-role.sh`,
+    `rallar-games-prod-profile.sh`; `apps/api-v1/src/configuration/decode-api-v1-platform-build.ts`. Tests:
+    `packages/tests/shared-web/page-reload/page-build.test.ts`, `packages/tests/shared/api/platform-build-environment-spellings.ts`,
+    `packages/tests/hetzner/spa-env-script.test.ts`, `packages/tests/hetzner/deploy-release-gate.test.ts`,
+    `packages/tests/hetzner/bun-server-units-script.test.ts`, `packages/tests/hetzner/api-prod-profile-lifecycle.sh`,
+    `apps/api-v1/test/configuration/platform-build-configuration.test.ts`.
+  - Read and compare; the signal port (Q1, Q2): `packages/shared/api/api-config.ts` (`decodeServerTimeResponse`,
+    `computeIsNewerPlatformBuild`), `browser-server-clock.ts`, `read-server-clock-sample.ts`,
+    `read-socket-clock-sample.ts` and `start-default-browser-server-clock-session.ts` under
+    `packages/shared-web/browser/connection/server-clock/`; `browser-page-reload.ts` and
+    `rallar-page-reload-facade.ts` under `packages/shared-web/browser/page-reload/`;
+    `packages/shared-web/browser/connection/browser-transport-runtime.ts`, the composition files and
+    `rallar-facade-contract.ts`. Tests: `packages/tests/shared/api/compute-is-newer-platform-build.test.ts`,
+    `read-server-clock-sample.test.ts`, `read-socket-clock-sample.test.ts`, `browser-server-clock.test.ts`,
+    `browser-server-clock-session.test.ts` and `start-default-browser-server-clock-session.test.ts` under
+    `packages/tests/shared-web/connection/`; `packages/tests/shared-web/page-reload/browser-page-reload.test.ts`;
+    `packages/tests/shared-web/shared-web-public-api-snapshots.test.ts`.
+  - The storage case (Q4): `packages/shared/alm/open-indexed-db-admission-database.ts`
+    (`ALStorageSchemaMismatchError`), `packages/shared/alm/storage/al-storage-unavailable.ts`,
+    `packages/shared/alm/storage/al-storage-health.ts`, `packages/shared-web/browser/al-runtime/browser-al-storage-availability.ts`,
+    `packages/shared-web/browser/session/session-auth-lifecycle.ts`. Tests:
+    `packages/tests/shared/alm/open-indexed-db-admission-database.test.ts`,
+    `packages/tests/shared/alm/storage/al-storage-health.test.ts`, `al-storage-readiness.test.ts`,
+    `al-storage-unavailable.test.ts`, `packages/tests/shared-web/al-runtime/browser-al-reclaim-under-open-session.test.ts`,
+    `packages/tests/shared-web/page-reload/browser-page-reload-connect.test.ts`,
+    `packages/tests/shared-web/session/browser-auth-session-cleanup.test.ts`.
+  - The apps' safe-point reload (Q6): `packages/shared-web/browser/page-reload/page-reload-at-safe-point.ts`,
+    `packages/shared-react/page-reload/use-page-reload-at-safe-point.ts`; the checks
+    `apps/ar-eye-hunter-v1/src/game/arena-runtime/is-arena-reload-safe-point.ts`,
+    `apps/relic-hunters-v1/src/is-relic-reload-safe-point.ts`, `apps/grumpy-town/src/match/is-town-match-reload-safe-point.ts`,
+    `apps/rallar-black-box/src/app/is-operator-reload-safe-point.ts`, wired by each app's `app.tsx` or `main.tsx`,
+    `apps/dropworks/src/multiplayer/workshop-page-reload.ts` and `workshop-view.ts`,
+    `apps/grumpy-town/src/town-page-reload.ts` and `online/online-match.ts`, and
+    `apps/rallar-black-box/src/app/use-operator-page-reload.ts`; the agents' record in
+    `packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-diagnostics.ts`
+    (`startBlackBoxRallarPageReloadRecording`). Tests: `packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts`,
+    `packages/tests/dropworks/multiplayer/workshop-view.test.ts`,
+    `packages/tests/grumpy-town/is-town-match-reload-safe-point.test.ts`, `online-match-page-reload.test.ts`,
+    `packages/tests/rallar-black-box/is-operator-reload-safe-point.test.ts`, `use-operator-page-reload.test.ts`,
+    `packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts`,
+    `packages/tests/relic-hunters/relic-web-app.browser.test.ts`,
+    `packages/tests/shared-test/rallar-browser-runtime/diagnostics.test.ts`.
+  - The director between matches and the result screen (Q7, Q8): the same checks; `reloadIfSignalled` in
+    `page-reload-at-safe-point.ts`; AR Eye's shown outcome in `apps/ar-eye-hunter-v1/src/arena-ui/match-winner-overlay.tsx`
+    (`resolveShownArenaOutcome`), the outcome its player returned from in `use-returned-arena-outcome.ts`, and its
+    "Play again" in `arena-rematch-controls.tsx`; Dropworks' next attempt in
+    `apps/dropworks/src/multiplayer/workshop-view.ts`. Tests: `page-reload-at-safe-point.test.ts`,
+    `app-diagnostics-lifecycle.test.ts`, `packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts`,
+    `relic-web-app.browser.test.ts`, `is-town-match-reload-safe-point.test.ts`, `workshop-view.test.ts`. The
+    reloaded page's own appointment back in its room: `packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts`
+    ("auto-appoints regular room members when the owner is offline").
+  - The director's hand-over (Q9, Q10): `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/hand-over-arena-director.ts`,
+    `arena-director-offer-answers.ts`, `offer-arena-director-state.ts`, `arena-director-state-recovery.ts`,
+    `arena-director-succession-seat.ts`, `arena-director-away-watch.ts` and `use-arena-director-appointment.ts` beside
+    it; the offer's answer and the recovery's hold in `create-arena-match-runtime.ts` and
+    `acceptance/accept-arena-match-intent.ts`; the scene's hold in `game-actions/use-arena-world-actions.ts`;
+    `isArenaSnapshotBehindCompletedMatch`, `isArenaSnapshotAhead` and `resolveNewestArenaAnswer` in
+    `packages/ar-eye-hunter/arena-match.ts`; `playAgainAfterReload` in
+    `apps/ar-eye-hunter-v1/src/arena-ui/arena-rematch-controls.tsx`; the poll's retry in
+    `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`;
+    `isSignalled` in `page-reload-at-safe-point.ts`; the moved
+    `packages/shared-web/game/director/room-director-succession-runtime.ts`. Tests:
+    `packages/tests/ar-eye-hunter-v1/arena-director-reload-handover.test.ts` (pages with real director relays, through
+    the page's own `handOverDirector`: the hand-over to the page holding the match, not an unsynced one; no answer;
+    the 20 s bound; a refused re-appointment; an abort; a sync request sent again; another room; the solo, series and
+    member directors; a player page that keeps its match from a director without it, and takes a rematch; an offer
+    made again until answered; a hand-over started during the recovery's hold; the newest holder when the election
+    ranks none; a new director that ends its hold when a player leaves during it; a new director that takes a
+    player's completed match and plays on, one that takes a newer revision, one that takes a player's rematch over the
+    completed match it holds, and one that publishes its own arena after the bound),
+    `arena-director-offer-answers.test.ts`, `arena-game-realtime.test.ts` (the scene's hold, the intents judged after
+    it, and an answer naming another session),
+    `packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts` (the closed director tab by presence, the backoff,
+    the backoff of attempts that fail on the network, a present director that stopped heartbeating, its silence
+    counted only while the page's socket is open, the
+    owner page that loads into a room another session directs, a page without the server's time, the claims of a lost
+    seat by a page holding the match and one holding none, the owner's own appointment by succession, a page without a
+    match runtime), `packages/tests/ar-eye-hunter/arena-completed-match-snapshot.test.ts`,
+    `arena-rematch-feedback.test.ts` (a failed hand-over, a replaced director, a player leaving the result mid
+    hand-over), `page-reload-at-safe-point.test.ts`,
+    `packages/tests/shared-web/game/room-director-succession-runtime.test.ts`.
+  - The rehearsal (Q5) is not built in #1205; its follow-up is `plans/active/alm-tab-signal-upgrade.md`.
+- Source: the maintainer's answers in the session of 2026-12-19, relayed by the coordinating session; #1205.
+
+The questions were drafted with a plain explanation, the options and their costs as recorded in #1205's plan entry
+`plans/active/alm-tab-signal-upgrade.md`. The maintainer was shown a shortened plain version of each explanation; the
+option texts were the drafted options with their costs. The shortened wording shown is not recorded here.
+
 ### D1117
 
 - Date: 2026-12-18
