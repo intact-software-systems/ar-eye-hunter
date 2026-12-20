@@ -1482,15 +1482,17 @@ and it has no status list.
   handles only its own `schema-mismatch` reset this way. It needs a red test
   before any change.
 - ALM sender repair, what D1125 left: on a slow sending page
-  (hosted runners at 38 to 42 ms/op) a relayed gap repair still leaves 18 to
-  23 s after the request, past the receiver's 7 to 10.5 s hold. Profile what
+  (hosted runners at 38 to 42 ms/op) a relayed gap repair still left 18 to
+  23 s after the request, measured with #1211's "Repairs to the front",
+  which does not land (D1125); `main` was not measured on such runners, past the receiver's 7 to 10.5 s hold. Profile what
   occupies the page's main thread: round 2 of #1211 measured it late for 80 to
   86 % of every outbound step (admissions, hint and repair claims, batch
   reservations, release flushes). Measure first; no change is chosen.
 - ALM renewal coalescing (not built, D1125): every gap-request renewal mints
   its own repair hint and repair send, so a receiver's request N is still
   repaired after its request N+1 committed. On #1211's slow hosted round,
-  such superseded rows were a third of the expedited hints and about half the
+  with its left-out front change, such superseded rows were a third of the
+  expedited hints and about half the
   repair sends: 16 to 25 % of the claim time between a hint and its send,
   up to a quarter of the queue ahead.
   Coalescing changes what an incoming control writes, the per-request hint

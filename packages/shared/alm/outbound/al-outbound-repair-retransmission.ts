@@ -115,7 +115,7 @@ function isALOutboundPlanWritingBeyondSends<TPrepared>(plan: ALOutboundDispatchP
         plan.recordsSentPositions !== undefined;
 }
 
-/** What a receipt retry of a hint's run dispatches under: the hint's request, its attempt, and its run's phases. */
+/** What a hint's run retries under, for missing acknowledgements or a relay forward: the hint's request, its attempt, and its run's phases. */
 interface ALOutboundHintDispatch {
     readonly request: ALOutboundRepairHint;
     readonly attemptIdentity: string;

@@ -6331,7 +6331,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   card, relayed by the analysis session), on the PR's scope once the starvation fix is in and
   green: "Land it as a partial step (Recommended)"; not picked: "Hold it until the target is
   met", "Add coalescing in this PR". The ruling holds only with the batch-bound (starvation) fix
-  in and green, which is part of this PR. The profiling slice follows; the "accept skip" rulings
+  in and green, which was part of #1211 and lands with the split. The profiling slice follows; the "accept skip" rulings
   stay until the target is met on slow pages. Profiling, renewal
   coalescing and a bound on the turns run between claims are backlog lines. This ruling was on
   #1211's scope, front change included; the split above lands less than it, by the maintainer's
