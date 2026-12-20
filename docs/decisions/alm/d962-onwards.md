@@ -5160,6 +5160,11 @@ The question and its options, word for word as put to the maintainer:
   return to the tournament bracket reloads without the result its player left", "opens the page a signal reloads at
   the tournament bracket without the result its player left", "shows the result again when its player reloads by
   hand after a signalled reload") and `page-reload-at-safe-point.test.ts` ("the page a reload opens").
+- Ruled 2026-12-20, #1205's matchmaking click limit: the maintainer in person, own pick on a question card, relayed by
+  the analysis session: "Keep 5 s (Recommended)"; not picked: "Back to 1 s, hardware rendering", "Back to 1 s, owner
+  need not click". No revert pull request follows. Recorded here because #1205's merged body cannot carry it. Only the
+  option labels were relayed, for this ruling and for the result-dialog one above; the question card's own wording was
+  not, so none is quoted. No earlier entry recorded this ruling or marked the limit provisional, so nothing is replaced.
 - Builder's calls inside the rulings, not maintainer rulings (2026-12-19, by agreement with the coordinating
   session): "once per server build" holds per tab across reloads, remembered in the tab's `sessionStorage`, because a
   page whose web host still serves an older bundle than the API would otherwise reload into the same bundle and be
