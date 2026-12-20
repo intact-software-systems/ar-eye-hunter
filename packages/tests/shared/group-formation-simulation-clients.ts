@@ -14,6 +14,7 @@ import {
     readableAcceptedOverlayCache,
     readablePlannedOverlayCache
 } from '@shared/repository/overlays-repository.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
 import { createTestGroup } from '../create-test-group.ts';
 import { createSimulatedRtcConnections } from './simulated-rtc-connection-service.ts';
@@ -64,7 +65,7 @@ export function createSimulatedClient(
             plannedOverlayCache: readablePlannedOverlayCache(repositoryManager),
             acceptedOverlayCache: readableAcceptedOverlayCache(repositoryManager)
         }, { maxPeerConnections: options.maxPeerConnections, overlayTransitionGraceMs: options.overlayTransitionGraceMs, now: options.now }),
-        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {} }
+        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
     );
 
     return {

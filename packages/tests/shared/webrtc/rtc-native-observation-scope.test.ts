@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { toRtcNativeObservationProjection } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/rtc-native-observation-projection.ts';
 import { createBrowserRtcCapture } from '@shared-web/browser/rtc/create-browser-rtc-capture.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { RtcNativeObservationScope } from '@shared/webrtc/rtc-native-observation-scope.ts';
@@ -282,6 +283,27 @@ it('preserves a native constructor failure with Native installed and no fabricat
     runtime.dispose();
 });
 
+it('names a setup released for an offer the browser refused, in a terminating row the projection accepts', async () => {
+    const runtime = installNativeRtcRuntime();
+    const events: RtcSignalingDiagnostics.Event[] = [];
+    const capability = RtcNativeObservationScope.create({ createScopeId: () => 'refused-offer' });
+    const service = createObservedService({ nativeObservation: capability, nowEpochMs: () => 1, record: (row) => events.push(row) });
+    service.ensurePeerConnectionStarted('z-peer', true);
+    const native = runtime.createdConnections[0];
+    vi.spyOn(native, 'setLocalDescription').mockRejectedValueOnce(
+        new DOMException('Fingerprint provided but no identity available.', 'OperationError')
+    );
+
+    await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+
+    expect(service.readPeer('z-peer')).toBeUndefined();
+    const terminal = events.find((row) => row.kind === 'service-peer-observation' && row.service.stage === 'terminating');
+    expect(terminal).toMatchObject({ service: { issuer: { status: 'observed', value: 'local-offer-failed' } } });
+    expect(toRtcNativeObservationProjection(JSON.parse(JSON.stringify(terminal))).event).toBeDefined();
+    service.disposeNativeObservations();
+    runtime.dispose();
+});
+
 it.each(['setup', 'pc', 'channel'] as const)('keeps actual native creation, channel callbacks and sends after %s admission denial', async (kind) => {
     const runtime = installNativeRtcRuntime();
     const capability = RtcNativeObservationScope.create({ createScopeId: () => 'limited' });
@@ -456,6 +478,7 @@ function createObservedService(diagnostics: RtcSignalingDiagnostics, timeoutEnab
     }, {
         createOfferId: () => 'offer',
         nowEpochMs: () => 1,
+        timers: { ...createDefaultTimers(), nowMs: () => 1 },
         faultPort: createPassThroughTransportFaultPort(),
         signalingDiagnostics: diagnostics,
         writeRetainedSignalsDueNow: async () => [],

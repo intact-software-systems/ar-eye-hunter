@@ -131,7 +131,14 @@ describe('the settlement-free hand-over (D56, Q3)', () => {
         const receipt = { originPeerId: message.id.senderId, msgId: message.id.msgId };
         await fixture.runtime.enqueueIfAbsent(message);
         // Every terminal end commits this bundle and keeps the receipt row as its final snapshot.
-        expect(await writeALOutboundMessageEnd(fixture.stores.admissionStore, message.id.msgId, 'cancelled'))
+        expect(
+            await writeALOutboundMessageEnd(fixture.stores.admissionStore, {
+                msgId: message.id.msgId,
+                endedReason: 'cancelled',
+                handOverFloorAtMs: undefined,
+                sendControls: { readUnsentHandedOverSendIds: () => new Set() }
+            })
+        )
             .toEqual({ kind: 'ended' });
         expect(await fixture.stores.admissionStore.readPendingAck(receipt)).toBeDefined();
 

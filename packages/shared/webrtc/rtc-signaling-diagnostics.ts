@@ -264,6 +264,7 @@ export namespace RtcSignalingDiagnostics {
         | 'lane-wait-cleanup'
         | 'unusable-peer-replacement'
         | 'establishment-timeout'
+        | 'local-offer-failed'
         | 'native-start-failure';
     export interface CompactChannel {
         readonly identity: NativeIdentity;

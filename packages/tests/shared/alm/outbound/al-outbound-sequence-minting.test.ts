@@ -387,10 +387,62 @@ describe('the room-wide sent position a mint moves', () => {
             head: { seq: 4 },
             roomFloor: observed,
             sharesHead,
+            handsOver: false,
             nowMs
         });
 
         expect(minted.orderingHead).toEqual({ trackKey: 'chat', seq: 5, observedSeq: 4, roomSentFloor: moved });
+    });
+
+    it.each([
+        { label: 'the head the recording carrier moved to it', headSeq: 5 },
+        { label: 'a head the recording carrier moved past it', headSeq: 6 }
+    ])('takes a handed-over sequence on the floor, under $label, and leaves the head there', ({ headSeq }) => {
+        const handedOver = {
+            ...plan,
+            mintsSequence: undefined,
+            msg: createRoomSend('room-hand-over', { orderingKey: 'chat', seq: 5 })
+        };
+
+        const minted = computeALOutboundSequenceMint({
+            plan: handedOver,
+            trackKey: 'chat',
+            head: { seq: headSeq },
+            roomFloor: observed,
+            sharesHead: true,
+            handsOver: true,
+            nowMs
+        });
+
+        expect(minted.plan).toBe(handedOver);
+        expect(minted.orderingHead).toEqual({
+            trackKey: 'chat',
+            seq: headSeq,
+            observedSeq: headSeq,
+            roomSentFloor: {
+                observed,
+                value: {
+                    pendingReportSeqs: [
+                        { seq: 4, expiresAtMs: nowMs + 60_000 },
+                        { seq: 5, expiresAtMs: handedOver.msg.constraints!.expiresAtMs! }
+                    ]
+                }
+            }
+        });
+    });
+
+    it('takes no handed-over sequence the recording carrier never moved the head to', () => {
+        const minted = computeALOutboundSequenceMint({
+            plan: { ...plan, mintsSequence: undefined, msg: createRoomSend('room-hand-over', { orderingKey: 'chat', seq: 5 }) },
+            trackKey: 'chat',
+            head: { seq: 4 },
+            roomFloor: observed,
+            sharesHead: true,
+            handsOver: true,
+            nowMs
+        });
+
+        expect(minted.orderingHead).toBeUndefined();
     });
 });
 

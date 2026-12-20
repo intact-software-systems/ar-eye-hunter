@@ -42,6 +42,7 @@ import {
     type ALStoredOutboundMessageRow
 } from './al-outbound-admission-validation.ts';
 import {
+    toALOutboundDroppedPositionKey,
     toALOutboundOrderingHeadKey,
     toALOutboundOrderingMessageKey,
     toALOutboundRoomSentFloorKey,
@@ -51,6 +52,7 @@ import {
     decodeALOutboundTrackPositionRow,
     type ALOutboundTrackPositionRow
 } from './decode-al-outbound-track-position-row.ts';
+import type { ALOutboundDroppedPositionRow } from './sequencing/al-outbound-dropped-positions.ts';
 import {
     decodeALOutboundRoomSentFloorRow,
     toALOutboundRoomSentFloorExpiryMs,
@@ -77,6 +79,15 @@ export type ALOutboundAdmissionMutation =
         trackKey: string;
         recipientPeerId: string;
         seq: number;
+        expireAtTimestamp: number;
+    }>
+    | Readonly<{
+        /** A recipient the WS dequeue did not send handed-over `seq`, and the prior that sequence stated for it. */
+        kind: 'set-dropped-position';
+        trackKey: string;
+        recipientPeerId: string;
+        seq: number;
+        priorSeq: number;
         expireAtTimestamp: number;
     }>
     | Readonly<{
@@ -178,6 +189,7 @@ export interface ALOutboundStateWrite {
         | ALOutboundFirstHopWaitSnapshot
         | ALOutboundRepairAttemptSnapshot
         | ALOutboundTrackPositionRow
+        | ALOutboundDroppedPositionRow
         | ALOutboundRoomSentFloorRow
         | ALLatestSupersedenceValue
         | ALReplacementSupersedenceValue
@@ -410,6 +422,7 @@ export class ALOutboundAdmissionMutations {
                 };
             case 'set-ordering-head':
             case 'set-sent-position':
+            case 'set-dropped-position':
             case 'set-room-sent-floor':
                 return this.computeTrackPositionWrite(mutation, nowMs);
             case 'set-msg-owner':
@@ -449,13 +462,15 @@ export class ALOutboundAdmissionMutations {
      * The track's head and each recipient's sent position share the receivers' track retention, the repository TTL,
      * so a durable pair continues a track across a reload or a quiet hour for as long as a receiver keeps its position.
      * The sender-version fence serializes this pair's writers, so a position is a plain set, in the shared namespace
-     * too: only the WS leg's ordering reports write there, each over the floor it changes or with the sender fence. The head and the room-wide sent position are shared with the other
-     * carrier pair of the session, so each is written only over the row the admission read.
+     * too: only the WS leg's ordering reports write there, each over the floor it changes or with the sender fence. A
+     * dropped position lives as long as the recording pair's row at its sequence, which it corrects. The head and the
+     * room-wide sent position are shared with the other carrier pair of the session, so each is written only over the
+     * row the admission read.
      */
     private computeTrackPositionWrite(
         mutation: Extract<
             ALOutboundAdmissionMutation,
-            { kind: 'set-ordering-head' | 'set-sent-position' | 'set-room-sent-floor'; }
+            { kind: 'set-ordering-head' | 'set-sent-position' | 'set-dropped-position' | 'set-room-sent-floor'; }
         >,
         nowMs: number
     ): ALOutboundStateWrite {
@@ -470,6 +485,13 @@ export class ALOutboundAdmissionMutations {
                 const key = toALOutboundSentPositionKey(namespace, mutation.trackKey, mutation.recipientPeerId);
                 return { key, value: { seq: mutation.seq }, expireAtTimestamp, guard: undefined };
             }
+            case 'set-dropped-position':
+                return {
+                    key: toALOutboundDroppedPositionKey(this.orderingHeadNamespace, mutation),
+                    value: { priorSeq: mutation.priorSeq },
+                    expireAtTimestamp,
+                    guard: undefined
+                };
             case 'set-room-sent-floor':
                 return {
                     key: toALOutboundRoomSentFloorKey(this.orderingHeadNamespace, mutation.trackKey),
@@ -701,6 +723,7 @@ function toALOutboundMutationRow(mutation: ALOutboundAdmissionMutation): ALOutbo
         case 'delete-ordering-message':
         case 'set-ordering-head':
         case 'set-sent-position':
+        case 'set-dropped-position':
         case 'set-room-sent-floor':
         case 'set-supersedence-latest':
         case 'set-supersedence-replacement':
