@@ -622,7 +622,7 @@ export class ALOutboundStoreLane<TPrepared> {
             return work;
         }
         finally {
-            this.repairExpedite.releaseHeldHint({ expedited, payload: work?.payload });
+            this.repairExpedite.beginClaim({ expedited, payload: work?.payload });
         }
     }
 

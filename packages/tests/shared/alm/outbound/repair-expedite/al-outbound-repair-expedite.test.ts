@@ -43,9 +43,9 @@ describe('the repair expedite (D1125)', () => {
 
         ['h1', 'h2', 'h3'].forEach((hint) => expedite.expediteHint(hint));
         expect(named).toEqual([['h1']]);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         expect(named).toEqual([['h1'], ['h2']]);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         expect(named).toEqual([['h1'], ['h2'], ['h3']]);
     });
 
@@ -54,9 +54,9 @@ describe('the repair expedite (D1125)', () => {
         expedite.setSelection(5, NONE_SELECTED);
 
         ['h1', 'h2', 'h3', 'h4'].forEach((hint) => expedite.expediteHint(hint));
-        expedite.releaseHeldHint(ORDINARY);
-        expedite.releaseHeldHint(ORDINARY);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
+        expedite.beginClaim(ORDINARY);
+        expedite.beginClaim(ORDINARY);
 
         expect(named).toEqual([['h1'], ['h2'], ['h3']]);
     });
@@ -69,7 +69,7 @@ describe('the repair expedite (D1125)', () => {
 
         expedite.setSelection(3, NONE_SELECTED);
         expect(named).toEqual([['h1'], ['held']]);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         expedite.expediteHint('h2');
         expect(named).toEqual([['h1'], ['held'], ['h2']]);
     });
@@ -80,9 +80,9 @@ describe('the repair expedite (D1125)', () => {
         expedite.expediteHint('h1');
         expedite.expediteHint('h2');
 
-        expedite.releaseHeldHint(EXPEDITED);
+        expedite.beginClaim(EXPEDITED);
         expect(named).toEqual([['h1']]);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         expect(named).toEqual([['h1'], ['h2']]);
     });
 
@@ -93,14 +93,14 @@ describe('the repair expedite (D1125)', () => {
         expedite.expediteHint('h2');
 
         // The batch's last ordinary claim begins: a row named now would only hold open a batch nothing of it waits in.
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         expedite.expediteHint('h3');
         expect(named).toEqual([['h1']]);
 
         // The next batch opens its first place to the row held longest, and each ordinary claim one more.
         expedite.setSelection(2, NONE_SELECTED);
         expect(named).toEqual([['h1'], ['h2']]);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         expect(named).toEqual([['h1'], ['h2'], ['h3']]);
     });
 
@@ -111,7 +111,7 @@ describe('the repair expedite (D1125)', () => {
         expedite.expediteRow('control', 3);
 
         expect(named).toEqual([['h1']]);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         expedite.setSelection(1, NONE_SELECTED);
         expect(named).toEqual([['h1'], ['control']]);
         expect(runs).toEqual([1, 3]);
@@ -120,12 +120,12 @@ describe('the repair expedite (D1125)', () => {
     it('carries at most `maxHeldRows` to the next batch: one past them waits for the batch its commit owes', () => {
         const { expedite, named } = createExpedite(1);
         expedite.setSelection(1, NONE_SELECTED);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         expedite.expediteHint('h1');
         expedite.expediteHint('h2');
 
         expedite.setSelection(1, NONE_SELECTED);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         expect(named).toEqual([['h1']]);
     });
 
@@ -144,8 +144,8 @@ describe('the repair expedite (D1125)', () => {
     it('holds a hint named between batches for the next selection\'s first place', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(2, NONE_SELECTED);
-        expedite.releaseHeldHint(ORDINARY);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         // The batch ended or is ending: nothing is left of its selection to begin.
         expedite.expediteHint('between-batches');
         expect(named).toEqual([]);
@@ -153,14 +153,14 @@ describe('the repair expedite (D1125)', () => {
         expedite.setSelection(2, NONE_SELECTED);
         expedite.expediteHint('h1');
         expect(named).toEqual([['between-batches']]);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         expect(named).toEqual([['between-batches'], ['h1']]);
     });
 
     it('leaves one place open past a last ordinary claim that never began: a row named then takes it, once', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(2, NONE_SELECTED);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         // The last claim's lease was lost, so it never begins: the stretch stays open until the next selection.
         expedite.expediteHint('after-lost-claim');
         expedite.expediteHint('held');
@@ -175,8 +175,8 @@ describe('the repair expedite (D1125)', () => {
     it('names one row before a selection\'s first claim when the previous batch\'s last ordinary claim began', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(2, NONE_SELECTED);
-        expedite.releaseHeldHint(ORDINARY);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         expedite.expediteHint('before-selection');
 
         expedite.setSelection(2, NONE_SELECTED);
@@ -191,13 +191,13 @@ describe('the repair expedite (D1125)', () => {
         expedite.expediteHint('h1');
         expedite.expediteHint('held');
 
-        expedite.releaseHeldHint(SELECTED_HINT);
+        expedite.beginClaim(SELECTED_HINT);
         expect(named).toEqual([['h1']]);
         expedite.expediteSends(['s1']);
         expedite.expediteHint('held-behind-it');
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         expect(named).toEqual([['h1'], ['s1'], ['held']]);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         expect(named).toEqual([['h1'], ['s1'], ['held'], ['held-behind-it']]);
     });
 
@@ -205,7 +205,7 @@ describe('the repair expedite (D1125)', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(1, NONE_SELECTED);
 
-        expedite.releaseHeldHint(SELECTED_HINT);
+        expedite.beginClaim(SELECTED_HINT);
         expedite.expediteSends(['s1']);
 
         expect(named).toEqual([]);
@@ -214,9 +214,9 @@ describe('the repair expedite (D1125)', () => {
     it('names the sends of a hint `expedite()` claimed, which holds its place, even past the last ordinary claim', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(1, NONE_SELECTED);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
 
-        expedite.releaseHeldHint({ ...SELECTED_HINT, expedited: true });
+        expedite.beginClaim({ ...SELECTED_HINT, expedited: true });
         expedite.expediteSends(['s1']);
 
         expect(named).toEqual([['s1']]);
@@ -225,7 +225,7 @@ describe('the repair expedite (D1125)', () => {
     it('names no held row the selection itself claimed: its first place takes the next one held', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(1, NONE_SELECTED);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         expedite.expediteHint('h1');
         expedite.expediteHint('h2');
 
@@ -237,13 +237,13 @@ describe('the repair expedite (D1125)', () => {
     it('holds a row named twice once', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(1, NONE_SELECTED);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
         expedite.expediteRow('control', 3);
         expedite.expediteRow('control', 3);
         expedite.expediteHint('h2');
 
         expedite.setSelection(3, NONE_SELECTED);
-        expedite.releaseHeldHint(ORDINARY);
+        expedite.beginClaim(ORDINARY);
 
         expect(named).toEqual([['control'], ['h2']]);
     });
@@ -260,7 +260,7 @@ describe('the repair expedite (D1125)', () => {
 
     it('names a hint\'s sends at once, and nothing for a run that committed none', () => {
         const { expedite, named } = createExpedite();
-        expedite.releaseHeldHint({ ...SELECTED_HINT, expedited: true });
+        expedite.beginClaim({ ...SELECTED_HINT, expedited: true });
 
         expedite.expediteSends([]);
         expedite.expediteSends(['s1', 's2']);

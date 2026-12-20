@@ -87,7 +87,7 @@ export class ALOutboundRepairExpedite {
         const row = { effectId, maxRuns };
         if (this.selectionOpen && !this.placeTaken) {
             this.placeTaken = true;
-            this.name(row);
+            this.nameRow(row);
         }
         else if (
             this.heldRows.length < this.input.maxHeldRows && !this.heldRows.some((held) => held.effectId === effectId)
@@ -104,7 +104,7 @@ export class ALOutboundRepairExpedite {
     }
 
     /** As a claim that runs alone begins: an ordinary one opens a place, which its own sends or a held row take. */
-    releaseHeldHint<TPrepared>(claim: ALOutboundRepairExpedite.BegunClaim<TPrepared>): void {
+    beginClaim<TPrepared>(claim: ALOutboundRepairExpedite.BegunClaim<TPrepared>): void {
         const namesSends = claim.payload?.kind === 'repair-hint' && claim.payload.request.trigger !== 'ack-timeout';
         if (claim.expedited) {
             this.hintHoldsPlace = namesSends;
@@ -118,7 +118,7 @@ export class ALOutboundRepairExpedite {
         const next = namesSends || !this.selectionOpen ? undefined : this.heldRows.shift();
         this.placeTaken = this.hintHoldsPlace || next !== undefined;
         if (next !== undefined) {
-            this.name(next);
+            this.nameRow(next);
         }
     }
 
@@ -135,11 +135,11 @@ export class ALOutboundRepairExpedite {
         this.heldRows = rest;
         if (next !== undefined) {
             this.placeTaken = true;
-            this.name(next);
+            this.nameRow(next);
         }
     }
 
-    private name(row: HeldRow): void {
+    private nameRow(row: HeldRow): void {
         this.input.expedite([row.effectId], row.maxRuns);
     }
 }
