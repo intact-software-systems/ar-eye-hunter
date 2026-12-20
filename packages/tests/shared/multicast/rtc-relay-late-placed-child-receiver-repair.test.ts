@@ -30,6 +30,9 @@ import { createOriginSnapshot, ORIGIN_ROOM, toOriginDirectedSnapshot, useFakeClo
 /** Inside each send's 30 s deadline, and past the receipt's retry budget. */
 const SETTLE_MS = 15_000;
 
+/** Inside the message's 30 s lifetime after `SETTLE_MS`, and past the relay receipt's ack-timeout. */
+const RETRIED_FORWARD_SETTLE_MS = 10_000;
+
 describe('a logically receipted recipient a newer layout places below a relay that already forwarded the message', () => {
     useFakeClock();
 
@@ -86,6 +89,35 @@ describe('a logically receipted recipient a newer layout places below a relay th
     it('pin: the parent\'s resend through that child and a late-placed hop is refused whole, to both', async () => {
         await expectResendAfterRelayEndRefused(true);
     }, 60_000);
+
+    it(
+        'gets the relay\'s retried forward to it alone after the relay\'s receipt ended exhausted, and the relay\'s kept receipt row stays as it ended',
+        async () => {
+            const mesh = withoutEdgesFrom(createLatePlacedUMesh(createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4)), 'c');
+            const sent: TransportCopy[] = [];
+            const message = await send(mesh, createReceiverSend(1, false), sent);
+            const relay = mesh.peers.get('b')!;
+            await exchangeInto(mesh, { totalMs: SETTLE_MS, stepMs: 50, carried: sent });
+            expect(relay.outboundSettlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([
+                expect.objectContaining({ msgId: message.id.msgId, unconfirmedPeerIds: ['c'] })
+            ]);
+            const receipt = { originPeerId: 'a', msgId: message.id.msgId };
+            const keptReceipt = await relay.readOutboundReceipt(receipt);
+            expect(keptReceipt, 'the relay keeps its ended receipt row').toBeDefined();
+            await placeU(mesh, sent);
+
+            const admitted = sent.findLast((copy) => copy.fromPeerId === 'a' && copy.toPeerId === 'b' && copy.message.id.msgId === message.id.msgId)!;
+            await relay.forwardRetriedCopy({ msg: admitted.message, fromPeerId: 'a', toPeerIds: ['u'], attemptIdentity: 'late-retry-u' });
+            await exchangeInto(mesh, { totalMs: RETRIED_FORWARD_SETTLE_MS, stepMs: 50, carried: sent });
+
+            expect(mesh.peers.get('u')!.delivered.map((delivered) => delivered.id.msgId)).toEqual([message.id.msgId]);
+            expect(await relay.readOutboundReceipt(receipt), 'the relay\'s kept receipt row').toEqual(keptReceipt);
+            expect(relay.outboundSettlements.filter((settlement) => settlement.kind === 'receipt-exhausted'), 'no new ack-timeout ends it again')
+                .toHaveLength(1);
+            expect((await relay.readOutboundMessage(message.id.msgId))?.ended, 'the relay\'s sent row stays ended').toBe(true);
+        },
+        60_000
+    );
 
     it(
         'gets a group-leader room send the relay admitted before its own layout placed it, the leader, below it, and the receipt completes with it confirmed',
