@@ -1118,7 +1118,7 @@ sentence, or the question); its status.
 - [D1060](alm/d962-onwards.md#d1060): Item 35, question 1: are the publication-QoS addendum's contracts adopted, and on what scope, default and … Status: In force.
 - [D1061](alm/d962-onwards.md#d1061): Item 35, question 2: the addendum asks for a truthful security and revocation contract before adoption; where … Status: In force.
 - [D1062](alm/d962-onwards.md#d1062): Item 35, question 3: what of a page that cannot use the session's key store (PL27)? Status: In force.
-- [D1063](alm/d962-onwards.md#d1063): Item 35, question 4: how many ordered tracks may one browser session open (D632, with D641)? Status: In force.
+- [D1063](alm/d962-onwards.md#d1063): Item 35, question 4: how many ordered tracks may one browser session open (D632, with D641)? Status: In force; amended by D1127.
 - [D1064](alm/d962-onwards.md#d1064): Item 35, question 5: how is the addendum's requirement-to-evidence matrix (its section 8, 17 rows) marked … Status: In force.
 - [D1065](alm/d962-onwards.md#d1065): Item 35, question 6: what of the four leftovers Slice 9 parked (D612, D613, D622, D624)? Status: In force.
 - [D1066](alm/d962-onwards.md#d1066): Item 35, question 7: are the 76 rows built on `main` as they read, or as later rulings amended them … Status: In force.
@@ -1177,3 +1177,4 @@ sentence, or the question); its status.
 - [D1123](alm/d962-onwards.md#d1123): Replica transport selection and trust. Status: In force.
 - [D1124](alm/d962-onwards.md#d1124): Live delivery qualification and clean replacement. Status: In force.
 - [D1126](alm/d962-onwards.md#d1126): Should an ordered recipient a relay's layout places late get gap repair under a `hop` or `subtree` receipt, which hops may an RTC copy resent during a layout overlap leave unvisited, and should a relay pass a `receiver` or `leader` resend on to a recipient a newer layout places below it? Status: In force.
+- [D1127](alm/d962-onwards.md#d1127): Should the number of ordered room conversations a page can open be capped, and how? Status: In force.

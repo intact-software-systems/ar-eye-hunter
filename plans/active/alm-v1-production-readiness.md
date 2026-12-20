@@ -4179,16 +4179,23 @@ and added one row to the matrix.
       mechanism written twice. The track rate cannot move as it stands: it holds the message ids
       it charged beside each bucket, which must expire with the bucket, and it has no key bound,
       where `KeyedRateLimiter` refuses a new key at its bound. The move needs an entry value
-      beside the bucket, or the bucket's expiry exposed, and a ruling on a bound for tracks.
-      Design section 8 kept it out of slice A. Unblocked by: nothing.
-    - **Follow-up design: a bound on ordered room tracks (D632, D641).** Ruled on 2026-12-09 under
-      item 35: "Fold into item 38 design (Recommended)". An ordered room send runs on the durable
-      lane (`toALOutboundMintingPlan`), so the session's `maxTracks` bound, which judges the
-      volatile lane alone, counts only ordered `world` broadcasts, and nothing bounds how many
-      hop-ordered room tracks a session opens. The design proposes whether ordered room sends count
-      against a track cap, whether that cap is the bound for tracks the follow-up above needs, and
-      how the gap closes; until then the limits page's Capacity entry states it. Design first, put
-      to the maintainer before code. Unblocked by: nothing.
+      beside the bucket, or the bucket's expiry exposed, and a figure for its key bound.
+      Design section 8 kept it out of slice A. Since #1212 (D1127) the ledger judges the page's
+      256 room tracks before the rate in the same `charge`, so room sends give it at most 256
+      keys; the follow-up should key room sends on the track key (`toALSequenceTrackKey`), not on
+      `[sender, room, key]` (`plans/active/alm-ordered-room-track-cap.md`, section 4). Ordered world
+      broadcasts are not counted there, so the follow-up still sets its own key figure.
+      Unblocked by: nothing.
+    - **Follow-up design: a bound on ordered room tracks (D632, D641). Done: #1212 (D1127).**
+      Ruled on 2026-12-19: "Cap at 256 per page, held an hour (Recommended)". A page holds at most
+      256 ordered room tracks, each for its rows' hold (1 h by default) after its last send, and
+      refuses one more `capacity` / `room-tracks` before any carrier attempt, on every carrier.
+      What stays is stated on the limits page, under Capacity. The design is
+      `plans/active/alm-ordered-room-track-cap.md`. Asked first on 2026-12-09 under item 35:
+      "Fold into item 38 design (Recommended)". Before #1212 an ordered room send ran on the
+      durable lane (`toALOutboundMintingPlan`), so the session's `maxTracks` bound, which judges
+      the volatile lane alone, counted only ordered `world` broadcasts, and nothing bounded how
+      many hop-ordered room tracks a session opened.
 39. **Two tabs of one session: the socket and the durable owner on one page. Done: #1070.** Ruled on
     2026-12-05: "Fix for 1.0, design first (Recommended)" and, to the design, "End the replaced tab's
     connect (Recommended)".

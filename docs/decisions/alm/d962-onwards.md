@@ -3001,7 +3001,7 @@ Question 3 of 8 and its options, word for word as put to the maintainer on 2026-
 ### D1063
 
 - Date: 2026-12-09
-- Status: In force
+- Status: In force; amended by D1127
 - Other entries: amends D632, D641.
 - Question: Item 35, question 4: how many ordered tracks may one browser session open (D632, with
   D641)? Asked as question 4 of 8; the question and every option, word for word, are below.
@@ -6682,3 +6682,116 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared/multicast/rtc-relay-late-placed-child-hop-gap-repair.test.ts`,
   `docs/rallar-alm-limits.md`
 - Source: #1210.
+
+### D1127
+
+- Date: 2026-12-19
+- Status: In force
+- Other entries: amends D1063.
+- Question: should the number of ordered room conversations (ordering keys) a page can open be
+  capped, and how? Item 38's follow-up design on ordered room tracks, which D1063 folded the
+  question into. The question and every option, word for word, are below.
+- Options: as asked, below.
+- Decision: "Cap at 256 per page, held an hour (Recommended)". A page holds at most 256 ordered
+  room tracks. A send that opens one more is refused before any carrier attempt, on every carrier.
+  - **The gap the cap closes.** An ordered room send is minted on the durable lane
+    (`toALOutboundMintingPlan`), and the volatile bound's 64 tracks judge the volatile lane alone, so
+    nothing in the browser counted ordered room tracks. Over `ws` the server refused a sender's 257th
+    track with an opaque `overloaded` NACK; over pure `rtc` nothing refused it. Measured at
+    `444f18b53c` on the real `ALOutboundMessageRuntime` (a throwaway test, not committed): one
+    sender sending one room send on each of 1, 64, 256 and 1,000 keys had every send admitted, and
+    the volatile bound read 0 tracks. Each track left rows that outlive its message by an hour: 2
+    rows, about 217 B, on `ws`, and 4 rows, about 409 B with 3 recipients, on `rtc`.
+  - **The figure and the count.** `AL_ORDERED_TRACK_RATE_LIMITS.roomTracks` is 256
+    (`packages/shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts:24-28`), the figure
+    of the WS server's sender gate (`tracks: 256`,
+    `packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts:81`)
+    and of a receiver's inbound store (`AL_INBOUND_MAX_ORDERING_TRACKS`). A track is the send's
+    sequence track (`toALSequenceTrackKey`: the ordering key, the sender and the epoch), the key the
+    server counts. The room is not part of it, so one key sent to two rooms is one track. A world
+    broadcast, an unordered send and a control are not counted.
+  - **The hold.** A track is held from its last send for
+    `max(repositoryTtlMs, controlHistoryTtlMs)` (`computeALOutboundTrackHoldMs`,
+    `packages/shared/alm/ALStoreRetention.ts:56-58`), 1 h by default, or until that send's deadline
+    if later (`holdRoomTrack`, `al-ordered-track-rate.ts:208-219`). That is the hold of the sender's
+    own durable track rows (`computeMessageRowExpiryMs`,
+    `packages/shared/alm/outbound/admission/al-outbound-admission-mutations.ts:633-641`). The page
+    computes its retention once and passes the same value to its stores and its ledger
+    (`BROWSER_AL_RUNTIME_STORE_RETENTION`,
+    `packages/shared-web/browser/connection/initialise-browser-middleware.ts:196`).
+  - **Where it is judged.** In `ALOrderedTrackRate.charge`, which both first-charge points call: the
+    facade's `beginOffer` in dispatch and a carrier's `planAdmission`
+    (`admitALOutboundOrderedTrackRate`). Both derive the charge through one function,
+    `toALOrderedTrackRateCharge` (`al-ordered-track-rate.ts:54-64`). The cap is judged after the
+    `already-charged` short-circuits and before the rate. A held track always passes. A send the
+    cap refuses spends no rate token, and a send the rate refuses takes no hold
+    (`al-ordered-track-rate.ts:157-188`).
+  - **What the app sees.** The handle ends `rejected` with
+    `{ kind: 'refused', reason: 'capacity', limit: 'room-tracks' }` and no fallback. Nothing is
+    written and no sequence is taken. `rallar.messages.readUsage().orderedTrackRate` is
+    `{ sendsPerSecond, burst, roomTracks, roomTracksHeld }` (`ALOrderedTrackRateReport`).
+  - **The builder's calls.** The maintainer was not asked about these:
+    - The count lives for the page, through its reconnects: the page's transport runtime owns one
+      held set and hands it to each connect's ledger
+      (`packages/shared-web/browser/connection/browser-transport-runtime.ts:139-143`). It is not
+      seeded from stored rows. A reload or a second tab starts at 0, while the server still counts
+      per proven peer id.
+    - Hand-overs and legs resumed after a reload are not judged: they never reach `beginOffer`, and
+      the stage `hand-over` is never marked `chargesOrderedTrackRate`.
+    - Controls, world broadcasts and unordered sends are not counted. World broadcasts stay under
+      the volatile bound's 64 when they are volatile.
+    - Message-row growth is a separate stated limit: the cap bounds track rows, not message rows.
+    - The lane cell `churn-bounded-tracks` raises the figure in its raised sender limits.
+    - The server's sender-track set (`WsQueueBoxServerSenderTracks`) is not re-based onto the
+      ledger's mechanism. The design's step 2 was not taken, and the server's WS admission path is
+      unchanged.
+    - The limits decoder (`decodeALOrderedTrackRateLimits`) requires `roomTracks`. A recipe that
+      passes a two-field `almOrderedTrackRate` (`sendsPerSecond` and `burst` alone) now fails its
+      connect.
+    - A send that a carrier refuses after the charge keeps its hold for the hour.
+    - The `browser/rallar.ts` bundle budget moved from 377.81 to 379 KiB; the bundle measured
+      378.1 KiB.
+  - **Stated limits that remain**, on the
+    [ALM limits page](../../rallar-alm-limits.md#capacity):
+    - The bound is per page life.
+    - The WS server's gate stays reachable as `overloaded`: it counts per proven peer id across
+      reloads and tabs, counts world and peer ordered sends too, and holds by the inbound
+      `orderingTrackTtlMs`, which equals the page's hold only by default.
+    - One sender can still fill a receiver's whole 256-track store, and several senders together can
+      too.
+    - Message rows grow per send, bounded by the per-track rate times the tracks.
+- Reason, as the chosen option gives it: "same figure and hour as the server's existing gate".
+- Code and tests:
+  `packages/shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/admit-al-outbound-ordered-track-rate.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/decode-al-ordered-track-rate-limits.ts`,
+  `packages/shared/alm/ALStoreRetention.ts`,
+  `packages/shared-web/browser/connection/browser-transport-runtime.ts`,
+  `packages/shared-web/browser/connection/initialise-browser-middleware.ts`,
+  `packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`,
+  `packages/shared-web/browser/messages/rallar-message-operations.ts`,
+  `packages/tests/shared/alm/outbound/admission/sequencing/al-ordered-track-rate.test.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-ordered-track-rate.test.ts`,
+  `packages/tests/shared-web/connection/browser-transport-runtime.test.ts`,
+  `packages/tests/shared-web/messages/browser-message-ordered-track-rate.test.ts`,
+  `packages/tests/shared-web/messages/browser-message-resumed-hand-over.test.ts`,
+  `packages/tests/shared-web/messages/browser-message-track-hand-over.test.ts`,
+  `docs/rallar-alm-limits.md`
+- Source: #1212; the design, `plans/active/alm-ordered-room-track-cap.md`; maintainer answer in the
+  session of 2026-12-19.
+
+The question and its options, word for word as the coordinating session put them to the
+maintainer on 2026-12-19:
+
+> Ordered room track cap (#1212): should the number of ordered room conversations a page can open
+> be capped, and how?
+>
+> - "Cap at 256 per page, held an hour (Recommended)": the 257th conversation a page opens within an
+>   hour is refused with a clear capacity reason on every carrier, before anything is sent; same
+>   figure and hour as the server's existing gate; built after #1195 and #1204 land; cost: one
+>   sender can still fill a receiver's whole 256-conversation table.
+> - "Cap at 64 per page"
+> - "Count them in the existing 64 bound"
+> - "Keep as built and state it"
+>
+> Answer: "Cap at 256 per page, held an hour (Recommended)".

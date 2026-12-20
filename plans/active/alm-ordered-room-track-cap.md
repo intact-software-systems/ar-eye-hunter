@@ -658,3 +658,57 @@ ledger's `charge` covers both points without a second check.
   and the track rows stop at 256 tracks. The rerun replaces 2.2's `444f18b53c` figures.
 - `test:unit` (both projects).
 - The ALM lane's `full` scope over `ws`, which the Branch Release Gate selects.
+
+## 7. Implementation results
+
+The ruling of section 5 is recorded as [D1127](../../docs/decisions/alm/d962-onwards.md#d1127). What each slice
+built, in #1212:
+
+- **Slice 1, the count, the refusal and the usage figure: `f13993e6d3`.**
+  - `ALOrderedTrackRate` judges `roomTracks` (256) beside the rate, in `charge`, after the `already-charged`
+    short-circuits: the bound first, then the rate. A held track always passes. A send the bound refuses spends no
+    token; a send the rate refuses takes no hold (`al-ordered-track-rate.ts:157-188`).
+  - Both first-charge points derive the charge through `toALOrderedTrackRateCharge` (`al-ordered-track-rate.ts:54-64`):
+    the facade's `beginOffer` in dispatch and `admitALOutboundOrderedTrackRate`.
+  - A track is held until `max(nowMs + hold, deadline)`. The hold is `computeALOutboundTrackHoldMs`
+    (`ALStoreRetention.ts:56-58`) of the retention the page computes once and passes to its stores too
+    (`initialise-browser-middleware.ts:196`, `:467-471`, `:662`).
+  - The refusal is `capacity` / `room-tracks`, with the held count in its reason. `readUsage().orderedTrackRate` is
+    `ALOrderedTrackRateReport`: `{ sendsPerSecond, burst, roomTracks, roomTracksHeld }`.
+  - `decodeALOrderedTrackRateLimits` requires `roomTracks`. The black-box failure decoder knows `room-tracks`.
+  - Public API snapshots and the `browser/rallar.ts` bundle budget are updated.
+- **Review round 1: `1d2abb6d18`.** Findings and fixes:
+  - The count was per connect: each connect's ledger held its own set, so a reconnect started at 0. Fixed: the
+    page's `BrowserTransportRuntime` owns one held set and hands it to each connect's ledger
+    (`browser-transport-runtime.ts:139-143`, `:310`). The buckets and the limits stay per connect. Pinned by "keeps the
+    held count through a reconnect ..." in `browser-transport-runtime.test.ts`.
+  - The resumed-leg test spied on the ledger's `beginOffer` and `charge`, a coupling check on the implementation.
+    Fixed: the spies are gone, and the test asserts the hand-over and the held count the page sees.
+  - The usage docstring called a conversation "one `orderingKey` in one room". The held set is keyed on
+    `toALSequenceTrackKey`, which has no room, so one key sent to two rooms is one track, as the server counts it.
+    Fixed in the docstring (`rallar-message-operations.ts`) and pinned by "counts one key sent to two rooms as one room
+    track, as the server does" in `al-ordered-track-rate.test.ts`.
+  - The hold's tests: an injected clock for the hold, and one scenario per test.
+- **Slice 2, the lane cell `capacity-room-tracks` and the raised figure in `churn-bounded-tracks`: pending.**
+- **Slice 3, the documents and D1127: pending** (not committed). D1127 and its index line; the limits page's
+  "Decision deferred" entry replaced by five stated limits and a "Closed by #1212" entry; the API reference, the
+  guide, the outbound README and the lane-only connect field's description.
+
+**The builder's calls (not rulings).** The maintainer was not asked about these:
+
+- The count lives for the page through its reconnects, not seeded from stored rows. A reload or a second tab starts
+  at 0, while the server still counts per proven peer id.
+- Hand-overs and resumed legs are not judged.
+- Controls, world broadcasts and unordered sends are not counted. World broadcasts stay under the volatile 64 when
+  volatile.
+- Message-row growth is a separate stated limit.
+- `churn-bounded-tracks` raises the figure.
+- The server's sender-track set is not re-based. Design step 2 was not taken: no change to the server's WS admission
+  path.
+- The limits decoder requires `roomTracks`. That breaks any external recipe that passes a two-field
+  `almOrderedTrackRate`.
+- A send that a carrier refuses after the charge keeps its hold for the hour.
+- The `browser/rallar.ts` bundle budget moved from 377.81 to 379 KiB; the bundle measured 378.1 KiB.
+
+**Not yet run** (section 6, Proof): the measurement of 2.2 on the slice, the new lane cell on all three carriers, and
+the ALM lane's `full` scope over `ws`.

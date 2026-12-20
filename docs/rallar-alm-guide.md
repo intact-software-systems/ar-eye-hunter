@@ -361,6 +361,18 @@ on every carrier. The send took no sequence, so it can be sent again once the tr
 Use edge order for a fast ordered stream. The ceiling and every ordering limit are under
 [Ordering](./rallar-alm-limits.md#ordering).
 
+A page also holds at most 256 ordered room conversations (ordering keys) at once. The maintainer
+ruled on 2026-12-19, "Cap at 256 per page, held an hour (Recommended)" (D1127). A conversation is
+held for an hour after its last send by default, as long as its numbering rows are kept, or until
+that send's deadline if later. A room send that opens one more ends `rejected` with
+`{ kind: 'refused', reason: 'capacity', limit: 'room-tracks' }` before any carrier attempt, on every
+carrier, having taken no sequence; a send on a held conversation always passes. The count lives for
+the page through its reconnects, and a reload or a second tab starts at 0.
+`rallar.messages.readUsage().orderedTrackRate` reads `roomTracks` and `roomTracksHeld`. Keep the
+keys few and long-lived: one per conversation, not one per message
+([Ordering, Repair And Resynchronization](./rallar-api-reference.md#ordering-repair-and-resynchronization);
+what stays is under [Capacity](./rallar-alm-limits.md#capacity)).
+
 A hop-ordered track is stored at its receivers (`local-inbox`) or not, never both: a receiver keeps
 the two apart, so a mixed track would be heard out of order. The maintainer ruled on 2026-12-19,
 "Refuse room sends (Recommended)": the page's first room send on a track fixes it as its copy goes

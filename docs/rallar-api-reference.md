@@ -1123,8 +1123,9 @@ handle ends `rejected` with `evidence.failure`
 `{ kind: 'refused', reason: 'capacity', limit }`, where `limit` names the
 limit it would pass (`'admissions'`, `'bytes'`, `'age'` or `'tracks'`), and no
 fallback is tried, because both carriers share the bound. `failure.limit` has
-two more sets of values: a publication stage limit (the `live` channel below)
-and `'ordered-track-rate'`, the rate of one hop-ordered track (Ordering,
+more values: a publication stage limit (the `live` channel below),
+`'ordered-track-rate'`, the rate of one hop-ordered track, and `'room-tracks'`,
+the page's bound on the ordered room tracks it holds (both under Ordering,
 Repair And Resynchronization below). A send passes the
 count or the byte limit only when it would take both the total past the limit
 and the own pool past its share, so received messages alone never refuse the
@@ -1161,8 +1162,10 @@ ledger it states `repliesHeld`, the retained deliveries that hold a matched repl
 stated on either carrier, cumulative over the connect (see Ordering below). It
 counts events, not distinct copies: a repeated `before-entry` refusal or a
 duplicate `witnessed` counts again. `orderedTrackRate` (`{ sendsPerSecond,
-burst }`) states the rate one hop-ordered track is admitted at, so a page can
-pace itself without sending to learn it (see Ordering below).
+burst, roomTracks, roomTracksHeld }`, an `ALOrderedTrackRateReport`) states
+the rate one hop-ordered track is admitted at, the most ordered room tracks
+the page holds at once and how many it holds now, so a page can pace itself
+and reuse its keys without sending to learn them (see Ordering below).
 
 ```ts
 if (rallar.isConnected()) {
@@ -2812,6 +2815,30 @@ never charged. `readUsage().orderedTrackRate` states the figures. The figures
 are configuration, not a connect option. For a faster ordered stream, use edge
 order (`order: 'edge'`). The ceiling the figures rest on is in
 [ALM Limits, Ordering](./rallar-alm-limits.md#ordering).
+
+**Tracks a page holds.** A browser page holds at most 256 ordered room tracks
+(`AL_ORDERED_TRACK_RATE_LIMITS.roomTracks`, D1127), on every carrier. Here a
+track is one `orderingKey` of the sending session, whatever rooms it is sent
+to: one key sent to two rooms is one track, as the WS server counts it. A
+track is held from its last send for its rows' hold, 1 h by default
+(`max(repositoryTtlMs, controlHistoryTtlMs)`), or until that send's deadline
+if later. A room send that would open one more ends `rejected` with
+`evidence.failure`
+`{ kind: 'refused', reason: 'capacity', limit: 'room-tracks' }`, and
+`evidence.reason` states the held count and the bound. It is judged with the
+rate, at the same first admission: no carrier is attempted, no fallback is
+tried, nothing is written and no sequence is taken. A send on a held track
+always passes, and a send the rate refuses takes no hold. Ordered world
+broadcasts, unordered sends, controls, hand-overs and sends a reload resumed
+are never counted. The count lives for the page, through its reconnects; a
+reload or a second tab starts at 0. `readUsage().orderedTrackRate.roomTracks`
+and `.roomTracksHeld` state the bound and the count. A refused send is
+retryable only on a key the page already holds, or once an older track's hold
+has ended: an app that meets it sends on fewer keys, for example one key per
+conversation that lives as long as the room, not one per message. The server
+keeps its own gate of 256 tracks a sender, counted across the session's tabs
+and reloads; it refuses with an `overloaded` NACK that names no limit. Both
+are under [ALM Limits, Capacity](./rallar-alm-limits.md#capacity).
 
 The receiver delivers a track's messages in sequence from the last contiguous
 one and buffers what arrives early. Three limits bound the buffer
