@@ -16,21 +16,15 @@ import type { Drawing } from '../layers/drawing-layers.ts';
 import { FacePreview, type FaceSelection } from '../layers/projection-canvas.tsx';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { applyFinish, computeFinish, type FinishChange } from './apply-finish.ts';
 import { computeInkCoverage } from './compute-ink-coverage.ts';
-import {
-    applyFinish,
-    computeFinish,
-    computeFinishArea,
-    finishScopes,
-    resolvePaintFinish,
-    type FinishChange,
-    type FinishScope
-} from './finish-area.ts';
+import { computeFinishArea, finishScopes, type FinishScope } from './finish-area.ts';
 import {
     AreaControls,
     FinishControls,
     type FinishRefusal
 } from './finish-controls.tsx';
+import { resolvePaintFinish } from './paint-finish.ts';
 
 export function effectTargets(item: WorldObject, source?: Drawing) {
     const { counts, protectedInks } = computeInkCoverage(item, source);

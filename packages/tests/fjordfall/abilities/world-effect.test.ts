@@ -4,8 +4,8 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
+import { lagoonSites } from '../../../../apps/fjordfall/src/terrain/lagoon-sites.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
-import { lagoonSites } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { inspectWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 

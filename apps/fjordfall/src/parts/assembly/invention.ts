@@ -3,7 +3,8 @@ import { AREA, computeVolume, GRID_SIZE, MAX_DEPTH, type Volume } from '../../dr
 import { visibleSurface } from '../../drawing/sculpt/block-stroke.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { createPart, type ObjectPart } from '../part-selection.ts';
-import { attachmentPivot, fitAttachment } from './attachment-fit.ts';
+import { fitAttachment } from './attachment-fit.ts';
+import { attachmentPivot } from './attachment-pivot.ts';
 import { joinPaint } from './join-paint.ts';
 import type { KitChoice } from './workshop-kit.ts';
 

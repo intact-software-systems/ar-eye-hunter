@@ -6,8 +6,8 @@ import { isWorkingDraft, type WorkingDraft } from '../../library/working-drafts.
 import { toDrawing } from '../../materials/face-paint.ts';
 import { createTestCourse } from '../../play/create-test-course.ts';
 import { swimClearance } from '../../play/swimming/swimming-space.ts';
+import { lagoonSites } from '../../terrain/lagoon-sites.ts';
 import { swimStarter } from '../../terrain/starter-terrain.ts';
-import { lagoonSites } from '../../terrain/swimming-water.ts';
 import { transformCollection } from '../collection.ts';
 import { placeObject, type FjordWorld } from '../fjord-world.ts';
 import { inspectWorld } from '../world-file.ts';

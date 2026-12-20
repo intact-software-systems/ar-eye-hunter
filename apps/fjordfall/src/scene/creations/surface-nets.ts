@@ -1,54 +1,10 @@
 import { AREA, BLOCK_SIZE, GRID_SIZE, type Volume } from '../../drawing/extrusion.ts';
+import { surfaceCorners } from './surface-corners.ts';
 
 // One empty corner after each row and plane prevents adjacent samples wrapping at the boundary.
 const row = GRID_SIZE + 2;
 const layer = row * row;
 
-// A corner sees eight cells. A crossing between occupied and empty centres
-// contributes its midpoint and the outward normal of the separating face.
-function sample(mask: number) {
-    const shift = [0, 0, 0];
-    const normal = [0, 0, 0];
-    let crossings = 0;
-    for (let cell = 0; cell < 8; cell++) {
-        if (!(mask & (1 << cell))) {
-            continue;
-        }
-        const signs = [cell & 1 ? 1 : -1, cell & 2 ? -1 : 1, cell & 4 ? 1 : -1];
-        for (let axis = 0; axis < 3; axis++) {
-            const adjacent = cell ^ (1 << axis);
-            if (mask & (1 << adjacent)) {
-                continue;
-            }
-            // Opposing crossings on one axis can belong to disjoint surfaces.
-            // Keep their common point and the original per-face normals sharp.
-            if (normal[axis] * signs[axis] > 0) {
-                return;
-            }
-            normal[axis] -= signs[axis];
-            crossings++;
-            for (let tangent = 0; tangent < 3; tangent++) {
-                if (tangent !== axis) {
-                    shift[tangent] += signs[tangent] * .5;
-                }
-            }
-        }
-    }
-    if (!crossings) {
-        return;
-    }
-    // Retain at least .75 blocks across isolated tips and .68 across edges.
-    // Moving less than a quarter cell also keeps each projected triangle facing out.
-    const limit = crossings === 3 ? .125 : crossings === 4 ? .16 : .22;
-    const length = Math.hypot(...normal);
-    for (let axis = 0; axis < 3; axis++) {
-        shift[axis] = Math.max(-limit, Math.min(limit, shift[axis] / crossings)) * BLOCK_SIZE;
-        normal[axis] /= length;
-    }
-    return { shift, normal, limit };
-}
-
-const corners = Array.from({ length: 256 }, (_, i) => sample(i));
 const adjacent = [-1, 1, -row, row, -layer, layer];
 
 // All rigid pieces use one visible lattice, even where a seam adds interior faces.
@@ -84,7 +40,7 @@ export class SurfaceNets {
             const y = Math.round(this.bottom - positions[i + 1] / BLOCK_SIZE);
             const z = Math.round(this.back + positions[i + 2] / BLOCK_SIZE);
             const index = x + y * row + z * layer;
-            const corner = corners[this.masks[index]];
+            const corner = surfaceCorners[this.masks[index]];
             if (!corner) {
                 continue;
             }
@@ -116,7 +72,7 @@ export class SurfaceNets {
         // Weight the local corner so an edge does not darken the next flat texel.
         let nx = 3 * normal[0], ny = 3 * normal[1], nz = 3 * normal[2];
         for (const offset of adjacent) {
-            const neighbour = corners[this.masks[index + offset]]?.normal;
+            const neighbour = surfaceCorners[this.masks[index + offset]]?.normal;
             if (neighbour && normal[0] * neighbour[0] + normal[1] * neighbour[1] + normal[2] * neighbour[2] > 0) {
                 nx += neighbour[0];
                 ny += neighbour[1];
@@ -138,7 +94,7 @@ function computeCurves(masks: Uint8Array) {
     let field = new Float32Array(masks.length * 6);
     let next = new Float32Array(field.length);
     for (let i = 0; i < masks.length; i++) {
-        const corner = corners[masks[i]];
+        const corner = surfaceCorners[masks[i]];
         if (!corner) {
             continue;
         }
@@ -173,7 +129,7 @@ function relaxCorner(i: number, { masks, field, next }: CornerPass) {
     for (let d = 0; d < 6; d++) {
         const side = masks[i] & sides[d];
         const j = i + adjacent[d];
-        if (!side || side === sides[d] || !corners[masks[j]]) {
+        if (!side || side === sides[d] || !surfaceCorners[masks[j]]) {
             continue;
         }
         weight++;
@@ -182,7 +138,7 @@ function relaxCorner(i: number, { masks, field, next }: CornerPass) {
         }
         next[base + (d >> 1)] += d === 1 || d === 2 || d === 5 ? 1 : -1;
     }
-    const limit = corners[masks[i]]!.limit;
+    const limit = surfaceCorners[masks[i]]!.limit;
     const length = Math.hypot(next[base + 3], next[base + 4], next[base + 5]);
     for (let n = 0; n < 3; n++) {
         next[base + n] = Math.max(-limit, Math.min(limit, next[base + n] / weight));

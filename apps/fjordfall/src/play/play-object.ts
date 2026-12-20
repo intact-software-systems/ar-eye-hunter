@@ -1,6 +1,6 @@
 import { abilityRules } from '../abilities/ability.ts';
-import { paintedWheelPair } from '../abilities/travel-design.ts';
 import { computeTravelSize } from '../abilities/travel-parts.ts';
+import { paintedWheelPair } from '../abilities/vehicle-form.ts';
 import { BLOCK_SIZE, blockCenter, computeSize, computeVolume } from '../drawing/extrusion.ts';
 import { fishProfile } from '../drawing/fish-profile.ts';
 import { animationRules } from '../parts/animation-rules.ts';

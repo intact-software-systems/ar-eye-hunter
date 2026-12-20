@@ -1,15 +1,11 @@
 import type { SceneHit } from '../../drawing/extrusion.ts';
-import {
-    startSculpting,
-    type SculptGesture
-} from '../sculpt-gesture.ts';
+import { startSculpting, type SculptGesture } from '../sculpt-gesture.ts';
+import { BuildDrag } from './build-drag.ts';
 import {
     localSculpt,
     orbitGesture,
     pickSculptHover,
-    previewPlacement,
     selectForActions,
-    selectInRectangle,
     tapSelection,
     type GestureOptions
 } from './build-selection.ts';
@@ -54,12 +50,7 @@ class BuildGestures {
     private readonly cameraOnly: boolean;
     private readonly gestures: GestureOptions;
     private readonly contacts = new Map<number, PointerEvent>();
-    private readonly rectangle = document.createElement('div');
-    private start: PointerEvent | undefined;
-    private pressedId: string | undefined;
-    private originX = 0;
-    private originY = 0;
-    private distance = 0;
+    private readonly drag: BuildDrag;
     private lastTap: PointerEvent | undefined;
     private stroke: FaceStroke | SculptGesture | undefined;
     private hold: ReturnType<typeof setTimeout> | undefined;
@@ -67,8 +58,7 @@ class BuildGestures {
     constructor(gestures: GestureOptions, cameraOnly: boolean) {
         this.cameraOnly = cameraOnly;
         this.gestures = gestures;
-        this.rectangle.style.cssText =
-            'position:fixed;pointer-events:none;border:2px solid #54ffd2;background:#54ffd224;z-index:12';
+        this.drag = new BuildDrag(gestures, cameraOnly);
     }
     private clearHold() {
         clearTimeout(this.hold);
@@ -106,9 +96,7 @@ class BuildGestures {
         this.hover = undefined;
         this.gestures.scene.showSculptFootprint(undefined);
         this.clearHold();
-        this.rectangle.remove();
-        this.start = undefined;
-        this.pressedId = undefined;
+        this.drag.reset();
         this.stroke = undefined;
     }
     cancelGesture() {
@@ -150,35 +138,19 @@ class BuildGestures {
         this.contacts.set(event.pointerId, event);
         this.resetStroke();
         if (this.contacts.size > 1) {
-            this.distance = Infinity;
+            this.drag.beginPinch();
             this.lastTap = undefined;
             return;
         }
-        this.distance = 0;
-        this.originX = event.clientX;
-        this.originY = event.clientY;
+        this.drag.startAt(event);
         if (this.cameraOnly) {
             return;
         }
-        const { multi, target, pending, terrainTool, partTool, companions } = studio.snapshot();
-        if (multi) {
-            this.start = event;
+        const target = this.drag.pick(event);
+        if (!target) {
             return;
         }
-        if (target || terrainTool || event.shiftKey) {
-            return;
-        }
-        const hit = scene.pick({ x: event.clientX, z: event.clientY });
-        if (pending) {
-            if (hit?.id === pending.id || companions?.some((item) => item.id === hit?.id)) {
-                this.pressedId = pending.id;
-            }
-            return;
-        }
-        if (!hit) {
-            return;
-        }
-        this.pressedId = hit.id;
+        const { hit, partTool } = target;
         this.stroke = startSculpting(studio, hit);
         if (this.stroke && localSculpt(this.stroke.base)) {
             scene.showSculptFootprint(this.stroke);
@@ -192,7 +164,6 @@ class BuildGestures {
     }
 
     move(event: PointerEvent) {
-        const { scene, studio } = this.gestures;
         const previous = this.contacts.get(event.pointerId);
         if (!previous) {
             this.previewHover(event);
@@ -201,8 +172,8 @@ class BuildGestures {
         const other = [...this.contacts.values()].find((point) => point.pointerId !== event.pointerId);
         this.contacts.set(event.pointerId, event);
         const { dx, dy, zoom } = orbitGesture(previous, event, other);
-        this.distance = Math.max(this.distance, Math.hypot(event.clientX - this.originX, event.clientY - this.originY));
-        if (this.distance > 4) {
+        this.drag.track(event);
+        if (this.drag.moved) {
             this.clearHold();
         }
         const stroke = this.stroke;
@@ -214,58 +185,7 @@ class BuildGestures {
             }
             return;
         }
-        if (other) {
-            scene.pinch(dx / 2, dy / 2, zoom);
-            return;
-        }
-        if (this.distance <= 4) {
-            return;
-        }
-        const { tool, pending } = studio.snapshot();
-        if (this.start) {
-            this.drawRectangle(this.start, event);
-        }
-        else if (tool === 'Pan' || event.shiftKey) {
-            scene.pinch(dx, dy, 1);
-        }
-        else if (pending && this.distance !== Infinity && !this.cameraOnly) {
-            if (this.pressedId !== pending.id) {
-                scene.pinch(dx, dy, 1);
-                return;
-            }
-            this.panAtEdge(event, dx, dy);
-            previewPlacement(event, this.gestures, pending);
-        }
-        else {
-            scene.orbit(-dx / 150, dy / 150, 1);
-        }
-    }
-
-    private panAtEdge(event: PointerEvent, dx: number, dy: number) {
-        const { canvas, scene } = this.gestures;
-        const { left, top, width, height } = canvas.getBoundingClientRect();
-        const x = event.clientX - left;
-        const y = event.clientY - top;
-        const horizontal = x < 24 && dx < 0 || x > width - 24 && dx > 0;
-        const vertical = y < 24 && dy < 0 || y > height - 24 && dy > 0;
-        if (horizontal || vertical) {
-            scene.pinch(
-                horizontal ? -Math.sign(dx) * Math.min(8, Math.abs(dx)) : 0,
-                vertical ? -Math.sign(dy) * Math.min(8, Math.abs(dy)) : 0,
-                1
-            );
-        }
-    }
-
-    private drawRectangle(start: PointerEvent, event: PointerEvent) {
-        const x = start.clientX, y = start.clientY;
-        Object.assign(this.rectangle.style, {
-            left: Math.min(x, event.clientX) + 'px',
-            top: Math.min(y, event.clientY) + 'px',
-            width: Math.abs(x - event.clientX) + 'px',
-            height: Math.abs(y - event.clientY) + 'px'
-        });
-        document.body.append(this.rectangle);
+        this.drag.move({ event, dx, dy, zoom, pinch: !!other });
     }
 
     release(event: PointerEvent) {
@@ -278,10 +198,7 @@ class BuildGestures {
         if (this.cameraOnly) {
             return;
         }
-        this.start = undefined;
-        if (this.rectangle.isConnected) {
-            selectInRectangle(this.gestures, this.rectangle.getBoundingClientRect());
-            this.rectangle.remove();
+        if (this.drag.finishSelection()) {
             return;
         }
         const stroke = this.stroke;
@@ -289,8 +206,9 @@ class BuildGestures {
             this.cursor.clear();
             finishStroke(stroke, { previous, event }, this.gestures);
         }
-        else if (this.distance <= 4) {
-            const { lastTap, pressedId } = this;
+        else if (!this.drag.moved) {
+            const { lastTap } = this;
+            const { pressedId } = this.drag;
             if (pressedId && this.gestures.studio.snapshot().pending?.id === pressedId) {
                 return;
             }

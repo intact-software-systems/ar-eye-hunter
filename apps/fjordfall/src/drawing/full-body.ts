@@ -1,4 +1,4 @@
-import { wheelCentres, wheelPixels } from '../abilities/painted-motion.ts';
+import { wheelCentres, wheelPixels } from '../abilities/wheel-pixels.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { AREA, computeVolume, MAX_DEPTH } from './extrusion.ts';
 import { computeRoundSections } from './round-sections.ts';

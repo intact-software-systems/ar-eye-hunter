@@ -26,8 +26,8 @@ export function profileGuide(item: WorldObject, side: ProfileGuide['side'] = 'Ri
     const depth = Math.max(1, maxZ - minZ + 1) + 2;
     const span = Math.max(1, top ? maxX - minX + 1 : maxRow - minRow + 1);
     const border = span <= GRID_SIZE - 2 ? 1 : 0;
-    const width = top ? span + 2 * border : depth;
-    const height = top ? depth : span + 2 * border;
+    const extent = span + 2 * border;
+    const [width, height] = top ? [extent, depth] : [depth, extent];
     const blocks = Array<number>(width * height).fill(-1);
     const right = side === 'Right';
     function at(block: number) {
@@ -46,7 +46,7 @@ export function profileGuide(item: WorldObject, side: ProfileGuide['side'] = 'Ri
             }
         }
     });
-    const face = top ? 2 : right ? 1 : 0;
+    const face = { Left: 0, Right: 1, Top: 2 }[side];
     const inks = blocks.map((block) => block < 0 ? 0 : resolveFaceInk(visible, block, face));
     const mask = blocks.map((block) => Number(block >= 0));
     const locked = lockedDrawingBlocks(source, item, volume.cells);

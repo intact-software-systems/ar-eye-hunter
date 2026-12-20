@@ -3,10 +3,10 @@ import { expect, it } from 'vitest';
 
 import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { checkPartContacts } from '../../../../apps/fjordfall/src/drawing/sculpt/check-part-contacts.ts';
-import { spaceGuide } from '../../../../apps/fjordfall/src/drawing/sculpt/space-stroke.ts';
+import { spaceGuide } from '../../../../apps/fjordfall/src/drawing/sculpt/space-guide.ts';
 import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
 import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
-import { turnPivot } from '../../../../apps/fjordfall/src/parts/assembly/attachment-fit.ts';
+import { turnPivot } from '../../../../apps/fjordfall/src/parts/assembly/attachment-pivot.ts';
 import { assemble } from '../../../../apps/fjordfall/src/parts/assembly/invention.ts';
 import { turnPose } from '../../../../apps/fjordfall/src/parts/follow-turns.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';

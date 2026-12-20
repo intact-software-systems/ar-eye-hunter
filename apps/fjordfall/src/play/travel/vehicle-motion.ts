@@ -1,4 +1,5 @@
-import { activeGait, groundSpeed, type TravelForm } from '../../abilities/travel-design.ts';
+import { activeGait, groundSpeed } from '../../abilities/travel-design.ts';
+import { type TravelForm } from '../../abilities/vehicle-form.ts';
 import type { Footprint } from '../../world/geometry/footprint.ts';
 import { step, type Participant } from '../participant.ts';
 import { touchesSolid, walkingFootprint } from '../physics/collision.ts';

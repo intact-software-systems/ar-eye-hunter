@@ -18,8 +18,9 @@ import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { visibleDistance } from '../../../../apps/fjordfall/src/play/visible-distance.ts';
 import { SELF } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
+import { lagoonSites } from '../../../../apps/fjordfall/src/terrain/lagoon-sites.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
-import { lagoonSites, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
+import { swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
 import {
     createObject,
     createWorld,

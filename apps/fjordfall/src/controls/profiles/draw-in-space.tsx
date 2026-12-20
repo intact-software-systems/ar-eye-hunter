@@ -1,15 +1,17 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { AREA, computeVolume, MAX_DEPTH } from '../../drawing/extrusion.ts';
-import { computeSpaceStroke, spaceGuide, type Section, type SpaceGuide } from '../../drawing/sculpt/space-stroke.ts';
-import { projectBlocks, resolveDrawingSide } from '../../layers/block-projections.ts';
+import type { SpaceGuide } from '../../drawing/sculpt/space-guide.ts';
+import { computeSpaceStroke, type Section } from '../../drawing/sculpt/space-stroke.ts';
 import { ProjectionCanvas } from '../../layers/projection-canvas.tsx';
 import { focusTool } from '../../parts/selection-draft.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { ModelPreview } from '../trick-stage.tsx';
 import { PlaneSize } from './profile-views.tsx';
-import { useShapePreview, type ShapeDialogProps } from './use-shape-preview.ts';
+import { useDrawingPlane } from './use-drawing-plane.ts';
+import type { ShapeDialogProps } from './use-shape-preview.ts';
+
 import './draw-in-space.css';
 
 export function DrawInSpace({ studio, item }: RuleFocus) {
@@ -20,74 +22,6 @@ export function DrawInSpace({ studio, item }: RuleFocus) {
             {base && <SpaceDialog studio={studio} item={base} close={() => open(undefined)} />}
         </>
     );
-}
-function useDrawingPlane(props: ShapeDialogProps) {
-    const { item } = props;
-    const { source, notice: error, report, apply } = useShapePreview(props, 'Draw in space');
-    const [guide, set] = useState<SpaceGuide>();
-    const [section, change] = useState<Section>('Line');
-    const [path, remember] = useState<readonly number[]>([]);
-    const [preview, show] = useState(item);
-    const drawing = useMemo(() => projectBlocks(item)[resolveDrawingSide(item.forward)], [item]);
-
-    function clear() {
-        remember([]);
-        show(item);
-        report('');
-    }
-    function select(block: number, axis: SpaceGuide['axis']) {
-        if (guide?.axis === axis) {
-            return;
-        }
-        const next = spaceGuide({ item, block, axis, source });
-        if (typeof next === 'string') {
-            report(next);
-            return;
-        }
-        clear();
-        set(next);
-    }
-    function stroke(points: number[]) {
-        if (!guide) {
-            if (points.length) {
-                select(drawing.blocks[points.at(-1)!], 'Up');
-            }
-            return;
-        }
-        remember(points);
-        update(guide, points, section);
-    }
-    function choose(next: Section) {
-        change(next);
-        if (guide && path.length) {
-            update(guide, path, next);
-        }
-    }
-    function update(plane: SpaceGuide, points: readonly number[], shape: Section) {
-        const next = computeSpaceStroke(plane, points, shape);
-        show(typeof next === 'string' ? item : next);
-        report(typeof next === 'string' ? next : '');
-    }
-    const anchor = guide ? guide.anchor % MAX_DEPTH : 0;
-    const maxDepth = path.reduce((max, p) => Math.max(max, p % MAX_DEPTH), anchor);
-    function shiftDepth(step: number) {
-        // Keep contact points and the open space inside a handle. Move the furthest contour only.
-        const shifted = path.map((point) => point % MAX_DEPTH === maxDepth ? point + step : point);
-        stroke(shifted);
-    }
-    const depthControls = maxDepth > anchor && preview !== item
-        ? (
-            <>
-                <button aria-label="Closer in" disabled={maxDepth <= anchor + 1} onClick={() => shiftDepth(-1)}>
-                    In −
-                </button>
-                <button aria-label="Further out" disabled={maxDepth >= MAX_DEPTH - 1} onClick={() => shiftDepth(1)}>
-                    Out +
-                </button>
-            </>
-        )
-        : undefined;
-    return { drawing, guide, set, preview, error, stroke, apply, clear, select, section, choose, depthControls };
 }
 
 function SpaceDialog(props: ShapeDialogProps) {
@@ -182,6 +116,20 @@ function PlaneActions({ guide, plane }: DrawPathProps) {
 }
 function DrawPath(props: DrawPathProps) {
     const { item, studio, close, guide, plane } = props;
+    const { anchor, maxDepth, shiftDepth } = plane;
+    const depthControls = maxDepth > anchor && plane.preview !== item
+        ? (
+            <>
+                <button aria-label="Closer in" disabled={maxDepth <= anchor + 1} onClick={() => shiftDepth(-1)}>
+                    In −
+                </button>
+                <button aria-label="Further out" disabled={maxDepth >= MAX_DEPTH - 1} onClick={() => shiftDepth(1)}>
+                    Out +
+                </button>
+            </>
+        )
+        : undefined;
+
     const { preview: released, stroke, apply, clear, section, choose } = plane;
     const { trace, preview, error, dragging, highlight } = useTrace(props);
     const [angle, turn] = useState(0);
@@ -191,7 +139,7 @@ function DrawPath(props: DrawPathProps) {
             <DepthPlane
                 section={section}
                 choose={choose}
-                controls={plane.depthControls}
+                controls={depthControls}
                 dragging={dragging}
                 guide={highlight?.view ?? guide}
                 stroke={stroke}
@@ -227,7 +175,7 @@ function DrawPath(props: DrawPathProps) {
     );
 }
 interface PlaneProps {
-    readonly controls: ReturnType<typeof useDrawingPlane>['depthControls'];
+    readonly controls: React.ReactNode;
     readonly section: Section;
     readonly choose: (section: Section) => void;
     readonly dragging: boolean;

@@ -1,10 +1,12 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
-
 import { computeStroke, type Stroke } from '../drawing/board/stroke.ts';
 import { AREA, createSketch, MAX_DEPTH, type Sketch } from '../drawing/extrusion.ts';
+import { layerSpan, layerStart } from './layer-depth.ts';
 
 export const directions = ['Front', 'Back', 'Centre'] as const;
+
 export const layerLimit = 8;
+
 export interface DrawingLayer {
     readonly id: string;
     readonly name: string;
@@ -15,9 +17,11 @@ export interface DrawingLayer {
     readonly locked: boolean;
     readonly visible: boolean;
 }
+
 export interface Drawing extends Sketch {
     readonly layers?: readonly DrawingLayer[];
 }
+
 export function drawingLayer(id: string, number: number): DrawingLayer {
     return {
         id,
@@ -31,25 +35,15 @@ export function drawingLayer(id: string, number: number): DrawingLayer {
     };
 }
 
-export function layerStart(layer: DrawingLayer, depth: number) {
-    return layer.direction === 'Centre'
-        ? Math.floor((depth - layer.depth) / 2) + layer.offset
-        : layer.direction === 'Back'
-        ? layer.offset
-        : depth - layer.depth - layer.offset;
-}
-export function layerSpan(layer: DrawingLayer) {
-    return layer.depth + (layer.direction === 'Centre' ? 2 * Math.abs(layer.offset) : layer.offset);
-}
-export function offsetLimit(depth: number, direction: DrawingLayer['direction']) {
-    return direction === 'Centre' ? Math.floor((MAX_DEPTH - depth) / 2) : MAX_DEPTH - depth;
-}
 interface DrawingComposition {
     readonly owners: readonly (DrawingLayer | undefined)[];
     readonly drawing: Drawing;
 }
+
 export function composeDrawing(layers: readonly DrawingLayer[]): Drawing;
+
 export function composeDrawing(layers: readonly DrawingLayer[], include: 'owners'): DrawingComposition;
+
 export function composeDrawing(layers: readonly DrawingLayer[], include?: 'owners'): Drawing | DrawingComposition {
     const depth = Math.max(1, ...layers.filter((layer) => layer.visible && layer.grid.some(Boolean)).map(layerSpan));
     const cells = new Uint8Array(depth * AREA);
@@ -82,6 +76,7 @@ export function composeDrawing(layers: readonly DrawingLayer[], include?: 'owner
     const drawing = { ...createSketch(), grid, depth, overrides, layers };
     return owners ? { drawing, owners } : drawing;
 }
+
 export function bakedSketch(drawing: Drawing): Sketch {
     if (!drawing.layers) {
         return drawing;
@@ -89,6 +84,7 @@ export function bakedSketch(drawing: Drawing): Sketch {
     const { grid, palette, depth, overrides } = drawing;
     return { grid, palette, depth, overrides };
 }
+
 export function validDrawing(drawing: Drawing) {
     const { layers } = drawing;
     if (!layers) {
@@ -102,6 +98,7 @@ export function validDrawing(drawing: Drawing) {
     }
     return jsonEquals(drawing, composeDrawing(layers));
 }
+
 export function drawOnLayer(drawing: Drawing, id: string, stroke: Stroke): Drawing {
     const { layers } = drawing;
     if (!layers) {

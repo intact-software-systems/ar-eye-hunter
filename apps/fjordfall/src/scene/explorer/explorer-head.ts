@@ -1,10 +1,17 @@
+import type { InstancedMesh } from 'three';
+
 import type { Explorer } from '../../controls/explorer/explorer.ts';
 import { LandscapeBlocks } from '../landscape/landscape-blocks.ts';
 import { gold, ice, ink, leather, skins, wool } from './explorer-palette.ts';
 
 const sides = [-1, 1];
 
-export function createExplorerHead(design: Explorer, coat: number) {
+interface ExplorerHead {
+    readonly head: InstancedMesh;
+    readonly gaze: InstancedMesh;
+}
+
+export function createExplorerHead(design: Explorer, coat: number): ExplorerHead {
     const skull = new LandscapeBlocks();
     const eyes = new LandscapeBlocks();
     face(skull, eyes, design);

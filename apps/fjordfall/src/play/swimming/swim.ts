@@ -178,14 +178,13 @@ function steerInWater(body: PlayObject, context: SwimContext, steering: Steering
     if (canSwim(body, space, flying ? { box: next.box, altitude: landing } : next)) {
         body.box = flying ? next.box : drift(body, context, next);
         body.altitude = next.altitude;
+        return;
     }
-    else {
-        if (
-            body.item.travelDesign?.wings && next.altitude < body.altitude &&
-            canSwim(body, space, { box: body.box, altitude: Math.min(next.altitude, landing) })
-        ) {
-            body.altitude = next.altitude;
-        }
-        turnInPlace(body, space, next.box.yaw);
+    if (
+        body.item.travelDesign?.wings && next.altitude < body.altitude &&
+        canSwim(body, space, { box: body.box, altitude: Math.min(next.altitude, landing) })
+    ) {
+        body.altitude = next.altitude;
     }
+    turnInPlace(body, space, next.box.yaw);
 }

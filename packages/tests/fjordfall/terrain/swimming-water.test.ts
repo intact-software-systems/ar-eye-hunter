@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
+import { lagoonSites } from '../../../../apps/fjordfall/src/terrain/lagoon-sites.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { starterTerrain, swimStarter } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
-import { lagoonSites, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
+import { swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
 import { validateTerrain } from '../../../../apps/fjordfall/src/terrain/validate-terrain.ts';
 import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 

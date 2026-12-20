@@ -9,7 +9,8 @@ import { idleInput, type PlayInput } from '../play/solo-play.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { PreviewCanvas } from '../scene/preview-canvas.tsx';
-import { AbilityDemo, type MotionDemo } from './ability-demo.ts';
+import { AbilityDemo } from './ability-demo.ts';
+import { type MotionDemo } from './demo-input.ts';
 import type { TravelControl } from './travel-design.ts';
 
 interface MotionPreviewProps extends RuleFocus {

@@ -1,5 +1,6 @@
 import { computeSize, computeVolume } from '../../drawing/extrusion.ts';
-import { shoreFromWater, swimmingWater } from '../../terrain/swimming-water.ts';
+import { shoreFromWater } from '../../terrain/lagoon-sites.ts';
+import { swimmingWater } from '../../terrain/swimming-water.ts';
 import { waterCurrent } from '../../terrain/water-current.ts';
 import type { FjordWorld, WorldObject } from '../../world/fjord-world.ts';
 import { overlaps } from '../../world/geometry/footprint.ts';

@@ -4,7 +4,8 @@ import { AREA, GRID_SIZE } from '../drawing/extrusion.ts';
 import { DrawingPixels } from '../layers/drawing-pixels.tsx';
 import { cursorAfterKey } from '../terrain/map/cursor-after-key.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { paintedSurface, paintMotion, type PaintedMotion } from './painted-motion.ts';
+import { paintMotion, type PaintedMotion } from './painted-motion.ts';
+import { paintedSurface } from './wheel-pixels.ts';
 
 interface JointProps extends Pick<PaintedMotion, 'item' | 'name'> {
     readonly prior?: PaintedMotion;

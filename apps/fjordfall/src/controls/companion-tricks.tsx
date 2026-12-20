@@ -1,24 +1,10 @@
-import {
-    useEffect,
-    useLayoutEffect,
-    useRef,
-    useState,
-    type ReactNode,
-    type RefObject
-} from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
-import type {
-    CompanionBond,
-    CompanionChoice,
-    CompanionTrick,
-    TrickMove
-} from '../world/companion-choice.ts';
+import type { CompanionBond, CompanionChoice, CompanionTrick, TrickMove } from '../world/companion-choice.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
-import {
-    chooseTrick,
-    clearTrickPreference,
-    forgetTrick
-} from '../world/trick-preference.ts';
+import { chooseTrick, clearTrickPreference, forgetTrick } from '../world/trick-preference.ts';
+import { CopyGame } from './copy-game.tsx';
+import { TeachTrick } from './teach-trick.tsx';
 import { TrickStage } from './trick-stage.tsx';
 
 interface Lesson {
@@ -187,62 +173,9 @@ export function CompanionTricks({ drawing, choice, bond, busy, back }: Lesson) {
     );
 }
 
-interface Playback {
+export interface Playback {
     readonly cue: string | undefined;
     readonly playMoves: (moves: readonly TrickMove[], mode?: TrickPlaybackRequest['mode']) => void;
-}
-
-interface Round extends Playback {
-    readonly trick: CompanionTrick;
-    readonly reduced: boolean;
-    readonly again: () => void;
-}
-
-function CopyGame({ trick, cue, playMoves, reduced, again }: Round) {
-    const [matched, match] = useState(0);
-    const [missed, miss] = useState(false);
-    const complete = matched === trick.moves.length;
-    const turn = missed ? 'Try that move again' : 'Your turn · Copy me';
-    function repeat() {
-        if (complete) {
-            again();
-        }
-        match(0);
-        miss(false);
-        playMoves(trick.moves);
-    }
-    function tryMove(move: TrickMove) {
-        if (move !== trick.moves[matched]) {
-            miss(true);
-            return;
-        }
-        miss(false);
-        match(matched + 1);
-        if (!reduced && matched + 1 === trick.moves.length) {
-            playMoves(['Hop', 'Wiggle']);
-        }
-    }
-    if (complete) {
-        return (
-            <>
-                <strong role="status">Perfect match! ★ {trick.name}</strong>
-                <p>{trick.moves.join(' · ')}</p>
-                <button className="primary" onClick={repeat}>Play again</button>
-            </>
-        );
-    }
-    return (
-        <>
-            <strong role="status">
-                {cue ? 'Watch me · ' + cue : turn}
-            </strong>
-            <p>{trick.moves.map((move, index) => index < matched ? move : '○').join(' · ')}</p>
-            <div className="trick-row">
-                {moves.map((move) => <button key={move} disabled={!!cue} onClick={() => tryMove(move)}>{move}</button>)}
-            </div>
-            <button disabled={!!cue} onClick={repeat}>Watch again</button>
-        </>
-    );
 }
 
 interface TrickRemoval {
@@ -385,99 +318,6 @@ function SavedTrick({ trick, locked, step, setRemoval, show, copy, forget }: Sav
                     Forget
                 </button>
             </div>
-        </div>
-    );
-}
-
-interface TeachingControls {
-    readonly children: ReactNode;
-    readonly tricks: readonly CompanionTrick[];
-    readonly locked: boolean;
-    readonly playMoves: Playback['playMoves'];
-    readonly save: (trick: CompanionTrick) => void;
-}
-
-const moves: readonly TrickMove[] = ['Hop', 'Spin', 'Wiggle'];
-
-function TeachTrick({ children, tricks, locked, playMoves, save }: TeachingControls) {
-    const [draft, setDraft] = useState<readonly TrickMove[]>([]);
-    const [name, rename] = useState('');
-    const title = name.trim();
-    const taken = tricks.some((trick) => trick.name.toLowerCase() === title.toLowerCase());
-    const full = tricks.length === 3;
-    function edit(next: readonly TrickMove[]) {
-        setDraft(next);
-        playMoves(next, 'edit');
-    }
-    function teach() {
-        save({ name: title, moves: draft });
-        setDraft([]);
-        rename('');
-        playMoves(draft);
-    }
-    return (
-        <>
-            <div className="trick-pages">
-                {children}
-                {!full && (
-                    <>
-                        <label>
-                            Trick name<input
-                                maxLength={20}
-                                value={name}
-                                placeholder="Ripple"
-                                aria-invalid={taken}
-                                onChange={(event) => rename(event.target.value)}
-                            />
-                        </label>
-                        {taken && <small role="alert">Choose a different name.</small>}
-                        <p>{draft.join(' · ') || 'Tap up to five moves in order.'}</p>
-                        <MoveButtons draft={draft} locked={locked} edit={edit} />
-                        {!draft.length && (
-                            <button
-                                aria-label="Try Hop then Spin"
-                                disabled={locked}
-                                onClick={() => edit(['Hop', 'Spin'])}
-                            >
-                                Try Hop → Spin
-                            </button>
-                        )}
-                    </>
-                )}
-            </div>
-            {!full && (
-                <div className="trick-row">
-                    <button disabled={locked || !draft.length} onClick={() => playMoves(draft)}>Preview</button>
-                    <button className="primary" disabled={locked || !draft.length || !title || taken} onClick={teach}>
-                        Teach trick
-                    </button>
-                </div>
-            )}
-        </>
-    );
-}
-
-interface MoveButtonProps {
-    readonly draft: readonly TrickMove[];
-    readonly locked: boolean;
-    readonly edit: (next: readonly TrickMove[]) => void;
-}
-
-function MoveButtons({ draft, locked, edit }: MoveButtonProps) {
-    return (
-        <div className="trick-row trick-moves">
-            {moves.map((move) => (
-                <button
-                    key={move}
-                    disabled={locked || draft.length === 5}
-                    onClick={() => edit([...draft, move])}
-                >
-                    {move}
-                </button>
-            ))}
-            <button disabled={locked || !draft.length} onClick={() => edit(draft.slice(0, -1))}>
-                Undo
-            </button>
         </div>
     );
 }

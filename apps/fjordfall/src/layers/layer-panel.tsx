@@ -1,16 +1,8 @@
 import { useRef } from 'react';
 import { AREA, MAX_DEPTH } from '../drawing/extrusion.ts';
 import type { Studio } from '../world/studio.ts';
-import {
-    composeDrawing,
-    directions,
-    drawingLayer,
-    layerLimit,
-    layerSpan,
-    layerStart,
-    offsetLimit,
-    type DrawingLayer
-} from './drawing-layers.ts';
+import { composeDrawing, directions, drawingLayer, layerLimit, type DrawingLayer } from './drawing-layers.ts';
+import { layerSpan, layerStart, offsetLimit } from './layer-depth.ts';
 import './layers.css';
 
 interface LayerProps {

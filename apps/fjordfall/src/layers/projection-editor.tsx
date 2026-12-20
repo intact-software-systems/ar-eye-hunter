@@ -1,20 +1,22 @@
 import { Redo2, Undo2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-
 import { Swatches } from '../drawing/drawing-tools.tsx';
 import { FaceFinish } from '../materials/surface-editor.tsx';
 import { brushTexture, directions, textures, type TextureBrush } from '../materials/texture-brush.ts';
-import type { WorldObject } from '../world/fjord-world.ts';
-import type { Studio } from '../world/studio.ts';
-import { editProjection, projectBlocks, resolveDrawingSide, sides, type ProjectionEdit } from './block-projections.ts';
-import { ProjectionCanvas, type FaceSelection, type ProjectionSample } from './projection-canvas.tsx';
+import { type WorldObject } from '../world/fjord-world.ts';
+import { type Studio } from '../world/studio.ts';
+import { editProjection, projectBlocks, sides, type ProjectionEdit } from './block-projections.ts';
+import { type FaceSelection } from './projection-canvas.tsx';
 import { texturePreview } from './texture-preview.ts';
+
 import './projections.css';
+import { ProjectionGrid } from './projection-grid.tsx';
 
 interface Props {
     readonly studio: Studio;
     readonly item: WorldObject;
 }
+
 export function ProjectionEditor({ studio, item }: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [open, setOpen] = useState(false);
@@ -39,6 +41,7 @@ export function ProjectionEditor({ studio, item }: Props) {
 type ViewTool = ProjectionEdit['action'] | 'Finish' | 'Texture';
 
 const strokeHint = 'Tap or drag on a view. Use arrows and Enter for one block.';
+
 const toolHints: Record<ViewTool, string> = {
     Finish: 'Pick one face. Tap a block or use arrows and Enter.',
     Face: 'Paint only the side you see.',
@@ -170,6 +173,7 @@ interface ProjectionHistoryProps {
     readonly count: number;
     readonly notify: (issue: string) => void;
 }
+
 function ProjectionHistory({ studio, count, notify }: ProjectionHistoryProps) {
     function history(redo: boolean) {
         studio.history(redo);
@@ -228,43 +232,5 @@ function ProjectionTools({ studio, action, erase, choose, notify }: ProjectionTo
                 </label>
             )}
         </>
-    );
-}
-
-interface ProjectionGridProps {
-    readonly sample?: (side: typeof sides[number], points: readonly number[]) => ProjectionSample;
-    readonly item: WorldObject;
-    readonly views: ReturnType<typeof projectBlocks>;
-    readonly apply: (side: typeof sides[number], points: number[]) => void;
-}
-
-function ProjectionGrid({ item, views, apply, sample }: ProjectionGridProps) {
-    const [single, expand] = useState('');
-    const drawingSide = resolveDrawingSide(item.forward);
-    return (
-        <div className="projection-grid" data-single={!!single}>
-            {sides.filter((side) => !single || side === single).map((side) => (
-                <section key={side}>
-                    <button
-                        aria-description={side === drawingSide ? side + ' · Drawing side' : undefined}
-                        aria-label={single ? 'All views' : 'Expand ' + side}
-                        onClick={() => expand(single ? '' : side)}
-                    >
-                        <span>{side} {single ? '· All views' : '↗'}</span>
-                        {side === drawingSide && <span className="drawing-side">Drawing side</span>}
-                    </button>
-                    <div>
-                        <ProjectionCanvas
-                            side={side}
-                            view={views[side]}
-                            palette={item.sketch.palette}
-                            texture={texturePreview(item, views[side])}
-                            sample={sample && ((points) => sample(side, points))}
-                            apply={(points) => apply(side, points)}
-                        />
-                    </div>
-                </section>
-            ))}
-        </div>
     );
 }

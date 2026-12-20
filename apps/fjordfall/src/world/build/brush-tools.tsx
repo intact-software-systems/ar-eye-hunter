@@ -57,7 +57,7 @@ export function BrushTools({ studio }: { readonly studio: Studio; }) {
     const local = sculpt && localSculptName(brush.shape);
     const wrap = brush.shape === 'Wrap';
     const paint = mode === 'Create' && tool === 'Paint';
-    const showSize = !wrap && !['Fill', 'Push', 'Pull'].includes(brush.shape);
+    const showSize = !['Wrap', 'Fill', 'Push', 'Pull'].includes(brush.shape);
     function choose(value: Brush) {
         if (dragBrush) {
             studio.dragBrush(value);

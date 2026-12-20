@@ -6,12 +6,8 @@ import {
     surfaceEffects,
     type SurfaceFinish
 } from '../drawing/palette.ts';
-import {
-    finishFields,
-    type computeFinishArea,
-    type FinishChange,
-    type MixedFinish
-} from './finish-area.ts';
+import { type FinishChange } from './apply-finish.ts';
+import { finishFields, type computeFinishArea, type MixedFinish } from './finish-area.ts';
 import { MaterialSlider } from './material-slider.tsx';
 import { FinishLibrary } from './pattern-library.tsx';
 interface FinishControlsProps {

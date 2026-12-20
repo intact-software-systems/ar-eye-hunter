@@ -1,38 +1,20 @@
-import {
-    useLayoutEffect,
-    useRef,
-    useState
-} from 'react';
-
+import { useLayoutEffect, useRef, useState } from 'react';
 import { originalStarter } from '../../layers/editable-starters.ts';
-import type { CompanionMovement } from '../../play/travelling-companion.ts';
+import { type CompanionMovement } from '../../play/travelling-companion.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
-import type { Terrain } from '../../terrain/landscapes.ts';
-import { starterTerrain } from '../../terrain/starter-terrain.ts';
 import { WorldChoices } from '../../terrain/world-choices.tsx';
-import {
-    createWorld,
-    projectName,
-    type FjordWorld,
-    type WorldObject
-} from '../fjord-world.ts';
+import { type WorldObject } from '../fjord-world.ts';
 import { type Destination } from '../release-creation.ts';
-import {
-    launches,
-    launchTypes,
-    prepareLaunch,
-    type Launch,
-    type LaunchKind,
-    type LaunchSearch
-} from '../release/launch.ts';
-import type { Studio } from '../studio.ts';
+import { launches, launchTypes, type Launch, type LaunchKind, type LaunchSearch } from '../release/launch.ts';
+import { type Studio } from '../studio.ts';
 import { CompanionPreview } from './companion-preview.tsx';
-import { friendNotice, useLaunchRelease } from './launch-actions.tsx';
+import { friendNotice } from './launch-actions.tsx';
 import { LaunchHeader } from './launch-header.tsx';
 import { LaunchPlacement } from './launch-placement.tsx';
 import { MovementPicker } from './movement-picker.tsx';
 
 import './launch-studio.css';
+import { useLaunchPlacement, type PlacementInput } from './use-launch-placement.ts';
 
 export interface LaunchStudioProps {
     readonly here?: boolean;
@@ -49,14 +31,6 @@ export interface LaunchChoice {
     readonly source: WorldObject;
     readonly destination: Destination;
     readonly initial: LaunchSearch | Launch;
-}
-
-export function createLaunchWorld(studio: Studio, landscape: Terrain['landscape']): FjordWorld {
-    return {
-        ...createWorld(studio.nextId()),
-        name: projectName(landscape, studio.snapshot().worlds),
-        terrain: starterTerrain(landscape)
-    };
 }
 
 function suggestedMovement(source: WorldObject): CompanionMovement {
@@ -83,59 +57,6 @@ function launchHint(kind: LaunchKind | undefined, model: WorldObject, companion:
         return model.travelDesign.gait.kind + ' as a copy of your drawing.';
     }
     return kind ? launches[kind].hint : 'Choose how to enter the world with a copy.';
-}
-
-interface PlacementInput {
-    readonly withoutWings?: true;
-    readonly named: boolean;
-    readonly studio: Studio;
-    readonly kind: LaunchKind | undefined;
-    readonly source: WorldObject;
-    readonly model: WorldObject;
-    readonly companion: CompanionMovement | undefined;
-}
-
-function useLaunchPlacement({ named, studio, kind, source, model, companion, withoutWings }: PlacementInput) {
-    const [choice, setChoice] = useState<LaunchChoice>();
-    const [error, report] = useState('');
-    const { friendLocked, release, another } = useLaunchRelease(studio);
-    function select(destination: Destination, action: 'water' | 'meet' | 'preview' = 'preview') {
-        if (!kind) {
-            return;
-        }
-        const world = typeof destination === 'string' ? createLaunchWorld(studio, destination) : destination;
-        const initial = prepareLaunch({
-            source: model,
-            origin: named ? undefined : studio.snapshot().world,
-            kind,
-            destination: world,
-            nextId: studio.nextId,
-            companion
-        });
-        if (action === 'water' && (typeof initial === 'string' || 'issue' in initial || initial.surface !== 'Water')) {
-            studio.message('No clear water for this companion. Try another area on the map.');
-            return;
-        }
-        if (typeof initial === 'string') {
-            report(initial);
-            return;
-        }
-        report('');
-        if (action === 'meet' && !('issue' in initial)) {
-            release({ source, model, destination, withoutWings }, initial, true);
-            return;
-        }
-        setChoice({ source, model, destination, withoutWings, initial });
-    }
-    return {
-        friendLocked,
-        another,
-        choice,
-        cancelPlacement: () => setChoice(undefined),
-        error,
-        select,
-        clearError: () => report('')
-    };
 }
 
 export function LaunchStudio({ studio, source, back, cancel, travel, here }: LaunchStudioProps) {
@@ -294,6 +215,7 @@ interface LaunchSourceProps extends Pick<PlacementInput, 'model' | 'source' | 'k
     readonly name: string;
     readonly rename: (name: string) => void;
 }
+
 function LaunchSource({ model, source, kind, companion, name, rename }: LaunchSourceProps) {
     return (
         <div className="launch-source" data-movement={companion}>

@@ -9,11 +9,12 @@ import type { CompanionMovement } from './travelling-companion.ts';
 // Only propose destinations. The normal collision sweep still owns every step there.
 export function chooseCorner(world: FjordWorld, home: WorldObject, movement: CompanionMovement) {
     const { terrain } = world;
+    const flying = movement === 'Fly';
     const bounds = computeFootprint(home);
     const attractors = world.objects.filter((item) =>
         movement === 'Swim'
             ? item.abilities?.enabled.includes('Float')
-            : movement === 'Fly'
+            : flying
             ? item.id !== home.id && materialFor(item) === 'Metal'
             : item.name === 'Bed' ||
                 (terrain?.night && (item.name === 'Window' || item.abilities?.enabled.includes('Light up')))
@@ -37,7 +38,8 @@ export function chooseCorner(world: FjordWorld, home: WorldObject, movement: Com
                 [[-1, 0], [1, 0], [0, 1], [0, -1]].some(([dx, dz]) =>
                     terrainCell(terrain, { x: Math.floor(x) + dx, y: y + 1, z: Math.floor(z) + dz }) === 'Leaves'
                 );
-            const score = landmark || shade ? 10 - distance : movement === 'Fly' ? y - distance / 10 : -distance;
+            const ordinary = flying ? y - distance / 10 : -distance;
+            const score = landmark || shade ? 10 - distance : ordinary;
             if (score > best) {
                 spot = { x, z };
                 best = score;

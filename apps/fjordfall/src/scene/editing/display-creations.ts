@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { computeFootprint } from '../../world/geometry/footprint.ts';
 import { CreationMesh } from '../creations/creation-mesh.ts';
-
 import type { ScenePreview, SceneStage } from '../rendering/scene-stage.ts';
 import { movingSpace } from './moving-clearance.ts';
 
@@ -37,11 +36,7 @@ export function displayCreations(
         const entry = stage.objects.get(item.id) ?? add(stage, item);
         const placing = preview && preview.ghosts.includes(item.id);
         const mesh = entry.root;
-        const gesture = stage.partTool?.object === item.id ? stage.partTool.gesture : undefined;
-        const point = gesture?.kind === 'Path' && gesture.cursor !== undefined
-            ? gesture.points[gesture.cursor]
-            : undefined;
-        const at = point ? { ...item, ...point } : item;
+        const at = pathPosition(item, stage);
         mesh.position.set(at.x, preview && preview.isolated ? 0 : stage.base(at), at.z);
         if (stage.lighthouse && item.id === 'lighthouse') {
             stage.lighthouse.root.position.copy(mesh.position);
@@ -52,20 +47,29 @@ export function displayCreations(
             projectShadow(stage, count++, entry);
         }
         showCreation(stage, entry, placing);
-        if (selected === item.id) {
-            stage.showSelection(entry, preview && preview.invalid);
-            const space = placing && movingSpace(item);
-            if (space) {
-                const y = mesh.position.y + space.bottom;
-                const box = stage.selection.box;
-                box.expandByPoint(new THREE.Vector3(item.x - space.width / 2, y, item.z - space.depth / 2));
-                box.expandByPoint(
-                    new THREE.Vector3(item.x + space.width / 2, y + space.height, item.z + space.depth / 2)
-                );
-            }
+        if (selected !== item.id) {
+            continue;
+        }
+        stage.showSelection(entry, preview && preview.invalid);
+        const space = placing && movingSpace(item);
+        if (space) {
+            const y = mesh.position.y + space.bottom;
+            const box = stage.selection.box;
+            box.expandByPoint(new THREE.Vector3(item.x - space.width / 2, y, item.z - space.depth / 2));
+            box.expandByPoint(
+                new THREE.Vector3(item.x + space.width / 2, y + space.height, item.z + space.depth / 2)
+            );
         }
     }
     stage.smoke.show(stage.objects.values());
+}
+
+function pathPosition(item: WorldObject, stage: SceneStage) {
+    const gesture = stage.partTool?.object === item.id ? stage.partTool.gesture : undefined;
+    const point = gesture?.kind === 'Path' && gesture.cursor !== undefined
+        ? gesture.points[gesture.cursor]
+        : undefined;
+    return point ? { ...item, ...point } : item;
 }
 
 function removeOutdated(stage: SceneStage, objects: readonly WorldObject[]) {

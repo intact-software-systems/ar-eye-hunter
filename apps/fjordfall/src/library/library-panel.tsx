@@ -1,30 +1,21 @@
 import { BookOpen } from 'lucide-react';
-import {
-    useEffect,
-    useRef,
-    useState,
-    type ReactNode
-} from 'react';
-
-import type { Either } from '@shared/resilience/Either.ts';
-
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { RecipeLibrary } from '../abilities/recipes/recipe-library.tsx';
 import { LibraryPostcards } from '../controls/album/photo-album.tsx';
 import { FinishLibrary, PatternLibrary } from '../materials/pattern-library.tsx';
 import { Thumbnail } from '../rules/target-picker.tsx';
-import type { Studio } from '../world/studio.ts';
+import { type Studio } from '../world/studio.ts';
 import { LibraryBackupPanel } from './backup/library-backup-panel.tsx';
 import { LibraryAccount } from './library-account.tsx';
-import { LibraryCard, WorkingDraftCard } from './library-card.tsx';
+import { LibraryCard } from './library-card.tsx';
 import { versionHeads, type LibraryVersion } from './library-version.ts';
 import { LivingGallery } from './living-gallery.tsx';
 import { SaveVersionControls } from './save-version-controls.tsx';
-import type { WorkingDraft, WorkingDraftList } from './working-drafts.ts';
-import './library.css';
+import { WorkingDraftCard } from './working-draft-card.tsx';
+import { type WorkingDraft, type WorkingDraftList } from './working-drafts.ts';
 
-export type ChangeVersions = (
-    work: Promise<Either<string, LibraryVersion[]>>
-) => Promise<Either<string, LibraryVersion[]>>;
+import './library.css';
+import { useVersions } from './use-versions.ts';
 
 export interface LibraryActions {
     readonly studio: Studio;
@@ -42,16 +33,7 @@ interface LibraryProps {
     readonly children: ReactNode;
 }
 
-interface Versions {
-    readonly versions: LibraryVersion[];
-    readonly notice: string | CardNotice;
-    readonly message: LibraryActions['message'];
-    readonly busy: boolean;
-    readonly fileSession: number;
-    readonly change: ChangeVersions;
-}
-
-interface CardNotice {
+export interface CardNotice {
     readonly cardId: string;
     readonly text: string;
 }
@@ -61,11 +43,6 @@ interface CollectionProps {
     readonly versions: LibraryVersion[];
     readonly ready: boolean;
     readonly actions: LibraryActions;
-}
-
-interface LoadedLibrary {
-    readonly studio: Studio;
-    readonly revision: number;
 }
 
 export function LibraryPanel({ studio, close, children, expanded, visible }: LibraryProps) {
@@ -144,57 +121,6 @@ export function LibraryPanel({ studio, close, children, expanded, visible }: Lib
             </details>
         </>
     );
-}
-
-function useVersions(studio: Studio, active: boolean): Versions {
-    const [versions, setVersions] = useState<LibraryVersion[]>([]);
-    const [notice, setNotice] = useState<string | CardNotice>('');
-    function message(text: string, cardId?: string) {
-        setNotice(cardId ? { cardId, text } : text);
-    }
-    const [fileSession, resetFiles] = useState(0);
-    const [loaded, setLoaded] = useState<LoadedLibrary>();
-    const [saving, setSaving] = useState(false);
-    const revision = studio.files.libraryRevision;
-    const ready = loaded?.studio === studio && loaded.revision === revision;
-    useEffect(() => {
-        if (!active) {
-            resetFiles((session) => session + 1);
-        }
-    }, [active]);
-    useEffect(() => {
-        if (!active) {
-            setLoaded(undefined);
-            setNotice((notice) => typeof notice === 'string' ? notice : '');
-            return;
-        }
-        if (saving || ready) {
-            return;
-        }
-        let current = true;
-        void studio.files.readVersions().then((result) => {
-            if (current) {
-                result.fold(message, setVersions);
-                setLoaded({ studio, revision });
-            }
-        });
-        return () => {
-            current = false;
-        };
-    }, [studio, revision, active, saving, ready]);
-    const change: ChangeVersions = async (work) => {
-        setSaving(true);
-        message('');
-        const result = await work;
-        if (result.right) {
-            setVersions(result.right);
-            // The result covers this write only. Reopening or a concurrent revision still needs a fresh read.
-            setLoaded((previous) => previous && { studio, revision: revision + 1 });
-        }
-        setSaving(false);
-        return result;
-    };
-    return { versions, notice, message, busy: saving || !ready, change, fileSession };
 }
 
 function Collection({ versions, actions, ready, children }: CollectionProps) {

@@ -1,6 +1,6 @@
 import { drawingGift } from '../library/drawing-gift.ts';
 import { createClip } from '../parts/animation.ts';
-import { turnPivot } from '../parts/assembly/attachment-fit.ts';
+import { turnPivot } from '../parts/assembly/attachment-pivot.ts';
 import { computePair, findPairs } from '../parts/pairs/part-pairs.ts';
 import { prepareIsland, swimTrial } from '../swimming/prepare-island.ts';
 import { replaceObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';

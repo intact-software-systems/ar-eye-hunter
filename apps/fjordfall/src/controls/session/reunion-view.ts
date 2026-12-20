@@ -2,9 +2,17 @@ import { idleInput, type PlayFrame, type PlayInput } from '../../play/solo-play.
 import { verticalFovDegrees } from '../../play/visibility.ts';
 import type { FjordWorld } from '../../world/fjord-world.ts';
 
+export interface ReunionView {
+    sample(input: PlayInput, manual: boolean): PlayInput;
+    present(frame: PlayFrame, aspect: number):
+        | { readonly changed: boolean; readonly frame: PlayFrame; readonly dismiss: () => void; }
+        | { readonly changed: boolean; readonly frame?: never; readonly dismiss?: never; }
+        | undefined;
+}
+
 // Each viewer can return independently. Holding forward to finish the
 // rescue shouldn't immediately dismiss the view on the helper's phone.
-export function createReunionView(world: FjordWorld) {
+export function createReunionView(world: FjordWorld): ReunionView | undefined {
     if (world.game?.outcome !== 'The Floating Village') {
         return;
     }

@@ -7,12 +7,8 @@ import { applyRecipe } from '../abilities/recipes/motion-recipe.ts';
 import { proposeTravel, withTravelPart } from '../abilities/travel-design.ts';
 import { travelParts } from '../abilities/travel-parts.ts';
 import { hiddenSupport } from '../drawing/block-mount.ts';
-import {
-    AREA,
-    computeVolume,
-    exposedFaces,
-    GRID_SIZE
-} from '../drawing/extrusion.ts';
+import { exposedFaces } from '../drawing/exposed-faces.ts';
+import { AREA, computeVolume, GRID_SIZE } from '../drawing/extrusion.ts';
 import { fishProfile } from '../drawing/fish-profile.ts';
 import { defaultBehavior } from '../play/autonomy.ts';
 import { resolveSwimHeading } from '../play/swimming/resolve-swim-heading.ts';

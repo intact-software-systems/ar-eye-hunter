@@ -38,6 +38,12 @@ class Planting extends THREE.InstancedMesh {
     }
 }
 
+const windowLights = [
+    { id: 'doorstep', offset: -.9, colour: '#ffae54' },
+    { id: 'market', offset: -.4, colour: '#ffc870' },
+    { id: 'workshop', offset: 0, colour: '#ffc870' }
+];
+
 export class VillageShore extends THREE.Group {
     // Give drawing lights first call on the shared four-lamp pool.
     lightWindows(
@@ -48,14 +54,11 @@ export class VillageShore extends THREE.Group {
         if (!night) {
             return;
         }
-        for (const id of ['doorstep', 'market', 'workshop']) {
+        for (const { id, offset, colour } of windowLights) {
             const root = objects.get(id)?.root;
             if (root?.visible) {
                 const { x, y, z } = root.position;
-                lamps.lightDrawing(
-                    { x, y: y + (id === 'market' ? -.4 : id === 'doorstep' ? -.9 : 0), z },
-                    id === 'doorstep' ? '#ffae54' : '#ffc870'
-                );
+                lamps.lightDrawing({ x, y: y + offset, z }, colour);
             }
         }
     }
@@ -67,21 +70,7 @@ export class VillageShore extends THREE.Group {
         const pines = new Planting('Spruce crowns', 36, new THREE.ConeGeometry(1, 1, 8));
         this.add(bank, this.flowers, pines);
         if (openChannel(terrain)) {
-            const foam = new Planting('Stream foam', 54, new THREE.IcosahedronGeometry(1));
-            for (const edge of [0, 2]) {
-                for (let i = 0; i < 24; i++) {
-                    if ((i + edge) % 7 === 3 || i % 5 === 1) {
-                        continue;
-                    }
-                    const x = (i - 11.5) * .142;
-                    const z = edge + (1 - edge) * (.075 + .08 * (1 + Math.cos(i * 1.64)));
-                    foam.place({
-                        color: i % 3 === 0 ? 0x8edcf1 : 0xe6ffff,
-                        position: [x, .018, z],
-                        size: [.078, .023, .037]
-                    });
-                }
-            }
+            const foam = streamFoam();
             this.add(foam);
             this.foam = foam;
         }
@@ -112,10 +101,10 @@ export class VillageShore extends THREE.Group {
                             color: 0x628c45,
                             position: [x + .1, y + .22, z],
                             size: [.048, size * 1.6, .065],
-                            lean: lean
+                            lean
                         });
                     }
-                    const bloom = i % 3 === 0 ? 0xff8574 : i % 3 === 1 ? 0xffdb70 : 0xfffbe6;
+                    const bloom = [0xff8574, 0xffdb70, 0xfffbe6][i % 3];
                     this.flowers.place({
                         color: 0x528845,
                         position: [x, y + .18, z + .08],
@@ -157,6 +146,25 @@ export class VillageShore extends THREE.Group {
         this.removeFromParent();
         disposeTree(this);
     }
+}
+
+function streamFoam() {
+    const foam = new Planting('Stream foam', 54, new THREE.IcosahedronGeometry(1));
+    for (const edge of [0, 2]) {
+        for (let i = 0; i < 24; i++) {
+            if ((i + edge) % 7 === 3 || i % 5 === 1) {
+                continue;
+            }
+            const x = (i - 11.5) * .142;
+            const z = edge + (1 - edge) * (.075 + .08 * (1 + Math.cos(i * 1.64)));
+            foam.place({
+                color: i % 3 === 0 ? 0x8edcf1 : 0xe6ffff,
+                position: [x, .018, z],
+                size: [.078, .023, .037]
+            });
+        }
+    }
+    return foam;
 }
 
 function openChannel(terrain: Terrain) {

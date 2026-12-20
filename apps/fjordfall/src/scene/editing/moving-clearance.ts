@@ -20,11 +20,19 @@ function motionBounds(item: WorldObject, terrain: FjordWorld['terrain'], space =
     return { x: item.x, z: item.z, width: space.width, depth: space.depth, yaw: 0, bottom, top: bottom + space.height };
 }
 
+interface MovingClearance extends ReturnType<typeof computePreviewBounds> {
+    readonly obstacle: string | undefined;
+}
+
+interface MovingClearanceCheck {
+    (item: WorldObject, neighbours: readonly WorldObject[]): MovingClearance | undefined;
+}
+
 // During a drag the scenery is unchanged. Cache its swept bounds only for
 // this terrain and let old object revisions disappear as they are replaced.
-export function createMovingClearanceCheck(terrain: FjordWorld['terrain']) {
+export function createMovingClearanceCheck(terrain: FjordWorld['terrain']): MovingClearanceCheck {
     const bounds = new WeakMap<WorldObject, ReturnType<typeof motionBounds>>();
-    return function movingClearance (item: WorldObject, neighbours: readonly WorldObject[]) {
+    return function movingClearance (item, neighbours) {
         const space = movingSpace(item);
         if (!space) {
             return;

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 
 import type { CloudLibrary } from './cloud-library.ts';
-import { Preview } from './library-card.tsx';
 import type { LibraryActions } from './library-panel.tsx';
 import { versionHeads, type LibraryVersion } from './library-version.ts';
+import { Preview } from './portrait-card.tsx';
 import { versionHistory } from './version-history.ts';
 
 export function AccountCopies(

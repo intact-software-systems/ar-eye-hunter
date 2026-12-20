@@ -3,7 +3,7 @@ import { neighbours } from '../../drawing/outline-regions.ts';
 import { canAdjustOutlineDepth } from '../../drawing/outline-volume.ts';
 import type { Drawing } from '../../layers/drawing-layers.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { nearestContact } from '../assembly/attachment-fit.ts';
+import { nearestContact } from '../assembly/attachment-pivot.ts';
 import { matchRegions } from './match-regions.ts';
 import type { PairSide, PartPair } from './part-pairs.ts';
 

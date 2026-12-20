@@ -7,8 +7,8 @@ import {
 
 import type { Studio } from '../../world/studio.ts';
 import { downloadJson } from '../download-json.ts';
-import type { ChangeVersions } from '../library-panel.tsx';
 import type { LibraryVersion } from '../library-version.ts';
+import { type ChangeVersions } from '../use-versions.ts';
 import {
     libraryBackup,
     readBackup,

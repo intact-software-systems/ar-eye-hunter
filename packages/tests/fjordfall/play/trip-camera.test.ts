@@ -8,8 +8,9 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay, type Camera } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { nearClip, verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
+import { lagoonSites } from '../../../../apps/fjordfall/src/terrain/lagoon-sites.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
-import { cameraDepth, lagoonSites } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
+import { cameraDepth } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 function phoneLens(camera: Camera) {

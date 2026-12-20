@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { lagoonSites } from '../../../../apps/fjordfall/src/terrain/lagoon-sites.ts';
 import { createTerrain, type Terrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
-import { lagoonSites, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
+import { swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const terrain = createTerrain('Archipelago', 256, 715);

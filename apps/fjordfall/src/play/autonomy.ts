@@ -73,6 +73,15 @@ function cargoGoal(body: PlayObject, settings: Behavior, space: PlaySpace) {
     unloadCargo(cargo, dock, space);
 }
 
+function abilityDestination(options: WorldObject['abilities']) {
+    if (options?.enabled.includes('Follow')) {
+        return 'Follow';
+    }
+    if (options?.enabled.includes('Move')) {
+        return 'Patrol';
+    }
+}
+
 export function destinationFor(body: PlayObject, context: Context): GroundPoint | undefined {
     const settings = body.item.behavior;
     const options = body.item.abilities;
@@ -82,16 +91,12 @@ export function destinationFor(body: PlayObject, context: Context): GroundPoint 
         context.players.map((player) => player.driver?.box ?? player.pedestrian).sort((a, b) =>
             distance(a) - distance(b)
         )[0];
-    const kind = settings?.kind ??
-        (options?.enabled.includes('Follow') ? 'Follow' : options?.enabled.includes('Move') ? 'Patrol' : undefined);
+    const kind = settings?.kind ?? abilityDestination(options);
     if (body.inspection) {
         if (!context.call) {
             return inspectStep(body, context.space, context.tick);
         }
         body.inspection = undefined;
-    }
-    if (!kind) {
-        return;
     }
     if (kind === 'Patrol') {
         if (!settings && options?.moveNearby && (!nearest || distance(nearest) > nearbyRadius)) {

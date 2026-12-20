@@ -218,22 +218,24 @@ function openCamera(scene: FjordScene, { mode, pending, companions, picking, wor
     if (mode !== 'Build' && mode !== 'Create') {
         return;
     }
-    const purpose = picking ? 'target' : pending ? 'placement' : undefined;
+    const identity = { worldId, room };
+    if (picking) {
+        if (scene.edit({ ...identity, purpose: 'target', mode: 'Build' }) === 'fresh') {
+            scene.focus(undefined);
+        }
+        return;
+    }
     const opened = scene.edit({
-        purpose,
-        companions: picking ? undefined : companions,
-        mode: picking ? 'Build' : mode,
-        worldId,
-        room,
-        item: picking ? undefined : pending ?? from
+        ...identity,
+        purpose: pending ? 'placement' : undefined,
+        companions,
+        mode,
+        item: pending ?? from
     });
     if (opened !== 'fresh') {
         return;
     }
-    if (purpose === 'placement') {
+    if (pending) {
         scene.orbit(0, 0.35, companions?.length ? 1.2 : 2.5);
-    }
-    if (picking) {
-        scene.focus(undefined);
     }
 }

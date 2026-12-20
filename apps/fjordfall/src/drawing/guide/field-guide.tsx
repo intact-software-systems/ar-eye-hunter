@@ -1,29 +1,16 @@
 import { CircleHelp } from 'lucide-react';
-import {
-    useEffect,
-    useRef,
-    useState
-} from 'react';
-
-import { ModelPreview } from '../../controls/trick-stage.tsx';
-import { createObject, createWorld } from '../../world/fjord-world.ts';
-import type { StudioView } from '../../world/studio-view.ts';
-import type { Studio } from '../../world/studio.ts';
-import { createTrout } from '../create-trout.ts';
+import { useEffect, useRef, useState } from 'react';
+import { type StudioView } from '../../world/studio-view.ts';
+import { type Studio } from '../../world/studio.ts';
 import { palette } from '../palette.ts';
 import { AdventureDemo } from './adventure-demo.tsx';
-import {
-    adventures,
-    adventureWorld,
-    type Adventure
-} from './adventures.ts';
+import { adventures, adventureWorld, type Adventure } from './adventures.ts';
 import { ChallengeHints } from './challenge-hints.tsx';
-import {
-    challenges,
-    starter
-} from './starters.ts';
-import type { useChallenge } from './use-challenge.ts';
+import { challenges, starter } from './starters.ts';
+import { type useChallenge } from './use-challenge.ts';
+
 import './field-guide.css';
+import { OrbitPractice } from './orbit-practice.tsx';
 
 const tips = [
     ['Draw', 'Paint the grid or start a challenge. Make 3D opens a private workshop.'],
@@ -48,6 +35,7 @@ const tips = [
     ['Friends', 'Choose Bring to life → Make a friend. Use the paw in Play for tricks and Decorate house.'],
     ['Postcards', 'In Play, open the menu → Photo mode → Save to album. Find Postcards in My library.']
 ];
+
 const toolTips = {
     Pencil: 'Tap a square on the grid or drag to draw a line.',
     Brush: 'Drag across the grid to paint a wide stroke.',
@@ -107,6 +95,7 @@ function Illustration({ entry }: { entry: typeof challenges[number]; }) {
         </svg>
     );
 }
+
 interface GuideProps {
     readonly studio: Studio;
     readonly challengeState: ReturnType<typeof useChallenge>;
@@ -162,9 +151,11 @@ export function FieldGuide({ studio, challengeState }: GuideProps) {
         </>
     );
 }
+
 interface ContentsProps extends GuideProps {
     readonly close: () => void;
 }
+
 function GuideContents({ studio, challengeState, close }: ContentsProps) {
     const [search, find] = useState('');
     const [step, tour] = useState<number>();
@@ -225,9 +216,11 @@ function GuideContents({ studio, challengeState, close }: ContentsProps) {
         </>
     );
 }
+
 interface ChallengeListProps extends ContentsProps {
     readonly matches: (text: string) => boolean;
 }
+
 function GuideChallenges({ studio, challengeState, close, matches }: ChallengeListProps) {
     const { begin, completed } = challengeState;
     const { world, draft, editing, pending, status, draftSaving } = studio.snapshot();
@@ -281,11 +274,13 @@ function GuideChallenges({ studio, challengeState, close, matches }: ChallengeLi
         </>
     );
 }
+
 interface AdventureListProps extends ContentsProps {
     readonly matches: (text: string) => boolean;
     readonly completed: readonly string[];
     readonly disabled: boolean;
 }
+
 function AdventureList({ matches, completed, disabled, studio, challengeState, close }: AdventureListProps) {
     async function start(entry: Adventure) {
         const project = adventureWorld(entry.name, studio.nextId(), studio.snapshot().worlds);
@@ -325,41 +320,4 @@ function AdventureList({ matches, completed, disabled, studio, challengeState, c
                 </div>
             </article>
         ));
-}
-
-function OrbitPractice() {
-    const [drawing] = useState(() =>
-        createObject({ ...createWorld('tour'), sketch: createTrout() }, 'trout', { x: 0, z: 0 })
-    );
-    const [yaw, turn] = useState(0);
-    const drag = useRef<{ pointer: number; x: number; start: number; } | undefined>(undefined);
-    return (
-        <>
-            <div
-                className="orbit-practice"
-                onPointerDown={(event) => {
-                    if (!event.isPrimary || event.button !== 0) {
-                        return;
-                    }
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    drag.current = { pointer: event.pointerId, x: event.clientX, start: yaw };
-                }}
-                onPointerMove={(event) => {
-                    const held = drag.current;
-                    if (held?.pointer === event.pointerId) {
-                        turn(held.start + (event.clientX - held.x) * Math.PI / event.currentTarget.clientWidth);
-                    }
-                }}
-                onLostPointerCapture={() => {
-                    drag.current = undefined;
-                }}
-            >
-                <ModelPreview drawing={drawing} level={1} paused label="Practice trout" yaw={yaw} />
-            </div>
-            <div className="row">
-                <small>Drag to turn</small>
-                <button onClick={() => turn(yaw + Math.PI / 4)}>Turn trout</button>
-            </div>
-        </>
-    );
 }

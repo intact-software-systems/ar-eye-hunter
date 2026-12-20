@@ -1,11 +1,4 @@
-import {
-    Box,
-    Boxes,
-    Pencil,
-    Play,
-    Redo2,
-    Undo2
-} from 'lucide-react';
+import { Box, Boxes, Pencil, Play, Redo2, Undo2 } from 'lucide-react';
 import { useRef, type MouseEvent } from 'react';
 
 import { FieldGuide } from '../../drawing/guide/field-guide.tsx';
@@ -17,6 +10,7 @@ import { ObjectCommands } from '../build/object-commands.tsx';
 import type { SoundBank } from '../sound-bank.ts';
 import { HomeButton } from './home-button.tsx';
 import { ResumePaper } from './resume-paper.tsx';
+import { SaveState } from './save-state.tsx';
 import { useCreationBack } from './use-creation-back.ts';
 
 interface StudioHeaderProps {
@@ -128,7 +122,9 @@ function History({ studio }: { readonly studio: Studio; }) {
         studio.history(redo);
         if (event.detail === 0) {
             requestAnimationFrame(() => {
-                if (button.disabled && (document.activeElement === button || document.activeElement === document.body)) {
+                if (
+                    button.disabled && (document.activeElement === button || document.activeElement === document.body)
+                ) {
                     button.parentElement?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
                 }
             });
@@ -165,11 +161,15 @@ function History({ studio }: { readonly studio: Studio; }) {
 function EnterWorld({ studio, audio, resume }: Pick<StudioHeaderProps, 'studio' | 'audio' | 'resume'>) {
     const room = studio.room;
     const { pending, mode } = studio.snapshot();
-    const label = room && !room.host ? 'Host starts' : resume ? 'Resume play' : 'Enter world';
+    const [label, shortLabel, action = label] = room && !room.host
+        ? ['Host starts', 'Host']
+        : resume
+        ? ['Resume play', 'Resume']
+        : ['Enter world', 'Play', 'Play · Enter world'];
     return (
         <button
             className={mode === 'Build' && !pending ? 'enter-world primary' : 'enter-world'}
-            aria-label={label === 'Enter world' ? 'Play · Enter world' : label}
+            aria-label={action}
             title={label}
             disabled={!!pending || room && (!room.host || room.offline || room.edits.saving)}
             onClick={() => {
@@ -180,57 +180,7 @@ function EnterWorld({ studio, audio, resume }: Pick<StudioHeaderProps, 'studio' 
         >
             <Play fill="currentColor" />
             <span className="full-label">{label}</span>
-            <span className="short-label">{room && !room.host ? 'Host' : resume ? 'Resume' : 'Play'}</span>
+            <span className="short-label">{shortLabel}</span>
         </button>
-    );
-}
-
-function SaveState({ studio, showWorlds }: { studio: Studio; showWorlds: () => void; }) {
-    const room = studio.room;
-    const { pending, status, draftSaving, draftSaveFailed, mode, draftNotice, noticeKind } = studio.snapshot();
-    if (room) {
-        return (
-            <button className="save" onClick={showWorlds}>
-                {room.offline ? 'Offline' : room.edits.waitingForOwner
-                    ? 'In review'
-                    : room.reviews.pending.length
-                    ? 'Review ' + room.reviews.pending.length
-                    : (room.host ? 'Host' : 'Guest') + ' · ' + room.head.revision}
-            </button>
-        );
-    }
-    const creating = mode === 'Create';
-    const checking = status === 'Saved' && (draftSaveFailed || creating && !!draftNotice);
-    const saving = status === 'Saving' || status === 'Saved' && (draftSaving || studio.savingPlacement);
-    const failed = status === 'Retry' || status === 'Conflict' || checking;
-    const preview = mode === 'Build' && pending && !saving && !failed;
-    const label = checking ? 'Check draft' : saving ? 'Saving' : preview ? 'Preview' : status;
-    let detail: string = label;
-    if (studio.savingPlacement) {
-        detail = 'Saving copy';
-    }
-    else if (creating && status === 'Saved' && !checking) {
-        detail = draftSaving ? 'Saving draft' : 'Draft saved';
-    }
-
-    return (
-        <div
-            className="save"
-            aria-live={noticeKind === 'saving-copy' ? 'off' : undefined}
-            role={failed ? 'alert' : 'status'}
-            data-saving={saving}
-            data-preview={!!preview}
-        >
-            {status === 'Retry' && <span>Failed</span>}
-            <button
-                disabled={status !== 'Retry' && (failed || saving || !creating || status !== 'Saved')}
-                title={detail === 'Draft saved' ? 'Open My library to save a version' : undefined}
-                aria-description={detail === 'Draft saved' ? 'Open My library to save a version' : undefined}
-                onClick={() => status === 'Retry' ? void studio.files.save() : showWorlds()}
-                aria-label={label}
-            >
-                <span>{detail}</span>
-            </button>
-        </div>
     );
 }

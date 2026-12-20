@@ -29,6 +29,8 @@ export function pilotSeat(mesh: CreationMesh) {
     let best = Infinity;
     // Prefer a high, central patch with neighbours at the same level over a lip.
     const fixed = Array.from(roof.values()).some(({ piece }) => !piece.part?.clip);
+    const radius = size.x >= size.y ? Math.max(1, Math.round(.38 * scale / BLOCK_SIZE)) : 1;
+    const seat = { roof, stride, radius, span };
     for (const [column, { piece, corner, row }] of roof) {
         if (fixed && piece.part?.clip) {
             continue;
@@ -43,16 +45,7 @@ export function pilotSeat(mesh: CreationMesh) {
         const high = side === 'Auto' && size.x < 2 ? 2 : .22;
         let score = Math.hypot(point.x - center.x, point.z - center.z) + high * (bounds.max.y - point.y);
         if (side === 'Auto' && size.x >= 2) {
-            // Check under both sides of the pilot. A central spout can be
-            // several voxels wide but still too narrow for the rider.
-            const radius = size.x >= size.y ? Math.max(1, Math.round(.38 * scale / BLOCK_SIZE)) : 1;
-            for (const dx of [-radius, radius]) {
-                const x = column % stride + dx;
-                const neighbour = x >= 0 && x < GRID_SIZE ? roof.get(column + dx) : undefined;
-                if (!neighbour || Math.abs(neighbour.row - row) > 2) {
-                    score += span * .35;
-                }
-            }
+            score += seatPenalty(seat, column, row);
         }
         for (const step of [-1, 1, -stride, stride]) {
             if (roof.get(column + step)?.row !== row) {
@@ -66,6 +59,27 @@ export function pilotSeat(mesh: CreationMesh) {
         }
     }
     return parent ? { parent, position, scale } : undefined;
+}
+
+interface Seat {
+    readonly roof: ReadonlyMap<number, Roof>;
+    readonly stride: number;
+    readonly radius: number;
+    readonly span: number;
+}
+
+// Check under both sides of the pilot. A central spout can be several
+// voxels wide but still too narrow for the rider.
+function seatPenalty({ roof, stride, radius, span }: Seat, column: number, row: number) {
+    let penalty = 0;
+    for (const dx of [-radius, radius]) {
+        const x = column % stride + dx;
+        const neighbour = x >= 0 && x < GRID_SIZE ? roof.get(column + dx) : undefined;
+        if (!neighbour || Math.abs(neighbour.row - row) > 2) {
+            penalty += span * .35;
+        }
+    }
+    return penalty;
 }
 
 function roofFaces(mesh: CreationMesh) {

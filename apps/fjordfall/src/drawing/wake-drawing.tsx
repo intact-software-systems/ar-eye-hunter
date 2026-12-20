@@ -1,5 +1,5 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { saveAnimation } from '../parts/animation-track.ts';
 import { Thumbnail } from '../rules/target-picker.tsx';

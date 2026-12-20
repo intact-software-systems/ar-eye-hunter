@@ -37,3 +37,25 @@ function nearbyEffect(session: SimulationState, player: Participant) {
         eligible: (body) => !!body.item.worldEffect
     })?.item.id;
 }
+
+interface EffectChange {
+    readonly source: string;
+    readonly start: boolean;
+    readonly view?: SwimmerView | 'Fly';
+}
+
+export function changeEffect(session: SimulationState, { source, start, view }: EffectChange) {
+    const control = effectControl(session, view);
+    if (!control || control.source !== source || control.active === start) {
+        return;
+    }
+    if (control.kind === 'Rainbow bridge') {
+        session.crossing.change(control);
+    }
+    else if (start) {
+        session.effects.start(control, session.tick);
+    }
+    else {
+        session.effects.stop();
+    }
+}

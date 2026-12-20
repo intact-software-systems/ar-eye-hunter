@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 
 import { StudioNotice } from '../../controls/actions/studio-notice.tsx';
 import type { FjordWorld, WorldObject } from '../fjord-world.ts';
-import { createLaunchWorld } from '../launch/launch-studio.tsx';
+import { createLaunchWorld } from '../launch/use-launch-placement.ts';
 import { releaseCreation } from '../release-creation.ts';
 import { LaunchPreview } from '../release/launch-preview.tsx';
 import { prepareWaterPlacement, type Launch } from '../release/launch.ts';

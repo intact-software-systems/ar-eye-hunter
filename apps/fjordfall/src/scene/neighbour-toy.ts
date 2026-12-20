@@ -1,6 +1,6 @@
 import { materialFor } from '../play/physics/material-physics.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { pin, visible } from './companion-interest.ts';
+import { pin, visible } from './attention-target.ts';
 import type { SceneStage } from './rendering/scene-stage.ts';
 
 export interface Neighbours {

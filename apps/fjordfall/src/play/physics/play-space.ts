@@ -1,19 +1,16 @@
 import { BLOCK_SIZE, GRID_SIZE } from '../../drawing/extrusion.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
 import { supportedTravel, type VehicleTravel } from '../../terrain/travel-surface.ts';
+import { supportAt } from '../../terrain/voxel-world.ts';
 import { overlaps, type Footprint } from '../../world/geometry/footprint.ts';
 import type { Participant } from '../participant.ts';
 import type { PlayObject } from '../play-object.ts';
 import type { RainbowBridge } from '../rainbow-bridge.ts';
 import { supportedDeck, type walkingDeck } from '../village-walk.ts';
-import {
-    intersects,
-    overlapsHeight,
-    overlapsWalker,
-    radius
-} from './collision.ts';
-import { fallenBranch, type FallenBranch } from './fallen-branch.ts';
+import { intersects, overlapsHeight, overlapsWalker } from './collision.ts';
+import type { FallenBranch } from './fallen-branch.ts';
 import type { MachineTrial } from './machine-trial.ts';
+import { resolveObstacle, type ObstructedInput } from './resolve-obstacle.ts';
 import type { ShellFactory } from './shell-factory.ts';
 
 export const gateLift = GRID_SIZE * BLOCK_SIZE + 1;
@@ -113,48 +110,30 @@ export function resolveBlocker(body: Footprint, space: PlaySpace, travel: false 
     return resolveObstacle({ body, space, feet, height, driving });
 }
 
-interface ObstructedInput {
-    readonly body: Footprint;
-    readonly space: PlaySpace;
-    readonly feet: number;
-    readonly height: number;
-    readonly driving: boolean;
-    readonly platform?: PlayObject;
-}
 export function obstructed(input: ObstructedInput) {
     return resolveObstacle(input) !== undefined;
 }
 
-function resolveObstacle({ body, space, feet, height, driving, platform }: ObstructedInput) {
-    if (space.branch && space.branch.lift < 1 && feet < .85 && intersects(body, fallenBranch, !driving)) {
-        return 'a fallen branch';
+export function entryIssue(target: PlayObject, space: PlaySpace) {
+    if (target.item.abilities?.rideable && target.riderBlocked(target.box, space)) {
+        return 'No room above the platform. Wait for a clear spot.';
     }
-    function meetsPlayer(point: Footprint, elevation: number) {
-        return overlapsWalker({ elevation }, feet, height) &&
-            (driving ? intersects(point, body, true) : Math.hypot(body.x - point.x, body.z - point.z) < 2 * radius);
+    if (target.open) {
+        return 'Close ' + target.item.name + ' before driving.';
     }
-    for (const walker of space.walkers) {
-        if (meetsPlayer(walker, walker.elevation)) {
-            return 'a player';
-        }
+    if (blocksTransition(target, space)) {
+        return 'Ask others to move clear of ' + target.item.name + '.';
     }
-    for (const object of space.objects) {
-        if (
-            object === platform || object.open || object.broken || object.heldBy ||
-            (object.carrier && !object.grip && object.carrier.load !== object)
-        ) {
-            continue;
-        }
-        const occupied = space.occupied.has(object);
-        if (occupied && object.item.abilities?.rideable && meetsPlayer(object.box, object.deck)) {
-            return 'a rider';
-        }
-        if (
-            (object.item.solid || occupied) && overlapsHeight(object, feet, height) &&
-            intersects(body, object.box, !driving)
-        ) {
-            return object.item.name;
-        }
+}
+
+export function dropFloor(target: PlayObject, space: PlaySpace, feet: number) {
+    const floor = space.terrain
+        ? supportAt({ world: space.terrain, point: target.box, feet, diving: space.diving })
+        : 0;
+    const spaceWithout = { ...space, floor, objects: space.objects.filter((other) => other !== target) };
+    const drop = { altitude: 0, height: target.bounds.height, diving: space.diving };
+    if (floor === undefined || blocked(target.box, spaceWithout, drop)) {
+        return;
     }
-    return undefined;
+    return floor;
 }

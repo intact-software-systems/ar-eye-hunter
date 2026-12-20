@@ -1,5 +1,6 @@
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
-import type { CameraView } from './camera-framing.ts';
+
+import { cameraViews, perspectiveView, type CameraView } from './camera-framing.ts';
 
 export interface CameraPose {
     readonly view: CameraView | 'Free';
@@ -27,6 +28,7 @@ function isPose(pose: ApiJsonValue, views: readonly CameraView[]): pose is Camer
 
 // These view preferences are tab-local. A disabled or full session store must not stop navigation.
 export class CameraPoses {
+    private inspectionKey?: string;
     private readonly memory = new Map<string, CameraPose>();
     private readonly storage?: Pick<Storage, 'getItem' | 'setItem'>;
     constructor(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
@@ -37,7 +39,27 @@ export class CameraPoses {
             this.storage = undefined;
         }
     }
-    read(key: string, views: readonly CameraView[]) {
+    inspect(workspace: string | undefined) {
+        this.inspectionKey = workspace && workspace + '.perspective';
+    }
+
+    beginInspection(view: CameraView, from: CameraPose['view'], capture: () => CameraPose) {
+        if (!this.inspectionKey) {
+            return;
+        }
+        const perspective = perspectiveView(from);
+        if (view === '3D' && !perspective) {
+            return this.read(this.inspectionKey);
+        }
+        if (view !== '3D' && perspective) {
+            const current = capture();
+            if (current.framing !== 'map') {
+                this.write(this.inspectionKey, current);
+            }
+        }
+    }
+
+    read(key: string) {
         const saved = this.memory.get(key);
         if (saved) {
             return saved;
@@ -46,7 +68,7 @@ export class CameraPoses {
             const text = this.storage?.getItem(key);
             if (text && text.length < 1024) {
                 const value: ApiJsonValue = JSON.parse(text);
-                return isPose(value, views) ? value : undefined;
+                return isPose(value, cameraViews) ? value : undefined;
             }
         }
         catch {

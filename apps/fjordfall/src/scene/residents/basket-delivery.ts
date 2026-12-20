@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+
 import { picnicAtMarket } from '../../games/picnic.ts';
 import type { PlayFrame } from '../../play/solo-play.ts';
 import { VillageWalk } from '../../play/village-walk.ts';
 import type { FjordWorld } from '../../world/fjord-world.ts';
 import { disposeTree } from '../dispose-tree.ts';
+import type { PipKettle } from './pip-kettle.ts';
 import type { ResidentEncounter } from './resident-encounter.ts';
 
 export class BasketDelivery extends THREE.Group {
@@ -37,6 +39,24 @@ export class BasketDelivery extends THREE.Group {
             apple.position.set(x, .15, 0);
             this.add(apple);
         }
+    }
+
+    present(
+        pip: PipKettle,
+        root: THREE.Group,
+        frame: PlayFrame,
+        view: ResidentEncounter.View,
+        previous: number | undefined
+    ) {
+        const approach = this.place(root, frame, view) ? previous ?? frame.tick : undefined;
+        if (approach !== undefined && !this.moving) {
+            pip.wave(frame.tick - approach, view.reduced);
+        }
+        else {
+            pip.react(Infinity);
+        }
+        pip.face.glance(this.destination, frame.tick, view.reduced);
+        return approach;
     }
 
     place(root: THREE.Group, frame: PlayFrame, view: ResidentEncounter.View) {

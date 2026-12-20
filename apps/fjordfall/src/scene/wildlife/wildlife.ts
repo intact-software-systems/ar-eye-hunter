@@ -215,7 +215,7 @@ export class Wildlife {
                 this.hide(t, detail);
                 break;
             case 'Butterfly':
-                this.flutter(t, detail);
+                this.butterfly.flutter(t, detail);
                 break;
             case 'Fish':
                 this.jump(view.reduced ? 1 : t, detail);
@@ -273,20 +273,6 @@ export class Wildlife {
         this.shadow.scale.set(.29, .22, 1);
     }
 
-    private flutter(t: number, detail: boolean) {
-        const wing = this.butterfly;
-        const flight = 1 - smooth(t, .4, 3.2) + smooth(t, 6, 8) * (1 - smooth(t, 9, 12));
-        wing.visible = true;
-        wing.position.set(
-            .08 + flight * .6 * Math.sin(2 * t),
-            .058 + flight * (.57 + .14 * Math.sin(t * 6)),
-            flight * .46 * Math.cos(t * 2)
-        );
-        wing.rotation.z = .14 + flight * .31 * Math.sin(2 * t);
-        const flap = detail ? Math.sin(t * (flight > 0 ? 25 : 5)) : 0;
-        wing.scale.set(.09 + .025 * flap, .084 - .024 * flap, .08);
-    }
-
     private jump(t: number, detail: boolean) {
         const fish = this.fish;
         const u = THREE.MathUtils.clamp((t - .25) / 1.5, 0, 1);
@@ -298,8 +284,9 @@ export class Wildlife {
         this.effects.visible = true;
         const landing = t > 1.4;
         const splash = landing ? t - 1.6 : t - .34;
-        this.effects.ripple(landing ? .84 : -.84, splash, 1);
-        this.effects.sprayWater(landing ? .84 : -.84, splash * 1.6, false);
+        const x = landing ? .84 : -.84;
+        this.effects.ripple(x, splash, 1);
+        this.effects.sprayWater(x, splash * 1.6, false);
     }
 
     private surface(t: number, detail: boolean) {

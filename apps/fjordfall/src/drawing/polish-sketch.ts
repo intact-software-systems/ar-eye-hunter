@@ -1,37 +1,15 @@
-import {
-    AREA,
-    computeVolume,
-    MAX_DEPTH,
-    type Sketch
-} from './extrusion.ts';
-import { floodPixels, neighbours } from './outline-regions.ts';
+import { AREA, computeVolume, MAX_DEPTH, type Sketch } from './extrusion.ts';
+import { raisedPaint } from './raised-paint.ts';
 import { computeRoundSections } from './round-sections.ts';
 import { toTrimmedSketch } from './shape-presets.ts';
 
-// Inset patches such as eyes or a badge can stand proud without thickening the silhouette.
-function raisedPaint(grid: readonly number[]) {
-    // Flood from exposed paint, then extend the nearest body colour behind nested marks.
-    const body = new Set<number>();
-    for (const [pixel, ink] of grid.entries()) {
-        if (ink && !body.has(pixel) && neighbours(pixel).some((i) => !grid[i])) {
-            for (const member of floodPixels([pixel], (i) => grid[i] === ink)) {
-                body.add(member);
-            }
-        }
-    }
-    const raised = new Map<number, number>();
-    for (const pixel of body) {
-        for (const next of neighbours(pixel)) {
-            if (grid[next] && !body.has(next)) {
-                body.add(next);
-                raised.set(next, raised.get(pixel) ?? grid[pixel]);
-            }
-        }
-    }
-    return raised;
+export interface ToyForms {
+    readonly sculpt: Sketch;
+    readonly plush: Sketch;
+    readonly canProject: boolean;
 }
 
-export function computeToyForms(source: Sketch, frontOnly: boolean, flatPaint = false) {
+export function computeToyForms(source: Sketch, frontOnly: boolean, flatPaint = false): ToyForms {
     const { grid } = source;
     const { widths, diameter } = computeRoundSections(grid);
     const raised = flatPaint ? new Map<number, number>() : raisedPaint(grid);

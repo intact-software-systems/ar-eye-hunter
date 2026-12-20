@@ -9,8 +9,9 @@ import {
     type Sketch,
     type Volume
 } from '../extrusion.ts';
+import { columnEdits } from './column-edits.ts';
 import { blockDestinations } from './reflected-blocks.ts';
-import { columnEdits, sculptSurface } from './sculpt-surface.ts';
+import { sculptSurface } from './sculpt-surface.ts';
 import { targets } from './stroke-targets.ts';
 import { surfaceColumns } from './surface-columns.ts';
 import { exposed, wrapFaces, type SculptPart } from './surface-faces.ts';

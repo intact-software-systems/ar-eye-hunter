@@ -87,14 +87,16 @@ export function inspectStep(actor: PlayObject, space: PlaySpace, tick: number) {
         return stop;
     }
     // One short approach from either side. Never redirect greetings or a walk home.
-    if (!home && !visit.greeting && !visit.detour && !target.item.rules.some((rule) => rule.trigger === 'Proximity')) {
-        const dx = stop.x - actor.box.x, dz = stop.z - actor.box.z;
-        for (const side of [-.86, .86]) {
-            const alternate = { ...stop, x: actor.box.x + dx * .5 - dz * side, z: actor.box.z + dz * .5 + dx * side };
-            if (clearWalk(actor, alternate, area)) {
-                actor.inspection = { ...visit, stop: alternate, detour: true };
-                return alternate;
-            }
+    if (home || visit.greeting || visit.detour || target.item.rules.some((rule) => rule.trigger === 'Proximity')) {
+        actor.inspection = undefined;
+        return;
+    }
+    const dx = stop.x - actor.box.x, dz = stop.z - actor.box.z;
+    for (const side of [-.86, .86]) {
+        const alternate = { ...stop, x: actor.box.x + dx * .5 - dz * side, z: actor.box.z + dz * .5 + dx * side };
+        if (clearWalk(actor, alternate, area)) {
+            actor.inspection = { ...visit, stop: alternate, detour: true };
+            return alternate;
         }
     }
     actor.inspection = undefined;

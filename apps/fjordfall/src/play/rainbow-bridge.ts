@@ -10,7 +10,7 @@ import type { GroundPoint } from '../world/fjord-world.ts';
 import { onGround, overlaps } from '../world/geometry/footprint.ts';
 import type { Participant } from './participant.ts';
 import { overlapsHeight } from './physics/collision.ts';
-import { type PlaySpace } from './physics/play-space.ts';
+import type { PlaySpace } from './physics/play-space.ts';
 
 interface BridgeRoute {
     readonly start: GroundPoint;
@@ -42,7 +42,7 @@ const axes = {
 
 export function resolveRainbowBridge(player: Participant, space: PlaySpace): RainbowBridgeAim {
     const direction = directions[(Math.round(-player.yaw * 2 / Math.PI) % 4 + 4) % 4];
-    if (player.driver || player.spectating || player.altitude || space.diving || !canStopRainbowBridge(player, space)) {
+    if (!player.onFoot || player.altitude || space.diving || !canStopRainbowBridge(player, space)) {
         return { direction, issue: 'Stand on a dry bank first.' };
     }
     const { x, z } = player.pedestrian;
@@ -78,7 +78,7 @@ export function resolveRainbowBridge(player: Participant, space: PlaySpace): Rai
 }
 
 export function canStopRainbowBridge(player: Participant, space: PlaySpace) {
-    if (player.driver || player.spectating) {
+    if (!player.onFoot) {
         return true;
     }
     if (!space.terrain) {
@@ -146,6 +146,7 @@ export function resolveTerrainBank(
 function rowAtDeck(terrain: Terrain, route: BridgeRoute, row: number) {
     const { start, floor, direction, width } = route;
     const { along, across } = axes[direction];
+    const centre = Math.floor(start[across]);
     const point = { x: 0, z: 0 };
     point[along] = row;
     let surface: 'bank' | 'edge' | 'gap' = 'bank';
@@ -155,9 +156,10 @@ function rowAtDeck(terrain: Terrain, route: BridgeRoute, row: number) {
         if (column === 'blocked') {
             return 'blocked';
         }
-        if (column === 'gap' && surface !== 'gap') {
-            surface = cell === Math.floor(start[across]) ? 'gap' : 'edge';
+        if (column !== 'gap' || surface === 'gap') {
+            continue;
         }
+        surface = cell === centre ? 'gap' : 'edge';
     }
     return surface;
 }

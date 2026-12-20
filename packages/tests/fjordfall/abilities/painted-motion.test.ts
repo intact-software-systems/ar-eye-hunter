@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
-import { paintMotion, wheelCentres } from '../../../../apps/fjordfall/src/abilities/painted-motion.ts';
-import { canTransform, faceVehicle, proposeTravel, wingsAndWheels } from '../../../../apps/fjordfall/src/abilities/travel-design.ts';
+import { paintMotion } from '../../../../apps/fjordfall/src/abilities/painted-motion.ts';
+import { proposeTravel } from '../../../../apps/fjordfall/src/abilities/travel-design.ts';
+import { canTransform, faceVehicle, wingsAndWheels } from '../../../../apps/fjordfall/src/abilities/vehicle-form.ts';
+import { wheelCentres } from '../../../../apps/fjordfall/src/abilities/wheel-pixels.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const source = createObject(createWorld('Test'), 'car', { x: 0, z: 0 });

@@ -9,8 +9,8 @@ import { expect, it } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { SwimEffects } from '../../../../apps/fjordfall/src/scene/swim-effects.ts';
+import { lagoonSites } from '../../../../apps/fjordfall/src/terrain/lagoon-sites.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
-import { lagoonSites } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
 import { supportAt } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import {
     createObject,

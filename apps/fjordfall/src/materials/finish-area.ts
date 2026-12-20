@@ -1,43 +1,28 @@
-import { jsonEquals } from '@shared/repository/state-utils.ts';
-
-import { exposedFaces, resolveFaceInk } from '../drawing/extrusion.ts';
-import {
-    palette,
-    type PaintProperties,
-    type SurfaceFinish
-} from '../drawing/palette.ts';
-import type { BlockProjection } from '../layers/block-projections.ts';
-import {
-    composeDrawing,
-    type Drawing,
-    type DrawingLayer
-} from '../layers/drawing-layers.ts';
-import type { WorldObject } from '../world/fjord-world.ts';
-import { withFaceFinishes } from './face-paint.ts';
+import { exposedFaces } from '../drawing/exposed-faces.ts';
+import { resolveFaceInk } from '../drawing/extrusion.ts';
+import { type SurfaceFinish } from '../drawing/palette.ts';
+import { type BlockProjection } from '../layers/block-projections.ts';
+import { composeDrawing, type Drawing, type DrawingLayer } from '../layers/drawing-layers.ts';
+import { type WorldObject } from '../world/fjord-world.ts';
+import { resolvePaintFinish } from './paint-finish.ts';
 import { connected } from './pixel-pattern.ts';
 
 export const finishFields = ['transparency', 'gloss', 'reflection'] as const;
+
 export const finishScopes = ['One face', 'One block', 'Connected colour', 'Drawing layer'] as const;
+
 export type FinishScope = typeof finishScopes[number];
-export type FinishChange =
-    | { readonly effect: SurfaceFinish['effect']; }
-    | {
-        readonly field: typeof finishFields[number];
-        readonly value: number;
-    }
-    | { readonly preset: SurfaceFinish; }
-    | {
-        readonly style: NonNullable<PaintProperties['style']>;
-        readonly grain: PaintProperties['grain'];
-    };
+
 export type MixedFinish = Readonly<Record<typeof finishFields[number] | 'effect', boolean> & { style?: true; }>;
+
 type FinishPick = {
     readonly item: WorldObject;
     readonly view: BlockProjection;
     readonly source: Drawing | undefined;
     readonly point: number;
 } & ({ readonly scope: FinishScope; } | { readonly scope: 'Brush'; readonly addresses: readonly number[]; });
-interface FinishArea {
+
+export interface FinishArea {
     readonly item: WorldObject;
     readonly view: BlockProjection;
     readonly name: string;
@@ -134,68 +119,8 @@ function selectFaces({ scope, view, point }: FinishPick, owners: readonly (Drawi
     }
     return addresses;
 }
-function resolveFaceFinish(item: WorldObject, view: BlockProjection, address: number) {
+
+export function resolveFaceFinish(item: WorldObject, view: BlockProjection, address: number) {
     return item.sketch.faceFinishes?.[address] ??
         resolvePaintFinish(item, resolveFaceInk(view.visible, Math.floor(address / 6), address % 6));
-}
-export function applyFinish({ item, view, addresses, issue }: FinishArea, change: FinishChange | 'reset') {
-    if (issue) {
-        return item.sketch;
-    }
-    const finishes = { ...item.sketch.faceFinishes };
-    for (const address of addresses) {
-        if (change === 'reset') {
-            delete finishes[address];
-        }
-        else {
-            finishes[address] = computeFinish(resolveFaceFinish(item, view, address), change);
-        }
-    }
-    return jsonEquals(finishes, item.sketch.faceFinishes) ? item.sketch : withFaceFinishes(item.sketch, finishes);
-}
-export function computeFinish(current: SurfaceFinish, change: FinishChange): SurfaceFinish {
-    if ('preset' in change) {
-        const { effect, properties } = change.preset;
-        return { effect, properties };
-    }
-    if ('effect' in change) {
-        return { ...current, effect: change.effect };
-    }
-    if ('style' in change) {
-        const { grain, ...base } = current.properties;
-        const properties = { ...base, style: change.style };
-        return { ...current, properties: change.grain ? { ...properties, grain: change.grain } : properties };
-    }
-    return { ...current, properties: { ...current.properties, [change.field]: change.value } };
-}
-export function resolvePaintFinish(item: WorldObject, ink: number): SurfaceFinish {
-    const effect = item.surfaceEffects?.[ink] ?? 'None';
-    const glass = effect === 'None' && palette[ink - 1].material === 'Glass';
-    const properties: PaintProperties = {
-        gloss: 0,
-        reflection: 0,
-        transparency: effect === 'Water' ? 16 : glass ? 39 : 0,
-        ...item.paintProperties?.[ink]
-    };
-    return { effect, properties };
-}
-
-export function withDrawingStyle(item: WorldObject, ink: number, style: PaintProperties['style']): WorldObject {
-    const current = item.paintProperties?.[ink];
-    if (current?.style === style) {
-        return item;
-    }
-    const { paintProperties, ...plain } = item;
-    const next = { ...paintProperties };
-    if (style) {
-        next[ink] = { ...current, style };
-    }
-    else if (current && 'gloss' in current) {
-        const { style: removed, ...numbers } = current;
-        next[ink] = numbers;
-    }
-    else {
-        delete next[ink];
-    }
-    return Object.keys(next).length ? { ...plain, paintProperties: next } : plain;
 }

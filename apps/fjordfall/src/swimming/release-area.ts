@@ -1,5 +1,6 @@
 import { swimClearance } from '../play/swimming/swimming-space.ts';
-import { blockedChannel, shoreFromWater, swimmingWater } from '../terrain/swimming-water.ts';
+import { shoreFromWater } from '../terrain/lagoon-sites.ts';
+import { blockedChannel, swimmingWater } from '../terrain/swimming-water.ts';
 import { terrainCell } from '../terrain/voxel-world.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
 

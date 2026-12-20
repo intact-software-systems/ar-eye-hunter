@@ -97,6 +97,10 @@ export function followDrawing({ previous, item, floor, previousFloor, companions
     }
 }
 
+export function perspectiveView(view: CameraView | 'Free') {
+    return view === '3D' || view === 'Free';
+}
+
 export function needsViewUpdate(previous: WorldObject, item: WorldObject, view: CameraView | 'Free') {
-    return (previous.forward !== item.forward || previous.turns !== item.turns) && view !== 'Free' && view !== '3D';
+    return (previous.forward !== item.forward || previous.turns !== item.turns) && !perspectiveView(view);
 }

@@ -1,14 +1,7 @@
 import * as THREE from 'three';
 
-import {
-    adjacentCell,
-    AREA,
-    BLOCK_SIZE,
-    blockCenter,
-    exposedFaces,
-    resolveFaceInk,
-    type Volume
-} from '../drawing/extrusion.ts';
+import { exposedFaces } from '../drawing/exposed-faces.ts';
+import { adjacentCell, AREA, BLOCK_SIZE, blockCenter, resolveFaceInk, type Volume } from '../drawing/extrusion.ts';
 import {
     drawingStyles,
     grainDirections,
@@ -16,7 +9,7 @@ import {
     surfaceEffects,
     type PaintProperties
 } from '../drawing/palette.ts';
-import { resolvePaintFinish } from '../materials/finish-area.ts';
+import { resolvePaintFinish } from '../materials/paint-finish.ts';
 import { shadePaint, shadePlainPaint } from '../materials/shade-paint.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { SurfaceNets } from './creations/surface-nets.ts';

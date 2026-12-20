@@ -7,7 +7,8 @@ import {
 } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { computeVolume, exposedFaces } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { exposedFaces } from '../../../../apps/fjordfall/src/drawing/exposed-faces.ts';
+import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';

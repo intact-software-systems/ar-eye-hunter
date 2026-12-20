@@ -1,25 +1,17 @@
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Puzzle } from 'lucide-react';
-import {
-    useLayoutEffect,
-    useMemo,
-    useRef,
-    useState
-} from 'react';
-
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ModelPreview } from '../../controls/trick-stage.tsx';
-import { computeVolume } from '../../drawing/extrusion.ts';
-import { useAvailableDrawings, type DrawingChoice } from '../../library/available-drawings.ts';
-import { drawingGift } from '../../library/drawing-gift.ts';
-import type { RuleFocus } from '../../rules/rule-editor.tsx';
+import { useAvailableDrawings } from '../../library/available-drawings.ts';
+import { type RuleFocus } from '../../rules/rule-editor.tsx';
 import { Thumbnail } from '../../rules/target-picker.tsx';
-import type { WorldObject } from '../../world/fjord-world.ts';
-import type { Studio } from '../../world/studio.ts';
 import { createClip, sampleAnimation } from '../animation.ts';
 import { focusTool } from '../selection-draft.ts';
-import { assemble, sides, type Assembly } from './invention.ts';
+import { sides } from './invention.ts';
 import { useJointDrag } from './joint-drag.ts';
-import { attachmentHint, orientKitPart, workshopKit, type KitChoice } from './workshop-kit.ts';
+import { attachmentHint, workshopKit } from './workshop-kit.ts';
+
 import './combine.css';
+import { upright, useAssembly, type AssemblyProps, type Fit } from './use-assembly.ts';
 
 export function Combine({ studio, item }: RuleFocus) {
     const [open, show] = useState(false);
@@ -91,17 +83,8 @@ function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close
     );
 }
 
-interface AssemblyProps {
-    readonly base: WorldObject;
-    readonly choice: DrawingChoice | KitChoice;
-    readonly studio: Studio;
-    readonly close: () => void;
-}
 const sizes = [{ name: 'Full', divisor: 1 }, { name: 'Half', divisor: 2 }, { name: 'Quarter', divisor: 4 }] as const;
 
-type Fit = Required<Pick<Assembly, 'side' | 'divisor' | 'offset' | 'pivot' | 'orientation'>>;
-
-const upright: Fit['orientation'] = [1, 2, 3];
 function rotatePart([x, y, z]: Fit['orientation'], turn: 'Tilt' | 'Turn' | 'Roll'): Fit['orientation'] {
     if (turn === 'Tilt') {
         return [x, -z, y];
@@ -110,121 +93,6 @@ function rotatePart([x, y, z]: Fit['orientation'], turn: 'Tilt' | 'Turn' | 'Roll
         return [z, y, -x];
     }
     return [-y, x, z];
-}
-
-function startFit(choice: DrawingChoice | KitChoice): Fit {
-    return {
-        side: 'kind' in choice ? choice.side : 'Top',
-        divisor: 'kind' in choice ? choice.divisor : 2,
-        offset: [0, 0],
-        orientation: upright,
-        pivot: 'kind' in choice && (choice.kind === 'Wing' || choice.kind === 'Door') ? 'Hinge' : 'Fixed'
-    };
-}
-
-function useAssembly({ studio, base, choice, close }: AssemblyProps) {
-    const [id] = useState(() => studio.nextId());
-    const [partner] = useState(() => studio.nextId());
-    const [paired, pair] = useState(false);
-    const [fit, change] = useState(() => startFit(choice));
-    const [test, pose] = useState(false);
-    const [error, report] = useState('');
-    const kit = 'kind' in choice ? choice : undefined;
-    // Evaluate the same snap candidates the buttons select. Nudging the active
-    // joint must not rescan the other faces on every pointer movement.
-    const { divisor, pivot, orientation } = fit;
-    const room = studio.room;
-    const source = useMemo(() => room ? drawingGift(choice.item).objects[0] : choice.item, [room, choice]);
-    const snaps = useMemo(() =>
-        sides.map((side) => {
-            if (kit?.kind === 'Door' && side !== 'Front') {
-                return 'Doors fit the front.';
-            }
-            const donor = kit ? orientKitPart(kit, side) : source;
-            return assemble({ base, donor, id, side, divisor, pivot, orientation, kit: kit?.kind });
-        }), [base, source, divisor, id, kit, pivot, orientation]);
-    const donor = useMemo(() => kit ? orientKitPart(kit, fit.side) : source, [source, kit, fit.side]);
-    const single = useMemo(() =>
-        fit.offset.some(Boolean)
-            ? assemble({ base, donor, id, ...fit, kit: kit?.kind })
-            : snaps[sides.indexOf(fit.side)], [base, donor, id, fit, kit, snaps]);
-
-    const canPair = kit?.kind === 'Wing' && (fit.side === 'Left' || fit.side === 'Right');
-    const model = useMemo(() => {
-        if (!canPair || !paired || typeof single === 'string') {
-            return single;
-        }
-        const side = fit.side === 'Left' ? 'Right' : 'Left';
-        const wing = orientKitPart(kit, side);
-        // Attach the partner first to keep the active joint under the pointer.
-        // Conjugate the rotation by reflection across the width axis.
-        const [x, y, z] = fit.orientation;
-        const reflect = (axis: number) => Math.abs(axis) === 1 ? -axis : axis;
-        const other = assemble({
-            base,
-            donor: wing,
-            id: partner,
-            ...fit,
-            side,
-            kit: 'Wing',
-            orientation: [-reflect(x), reflect(y), reflect(z)]
-        });
-        if (typeof other === 'string') {
-            return 'Other wing · ' + other;
-        }
-        return assemble({ base: other, donor, id, ...fit, kit: 'Wing' });
-    }, [canPair, paired, single, kit, fit, base, donor, id, partner]);
-
-    const suggestion = useMemo(() => {
-        if (kit?.kind === 'Lamp') {
-            return;
-        }
-        const volume = computeVolume(donor.sketch);
-        const width = volume.maxX - volume.minX + 1;
-        const height = volume.maxRow - volume.minRow + 1;
-        const rounded = Math.min(width, height) >= .8 * Math.max(width, height);
-        const preferred: Fit['pivot'] = !kit && rounded ? 'Centre' : 'Hinge';
-        if (fit.pivot === preferred && typeof model !== 'string') {
-            return preferred;
-        }
-        const alternative = assemble({ base, donor, id, ...fit, pivot: preferred, kit: kit?.kind });
-        if (typeof alternative !== 'string') {
-            return preferred;
-        }
-        if (preferred === 'Centre' && typeof assemble({ base, donor, id, ...fit, pivot: 'Hinge' }) !== 'string') {
-            return 'Hinge';
-        }
-    }, [base, donor, id, fit, kit, model]);
-    function adjust(next: Partial<typeof fit>) {
-        if (next.side && next.side !== 'Left' && next.side !== 'Right') {
-            pair(false);
-        }
-        pose(false);
-        report('');
-        change({ ...fit, offset: [0, 0], ...next });
-    }
-    function keep() {
-        const view = studio.snapshot();
-        if (
-            room !== studio.room || (room && (room.offline || !view.editing || !room.leases.token(view.editing.id))) ||
-            view.mode !== 'Create' || view.draft !== base || view.pending || view.revision ||
-            view.busy || view.outline || view.testing || view.partTool?.gesture || typeof model === 'string'
-        ) {
-            report('Drawing changed. Reopen Combine.');
-            return;
-        }
-        if (studio.reshape(model)) {
-            studio.partTool(focusTool(base.id, model.parts?.at(-1)));
-            close();
-        }
-        else if (studio.snapshot().revision) {
-            close();
-        }
-        else {
-            report(studio.snapshot().notice || 'Could not attach this part.');
-        }
-    }
-    return { canPair, paired, pair, suggestion, snaps, kit, model, donor, error, keep, fit, adjust, test, pose };
 }
 
 function usePivotPreview({ model, test }: ReturnType<typeof useAssembly>) {

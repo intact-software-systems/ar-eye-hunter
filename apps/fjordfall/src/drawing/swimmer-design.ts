@@ -3,15 +3,8 @@ import { resolveVisibleLayerBlocks } from '../layers/resolve-visible-layer-block
 import { restPose } from '../parts/animation.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
-import {
-    AREA,
-    computeVolume,
-    exposedFaces,
-    GRID_SIZE,
-    resolveFaceInk,
-    type Sketch,
-    type Volume
-} from './extrusion.ts';
+import { exposedFaces } from './exposed-faces.ts';
+import { AREA, computeVolume, GRID_SIZE, resolveFaceInk, type Sketch, type Volume } from './extrusion.ts';
 import { fishProfile, type FishProfile } from './fish-profile.ts';
 import { roundSketch } from './round-sketch.ts';
 

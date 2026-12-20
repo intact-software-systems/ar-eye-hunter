@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { nearestAnchors, type MountSurface } from './nearest-anchors.ts';
 
 import type { ThreeRigidModels } from '../../../../../packages/game-assets/three/three-rigid-models.ts';
 
@@ -14,6 +13,8 @@ import type { Terrain } from '../../terrain/landscapes.ts';
 import type { TravelDesign, TravelPart } from '../../world/fjord-world.ts';
 import type { VoxelMesh } from '../voxel-mesh.ts';
 import { JointedLegs, walkingStance } from './jointed-legs.ts';
+import { nearestAnchors, type MountSurface } from './nearest-anchors.ts';
+import { TravelMotion } from './travel-motion.ts';
 
 const foldAngle = Math.PI * .48;
 
@@ -52,11 +53,7 @@ export namespace MountedTravelParts {
 export class MountedTravelParts {
     readonly root = new THREE.Group();
     readonly clearance: number;
-    private previous?: SoloFrame['poses'][number];
-    private glide = 0;
-    private steer = 0;
-    private folded = 0;
-    private wingTick?: number;
+    private readonly motion = new TravelMotion();
     private readonly foldedOffset = new THREE.Vector3();
     private readonly undercarriage = new THREE.Group();
     private readonly legs?: JointedLegs;
@@ -195,7 +192,7 @@ export class MountedTravelParts {
         for (const [index, { hinge, marker }] of this[pair].entries()) {
             marker.visible = false;
             if (pair === 'wings' && hinge.rotation.y) {
-                hinge.position.copy(this.foldedOffset).multiplyScalar(this.folded);
+                hinge.position.copy(this.foldedOffset).multiplyScalar(this.motion.folded);
             }
             hinge.add(index === 0 ? model.root : model.root.clone());
         }
@@ -217,29 +214,8 @@ export class MountedTravelParts {
         }
     }
 
-    private track(pose: SoloFrame['poses'][number] | undefined, elapsed: number) {
-        const last = this.previous;
-        this.previous = pose;
-        if (!pose?.travel || !last?.travel || elapsed < 0 || elapsed > 18) {
-            this.glide = this.steer = 0;
-            return;
-        }
-        if (elapsed === 0) {
-            return;
-        }
-        const delta = pose.yaw - last.yaw;
-        const angle = Math.atan2(Math.sin(delta), Math.cos(delta));
-        const speed = Math.hypot(pose.x - last.x, pose.z - last.z) * 60 / elapsed;
-        const level = pose.travel.flying && last.travel.flying && speed > 1 && speed < 20 &&
-            Math.abs(pose.y - last.y) < .012 * elapsed && Math.abs(angle) < .015 * elapsed;
-        this.glide = THREE.MathUtils.clamp(this.glide + (level ? elapsed / 36 : -elapsed / 10), 0, 1);
-        const distance = pose.travel.metres - last.travel.metres;
-        this.steer = !pose.travel.flying && Math.abs(distance) > .0001
-            ? THREE.MathUtils.clamp(angle / distance, -.35, .35)
-            : 0;
-    }
-
-    pose({ pose, travel, tick, reduced = false, turn = 0, terrain }: MountedTravelParts.PoseInput) {
+    pose(input: MountedTravelParts.PoseInput) {
+        const { travel, tick, reduced = false, terrain } = input;
         const motion = reduced ? undefined : travel;
         this.legs?.pose({
             distance: (motion?.metres ?? 0) / this.scale,
@@ -250,26 +226,13 @@ export class MountedTravelParts {
         });
         const dual = !!this.wheels.length && !!this.wings.length;
         this.undercarriage.visible = !dual || !travel?.flying;
-        const folded = (dual || !!travel) && !travel?.flying;
-        const elapsed = this.wingTick === undefined ? 12 : tick - this.wingTick;
-        const step = reduced || !travel || elapsed < 0 ? 1 : elapsed / 12;
-        this.folded = THREE.MathUtils.clamp(this.folded + (folded ? step : -step), 0, 1);
-        this.track(motion ? pose : undefined, elapsed);
-        this.wingTick = travel && !reduced ? tick : undefined;
-        const open = 1 - this.folded;
-        // Trade some flap for bank so both tips stay inside the fitted wingspan.
-        const bank = reduced ? 0 : THREE.MathUtils.degToRad(turn * .4) * open;
-        const lift = !reduced && travel
-            ? .08 +
-                open *
-                    (.34 - .17 * this.glide + (.34 - Math.abs(bank)) * Math.sin(tick * Math.PI / 18) * (1 - this.glide))
-            : .08;
+        const { bank, lift } = this.motion.sample(input, dual);
         for (const { hinge, side } of this.wings) {
-            hinge.rotation.set(Math.PI / 2 - lift - side.scale.z * bank, this.folded * foldAngle, 0, 'YXZ');
-            hinge.position.copy(this.foldedOffset).multiplyScalar(this.folded);
+            hinge.rotation.set(Math.PI / 2 - lift - side.scale.z * bank, this.motion.folded * foldAngle, 0, 'YXZ');
+            hinge.position.copy(this.foldedOffset).multiplyScalar(this.motion.folded);
         }
         for (const { hinge, base, side } of this.wheels) {
-            side.rotation.y = base.x <= 0 ? motion?.cart?.steer ?? this.steer : 0;
+            side.rotation.y = base.x <= 0 ? motion?.cart?.steer ?? this.motion.steer : 0;
             hinge.rotation.z = (motion?.metres ?? 0) / this.radius;
         }
         this.poseSupports();

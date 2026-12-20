@@ -1,13 +1,15 @@
-import {
-    finishes,
-    palette,
-    type SurfaceFinish
-} from './palette.ts';
+import { finishes, palette, type SurfaceFinish } from './palette.ts';
+
 export const GRID_SIZE = 64;
+
 export const AREA = GRID_SIZE ** 2;
+
 export const MAX_DEPTH = 16;
+
 export const DEFAULT_DEPTH = 6;
+
 export const BLOCK_SIZE = 0.1;
+
 export interface Sketch {
     readonly grid: readonly number[];
     readonly palette: readonly { readonly colour: string; readonly material: typeof finishes[number]; }[];
@@ -16,6 +18,7 @@ export interface Sketch {
     readonly overrides: Readonly<Record<number, number>>;
     readonly depth: number;
 }
+
 interface VolumeCells {
     readonly faceInks?: Sketch['faceInks'];
     readonly cells: Uint8Array;
@@ -31,9 +34,11 @@ export interface Volume extends VolumeCells {
     readonly minZ: number;
     readonly maxZ: number;
 }
+
 export function createSketch(): Sketch {
     return { grid: Array(AREA).fill(0), depth: DEFAULT_DEPTH, palette, overrides: {} };
 }
+
 function computeSketchCells(sketch: Sketch): VolumeCells {
     const cells = new Uint8Array(AREA * sketch.depth);
     for (let z = 0; z < sketch.depth; z++) {
@@ -87,6 +92,7 @@ interface BlockDimensions {
     readonly height: number;
     readonly depth: number;
 }
+
 export function computeSize(volume: Volume, scale = 1): BlockDimensions {
     const unit = BLOCK_SIZE * scale;
     return {
@@ -95,6 +101,7 @@ export function computeSize(volume: Volume, scale = 1): BlockDimensions {
         depth: (volume.maxZ - volume.minZ + 1) * unit
     };
 }
+
 // Local block coordinates in grid units, anchored at the bottom centre.
 export function blockCenter(volume: Volume, i: number) {
     return [
@@ -103,35 +110,11 @@ export function blockCenter(volume: Volume, i: number) {
         Math.floor(i / AREA) - (volume.minZ + volume.maxZ) / 2
     ];
 }
+
 export function resolveFaceInk(volume: Volume, block: number, face: number) {
     return volume.faceInks?.[block * 6 + face] ?? volume.cells[block];
 }
 
-export function* exposedFaces(cells: Uint8Array) {
-    for (let i = 0; i < cells.length; i++) {
-        if (!cells[i]) {
-            continue;
-        }
-        if (i % GRID_SIZE === 0 || !cells[i - 1]) {
-            yield { i, face: 0 };
-        }
-        if (i % GRID_SIZE === GRID_SIZE - 1 || !cells[i + 1]) {
-            yield { i, face: 1 };
-        }
-        if (i % AREA < GRID_SIZE || !cells[i - GRID_SIZE]) {
-            yield { i, face: 2 };
-        }
-        if (i % AREA >= AREA - GRID_SIZE || !cells[i + GRID_SIZE]) {
-            yield { i, face: 3 };
-        }
-        if (!cells[i - AREA]) {
-            yield { i, face: 4 };
-        }
-        if (!cells[i + AREA]) {
-            yield { i, face: 5 };
-        }
-    }
-}
 export function adjacentCell(i: number, face: number) {
     const x = i % GRID_SIZE, row = Math.floor(i % AREA / GRID_SIZE);
     if (

@@ -1,9 +1,4 @@
-import {
-    useLayoutEffect,
-    useRef,
-    useState,
-    type RefObject
-} from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import type { PhotoFocus } from '../../scene/camera/render-focused-photo.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
@@ -12,14 +7,10 @@ import type { PlayerInput } from '../input/player-input.ts';
 import { PhotoWeather } from '../photo-weather.tsx';
 import { usePlayDialog } from '../session/use-play-dialog.ts';
 import { useExplorer } from '../settings/device-settings.tsx';
-import { drawBadge } from './draw-badge.ts';
 import { PhotoAlbum } from './photo-album.tsx';
-import {
-    centered,
-    photoCrop,
-    shapes,
-    type Framing
-} from './photo-crop.ts';
+import { centered, photoCrop, shapes, type Framing } from './photo-crop.ts';
+import { createPhotoCanvas, usePhotoPreview } from './use-photo-preview.ts';
+
 import './photo-mode.css';
 
 interface PhotoModeProps {
@@ -29,7 +20,7 @@ interface PhotoModeProps {
     readonly from?: 'menu' | PlayerInput;
 }
 
-interface PhotoCapture extends PhotoModeProps {
+export interface PhotoCapture extends PhotoModeProps {
     readonly source: HTMLCanvasElement;
     readonly report: (message: string) => void;
     readonly badge: Wearable | undefined;
@@ -37,13 +28,6 @@ interface PhotoCapture extends PhotoModeProps {
 
 interface PhotoEditorProps extends PhotoCapture {
     readonly disabled: boolean;
-}
-
-interface PhotoPreview extends PhotoCapture {
-    readonly preview: RefObject<HTMLCanvasElement | null>;
-    readonly offset: number;
-    readonly focus: PhotoFocus | undefined;
-    readonly frame: Framing;
 }
 
 interface FramingControlsProps {
@@ -227,68 +211,6 @@ function FramingControls({ frame, source, adjust }: FramingControlsProps) {
             ))}
         </>
     );
-}
-
-function usePhotoPreview({ source, scene, canvas, report, preview, frame, offset, focus, badge }: PhotoPreview) {
-    const { wide } = frame;
-    const processed = useRef<HTMLCanvasElement | null>(null);
-    const buffer = useRef<HTMLCanvasElement | null>(null);
-    const [warning, warn] = useState('');
-
-    useLayoutEffect(() => {
-        processed.current = null;
-        warn('');
-        if (!offset && !focus && !wide) {
-            return;
-        }
-        if (canvas.width !== source.width || canvas.height !== source.height) {
-            warn('View resized. Showing the original photo. Reopen Photo mode to apply effects.');
-            return;
-        }
-        const copy = buffer.current ??= createPhotoCanvas(source);
-        const context = copy.getContext('2d');
-        try {
-            if (context) {
-                scene.drawPhoto({ destination: context, weatherOffset: offset, focus, wide });
-                processed.current = copy;
-                return;
-            }
-        }
-        catch {
-            // Continue with the original still if rendering an effect fails.
-        }
-        warn('Effect unavailable. Showing the original photo.');
-    }, [source, focus, offset, wide, scene, canvas]);
-
-    useLayoutEffect(() => {
-        const target = preview.current;
-        if (!target) {
-            return;
-        }
-        const { x, y, width, height } = photoCrop(source, frame);
-        if (target.width !== width || target.height !== height) {
-            target.width = width;
-            target.height = height;
-        }
-        const context = target.getContext('2d');
-        if (!context) {
-            report('Cannot preview this photo. Close photo mode and try again.');
-            return;
-        }
-        context.clearRect(0, 0, width, height);
-        context.drawImage(processed.current ?? source, x, y, width, height, 0, 0, width, height);
-        if (badge) {
-            drawBadge(context, badge);
-        }
-    }, [frame, source, focus, offset, scene, canvas, report, preview, badge]);
-    return warning;
-}
-
-function createPhotoCanvas(source: HTMLCanvasElement) {
-    const copy = document.createElement('canvas');
-    copy.width = source.width;
-    copy.height = source.height;
-    return copy;
 }
 
 function savePhoto(canvas: HTMLCanvasElement | null, report: PhotoCapture['report']) {

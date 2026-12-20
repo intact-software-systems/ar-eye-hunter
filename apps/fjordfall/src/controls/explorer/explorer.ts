@@ -79,14 +79,13 @@ export function isExplorer(value: unknown): value is Explorer {
         return false;
     }
     const fields = Object.entries(explorerOptions);
-    const saved = value as Record<string, unknown>;
-    const worn = Object.hasOwn(saved, 'wear');
-    const greeting = Object.hasOwn(saved, 'greeting');
-    return (!greeting || isGreeting(saved.greeting)) &&
-        Object.keys(saved).length === fields.length + Number(worn) + Number(greeting) &&
-        (!worn || isWear(saved.wear)) &&
+    const worn = Object.hasOwn(value, 'wear');
+    const greeting = Object.hasOwn(value, 'greeting');
+    return (!greeting || 'greeting' in value && isGreeting(value.greeting)) &&
+        Object.keys(value).length === fields.length + Number(worn) + Number(greeting) &&
+        (!worn || 'wear' in value && isWear(value.wear)) &&
         fields.every(([field, options]) =>
-            Object.hasOwn(saved, field) && options.some((name) => name === saved[field])
+            Object.hasOwn(value, field) && options.some((name) => name === Reflect.get(value, field))
         );
 }
 

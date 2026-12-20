@@ -2,8 +2,9 @@ import type { MotionRecipe } from '../abilities/recipes/motion-recipe.ts';
 import { copyWorld } from '../library/placement/copy-world.ts';
 import { type Swimming, type SwimPoint } from '../play/swimming/swim.ts';
 import { swimClearance } from '../play/swimming/swimming-space.ts';
+import { lagoonSites } from '../terrain/lagoon-sites.ts';
 import { swimStarter } from '../terrain/starter-terrain.ts';
-import { lagoonSites, type SwimClearance } from '../terrain/swimming-water.ts';
+import { type SwimClearance } from '../terrain/swimming-water.ts';
 import {
     createWorld,
     nameLaunchCopy,

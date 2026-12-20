@@ -15,6 +15,16 @@ export interface PulleyControl {
     readonly metres?: string;
 }
 
+const nextAction: Record<Tension, RopeAction | undefined> = {
+    Slack: 'Pull rope',
+    Taut: 'Raise gate',
+    'Lower limit': 'Raise gate',
+    'Upper limit': 'Lower gate',
+    Blocked: 'Lower gate',
+    Raising: undefined,
+    Lowering: undefined
+};
+
 interface Rig {
     readonly source: PlayObject;
     readonly gate: PlayObject;
@@ -69,13 +79,7 @@ export class Pulley {
             return this.connection() ? { action: 'Thread rope' } : undefined;
         }
         const { gate, rest, status } = this.rig;
-        const action = status === 'Slack'
-            ? 'Pull rope'
-            : status === 'Lower limit' || status === 'Taut'
-            ? 'Raise gate'
-            : status === 'Upper limit' || status === 'Blocked'
-            ? 'Lower gate'
-            : undefined;
+        const action = nextAction[status];
         return { action, status, metres: (gate.bottom - rest).toFixed(1) };
     }
 

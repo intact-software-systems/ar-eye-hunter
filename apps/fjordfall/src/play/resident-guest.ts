@@ -115,19 +115,22 @@ export function computeGuestLanding(item: WorldObject, kind: ResidentGuest['kind
     }
     const ride = kind === 'ride';
     const besidePlayer = ride && item.abilities?.rideable;
-    const scale = besidePlayer
-        ? Math.min(.72, Math.max(.35, (span - .64) / 3))
-        : ride
-        ? Math.min(.78, Math.max(.35, span * .49))
-        : Math.min(.84, depth * .91);
+    let scale = Math.min(.84, depth * .91);
+    if (besidePlayer) {
+        scale = Math.min(.72, Math.max(.35, (span - .64) / 3));
+    }
+    else if (ride) {
+        scale = Math.min(.78, Math.max(.35, span * .49));
+    }
     const offset = .34 + .78 * scale;
     if (besidePlayer && offset >= span / 2) {
         return;
     }
     const front = ride ? 0 : depth * .16;
     for (const side of besidePlayer ? [offset, -offset] : [0]) {
-        const x = width >= depth ? side : 0;
-        const z = depth > width ? side + front : front;
+        const alongWidth = width >= depth;
+        const x = alongWidth ? side : 0;
+        const z = front + side - x;
         const column = Math.round((volume.minX + volume.maxX) / 2 + x / unit);
         const slice = Math.round((volume.minZ + volume.maxZ) / 2 + z / unit);
         for (let row = volume.minRow; row <= volume.maxRow; row++) {

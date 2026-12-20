@@ -1,5 +1,4 @@
 import type { Terrain } from '../terrain/landscapes.ts';
-import { groundLevel } from '../terrain/voxel-world.ts';
 import type { CompanionPersonality } from '../world/companion-choice.ts';
 import type { GroundPoint } from '../world/fjord-world.ts';
 import { crossingRoute } from './crossing-route.ts';
@@ -7,56 +6,12 @@ import { outingMood } from './favourite-corner.ts';
 import { step } from './participant.ts';
 import type { PlaySpace } from './physics/play-space.ts';
 import type { PlayObject } from './play-object.ts';
-import type { SimulationState } from './session/simulation-state.ts';
 import type { CompanionMovement } from './travelling-companion.ts';
 
 export interface RoutineStop extends GroundPoint {
     readonly movement?: CompanionMovement;
     readonly personality?: CompanionPersonality;
     readonly post?: string;
-}
-
-export function setRoutines(
-    session: SimulationState,
-    places: ReadonlyMap<string, RoutineStop>,
-    paused: ReadonlySet<string>
-) {
-    if (session.access || session.game || session.previewMode || session.previewId) {
-        return;
-    }
-    function assign(body: PlayObject) {
-        const { id, x, z } = body.item;
-        const stopped = paused.has(id);
-        if (body.routine) {
-            body.routine.paused = stopped;
-        }
-        if (stopped) {
-            return;
-        }
-        const place = places.get(id);
-        const invalidPost = place?.post !== undefined &&
-            (place.post === id || !session.world.objects.some((item) => item.id === place.post));
-        if (!place || !Number.isFinite(place.x) || !Number.isFinite(place.z) || invalidPost) {
-            body.routine = undefined;
-            if (body.box.x !== x || body.box.z !== z) {
-                body.box = { ...body.box, x, z };
-                body.floor = session.terrain ? groundLevel(session.terrain, body.box) : 0;
-            }
-        }
-        else if (
-            body.routine?.place.x !== place.x || body.routine.place.z !== place.z ||
-            body.routine.place.movement !== place.movement || body.routine.place.post !== place.post ||
-            body.routine.place.personality !== place.personality
-        ) {
-            body.routine = new CompanionRoutine(body.item, place);
-        }
-    }
-    for (const body of session.restingOriginals.keys()) {
-        assign(body);
-    }
-    if (session.companion?.original && !session.companion.travelling) {
-        assign(session.companion.body);
-    }
 }
 
 export class CompanionRoutine {
@@ -161,14 +116,15 @@ export class CompanionRoutine {
         if (Math.hypot(position.x - target.x, position.z - target.z) > .00001) {
             return target;
         }
-        if (this.index === 0) {
-            if (!this.place.post) {
-                this.startLap(position);
-                if (this.place.personality) {
-                    this.rest = Math.round((mood === 'Explore' ? .4 : 2) / step);
-                }
-                return;
+        const pause = Math.round((mood === 'Explore' ? .4 : 2) / step);
+        if (this.index === 0 && !this.place.post) {
+            this.startLap(position);
+            if (this.place.personality) {
+                this.rest = pause;
             }
+            return;
+        }
+        if (this.index === 0) {
             this.delivery = 'Delivered';
         }
         this.index++;
@@ -177,7 +133,7 @@ export class CompanionRoutine {
             this.rest = Math.round(4 / step);
         }
         else if (this.index === this.stops.length - 1) {
-            this.rest = Math.round((mood === 'Explore' ? .4 : 2) / step);
+            this.rest = pause;
         }
     }
 

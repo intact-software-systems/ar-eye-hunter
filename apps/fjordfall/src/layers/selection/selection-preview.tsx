@@ -112,7 +112,17 @@ interface SelectionPointerProps {
     readonly startAt: (point: number) => void;
 }
 
-function createPointerHandlers({ drag, area, select, trace, startAt }: SelectionPointerProps) {
+interface SelectionPointerHandlers {
+    readonly onPointerDown: React.PointerEventHandler<SVGSVGElement>;
+    readonly onPointerMove: React.PointerEventHandler<SVGSVGElement>;
+    readonly onPointerUp: React.PointerEventHandler<SVGSVGElement>;
+    readonly onLostPointerCapture: React.PointerEventHandler<SVGSVGElement>;
+    readonly onPointerCancel: React.PointerEventHandler<SVGSVGElement>;
+}
+
+function createPointerHandlers(
+    { drag, area, select, trace, startAt }: SelectionPointerProps
+): SelectionPointerHandlers {
     function extend(event: PointerEvent<SVGSVGElement>) {
         if (drag.current?.id !== event.pointerId) {
             return;

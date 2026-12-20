@@ -2,20 +2,20 @@ import type { CompanionPersonality } from '../world/companion-choice.ts';
 import type { GroundPoint } from '../world/fjord-world.ts';
 import type { FavouriteExchange } from '../world/trick-preference.ts';
 import { computeLifePose, type LifeReaction } from './life-performance.ts';
+import { performTrick, type ReactionFrame } from './perform-trick.ts';
 
 export type Encounter = 'Home' | 'Resident' | 'Adventure' | 'Visit' | 'Waiting' | 'NoSpace';
 
+const reactions = {
+    Curious: { usual: 'Look', Resident: 'Bounce' },
+    Playful: { usual: 'Bounce', Resident: 'Proud' },
+    Brave: { usual: 'Proud', Resident: 'Look' },
+    Shy: { usual: 'Peek', Waiting: 'Look' }
+} as const;
+
 export function companionReaction(personality: CompanionPersonality, occasion: Encounter): LifeReaction {
-    switch (personality) {
-        case 'Curious':
-            return occasion === 'Resident' ? 'Bounce' : 'Look';
-        case 'Playful':
-            return occasion === 'Resident' ? 'Proud' : 'Bounce';
-        case 'Brave':
-            return occasion === 'Resident' ? 'Look' : 'Proud';
-        case 'Shy':
-            return occasion === 'Waiting' ? 'Look' : 'Peek';
-    }
+    const choices: Partial<Record<Encounter, LifeReaction>> & { usual: LifeReaction; } = reactions[personality];
+    return choices[occasion] ?? choices.usual;
 }
 
 export interface CompanionGesture {
@@ -48,32 +48,6 @@ export function meetingFocus(meeting: CompanionGesture, actor: string, tick: num
     return actor === id ? answer.id : id;
 }
 
-interface ReactionFrame {
-    readonly tick: number;
-    readonly still?: boolean;
-    readonly weight?: number;
-}
-
-function perform(exchange: FavouriteExchange, elapsed: number, { still, weight = 1 }: ReactionFrame) {
-    const { moves } = exchange.trick;
-    const index = still ? .5 : elapsed / togetherStart * moves.length;
-    const move = moves[Math.floor(index)];
-    const t = still && move !== 'Hop' ? .125 : index % 1;
-    const hop = move === 'Hop';
-    const mass = Math.sqrt(Math.max(.6, Math.min(3, weight)));
-    const dip = t < .17
-        ? .16 * Math.sin(Math.PI * t / .17)
-        : t > .81 && t < .96
-        ? .14 * mass * Math.sin(Math.PI * (t - .81) / .15)
-        : 0;
-    return {
-        lift: hop && t > .17 && t < .81 ? .38 * Math.sin(Math.PI * (t - .17) / .64) ** 2 / mass : 0,
-        turn: move === 'Spin' ? 2 * Math.PI * t : 0,
-        tilt: move === 'Wiggle' ? .32 * Math.sin(4 * Math.PI * t) : 0,
-        nod: hop ? dip : 0
-    };
-}
-
 export function reactionAtTick(gesture: CompanionGesture, id: string, frame: ReactionFrame) {
     const { tick, still } = frame;
     const { answer, exchange } = gesture;
@@ -83,7 +57,7 @@ export function reactionAtTick(gesture: CompanionGesture, id: string, frame: Rea
     }
     if (id !== gesture.id && id !== answer?.id) {
         if (exchange && elapsed < togetherStart && gesture.neighbours?.some((g) => g.id === id && !g.watching)) {
-            return perform(exchange, elapsed, frame);
+            return performTrick(exchange, { elapsed, duration: togetherStart }, frame);
         }
         return;
     }
@@ -93,10 +67,12 @@ export function reactionAtTick(gesture: CompanionGesture, id: string, frame: Rea
         const performing = id === (exchange.resident ? answer?.id : gesture.id);
         if (exchange.echo) {
             const local = elapsed - (responding ? replyStart : 0);
-            return local >= 0 && local < togetherStart ? perform(exchange, local, frame) : undefined;
+            return performTrick(exchange, { elapsed: local, duration: togetherStart }, frame);
         }
         if (elapsed < togetherStart) {
-            return performing || exchange.duet ? perform(exchange, elapsed, frame) : undefined;
+            return performing || exchange.duet
+                ? performTrick(exchange, { elapsed, duration: togetherStart }, frame)
+                : undefined;
         }
         return performing ? undefined : response(reaction, still ? .32 : (elapsed - togetherStart) / reactionTicks);
     }

@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 
-import { AdventureScore } from '../../../../apps/fjordfall/src/controls/play-session.tsx';
+import { AdventureScore } from '../../../../apps/fjordfall/src/controls/game-score.tsx';
 
 const game = {
     scores: [{ name: 'solo', points: 0 }],

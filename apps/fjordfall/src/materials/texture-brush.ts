@@ -1,7 +1,8 @@
 import { computeProjectionHits, type BlockProjection } from '../layers/block-projections.ts';
 import type { Drawing } from '../layers/drawing-layers.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { applyFinish, computeFinishArea } from './finish-area.ts';
+import { applyFinish } from './apply-finish.ts';
+import { computeFinishArea } from './finish-area.ts';
 
 export const textures = ['Fur', 'Feathers', 'Scales', 'Polished', 'Metal'] as const;
 export const directions = ['Down', 'Right', 'Up', 'Left'] as const;

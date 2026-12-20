@@ -19,7 +19,7 @@ import {
 } from '../drawing/palette.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { resolvePaintFinish, withDrawingStyle } from './finish-area.ts';
+import { resolvePaintFinish, withDrawingStyle } from './paint-finish.ts';
 import { effectTargets, withPaintFinish } from './surface-editor.tsx';
 import './magic-paint.css';
 

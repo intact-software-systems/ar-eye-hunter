@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { CompanionBond } from '../../world/companion-choice.ts';
 import type { GroundPoint, WorldObject } from '../../world/fjord-world.ts';
-import type { usePlayCompanion } from '../session/use-play-companion.ts';
+import type { ActiveCompanion } from '../session/use-play-companion.ts';
 import { DrawTogether } from './draw-together.tsx';
 import { PassTogether, type Recipient } from './pass-together.tsx';
+
 import './neighbour-game.css';
 
 export interface NeighbourPlay {
@@ -20,7 +21,7 @@ export interface NeighbourPlay {
 }
 
 interface NeighbourGameProps {
-    readonly state: Extract<NonNullable<ReturnType<typeof usePlayCompanion>>, { bond: CompanionBond; }>;
+    readonly state: ActiveCompanion;
     readonly game: NeighbourPlay;
     readonly stop: () => void;
 }
@@ -32,9 +33,12 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
     const [rounds, count] = useState(0);
     const [visiting, changeHands] = useState(true);
     const [turn, pass] = useState<'watching' | 'player' | Recipient>('watching');
+    function swapHands() {
+        changeHands((previous) => !previous);
+    }
     useEffect(() => {
         if (turn === 'watching' && !shy && !game.exchange) {
-            const timer = window.setInterval(() => changeHands((previous) => !previous), 1300);
+            const timer = window.setInterval(swapHands, 1300);
             return () => window.clearInterval(timer);
         }
     }, [turn, shy, game.exchange]);
@@ -48,6 +52,29 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
             : window.setTimeout(() => pass('player'), 1200);
         return () => window.clearTimeout(timer);
     }, [stop, shy, turn]);
+    function finish(resident: WorldObject) {
+        stop();
+        if (rounds < 2 || state.busy) {
+            return;
+        }
+        const previous = state.world.objects.find((item) => item.id === game.favourite?.toy);
+        // A saved game without a spot means the maker has already forgotten it.
+        const place = game.favourite
+            ? game.favourite.spot
+            : !game.resident.outing
+            ? state.solo.current?.walkingView()
+            : undefined;
+        void studio.companion.choose({
+            ...bond,
+            game: {
+                world: state.world.id,
+                peer: resident.id,
+                ...(place ? { spot: { x: place.x, z: place.z } } : {}),
+                toy: toy?.id ?? previous?.id ?? null,
+                kind: hide ? 'Hide' : 'Pass'
+            }
+        });
+    }
     const token = toy ? <Thumbnail fit item={toy} /> : '★';
     if (turn !== 'watching' && resident && drawing) {
         return (
@@ -67,28 +94,7 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
                     count(rounds + 1);
                     pass(side);
                 }}
-                stop={() => {
-                    stop();
-                    if (rounds >= 2 && !state.busy) {
-                        const previous = state.world.objects.find((item) => item.id === game.favourite?.toy);
-                        // A saved game without a spot means the maker has already forgotten it.
-                        const place = game.favourite
-                            ? game.favourite.spot
-                            : !game.resident.outing
-                            ? state.solo.current?.walkingView()
-                            : undefined;
-                        void studio.companion.choose({
-                            ...bond,
-                            game: {
-                                world: state.world.id,
-                                peer: resident.id,
-                                ...(place ? { spot: { x: place.x, z: place.z } } : {}),
-                                toy: toy?.id ?? previous?.id ?? null,
-                                kind: hide ? 'Hide' : 'Pass'
-                            }
-                        });
-                    }
-                }}
+                stop={() => finish(resident)}
                 home={() => {
                     stop();
                     void studio.companion.choose({ ...bond, travelling: false });

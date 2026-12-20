@@ -4,7 +4,7 @@ import {
     withFaceFinishes,
     withFacePaint
 } from '../../materials/face-paint.ts';
-import { resolvePaintFinish } from '../../materials/finish-area.ts';
+import { resolvePaintFinish } from '../../materials/paint-finish.ts';
 import type { Assembly } from './invention.ts';
 
 export function joinPaint(

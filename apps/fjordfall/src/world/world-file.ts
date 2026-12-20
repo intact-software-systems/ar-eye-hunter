@@ -1,6 +1,7 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { AREA, computeVolume, exposedFaces, MAX_DEPTH } from '../drawing/extrusion.ts';
+import { exposedFaces } from '../drawing/exposed-faces.ts';
+import { AREA, computeVolume, MAX_DEPTH } from '../drawing/extrusion.ts';
 import { gameIssues } from '../games/game-definition.ts';
 import { validDrawing } from '../layers/drawing-layers.ts';
 import { validFacePaint } from '../materials/face-paint.ts';

@@ -1,20 +1,16 @@
 import * as THREE from 'three';
+
+import type { PlayFrame } from '../play/solo-play.ts';
 import type { CompanionPersonality } from '../world/companion-choice.ts';
-
-import type { PlayFrame, SoloFrame } from '../play/solo-play.ts';
-import { creationFit } from './creations/creation-fit.ts';
+import {
+    attentionTarget,
+    centre,
+    pin,
+    visible,
+    type AttentionView
+} from './attention-target.ts';
 import type { CreationMesh } from './creations/creation-mesh.ts';
-import { hitsVisibleActor } from './hits-visible-actor.ts';
 import { EffectMarks } from './world-effect/effect-marks.ts';
-
-interface View {
-    readonly scene: THREE.Scene;
-    readonly objects: ReadonlyMap<string, CreationMesh>;
-    readonly camera: THREE.PerspectiveCamera;
-    readonly reduced: boolean;
-    readonly busy?: boolean;
-    readonly focus?: string;
-}
 
 interface Encounter {
     readonly friend: CreationMesh;
@@ -59,7 +55,7 @@ export class InventionInterest extends EffectMarks {
         this.visible = false;
     }
 
-    draw(frame: PlayFrame, view: View) {
+    draw(frame: PlayFrame, view: AttentionView) {
         this.visible = false;
         this.description = undefined;
         const friend = view.objects.get(this.friend);
@@ -68,7 +64,7 @@ export class InventionInterest extends EffectMarks {
             return;
         }
         const origin = friend.root.position;
-        const candidate = this.nearest(frame, origin, view);
+        const candidate = attentionTarget(frame, { friend: this.friend, origin, attention: this.attention }, view);
         if (!candidate) {
             this.stop();
             return;
@@ -97,7 +93,7 @@ export class InventionInterest extends EffectMarks {
         this.invite(pause, { friend, toy, to, tick }, view);
     }
 
-    private invite(pause: Pause, encounter: Encounter, view: View) {
+    private invite(pause: Pause, encounter: Encounter, view: AttentionView) {
         const { friend, toy, tick } = encounter;
         const target = toy.root.position;
         const personality = this.attention?.personality;
@@ -140,7 +136,7 @@ export class InventionInterest extends EffectMarks {
             elapsed: number;
             peerId?: string;
         },
-        view: View
+        view: AttentionView
     ) {
         this.visible = true;
         this.description = 'Your companion noticed ' + toy.item.name;
@@ -171,59 +167,11 @@ export class InventionInterest extends EffectMarks {
         }
         this.finish();
     }
-
-    private nearest(frame: SoloFrame, origin: THREE.Vector3, { objects, focus, camera }: View) {
-        let best = 6;
-        let nearest: { toy: CreationMesh; to: THREE.Vector3; } | undefined;
-        for (const pose of frame.poses) {
-            const lookingElsewhere = focus && focus !== this.friend && focus !== pose.id;
-            if (pose.id === this.friend || (!this.attention && pose.animations.length) || lookingElsewhere) {
-                continue;
-            }
-            const entry = objects.get(pose.id);
-            if (
-                !entry?.root.visible ||
-                (pose.id !== this.attention?.favourite &&
-                    !(this.attention && entry.item.travelDesign?.wings && !pose.travel?.flying) &&
-                    !entry.item.parts?.some((part) => !part.whole && !part.hidden))
-            ) {
-                continue;
-            }
-            const range = origin.distanceTo(entry.root.position);
-            const favourite = pose.id === this.attention?.favourite;
-            const to = range < 6 && (favourite || range < best) && pin(entry, camera);
-            if (to) {
-                nearest = { toy: entry, to };
-                best = favourite ? 0 : range;
-            }
-        }
-        return nearest;
-    }
 }
 
 function moved(a: PlayFrame['camera'], b: PlayFrame['camera']) {
     return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > .02 ||
         Math.abs(a.yaw - b.yaw) > .02 || Math.abs(a.pitch - b.pitch) > .02;
-}
-
-export function pin(entry: CreationMesh, camera: THREE.PerspectiveCamera) {
-    const { bounds } = creationFit(entry.root);
-    const point = bounds.getCenter(new THREE.Vector3());
-    point.y = bounds.max.y;
-    entry.root.localToWorld(point).project(camera);
-    if (Math.abs(point.x) < .93 && Math.abs(point.y) < .9 && Math.abs(point.z) < 1) {
-        return point;
-    }
-}
-
-function centre(entry: CreationMesh) {
-    return entry.root.localToWorld(creationFit(entry.root).bounds.getCenter(new THREE.Vector3()));
-}
-
-export function visible(entry: CreationMesh, { camera, scene }: Pick<View, 'camera' | 'scene'>) {
-    entry.root.updateMatrixWorld(true);
-    const direction = centre(entry).sub(camera.position).normalize();
-    return hitsVisibleActor(new THREE.Raycaster(camera.position, direction), scene, entry.root);
 }
 
 interface Arrow {

@@ -1,14 +1,6 @@
-import {
-    useCallback,
-    useEffect,
-    useLayoutEffect,
-    useRef,
-    useState
-} from 'react';
-import { blockedLanding } from '../play/playground-friends.ts';
-import { harmless } from '../scene/neighbour-toy.ts';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import type { TravelForm } from '../abilities/travel-design.ts';
+import type { TravelForm } from '../abilities/vehicle-form.ts';
 import type { WorldEffectControl } from '../abilities/world-effect.ts';
 import { adventureFor } from '../games/create-adventure.ts';
 import { challengeName } from '../games/creative/challenge.ts';
@@ -21,7 +13,6 @@ import type { TripShot } from '../play/trip-camera.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { useResidentChoice } from '../terrain/resident-choice.tsx';
 import { residentFor, type ResidentName } from '../terrain/residents.ts';
-import { haveMet } from '../world/companion-choice.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
@@ -30,8 +21,8 @@ import type { ReturnToPlay } from './return-to-play.ts';
 import { idleDisplay } from './session/start-rendering.ts';
 import { startSession } from './session/start-session.ts';
 import { usePlayCompanion } from './session/use-play-companion.ts';
-import { useAmbientWildlife } from './settings/device-settings.tsx';
 import type { SoundBank } from './sound-bank.ts';
+import { useFriendInvitation } from './use-friend-invitation.ts';
 
 export interface SessionProps {
     readonly returnToPlay?: ReturnToPlay;
@@ -142,7 +133,6 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     }, [input]);
 
     const [hud, setHud] = useState<Display>(idleDisplay);
-    const [invitation, inviteOver] = useState('');
     const { resident, quiet } = useSessionResident(props, solo, hud.shore);
     useEffect(
         () => startSession({ audio, studio, canvas, scene, demo, returnToPlay, input, watch, publish: setHud, solo }),
@@ -170,46 +160,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
         waitingForWater: !!hud.waitingForWater
     });
     const friend = companion && 'bond' in companion ? companion : undefined;
-    const visitor = friend?.visitor;
-    const ambient = useAmbientWildlife();
-    const curious = ambient && onFoot && !quiet && friend?.bond.travelling && !friend.adventure && !friend.waiting;
-    useEffect(() => {
-        if (visitor && curious && friend) {
-            const neighbours = friend.friends.filter((peer) =>
-                peer.world === friend.world.id && !peer.outing && haveMet(peer, friend.bond)
-            );
-            const personality = friend.bond.personality ?? 'Curious';
-            const play = solo.current;
-            const game = friend.bond.game;
-            const landing = friend.bond.movement === 'Fly' ? blockedLanding(friend.world) : undefined;
-            const favourite = game?.world === friend.world.id
-                ? friend.world.objects.find((item) =>
-                    item.id === game.toy && harmless(item) &&
-                    !friend.friends.some((peer) => peer.world === game.world && peer.object === item.id)
-                )?.id
-                : undefined;
-            return scene.noticeInventions(visitor, {
-                favourite: landing ?? favourite,
-                neighbours: neighbours.map((peer) => peer.object),
-                personality,
-                inspect: (target, id) => {
-                    const toy = target && friend.world.objects.find((item) => item.id === target);
-                    inviteOver(
-                        toy && target === landing
-                            ? 'Follow me · Check the crossing'
-                            : toy
-                            ? (target === favourite ? 'Let’s play with ' : 'Come see ') + toy.name
-                            : ''
-                    );
-                    const peer = neighbours.find((other) =>
-                        other.object === id && !other.house && other.personality !== 'Shy' &&
-                        (other.movement ?? 'Ground') === 'Ground'
-                    );
-                    play?.inspectInvention(target, personality, peer?.object);
-                }
-            });
-        }
-    }, [scene, visitor, curious, reset, friend?.friends, friend?.bond, friend?.world]);
+    const invitation = useFriendInvitation({ scene, reset, friend });
     function goHome() {
         const { world, testing } = studio.snapshot();
         if (solo.current && !studio.room && !testing && !demo && (adventureFor(world) || challengeName(world))) {

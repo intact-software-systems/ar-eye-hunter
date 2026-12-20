@@ -1,13 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-
 import { useShapePreview, type ShapeDialogProps } from '../controls/profiles/use-shape-preview.ts';
 import { ModelPreview } from '../controls/trick-stage.tsx';
 import { colourNames, sparkleStyles } from '../drawing/palette.ts';
-import type { RuleFocus } from '../rules/rule-editor.tsx';
-import type { WorldObject } from '../world/fjord-world.ts';
-import { withDrawingStyle } from './finish-area.ts';
+import { type RuleFocus } from '../rules/rule-editor.tsx';
+import { type WorldObject } from '../world/fjord-world.ts';
+import { withDrawingStyle } from './paint-finish.ts';
 import { effectTargets } from './surface-editor.tsx';
+
 import './finish-drawing.css';
+import { ComparePlain } from './compare-plain.tsx';
 
 const materials = {
     Clay: 'Clay',
@@ -17,7 +18,9 @@ const materials = {
     Metal: 'Metal',
     Jelly: 'Jelly'
 } as const;
+
 const materialOptions = { ...materials, Wild: 'Feathers' } as const;
+
 const finishes = {
     ...materialOptions,
     Soft: 'Plush',
@@ -50,34 +53,6 @@ export function FinishDrawing({ studio, item, kept }: FinishProps) {
             <button onClick={() => show(item)}>Try finishes</button>
             {original && <FinishDialog studio={studio} item={original} kept={kept} close={() => show(undefined)} />}
         </>
-    );
-}
-
-function ComparePlain({ compare }: { readonly compare: (held: boolean) => void; }) {
-    return (
-        <button
-            onPointerDown={(event) => {
-                if (event.isPrimary && event.button === 0) {
-                    event.preventDefault();
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    compare(true);
-                }
-            }}
-            onPointerUp={() => compare(false)}
-            onPointerCancel={() => compare(false)}
-            onLostPointerCapture={() => compare(false)}
-            onBlur={() => compare(false)}
-            onKeyDown={(event) => {
-                if (event.key === ' ' || event.key === 'Enter') {
-                    event.preventDefault();
-                    compare(true);
-                }
-            }}
-            onKeyUp={() => compare(false)}
-            onContextMenu={(event) => event.preventDefault()}
-        >
-            Hold for plain
-        </button>
     );
 }
 

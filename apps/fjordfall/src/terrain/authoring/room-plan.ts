@@ -2,10 +2,13 @@ import { computeSize, computeVolume, GRID_SIZE, type Sketch } from '../../drawin
 import { starter } from '../../drawing/guide/starters.ts';
 import { createObject, type FjordWorld } from '../../world/fjord-world.ts';
 import { computeFootprint, overlaps } from '../../world/geometry/footprint.ts';
-import type { Terrain, TerrainMaterial } from '../landscapes.ts';
+import { type Terrain, type TerrainMaterial } from '../landscapes.ts';
 import { groundLevel, inside, protectedCell, terrainCell, type Cell } from '../voxel-world.ts';
+import { approachLength } from './stairs.ts';
+import { walls } from './walls.ts';
 
 export const roomStyles = ['Cabin', 'Treehouse', 'Cellar', 'Castle'] as const;
+
 export interface Room {
     readonly style: typeof roomStyles[number];
     readonly occupant: string;
@@ -19,6 +22,7 @@ export interface Room {
     readonly furniture: string;
     readonly drawing: string;
 }
+
 export const defaultRoom: Room = {
     width: 8,
     style: 'Cabin',
@@ -32,12 +36,15 @@ export const defaultRoom: Room = {
     furniture: '',
     drawing: ''
 };
+
 interface RoomPlan {
     readonly world: FjordWorld;
     readonly issue: string;
     readonly front: TerrainMaterial[][];
 }
+
 const timber = ['Wood', 'Sand', 'Rock', 'Snow', 'Leaves'] as const;
+
 function facade(sketch: Sketch, room: Room) {
     const { minX, maxX, minRow, maxRow } = computeVolume(sketch);
     const { width, door, offset } = room;
@@ -63,6 +70,7 @@ function facade(sketch: Sketch, room: Room) {
             return timber[(ink - 1) % timber.length];
         }));
 }
+
 export function plotIssue(terrain: Terrain, site: Cell) {
     const { x, y, z } = site;
     if (!inside(terrain, x, z) || protectedCell(x, z) || y > 231 || y < -250) {
@@ -73,70 +81,7 @@ export function plotIssue(terrain: Terrain, site: Cell) {
     }
     return '';
 }
-function walls(room: Room, front: TerrainMaterial[][], site: Cell) {
-    const edits: Record<string, TerrainMaterial> = {};
-    const height = front.length;
-    for (let i = 0; i < room.width; i++) {
-        const x = site.x + i - room.width / 2;
-        for (let depth = 0; depth <= 6; depth++) {
-            const z = site.z - depth;
-            edits[[x, site.y - 1, z].join(',')] = 'Wood';
-            for (let y = 0; y < height; y++) {
-                const side = i === 0 || i === room.width - 1;
-                const window = room.windows && depth >= 2 && depth <= 4 && (y === 1 || y === 2);
-                const panel = window ? room.panes[(2 - y) * 3 + depth - 2] : 'Wood';
-                const eaves = y === height - 1 && (depth === 1 || depth === 5);
-                const material = depth === 0 ? front[y][i] : side ? panel : depth === 6 || eaves ? 'Wood' : 'Air';
-                if (material !== 'Air' || room.style === 'Cellar') {
-                    edits[[x, site.y + y, z].join(',')] = material;
-                }
-            }
-        }
-    }
-    if (room.style === 'Castle') {
-        for (const x of [site.x - room.width / 2, site.x + room.width / 2 - 1]) {
-            for (const z of [site.z, site.z - 6]) {
-                for (let y = 0; y < height + 2; y++) {
-                    edits[[x, site.y + y, z].join(',')] = 'Rock';
-                }
-            }
-        }
-    }
-    if (room.style === 'Treehouse' || room.style === 'Cellar') {
-        stairs({ room, site, edits });
-    }
-    return edits;
-}
-interface Stair {
-    readonly room: Room;
-    readonly site: Cell;
-    readonly edits: Record<string, TerrainMaterial>;
-}
-function approachLength(room: Room) {
-    return room.approach === 'Ramp' ? 6 : 3;
-}
-function stairs({ room, site, edits }: Stair) {
-    const raised = room.style === 'Treehouse';
-    const length = approachLength(room);
-    for (let i = -room.width / 2; i < room.width / 2; i++) {
-        const x = site.x + i;
-        if (raised && (i === -room.width / 2 || i === room.width / 2 - 1)) {
-            for (let y = 1; y <= 3; y++) {
-                edits[[x, site.y - y, site.z - 3].join(',')] = 'Wood';
-            }
-            edits[[x, site.y + 3, site.z - 3].join(',')] = 'Leaves';
-        }
-        for (let run = 0; run < length; run++) {
-            const step = Math.floor(run * 3 / length);
-            const z = site.z + 1 + run;
-            const level = site.y + (raised ? -step : step);
-            for (let y = level; y < site.y + 3 && !raised; y++) {
-                edits[[x, y, z].join(',')] = 'Air';
-            }
-            edits[[x, level - 1, z].join(',')] = room.style === 'Treehouse' ? 'Wood' : 'Rock';
-        }
-    }
-}
+
 function furnish(world: FjordWorld, room: Room, site: Cell) {
     const sketch = world.objects.find((item) => item.id === room.furniture)?.sketch ??
         starter(['WWWWWWWWWWWW', 'BBBBBBBBBBBB', 'NN        NN']);
@@ -148,6 +93,7 @@ function furnish(world: FjordWorld, room: Room, site: Cell) {
     const bed = { ...createObject({ ...world, sketch }, id, point), name: 'Bed', solid: false, scale: .5 };
     return { ...world, objects: [...world.objects, bed] };
 }
+
 export function roomPlan(world: FjordWorld, center: Cell, room: Room): RoomPlan {
     const terrain = world.terrain;
     const sketch = world.objects.find((item) => item.id === room.drawing)?.sketch ?? world.sketch;

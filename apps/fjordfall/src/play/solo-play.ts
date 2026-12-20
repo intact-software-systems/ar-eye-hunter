@@ -1,4 +1,4 @@
-import { canTransform, type TravelForm } from '../abilities/travel-design.ts';
+import { canTransform, type TravelForm } from '../abilities/vehicle-form.ts';
 import type { ActiveWorldEffect } from '../abilities/world-effect.ts';
 import { computeVolume } from '../drawing/extrusion.ts';
 import { visibleSurface } from '../drawing/sculpt/block-stroke.ts';
@@ -6,7 +6,6 @@ import type { GameStatus } from '../games/game-definition.ts';
 import type { HostPermissions } from '../multiplayer/host-permissions.ts';
 import type { TurnFollower } from '../parts/follow-turns.ts';
 import type { sounds } from '../rules/rule-actions.ts';
-import { hasShellBank, shellBank } from '../terrain/shell-bank.ts';
 import type { CompanionPersonality } from '../world/companion-choice.ts';
 import type {
     FjordWorld,
@@ -14,22 +13,12 @@ import type {
     WorldObject
 } from '../world/fjord-world.ts';
 import type { WorldPortal } from '../world/storage/workspace-slot.ts';
-import {
-    setRoutines,
-    type CompanionRoutine,
-    type RoutineStop
-} from './companion-routine.ts';
+import type { CompanionRoutine, RoutineStop } from './companion-routine.ts';
 import { explorerActivity } from './explorer-activity.ts';
 import type { ExplorerGesture, GesturePose } from './explorer-gesture.ts';
-import {
-    beginInspection,
-    clearHop,
-    greetingStep
-} from './inspection.ts';
 import { nearestVisible } from './nearest-interaction.ts';
 import { defaultWalkingPitch, Participant } from './participant.ts';
 import type { CartPose } from './physics/cart.ts';
-import { branchFits, FallenBranch } from './physics/fallen-branch.ts';
 import type { LooseToys } from './physics/loose-toys.ts';
 import type { Pulley } from './physics/pulley.ts';
 import { resolveSpawn } from './physics/walking-position.ts';
@@ -37,19 +26,26 @@ import type { PlayObject } from './play-object.ts';
 import type { RainbowBridge } from './rainbow-bridge.ts';
 import type { ResidentGuest } from './resident-guest.ts';
 import { advanceSolo } from './session/advance-solo.ts';
+import {
+    canIntroduce,
+    greetNeighbour,
+    inspectInvention,
+    offerLift
+} from './session/companion-encounters.ts';
 import { startAtCreation, type VisitDistance } from './session/creation-release.ts';
-import { effectControl } from './session/effect-control.ts';
+import { changeEffect, effectControl } from './session/effect-control.ts';
+import { exploreShore, shoreFriend } from './session/explore-shore.ts';
 import { visibleObjects } from './session/frames.ts';
 import { setCompanion } from './session/set-companion.ts';
+import { decorateHome, pauseForGame, setRoutines } from './session/set-routines.ts';
 import { simulate } from './session/simulate.ts';
 import { SimulationState } from './session/simulation-state.ts';
 import { steeredHome } from './session/steered-home.ts';
 import { FishMeal } from './swimming/fish-meal.ts';
 import type { SwimmerView } from './swimming/swimmer-view.ts';
 import { exitVehicle } from './travel/vehicle-interaction.ts';
-import { flightReach, type CompanionMovement } from './travelling-companion.ts';
+import type { CompanionMovement } from './travelling-companion.ts';
 import { TripCamera } from './trip-camera.ts';
-import { visibleDistance } from './visible-distance.ts';
 import { whaleCabin } from './whale-cabin.ts';
 
 export interface WalkingView extends GroundPoint {
@@ -174,16 +170,7 @@ export class SoloPlay {
         this.session = new SimulationState(world, previewId, preview);
     }
     exploreShore() {
-        if (this.session.shellBank !== undefined) {
-            return;
-        }
-        // Decide once from the saved world, before travelling companions join the display.
-        const { terrain, objects, game, access, challenge, previewId, previewMode } = this.session;
-        this.session.shellBank = !game && !access && !challenge && !previewId && !previewMode &&
-            hasShellBank(terrain, objects);
-        if (this.session.shellBank && branchFits(terrain, objects)) {
-            this.session.branch = new FallenBranch();
-        }
+        exploreShore(this.session);
     }
     get factory() {
         return this.session.factory;
@@ -201,25 +188,7 @@ export class SoloPlay {
         return this.session.invitation;
     }
     get shoreFriend() {
-        const { companion, players, shellBank: exploring } = this.session;
-        if (!exploring || !companion?.travelling || companion.waiting || companion.body.broken) {
-            return;
-        }
-        const player = players.get('solo');
-        if (!player || player.spectating || (player.driver?.bottom ?? player.altitude) > 2) {
-            return;
-        }
-        const point = player.driver?.box ?? player.pedestrian;
-        const friend = companion.body.box;
-        const range = companion.movement === 'Fly'
-            ? flightReach(companion.body)
-            : companion.body.item.behavior?.spacing ?? 5;
-        if (
-            Math.hypot(point.x - shellBank.x, point.z - shellBank.z) <= 2.5 &&
-            Math.hypot(friend.x - point.x, friend.z - point.z) <= range + 1.5
-        ) {
-            return companion.source;
-        }
+        return shoreFriend(this.session);
     }
     get companionTarget() {
         return this.session.companionTarget;
@@ -231,11 +200,7 @@ export class SoloPlay {
         }
     }
     decorateHome(home: GroundPoint | 'Precise' | undefined) {
-        for (const body of this.session.objects) {
-            if (body.routine) {
-                body.routine.decoration = home;
-            }
-        }
+        decorateHome(this.session, home);
     }
     // Call after setCompanion with local drawing IDs. Paused friends stay put, omitted friends return home.
     setRoutines(places: ReadonlyMap<string, RoutineStop>, paused: ReadonlySet<string> = new Set()) {
@@ -245,29 +210,7 @@ export class SoloPlay {
         return setCompanion(this.session, choice);
     }
     canIntroduce(id: string, place?: GroundPoint) {
-        const { companion, byId, game } = this.session;
-        const resident = byId.get(id);
-        if (game || !companion?.travelling || companion.waiting || !resident || resident === companion.body) {
-            return false;
-        }
-        if (place && Math.hypot(resident.box.x - place.x, resident.box.z - place.z) > 1.5) {
-            return false;
-        }
-        const { body } = companion;
-        const space = this.session.space();
-        if ([body, resident].some((item) => item.broken || item.heldBy || item.carrier || space.occupied.has(item))) {
-            return false;
-        }
-        // Friends face each other independently of which way the camera is pointing.
-        const player = { ...body.box, y: body.elevation + body.bounds.y };
-        // visibleDistance measures horizontal reach. Height consumes part of the same five metres.
-        const vertical = resident.elevation + resident.bounds.y - player.y;
-        const remaining = 5 ** 2 - vertical ** 2;
-        if (remaining < 0) {
-            return false;
-        }
-        const range = Math.sqrt(remaining);
-        return visibleDistance(resident, { player, range, planes: [], objects: space.objects }) <= range;
+        return canIntroduce(this.session, id, place);
     }
     effectControl(view?: SwimmerView | 'Fly') {
         return effectControl(this.session, view);
@@ -289,82 +232,16 @@ export class SoloPlay {
         startAtCreation(this.session, { id, aspect, visit });
     }
     pauseForGame(id: string) {
-        const route = this.session.byId.get(id)?.routine;
-        if (!route || route.place.post || route.paused) {
-            return;
-        }
-        route.paused = true;
-        return () => {
-            route.paused = false;
-        };
+        return pauseForGame(this.session, id);
     }
     offerLift(id: string) {
-        const { companion, byId, restingOriginals } = this.session;
-        const peer = byId.get(id);
-        if (
-            !peer || !companion || companion.movement === 'Swim' || !restingOriginals.has(peer) ||
-            peer.routine || !this.canIntroduce(id)
-        ) {
-            return;
-        }
-        const origin = peer.box;
-        const space = this.session.space();
-        for (const [dx, dz] of [[2, 0], [-2, 0], [0, -2], [0, 2]]) {
-            const stop = { ...origin, x: origin.x + dx, z: origin.z + dz };
-            if (!clearHop({ actor: peer, flyer: companion.body }, stop, space)) {
-                continue;
-            }
-            peer.inspection = undefined;
-            return {
-                x: stop.x,
-                z: stop.z,
-                land: () => {
-                    if (
-                        this.session.companion !== companion || byId.get(id) !== peer || peer.routine ||
-                        peer.box.x !== origin.x || peer.box.z !== origin.z || !this.canIntroduce(id) ||
-                        !clearHop({ actor: peer, flyer: companion.body }, stop, this.session.space())
-                    ) {
-                        return false;
-                    }
-                    peer.box = stop;
-                    return true;
-                }
-            };
-        }
+        return offerLift(this.session, id);
     }
     greetNeighbour(id: string, visitor: CompanionPersonality, host: CompanionPersonality) {
-        const { byId, companion, tick } = this.session;
-        const peer = byId.get(id);
-        if (
-            !peer || !companion || peer.inspection || companion.body.inspection || companion.movement !== 'Ground' ||
-            !this.canIntroduce(id)
-        ) {
-            return;
-        }
-        const { body } = companion;
-        body.inspection = greetingStep(body, peer, { tick, personality: visitor });
-        const reply = greetingStep(peer, body, { tick, personality: host });
-        if (reply) {
-            peer.inspection = { ...reply, home: peer.box };
-        }
+        greetNeighbour(this.session, id, { visitor, host });
     }
     inspectInvention(target: string | undefined, personality: CompanionPersonality, neighbour?: string) {
-        const { companion, byId, tick } = this.session;
-        if (companion?.travelling && companion.movement === 'Ground' && !companion.waiting) {
-            const toy = target ? byId.get(target) : undefined;
-            for (const peer of this.session.restingOriginals.keys()) {
-                if (toy && peer.item.id === neighbour && !peer.routine) {
-                    const walk = beginInspection(peer, toy, { tick, personality: 'Curious' });
-                    if (walk) {
-                        peer.inspection = { ...walk, home: peer.box };
-                    }
-                }
-                else if (peer.inspection) {
-                    peer.inspection = { ...peer.inspection, start: tick - 96 };
-                }
-            }
-            companion.body.inspection = toy ? beginInspection(companion.body, toy, { tick, personality }) : undefined;
-        }
+        inspectInvention(this.session, { target, personality, neighbour });
     }
     advance(elapsedSeconds: number, input: PlayInput, view?: SwimmerView | 'Fly') {
         const friend = this.session.companion?.body;
@@ -415,21 +292,8 @@ export class SoloPlay {
         return this.session.companion?.waiting ?? false;
     }
     changeEffect(source: string, start: boolean, view?: SwimmerView | 'Fly') {
-        const control = this.effectControl(view);
-        if (!control || control.source !== source || control.active === start) {
-            return;
-        }
-        if (control.kind === 'Rainbow bridge') {
-            this.session.crossing.change(control);
-        }
-        else if (start) {
-            this.session.effects.start(control, this.session.tick);
-        }
-        else {
-            this.session.effects.stop();
-        }
+        changeEffect(this.session, { source, start, view });
     }
-
     builtTogether(id: string) {
         return this.session.game?.builtTogether(id) ?? false;
     }
@@ -453,9 +317,9 @@ export class SoloPlay {
         return whaleCabin(this.session);
     }
     focus() {
-        const player = this.session.players.get('solo');
+        const player = this.walker;
         if (
-            this.loose.active || !player || player.driver || player.spectating || player.held ||
+            this.loose.active || !player || player.held ||
             this.session.previewId || this.session.game
         ) {
             return;
@@ -468,8 +332,8 @@ export class SoloPlay {
         })?.item.id;
     }
     nearbyPortal(links: readonly WorldPortal[]) {
-        const player = this.session.players.get('solo');
-        if (!links.length || !player || player.driver || player.spectating || player.held) {
+        const player = this.walker;
+        if (!links.length || !player || player.held) {
             return;
         }
         return nearestVisible({
@@ -509,8 +373,8 @@ export class SoloPlay {
     }
 
     private showExplorer(gesture?: ExplorerGesture) {
-        const player = this.session.players.get('solo');
-        if (!player || player.driver || player.spectating || this.session.access || this.session.previewId) {
+        const player = this.walker;
+        if (!player || this.session.access || this.session.previewId) {
             return;
         }
         this.stopWatchingRelease();
@@ -558,20 +422,23 @@ export class SoloPlay {
     }
 
     // Navigation follows the current feet. A saved return view resolves its floor again on arrival.
-    walkingPosition() {
+    private get walker() {
         const player = this.session.players.get('solo');
-        if (!player || player.driver || player.spectating) {
-            return;
+        return player?.onFoot ? player : undefined;
+    }
+
+    walkingPosition() {
+        const player = this.walker;
+        if (player) {
+            return { x: player.pedestrian.x, y: player.floor + player.altitude, z: player.pedestrian.z };
         }
-        return { x: player.pedestrian.x, y: player.floor + player.altitude, z: player.pedestrian.z };
     }
     walkingView(): WalkingView | undefined {
-        const player = this.session.players.get('solo');
-        if (!player || player.driver || player.spectating) {
-            return;
+        const player = this.walker;
+        if (player) {
+            const { yaw, pitch, thirdPerson, pedestrian } = player;
+            return { x: pedestrian.x, z: pedestrian.z, yaw, pitch, thirdPerson };
         }
-        const { yaw, pitch, thirdPerson, pedestrian } = player;
-        return { x: pedestrian.x, z: pedestrian.z, yaw, pitch, thirdPerson };
     }
     bridgeReturnBank(): GroundPoint | undefined {
         const player = this.session.players.get('solo');

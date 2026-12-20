@@ -109,11 +109,13 @@ function resolveLedge(terrain: Terrain, camera: PlayFrame['camera']): Habitat | 
 }
 
 function resolveWater(terrain: Terrain, camera: PlayFrame['camera'], distant: boolean): Habitat | undefined {
-    const radius = distant ? 5 : 1.5;
-    for (let ahead = distant ? 24 : 6; ahead <= (distant ? 41 : 26); ahead++) {
+    const { radius, waterDepth, kind, near, far } = distant
+        ? { radius: 5, waterDepth: 2, kind: 'Whale' as const, near: 24, far: 41 }
+        : { radius: 1.5, waterDepth: 1, kind: 'Fish' as const, near: 6, far: 26 };
+    for (let ahead = near; ahead <= far; ahead++) {
         const { x, z } = computeSpot(camera, ahead, 0);
-        if (clearArea(terrain, { x, z }, { radius, waterDepth: distant ? 2 : 1 })) {
-            return { x, y: 0, z, kind: distant ? 'Whale' : 'Fish', yaw: camera.yaw, radius };
+        if (clearArea(terrain, { x, z }, { radius, waterDepth })) {
+            return { x, y: 0, z, kind, yaw: camera.yaw, radius };
         }
     }
 }

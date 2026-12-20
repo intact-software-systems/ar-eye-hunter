@@ -1,4 +1,4 @@
-import { paintMotion, wheelCentres } from '../../abilities/painted-motion.ts';
+import { paintMotion } from '../../abilities/painted-motion.ts';
 import { motionConflict } from '../../abilities/recipes/motion-conflict.ts';
 import { createRecipe } from '../../abilities/recipes/motion-recipe.ts';
 import {
@@ -8,10 +8,11 @@ import {
     type Gait,
     type TravelControl
 } from '../../abilities/travel-design.ts';
+import { wheelCentres } from '../../abilities/wheel-pixels.ts';
 import { suggestSwimmer } from '../../drawing/swimmer-design.ts';
 import { PlayObject } from '../../play/play-object.ts';
-import { type FjordWorld, type WorldObject } from '../../world/fjord-world.ts';
-import { createLaunchWorld } from '../../world/launch/launch-studio.tsx';
+import type { FjordWorld, WorldObject } from '../../world/fjord-world.ts';
+import { createLaunchWorld } from '../../world/launch/use-launch-placement.ts';
 import type { Destination } from '../../world/release-creation.ts';
 import { prepareLaunch } from '../../world/release/launch.ts';
 import type { Studio } from '../../world/studio.ts';
@@ -93,6 +94,9 @@ function driveNow(studio: Studio, origin: FjordWorld, source: WorldObject) {
     return typeof painted === 'string' ? model : painted;
 }
 
+const landStart = { kind: 'Vehicle', fallback: 'Grasslands' } as const;
+const skyStart = { kind: 'Bird', fallback: 'Sky Islands' } as const;
+
 function proposeTravelMoves(studio: Studio, source: WorldObject, origin: FjordWorld) {
     const offers: MoveOffer[] = [];
     for (const move of ['Fly', 'Drive', 'Walk', 'Crawl'] as const) {
@@ -102,8 +106,7 @@ function proposeTravelMoves(studio: Studio, source: WorldObject, origin: FjordWo
         if (typeof model === 'string') {
             continue;
         }
-        const kind = move === 'Fly' ? 'Bird' : 'Vehicle';
-        const fallback = move === 'Fly' ? 'Sky Islands' : 'Grasslands';
+        const { kind, fallback } = move === 'Fly' ? skyStart : landStart;
         for (const destination of [origin, fallback] as const) {
             const target = typeof destination === 'string' ? createLaunchWorld(studio, destination) : destination;
             const trial = prepareLaunch({ source: model, origin, kind, destination: target, nextId: studio.nextId });

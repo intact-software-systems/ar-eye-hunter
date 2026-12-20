@@ -104,9 +104,7 @@ export function validateParts(item: WorldObject): string[] {
         if (part.blocks.some((block) => used.has(block))) {
             issues.push('A block can belong to only one part.');
         }
-        for (const block of part.blocks) {
-            used.add(block);
-        }
+        part.blocks.forEach((block) => used.add(block));
         issues.push(...validateAnimation(part));
         if (part.ability === 'Follow turns' && !turnContacts(part, item.parts, cells).includes(part.pivot)) {
             issues.push('Pick a pivot on one connected piece where it touches a fixed block.');

@@ -1,12 +1,11 @@
-import { type TravelForm } from '../abilities/travel-design.ts';
+import type { TravelForm } from '../abilities/vehicle-form.ts';
 import type { inputTriggers, ObjectRule } from '../rules/object-rule.ts';
 import { computeWalkingSpeed } from '../terrain/travel-surface.ts';
-import { supportAt } from '../terrain/voxel-world.ts';
 import type { Footprint } from '../world/geometry/footprint.ts';
 import { nearestInteraction } from './nearest-interaction.ts';
 import { attachCart } from './physics/cart.ts';
 import { walkingFootprint } from './physics/collision.ts';
-import { blocked, blocksTransition, type PlaySpace } from './physics/play-space.ts';
+import { dropFloor, entryIssue, type PlaySpace } from './physics/play-space.ts';
 import { sweep } from './physics/sweep.ts';
 import type { WalkingPosition } from './physics/walking-position.ts';
 import type { PlayObject } from './play-object.ts';
@@ -201,6 +200,10 @@ export class Participant {
         this.contacts = contacts;
     }
 
+    get onFoot() {
+        return !this.driver && !this.spectating;
+    }
+
     get eyes() {
         return { x: this.pedestrian.x, y: this.floor + this.altitude + eyeHeight, z: this.pedestrian.z };
     }
@@ -212,7 +215,7 @@ export class Participant {
             return;
         }
         if (this.held) {
-            this.dropHeld(space, tick);
+            this.dropHeld(this.held, space, tick);
             return;
         }
         if (!this.driver) {
@@ -221,17 +224,9 @@ export class Participant {
         }
         vehicleInteraction(this, space, tick);
     }
-    private dropHeld(space: PlaySpace, tick: number) {
-        if (!this.held) {
-            return;
-        }
-        const target = this.held;
-        const floor = space.terrain
-            ? supportAt({ world: space.terrain, point: target.box, feet: this.floor, diving: space.diving })
-            : 0;
-        const spaceWithout = { ...space, floor, objects: space.objects.filter((other) => other !== target) };
-        const drop = { altitude: 0, height: target.bounds.height, diving: space.diving };
-        if (floor === undefined || blocked(target.box, spaceWithout, drop)) {
+    private dropHeld(target: PlayObject, space: PlaySpace, tick: number) {
+        const floor = dropFloor(target, space, this.floor);
+        if (floor === undefined) {
             this.hint('Move to a clear spot to drop it.', tick);
             return;
         }
@@ -282,16 +277,9 @@ export class Participant {
         if (this.held || target.heldBy || target.carrier) {
             return;
         }
-        if (target.item.abilities?.rideable && target.riderBlocked(target.box, space)) {
-            this.hint('No room above the platform. Wait for a clear spot.', tick);
-            return;
-        }
-        if (target.open) {
-            this.hint('Close ' + target.item.name + ' before driving.', tick);
-            return;
-        }
-        if (blocksTransition(target, space)) {
-            this.hint('Ask others to move clear of ' + target.item.name + '.', tick);
+        const issue = entryIssue(target, space);
+        if (issue) {
+            this.hint(issue, tick);
             return;
         }
         this.vehicle.cancelTransform();
@@ -308,11 +296,10 @@ export class Participant {
     }
 
     view(space: PlaySpace, tick: number): Omit<PlayFrame, 'tick' | 'poses' | 'players' | 'sounds'> {
-        this.promptTarget = this.spectating || this.held || this.driver
-            ? undefined
-            : nearestInteraction(this.eyes, this, space);
+        const canInteract = this.onFoot && !this.held;
+        this.promptTarget = canInteract ? nearestInteraction(this.eyes, this, space) : undefined;
         if (
-            this.arrivalSubject && (this.held || this.driver || this.spectating ||
+            this.arrivalSubject && (!canInteract ||
                 arrivalSubject(this, space, this.promptTarget) !== this.arrivalSubject)
         ) {
             this.arrivalSubject = undefined;

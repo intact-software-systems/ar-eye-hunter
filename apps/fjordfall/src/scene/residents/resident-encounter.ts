@@ -84,26 +84,16 @@ export class ResidentEncounter {
         const { tick, camera } = frame;
         const { reduced, walker } = view;
         const crossingMetres = this.visit.place(this.root, frame, reduced);
-        if (this.basket && this.butterfly) {
-            this.basket.visible = crossingMetres === undefined;
-            if (this.basket.visible) {
-                this.butterfly.visible = false;
-                this.approach = this.basket.place(this.root, frame, view) ? this.approach ?? tick : undefined;
-                if (this.actor instanceof PipKettle) {
-                    if (this.approach !== undefined && !this.basket.moving) {
-                        this.actor.wave(tick - this.approach, reduced);
-                    }
-                    else {
-                        this.actor.react(Infinity);
-                    }
-                }
-                this.gathering?.update(frame, reduced);
-                this.actor.face.glance(this.basket.destination, tick, reduced);
-                return;
-            }
-        }
         const home = crossingMetres === undefined;
         this.gathering?.update(frame, reduced);
+        if (this.basket) {
+            this.basket.visible = home;
+        }
+        if (home && this.basket && this.actor instanceof PipKettle && this.butterfly) {
+            this.butterfly.visible = false;
+            this.approach = this.basket.present(this.actor, this.root, frame, view, this.approach);
+            return;
+        }
         if (home) {
             this.greet(frame, walker);
         }
@@ -121,18 +111,17 @@ export class ResidentEncounter {
         else if (this.butterfly) {
             this.actor.react(reduced ? Infinity : elapsed);
             this.butterfly.visible = home;
-            const phase = reduced ? 0 : Math.min(1, (tick % 420) / 185) * Math.PI * 2;
-            this.butterfly.position.set(.69 * Math.cos(phase), 1.19 + .22 * Math.sin(phase * 2), .72);
-            this.butterfly.rotation.z = view.level && !reduced ? .26 * Math.sin(phase * 6) : 0;
+            this.butterfly.hover(tick, reduced, view.level);
         }
         const face = this.actor.face;
         if (!home) {
             face.look(camera, tick, reduced);
-        }
-        else if (this.copyId && this.exchangeGlance(tick, objects.get(this.copyId), face)) {
             return;
         }
-        else if (this.butterfly && (!this.near || (!reduced && elapsed < 14))) {
+        if (this.copyId && this.exchangeGlance(tick, objects.get(this.copyId), face)) {
+            return;
+        }
+        if (this.butterfly && (!this.near || (!reduced && elapsed < 14))) {
             face.glance(this.near ? camera : this.butterfly.getWorldPosition(this.target), tick, reduced);
         }
         else {

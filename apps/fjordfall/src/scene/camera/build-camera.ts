@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import {
-    cameraViews,
     direction,
     followDrawing,
     frameBounds,
     matchingView,
     needsViewUpdate,
+    perspectiveView,
     quarter,
     signedTurn,
     type CameraView
@@ -50,7 +50,6 @@ export class BuildCamera {
     private mode: 'Create' | 'Build' = 'Build';
     private key = '';
     private readonly poses: CameraPoses;
-    private inspectionKey?: string;
     private start?: { yaw: number; elevation: number; previous?: CameraPose; };
     private revealing = false;
     view: CameraView | 'Free' = 'Free';
@@ -60,7 +59,7 @@ export class BuildCamera {
         this.poses = new CameraPoses(storage);
     }
     get camera() {
-        return this.view === 'Free' || this.view === '3D' ? this.perspective : this.parallel;
+        return perspectiveView(this.view) ? this.perspective : this.parallel;
     }
     get angles() {
         const front = this.item ? (this.item.turns + this.item.forward) * quarter + Math.PI : 0;
@@ -76,7 +75,7 @@ export class BuildCamera {
             return 'unchanged';
         }
         this.key = key;
-        this.inspectionKey = purpose === 'placement' ? key + '.perspective' : undefined;
+        this.poses.inspect(purpose === 'placement' ? key : undefined);
         this.mode = mode;
         this.item = item;
         this.floor = floor;
@@ -90,7 +89,7 @@ export class BuildCamera {
             this.snap('3D');
             return 'fresh';
         }
-        const pose = this.poses.read(key, cameraViews);
+        const pose = this.poses.read(key);
         if (pose && (item || pose.framing !== 'object')) {
             this.restorePose(pose);
             return 'restored';
@@ -229,22 +228,15 @@ export class BuildCamera {
         this.elevation = 0.33 * progress;
         this.project();
     }
-    private beginInspection(view: CameraView) {
-        if (!this.inspectionKey) {
-            return;
-        }
-        if (view === '3D' && this.camera === this.parallel) {
-            return this.poses.read(this.inspectionKey, cameraViews);
-        }
-        if (view !== '3D' && this.camera === this.perspective && !this.mapVisible) {
-            this.poses.write(this.inspectionKey, this.capture());
-        }
-    }
     snap(view: CameraView, progress = 1) {
         if (!this.item) {
             return;
         }
-        const start = this.start ?? { yaw: this.yaw, elevation: this.elevation, previous: this.beginInspection(view) };
+        const start = this.start ?? {
+            yaw: this.yaw,
+            elevation: this.elevation,
+            previous: this.poses.beginInspection(view, this.view, () => this.capture())
+        };
         if (start.previous) {
             this.restorePose(start.previous);
         }

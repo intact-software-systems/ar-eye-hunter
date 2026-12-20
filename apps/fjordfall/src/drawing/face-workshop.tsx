@@ -1,36 +1,17 @@
 import { Eye, FlipHorizontal2 } from 'lucide-react';
-import {
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState
-} from 'react';
-
+import { useRef, useState } from 'react';
 import { PartColours } from '../abilities/part-colours.tsx';
-import { pipEyes } from '../scene/face/face-expression.ts';
-import type { ButterflyTarget } from '../scene/face/face-preview.ts';
-import type { FjordScene } from '../scene/fjord-scene.ts';
 import { PreviewCanvas } from '../scene/preview-canvas.tsx';
-import type { FaceDesign, WorldObject } from '../world/fjord-world.ts';
-import type { Studio } from '../world/studio.ts';
+import { type FaceDesign } from '../world/fjord-world.ts';
 import { ExpressionDetails } from './expression-details.tsx';
 import { computeVolume, resolveFaceInk } from './extrusion.ts';
 import { changeEyeStyle, eyeStyles } from './face-details.ts';
 import { MountPicker } from './mount-picker.tsx';
-import { newFace, suggestFace } from './suggest-face.ts';
+import { newFace } from './suggest-face.ts';
+
 import './face-workshop.css';
-
-interface FaceProps {
-    readonly studio: Studio;
-    readonly source: WorldObject;
-}
-
-interface SessionProps extends FaceProps {
-    readonly close: () => void;
-    readonly borrow?: (item: WorldObject) => void;
-    readonly back?: () => void;
-}
+import { useButterflyGuide, useReducedMotion } from './use-butterfly-guide.ts';
+import { useFaceSession, type FaceProps, type SessionProps } from './use-face-session.ts';
 
 export function EditFace(props: FaceProps) {
     const dialog = useRef<HTMLDialogElement>(null);
@@ -50,110 +31,6 @@ export function EditFace(props: FaceProps) {
             </dialog>
         </>
     );
-}
-
-function useFaceSession({ studio, source, close, borrow }: SessionProps) {
-    const [original] = useState(source);
-    function resolveInitialDesign(face: FaceDesign) {
-        return borrow ? { version: 1 as const, face: face.face, ...pipEyes } : face;
-    }
-    const [design, change] = useState(() => {
-        const suggested = suggestFace(original);
-        return suggested && resolveInitialDesign(suggested);
-    });
-    const [picking, pick] = useState(!design);
-    const [error, report] = useState('');
-    const item = useMemo(() => ({ ...original, faceDesign: design }), [original, design]);
-
-    const view = studio.snapshot();
-    const stale = studio.room || view.pending || view.revision ||
-        (borrow ? view.mode !== 'Play' : view.mode !== 'Create' || view.draft !== original);
-    const disabled = !!stale || view.busy || view.draftSaving || view.status !== 'Saved' || studio.savingPlacement;
-    function save(next: WorldObject) {
-        if (disabled || studio.snapshot() !== view) {
-            return;
-        }
-        if (borrow) {
-            borrow(next);
-        }
-        else if (studio.update(next)) {
-            close();
-        }
-        else {
-            report(studio.snapshot().notice || 'Could not save this face.');
-        }
-    }
-    function mount(face: number) {
-        change(design ? { ...design, face } : resolveInitialDesign(newFace(face)));
-        pick(false);
-    }
-    function remove() {
-        const { faceDesign, ...plain } = original;
-        save(plain);
-    }
-    return {
-        original,
-        design,
-        change,
-        picking,
-        pick,
-        item,
-        view,
-        stale,
-        disabled,
-        mount,
-        error,
-        replacesFace: !!borrow && !!original.faceDesign,
-        remove: borrow ? undefined : remove,
-        keep: () => save(item)
-    };
-}
-
-function useReducedMotion() {
-    const [motion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)'));
-    const [reduced, reduce] = useState(motion.matches);
-    useEffect(() => {
-        const sync = () => reduce(motion.matches);
-        motion.addEventListener('change', sync);
-        return () => motion.removeEventListener('change', sync);
-    }, [motion]);
-    return reduced;
-}
-
-function useButterflyGuide(item: WorldObject) {
-    const [target, guide] = useState<ButterflyTarget>();
-    const start = useCallback((scene: FjordScene) => scene.startFacePreview(item, target), [item, target]);
-    const instruction = !target
-        ? 'Tap to guide the butterfly'
-        : target.x < -.2
-        ? 'Butterfly left'
-        : target.x > .2
-        ? 'Butterfly right'
-        : 'Butterfly centre';
-    function point(event: React.MouseEvent) {
-        if (!(event.target instanceof HTMLCanvasElement)) {
-            return;
-        }
-        const rect = event.currentTarget.getBoundingClientRect();
-        const axis = (offset: number, extent: number) => Math.min(.89, Math.max(-.89, offset * 2 / extent - 1));
-        const x = axis(event.clientX - rect.left, rect.width);
-        const y = -axis(event.clientY - rect.top, rect.height);
-        guide(target && Math.hypot(target.x - x, target.y - y) < .14 ? undefined : { x, y });
-    }
-    function move(event: React.KeyboardEvent) {
-        if (event.target !== event.currentTarget) {
-            return;
-        }
-        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-            event.preventDefault();
-            guide({ x: event.key === 'ArrowLeft' ? -.7 : .7, y: .2 });
-        }
-        else if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            guide(undefined);
-        }
-    }
-    return { start, point, move, instruction };
 }
 
 export function FaceWorkshop(props: SessionProps) {

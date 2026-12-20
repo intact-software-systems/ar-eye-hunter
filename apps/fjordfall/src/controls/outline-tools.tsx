@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 
 import { DepthSlider } from '../drawing/depth.tsx';
-import { computeVolume, GRID_SIZE } from '../drawing/extrusion.ts';
+import { GRID_SIZE } from '../drawing/extrusion.ts';
 import { canAdjustOutlineDepth } from '../drawing/outline-volume.ts';
 import { colourNames } from '../drawing/palette.ts';
 import { DrawingPixels } from '../layers/drawing-pixels.tsx';
@@ -9,9 +9,11 @@ import type { Studio } from '../world/studio.ts';
 import { canPolishPreview, type OutlinePreview } from '../world/studio/outline-preview.ts';
 import { ProfileThumbnail } from './profile-thumbnail.tsx';
 import { RegionThickness } from './region-thickness.tsx';
+import { ToyChoices } from './toy-choices.tsx';
+
 import './outline-tools.css';
 
-interface OutlineProps {
+export interface OutlineProps {
     readonly studio: Studio;
     readonly preview: OutlinePreview;
 }
@@ -242,71 +244,5 @@ function RegionControls({ studio, preview, region, select }: RegionProps) {
                 </select>
             </label>
         </div>
-    );
-}
-
-interface ToyProps extends OutlineProps {
-    readonly polish: NonNullable<OutlinePreview['polish']>;
-}
-
-function ToyChoices({ studio, preview, polish }: ToyProps) {
-    const { choices, shape, after } = polish;
-    const labels = polish.flatPaint
-        ? { Sculpt: 'Tapered', Plush: 'Round', Blocky: 'My original' }
-        : undefined;
-    const before = after.sketch !== preview.model.sketch;
-    return (
-        <aside className="inspector workshop-panel outline-tools" aria-label="Polish preview">
-            <div
-                className="outline-profiles toy-choices"
-                style={{ gridTemplateColumns: 'repeat(' + choices.length + ', minmax(0, 1fr))' }}
-            >
-                {choices.map(({ name, model }) => {
-                    const base = model.sketch;
-                    const label = labels && (name === 'Sculpt' || name === 'Plush' || name === 'Blocky')
-                        ? labels[name]
-                        : name;
-                    return (
-                        <button
-                            key={name}
-                            aria-label={label}
-                            aria-pressed={!before && shape === name}
-                            onClick={() => studio.outline(name)}
-                        >
-                            <ProfileThumbnail
-                                option={{
-                                    base,
-                                    volume: computeVolume(base),
-                                    profile: name === 'Blocky' ? 'Blocky' : 'Soft',
-                                    cutawayRow: undefined
-                                }}
-                            />
-                            {label}
-                        </button>
-                    );
-                })}
-            </div>
-            {!labels && (
-                <div className="row">
-                    <button
-                        disabled={!polish.canProject || before || shape === 'Blocky'}
-                        aria-pressed={shape !== 'Blocky' && polish.front}
-                        onClick={() => studio.outline('front')}
-                    >
-                        Front only
-                    </button>
-                    <button onClick={() => studio.outline('compare')}>
-                        {before ? 'Show polished' : 'Show original'}
-                    </button>
-                </div>
-            )}
-            <div className="row">
-                <button onClick={() => studio.outline('cancel')}>Cancel preview</button>
-                {!!preview.regions.length && <button onClick={() => studio.outline('try-round')}>Check holes</button>}
-                <button className="primary" disabled={before} onClick={() => studio.outline('accept')}>
-                    Use shape
-                </button>
-            </div>
-        </aside>
     );
 }

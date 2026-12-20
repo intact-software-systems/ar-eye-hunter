@@ -66,13 +66,14 @@ export class PlayerAvatars extends THREE.Group {
     private stride = new ExplorerStride();
 
     dress(design: Explorer) {
-        if (design !== this.design) {
-            this.design = design;
-            for (const avatar of [...this.children]) {
-                if (avatar instanceof ExplorerModel) {
-                    this.remove(avatar);
-                    this.release(avatar);
-                }
+        if (design === this.design) {
+            return;
+        }
+        this.design = design;
+        for (const avatar of [...this.children]) {
+            if (avatar instanceof ExplorerModel) {
+                this.remove(avatar);
+                this.release(avatar);
             }
         }
     }
@@ -117,29 +118,32 @@ export class PlayerAvatars extends THREE.Group {
             pilot.sit(view.seconds, view.reduced, view.pilot === 'Fly');
         }
         for (const player of players) {
-            let avatar = this.children.find((child) => child.name === player.id);
-            if (!avatar) {
-                const local = isLocal(player.id, view);
-                if (local && player.id === 'solo' && view?.form && this.createDrawing) {
-                    const drawing = this.createDrawing(view.form);
-                    this.animatedPaint = drawing.creation.pieces.some((piece) => piece.surface.animated);
-                    avatar = drawing;
-                }
-                else {
-                    avatar = local ? new ExplorerModel(this.design) : createPlayerAvatar(player.id);
-                }
-                if (local) {
-                    this.stride = new ExplorerStride();
-                }
-                avatar.name = player.id;
-                this.add(avatar);
-            }
+            const avatar = this.children.find((child) => child.name === player.id) ?? this.addPlayer(player.id, view);
             if (view && (avatar instanceof ExplorerModel || avatar instanceof DrawingAvatar)) {
                 this.present(avatar, player, view);
             }
             avatar.position.set(player.x, player.y, player.z);
             avatar.rotation.y = player.yaw;
         }
+    }
+
+    private addPlayer(id: string, view?: Presentation) {
+        let avatar: THREE.Object3D;
+        const local = isLocal(id, view);
+        if (local && id === 'solo' && view?.form && this.createDrawing) {
+            const drawing = this.createDrawing(view.form);
+            this.animatedPaint = drawing.creation.pieces.some((piece) => piece.surface.animated);
+            avatar = drawing;
+        }
+        else {
+            avatar = local ? new ExplorerModel(this.design) : createPlayerAvatar(id);
+        }
+        if (local) {
+            this.stride = new ExplorerStride();
+        }
+        avatar.name = id;
+        this.add(avatar);
+        return avatar;
     }
 
     private present(model: ExplorerModel | DrawingAvatar, player: PlayFrame['players'][number], view: Presentation) {
