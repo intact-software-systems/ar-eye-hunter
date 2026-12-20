@@ -27,8 +27,6 @@ test('use the highlighted creation by keyboard or touch', async ({ page }) => {
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await actions.click();
-    await button(page, 'Show list').click();
-    await picture(page, 'actions-list');
     await menu.getByRole('button', { name: 'Drive Creation 1' }).click();
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
     await expect(actions).toBeHidden();
@@ -74,7 +72,7 @@ test('highlight the target without drawing the frame into a photo', async ({ pag
     await expect.poll(mintPixels).toBeLessThan(40);
 });
 
-test('long creation names leave the action and wheel reachable on a small screen', async ({ page }) => {
+test('long creation names leave the action and drawer reachable on a small screen', async ({ page }) => {
     const name = 'W'.repeat(48);
     await button(page, 'Shape').click();
     await page.getByLabel('Object name').fill(name);
@@ -159,4 +157,38 @@ test('keep the default action usable and explain when private labels cannot load
     await expect(menu.getByRole('alert')).toContainText('Cannot load', { timeout: 2500 });
     await menu.getByRole('button', { name: 'Drive Creation 1' }).click();
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
+});
+
+test('nearby actions leave the centre clear after rotation and return focus', async ({ page }) => {
+    await button(page, 'Drive').click();
+    await button(page, 'Keep ability').click();
+    await button(page, 'Enter world').click();
+    const trigger = button(page, 'Actions for Creation 1');
+    await trigger.click();
+    const actions = page.getByRole('dialog', { name: 'Creation 1 actions' });
+    for (const [width, height] of [[320, 568], [390, 780], [568, 320], [1366, 768]]) {
+        await page.setViewportSize({ width, height });
+        await expect(actions).toBeInViewport({ ratio: .98 });
+        const box = (await actions.boundingBox())!;
+        expect(box.x >= width / 2 || box.y >= height / 2).toBe(true);
+        for (
+            const name of [
+                'Drive Creation 1',
+                'Close',
+                'Move',
+                'Shape',
+                'Guide to creation',
+                'Make another',
+                'Edit creation',
+                'Customise action'
+            ]
+        ) {
+            const choice = actions.getByRole('button', { name, exact: true });
+            await expect(choice).toBeInViewport({ ratio: .98 });
+            expect((await choice.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        }
+        await picture(page, 'actions-' + width);
+    }
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
 });

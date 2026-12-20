@@ -118,48 +118,27 @@ function useActionDialog({ item, input, prompt, edit, shape, storageKey }: Props
     return { label, loading, setLabel, error, panel, show, title, trigger, dialog, open, finish };
 }
 
-interface WheelProps {
+interface CreationActionsProps {
     readonly name: string;
     readonly prompt: string;
     readonly title: string;
     readonly shape: QuickShape | undefined;
     readonly close: (action: string) => void;
 }
-function CreationWheel({ name, prompt, title, shape, close }: WheelProps) {
-    const [list, setList] = useState(false);
+function CreationActions({ name, prompt, title, shape, close }: CreationActionsProps) {
     return (
         <>
-            <div className="row">
-                <strong>{name}</strong>
-                <button onClick={() => setList(!list)}>{list ? 'Show wheel' : 'Show list'}</button>
-            </div>
-            <div className={list ? 'action-list' : 'action-wheel'}>
-                {prompt && (
-                    <button className="primary" onClick={() => close('primary')}>
-                        {title}
-                    </button>
-                )}
-                <button className="guide-to-creation" onClick={() => close('guide')}>
-                    Guide to creation
-                </button>
-                <button className="edit" onClick={() => close('edit')}>
-                    Edit creation
-                </button>
-                {shape && (
-                    <button
-                        className="quick-shape"
-                        onClick={() => close('shape')}
-                    >
-                        Shape
-                    </button>
-                )}
-                <button className="close" onClick={() => close('')}>Close</button>
-            </div>
+            <strong>{name}</strong>
+            <button onClick={() => close('')}>Close</button>
+            {prompt && <button className="primary" onClick={() => close('primary')}>{title}</button>}
+            <button onClick={() => close('guide')}>Guide to creation</button>
+            <button onClick={() => close('edit')}>Edit creation</button>
             {shape && (
-                <div className="row">
+                <>
                     <button onClick={() => close('move')}>Move</button>
                     <button onClick={() => close('copy')}>Make another</button>
-                </div>
+                    <button onClick={() => close('shape')}>Shape</button>
+                </>
             )}
         </>
     );
@@ -196,7 +175,7 @@ export function ContextActions(props: Props) {
                     )
                     : (
                         <>
-                            <CreationWheel
+                            <CreationActions
                                 name={item.name}
                                 prompt={prompt}
                                 title={title}

@@ -5,7 +5,7 @@ import { textContrast } from './text-contrast.ts';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
-test('Drive is legible before hover in either action menu', async ({ page }) => {
+test('Drive is legible before hover in the action drawer', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await place(page);
@@ -13,13 +13,8 @@ test('Drive is legible before hover in either action menu', async ({ page }) => 
         await button(page, name).click();
     }
     const drive = page.getByRole('dialog').getByRole('button', { name: 'Drive Creation 1' });
-    for (const layout of ['wheel', 'list']) {
-        if (layout === 'list') {
-            await button(page, 'Show list').click();
-        }
-        await picture(page, layout);
-        expect.soft(await drive.evaluate(textContrast), layout).toBeGreaterThanOrEqual(4.5);
-    }
+    await picture(page, 'actions');
+    expect(await drive.evaluate(textContrast)).toBeGreaterThanOrEqual(4.5);
     await drive.focus();
     expect(await drive.evaluate(textContrast)).toBeGreaterThanOrEqual(4.5);
     await page.keyboard.press('Enter');
