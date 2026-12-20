@@ -1,6 +1,8 @@
 import { load } from 'js-yaml';
+import { existsSync } from 'node:fs';
 import { chmod, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { createBuildCheckout } from './create-build-checkout.ts';
@@ -17,6 +19,11 @@ interface CloudflareWebTarget {
     readonly worker: string;
     readonly api_variable?: string;
     readonly api_base_url?: string;
+}
+
+/** The part of an app's `cloudflare.config.ts` that names the Worker it deploys to. */
+interface CloudflareConfig {
+    readonly worker: { readonly name: string; };
 }
 
 interface DeployWorkflowJob {
@@ -90,9 +97,9 @@ describe('Deploy workflow release gate', () => {
         const targets = workflow.jobs['cloudflare-web'].strategy?.matrix.include ?? [];
         const configuredApps: CloudflareWebTarget[] = [];
         for (const app of await readdir(path.join(repoRoot, 'apps'))) {
-            const config = await readFile(path.join(repoRoot, 'apps', app, 'cloudflare.config.ts'), 'utf8').catch(() => null);
-            if (config !== null) {
-                configuredApps.push({ app, worker: /name: '([^']+)'/u.exec(config)?.[1] ?? '' });
+            const config = await readCloudflareConfig(app);
+            if (config !== undefined) {
+                configuredApps.push({ app, worker: config.worker.name });
             }
         }
 
@@ -168,6 +175,15 @@ describe('Deploy workflow release gate', () => {
 
 function byApp(left: CloudflareWebTarget, right: CloudflareWebTarget): number {
     return left.app.localeCompare(right.app);
+}
+
+async function readCloudflareConfig(app: string): Promise<CloudflareConfig | undefined> {
+    const file = path.join(repoRoot, 'apps', app, 'cloudflare.config.ts');
+    if (!existsSync(file)) {
+        return undefined;
+    }
+    const loaded = await import(pathToFileURL(file).href) as { readonly default: CloudflareConfig; };
+    return loaded.default;
 }
 
 async function readDeployWorkflow(): Promise<DeployWorkflow> {

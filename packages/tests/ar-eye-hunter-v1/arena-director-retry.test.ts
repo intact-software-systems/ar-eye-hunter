@@ -10,7 +10,7 @@ import {
     waitForState
 } from './arena-runtime-test-harness.ts';
 
-import { act, createElement, type Dispatch, type SetStateAction } from 'react';
+import { act, createElement, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -410,14 +410,15 @@ describe('an AR Eye page without a match runtime, as a tournament room has', () 
     });
 
     it('starts no automatic attempt, so its director attempt state stays as it was', async () => {
-        const setDirectorAttempt = vi.fn<Dispatch<SetStateAction<DirectorAttemptState>>>();
         const container = document.createElement('div');
         const root = createRoot(container);
-        const holder: { attempt?: (source: 'auto' | 'manual') => Promise<void>; } = {};
+        const holder: { attempt?: (source: 'auto' | 'manual') => Promise<void>; directorAttempt?: DirectorAttemptState; } = {};
         const timers = createDefaultTimers();
         const offerAnswers = new ArenaDirectorOfferAnswers();
         const stateRecovery = new ArenaDirectorStateRecovery({ timers, answers: offerAnswers });
         function Holder() {
+            const [directorAttempt, setDirectorAttempt] = useState<DirectorAttemptState>({ status: 'idle' });
+            holder.directorAttempt = directorAttempt;
             holder.attempt = useArenaDirectorAppointment({
                 arenaMatchRef: { current: undefined },
                 arenaSnapshotRef: { current: undefined },
@@ -440,7 +441,7 @@ describe('an AR Eye page without a match runtime, as a tournament room has', () 
             await act(async () => holder.attempt?.('auto'));
         }
 
-        expect(setDirectorAttempt).not.toHaveBeenCalled();
+        expect(holder.directorAttempt).toEqual({ status: 'idle' });
         await act(async () => root.unmount());
     });
 });

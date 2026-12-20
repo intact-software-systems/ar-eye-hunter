@@ -6423,6 +6423,650 @@ moved or changed test.
         "requiredConstraint": "Exactly four error lines, naming the topic and the msgId: the first publication and three republications, as D14's three attempts bound them.",
         "failureRationale": "Empty sockets and an empty notice bus look the same after one attempt and after four; only the count of lines on the log port shows that the republication was made again at each failure and stopped after the third."
       }
+    },
+    {
+      "id": "page-reload-safe-point-waits-then-reloads-once",
+      "domain": "Browser page reload at a safe point",
+      "owner": "Shared Web maintainers",
+      "summary": "A signalled page reloads only once its app states a safe point, and a second safe statement requests no second reload.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#waits for the safe point after a signal, then reloads once",
+      "coverageRelation": "The test signals a newer server build to a real BrowserPageReload, states an unsafe point, then states a safe point twice, observing the injected reload port after each step.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload while the app states it is unsafe, then exactly one reload however many safe points follow.",
+        "failureRationale": "A reload while unsafe drops the player out of an unfinished activity, and a second reload of a page already reloading repeats the teardown and can loop."
+      }
+    },
+    {
+      "id": "page-reload-safe-point-reloads-at-signal",
+      "domain": "Browser page reload at a safe point",
+      "owner": "Shared Web maintainers",
+      "summary": "A page whose app already stated a safe point reloads when the signal arrives, not before it.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#reloads at the signal when the app already stated a safe point",
+      "coverageRelation": "The test states a safe point before any signal, checks the reload port, then signals a newer server build and checks it again.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "Zero reloads before the signal and exactly one when it arrives.",
+        "failureRationale": "Reloading without a signal reloads a current page for nothing, and waiting for another safe statement leaves an idle page on an outdated build."
+      }
+    },
+    {
+      "id": "page-reload-safe-point-reloads-if-signalled",
+      "domain": "Browser page reload at a safe point",
+      "owner": "Shared Web maintainers",
+      "summary": "reloadIfSignalled reloads once at a moment the app holds safe only while a signal is held, and its answer matches whether it reloaded.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#reloads at a moment the app holds safe only when the page holds a signal, leaving the app's check unsafe",
+      "coverageRelation": "The test calls reloadIfSignalled before and after a signal, with the app's own check unsafe, and reads both its answer and the reload port.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload before the signal, then exactly one reload for the first call after it and none for the second.",
+        "failureRationale": "A reload the answer does not report leaves the app preparing a page that is gone, and a repeated reload loops the tab."
+      }
+    },
+    {
+      "id": "page-reload-safe-point-unstated-is-unsafe",
+      "domain": "Browser page reload at a safe point",
+      "owner": "Shared Web maintainers",
+      "summary": "A signal that arrives before the app has stated any point waits for its first safe statement.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#treats a page whose app has stated nothing yet as unsafe",
+      "coverageRelation": "The test signals a page whose app stated nothing, checks the reload port, then states a safe point and checks it again.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "Zero reloads while nothing is stated and exactly one at the first safe statement.",
+        "failureRationale": "Treating silence as safe reloads a page still loading its activity, which the player experiences as a reload in the middle of play."
+      }
+    },
+    {
+      "id": "page-reload-safe-point-never-without-signal",
+      "domain": "Browser page reload at a safe point",
+      "owner": "Shared Web maintainers",
+      "summary": "Safe and unsafe statements alone never reload a page that holds no signal.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#never reloads without a signal",
+      "coverageRelation": "The test alternates safe and unsafe statements on an unsignalled page and reads the reload port.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload without a signal, whatever the app states.",
+        "failureRationale": "A reload on a safe point alone reloads every current page whenever its player is idle."
+      }
+    },
+    {
+      "id": "page-reload-safe-point-reclaimed-storage",
+      "domain": "Browser page reload at a safe point",
+      "owner": "Shared Web maintainers",
+      "summary": "A storage failure superseded by another build signals a reload exactly as a newer server build does.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#reloads on reclaimed storage as on a newer server build",
+      "coverageRelation": "The test states a safe point, then delivers a failing superseded storage health event to the real BrowserPageReload sink and reads the reload port.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "Exactly one reload for the reclaimed storage signal.",
+        "failureRationale": "Without the reload the page keeps running against storage another build owns, and a repeated reload loops the tab."
+      }
+    },
+    {
+      "id": "page-reload-safe-point-both-reasons-once",
+      "domain": "Browser page reload at a safe point",
+      "owner": "Shared Web maintainers",
+      "summary": "A newer server build and reclaimed storage signalled together produce one reload.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#reloads once when both reasons are signalled",
+      "coverageRelation": "The test signals both reasons before stating a safe point and reads the reload port.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "Exactly one reload for two signalled reasons.",
+        "failureRationale": "A reload per reason reloads a page that is already reloading, which repeats its teardown."
+      }
+    },
+    {
+      "id": "page-reload-safe-point-stopped-does-nothing",
+      "domain": "Browser page reload at a safe point",
+      "owner": "Shared Web maintainers",
+      "summary": "A stopped page reload requests no reload, neither for a signal it held before stopping nor for one after.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#does nothing once stopped, a signal it already held included",
+      "coverageRelation": "The test stops one page after its signal and another before its signal, states safe points on both, and reads each reload port.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload from a stopped page reload in either order.",
+        "failureRationale": "A stopped app that still reloads tears down the page that replaced it, such as the solo game a player moved on to."
+      }
+    },
+    {
+      "id": "operator-page-reload-at-safe-point",
+      "domain": "Black-box operator page reload",
+      "owner": "Rallar Black Box maintainers",
+      "summary": "A signalled operator page reloads once its operator state is idle, not while a run is connected.",
+      "semanticCoverage": "packages/tests/rallar-black-box/use-operator-page-reload.test.ts#reloads a signalled page once its operator state reaches a safe point",
+      "coverageRelation": "The test renders the real hook with operator states from connecting to a connected finished run to idle and reset, signalling between them, and reads the window location reload port.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Window location reload of the black-box operator page",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload while the operator is connected to a run, then exactly one reload across the idle and reset states that follow.",
+        "failureRationale": "A reload during a connected run abandons the operator's run, and a second reload repeats the teardown of a page already reloading."
+      }
+    },
+    {
+      "id": "operator-page-reload-no-provider",
+      "domain": "Black-box operator page reload",
+      "owner": "Rallar Black Box maintainers",
+      "summary": "An operator page that runs no browser provider never reloads on a signal.",
+      "semanticCoverage": "packages/tests/rallar-black-box/use-operator-page-reload.test.ts#loads no facade and never reloads on a page that runs no browser provider",
+      "coverageRelation": "The test renders the hook disabled, signals the facade and renders an idle state again, then reads the window location reload port.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Window location reload of the black-box operator page",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload on a page whose hook is disabled.",
+        "failureRationale": "A provider-less page has no build signal of its own, so a reload there would follow another page's signal."
+      }
+    },
+    {
+      "id": "operator-page-reload-after-unmount",
+      "domain": "Black-box operator page reload",
+      "owner": "Rallar Black Box maintainers",
+      "summary": "An unmounted operator page requests no reload for a signal that arrives after it unmounted.",
+      "semanticCoverage": "packages/tests/rallar-black-box/use-operator-page-reload.test.ts#never reloads once the page unmounts",
+      "coverageRelation": "The test unmounts the page, then signals the facade and reads the window location reload port.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Window location reload of the black-box operator page",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload after unmount.",
+        "failureRationale": "A reload from an unmounted operator view tears down whatever view now owns the tab."
+      }
+    },
+    {
+      "id": "grumpy-town-reload-outside-room",
+      "domain": "Grumpy Town page reload",
+      "owner": "Grumpy Town maintainers",
+      "summary": "A signalled Grumpy Town page waits while it is in a room and reloads once when it leaves the room.",
+      "semanticCoverage": "packages/tests/grumpy-town/online-match-page-reload.test.ts#reloads a signalled page once it is outside a room, not while its room holds no settled match",
+      "coverageRelation": "The test selects a room, signals the page, then selects no room, reading the reload port after each step of the real OnlineMatch.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload inside the room and exactly one once the page is outside it.",
+        "failureRationale": "A reload inside the room drops the player out of the town, and a repeated reload loops the tab."
+      }
+    },
+    {
+      "id": "grumpy-town-solo-holds-signal",
+      "domain": "Grumpy Town page reload",
+      "owner": "Grumpy Town maintainers",
+      "summary": "A page that stopped its online match for solo play does not reload on a later signal.",
+      "semanticCoverage": "packages/tests/grumpy-town/online-match-page-reload.test.ts#holds a signal once the page leaves its match for solo play",
+      "coverageRelation": "The test stops the real OnlineMatch, signals the page, and reads the reload port.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload after the online match stopped.",
+        "failureRationale": "A reload during solo play throws away the player's solo game for an online build change it does not use."
+      }
+    },
+    {
+      "id": "dropworks-seat-reload-at-next-attempt",
+      "domain": "Dropworks workshop page reload",
+      "owner": "Dropworks maintainers",
+      "summary": "A signalled workshop seat stays on its finished round through repeated results and reloads once when its host opens the next attempt.",
+      "semanticCoverage": "packages/tests/dropworks/multiplayer/workshop-view.test.ts#keeps a signalled seat on the result of its finished round, and reloads it when its host opens the next attempt",
+      "coverageRelation": "The test drives the real WorkshopView through entry, drawing, running, waiting and two finished rounds, then a second attempt, reading the reload port.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload through the finished round and exactly one when the next attempt opens.",
+        "failureRationale": "A reload during the round or on its result takes the seat away from a round its player is still in, and a second reload repeats the teardown."
+      }
+    },
+    {
+      "id": "dropworks-incompatible-reload",
+      "domain": "Dropworks workshop page reload",
+      "owner": "Dropworks maintainers",
+      "summary": "A signalled seat that shows the incompatible-version notice reloads once instead of asking its player to.",
+      "semanticCoverage": "packages/tests/dropworks/multiplayer/workshop-view.test.ts#reloads a signalled page that tells its player to reload for another workshop version",
+      "coverageRelation": "The test shows a drawing round, then the incompatible notice, on the real WorkshopView and reads the reload port.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "Exactly one reload at the incompatible notice.",
+        "failureRationale": "Without the reload the player is told to reload a page that could reload itself, and a repeated reload loops the tab."
+      }
+    },
+    {
+      "id": "relic-reload-after-plan-submitted",
+      "domain": "Relic Hunters page reload",
+      "owner": "Relic Hunters maintainers",
+      "summary": "A signalled Relic Hunters page stays on its results and the rematch planning until this hunter's plan is submitted, then reloads once.",
+      "semanticCoverage": "packages/tests/relic-hunters/relic-web-app.browser.test.ts#keeps a signalled page on its expedition's results and into the rematch until this hunter's plan is submitted",
+      "coverageRelation": "The test renders the real app on a finished expedition, signals it, delivers the rematch snapshot and then the snapshot naming this hunter's submitted plan, reading the reload port after each.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload on the results or while planning, then exactly one reload once the plan is submitted.",
+        "failureRationale": "A reload on the results or before the plan is in loses what the hunter chose, and a second reload repeats the teardown."
+      }
+    },
+    {
+      "id": "ar-eye-director-reload-between-matches",
+      "domain": "AR Eye Hunter page reload",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A signalled director page does not reload during an active match and reloads once when no match is running.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts#reloads a signalled director between matches, never during one",
+      "coverageRelation": "The test renders the real App as director on an active match, signals it, then renders an arena without a match, reading the reload port after each.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload during the match and exactly one between matches.",
+        "failureRationale": "A director reloading during a match ends the match for every player in the room, and a second reload repeats the hand-over."
+      }
+    },
+    {
+      "id": "ar-eye-result-held-until-bracket",
+      "domain": "AR Eye Hunter page reload",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A signalled tournament page keeps its match result on screen and reloads once its player returns to the bracket.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts#keeps a signalled page on its match result until its player returns to the tournament bracket",
+      "coverageRelation": "The test renders a completed tournament match, signals the page, then presses Return to tournament bracket, reading the reload port after each.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload on the result and exactly one at the return to the bracket.",
+        "failureRationale": "A reload on the result takes it away before its player read it, and a repeated reload loops the tab."
+      }
+    },
+    {
+      "id": "ar-eye-bracket-return-reopens-without-result",
+      "domain": "AR Eye Hunter page reload",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "The return to the bracket reloads the page once, and the reopened page does not show the result its player left.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts#opens the page a return to the tournament bracket reloads without the result its player left",
+      "coverageRelation": "The test returns to the bracket on a signalled page, checks the reload port, then reopens the App in the same tab and reads the rendered results.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "Exactly one reload at the return before the page is reopened.",
+        "failureRationale": "Without the reload the reopen step would not describe what a player sees after the build change; a repeated reload loops the tab."
+      }
+    },
+    {
+      "id": "ar-eye-play-again-client-reload",
+      "domain": "AR Eye Hunter page reload at Play again",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A signalled client page reloads once when its player chooses Play again, not before.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#reloads a signalled page when its player chooses Play again, before confirming the next match",
+      "coverageRelation": "The test renders the real MatchWinnerOverlay for a signalled client page, presses Play again, and reads the reload port before and after.",
+      "sharedCoverageGroup": "ar-eye-play-again-client-reload",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload before Play again and exactly one at it.",
+        "failureRationale": "A reload before Play again takes the result away early, and a repeated reload loops the tab."
+      }
+    },
+    {
+      "id": "ar-eye-play-again-client-sends-nothing",
+      "domain": "AR Eye Hunter page reload at Play again",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A signalled client page that reloads at Play again neither hands the room over nor confirms the next match.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#reloads a signalled page when its player chooses Play again, before confirming the next match",
+      "coverageRelation": "The same assertion reads the arena connection's hand-over and rematch-ready commands after Play again on the client page.",
+      "sharedCoverageGroup": "ar-eye-play-again-client-reload",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "AR Eye arena connection handOverDirector and setRematchReady commands",
+        "observableEffect": "Each command changes the room: a hand-over moves its director, a rematch-ready confirms this player for the next match.",
+        "requiredConstraint": "No hand-over and no rematch-ready command from a client page that reloads.",
+        "failureRationale": "A client confirming a match it is about to leave holds the room for a player who is not coming, and a client has no director role to hand over."
+      }
+    },
+    {
+      "id": "ar-eye-play-again-director-hands-over-then-reloads",
+      "domain": "AR Eye Hunter page reload at Play again",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A signalled director page hands the room over once at Play again and reloads only after the hand-over settles.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#hands the room over before a signalled director page reloads at Play again",
+      "coverageRelation": "The test holds the hand-over promise open after Play again, reads the hand-over and reload ports, then releases it and reads the reload port again.",
+      "sharedCoverageGroup": "ar-eye-play-again-director-hand-over",
+      "interactionRequirement": {
+        "interactionKind": "order",
+        "ownedPort": "AR Eye arena connection handOverDirector and the injected page reload port",
+        "observableEffect": "The hand-over moves the room's director to another page; the reload tears down this page.",
+        "requiredConstraint": "One hand-over, then no reload while it is pending, then exactly one reload once it is released.",
+        "failureRationale": "A director reloading before its hand-over settles leaves the room without a director and ends the next match before it starts."
+      }
+    },
+    {
+      "id": "ar-eye-play-again-director-no-confirmation",
+      "domain": "AR Eye Hunter page reload at Play again",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A director page that hands over and reloads does not confirm the next match.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#hands the room over before a signalled director page reloads at Play again",
+      "coverageRelation": "The same assertion reads the rematch-ready command after the hand-over released and the page reloaded.",
+      "sharedCoverageGroup": "ar-eye-play-again-director-hand-over",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "AR Eye arena connection setRematchReady command",
+        "observableEffect": "A rematch-ready command confirms this player for the next match in the room.",
+        "requiredConstraint": "No rematch-ready command from a page that reloads.",
+        "failureRationale": "Confirming a match the page is leaving holds the room for a player who is not coming."
+      }
+    },
+    {
+      "id": "ar-eye-play-again-director-keeps-room",
+      "domain": "AR Eye Hunter page reload at Play again",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A signalled director whose hand-over keeps the room asks for the hand-over once, stays on its build and confirms the next match.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#confirms the next match on a signalled director page that keeps the room",
+      "coverageRelation": "The test resolves the hand-over as kept after Play again and reads the hand-over, reload and rematch-ready ports.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "AR Eye arena connection handOverDirector and the injected page reload port",
+        "observableEffect": "The hand-over asks the room for a successor; the reload tears down this page.",
+        "requiredConstraint": "Exactly one hand-over request and no reload when the room is kept.",
+        "failureRationale": "A second hand-over request repeats a room command already answered, and a reload of the kept director leaves the room without one."
+      }
+    },
+    {
+      "id": "ar-eye-play-again-hand-over-fails",
+      "domain": "AR Eye Hunter page reload at Play again",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A director whose hand-over throws stays on its build, confirms the next match and reports the failure.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#confirms on its build when the hand-over fails, no longer handing over",
+      "coverageRelation": "The test makes the hand-over throw after Play again and reads the reload port, the rematch-ready command, the rendered text and the console error port.",
+      "sharedCoverageGroup": "ar-eye-play-again-hand-over-fails",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload after a failed hand-over.",
+        "failureRationale": "A director that reloads after a failed hand-over leaves the room without a director."
+      }
+    },
+    {
+      "id": "ar-eye-play-again-hand-over-failure-reported",
+      "domain": "AR Eye Hunter page reload at Play again",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A failed hand-over is reported on the console, the only trace of why the page stayed on its build.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#confirms on its build when the hand-over fails, no longer handing over",
+      "coverageRelation": "The same assertion reads the console error port after the hand-over threw.",
+      "sharedCoverageGroup": "ar-eye-play-again-hand-over-fails",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Browser console error port",
+        "observableEffect": "The console records why a signalled director stayed on its old build.",
+        "requiredConstraint": "At least one console error for the failed hand-over.",
+        "failureRationale": "Without the report an operator cannot tell a failed hand-over from a page that ignored its signal."
+      }
+    },
+    {
+      "id": "ar-eye-play-again-superseded-stays",
+      "domain": "AR Eye Hunter page reload at Play again",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A director whose hand-over finds another director it could not take back stays on its build and confirms the next match.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#stays on its build and confirms when the room has another director it could not take back",
+      "coverageRelation": "The test resolves the hand-over as superseded after Play again and reads the reload port and the rematch-ready command.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Injected reload port of the page reload at a safe point",
+        "observableEffect": "A reload tears the page down and loads the build the host now serves, ending whatever the player or operator was doing.",
+        "requiredConstraint": "No reload when the hand-over was superseded.",
+        "failureRationale": "Reloading here would leave the player out of the next match for a hand-over that did not happen."
+      }
+    },
+    {
+      "id": "ar-eye-play-again-left-result-sends-nothing",
+      "domain": "AR Eye Hunter page reload at Play again",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A hand-over cancelled because its player left the result neither confirms the next match nor reloads when it settles later.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#ends the hand-over and sends nothing once its player leaves the result",
+      "coverageRelation": "The test unmounts the overlay while the hand-over is pending, checks its abort signal, resolves it, and reads the rematch-ready command and the reload port.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "AR Eye arena connection setRematchReady command and the injected page reload port",
+        "observableEffect": "A rematch-ready command confirms this player for the next match; a reload tears down the page the player moved to.",
+        "requiredConstraint": "No rematch-ready command and no reload after the player left the result.",
+        "failureRationale": "A late confirmation enters a player who left into a match, and a late reload tears down the view they moved to."
+      }
+    },
+    {
+      "id": "ar-eye-new-director-holds-arena-until-answers",
+      "domain": "AR Eye Hunter director state recovery",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A new director publishes no scene arena until its players answered its hand-over offer, then publishes the scene reliably.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-game-realtime.test.ts#holds a new director's scene arena back until its players answered what they hold",
+      "coverageRelation": "The test publishes a scene arena before and after the players answer the offer, reading the publication answer and the snapshot publication port.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Rallar Game reliable snapshot publication port",
+        "observableEffect": "A published snapshot replaces the arena every player in the room holds.",
+        "requiredConstraint": "No snapshot publication before the players answered.",
+        "failureRationale": "A new director publishing its own arena first overwrites the newer arena a player held, rolling the room back."
+      }
+    },
+    {
+      "id": "ar-eye-new-director-holds-on-foreign-answer",
+      "domain": "AR Eye Hunter director state recovery",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "Answers one page sends in other players' names do not release a new director's arena.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-game-realtime.test.ts#keeps holding a new director's arena back on an answer whose session is not its sender's",
+      "coverageRelation": "The test lets one page answer the offer for every other session and reads the publication answer and the snapshot publication port.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Rallar Game reliable snapshot publication port",
+        "observableEffect": "A published snapshot replaces the arena every player in the room holds.",
+        "requiredConstraint": "No snapshot publication on answers whose session is not their sender's.",
+        "failureRationale": "Counting forged answers lets one page release the arena for players whose newer arena it never held."
+      }
+    },
+    {
+      "id": "ar-eye-hand-over-snapshot-request-retried",
+      "domain": "AR Eye Hunter director hand-over",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A director whose first snapshot request to its successor was not sent asks again, and the hand-over is released.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-reload-handover.test.ts#asks its successor again for the snapshot when its first request was not sent",
+      "coverageRelation": "The test rejects the first requestSync of the real match, runs the hand-over between two pages, and reads its result and the request port.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Rallar Game match requestSync",
+        "observableEffect": "Each request asks the successor to send the snapshot the hand-over waits for.",
+        "requiredConstraint": "At least two requests when the first was refused.",
+        "failureRationale": "A director that never asks again waits out the hand-over for a request that never left, keeping the room."
+      }
+    },
+    {
+      "id": "ar-eye-appoint-after-session-leaves-presence",
+      "domain": "AR Eye Hunter director appointment",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A member page makes no appointment attempt while the director's session is present and attempts at the next status read after it leaves.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has another member page attempt the appointment at the next status read once the session leaves presence",
+      "coverageRelation": "The test reads the appointment port over two polls with the director present, then removes it from presence and reads the port after one more poll.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Rallar Game match appointIfElected",
+        "observableEffect": "Each attempt asks the server to make this page the room's director, which takes the room from any director it names.",
+        "requiredConstraint": "No attempt while the director is present and at least one at the first poll after it left.",
+        "failureRationale": "Attempting while the director is present takes the room from a live director; not attempting after it left leaves the room without one."
+      }
+    },
+    {
+      "id": "ar-eye-appoint-backoff-while-another-elected",
+      "domain": "AR Eye Hunter director appointment",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "Not-elected attempts back off from one second, doubling, and capability is reported again only after half its counting window.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#backs off its attempts while another page is elected, and reports its capability once in the TTL",
+      "coverageRelation": "The test runs sixteen polls on a room without a director and reads the appointment and capability ports.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Rallar Game match appointIfElected and reportCapability",
+        "observableEffect": "Each attempt is a request to the server, and each report refreshes this page's place in the election.",
+        "requiredConstraint": "Three to five attempts in sixteen seconds, and at most three capability reports.",
+        "failureRationale": "An attempt or report every poll multiplies server requests by every page in the room while another page holds the election."
+      }
+    },
+    {
+      "id": "ar-eye-appoint-backoff-on-network-failure",
+      "domain": "AR Eye Hunter director appointment",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "Attempts that fail on the network back off as not-elected ones do.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#backs off its attempts while each one fails on the network",
+      "coverageRelation": "The test makes every attempt reject with a fetch failure, runs sixteen polls and reads the appointment port.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Rallar Game match appointIfElected",
+        "observableEffect": "Each attempt asks the server to make this page the room's director, which takes the room from any director it names.",
+        "requiredConstraint": "Three to five attempts in sixteen seconds.",
+        "failureRationale": "Retrying every poll against a failing network floods the server the moment it returns."
+      }
+    },
+    {
+      "id": "ar-eye-appoint-after-silent-present-director",
+      "domain": "AR Eye Hunter director appointment",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A present but silent director is replaced only after one more TTL without a heartbeat.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has another member page attempt the appointment once a director in the room sent no heartbeat for one TTL more",
+      "coverageRelation": "The test reads the appointment port just before and just after one more TTL of a present, silent director.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Rallar Game match appointIfElected",
+        "observableEffect": "Each attempt asks the server to make this page the room's director, which takes the room from any director it names.",
+        "requiredConstraint": "No attempt before one more TTL and at least one after it.",
+        "failureRationale": "An early attempt takes the room from a director that is only briefly late; none at all leaves a frozen director in charge."
+      }
+    },
+    {
+      "id": "ar-eye-owner-no-appoint-while-director-present",
+      "domain": "AR Eye Hunter director appointment",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "An owner page does not attempt the appointment while the appointed session is present.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#does not attempt the appointment while the appointed session is in the room's presence",
+      "coverageRelation": "The test runs an owner page past one TTL with a fresh director present and reads the appointment port.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Rallar Game match appointIfElected",
+        "observableEffect": "Each attempt asks the server to make this page the room's director, which takes the room from any director it names.",
+        "requiredConstraint": "No attempt from an owner while the director is present.",
+        "failureRationale": "An owner may appoint over a live director, so an attempt here takes the room and its completed match from that director."
+      }
+    },
+    {
+      "id": "ar-eye-silence-counted-with-open-socket",
+      "domain": "AR Eye Hunter director appointment",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A page counts a present director's silence only while its own socket is open, from the moment it opens.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#counts a present director's silence only while its own socket is open",
+      "coverageRelation": "The test reads the appointment port after two TTLs with the socket closed, then just before and after one TTL with it open.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Rallar Game match appointIfElected",
+        "observableEffect": "Each attempt asks the server to make this page the room's director, which takes the room from any director it names.",
+        "requiredConstraint": "No attempt while the socket is closed or before one open TTL, then at least one after it.",
+        "failureRationale": "A page whose socket is down reads every director as silent, so counting that time takes the room from a live director."
+      }
+    },
+    {
+      "id": "ar-eye-no-appoint-without-server-time-present",
+      "domain": "AR Eye Hunter director appointment",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A page that cannot place the server time neither attempts the appointment nor reports capability while the director is present.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#does not attempt the appointment while it cannot place the server time and the director is present",
+      "coverageRelation": "The test removes the server-time window, runs past one TTL and reads the director status and the appointment and capability ports.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Rallar Game match appointIfElected and reportCapability",
+        "observableEffect": "An attempt asks the server for the room; a report enters this page into the election.",
+        "requiredConstraint": "No attempt and no capability report without a server-time window.",
+        "failureRationale": "Without the server time every director reads as inactive, so either request would contest a live director."
+      }
+    },
+    {
+      "id": "ar-eye-no-appoint-without-server-time-absent",
+      "domain": "AR Eye Hunter director appointment",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A page that cannot place the server time does not attempt the appointment even when its room names no one present.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#does not attempt the appointment while it cannot place the server time, though its room names no one present",
+      "coverageRelation": "The test removes the server-time window on a room without the director's presence, runs past one TTL and reads the appointment port.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Rallar Game match appointIfElected",
+        "observableEffect": "Each attempt asks the server to make this page the room's director, which takes the room from any director it names.",
+        "requiredConstraint": "No attempt without a server-time window.",
+        "failureRationale": "The page's room may be stale until it places the server time again, so an attempt can take a room whose director is back."
+      }
+    },
+    {
+      "id": "ar-eye-succession-claims-instead-of-appointing",
+      "domain": "AR Eye Hunter director succession",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "In a room on succession a page holding the room's state claims the lost seat by the succession rule and makes no plain appointment attempt.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has a page holding the room's state claim the lost seat once the reconnect window has passed",
+      "coverageRelation": "The test delivers a director snapshot, runs past the reconnect window and reads the succession command and the appointment port.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Rallar Game match appointIfElected",
+        "observableEffect": "Each attempt asks the server to make this page the room's director, which takes the room from any director it names.",
+        "requiredConstraint": "No plain appointment attempt in a room on succession.",
+        "failureRationale": "The server refuses a plain appointment once a room uses succession, so an attempt is a request certain to fail."
+      }
+    },
+    {
+      "id": "ar-eye-stateless-page-claims-one-window-later",
+      "domain": "AR Eye Hunter director succession",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A page holding none of the room's state claims the lost seat only one reconnect window after a page holding it could.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has a page holding none of the room's state claim the seat only one reconnect window later",
+      "coverageRelation": "The test reads the succession command port after the first reconnect window and again one window later.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Rallar rooms changeDirector",
+        "observableEffect": "A claim moves the room's director seat to this page.",
+        "requiredConstraint": "No claim from a stateless page within the first reconnect window.",
+        "failureRationale": "A stateless page claiming first wins the seat over a page that holds the arena, losing the match state."
+      }
+    },
+    {
+      "id": "alm-reclaim-not-a-batch-failure",
+      "domain": "Browser ALM storage reclaim",
+      "owner": "Rallar browser maintainers",
+      "summary": "A database another build reclaims under an open session is answered as a superseded storage failure, not logged as a failed work batch.",
+      "semanticCoverage": "packages/tests/shared-web/al-runtime/browser-al-reclaim-under-open-session.test.ts#answers the next durable send as superseded, and both stores state it, when another build reclaims the database under an open session",
+      "coverageRelation": "The test reclaims the database from another document, sends and receives once more, and reads the send verdicts, the storage events and the console error port.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Browser console error port of the ALM work batch",
+        "observableEffect": "A batch failure line reports an unexpected error in the ALM worker.",
+        "requiredConstraint": "No ALM work batch failure line for the reclaim.",
+        "failureRationale": "A reclaim surfacing as a batch failure means the store threw instead of answering, which the verdicts alone would not show when the batch error is swallowed."
+      }
+    },
+    {
+      "id": "deploy-matrix-covers-cloudflare-apps",
+      "domain": "Cloudflare web deployment",
+      "owner": "Rallar operations maintainers",
+      "summary": "The deploy workflow's Cloudflare matrix lists exactly the apps that carry a Cloudflare configuration, each to the Worker that configuration names.",
+      "semanticCoverage": "packages/tests/hetzner/deploy-release-gate.test.ts#deploys every app that carries a Cloudflare configuration to its configured Worker",
+      "coverageRelation": "The test lists the apps directory, loads each app's Cloudflare configuration module and compares the Workers it names with the deploy matrix."
     }
   ],
   "entries": [
@@ -13597,6 +14241,765 @@ moved or changed test.
       "owner": "Rallar realtime maintainers",
       "rationale": "The four lines on the log port are the requirement itself: every attempt the transport refused writes nothing, so only their count shows three republications were made and none after.",
       "semanticCoverage": "packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-live-path-missed-copy.test.ts#stops publishing an unreceipted send again after three resends whose NOTIFY failed too"
+    },
+    {
+      "id": "test-structure-coupling-7d676399f455860f",
+      "path": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "page-reload-safe-point-waits-then-reloads-once",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Shared Web maintainers",
+      "rationale": "The absent reload after the unsafe statement is the waiting the contract states: the signal is held, not acted on.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#waits for the safe point after a signal, then reloads once"
+    },
+    {
+      "id": "test-structure-coupling-e84081683bb4175a",
+      "path": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "page-reload-safe-point-waits-then-reloads-once",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Shared Web maintainers",
+      "rationale": "One reload after two safe statements proves the page reloads at the first safe point and never again.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#waits for the safe point after a signal, then reloads once"
+    },
+    {
+      "id": "test-structure-coupling-1bf7a430e8d2a7ab",
+      "path": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "page-reload-safe-point-reloads-at-signal",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Shared Web maintainers",
+      "rationale": "The absent reload after a safe statement without a signal proves the safe point alone does not reload.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#reloads at the signal when the app already stated a safe point"
+    },
+    {
+      "id": "test-structure-coupling-cdf8a6a02dcd8c60",
+      "path": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "page-reload-safe-point-reloads-at-signal",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Shared Web maintainers",
+      "rationale": "One reload at the signal proves the stated safe point is remembered and acted on once.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#reloads at the signal when the app already stated a safe point"
+    },
+    {
+      "id": "test-structure-coupling-87c254ed7f6437ee",
+      "path": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "page-reload-safe-point-reloads-if-signalled",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Shared Web maintainers",
+      "rationale": "The absent reload after the signal, with the app unsafe, proves only reloadIfSignalled reloads at this moment.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#reloads at a moment the app holds safe only when the page holds a signal, leaving the app's check unsafe"
+    },
+    {
+      "id": "test-structure-coupling-1acdf64e9389d884",
+      "path": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "page-reload-safe-point-reloads-if-signalled",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Shared Web maintainers",
+      "rationale": "One reload across two reloadIfSignalled calls matches their true then false answers.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#reloads at a moment the app holds safe only when the page holds a signal, leaving the app's check unsafe"
+    },
+    {
+      "id": "test-structure-coupling-df0b1f667d8cf61e",
+      "path": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "page-reload-safe-point-unstated-is-unsafe",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Shared Web maintainers",
+      "rationale": "The absent reload after the signal proves silence is read as unsafe.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#treats a page whose app has stated nothing yet as unsafe"
+    },
+    {
+      "id": "test-structure-coupling-f894d28c8c174afe",
+      "path": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "page-reload-safe-point-unstated-is-unsafe",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Shared Web maintainers",
+      "rationale": "One reload at the first safe statement proves the held signal is acted on there.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#treats a page whose app has stated nothing yet as unsafe"
+    },
+    {
+      "id": "test-structure-coupling-51e87f0aac346143",
+      "path": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "page-reload-safe-point-never-without-signal",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Shared Web maintainers",
+      "rationale": "The reload port is the only place a reload without a signal would show; nothing else on the page changes.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#never reloads without a signal"
+    },
+    {
+      "id": "test-structure-coupling-ee5c5ae8034e61f5",
+      "path": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "page-reload-safe-point-reclaimed-storage",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Shared Web maintainers",
+      "rationale": "One reload for the storage signal proves it is treated as a reason equal to a newer build.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#reloads on reclaimed storage as on a newer server build"
+    },
+    {
+      "id": "test-structure-coupling-e9319df1e17cda91",
+      "path": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "page-reload-safe-point-both-reasons-once",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Shared Web maintainers",
+      "rationale": "One reload for two reasons is the deduplication the contract states.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#reloads once when both reasons are signalled"
+    },
+    {
+      "id": "test-structure-coupling-cba88914247c4a1a",
+      "path": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "page-reload-safe-point-stopped-does-nothing",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Shared Web maintainers",
+      "rationale": "The absent reload for a signal held before stop proves stopping discards it.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#does nothing once stopped, a signal it already held included"
+    },
+    {
+      "id": "test-structure-coupling-15bc21acdc1e333a",
+      "path": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "page-reload-safe-point-stopped-does-nothing",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Shared Web maintainers",
+      "rationale": "The absent reload for a signal after stop proves a stopped page stops listening.",
+      "semanticCoverage": "packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts#does nothing once stopped, a signal it already held included"
+    },
+    {
+      "id": "test-structure-coupling-b836d34c901290c5",
+      "path": "packages/tests/rallar-black-box/use-operator-page-reload.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "operator-page-reload-at-safe-point",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar Black Box maintainers",
+      "rationale": "The absent reload during a connected finished run proves the operator's run is a no-reload state.",
+      "semanticCoverage": "packages/tests/rallar-black-box/use-operator-page-reload.test.ts#reloads a signalled page once its operator state reaches a safe point"
+    },
+    {
+      "id": "test-structure-coupling-ab8bd83d4751efad",
+      "path": "packages/tests/rallar-black-box/use-operator-page-reload.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "operator-page-reload-at-safe-point",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar Black Box maintainers",
+      "rationale": "One reload across the idle and reset renders proves the page reloads at the first safe point only.",
+      "semanticCoverage": "packages/tests/rallar-black-box/use-operator-page-reload.test.ts#reloads a signalled page once its operator state reaches a safe point"
+    },
+    {
+      "id": "test-structure-coupling-a4d1f20568ba8d89",
+      "path": "packages/tests/rallar-black-box/use-operator-page-reload.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "operator-page-reload-no-provider",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar Black Box maintainers",
+      "rationale": "The window reload port is the only trace of a reload on a disabled page.",
+      "semanticCoverage": "packages/tests/rallar-black-box/use-operator-page-reload.test.ts#loads no facade and never reloads on a page that runs no browser provider"
+    },
+    {
+      "id": "test-structure-coupling-a5267e9aa4c9f04a",
+      "path": "packages/tests/rallar-black-box/use-operator-page-reload.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "operator-page-reload-after-unmount",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar Black Box maintainers",
+      "rationale": "The window reload port is the only trace of a reload from an unmounted page.",
+      "semanticCoverage": "packages/tests/rallar-black-box/use-operator-page-reload.test.ts#never reloads once the page unmounts"
+    },
+    {
+      "id": "test-structure-coupling-5e8242474e37f455",
+      "path": "packages/tests/grumpy-town/online-match-page-reload.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "grumpy-town-reload-outside-room",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Grumpy Town maintainers",
+      "rationale": "The absent reload inside the room proves the room is not a safe point.",
+      "semanticCoverage": "packages/tests/grumpy-town/online-match-page-reload.test.ts#reloads a signalled page once it is outside a room, not while its room holds no settled match"
+    },
+    {
+      "id": "test-structure-coupling-c69a9d3e17e8d693",
+      "path": "packages/tests/grumpy-town/online-match-page-reload.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "grumpy-town-reload-outside-room",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Grumpy Town maintainers",
+      "rationale": "One reload after leaving the room proves the held signal is acted on there once.",
+      "semanticCoverage": "packages/tests/grumpy-town/online-match-page-reload.test.ts#reloads a signalled page once it is outside a room, not while its room holds no settled match"
+    },
+    {
+      "id": "test-structure-coupling-cabfaf038e26f5ef",
+      "path": "packages/tests/grumpy-town/online-match-page-reload.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "grumpy-town-solo-holds-signal",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Grumpy Town maintainers",
+      "rationale": "The reload port is the only trace of a reload during solo play.",
+      "semanticCoverage": "packages/tests/grumpy-town/online-match-page-reload.test.ts#holds a signal once the page leaves its match for solo play"
+    },
+    {
+      "id": "test-structure-coupling-aa2a6a41c51149d5",
+      "path": "packages/tests/dropworks/multiplayer/workshop-view.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "dropworks-seat-reload-at-next-attempt",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Dropworks maintainers",
+      "rationale": "The absent reload after two finished rounds proves the result is held for the player.",
+      "semanticCoverage": "packages/tests/dropworks/multiplayer/workshop-view.test.ts#keeps a signalled seat on the result of its finished round, and reloads it when its host opens the next attempt"
+    },
+    {
+      "id": "test-structure-coupling-d351708bacafad41",
+      "path": "packages/tests/dropworks/multiplayer/workshop-view.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "dropworks-seat-reload-at-next-attempt",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Dropworks maintainers",
+      "rationale": "One reload at the next attempt proves the seat reloads there and only once.",
+      "semanticCoverage": "packages/tests/dropworks/multiplayer/workshop-view.test.ts#keeps a signalled seat on the result of its finished round, and reloads it when its host opens the next attempt"
+    },
+    {
+      "id": "test-structure-coupling-08244c3d6efcf4e3",
+      "path": "packages/tests/dropworks/multiplayer/workshop-view.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "dropworks-incompatible-reload",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Dropworks maintainers",
+      "rationale": "One reload at the incompatible notice proves the seat reloads itself instead of asking.",
+      "semanticCoverage": "packages/tests/dropworks/multiplayer/workshop-view.test.ts#reloads a signalled page that tells its player to reload for another workshop version"
+    },
+    {
+      "id": "test-structure-coupling-9b51c577fd8778d1",
+      "path": "packages/tests/relic-hunters/relic-web-app.browser.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "relic-reload-after-plan-submitted",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Relic Hunters maintainers",
+      "rationale": "The absent reload on the victory panel proves the results are held.",
+      "semanticCoverage": "packages/tests/relic-hunters/relic-web-app.browser.test.ts#keeps a signalled page on its expedition's results and into the rematch until this hunter's plan is submitted"
+    },
+    {
+      "id": "test-structure-coupling-3b102e365f008e6f",
+      "path": "packages/tests/relic-hunters/relic-web-app.browser.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "relic-reload-after-plan-submitted",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Relic Hunters maintainers",
+      "rationale": "The absent reload in rematch planning proves the plan the hunter is choosing is held.",
+      "semanticCoverage": "packages/tests/relic-hunters/relic-web-app.browser.test.ts#keeps a signalled page on its expedition's results and into the rematch until this hunter's plan is submitted"
+    },
+    {
+      "id": "test-structure-coupling-3ffca3478445d649",
+      "path": "packages/tests/relic-hunters/relic-web-app.browser.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "relic-reload-after-plan-submitted",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Relic Hunters maintainers",
+      "rationale": "One reload once the plan is submitted proves the page reloads there and only once.",
+      "semanticCoverage": "packages/tests/relic-hunters/relic-web-app.browser.test.ts#keeps a signalled page on its expedition's results and into the rematch until this hunter's plan is submitted"
+    },
+    {
+      "id": "test-structure-coupling-b1a5f8d6c84c2d37",
+      "path": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-director-reload-between-matches",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The absent reload during the active match proves a director is not reloaded mid-match.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts#reloads a signalled director between matches, never during one"
+    },
+    {
+      "id": "test-structure-coupling-64d3602571bac7de",
+      "path": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-director-reload-between-matches",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "One reload once no match runs proves the director reloads between matches, once.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts#reloads a signalled director between matches, never during one"
+    },
+    {
+      "id": "test-structure-coupling-1780cee7a6d4382e",
+      "path": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-result-held-until-bracket",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The absent reload on the result proves it stays on screen.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts#keeps a signalled page on its match result until its player returns to the tournament bracket"
+    },
+    {
+      "id": "test-structure-coupling-4c741e443b81eba1",
+      "path": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-result-held-until-bracket",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "One reload at the return to the bracket proves the return is the safe point.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts#keeps a signalled page on its match result until its player returns to the tournament bracket"
+    },
+    {
+      "id": "test-structure-coupling-1d442ce9b0885557",
+      "path": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-bracket-return-reopens-without-result",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "One reload is the precondition the reopened page models: the return reloaded before the result was left.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts#opens the page a return to the tournament bracket reloads without the result its player left"
+    },
+    {
+      "id": "test-structure-coupling-ef1093b67bd4a0f3",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-play-again-client-reload",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The absent reload before Play again proves the result is held until the player chooses.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#reloads a signalled page when its player chooses Play again, before confirming the next match"
+    },
+    {
+      "id": "test-structure-coupling-13a52498bd779bb5",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-play-again-client-reload",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "One reload at Play again proves the choice is the safe point, acted on once.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#reloads a signalled page when its player chooses Play again, before confirming the next match"
+    },
+    {
+      "id": "test-structure-coupling-9f287ef5c06b36b2",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-play-again-client-sends-nothing",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The hand-over port is the only trace of a hand-over a client must not make.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#reloads a signalled page when its player chooses Play again, before confirming the next match"
+    },
+    {
+      "id": "test-structure-coupling-a01a404a05b02ea5",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-play-again-client-sends-nothing",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The rematch-ready port is the only trace of a confirmation for a match the page is leaving.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#reloads a signalled page when its player chooses Play again, before confirming the next match"
+    },
+    {
+      "id": "test-structure-coupling-f44750c90434ce20",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-play-again-director-hands-over-then-reloads",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "One hand-over request at Play again is the first step of the order.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#hands the room over before a signalled director page reloads at Play again"
+    },
+    {
+      "id": "test-structure-coupling-c165e1c3d02745e1",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-play-again-director-hands-over-then-reloads",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The absent reload while the hand-over is pending proves the reload waits for it.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#hands the room over before a signalled director page reloads at Play again"
+    },
+    {
+      "id": "test-structure-coupling-77dd61d86fb36493",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-play-again-director-hands-over-then-reloads",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "One reload after the hand-over released completes the order.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#hands the room over before a signalled director page reloads at Play again"
+    },
+    {
+      "id": "test-structure-coupling-a1b2a44e39aa72c5",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-play-again-director-no-confirmation",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The rematch-ready port is the only trace of a confirmation from a director that reloaded.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#hands the room over before a signalled director page reloads at Play again"
+    },
+    {
+      "id": "test-structure-coupling-576bb9cb2dcbb64a",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-play-again-director-keeps-room",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "One hand-over request proves the kept room is asked once.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#confirms the next match on a signalled director page that keeps the room"
+    },
+    {
+      "id": "test-structure-coupling-9963a84ea88bd1eb",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-play-again-director-keeps-room",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The absent reload proves a director that keeps the room stays on its build.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#confirms the next match on a signalled director page that keeps the room"
+    },
+    {
+      "id": "test-structure-coupling-a66fad9c06c2888e",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-play-again-hand-over-fails",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The absent reload proves a failed hand-over keeps the director on its build.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#confirms on its build when the hand-over fails, no longer handing over"
+    },
+    {
+      "id": "test-structure-coupling-164cd570fed874f2",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-play-again-hand-over-failure-reported",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The console error is the only record of why the signalled director did not reload.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#confirms on its build when the hand-over fails, no longer handing over"
+    },
+    {
+      "id": "test-structure-coupling-19ad98755e4d5f27",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-play-again-superseded-stays",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The absent reload proves a superseded hand-over keeps the player on its build.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#stays on its build and confirms when the room has another director it could not take back"
+    },
+    {
+      "id": "test-structure-coupling-07cfd275e9b8a7e8",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-play-again-left-result-sends-nothing",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The rematch-ready port is the only trace of a late confirmation after the player left.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#ends the hand-over and sends nothing once its player leaves the result"
+    },
+    {
+      "id": "test-structure-coupling-7fb4a385ec185895",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-play-again-left-result-sends-nothing",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The reload port is the only trace of a late reload after the player left.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts#ends the hand-over and sends nothing once its player leaves the result"
+    },
+    {
+      "id": "test-structure-coupling-0f7be18bdd9b2894",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-game-realtime.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-new-director-holds-arena-until-answers",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The publication answer can be false while a copy still leaves, so the snapshot port proves no arena left before the answers.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-game-realtime.test.ts#holds a new director's scene arena back until its players answered what they hold"
+    },
+    {
+      "id": "test-structure-coupling-f23447bb746cdd01",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-game-realtime.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-new-director-holds-on-foreign-answer",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The snapshot port proves no arena left on the forged answers, which the publication answer alone cannot.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-game-realtime.test.ts#keeps holding a new director's arena back on an answer whose session is not its sender's"
+    },
+    {
+      "id": "test-structure-coupling-a766a57fc6ad369f",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-reload-handover.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-hand-over-snapshot-request-retried",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The request count proves a second request was made after the refused one; the released result alone could come from another path.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-reload-handover.test.ts#asks its successor again for the snapshot when its first request was not sent"
+    },
+    {
+      "id": "test-structure-coupling-3cd2ea94568e3e51",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-appoint-after-session-leaves-presence",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The absent attempt over two polls proves a present director is not contested.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has another member page attempt the appointment at the next status read once the session leaves presence"
+    },
+    {
+      "id": "test-structure-coupling-e66a3c963cc816ed",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-appoint-after-session-leaves-presence",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "An attempt at the next poll proves leaving presence is acted on at once.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has another member page attempt the appointment at the next status read once the session leaves presence"
+    },
+    {
+      "id": "test-structure-coupling-c5b2e6379e20a8ad",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-appoint-backoff-while-another-elected",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The lower bound proves the page keeps attempting while not elected.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#backs off its attempts while another page is elected, and reports its capability once in the TTL"
+    },
+    {
+      "id": "test-structure-coupling-04875b6ddd5ae064",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-appoint-backoff-while-another-elected",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The upper bound proves the attempts back off instead of following every poll.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#backs off its attempts while another page is elected, and reports its capability once in the TTL"
+    },
+    {
+      "id": "test-structure-coupling-2c2dc984dbf15270",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-appoint-backoff-while-another-elected",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The report bound proves capability is reported once per half window, not per poll.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#backs off its attempts while another page is elected, and reports its capability once in the TTL"
+    },
+    {
+      "id": "test-structure-coupling-6055df33b17b82d8",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-appoint-backoff-on-network-failure",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The lower bound proves a network failure does not stop the attempts.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#backs off its attempts while each one fails on the network"
+    },
+    {
+      "id": "test-structure-coupling-504b580e32ee6f48",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-appoint-backoff-on-network-failure",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The upper bound proves network failures back off like refusals.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#backs off its attempts while each one fails on the network"
+    },
+    {
+      "id": "test-structure-coupling-dd864de2a05f7cf1",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-appoint-after-silent-present-director",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The absent attempt just before one more TTL proves a briefly late director is not contested.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has another member page attempt the appointment once a director in the room sent no heartbeat for one TTL more"
+    },
+    {
+      "id": "test-structure-coupling-9076b06d984d0fd2",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-appoint-after-silent-present-director",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "An attempt just after it proves a frozen director is replaced.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has another member page attempt the appointment once a director in the room sent no heartbeat for one TTL more"
+    },
+    {
+      "id": "test-structure-coupling-9b62c3bf4d2e4df3",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-owner-no-appoint-while-director-present",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The appointment port is the only trace of an owner attempt the server would accept over a live director.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#does not attempt the appointment while the appointed session is in the room's presence"
+    },
+    {
+      "id": "test-structure-coupling-7a12ea4d5ec3ea91",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-silence-counted-with-open-socket",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The absent attempt after two TTLs with the socket closed proves closed-socket silence is not counted.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#counts a present director's silence only while its own socket is open"
+    },
+    {
+      "id": "test-structure-coupling-dfbed4907b029db9",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-silence-counted-with-open-socket",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The absent attempt before one open TTL proves the count starts when the socket opens.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#counts a present director's silence only while its own socket is open"
+    },
+    {
+      "id": "test-structure-coupling-8c0542fa0e19507c",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-silence-counted-with-open-socket",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "An attempt after one open TTL proves the silence is then counted.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#counts a present director's silence only while its own socket is open"
+    },
+    {
+      "id": "test-structure-coupling-22407568506ae867",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-no-appoint-without-server-time-present",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The appointment port is the only trace of an attempt made on an unplaced server time.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#does not attempt the appointment while it cannot place the server time and the director is present"
+    },
+    {
+      "id": "test-structure-coupling-f3c8d41fd181873a",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-no-appoint-without-server-time-present",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The capability port is the only trace of an election report made on an unplaced server time.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#does not attempt the appointment while it cannot place the server time and the director is present"
+    },
+    {
+      "id": "test-structure-coupling-8a6bad575e5ddba9",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-no-appoint-without-server-time-absent",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The appointment port is the only trace of an attempt made on a possibly stale room.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#does not attempt the appointment while it cannot place the server time, though its room names no one present"
+    },
+    {
+      "id": "test-structure-coupling-0dff07b8b08d76b6",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-succession-claims-instead-of-appointing",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The appointment port proves the page used the succession command alone.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has a page holding the room's state claim the lost seat once the reconnect window has passed"
+    },
+    {
+      "id": "test-structure-coupling-b870ffda8befdd1a",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-stateless-page-claims-one-window-later",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The succession port is the only trace of an early claim from a page holding no state.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#has a page holding none of the room's state claim the seat only one reconnect window later"
+    },
+    {
+      "id": "test-structure-coupling-8f3d2de3cd63083f",
+      "path": "packages/tests/shared-web/al-runtime/browser-al-reclaim-under-open-session.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "alm-reclaim-not-a-batch-failure",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar browser maintainers",
+      "rationale": "The console line is the only trace of a thrown batch the verdicts and storage events would not show.",
+      "semanticCoverage": "packages/tests/shared-web/al-runtime/browser-al-reclaim-under-open-session.test.ts#answers the next durable send as superseded, and both stores state it, when another build reclaims the database under an open session"
+    },
+    {
+      "id": "test-structure-coupling-9643f1bf96fe1be4",
+      "path": "packages/tests/hetzner/deploy-release-gate.test.ts",
+      "kind": "exact-file-tree",
+      "contract": "deploy-matrix-covers-cloudflare-apps",
+      "disposition": "durable-boundary",
+      "boundary": "public",
+      "owner": "Rallar operations maintainers",
+      "rationale": "Listing the apps directory is the inventory the matrix must equal, so a new app with a Cloudflare configuration enters the comparison automatically.",
+      "semanticCoverage": "packages/tests/hetzner/deploy-release-gate.test.ts#deploys every app that carries a Cloudflare configuration to its configured Worker"
     }
   ]
 }
