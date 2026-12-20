@@ -4,7 +4,6 @@ import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-reso
 import type { ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
 import {
     computeALSeqRangeDifference,
-    computeALSeqRangeIntersection,
     computeALSeqRangePage,
     computeALSeqRangeUnion,
     decodeALSeqRanges,
@@ -141,13 +140,6 @@ describe('AL sequence range arithmetic', () => {
         expect(computeALSeqRangeUnion(from, range)).toEqual(result);
     });
 
-    it.each([
-        { name: 'keeps the parts inside', from: ranges([2, 3], [5, 8], [10, 12]), range: { from: 3, to: 10 }, result: ranges([3, 3], [5, 8], [10, 10]) },
-        { name: 'keeps nothing outside', from: ranges([2, 3]), range: { from: 4, to: 9 }, result: ranges() }
-    ])('intersection: $name', ({ from, range, result }) => {
-        expect(computeALSeqRangeIntersection(from, range)).toEqual(result);
-    });
-
     it('agrees with sequence-by-sequence arithmetic on random small ranges', () => {
         let state = 7;
         const random = (bound: number) => {
@@ -162,7 +154,6 @@ describe('AL sequence range arithmetic', () => {
             const all = Array.from({ length: 45 }, (_, offset) => offset);
             expect(computeALSeqRangeDifference(toSeqRanges(seqs), range)).toEqual(toSeqRanges([...seqs].filter((seq) => !inside(seq))));
             expect(computeALSeqRangeUnion(toSeqRanges(seqs), range)).toEqual(toSeqRanges([...seqs, ...all.filter(inside)]));
-            expect(computeALSeqRangeIntersection(toSeqRanges(seqs), range)).toEqual(toSeqRanges([...seqs].filter(inside)));
         }
     });
 });

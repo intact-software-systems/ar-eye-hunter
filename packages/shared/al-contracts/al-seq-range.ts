@@ -56,15 +56,6 @@ export function computeALSeqRangeUnion(ranges: readonly ALSeqRange[], range: ALS
     return [...before, merged, ...after];
 }
 
-/** The parts of sorted, disjoint `ranges` that lie within `range`. */
-export function computeALSeqRangeIntersection(ranges: readonly ALSeqRange[], range: ALSeqRange): readonly ALSeqRange[] {
-    return ranges.flatMap((kept) =>
-        kept.to < range.from || range.to < kept.from
-            ? []
-            : [{ from: Math.max(kept.from, range.from), to: Math.min(kept.to, range.to) }]
-    );
-}
-
 /** Ranges joined as `from-to` with `,`, the bounded text an effect identity carries. */
 export function toALSeqRangesText(ranges: readonly ALSeqRange[]): string {
     return ranges.map((range) => `${range.from}-${range.to}`).join(',');
