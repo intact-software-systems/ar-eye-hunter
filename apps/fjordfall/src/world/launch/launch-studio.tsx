@@ -13,6 +13,7 @@ import { WorldChoices } from '../../terrain/world-choices.tsx';
 import {
     createWorld,
     projectName,
+    type FjordWorld,
     type WorldObject
 } from '../fjord-world.ts';
 import { type Destination } from '../release-creation.ts';
@@ -50,7 +51,7 @@ export interface LaunchChoice {
     readonly initial: LaunchSearch | Launch;
 }
 
-export function createLaunchWorld(studio: Studio, landscape: Terrain['landscape']) {
+export function createLaunchWorld(studio: Studio, landscape: Terrain['landscape']): FjordWorld {
     return {
         ...createWorld(studio.nextId()),
         name: projectName(landscape, studio.snapshot().worlds),

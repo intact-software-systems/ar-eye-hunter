@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { decodeStoredBond, isBond } from '../../../../apps/fjordfall/src/world/decode-stored-bond.ts';
+import { isBond } from '../../../../apps/fjordfall/src/world/bonds/is-bond.ts';
+import { decodeStoredBond } from '../../../../apps/fjordfall/src/world/decode-stored-bond.ts';
 const peer = { world: 'bay', object: 'pot', travelling: false };
 const game = { world: 'bay', peer: 'pot', toy: 'ball', kind: 'Pass' };
 const visitor = { world: 'sky', object: 'kite', travelling: true, met: ['bay:pot'] };

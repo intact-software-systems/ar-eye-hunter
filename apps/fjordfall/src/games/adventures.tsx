@@ -181,7 +181,7 @@ function WorldRides(
     ));
 }
 
-function toRide(world: FjordWorld, sketch: Sketch, name: string) {
+function toRide(world: FjordWorld, sketch: Sketch, name: string): WorldObject {
     return { ...createObject({ ...world, sketch }, 'drawing', { x: 0, z: 0 }), name };
 }
 

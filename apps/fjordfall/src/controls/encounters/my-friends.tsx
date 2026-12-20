@@ -9,7 +9,7 @@ import { Thumbnail } from '../../rules/target-picker.tsx';
 import { savedWorldName } from '../../terrain/favourites/world-favourites.ts';
 import { LandscapePreview } from '../../terrain/landscape-preview.tsx';
 import { haveMet, waterGarden, type CompanionBond } from '../../world/companion-choice.ts';
-import { companionId } from '../../world/decode-stored-bond.ts';
+import { companionId } from '../../world/bonds/introductions.ts';
 import { postHomes, type usePlayCompanion } from '../session/use-play-companion.ts';
 import { pairDance, sharedGreeting, type Visit } from './use-introductions.ts';
 

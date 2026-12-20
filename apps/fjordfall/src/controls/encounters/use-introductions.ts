@@ -3,8 +3,8 @@ import { meetingPlace } from '../../play/playground-friends.ts';
 
 import { companionReaction, type CompanionGesture } from '../../scene/companion-reaction.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
+import { companionId, friendPair } from '../../world/bonds/introductions.ts';
 import { haveMet, type CompanionBond } from '../../world/companion-choice.ts';
-import { companionId, friendPair } from '../../world/decode-stored-bond.ts';
 import type { GroundPoint } from '../../world/fjord-world.ts';
 import { favouriteExchange, type FavouriteExchange } from '../../world/trick-preference.ts';
 import type { usePlayCompanion } from '../session/use-play-companion.ts';

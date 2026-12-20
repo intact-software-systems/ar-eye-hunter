@@ -71,12 +71,12 @@ it('round trips a full-size painted model with mounted face, fin and wings but n
 });
 
 it('does not carry unrecognised asset identifiers into a gift', async () => {
-    const unknown = { asset: 'private-custom', revision: 'private-revision', tint: 0 };
+    const privatePart = { asset: 'private-custom', revision: 'private-revision', tint: 0 };
     const gift = await unwrap({
         ...base,
         sketch: { ...createSketch(), depth: 1, overrides: { 0: 2 } },
-        travelDesign: { version: 1, wheels: unknown, wings: travelParts.wings },
-        swimDesign: { version: 1, heading: 'Left', fin: { ...unknown, face: 0, flip: false } }
+        travelDesign: { version: 1, wheels: privatePart, wings: travelParts.wings },
+        swimDesign: { version: 1, heading: 'Left', fin: { ...privatePart, face: 0, flip: false } }
     });
     expect(gift.travelDesign?.wings).toEqual(travelParts.wings);
 });
