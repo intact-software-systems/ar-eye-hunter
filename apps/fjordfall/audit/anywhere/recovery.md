@@ -95,3 +95,23 @@ Another fresh landscape attempt at `346c3214da` followed the original fish promp
 | Ahead right at 27 m agreed with the measured swimming direction. | Turns overshot. Rise helped close the distance to 8 m. Keep here rejected the shallow water. | One swimmer retained its launch home at (22.5, 28.5). |
 
 **Partial.** The explorer expected Keep here to move the home. The save was intact and the rejection was correct. Both the tray and a message over the guide told the player to find deeper water. Neither offered a way to choose a nearby spot from that screen.
+
+### Keep nearby
+
+A swimmer can pass through a shallow spot that cannot support a permanent home. Keep the old home. For an individual swimmer, use the water placement search up to eight metres away, check the whole result and show the distance to a valid alternative. Require a second decision. A brief delay protects against accidental double taps. Further steering clears the offer. Return home remains available. A rejected spot with no valid suggestion still leaves the original untouched.
+
+The original landscape test found no recovery action. Two unit tests failed on the absent proposal and the duplicate warning. A deeper swimmer exposed a difference between the water search and the final save at a home depth of 0.6 m. Both now use the same clearance calculation. The focused run passed 505 tests. The desktop, tablet and phone tests cover steering away, confirmation, persistence, 44-pixel controls across four sizes and failed saves. A return test still expected Resume play from Draw. It now uses Explore world.
+
+| [Offer](repairs/shallow-choice.jpg) | [Confirmation](repairs/shallow-confirmed.jpg) | [After reopening](repairs/shallow-return.jpg) |
+| --- | --- | --- |
+| One explanation and a 1.5 m alternative | Saved after the second tap | Continue returns to the same swimmer |
+
+A fresh landscape explorer started already steering on a shallow shelf. The prompt asked them to give the creature a home as close as possible to its current position and check it on return. First tap Keep here at 6.9 seconds. They chose Keep nearby, reopened and tapped Continue without a wrong turn. Four inputs in 31 seconds including tool time. A separate offline readback found the same identity and drawing at (−17.5, −40.5). The bank can obscure part of the swimmer. This seeded recovery verifies the last decision only. The original fish challenge still needs a complete unaided pass on both phone layouts.
+
+The distance is measured from the point the player asked to keep. A review simulation let the current carry an idle swimmer away. The same proposal went from 7.4 to 8.34 metres from the moving fish. Preserve the chosen reference point. Otherwise a player who waits to read the message could lose the desired spot without touching anything. Clarify that reference in the label. Steering still dismisses the proposal. The seeded screenshots above precede this wording change.
+
+## Engineering checks
+
+The final home logic passed 2,776 Fjordfall tests in 350 files. Test typecheck and repository structure passed. The targeted browser runs spanned 417 detour checks, 177 drawing and return checks, 151 map and swimmer checks, 81 placement and play checks, 18 home checks and three final wording checks. Runs overlap and cover successive builds. The map run skipped two touch-only cases on desktop. The last production build passed all ten first-visit and offline checks with 1,992,654 compressed response bytes on both browser projects, leaving 7,346 bytes under the ceiling.
+
+These checks do not replace the discovery target, physical-device sessions, accessibility observations or owner decision in the [plan](../../../../plans/active/fjordfall-anything-anywhere.md). Keep the feature freeze.

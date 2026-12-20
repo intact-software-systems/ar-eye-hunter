@@ -18,6 +18,12 @@ export function swimMotionIssue(item: WorldObject) {
     return '';
 }
 
+export function swimHomeClearance(item: WorldObject) {
+    const clearance = swimClearance(item);
+    const depth = item.swim?.homeDepth ?? .12;
+    return { ...clearance, height: clearance.height + Math.max(0, depth - .32) };
+}
+
 export function swimSiteIssue(item: WorldObject, world: FjordWorld, check: 'Home only' | 'Full route' = 'Full route') {
     const settings = item.swim;
     if (!settings) {
@@ -27,13 +33,12 @@ export function swimSiteIssue(item: WorldObject, world: FjordWorld, check: 'Home
         return 'Choose water at the surface before swimming.';
     }
     const terrain = world.terrain;
-    const clearance = swimClearance(item);
-    const depth = settings.homeDepth ?? .12;
-    const height = clearance.height + Math.max(0, depth - .32);
-    if (!swimmingWater(terrain, item, { ...clearance, height })) {
+    if (!swimmingWater(terrain, item, swimHomeClearance(item))) {
         return 'Choose deeper open water.';
     }
     if (check === 'Full route' && settings.mode === 'Follow path') {
+        const clearance = swimClearance(item);
+        const depth = settings.homeDepth ?? .12;
         const solids = world.objects.filter((other) => other.id !== item.id && other.solid).map((other) =>
             computeFootprint(other)
         );

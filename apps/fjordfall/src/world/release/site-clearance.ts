@@ -1,5 +1,5 @@
 import { fallenBranch } from '../../play/physics/fallen-branch.ts';
-import { swimClearance } from '../../play/swimming/swimming-space.ts';
+import { swimHomeClearance } from '../../play/swimming/swim-issue.ts';
 import { hasShellBank, shellBankBounds } from '../../terrain/shell-bank.ts';
 import { swimmingWater } from '../../terrain/swimming-water.ts';
 import { COVE_GROUND } from '../cove.ts';
@@ -68,7 +68,7 @@ export function createClearanceCheck(
         hasShellBank(world.terrain, world.objects.map((item) => ({ item })));
     const shapes = members.map((item) => ({
         box: computeTravelBounds(item, clearAhead),
-        clearance: item.swim ? swimClearance(item) : undefined
+        clearance: item.swim ? swimHomeClearance(item) : undefined
     }));
 
     let narrow = false;

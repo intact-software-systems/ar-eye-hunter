@@ -67,6 +67,51 @@ async function openEditor(world: FjordWorld, power: MovementPower) {
     return { studio, disk };
 }
 
+it.each([.14, .6])('offers a shallow Keep here recovery at depth %s without moving either resident until confirmed', async (homeDepth) => {
+    const { studio, disk } = await openResident(original);
+    studio.mode('Play');
+    const before = studio.snapshot().world.objects[1];
+    const shallows = { ...before, x: -2.5, z: 21.5, headingOffset: .3, swim: { ...fish.swim, homeDepth } };
+    const offer = studio.homeInPlay(before, shallows);
+    expect(offer).toMatchObject({ issue: 'Choose deeper open water.' });
+    if (typeof offer === 'string') {
+        throw new Error(offer);
+    }
+    expect(studio.snapshot().notice).toBe('');
+    expect(studio.snapshot().world).toEqual(original);
+    expect(disk.slot.world).toEqual(original);
+    expect(offer.nearby).toMatchObject({ id: fish.id, headingOffset: .3, swim: shallows.swim });
+    expect(offer.distance).toBeCloseTo(Math.hypot(offer.nearby.x - shallows.x, offer.nearby.z - shallows.z));
+    expect(offer.distance).toBeGreaterThan(0);
+    expect(offer.distance).toBeLessThanOrEqual(8);
+    expect(studio.homeInPlay(before, offer.nearby)).toBe('');
+    expect(studio.snapshot().world.objects).toEqual([rock, offer.nearby]);
+    await studio.dispose();
+    expect(disk.slot.world.objects).toEqual([rock, offer.nearby]);
+});
+
+it('does not suggest moving a single swimmer out of a group', async () => {
+    const grouped = { ...original, objects: original.objects.map((item) => ({ ...item, group: rock.id })) };
+    const { studio } = await openResident(grouped);
+    studio.mode('Play');
+    const before = studio.snapshot().world.objects[1];
+    const result = studio.homeInPlay(before, { ...before, x: -2.5, z: 21.5 });
+    expect(typeof result).toBe('string');
+    expect(result).toBeTruthy();
+    expect(studio.snapshot().world).toEqual(grouped);
+    await studio.dispose();
+});
+
+it('declines a distant water home and retains the original', async () => {
+    const { studio } = await openResident(original);
+    studio.mode('Play');
+    const before = studio.snapshot().world.objects[1];
+    expect(studio.homeInPlay(before, { ...before, x: 0, z: 1 })).toBe('Choose deeper open water.');
+    expect(studio.snapshot().notice).toBe('');
+    expect(studio.snapshot().world).toEqual(original);
+    await studio.dispose();
+});
+
 it.each(['Walk', 'Crawl', 'Drive'] as const)('suggests a bank with room to %s forward after swimming', async (power) => {
     const swimmer = { ...fish, speed: 2, sketch: { ...fish.sketch, depth: 14 } };
     const { studio, disk } = await openEditor({ ...bay, objects: [swimmer] }, power);

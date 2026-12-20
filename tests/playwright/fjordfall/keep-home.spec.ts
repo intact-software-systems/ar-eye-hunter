@@ -55,7 +55,7 @@ for (
         expect(world.objects).toHaveLength(1);
         expect(world.objects[0].headingOffset).not.toBeCloseTo(0);
         await button(page, 'Close').click();
-        await button(page, 'Resume play').click();
+        await button(page, 'Explore world').click();
         await button(page, 'Become fish').click();
         await expect(button(page, 'Dive')).toBeVisible();
     });

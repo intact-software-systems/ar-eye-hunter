@@ -1,6 +1,8 @@
 import { playingShapeIssue } from '../../drawing/sculpt/shape-patch.ts';
+import { swimSiteIssue } from '../../play/swimming/swim-issue.ts';
 import { moveHome } from '../collection.ts';
 import { replaceObject, type FjordWorld, type WorldObject } from '../fjord-world.ts';
+import { findSpot } from '../release/find-spot.ts';
 import { editView, type StudioView } from '../studio-view.ts';
 import { previewBlockRepair } from './revision-preview.ts';
 import type { StudioSession } from './studio-session.ts';
@@ -111,6 +113,23 @@ export function homeInPlay(session: StudioSession, before: WorldObject, kept: Wo
         const world = moveHome(view.world, before, kept);
         if (typeof world === 'string') {
             return world;
+        }
+        if (before.swim && !before.group && kept.swim) {
+            const issue = swimSiteIssue(kept, world, 'Home only');
+            if (issue) {
+                const radius = 8;
+                const spot = findSpot(view.world, { pending: kept, radius }, 'Water');
+                if (typeof spot === 'string') {
+                    return issue;
+                }
+                const nearby = { ...kept, x: spot.x, z: spot.z };
+                const distance = Math.hypot(nearby.x - kept.x, nearby.z - kept.z);
+                // The search snaps to half cells. Check the actual distance and the full saved route.
+                if (distance > radius || session.tabs.worldIssue(view, replaceObject(view.world, nearby))) {
+                    return issue;
+                }
+                return { issue, nearby, distance };
+            }
         }
         if (!recordChange(session, { world, view, token: undefined })) {
             return session.view.notice || 'Choose a clear spot.';
