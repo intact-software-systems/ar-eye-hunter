@@ -38,6 +38,6 @@ The regression failed first. Eight browser checks and 68 unit checks passed. Ind
 
 ## After editing a swimmer
 
-The Lost player [saw part of the fish](repeat/edited-before.png) after cancelling a tool and choosing Play. New solo Play from that edit now [visits the placed swimmer](repeat/edited-after.png). The test checks the first eight frames, the unchanged exported world and recovery of the unapplied name. Both engines reproduced the crop. Ten focused checks passed after the change, and an independent reviewer verified pending and failed saves.
+The Lost player [saw part of the fish](repeat/edited-before.png) after cancelling a tool and choosing Play. New solo Play from that edit now [visits the placed swimmer](repeat/edited-after.png). The test checks the image after eight frame advances, the unchanged exported world and recovery of the unapplied name. Both engines reproduced the crop. Ten focused checks passed after the change, and an independent reviewer verified pending and failed saves.
 
 Resume still restores the previous play position. After moving a fish that may leave it partly outside the frame. Follow fish recentres it. Shared play and adventures retain their own arrival rules.

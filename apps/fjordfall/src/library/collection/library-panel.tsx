@@ -195,6 +195,7 @@ function Collection(props: CollectionProps) {
                     <div className="library-heading">
                         <strong>{libraryCount(heads.length, autosaves)}</strong>
                         <button
+                            disabled={!result}
                             onClick={() => {
                                 saveHeading.current?.focus();
                                 saveHeading.current?.scrollIntoView({ block: 'start' });
@@ -229,7 +230,7 @@ function Collection(props: CollectionProps) {
             <h3 ref={saveHeading} tabIndex={-1}>Save a version</h3>
             <small>Versions stay in this browser. Open a copy to try changes.</small>
             <small>Draft keeps the drawing. Creation saves the selected object. World saves the whole scene.</small>
-            <SaveVersionControls actions={actions} versions={versions} />
+            <SaveVersionControls actions={actions} versions={versions} loadingDrafts={!result} />
         </>
     );
 }

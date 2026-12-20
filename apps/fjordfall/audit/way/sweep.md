@@ -47,3 +47,9 @@ A long save can still be pending at the sample time. Different drawers can both 
 | Paint or export timing, phone | Three repeats each passed for drawing character, finish drawing, shape family and the two fresh paper cases. These reruns do not rule out an intermittent issue. |
 
 The six exclusions were two account checks requiring a server, two desktop help cases and two tablet runs of phone comparison tests. Server checks and desktop checks run separately. The two projects used here do not establish native Safari gesture handling, background suspension or unaided discovery.
+
+## When Save moves during a press
+
+The original trace recorded no activation of Save creation. Five successful repeats could not explain the miss. To test one possible cause we held the workspace lock in WebKit at 390 × 844. Pressing on [Save creation](repeat/shift-before.jpg), letting the autosave list arrive and then releasing [407.5 pixels above the relocated button](repeat/shift-after.jpg) saved nothing. Repeating with a failed read and Retry drafts shifted it by 280 pixels. This demonstrates a reproducible failure mechanism. It cannot establish the timing of the original miss.
+
+The controls now say Checking autosaves and wait for that read before enabling Save or jumping to save options. An incomplete result still allows manual saving. Retry invalidates it immediately. The name stays editable and survives the retry. Each path failed a [regression check](../../../../tests/playwright/fjordfall/cross-world-copy.spec.ts) before its correction. The first library run passed 44 cases with two server exclusions. All six focused checks passed after the retry correction. Keyboard focus on the disappearing Retry button is unverified.

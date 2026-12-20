@@ -2,7 +2,7 @@
 
 [Find Your Way targets](../../../../plans/active/fjordfall-find-your-way.md#interaction-budgets) · [Independent attempts](repeat.md) · [Atlas](README.md#navigation-atlas)
 
-**All 13 sampled transitions met the target on both layouts.** A blank page accepted a stroke immediately, even with the starter choices still visible. Neither Start drawing nor Draw another required Draw mine. The discoverability of that shortcut remains an open question.
+**All 13 sampled target categories met the target on both layouts.** A blank page accepted a stroke immediately, even with the starter choices still visible. Neither Start drawing nor Draw another required Draw mine. The discoverability of that shortcut remains an open question.
 
 ## Shortest routes verified
 

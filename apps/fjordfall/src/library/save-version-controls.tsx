@@ -7,16 +7,17 @@ import type { LibraryVersion } from './library-version.ts';
 interface SaveVersionProps {
     readonly actions: LibraryActions;
     readonly versions: readonly LibraryVersion[];
+    readonly loadingDrafts: boolean;
 }
 
-export function SaveVersionControls({ actions, versions }: SaveVersionProps) {
+export function SaveVersionControls({ actions, versions, loadingDrafts }: SaveVersionProps) {
     const [folder, setFolder] = useState('Favorites');
     const [name, setName] = useState('');
     const [description, describe] = useState('');
     const { studio } = actions;
     const { world, busy, status, mode, draftSource } = studio.snapshot();
     const selection = studio.selection;
-    const locked = busy || status !== 'Saved' || !folder.trim();
+    const locked = busy || status !== 'Saved' || loadingDrafts || !folder.trim();
     function save(kind: LibraryVersion['kind']) {
         const snapshot = (kind === 'Creation' || kind === 'Draft' || kind === 'Collection') && selection
             ? {
@@ -51,6 +52,7 @@ export function SaveVersionControls({ actions, versions }: SaveVersionProps) {
                 description={description}
                 describe={describe}
             />
+            {loadingDrafts && status === 'Saved' && <small role="status">Checking autosaves…</small>}
             <div className="row">
                 {selection && mode === 'Create' && (
                     <button disabled={locked} onClick={() => save('Draft')}>Save draft</button>

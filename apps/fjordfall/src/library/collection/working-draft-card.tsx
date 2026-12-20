@@ -29,6 +29,7 @@ interface WorkingDraftState {
 }
 
 interface LoadedDrafts {
+    readonly attempt: number;
     readonly studio: Studio;
     readonly versions: LibraryVersion[];
     readonly worlds: readonly FjordWorld[];
@@ -48,7 +49,7 @@ export function useWorkingDrafts(studio: Studio, versions: LibraryVersion[], rea
         let current = true;
         void studio.files.readWorkingDrafts(versions).then((result) => {
             if (current) {
-                setLoaded({ studio, worlds, versions, result });
+                setLoaded({ attempt, studio, worlds, versions, result });
             }
         });
         return () => {
@@ -56,7 +57,8 @@ export function useWorkingDrafts(studio: Studio, versions: LibraryVersion[], rea
         };
     }, [studio, versions, worlds, active, attempt]);
     // Reopening Home after trying a copy refreshes the same cards without dropping focus or expansion.
-    const current = active && loaded?.studio === studio && loaded.worlds === worlds && loaded.versions === versions;
+    const current = active && loaded?.attempt === attempt && loaded.studio === studio &&
+        loaded.worlds === worlds && loaded.versions === versions;
     return { result: current ? loaded.result : undefined, retry: () => retry(attempt + 1) };
 }
 

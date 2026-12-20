@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 
+import { failDatabaseOpen } from './fail-database-open.ts';
 import {
     button,
+    holdWorldSave,
     picture,
     placementPrecision,
     worldFile
@@ -163,4 +165,46 @@ test('keep the same autosaved design in two tabs without duplicating versions', 
     await button(other, 'Keep as version').click();
     await expect(button(other, 'Keep as version')).toHaveCount(0);
     await expect(button(other, 'Edit a copy')).toHaveCount(1);
+});
+
+test('wait for the working drafts above Save creation before accepting a tap', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.evaluate(holdWorldSave, false);
+    await button(page, 'Worlds').click();
+    await page.getByText('My library', { exact: true }).click();
+    const save = button(page, 'Save creation');
+    await expect(button(page, 'Postcards')).toBeEnabled();
+    await expect(page.getByText('Checking autosaves…')).toBeVisible();
+    await expect(save).toBeDisabled({ timeout: 1500 });
+    await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
+    await expect(button(page, 'Keep as version')).toBeVisible();
+    await save.click();
+    await expect(button(page, 'Place a copy')).toBeVisible();
+});
+
+test('retrying an autosave read pauses Save creation and preserves the library name', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Worlds').click();
+    await failDatabaseOpen(page, 'fjordfall-workspaces', 'once');
+    await page.getByText('My library', { exact: true }).click();
+    const retry = button(page, 'Retry drafts');
+    await expect(retry).toBeVisible();
+    const name = page.getByLabel('Library name');
+    await name.fill('River trout');
+    await page.evaluate(holdWorldSave, false);
+    await retry.click();
+    const save = button(page, 'Save creation');
+    await expect(save).toBeDisabled({ timeout: 1500 });
+    await expect(page.getByText('Checking autosaves…')).toBeVisible();
+    await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
+    await expect(button(page, 'Keep as version')).toBeVisible();
+    await expect(name).toHaveValue('River trout');
+    await save.click();
+    await expect(page.getByRole('article').filter({ hasText: 'River trout' })).toHaveCount(1);
 });
