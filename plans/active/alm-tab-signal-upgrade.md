@@ -1,6 +1,6 @@
 # ALM upgrade rehearsal (G5)
 
-Status: the local script is built and run (2026-12-21, this plan's pull request); the hosted row waits for the
+Status: the local script is built and run (2026-12-21, #1221); the hosted row waits for the
 maintainer's next real Hetzner deploy, so the plan stays until that row is recorded. #1205 built the signal that tells an
 open tab to reload (C1, D1116 Q1 to Q4 and Q6 to Q8); Git history holds this plan's slices for it.
 
