@@ -164,6 +164,14 @@ test('tell a story in chosen order and remove a page offline without losing the 
     await button(page, 'Next page').click();
     await expect(page.getByText('We met here.', { exact: true })).toBeVisible();
     await picture(page, 'storybook');
+    await expect(button(page, 'Play story')).toBeVisible({ timeout: 1800 });
+    await button(page, 'Play story').click();
+    await expect(page.getByText('Our first trip.', { exact: true })).toBeVisible();
+    await button(page, 'Pause story').click();
+    await expect(button(page, 'Play story')).toBeVisible();
+    await button(page, 'Play story').click();
+    await expect(page.getByText('We met here.', { exact: true })).toBeVisible({ timeout: 6000 });
+    await expect(button(page, 'Play story')).toBeVisible();
     await button(page, 'Back to postcards').click();
     await button(page, 'Edit page').click();
     await button(page, 'Remove page').click();
@@ -244,4 +252,37 @@ test('offline guest copy contains only the selected pages in order, as inert cap
     await guest.close();
     await button(page, 'Back to story').click();
     await expect(page.getByText('Private', { exact: true })).toBeVisible();
+});
+
+test('a full album keeps the drawing and its previous postcards', async ({ page }) => {
+    await page.goto('/');
+    for (
+        const action of [
+            'Start drawing',
+            'Try the trout',
+            'Make 3D',
+            'Home screen',
+            'My library',
+            'Keep as version',
+            'Turntable'
+        ]
+    ) {
+        await button(page, action).click();
+    }
+    for (let count = 1; count <= 8; count++) {
+        await button(page, 'Save to album').click();
+        await expect(page.getByText('1 / ' + count, { exact: true })).toBeVisible();
+        await button(page, 'Back to editing').click();
+    }
+    await button(page, 'Save to album').click();
+    await expect(page.getByText(/Album limit reached/)).toBeVisible();
+    await button(page, 'Back to editing').click();
+    await button(page, 'Back to library').click();
+    await page.reload();
+    for (const action of ['My library', 'Turntable', 'My Fjordfall Album']) {
+        await button(page, action).click();
+    }
+    await expect(page.getByText('1 / 8', { exact: true })).toBeVisible();
+    await button(page, 'Back to editing').click();
+    await expect(page.getByLabel('Portrait preview')).toBeVisible();
 });

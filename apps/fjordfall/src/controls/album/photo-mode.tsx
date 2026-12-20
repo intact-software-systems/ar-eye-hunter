@@ -128,8 +128,14 @@ function PhotoEditor(props: PhotoEditorProps) {
     const [offset, setOffset] = useState(0);
     const [focus, setFocus] = useState<PhotoFocus>();
     const [frame, adjust] = useState(centered);
+    const notice = useRef<HTMLParagraphElement>(null);
     const warning = usePhotoPreview({ ...props, preview, frame, focus, offset });
 
+    useLayoutEffect(() => {
+        if (warning) {
+            notice.current?.scrollIntoView({ block: 'nearest' });
+        }
+    }, [warning]);
     return (
         <>
             <canvas aria-label="Photo preview" ref={preview} />
@@ -153,7 +159,7 @@ function PhotoEditor(props: PhotoEditorProps) {
                     Save PNG
                 </button>
             </div>
-            {warning && <p role="status">{warning}</p>}
+            {warning && <p ref={notice} role="status">{warning}</p>}
             <label>
                 Focus distance<select
                     value={focus ?? 'All'}

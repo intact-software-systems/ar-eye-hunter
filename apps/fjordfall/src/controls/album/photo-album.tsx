@@ -1,5 +1,6 @@
 import { Camera, Images } from 'lucide-react';
 import {
+    useEffect,
     useLayoutEffect,
     useRef,
     useState,
@@ -75,7 +76,8 @@ export function PhotoAlbum(props: PhotoAlbumProps) {
     );
 }
 
-const privacy = 'Only in this browser. Anyone using this profile can see the album. No uploads.';
+const privacy =
+    'Only in this browser. Anyone using this profile can see the album. No uploads. Up to 8 postcards or 24 MiB.';
 
 export function LibraryPostcards({ play, versions }: Pick<AlbumDialogProps, 'play' | 'versions'>) {
     const album = useDeviceAlbum();
@@ -218,6 +220,7 @@ function Gallery({ versions, cards, busy, dismiss, update }: GalleryProps) {
     const [position, select] = useState(0);
     const [pair, compare] = useState(false);
     const [reading, read] = useState(false);
+    const [playing, play] = useState(false);
     const [guest, showGuest] = useState(false);
     const pages = storyPages(cards);
     const list = reading ? pages : cards;
@@ -226,6 +229,18 @@ function Gallery({ versions, cards, busy, dismiss, update }: GalleryProps) {
     const url = usePostcardUrl(card);
     const unit = reading ? 'page' : 'postcard';
     const choices = versions ? beforeChoices(cards, card, versions) : [];
+    useEffect(() => {
+        if (!playing) {
+            return;
+        }
+        const timer = window.setTimeout(() => {
+            select(index + 1);
+            if (index + 2 >= pages.length) {
+                play(false);
+            }
+        }, 3000);
+        return () => window.clearTimeout(timer);
+    }, [playing, index, pages.length]);
     if (pair && choices.length) {
         return (
             <BeforeAfter
@@ -240,21 +255,25 @@ function Gallery({ versions, cards, busy, dismiss, update }: GalleryProps) {
     if (guest) {
         return <GuestCopy pages={pages} back={() => showGuest(false)} />;
     }
+    function turn(page: number) {
+        play(false);
+        select(page);
+    }
     function toggle() {
-        select(reading ? cards.indexOf(card) : 0);
+        turn(reading ? cards.indexOf(card) : 0);
         read(!reading);
     }
     return (
         <>
             <div className="row">
-                <button aria-label={'Previous ' + unit} disabled={busy || !index} onClick={() => select(index - 1)}>
+                <button aria-label={'Previous ' + unit} disabled={busy || !index} onClick={() => turn(index - 1)}>
                     Previous
                 </button>
                 <span>{index + 1} / {list.length}</span>
                 <button
                     aria-label={'Next ' + unit}
                     disabled={busy || index + 1 === list.length}
-                    onClick={() => select(index + 1)}
+                    onClick={() => turn(index + 1)}
                 >
                     Next
                 </button>
@@ -284,10 +303,23 @@ function Gallery({ versions, cards, busy, dismiss, update }: GalleryProps) {
                     Before and after
                 </button>
             )}
+            {reading && pages.length > 1 && (
+                <button
+                    onClick={() => {
+                        if (index === pages.length - 1) {
+                            select(0);
+                        }
+                        play(!playing);
+                    }}
+                >
+                    {playing ? 'Pause story' : 'Play story'}
+                </button>
+            )}
             {reading && (
                 <button
                     onClick={() => {
                         dismiss();
+                        play(false);
                         showGuest(true);
                     }}
                 >

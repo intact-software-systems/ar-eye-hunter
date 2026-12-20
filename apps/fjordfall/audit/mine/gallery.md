@@ -35,3 +35,23 @@ Two existing short landscape portrait tests also failed on the frozen
 WebKit build. Grouping library controls and keeping the expanded portrait
 beside its title restored the first picture and Place a copy to view.
 The focused gallery and portrait rerun passed all ten cases.
+
+## 9C Memories
+
+The baseline let a player save and order postcards, but the offline
+story test stopped at Play story. Save photos, choose Add to story,
+then arrange the pages. With two or more pages Read story offers Play
+story. It replays the chosen frames in order at three seconds per page
+and stops on the last. Players can pause, turn a page or go back at
+any time. The replay is an opt-in slideshow, without video capture or
+a second copy of the drawings. Changes to the pages change the replay.
+
+An independent review checked timer cleanup on navigation and guest
+copy. The first pass exposed a clipped warning when rotating the phone
+after framing a photo. Bringing that warning into view restored both
+browser checks. WebKit and Chromium touch passed all 22 focused album
+and library postcard cases including replay, reordering, offline reopening
+and deletion. Two more checks filled all eight spaces, rejected a ninth
+save and verified both the original drawing and eight postcards after
+reloading. The album also has a 24 MiB cap. Device storage pressure
+and physical phones remain untested.
