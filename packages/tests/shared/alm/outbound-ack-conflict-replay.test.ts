@@ -9,7 +9,7 @@ import {
 
 import { createTestALOutboundControlAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
-import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage, newALServerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
@@ -26,12 +26,13 @@ import type {
 import { toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { computeALOutboundDispatch } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
+import { createDefaultALOutboundDequeueResilience } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALOutboundClaimRun } from '@shared/alm/outbound/lane/settle-al-outbound-claim.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
-import type { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
+import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import {
     createOutboundCanonicalEntry,
@@ -48,6 +49,9 @@ interface ReadRepairBundleInput {
     readonly attemptIdentity: string;
     readonly creationNow: QueueBoxUtilities.CreationClock;
 }
+
+/** The foreign queue rows the durable lane admits as dequeued messages. */
+const DEQUEUE_TYPE = 'WS_OUTBOX';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -379,6 +383,96 @@ it('names one parked control\'s replay to a batch with one ordinary claim left, 
     expect(replayAdmissions).toEqual([['ack', 'expedited'], ['receipt', 'replay']]);
 });
 
+// A selection's dequeued rows admit as one group when it holds two or more, and that group opens no place: with one
+// ordinary claim beside it, that claim is the batch's last. A lone dequeued row runs alone and counts as an ordinary claim.
+it.each(
+    [
+        { selection: 'two dequeued rows and one ordinary claim', dequeued: 2, admission: 'replay' },
+        { selection: 'one dequeued row and one ordinary claim', dequeued: 1, admission: 'expedited' }
+    ] as const
+)('opens a place for a control parked during the first claim that runs alone in a selection of $selection: $admission', async ({ dequeued, admission }) => {
+    const nowMs = 10_000;
+    const clock = () => nowMs;
+    vi.spyOn(Date, 'now').mockImplementation(clock);
+    const workQueue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(nowMs));
+    const backend = new InMemoryAdmissionBackend(createInMemoryALAdmissionState(workQueue), clock);
+    const admissionStore = createALOutboundAdmissionStore({
+        backend,
+        nowMs: clock,
+        namespace: 'dequeue-group-places',
+        canonicalScope: 'dequeue-group-places',
+        decodePrepared: decodeOutboundTestPayload,
+        supersedenceTrackTtlMs: 60_000,
+        retention: normalizeALRuntimeStoreRetention()
+    });
+    const message = createTrackedMessage();
+    const held = { ...createTrackedMessage(), id: { ...message.id, msgId: 'held' } };
+    const queued = Array.from({ length: dequeued }, (_, index) => toDequeuedMessage(`dequeued-${index}`, nowMs));
+    // The selection's first claim that runs alone stays in flight until released, past its commit: the lone dequeued
+    // row after its admission, else the held message's copy in its send. A group's rows are never held.
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const holdFirstClaim = async (): Promise<void> => {
+        entered.resolve();
+        await release.promise;
+    };
+    onTestFinished(() => release.resolve());
+    const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
+    const runtime = createOutboundTestRuntimeFor({
+        diagnostics: (event) => diagnostics.push(event),
+        stores: { admissionStore, workQueue },
+        queueEngine: new InboxOutboxEngine(),
+        nowMs: clock,
+        carrier: 'rtc',
+        dequeue: { types: new Set([DEQUEUE_TYPE]), resilience: createDefaultALOutboundDequeueResilience() },
+        afterDequeueAdmission: async () => {
+            if (dequeued === 1) {
+                await holdFirstClaim();
+            }
+        },
+        decodePreparedMessage: decodeOutboundTestPayload,
+        planOutgoingMessage: (msg) =>
+            msg.id.msgId === message.id.msgId
+                ? planTrackedSend(msg)
+                : { msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [{ copy: msg.id.msgId }] },
+        sendPreparedMessage: async (prepared) => {
+            if (prepared.copy === held.id.msgId && dequeued > 1) {
+                await holdFirstClaim();
+            }
+            return { status: 'sent', submissionAttempted: true };
+        }
+    });
+    await runtime.enqueueIfAbsent(message);
+    await runOutboundWorkTask(runtime);
+    // The dequeued rows wait unannounced, so the batch the held message's commit starts selects them with its copy.
+    for (const queuedMessage of queued) {
+        await workQueue.enqueueIfAbsent(
+            QueueBoxUtilities.toResourceEntryFromMsg(queuedMessage, DEQUEUE_TYPE, Temporal.Instant.fromEpochMilliseconds(nowMs))
+        );
+    }
+    await runtime.enqueueIfAbsent(held);
+    await entered.promise;
+    const repairs = competeWithRepairs(backend, admissionStore, message);
+    repairs.lose(AL_OUTBOUND_COMMIT_ATTEMPTS, 'in-flight-conflict');
+    const parked = runtime.acceptControlMessage(toDeliveredAck(message, nowMs), 'peer');
+    release.resolve();
+    expect(await parked).toEqual({ kind: 'pending-control' });
+    await waitUntil(() => diagnostics.some((event) => event.kind === 'control-admission' && event.msgId === 'ack' && event.admission !== 'direct'));
+
+    expect(repairs.committed()).toBe(AL_OUTBOUND_COMMIT_ATTEMPTS);
+    // One selection claimed the dequeued rows and the held message's copy.
+    const selected = diagnostics.flatMap((event) =>
+        event.kind === 'effect-drain' && event.claims.some((claim) => claim.payloadKind === 'dequeue-message')
+            ? [event.claims.filter((claim) => !isReplay(claim)).map((claim) => claim.payloadKind).sort()]
+            : []
+    );
+    expect(selected).toEqual([[...Array.from({ length: dequeued }, () => 'dequeue-message'), 'send-prepared']]);
+    const replayAdmissions = diagnostics.flatMap((event) =>
+        event.kind === 'control-admission' && event.admission !== 'direct' ? [[event.msgId, event.admission]] : []
+    );
+    expect(replayAdmissions).toEqual([['ack', admission]]);
+});
+
 it('spends no place on a repeat of a parked control already named to the batch: the next control\'s replay takes it', async () => {
     const nowMs = 10_000;
     const clock = () => nowMs;
@@ -489,6 +583,18 @@ function competeWithRepairs(
 
 function isReplay(claim: ALOutboundClaimRun): boolean {
     return claim.payloadKind === 'admit-control';
+}
+
+function toDequeuedMessage(resourceId: string, nowMs: number): ALMessage {
+    return newALUnicastMessage({
+        createdAtEpochMs: nowMs,
+        senderId: 'server',
+        route: { topicId: 'chat', resourceId, contextId: 'conversation' },
+        toPeerId: 'receiver',
+        typeId: 'chat.text',
+        resource: { text: resourceId },
+        options: { ttlMs: 30_000 }
+    });
 }
 
 function toCompleteServerReceipt(message: ALMessage, nowMs: number): ALMessage {
