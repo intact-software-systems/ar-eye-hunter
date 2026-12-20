@@ -6186,6 +6186,26 @@ option texts were the drafted options with their costs. The shortened wording sh
   selection can add a second hint ahead of the first claim. The wait this costs an ordinary send
   under the built bound was not measured; the option text's 15 ms median and 0.6 s p90 were per
   repair claim.
+- The batch bound, rebuilt in #1211 after hosted run 50599100565: one per-batch count in
+  `ALOutboundRepairExpedite` counts every row the lane names to its running batch: a hint, a hint's
+  sends (in that hint's place) and a pending control's replays (`expeditePendingControl` now goes
+  through `expediteRow`); another caller is counted the same way. A selection opens one place and
+  each ordinary claim but the last one more. Provisional, awaiting ruling: once the batch's last
+  selected claim began, nothing more is named, and held rows go to the next selection's places,
+  oldest first. As first built, up to a page of hints was named past the selection and
+  pending-control replays were named outside any bound. On 50599100565's `hand-over-mid-stream`
+  that held one RTC-store batch open 16.7 s after its 9 selected claims ended at +12.77 s (13
+  listed expedited claims, all after them: 3 hints, 2 hint sends, 9 replays); sends 8 to 10
+  committed at +15 to +22 s were first claimed at +29.1 s, after the recipients stopped at +27 s;
+  18 claims were lost, so two not-ready retries were never rescheduled and a hand-over came about
+  10.5 s late. Question, as put: "A repair that arrives after the sending page's current batch has
+  started all its selected work: should it still jump ahead in that same batch, which on slow
+  pages kept one batch open for 16 s and starved hand-over sends (the AR Eye-style hand-over cell
+  lost 3 of 10 messages), or wait for the next batch?" Options: "End the batch with its selection
+  (Recommended)"; "Keep jumping ahead for a few seconds"; "Keep it as built"; "Front of the next
+  batch too". Not ruled: the maintainer answered "Are these options you present based on evidence
+  or just a guess?" and "How can I decide? So yes, evidence first." Nothing about "Repairs to the
+  front" is recorded as changed; the question returns with measurements.
 - Unbuilt clause: "make the duplicate second control cheap". As first built, a request's second
   control was absorbed before its authority read and recipient proof. That answered an
   unverified or unauthorized sender (D707) and, on hosted run 50566735383, broke both relayed gap
