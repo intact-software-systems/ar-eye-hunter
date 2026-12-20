@@ -2,7 +2,7 @@ import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contra
 import { Try } from '@shared/resilience/Either.ts';
 
 import type { RallarPageReloadFacade } from './rallar-page-reload-facade.ts';
-import { createDefaultTabSessionStorage } from './tab-session-storage.ts';
+import { createDefaultTabSessionStorage } from './create-default-tab-session-storage.ts';
 
 export namespace PageReloadAtSafePoint {
     export interface Input {

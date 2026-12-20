@@ -12,7 +12,7 @@ import type {
     RallarPageReloadSignal,
     RallarPageReloadStorageReclaimedSignal
 } from './rallar-page-reload-facade.ts';
-import { createDefaultTabSessionStorage } from './tab-session-storage.ts';
+import { createDefaultTabSessionStorage } from './create-default-tab-session-storage.ts';
 
 export namespace BrowserPageReload {
     export interface Input {
