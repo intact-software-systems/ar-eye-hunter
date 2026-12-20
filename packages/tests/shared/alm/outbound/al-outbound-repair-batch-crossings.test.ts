@@ -18,6 +18,7 @@ import {
     createDefaultOutboundTestStores,
     createOutboundMessage,
     enqueueOutboundOrThrow,
+    peekOutboundWorkReadyAt,
     waitForOutboundWorkDrained,
     waitUntil
 } from '../outbound-runtime-test-fixture.ts';
@@ -37,6 +38,8 @@ interface ObservedAdmission {
     readonly outcome: string;
     readonly readOperationCount: number;
     readonly commitAttemptCount: number;
+    /** The store pair's read sessions and writes since the previous control's verdict: this one's, when they ran back to back. */
+    readonly storeCallsSincePreviousAdmission: { readonly readSessions: number; readonly writes: number; };
 }
 
 /** When, after the first control reached the lane, its admission settled, its hint was claimed and its repair sent. */
@@ -178,6 +181,18 @@ async function measureRepairAfterMidBatchControls(input: MeasureInput): Promise<
     const stores = createDefaultOutboundTestStores();
     const track = [1, 2, 3].map(toOrderedMessage);
     const controls = input.controls(track);
+    const storeCalls = { readSessions: 0, writes: 0 };
+    const atPreviousAdmission = { ...storeCalls };
+    const readWithin = stores.backend.readWithin.bind(stores.backend);
+    const write = stores.backend.write.bind(stores.backend);
+    vi.spyOn(stores.backend, 'readWithin').mockImplementation(async (read) => {
+        storeCalls.readSessions += 1;
+        return await readWithin(read);
+    });
+    vi.spyOn(stores.backend, 'write').mockImplementation(async (apply, executionExpiresAtMs) => {
+        storeCalls.writes += 1;
+        return await write(apply, executionExpiresAtMs);
+    });
 
     const runtime = createDefaultOutboundTestRuntime({
         stores,
@@ -204,8 +219,13 @@ async function measureRepairAfterMidBatchControls(input: MeasureInput): Promise<
                     typeId: event.typeId,
                     outcome: event.outcome,
                     readOperationCount: event.readOperationCount!,
-                    commitAttemptCount: event.commitAttemptCount!
+                    commitAttemptCount: event.commitAttemptCount!,
+                    storeCallsSincePreviousAdmission: {
+                        readSessions: storeCalls.readSessions - atPreviousAdmission.readSessions,
+                        writes: storeCalls.writes - atPreviousAdmission.writes
+                    }
                 });
+                Object.assign(atPreviousAdmission, storeCalls);
             }
             else if (event.kind === 'effect-drain' && event.lane === 'durable' && arrival.atMs !== undefined) {
                 batches.push({ startedAtMs: event.startedAtMs, claims: event.claims });
@@ -271,11 +291,18 @@ async function measureRepairAfterMidBatchControls(input: MeasureInput): Promise<
         await new Promise((resolve) => setTimeout(resolve, 5));
     }
     await controlAdmissions;
-    vi.useRealTimers();
-    await waitForOutboundWorkDrained(stores);
+    // Drained on the faked clock: the real one is decades later, past every row's deadline.
+    for (let tries = 0; tries < 500; tries += 1) {
+        if (await peekOutboundWorkReadyAt(stores.workQueue, stores.admissionStore.namespace) === undefined) {
+            break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5));
+    }
     const firstRequestHint = await stores.admissionStore.readWork(
         toALOutboundWorkKey(stores.admissionStore.namespace, toFirstRequestHintEffectId(track))
     );
+    vi.useRealTimers();
+    await waitForOutboundWorkDrained(stores);
     await runtime.dispose();
 
     const arrivedAtMs = arrival.atMs!;
@@ -374,8 +401,15 @@ describe('a request\'s second control, whose hint row already exists', () => {
 
         const [first, second] = admissions;
         expect(first).toMatchObject({ outcome: 'committed', commitAttemptCount: 1 });
-        expect(second).toMatchObject({ outcome: 'duplicate', commitAttemptCount: 0, readOperationCount: 0 });
         expect(first!.readOperationCount).toBeGreaterThan(0);
+        // Before D1125 the second ran the full admission: committed, 18 counted reads and one commit attempt.
+        expect(second).toMatchObject({
+            outcome: 'duplicate',
+            commitAttemptCount: 0,
+            readOperationCount: 0,
+            // The hint row's read, and nothing else.
+            storeCallsSincePreviousAdmission: { readSessions: 1, writes: 0 }
+        });
         // One hint, written once by the first control and run once: the second wrote nothing and changed no identity.
         expect(firstRequestHintStatus).toBe(EntityStatus.COMPLETED);
         expect(repairSends).toEqual(['track-seq-2']);

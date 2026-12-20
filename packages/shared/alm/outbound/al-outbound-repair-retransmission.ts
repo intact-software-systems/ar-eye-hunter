@@ -197,36 +197,41 @@ export class ALOutboundRepairRetransmission<TPrepared> {
      * sequence is repaired under its own gap attempt identity, which names the request's number; the
      * fallback, an ack-timeout's included, keeps the hint's identity. Every repair is charged to the hint's
      * requester, and one whose dispatch is served or capped is not committed (`isALOutboundRepairDispatchSkipped`).
+     * Answers the send rows of the dispatches it committed, which its lane runs next (D1125); the follow-up hint of
+     * a paged request is not among them and waits for its place, so one request's run names at most a page of sends.
      */
-    async retransmitFromRepairHint(run: ALOutboundRepairRetransmission.HintRun): Promise<void> {
+    async retransmitFromRepairHint(run: ALOutboundRepairRetransmission.HintRun): Promise<readonly string[]> {
         const { request } = run;
         const trackKey = request.orderingTrackKey;
         if (trackKey === undefined || request.missingRanges.length === 0) {
-            await this.repairByMsgId(run, this.createHintPhases(run.effectId));
-            return;
+            return await this.repairByMsgId(run, this.createHintPhases(run.effectId));
         }
 
         const { page, remaining } = computeALSeqRangePage(
             request.missingRanges,
             AL_MESSAGE_RESOURCE_LIMITS.repairPageMessages
         );
+        const sendEffectIds: string[] = [];
         for (const seq of page) {
             const phases = this.createHintPhases(run.effectId);
             const cached = await phases.withRead(() =>
                 this.dependencies.admissionStore.readSentMessageByOrdering(trackKey, seq)
             );
             if (cached) {
-                await this.repairByMsgId({
-                    ...run,
-                    msgId: cached.msgId,
-                    attemptIdentity: toALOutboundRepairGapAttemptIdentity(request, trackKey, seq)
-                }, phases);
+                sendEffectIds.push(
+                    ...await this.repairByMsgId({
+                        ...run,
+                        msgId: cached.msgId,
+                        attemptIdentity: toALOutboundRepairGapAttemptIdentity(request, trackKey, seq)
+                    }, phases)
+                );
             }
         }
 
         if (remaining.length > 0) {
             await this.commitFollowUpRepairHint(run.msgId, { ...request, missingRanges: remaining });
         }
+        return sendEffectIds;
     }
 
     async retransmitByMsgId(
@@ -251,10 +256,11 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         return new ALOutboundRepairHintPhases({ effectId, nowMs: () => clock.nowMs() });
     }
 
+    /** The send rows the run's dispatch of one message committed; none when it committed nothing. */
     private async repairByMsgId(
         run: ALOutboundRepairRetransmission.HintRun,
         phases: ALOutboundRepairHintPhases
-    ): Promise<void> {
+    ): Promise<readonly string[]> {
         const { msgId, request, attemptIdentity } = run;
         const read = await phases.withRead(() =>
             this.dependencies.admissionStore.readRepairMessage(
@@ -265,25 +271,23 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         const msg = read.sentSnapshot?.msg;
         // A relay's forwarded copy re-sends only through its own forward, at its receipt windows: no other hint reaches it.
         if (msg && this.isRelayForwardRow(msg)) {
-            if (request.trigger === 'ack-timeout') {
-                await this.retryRelayForward(read, msg, { request, attemptIdentity, phases });
-            }
-            return;
+            return request.trigger === 'ack-timeout'
+                ? await this.retryRelayForward(read, msg, { request, attemptIdentity, phases })
+                : [];
         }
         const { plan, storedMessage } = read;
         if (!msg || !plan || !storedMessage) {
             console.warn(`No cached outbound message found for repair ${msgId}`);
-            return;
+            return [];
         }
         if (plan.dropReason) {
             console.warn(`Skipping outbound repair of a refused re-plan: ${plan.dropReason}`);
-            return;
+            return [];
         }
         if (request.trigger === 'ack-timeout') {
-            await this.retryMissingAcknowledgements(read, { request, attemptIdentity, phases });
-            return;
+            return await this.retryMissingAcknowledgements(read, { request, attemptIdentity, phases });
         }
-        await this.repairRequestedCopies({
+        return await this.repairRequestedCopies({
             read,
             msg,
             stored: storedMessage,
@@ -297,21 +301,21 @@ export class ALOutboundRepairRetransmission<TPrepared> {
      * A repair the message's policy allows, planned for the hint's requester, and committed unless an earlier commit
      * already served it or its hint has run past its rerun (`isALOutboundRepairDispatchSkipped`).
      */
-    private async repairRequestedCopies(input: ALOutboundRequestedRepairInput<TPrepared>): Promise<void> {
+    private async repairRequestedCopies(input: ALOutboundRequestedRepairInput<TPrepared>): Promise<readonly string[]> {
         const { read, msg, stored, repair, run, phases } = input;
         const { request, attemptIdentity } = run;
         if (!repair?.enabled || repair.algo === 'none') {
-            return;
+            return [];
         }
         const plan = await phases.withPlan(() => this.readRepairPlan(read, request));
         if (plan?.dropReason) {
             console.warn(`Skipping outbound repair dispatch: ${plan.dropReason}`);
-            return;
+            return [];
         }
         if (!plan || isALOutboundRepairDispatchSkipped({ stored, plan, attemptIdentity, hintClaims: run.claims })) {
-            return;
+            return [];
         }
-        await this.commitRepairPlan({
+        return await this.commitRepairPlan({
             msg,
             plan,
             requesterKey: toALOutboundRepairRequesterKey(request),
@@ -396,13 +400,13 @@ export class ALOutboundRepairRetransmission<TPrepared> {
     private async retryMissingAcknowledgements(
         read: ALOutboundRepairReadDto<TPrepared>,
         hint: ALOutboundHintDispatch
-    ): Promise<void> {
+    ): Promise<readonly string[]> {
         const { request, attemptIdentity, phases } = hint;
         const pending = read.pendingAck;
         const msg = read.sentSnapshot?.msg;
         const plan = read.plan;
         if (!pending || !msg || !plan || isALOutboundReceiptComplete(pending) || pending.maxAttempts <= 0) {
-            return;
+            return [];
         }
         const classes = toALOutboundReceiptClasses(pending);
         const owedPeerIds = classes.unconfirmedPeerIds;
@@ -410,7 +414,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             !this.dependencies.planRepairMessage && isRoomScopedALMessage(msg) &&
             !isOwnHopRetry(plan, this.dependencies.hopPeerIds, owedPeerIds)
         ) {
-            return;
+            return [];
         }
         const { planRepairMessage } = this.dependencies;
         const retryPlan = planRepairMessage
@@ -432,9 +436,9 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             )
             : plan;
         if (!retryPlan || retryPlan.dropReason) {
-            return;
+            return [];
         }
-        await this.commitRetransmit(msg, () => retryPlan, { attemptIdentity, repairHint: phases });
+        return await this.commitRetransmit(msg, () => retryPlan, { attemptIdentity, repairHint: phases });
     }
 
     /**
@@ -445,11 +449,11 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         read: ALOutboundRepairReadDto<TPrepared>,
         msg: ALMessage,
         hint: ALOutboundHintDispatch
-    ): Promise<void> {
+    ): Promise<readonly string[]> {
         const { request, attemptIdentity, phases } = hint;
         const pending = read.pendingAck;
         if (!pending || isALOutboundReceiptComplete(pending) || request.failedPeerIds.length === 0) {
-            return;
+            return [];
         }
         const retryPlan = await phases.withPlan(async () =>
             await this.dependencies.relayForward?.planRetry(msg, request.failedPeerIds)
@@ -459,9 +463,9 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             console.warn(
                 `Skipping relay forward re-send of ${msg.id.msgId} to ${request.failedPeerIds.join(', ')}: ${reason}`
             );
-            return;
+            return [];
         }
-        await this.commitRetransmit(retryPlan.msg, () => retryPlan, {
+        return await this.commitRetransmit(retryPlan.msg, () => retryPlan, {
             attemptIdentity,
             repairHint: phases
         });
@@ -475,8 +479,8 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         msg: ALMessage,
         planner: ALOutboundPlanner<TPrepared>,
         options: ALOutboundRetransmitCommitOptions
-    ): Promise<void> {
-        await this.dependencies.dispatchAdmission.commit({
+    ): Promise<readonly string[]> {
+        const committed = await this.dependencies.dispatchAdmission.commit({
             msg,
             batchPredecessorSeqs: [],
             planner,
@@ -486,6 +490,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             options: { attemptIdentity: options.attemptIdentity },
             repairHint: options.repairHint
         });
+        return toALOutboundCommittedSendEffectIds(committed);
     }
 
     /** The origin's plan of a row this owner sends itself; a relay's forward row, which its relay forward plans, has none. */
@@ -514,13 +519,13 @@ export class ALOutboundRepairRetransmission<TPrepared> {
      * budget spent, in the commit that ends the message; only that commit's success, never a read of this owner's
      * own, states the exhaustion, so it is stated once across replays and reloads.
      */
-    private async commitRepairPlan(repair: ALOutboundCommitRepairInput<TPrepared>): Promise<void> {
-        const { computed, committed } = await this.dependencies.dispatchAdmission.commit(
-            toALOutboundRepairDispatchInput(repair)
-        );
+    private async commitRepairPlan(repair: ALOutboundCommitRepairInput<TPrepared>): Promise<readonly string[]> {
+        const result = await this.dependencies.dispatchAdmission.commit(toALOutboundRepairDispatchInput(repair));
+        const { computed, committed } = result;
         if (committed && computed.verdict.kind === 'skipped' && computed.verdict.reason === 'repair-exhausted') {
             this.settleRepairExhausted(repair.msg, computed.verdict.detail);
         }
+        return toALOutboundCommittedSendEffectIds(result);
     }
 }
 
@@ -545,6 +550,14 @@ export function toALOutboundRepairDispatchInput<TPrepared>(
         },
         repairHint: repair.repairHint
     };
+}
+
+/** The send rows a repair dispatch's commit wrote; none for a commit that lost or wrote no send. */
+function toALOutboundCommittedSendEffectIds<TPrepared>(
+    result: ALOutboundDispatchAdmission.Result<TPrepared>
+): readonly string[] {
+    const effects = result.committed ? result.computed.bundle?.durableEffects ?? [] : [];
+    return effects.filter((effect) => effect.payload.kind === 'send-prepared').map((effect) => effect.effectId);
 }
 
 /** Whether the retry replays the sender's own hop: every peer the receipt still owes is one. */

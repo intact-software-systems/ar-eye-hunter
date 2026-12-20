@@ -84,6 +84,7 @@ import {
     type ALOutboundHeldSendDeadlines
 } from './al-outbound-held-send-deadlines.ts';
 import type { ALOutboundReceiptWorkEvidence } from './al-outbound-receipt-observation.ts';
+import { ALOutboundRepairExpedite } from './al-outbound-repair-expedite.ts';
 import type { ALOutboundEndedReason, ALOutboundSendControls } from './al-outbound-send-controls.ts';
 import { computeALOutboundSettledCommittedRows } from './compute-al-outbound-settled-committed-rows.ts';
 import { recordALOutboundDequeueTiming } from './record-al-outbound-dequeue-timing.ts';
@@ -152,6 +153,7 @@ export class ALOutboundStoreLane<TPrepared> {
     private readonly takeOverSubscription: Unsubscribe | undefined;
     private readonly workHoldSubscription: Unsubscribe | undefined;
     private readonly messageEnd: ALOutboundLaneMessageEnd<TPrepared>;
+    private readonly repairExpedite: ALOutboundRepairExpedite;
     private nextEvictionAtMs = Number.NEGATIVE_INFINITY;
     private disposed = false;
     /** The running batch's settled claims; its selection empties it, so a batch that never ended leaves nothing here. */
@@ -171,6 +173,15 @@ export class ALOutboundStoreLane<TPrepared> {
         this.repairRetransmission = admissions.repairRetransmission;
         const workType = toALOutboundWorkType(stores.admissionStore.namespace);
         this.work = this.createWorkLoop(workPort, workType);
+        // Its doc states why the rows it names to the running batch cannot starve the batch's other claims.
+        this.repairExpedite = new ALOutboundRepairExpedite({
+            expedite: (effectIds) =>
+                this.work.expedite(
+                    effectIds.map((effectId) => toALOutboundWorkKey(stores.admissionStore.namespace, effectId)),
+                    1
+                ),
+            maxWaitingHints: AL_OUTBOUND_WORK_PAGE_SIZE
+        });
         this.messageEnd = new ALOutboundLaneMessageEnd({
             admissionStore: stores.admissionStore,
             workPort,
@@ -366,10 +377,16 @@ export class ALOutboundStoreLane<TPrepared> {
         source: ALOutboundControlSource,
         arrivedAtMs: number
     ): Promise<ALOutboundControlAdmissionResult> {
-        const admitted = await this.readiness.runStoreOperation(
+        const { result: admitted, repairHintEffectId } = await this.readiness.runStoreOperation(
             () => this.repairAdmission.acceptControlMessage(msg, source, arrivedAtMs),
-            (unavailable): ALOutboundControlAdmissionResult => ({ kind: 'storage-unavailable', ...unavailable })
+            (unavailable): ALOutboundRepairAdmission.Admitted => ({
+                result: { kind: 'storage-unavailable', ...unavailable },
+                repairHintEffectId: undefined
+            })
         );
+        if (repairHintEffectId !== undefined) {
+            this.repairExpedite.nameHint(repairHintEffectId);
+        }
         // A foreign control and a rejected one write nothing, so they owe no batch.
         if (admitted.kind === 'committed') {
             this.work.committed(AL_WORK_UNDESCRIBED_COMMIT);
@@ -440,6 +457,7 @@ export class ALOutboundStoreLane<TPrepared> {
     ): Promise<ALWorkReadySelection> {
         this.evictWhenDue();
         this.claimRuns = [];
+        this.repairExpedite.startSelection();
         const startedAtMs = this.input.runtime.workClock.nowMs();
         const claims = await port.claim({
             maxCount: pageSize,
@@ -516,6 +534,9 @@ export class ALOutboundStoreLane<TPrepared> {
             }
             observed.evidence = this.createClaimEvidence(work, batchStartedAtMs, deferObservation);
             recordALOutboundClaimWork(observed, work);
+            if (!this.work.getClaimRun(claim.entry.key).expedited) {
+                this.repairExpedite.startOrdinaryClaim();
+            }
             if (commitsALOutboundWorkOutsideLane(work.payload.kind)) {
                 this.work.claimCommitted();
             }
@@ -651,13 +672,15 @@ export class ALOutboundStoreLane<TPrepared> {
                 await this.firstHopWait.retry(effect.payload.msgId);
                 return { status: 'completed' };
             case 'repair-hint':
-                await this.repairRetransmission.retransmitFromRepairHint({
-                    msgId: effect.payload.msgId,
-                    request: effect.payload.request,
-                    effectId: effect.effectId,
-                    attemptIdentity: effect.effectId,
-                    claims: effect.attempts
-                });
+                this.repairExpedite.nameSends(
+                    await this.repairRetransmission.retransmitFromRepairHint({
+                        msgId: effect.payload.msgId,
+                        request: effect.payload.request,
+                        effectId: effect.effectId,
+                        attemptIdentity: effect.effectId,
+                        claims: effect.attempts
+                    })
+                );
                 return { status: 'completed' };
             case 'nack-retry':
                 await this.repairRetransmission.retransmitByMsgId(effect.payload.msgId, {
@@ -675,9 +698,14 @@ export class ALOutboundStoreLane<TPrepared> {
         payload: Extract<ALOutboundDurableEffect<TPrepared>, { kind: 'admit-control'; }>
     ): Promise<ALWorkAttemptResult> {
         const claimRun = this.work.getClaimRun(effect.entry.key);
-        return isALServerControlTypeId(payload.msg.payload.typeId)
-            ? await this.serverControlAdmission.replay(payload, claimRun)
-            : await this.repairAdmission.replayControlAdmission(payload, claimRun);
+        if (isALServerControlTypeId(payload.msg.payload.typeId)) {
+            return await this.serverControlAdmission.replay(payload, claimRun);
+        }
+        const { outcome, repairHintEffectId } = await this.repairAdmission.replayControlAdmission(payload, claimRun);
+        if (repairHintEffectId !== undefined) {
+            this.repairExpedite.nameHint(repairHintEffectId);
+        }
+        return outcome;
     }
 
     private readSettledBeforeEffect(

@@ -738,6 +738,19 @@ batch's selection claims `admission: 'replay'` with `run` 1. Each replay reads t
 arrival does: one it refuses completes its row and is stated `not-handled` with its run. The parked row keeps the
 control's source, which says who spoke, never what they may do.
 
+A repair goes to the front of the running batch (D1125, `lane/al-outbound-repair-expedite.ts`). A gap NACK or repair
+request whose admission (on arrival, or a parked control's replay) commits names its request's `repair-hint` row to
+`expedite()` for one run, and the hint's run names the send rows of the repair dispatches it committed, so the hint and
+its sends run before the batch's next claim instead of one batch each later. At most one hint is named per claim the
+batch selected: one committed while another was named since the last such claim began waits for the next one to begin,
+and the batch's selection drops what still waits, which the batch its commit owes then claims in its place. A paged
+request's follow-up hint is not named, and a send names nothing, so an ordinary claim waits behind at most one hint and
+its page of sends, beside the turns that already run first. A request's second control (a receiver sends a gap NACK and
+an `al.control.repair.v3` per request, and both name the same hint) finds that hint row held and is absorbed before its
+authority read and full admission: one read of the row, no commit, stated `duplicate` ("AL repair request is already held
+as its repair hint"). It records no control history and moves no message version; the row, whatever it holds now, keeps
+the request's identity, and the history of gap NACKs and repair requests serves only to refuse repeats.
+
 The parked row's key (`toALOutboundPendingControlId`: sender, control id and type) holds one control. A repeat of the
 parked control, compared without its per-copy transport fields, waits on it, `pending-control`, writing nothing; a
 control of other content under that key is refused `rejected` with `senderNack: 'identity-conflict'`, writes nothing,

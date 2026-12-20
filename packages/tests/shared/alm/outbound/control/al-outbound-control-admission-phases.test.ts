@@ -196,7 +196,8 @@ describe('the phases of one control admission', () => {
         expect(event).toMatchObject({
             outcome: 'committed',
             authorityReadDurationMs: 1 * READ_MS,
-            decisionReadDurationMs: 2 * READ_MS,
+            // The request's hint row first (D1125), then the decision surface and the effect slots.
+            decisionReadDurationMs: 3 * READ_MS,
             recipientProofDurationMs: 0,
             commitDurationMs: WRITE_MS,
             retainDurationMs: 0,
@@ -214,7 +215,7 @@ describe('the phases of one control admission', () => {
         expect(event).toMatchObject({
             outcome: 'committed',
             authorityReadDurationMs: 1 * READ_MS,
-            decisionReadDurationMs: 4 * READ_MS,
+            decisionReadDurationMs: 5 * READ_MS,
             commitDurationMs: 2 * WRITE_MS,
             retainDurationMs: 0,
             otherDurationMs: 0,
@@ -229,7 +230,7 @@ describe('the phases of one control admission', () => {
         expect(event).toMatchObject({
             outcome: 'pending-control',
             authorityReadDurationMs: 1 * READ_MS,
-            decisionReadDurationMs: 6 * READ_MS,
+            decisionReadDurationMs: 7 * READ_MS,
             commitDurationMs: 3 * WRITE_MS,
             retainDurationMs: RETAIN_MS,
             otherDurationMs: 0,

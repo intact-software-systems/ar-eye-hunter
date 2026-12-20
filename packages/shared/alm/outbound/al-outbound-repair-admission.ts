@@ -21,6 +21,7 @@ import type {
     ALOutboundSettlementEmitter,
     ALOutboundSettlementFact
 } from './al-outbound-message-runtime.ts';
+import { toALOutboundWorkKey } from './al-outbound-work-entry.ts';
 import { computeALOutboundAttemptDeadline } from './attempt-deadline/compute-al-outbound-attempt-deadline.ts';
 import { readALOutboundSendAttemptHeld } from './attempt-deadline/read-al-outbound-send-attempt-held.ts';
 import type { ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
@@ -29,7 +30,11 @@ import type { ALOutboundControlAdmission, ALOutboundPendingControl } from './con
 import { isALOutboundRepairAuthorityControl } from './control/is-al-outbound-expected-repair-peer.ts';
 import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
 import { resolveALOutboundReplanRefusalSettlement } from './control/resolve-al-outbound-replan-refusal-settlement.ts';
-import { toALOutboundControlRepairHint } from './control/to-al-outbound-control-repair-hint.ts';
+import {
+    isALOutboundRepairHintControl,
+    toALOutboundControlRepairHint,
+    toALOutboundControlRepairHintEffectId
+} from './control/to-al-outbound-control-repair-hint.ts';
 import { toALOutboundEndReceiptBundle } from './control/to-al-outbound-end-receipt-bundle.ts';
 import {
     isALOutboundReceiptRefused,
@@ -91,6 +96,22 @@ export namespace ALOutboundRepairAdmission {
         readonly messageExpiresAtMs: number;
     }
 
+    /** A peer control's verdict, and the repair-hint row a committed one names for its lane to run next (D1125). */
+    export interface Admitted {
+        readonly result: ALOutboundControlAdmissionResult;
+        /**
+         * The hint row of the request a committed gap NACK or repair request raises: its commit wrote it, unless the
+         * request's other control committed it first; undefined for any other control or verdict.
+         */
+        readonly repairHintEffectId: string | undefined;
+    }
+
+    /** A parked control's replay, as its claim releases it, with the hint row a committed replay names. */
+    export interface Replayed {
+        readonly outcome: ALWorkOutcome;
+        readonly repairHintEffectId: string | undefined;
+    }
+
     /** The read a receipt's next window commits under the fences of, and the peers its repair hint retries. */
     export interface NextAckWindow {
         readonly read: ALOutboundMessageEndRead;
@@ -107,6 +128,10 @@ export namespace ALOutboundRepairAdmission {
  */
 export class ALOutboundRepairAdmission<TPrepared> {
     private static readonly NOT_YET_IN_SYNC_RETRY_DELAY_MS = 50;
+    private static readonly ABSORBED_REQUEST: ALOutboundControlAdmissionResult = {
+        kind: 'duplicate',
+        reason: 'AL repair request is already held as its repair hint'
+    };
     private readonly admissionStore: ALOutboundAdmissionStore<TPrepared>;
     private readonly dependencies: ALOutboundRepairAdmission.Dependencies<TPrepared>;
 
@@ -120,7 +145,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
         msg: ALMessage,
         source: ALOutboundControlSource,
         arrivedAtMs: number
-    ): Promise<ALOutboundControlAdmissionResult> {
+    ): Promise<ALOutboundRepairAdmission.Admitted> {
         return await this.admitControl({ msg, source }, { kind: 'arrival', arrivedAtMs });
     }
 
@@ -128,25 +153,28 @@ export class ALOutboundRepairAdmission<TPrepared> {
      * A retained control admission owes the same authority check, retry policy read and stated verdict the direct path
      * makes, with the run of the claim that replays it: the authority may have ended since it parked.
      */
-    async replayControlAdmission(payload: ALOutboundPendingControl, claimRun: ALWorkClaimRun): Promise<ALWorkOutcome> {
+    async replayControlAdmission(
+        payload: ALOutboundPendingControl,
+        claimRun: ALWorkClaimRun
+    ): Promise<ALOutboundRepairAdmission.Replayed> {
         if (payload.expiresAtMs <= this.dependencies.clock.nowMs()) {
-            return { status: 'completed' };
+            return { outcome: { status: 'completed' }, repairHintEffectId: undefined };
         }
-        const admitted = await this.admitControl(payload, { kind: 'replay', claimRun });
-        return { status: admitted.kind === 'pending-control' ? 'retry' : 'completed' };
+        const { result, repairHintEffectId } = await this.admitControl(payload, { kind: 'replay', claimRun });
+        return { outcome: { status: result.kind === 'pending-control' ? 'retry' : 'completed' }, repairHintEffectId };
     }
 
     /**
-     * A repair authority control is admitted only while its sender holds that authority, on arrival and on each replay;
-     * the message's plan that authority reads also names the not-yet-in-sync retry the control's commit writes.
+     * A request whose hint row is already held is absorbed before anything else is read (D1125): its other control
+     * wrote that row, so this one could add no work, and the row, whatever it holds now, keeps the request's identity.
      */
     private async admitControl(
         arrival: Pick<ALOutboundPendingControl, 'msg' | 'source'>,
         pass: ALOutboundControlAdmissionPass
-    ): Promise<ALOutboundControlAdmissionResult> {
+    ): Promise<ALOutboundRepairAdmission.Admitted> {
         const decoded = decodeALPeerControlMessage(arrival.msg);
         if (decoded.left) {
-            return { kind: 'not-handled' };
+            return { result: { kind: 'not-handled' }, repairHintEffectId: undefined };
         }
         const control = decoded.right!;
         const { clock } = this.dependencies;
@@ -156,16 +184,12 @@ export class ALOutboundRepairAdmission<TPrepared> {
             transactionTimings: this.dependencies.transactionTimings
         });
         const startedAtMs = clock.nowMs();
-        const read = await phases.withAuthorityRead(() => this.readAuthorityMessage(control));
-        const admitted: ALOutboundControlAdmissionResult =
-            await phases.withAuthorityRead(() => this.readRepairAuthority(control, read))
-                ? await this.dependencies.controlAdmission.admit({
-                    msg: arrival.msg,
-                    source: arrival.source,
-                    notYetInSyncRetryPolicy: this.toNotYetInSyncRetryPolicy(control, read),
-                    phases
-                })
-                : { kind: 'not-handled' };
+        const repairHintEffectId = isALOutboundRepairHintControl(control)
+            ? toALOutboundControlRepairHintEffectId(control)
+            : undefined;
+        const admitted = await phases.withDecisionRead(() => this.isRepairHintHeld(repairHintEffectId))
+            ? ALOutboundRepairAdmission.ABSORBED_REQUEST
+            : await this.admitAuthorizedControl(arrival, control, phases);
         writeALOutboundControlAdmissionDiagnostic(this.dependencies.diagnostics, {
             control: arrival.msg,
             parsed: control,
@@ -175,7 +199,35 @@ export class ALOutboundRepairAdmission<TPrepared> {
             settledAtMs: clock.nowMs(),
             phases
         });
-        return admitted;
+        return { result: admitted, repairHintEffectId: admitted.kind === 'committed' ? repairHintEffectId : undefined };
+    }
+
+    private async isRepairHintHeld(effectId: string | undefined): Promise<boolean> {
+        const { namespace } = this.admissionStore;
+        return effectId !== undefined &&
+            await this.admissionStore.readWork(toALOutboundWorkKey(namespace, effectId)) !==
+                undefined;
+    }
+
+    /**
+     * A repair authority control is admitted only while its sender holds that authority, on arrival and on each replay;
+     * the message's plan that authority reads also names the not-yet-in-sync retry the control's commit writes.
+     */
+    private async admitAuthorizedControl(
+        arrival: Pick<ALOutboundPendingControl, 'msg' | 'source'>,
+        control: ALPeerControlMessage,
+        phases: ALOutboundControlAdmissionPhases
+    ): Promise<ALOutboundControlAdmissionResult> {
+        const read = await phases.withAuthorityRead(() => this.readAuthorityMessage(control));
+        if (!await phases.withAuthorityRead(() => this.readRepairAuthority(control, read))) {
+            return { kind: 'not-handled' };
+        }
+        return await this.dependencies.controlAdmission.admit({
+            msg: arrival.msg,
+            source: arrival.source,
+            notYetInSyncRetryPolicy: this.toNotYetInSyncRetryPolicy(control, read),
+            phases
+        });
     }
 
     /** The message a repair authority control names, read outside its admission; undefined for any other control. */
