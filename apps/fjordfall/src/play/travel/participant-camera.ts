@@ -44,21 +44,22 @@ export function arrivalSubject(player: Participant, space: PlaySpace, target?: P
             : undefined;
     }
     const group = space.objects[0]?.item.group;
-    if (space.objects.length === 1 || (group && space.objects.every((part) => part.item.group === group))) {
+    const framed = player.framing?.subject;
+    if (framed || space.objects.length === 1 || (group && space.objects.every((part) => part.item.group === group))) {
         return nearestVisible({
             player: player.eyes,
             view: player,
             space,
-            eligible: (object) => !object.item.rules.length
+            eligible: (object) => framed ? object === framed : !object.item.rules.length
         });
     }
 }
 
-export function frameArrival(player: Participant, space: PlaySpace) {
+export function frameArrival(player: Participant, space: PlaySpace, subject?: PlayObject) {
     if (player.thirdPerson) {
         return;
     }
-    const ride = arrivalSubject(player, space, nearestInteraction(player.eyes, player, space));
+    const ride = subject ?? arrivalSubject(player, space, nearestInteraction(player.eyes, player, space));
     if (!ride) {
         return;
     }

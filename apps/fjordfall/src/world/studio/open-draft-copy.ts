@@ -4,11 +4,7 @@ import { isVersion, type LibraryVersion } from '../../library/library-version.ts
 import { copyWorld } from '../../library/placement/copy-world.ts';
 import { isWorkingDraft, type WorkingDraft } from '../../library/working-drafts.ts';
 import { toDrawing } from '../../materials/face-paint.ts';
-import { createTestCourse } from '../../play/create-test-course.ts';
-import { swimClearance } from '../../play/swimming/swimming-space.ts';
-import { lagoonSites } from '../../terrain/lagoon-sites.ts';
-import { swimStarter } from '../../terrain/starter-terrain.ts';
-import { transformCollection } from '../collection.ts';
+import { createTestCourse, swimmingCourse } from '../../play/create-test-course.ts';
 import { placeObject, type FjordWorld } from '../fjord-world.ts';
 import { inspectWorld } from '../world-file.ts';
 import { commit } from './editor-history.ts';
@@ -84,12 +80,12 @@ export function playLibraryCopy(
         return copy.left!;
     }
     const [item] = copy.right.objects;
-    const course = item.swim ? swimmingCourse(copy.right) : createTestCourse(world, item);
+    const course = item.swim ? swimmingCourse(world, item, 'Library') : createTestCourse(world, item);
     if (!course) {
         return 'Choose a world with deeper water for this swimmer.';
     }
     const check = inspectWorld(course);
-    if (!check.world) {
+    if (!check.world || (item.swim && check.issues.length)) {
         return check.issues[0];
     }
     const { target, multi, outline, revision, terrainTool, dragBrush, notice } = session.view;
@@ -105,16 +101,6 @@ export function playLibraryCopy(
         }
     }, 'transient');
     return '';
-}
-
-function swimmingCourse(copy: FjordWorld) {
-    const [pending] = copy.objects;
-    const terrain = swimStarter('Sky Islands');
-    const [site] = lagoonSites(terrain, swimClearance(pending));
-    if (site) {
-        const fish = transformCollection({ pending }, { ...pending, ...site.water });
-        return { ...copy, terrain, objects: [fish.pending] };
-    }
 }
 
 function copyLibraryItem(

@@ -56,7 +56,12 @@ export function startAtCreation(session: SimulationState, { id, aspect = 1, meet
     }
     if (visit === 'nearby') {
         player.aspect = aspect;
-        frameArrival(player, space);
+        if (body.item.swim) {
+            session.shoreSubject = body;
+        }
+        else {
+            frameArrival(player, space);
+        }
     }
     else if (body.item.abilities?.enabled.some(controlsMotion) || (session.game && body.item.abilities?.rideable)) {
         player.enter(body, session.space(), session.tick);

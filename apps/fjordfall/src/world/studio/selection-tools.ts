@@ -1,4 +1,4 @@
-import { createTestCourse } from '../../play/create-test-course.ts';
+import { createTestCourse, swimmingCourse } from '../../play/create-test-course.ts';
 import { groupCreations, ungroupCreations } from '../build/group-creations.ts';
 import {
     placeObject,
@@ -61,7 +61,13 @@ export function tryObject(session: StudioSession, item: WorldObject, label: stri
             session.message(check.issues[0]);
             return;
         }
-        const world = createTestCourse(session.view.world, item);
+        const world = label === 'creation' && item.swim
+            ? swimmingCourse(check.world, item, 'Resident')
+            : createTestCourse(session.view.world, item);
+        if (!world) {
+            session.message('Choose a world with deeper water for this swimmer.');
+            return;
+        }
         session.publish({
             mode: 'Play',
             testing: { kind: 'object', world, label, source: item.id, candidate: item },

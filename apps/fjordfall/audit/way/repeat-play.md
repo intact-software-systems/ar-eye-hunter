@@ -115,3 +115,30 @@ Replayed the same trout against the original and revised builds. At 390 × 844 t
 | Saved world | 390 × 682 | 820 × 1067 |
 
 These are bounding boxes, including any floating controls. A four-pixel grid excluding header, navigation, inspector, expanded tools, buttons, inputs and open dialogs left 44% of the phone viewport and 51% of the tablet clear in Paint, unchanged. Placement stayed at 82% and 65%. Wake changed from 21% to 31% and 46% to 45%. Its benefit on tablet is a continuous strip of space. The grid does not measure hand occlusion or artistic quality.
+
+## Keeping the right fish
+
+The original controls took the last swimmer in the world. The current play session now carries the selected ID through Visit, Play and Resume. Further testing found that Home during Follow or a visit from shore could still reset it. Continue now retains the subject and view in the live session. Reload keeps the existing saved-world behaviour.
+
+The [two-swimmer checks](../../../../tests/playwright/fjordfall/swimmer-identity.spec.ts) compare the map position with the named resident, turn that swimmer, Keep here and inspect both headings in the exported world. They reopen Edit fish and check the name. Before repair, four of six cases failed. The two that selected the last fish already passed. All six passed after repair. The Home rerun included ten neighbouring checks, with all 16 passing. This is stronger evidence than seeing Dive or a change of camera.
+
+| Selected resident | Phone at arrival and after six seconds | Tablet at arrival and after six seconds |
+| --- | --- | --- |
+| First | [Arrival](effortless/shore-390-1-start.jpg) → [idle](effortless/shore-390-1-idle.jpg) | [Arrival](effortless/shore-820-1-start.jpg) → [idle](effortless/shore-820-1-idle.jpg) |
+| Second | [Arrival](effortless/shore-390-2-start.jpg) → [idle](effortless/shore-390-2-idle.jpg) | [Arrival](effortless/shore-820-2-start.jpg) → [idle](effortless/shore-820-2-idle.jpg) |
+
+The first camera repair framed the swimmer initially and lost it as it swam. The revised shore view allows a little drift before following at the edge. It leaves the player in place. Follow centres movement, Become gives direct control. Other residents can still leave the frame.
+
+Try it originally sent a swimmer to a dry test course. A [plain drawing](effortless/paper-trial.jpg) now fits the preview. A [live swimmer](effortless/water-trial.png) gets water and Dive. [Back restores the edit](../../../../tests/playwright/fjordfall/swimmer-trial.spec.ts). Review found that a bell linked to an edited swimmer disappeared in a private trial. [The regression](../../../../packages/tests/fjordfall/play/drawing-arrival.test.ts) checks the bell is retained and the original world and edit survive cancellation.
+
+The library copy case needed its own check. Reconnecting a swimmer's bell to a chosen object in the open world failed because the trial looked for that object only in the file. Both courses now use the same link lookup. The temporary copy uses the explicitly reconnected target and excludes the unused original. The first full run picked up this test before repair and failed. After repair all 2,676 app tests passed.
+
+## Engineering decision
+
+Keep the feature freeze. Both challenges have been exercised on both browser layouts. The repeat score is below target, not every route met the wrong-turn goal and active first-action time is unknown. Repair evidence cannot replace first encounters. The highest-value next observations are recognising one's own drawing after a day, deciding between changing a resident and a copy, predicting when a save permits another drawing, turning while swimming and seeing an invention immediately after assembly. Check each hand, software keyboards, native file controls, assistive technology and interrupted app switching on physical devices using the [field sheet](field.md). Phase 9 remains open.
+
+The production build passed with the existing chunk-size warning. Ten first-visit and offline checks passed. Desktop and phone measured **1,982,557 compressed response bytes**, leaving 17,443 under the limit. The app typecheck, test typecheck, scoped source style and formatting checks passed. Six shared-session checks passed including host and guest departure, approval, paint, gifting and keeping a local copy. These checks do not measure human success or prove every combination of room, input and network state.
+
+The broad browser replays included 166 checks for placement, editing, travel, library, camera and recovery, then 144 including swimmer targeting, Home interruptions and Return to shore. All passed in those runs. One earlier intermediate build failed a newly strengthened hidden-placement check. The [card correction](#fresh-returning-artists-after-the-repair) and the new runs supersede it. Counts overlap and refer to the named scopes, not unique tests across the whole game.
+
+The final production preview passed 42 focused browser checks for library actions, swimmer identity and private trials across WebKit and Chromium.

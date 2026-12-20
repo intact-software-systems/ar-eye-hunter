@@ -7,14 +7,14 @@ export function startAtEntry(playback: Playback, entry: ReturnType<Studio['takeR
     const { returnToPlay, studio, canvas, scene, audio, demo } = session;
     const { testing } = view;
     if (!released) {
-        if (testing?.libraryReturn && world.objects[0].swim) {
+        if (testing?.label === 'creation' && (testing.libraryReturn || testing.candidate) && world.objects[0].swim) {
             session.watch({ id: testing.source, mode: 'Become' });
         }
         else if (testing?.label === 'World effect' || testing?.libraryReturn) {
             play?.startAtCreation(testing.source, scene.aspect);
         }
         else if (play && !testing && !demo) {
-            returnToPlay?.resume(world, play);
+            return returnToPlay?.resume(world, play);
         }
         return;
     }
@@ -46,4 +46,5 @@ export function startAtEntry(playback: Playback, entry: ReturnType<Studio['takeR
     else {
         play?.startAtCreation(released, scene.aspect);
     }
+    return released;
 }

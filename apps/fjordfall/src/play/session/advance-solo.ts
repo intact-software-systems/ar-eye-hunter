@@ -37,8 +37,9 @@ export function advanceSolo(
     }
     const freeView = !!(view || input.move || input.strafe || input.turn || input.lift || input.lookX ||
         input.lookY || input.camera);
-    if (session.releasedSwimmer && (freeView || input.interact || input.honk || input.lights)) {
+    if (freeView || input.interact || input.honk || input.lights) {
         session.releasedSwimmer = undefined;
+        session.shoreSubject = undefined;
     }
     const flying = view === 'Fly' && !session.game && !session.previewId && !session.players.get('solo')?.driver;
     const watching = view === 'Fly' ? undefined : swimmerControls(view, session.byId, input);
@@ -55,7 +56,8 @@ export function advanceSolo(
         solo: { steering }
     });
     const frame = frames.get('solo')!;
-    let display: SoloFrame = swimmerFrame(frame, watching, input.aspect);
+    const shore = session.shoreSubject;
+    let display: SoloFrame = swimmerFrame(frame, shore ? { mode: 'Shore', body: shore } : watching, input.aspect);
     if (flying) {
         const next = fly({
             camera: session.flight ?? frame.camera,

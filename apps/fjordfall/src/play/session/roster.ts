@@ -9,6 +9,7 @@ import {
     type PlayInput,
     type TickInput
 } from '../solo-play.ts';
+import { frameArrival } from '../travel/participant-camera.ts';
 import { createPlayObjects } from './create-play-objects.ts';
 import type { SimulationState } from './simulation-state.ts';
 import { syncParticipants } from './sync-participants.ts';
@@ -19,6 +20,9 @@ interface SessionRoster {
 }
 
 export function roster(session: SimulationState, inputs: ReadonlyMap<string, PlayInput | TickInput>): SessionRoster {
+    const workshop = !session.players.size && session.previewMode === 'workshop' && session.previewId
+        ? session.byId.get(session.previewId)
+        : undefined;
     const everyone = syncParticipants({
         members: session.players,
         inputs,
@@ -27,6 +31,10 @@ export function roster(session: SimulationState, inputs: ReadonlyMap<string, Pla
         enterPreview: (player) => enterPreview(session, player)
     });
     const players = everyone.filter((player) => !player.spectating);
+    // The first input supplies the viewport aspect after enterPreview runs.
+    if (workshop && players[0]?.onFoot && !session.machineTrial) {
+        frameArrival(players[0], session.space(players[0]), workshop);
+    }
     session.game?.syncPlayers(players);
     return { everyone, players };
 }

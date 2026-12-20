@@ -179,6 +179,7 @@ export class SimulationState {
         return { x, z };
     }
     releasedSwimmer?: PlayObject;
+    shoreSubject?: PlayObject;
     meetingPoint(id: string): GroundPoint | undefined {
         const player = this.players.get(id);
         if (!player) {

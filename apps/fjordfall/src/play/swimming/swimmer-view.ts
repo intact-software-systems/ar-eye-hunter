@@ -39,7 +39,17 @@ export function computeFinLength({ width, height, depth }: Pick<PlayObject['boun
     return Math.max(width, height, depth) * .24;
 }
 
-export function swimmerFrame(frame: PlayFrame, view: ReturnType<typeof swimmerControls>, aspect: number): PlayFrame {
+interface ShoreView {
+    readonly mode: 'Shore';
+    readonly body: PlayObject;
+    readonly landmark?: never;
+}
+
+export function swimmerFrame(
+    frame: PlayFrame,
+    view: ReturnType<typeof swimmerControls> | ShoreView,
+    aspect: number
+): PlayFrame {
     if (!view) {
         return frame;
     }
@@ -48,7 +58,7 @@ export function swimmerFrame(frame: PlayFrame, view: ReturnType<typeof swimmerCo
     if (!fish) {
         return frame;
     }
-    let yaw = view.mode === 'Follow' ? 0 : fish.yaw + Math.PI / 2;
+    let yaw = view.mode === 'Become' ? fish.yaw + Math.PI / 2 : 0;
     // Free steering needs both the painted side and the water ahead. Guided routes frame their own target.
     if (view.mode === 'Become' && !view.landmark) {
         yaw -= Math.PI / 5;
@@ -65,15 +75,21 @@ export function swimmerFrame(frame: PlayFrame, view: ReturnType<typeof swimmerCo
     const halfAngle = Math.atan(Math.tan(verticalFovDegrees * Math.PI / 360) * Math.min(1, Math.max(.1, aspect)) * .84);
     const tail = item.swimDesign?.fin ? computeFinLength(bounds) : 0;
     const radius = Math.hypot(bounds.width, bounds.height, bounds.depth) / 2 + tail;
-    const distance = Math.max(view.landmark ? 13 : 3, radius / Math.sin(halfAngle));
-    const pitch = -.48;
+    const shore = view.mode === 'Shore';
+    const drift = shore ? Math.min(radius, item.speed * 1.5) : 0;
+    const distance = Math.max(view.landmark ? 13 : 3, (radius + drift) / Math.sin(halfAngle));
+    const pitch = shore ? -.82 : -.48;
     const reach = distance * Math.cos(pitch);
+    // Keep the shore shot still while the swimmer is near home. Follow centres every movement.
+    const displacement = Math.hypot(fish.x - item.x, fish.z - item.z);
+    const fraction = drift ? Math.min(1, drift / displacement) : 0;
     const camera = {
-        x: fish.x + reach * Math.sin(yaw),
-        z: fish.z + reach * Math.cos(yaw),
+        x: fish.x + (item.x - fish.x) * fraction + reach * Math.sin(yaw),
+        z: fish.z + (item.z - fish.z) * fraction + reach * Math.cos(yaw),
         y: fish.y + bounds.y - distance * Math.sin(pitch),
         yaw,
-        pitch: view.landmark ? -.39 : pitch
+        // Leave room below the swimmer for the touch actions.
+        pitch: view.landmark ? -.39 : shore && aspect < .8 ? pitch - .14 : pitch
     };
     return { ...frame, camera, prompt: '' };
 }

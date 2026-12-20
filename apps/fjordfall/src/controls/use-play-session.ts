@@ -78,6 +78,7 @@ export interface Display {
 }
 
 export interface SessionDependencies extends SessionProps {
+    readonly selectSubject: (id: string | undefined) => void;
     readonly watch: (view: PlayerInput['view']) => void;
     readonly input: PlayerInput;
     readonly publish: (display: Display) => void;
@@ -96,6 +97,7 @@ export interface Playback {
 }
 
 interface PlaySessionState {
+    readonly subject: string | undefined;
     readonly home?: () => void;
     readonly onFoot: boolean;
     readonly mode: 'Fly' | 'Become' | 'Follow' | undefined;
@@ -127,9 +129,23 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     const [reset, setReset] = useState(0);
     const { mode, watch, steeredHome } = useCameraMode(input, solo);
     const [hud, setHud] = useState<Display>(idleDisplay);
+    const [subject, selectSubject] = useState<string>();
     const { resident, quiet } = useSessionResident(props, solo, hud.shore);
     useEffect(
-        () => startSession({ audio, studio, canvas, scene, demo, returnToPlay, input, watch, publish: setHud, solo }),
+        () =>
+            startSession({
+                audio,
+                studio,
+                canvas,
+                scene,
+                demo,
+                returnToPlay,
+                input,
+                watch,
+                publish: setHud,
+                solo,
+                selectSubject
+            }),
         [audio, studio, canvas, scene, input, demo, watch, reset, returnToPlay]
     );
     const onFoot = !hud.driving && !mode && (!hud.trip || hud.trip.shot === 'Steady');
@@ -149,16 +165,25 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
         const { world, testing } = studio.snapshot();
         if (solo.current && !studio.room && !testing && !demo) {
             const swimmer = input.view === 'Fly' ? undefined : input.view;
-            const travelling = !world.game && (hud.driving || swimmer?.mode === 'Become');
+            const visiting = subject && world.objects.some((item) => item.id === subject && item.swim);
+            const travelling = !world.game && (hud.driving || swimmer || visiting);
             const adventure = !!(adventureFor(world) || challengeName(world));
             if (travelling || adventure) {
-                returnToPlay?.suspend({ world, play: solo.current, adventure, swimmer, progress: hud.game?.progress });
+                returnToPlay?.suspend({
+                    world,
+                    play: solo.current,
+                    adventure,
+                    swimmer,
+                    subject,
+                    progress: hud.game?.progress
+                });
             }
         }
         props.home?.();
     }
     return {
         home: props.home && !studio.snapshot().testing ? goHome : props.home,
+        subject,
         companion,
         onFoot,
         mode,

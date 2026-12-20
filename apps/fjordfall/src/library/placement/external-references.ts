@@ -32,3 +32,17 @@ export function requiresLinks(world: FjordWorld, links: ReadonlyMap<string, stri
     const local = new Set(world.objects.map((item) => item.id));
     return world.objects.some((item) => requiredTargets(item).some((id) => !local.has(id) && !links.get(id)));
 }
+
+export function linkedObjects(world: FjordWorld, source: WorldObject) {
+    const objects = [source];
+    const byId = new Map(world.objects.map((item) => [item.id, item]));
+    for (const item of objects) {
+        for (const id of externalReferences({ ...world, objects: [item] })) {
+            const linked = byId.get(id);
+            if (linked && !objects.some((object) => object.id === id)) {
+                objects.push(linked);
+            }
+        }
+    }
+    return objects;
+}

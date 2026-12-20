@@ -48,7 +48,8 @@ function usePlayback(props: SessionProps) {
     }
 
     const swimmer = !studio.room && !testing && !world.game && !hud.driving
-        ? world.objects.findLast((item) => item.swim)
+        ? world.objects.find((item) => item.id === session.subject && item.swim) ??
+            world.objects.findLast((item) => item.swim)
         : undefined;
     const { mode } = session;
 

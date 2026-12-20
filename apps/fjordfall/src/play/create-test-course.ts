@@ -1,8 +1,11 @@
 import { controlsMotion, setAbility } from '../abilities/ability.ts';
 import { GRID_SIZE } from '../drawing/extrusion.ts';
-import { externalReferences } from '../library/placement/external-references.ts';
+import { linkedObjects } from '../library/placement/external-references.ts';
 import { SELF } from '../rules/object-rule.ts';
+import { releaseSites } from '../swimming/prepare-island.ts';
 import { createTerrain, type TerrainMaterial } from '../terrain/landscapes.ts';
+import { swimStarter } from '../terrain/starter-terrain.ts';
+import { transformCollection } from '../world/collection.ts';
 import {
     createObject,
     createWorld,
@@ -81,18 +84,22 @@ function platform(item: WorldObject) {
     );
 }
 
-function linkedObjects(world: FjordWorld, source: WorldObject) {
-    const objects = [source];
-    const byId = new Map(world.objects.map((item) => [item.id, item]));
-    for (const item of objects) {
-        for (const id of externalReferences({ ...world, objects: [item] })) {
-            const linked = byId.get(id);
-            if (linked && !objects.some((object) => object.id === id)) {
-                objects.push(linked);
-            }
+export function swimmingCourse(world: FjordWorld, source: WorldObject, origin: 'Resident' | 'Library') {
+    const objects = linkedObjects(world, source);
+    const course = createWorld('workshop');
+    // A resident already has a validated habitat. Keep its routes and linked targets in their original places.
+    if (origin === 'Resident' && world.terrain) {
+        return { ...course, terrain: world.terrain, objects };
+    }
+    const targets = objects.slice(1);
+    const island = swimStarter('Sky Islands');
+    for (const terrain of targets.length && world.terrain ? [world.terrain, island] : [island]) {
+        const [site] = releaseSites({ terrain, objects: targets }, source);
+        if (site) {
+            const fish = transformCollection({ pending: source }, { ...source, ...site.water });
+            return { ...course, terrain, objects: [fish.pending, ...targets] };
         }
     }
-    return objects;
 }
 
 function onCourse(source: WorldObject, position: GroundPoint): WorldObject {

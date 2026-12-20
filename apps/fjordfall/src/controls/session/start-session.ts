@@ -47,10 +47,13 @@ export function startSession(session: SessionDependencies) {
         : undefined;
     const playback = { shore, session, view, world, play, sandbox, motion, filming };
     if (!resumed) {
-        startAtEntry(playback, entry, stopWatching);
+        session.selectSubject(startAtEntry(playback, entry, stopWatching));
     }
-    else if (resumed.swimmer) {
-        session.watch(resumed.swimmer);
+    else {
+        session.selectSubject(resumed.swimmer?.id ?? resumed.subject);
+        if (resumed.swimmer) {
+            session.watch(resumed.swimmer);
+        }
     }
     const detach = input.bind(canvas);
     const stop = startRendering(playback, launch);

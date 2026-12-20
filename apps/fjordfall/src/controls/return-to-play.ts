@@ -31,6 +31,7 @@ export namespace ReturnToPlay {
         readonly world: FjordWorld;
         readonly play: SoloPlay;
         readonly adventure: boolean;
+        readonly subject: string | undefined;
         readonly swimmer: SwimmerView | undefined;
         readonly progress: string | undefined;
     }
@@ -129,10 +130,13 @@ export class ReturnToPlay {
         }
     }
     resume(world: FjordWorld, play: SoloPlay) {
+        let creation: string | undefined;
         if (this.saved && this.available(world)) {
+            creation = this.saved.creation;
             // Build from the live view, but the temporary deck is gone when play resumes.
             play.restoreWalk({ ...this.saved.view, ...this.saved.bank });
         }
         this.clear();
+        return creation;
     }
 }
