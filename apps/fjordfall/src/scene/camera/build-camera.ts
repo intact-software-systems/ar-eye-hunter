@@ -18,6 +18,7 @@ import type { WorldObject } from '../../world/fjord-world.ts';
 import {
     computePreviewBounds,
     fitFrame,
+    fitPerspective,
     tangent
 } from './camera-fit.ts';
 import { CameraPoses, type CameraPose } from './camera-poses.ts';
@@ -35,6 +36,7 @@ export namespace BuildCamera {
         readonly mode: 'Create' | 'Build';
         readonly item?: WorldObject;
         readonly floor?: number;
+        readonly cove?: boolean;
         readonly companions?: readonly { item: WorldObject; floor: number; }[];
     }
 }
@@ -50,6 +52,7 @@ export class BuildCamera {
     private mapVisible = false;
     private item?: WorldObject;
     private floor = 0;
+    private cove = false;
     private companions?: BuildCamera.Workspace['companions'];
     private bounds?: ReturnType<typeof frameBounds>;
     private mode: 'Create' | 'Build' = 'Build';
@@ -73,6 +76,7 @@ export class BuildCamera {
     open(workspace: BuildCamera.Workspace): 'fresh' | 'restored' | 'unchanged' {
         const { mode, purpose, item, floor = 0 } = workspace;
         this.companions = workspace.companions;
+        this.cove = !!workspace.cove;
         const key = workspaceKey(workspace);
         if (key === this.key) {
             this.refresh(item, floor);
@@ -252,7 +256,7 @@ export class BuildCamera {
             this.zoom = 1;
             this.center.set(this.bounds.x, this.bounds.y, this.bounds.z);
         }
-        const angles = start.previous ?? direction(view, this.item);
+        const angles = start.previous ?? direction(view, this.item, this.cove);
         this.yaw = angles.yaw;
         this.elevation = angles.elevation;
         if (!this.start || progress === 1) {
@@ -286,10 +290,12 @@ export class BuildCamera {
     }
     private project() {
         const camera = this.camera;
+        let elevation = this.elevation;
         if (this.bounds) {
             const aspect = this.perspective.aspect;
-            const fit = fitFrame(this.bounds, { yaw: this.yaw, elevation: this.elevation, aspect });
+            const projection = { yaw: this.yaw, elevation, aspect };
             if (camera instanceof THREE.OrthographicCamera) {
+                const fit = fitFrame(this.bounds, projection);
                 camera.top = fit.halfHeight * this.zoom;
                 camera.bottom = -camera.top;
                 camera.right = camera.top * aspect;
@@ -298,10 +304,18 @@ export class BuildCamera {
                 this.distance = 15;
             }
             else {
-                this.distance = Math.min(210, fit.minimum + (fit.distance - fit.minimum) * this.zoom);
+                const fit = fitPerspective(this.bounds, {
+                    ...projection,
+                    zoom: this.zoom,
+                    center: this.center,
+                    cove: this.cove,
+                    floor: this.floor
+                });
+                this.distance = fit.distance;
+                elevation = fit.elevation;
             }
         }
-        camera.rotation.set(-this.elevation, this.yaw, 0, 'YXZ');
+        camera.rotation.set(-elevation, this.yaw, 0, 'YXZ');
         camera.position.set(0, 0, this.distance).applyQuaternion(camera.quaternion).add(this.center);
         camera.updateMatrixWorld();
     }

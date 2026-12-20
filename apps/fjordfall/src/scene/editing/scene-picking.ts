@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 
 import type { SceneHit } from '../../drawing/extrusion.ts';
-import { groundLevel } from '../../terrain/voxel-world.ts';
+import { coveWaterDepth, coveWaterLevel } from '../../world/cove.ts';
 import type { GroundPoint, WorldObject } from '../../world/fjord-world.ts';
+import { onGround } from '../../world/geometry/footprint.ts';
 import { CreationMesh } from '../creations/creation-mesh.ts';
 
 import type { SceneStage } from '../rendering/scene-stage.ts';
@@ -54,7 +55,7 @@ export function placement(stage: SceneStage, point: GroundPoint, { pending, grid
     if (!hit) {
         return { ...pending, x, z };
     }
-    const level = stage.terrain ? groundLevel(stage.terrain, { x, z }) : 0;
+    const level = stage.surface({ x, z });
     const top = owners.get(hit.object)!.drawingBounds().max.y;
     return { ...pending, x, z, height: Math.min(64, Math.max(0, Math.round((top - level) * 1000) / 1000)) };
 }
@@ -65,10 +66,17 @@ export function groundPoint(stage: SceneStage, point: GroundPoint): GroundPoint 
             return { x: hit.point.x, z: hit.point.z };
         }
     }
-    const hit = castRay(stage, point).ray.intersectPlane(
-        new THREE.Plane(new THREE.Vector3(0, 1, 0)),
-        new THREE.Vector3()
-    );
+    const { ray } = castRay(stage, point);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0));
+    const hit = ray.intersectPlane(plane, new THREE.Vector3());
+    // A visible bank or bridge wins over the lower channel behind it.
+    if (!stage.terrain && hit && !onGround({ x: hit.x, z: hit.z, width: 0, depth: 0, yaw: 0 })) {
+        plane.constant = -coveWaterLevel;
+        const water = ray.intersectPlane(plane, new THREE.Vector3());
+        if (water && coveWaterDepth(water, 0, 0)) {
+            hit.copy(water);
+        }
+    }
     if (hit) {
         return { x: Math.round(hit.x * 10) / 10, z: Math.round(hit.z * 10) / 10 };
     }

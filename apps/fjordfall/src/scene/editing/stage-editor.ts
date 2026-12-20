@@ -34,9 +34,14 @@ export function edit(
     const floor = item && mode !== 'Create' ? stage.base(item) : 0;
     const opened = stage.build.open({
         ...options,
+        cove: mode === 'Build' && !stage.terrain,
         floor,
         companions: options.companions?.map((member) => ({ item: member, floor: stage.base(member) }))
     });
+    if (opened === 'fresh' && options.purpose === 'placement' && item) {
+        const zoom = options.companions?.length ? 1.2 : item.swim ? 1.55 : 2.5;
+        stage.build.orbit(0, .35, zoom);
+    }
     if (mode === 'Create' && item) {
         if (!stage.workshop) {
             stage.workshop = new Workshop();

@@ -2,6 +2,7 @@ import { hasNonSwimmingMotion } from '../../abilities/ability.ts';
 import { isDeepBlue } from '../../games/fantasy/destination.ts';
 import { groundLevel } from '../../terrain/voxel-world.ts';
 import type { FjordWorld } from '../../world/fjord-world.ts';
+import { coveFloor } from '../../world/geometry/placement-bounds.ts';
 import { PlayObject } from '../play-object.ts';
 
 // Initialize physical bodies in stable ID order, independently of draw order.
@@ -22,9 +23,12 @@ export function createPlayObjects(world: FjordWorld) {
             const objective = world.game?.diving && world.game.objectives.some((goal) => goal.object === item.id);
             const submerged = !item.swim && (submarine || scenery || objective);
             body.floor = groundLevel(world.terrain, body.box, submerged);
-            if (item.swim) {
-                body.altitude = -body.bounds.height - (item.swim.homeDepth ?? .12);
-            }
+        }
+        else {
+            body.floor = coveFloor(item, body.box);
+        }
+        if (item.swim) {
+            body.altitude = -body.bounds.height - (item.swim.homeDepth ?? .12);
         }
         if (world.game?.objectives.some((goal) => goal.kind === 'Build' && goal.object === item.id)) {
             body.altitude = Math.min(0, .2 - body.bounds.height);

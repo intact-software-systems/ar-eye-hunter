@@ -1,6 +1,7 @@
 import { onRainbowBridge } from '../../terrain/travel-surface.ts';
 import { groundLevel, supportAt } from '../../terrain/voxel-world.ts';
 import type { Footprint } from '../../world/geometry/footprint.ts';
+import { coveFloor } from '../../world/geometry/placement-bounds.ts';
 import type { Participant } from '../participant.ts';
 import type { PlaySpace } from '../physics/play-space.ts';
 import { supportedDeck } from '../village/village-walk.ts';
@@ -15,6 +16,13 @@ export function updateFloor(player: Participant, space: PlaySpace, box: Footprin
         return;
     }
     const driver = player.driver;
+    if (!space.terrain && driver?.item.abilities?.enabled.includes('Float')) {
+        const floor = coveFloor(driver.item, box);
+        if (driver.flying) {
+            driver.altitude += driver.floor - floor;
+        }
+        driver.floor = floor;
+    }
     if (space.terrain) {
         const floor = supportAt({
             world: space.terrain,

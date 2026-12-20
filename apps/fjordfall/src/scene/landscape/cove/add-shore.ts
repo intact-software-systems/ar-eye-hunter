@@ -56,11 +56,11 @@ export function addShore(blocks: LandscapeBlocks, random: () => number): readonl
         ledges.push(...addWildflowers(blocks, edge + direction * 0.4, random));
         for (const side of [-1, 1]) {
             for (let x = bridge.maxX + 0.75; x < bank.maxX; x += 1.1) {
-                const z = edge + direction * (1.4 + random() * 0.35);
+                const z = edge + direction * (1 + random() * 0.16);
                 const height = 0.45 + random() * 2.36;
-                blocks.add([x * side, height / 2 - 3.6, z], [1.1, height, 1.7], 0x69696c);
-                blocks.add([x * side, height - 3.6, z], [1.11, 0.15, 1.71], 0x958d78);
-                blocks.add([x * side, -3.45, z + direction], [1.15, 0.15, 1.25 + random()], 0x3fadb1);
+                blocks.add([x * side, height / 2 - 3.6, z], [1.1, height, 1.1], 0x69696c);
+                blocks.add([x * side, height - 3.6, z], [1.11, 0.15, 1.11], 0x958d78);
+                blocks.add([x * side, -3.45, z + direction * .53], [1.15, 0.15, .4 + random() * .18], 0x3fadb1);
             }
             for (let z = bank.minZ; z < bank.maxZ; z++) {
                 const width = 1 + random() * 2.5;

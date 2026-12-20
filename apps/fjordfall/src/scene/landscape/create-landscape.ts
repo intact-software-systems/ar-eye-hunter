@@ -8,6 +8,7 @@ import { addFjord } from './cove/add-fjord.ts';
 import { addShore, CoveShore } from './cove/add-shore.ts';
 import { Daylight } from './daylight.ts';
 import { LandscapeBlocks } from './landscape-blocks.ts';
+import { createWaterSurface } from './water/create-fjord-water.ts';
 
 interface Landscape {
     readonly daylight: Daylight;
@@ -29,7 +30,7 @@ export function createLandscape(scene: THREE.Scene): Landscape {
 
     const fjord = new LandscapeBlocks();
     addFjord(fjord, random);
-    scene.add(fjord.createMesh(grain));
+    scene.add(fjord.createMesh(grain), createWaterSurface());
     return { daylight, shore: new CoveShore(ledges, mesh) };
 }
 

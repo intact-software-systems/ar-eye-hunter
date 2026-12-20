@@ -14,7 +14,6 @@ import type { PlayFrame } from '../play/solo-play.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { cameraDepth } from '../terrain/swimming-water.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
-import { groundLevel } from '../terrain/voxel-world.ts';
 import type { CompanionHouse, GrowthStage } from '../world/companion-choice.ts';
 import type {
     FjordWorld,
@@ -46,7 +45,7 @@ import {
 } from './editing/stage-editor.ts';
 import { FacePreview, type ButterflyTarget } from './face/face-preview.ts';
 import type { GraphicsQuality } from './graphics-quality.ts';
-import { hitsVisibleActor } from './hits-visible-actor.ts';
+import { hitsVisibleActor, visibleCreations } from './hits-visible-actor.ts';
 import { drawPhoto, type Photo } from './rendering/draw-frame.ts';
 import { play } from './rendering/play-frame.ts';
 import { SceneStage, type ScenePreview } from './rendering/scene-stage.ts';
@@ -216,7 +215,7 @@ export class FjordScene {
         return placement(this.stage, point, { pending, grid });
     }
     projectGround(point: GroundPoint) {
-        const height = this.stage.terrain ? groundLevel(this.stage.terrain, point) : 0;
+        const height = this.stage.surface(point);
         const pixel = new THREE.Vector3(point.x, height, point.z).project(this.stage.lens);
         return { left: (1 + pixel.x) * 50, top: (1 - pixel.y) * 50 };
     }
@@ -225,6 +224,13 @@ export class FjordScene {
     }
     pick(point: GroundPoint): SceneHit | undefined {
         return pick(this.stage, point);
+    }
+    pickCreations(point: GroundPoint) {
+        const roots = new Map<THREE.Object3D, string>();
+        for (const [id, entry] of this.stage.objects) {
+            roots.set(entry.root, id);
+        }
+        return visibleCreations(castRay(this.stage, point), this.stage.scene, roots);
     }
     freezePreview() {
         return freezePreview(this.stage);

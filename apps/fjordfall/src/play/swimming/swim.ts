@@ -83,10 +83,10 @@ function breach(body: PlayObject, context: SwimContext, settings: Swimming) {
 export function swim(body: PlayObject, context: SwimContext) {
     const { space, step } = context;
     const settings = body.item.swim;
-    if (!space.terrain || !settings) {
+    if (!settings) {
         return;
     }
-    if (travelAshore(body, context)) {
+    if (space.terrain && travelAshore(body, context)) {
         return;
     }
     const landing = -body.bounds.height - .12;

@@ -1,7 +1,8 @@
 import { groundLevel } from '../../terrain/voxel-world.ts';
 import { collectionPlacement, duplicateCreations, moveSource, transformCollection } from '../collection.ts';
 import type { FjordWorld, GroundPoint, WorldObject } from '../fjord-world.ts';
-import { placementBounds, placementIssue } from '../geometry/placement-bounds.ts';
+import { coveFloor, placementBounds } from '../geometry/placement-bounds.ts';
+import { placementIssue } from '../geometry/placement-issue.ts';
 import { validateWorld } from '../world-file.ts';
 import { samplePath } from './sample-path.ts';
 
@@ -63,10 +64,15 @@ export function repeatCreations(world: FjordWorld, stroke: RepeatStroke, nextId:
         }
         const stamp = shapes.map((box, index) => {
             const x = site.x + (box.x - anchor.x), z = site.z + (box.z - anchor.z);
-            const bottom = (world.terrain ? groundLevel(world.terrain, { x, z }) : 0) + (members[index].height ?? 0);
+            const floor = world.terrain
+                ? groundLevel(world.terrain, { x, z })
+                : coveFloor(members[index], { ...box, x, z });
+            const bottom = floor + (members[index].height ?? 0);
             return { ...box, x, z, bottom, top: bottom + (box.top - box.bottom) };
         });
-        const issue = stamp.map((box) => placementIssue(box, occupied, world.terrain)).find(Boolean);
+        const issue = stamp.map((box, index) =>
+            placementIssue(box, occupied, { item: members[index], terrain: world.terrain, existing: false })
+        ).find(Boolean);
         if (issue) {
             skipped++;
             lastIssue = issue;

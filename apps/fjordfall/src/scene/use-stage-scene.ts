@@ -225,17 +225,11 @@ function openCamera(scene: FjordScene, { mode, pending, companions, picking, wor
         }
         return;
     }
-    const opened = scene.edit({
+    scene.edit({
         ...identity,
         purpose: pending ? 'placement' : undefined,
         companions,
         mode,
         item: pending ?? from
     });
-    if (opened !== 'fresh') {
-        return;
-    }
-    if (pending) {
-        scene.orbit(0, 0.35, companions?.length ? 1.2 : 2.5);
-    }
 }

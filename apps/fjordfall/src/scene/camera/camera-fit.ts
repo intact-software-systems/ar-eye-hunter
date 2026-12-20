@@ -6,8 +6,10 @@ import {
     computeVolume
 } from '../../drawing/extrusion.ts';
 import type { AnimationClip } from '../../parts/animation/animation.ts';
+import { covePitch } from '../../play/travel/compute-chase-offset.ts';
 import { nearClip, verticalFovDegrees } from '../../play/visibility.ts';
-import type { WorldObject } from '../../world/fjord-world.ts';
+import { coveWaterLevel } from '../../world/cove.ts';
+import type { GroundPoint, WorldObject } from '../../world/fjord-world.ts';
 
 export const firstPersonRadius = .2;
 export const tangent = Math.tan(verticalFovDegrees * Math.PI / 360);
@@ -152,4 +154,31 @@ export function fitFrame(bounds: ReturnType<typeof cameraBounds>, { yaw, elevati
         }
     }
     return { distance: far, minimum: closest + nearClip, halfHeight: halfHeight / coverage };
+}
+
+interface PerspectiveFrame extends Projection {
+    readonly cove: boolean;
+    readonly floor: number;
+    readonly center: GroundPoint;
+    readonly zoom: number;
+}
+
+// Keep the requested orbit intact when the cove bank forces a steeper angle for this frame.
+export function fitPerspective(bounds: ReturnType<typeof cameraBounds>, frame: PerspectiveFrame) {
+    const { yaw, elevation, aspect, zoom, center, floor } = frame;
+    function distanceAt(angle: number) {
+        const fit = fitFrame(bounds, { yaw, elevation: angle, aspect });
+        return Math.min(210, fit.minimum + (fit.distance - fit.minimum) * zoom);
+    }
+    const distance = distanceAt(elevation);
+    if (!frame.cove || floor > coveWaterLevel) {
+        return { distance, elevation };
+    }
+    const { x, z } = center;
+    const clear = -covePitch({ x, z, yaw, distance, desired: -elevation });
+    if (clear === elevation) {
+        return { distance, elevation };
+    }
+    const raised = distanceAt(clear);
+    return { distance: raised, elevation: -covePitch({ x, z, yaw, distance: raised, desired: -clear }) };
 }

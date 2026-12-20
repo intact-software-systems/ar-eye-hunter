@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { computeSize, computeVolume } from '../../drawing/extrusion.ts';
 import type { Brush } from '../../drawing/sculpt/block-stroke.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
+import { directionArrow } from './placement-motion.ts';
 
 function backdrop() {
     const sky = document.createElement('canvas');
@@ -83,7 +84,7 @@ export class Workshop extends THREE.Group {
     );
     private readonly grid = new THREE.GridHelper(1, 32, 0x87a5bd, 0x7896ae);
     private readonly shadow = contactShadow();
-    private readonly arrow = new THREE.Group();
+    private readonly arrow = directionArrow();
     private readonly mirror = new THREE.Mesh(
         new THREE.BoxGeometry(),
         new THREE.MeshBasicMaterial({
@@ -97,13 +98,6 @@ export class Workshop extends THREE.Group {
 
     constructor() {
         super();
-        const mint = new THREE.MeshBasicMaterial({ color: 0x63ffd4 });
-        const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.008, 0.10), mint);
-        const head = new THREE.Mesh(new THREE.ConeGeometry(0.066, 0.09, 4), mint);
-        head.rotation.x = -Math.PI / 2;
-        shaft.position.z = -0.06;
-        head.position.z = -0.155;
-        this.arrow.add(shaft, head);
         this.grid.material.transparent = true;
         this.grid.material.opacity = .29;
         this.grid.material.depthWrite = false;

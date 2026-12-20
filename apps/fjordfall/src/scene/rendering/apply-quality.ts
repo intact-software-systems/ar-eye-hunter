@@ -13,13 +13,17 @@ export function applyQuality(stage: SceneStage, weatherOffset: number) {
     stage.effects?.configure(level, cove, reduced);
     stage.effects?.animate(performance.now() / 1000);
     const center = stage.playing ? stage.camera.position : stage.build.center;
-    const depth = stage.playing && stage.terrain ? cameraDepth(stage.terrain, center) : 0;
+    const depth = stage.playing ? cameraDepth(stage.terrain, center) : 0;
     stage.daylight.illuminate(stage.terrain, center, {
         seconds: stage.playing ? stage.playTime + weatherOffset : stage.surveySeconds,
         skyVisible: !depth && stage.lens === stage.camera && stage.scene.background === stage.daylight.sky,
         reduced,
         level
     });
+    if (cove && depth) {
+        stage.daylight.fog.color.setHex(0x167383);
+        stage.daylight.fog.density = .067;
+    }
     const seconds = reduced ? 0 : stage.playTime;
     stage.lamps.illuminate(
         stage.playing && !depth && stage.terrain ? stage.daylight.fog.density : 0,

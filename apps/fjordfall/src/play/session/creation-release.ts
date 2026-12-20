@@ -54,7 +54,7 @@ export function startAtCreation(session: SimulationState, { id, aspect = 1, meet
             faceCreation(player, body);
         }
     }
-    if (visit === 'nearby') {
+    if (visit === 'nearby' || (visit && !space.terrain && body.item.swim)) {
         player.aspect = aspect;
         if (body.item.swim) {
             session.shoreSubject = body;

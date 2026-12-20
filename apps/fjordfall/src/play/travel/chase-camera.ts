@@ -1,8 +1,9 @@
+import { coveWaterLevel } from '../../world/cove.ts';
 import type { Participant } from '../participant.ts';
 import type { PlaySpace } from '../physics/play-space.ts';
 import type { PlayFrame } from '../solo-play.ts';
 import { eyeHeight, verticalFovDegrees } from '../visibility.ts';
-import { chaseView } from './compute-chase-offset.ts';
+import { chaseView, covePitch } from './compute-chase-offset.ts';
 
 function chaseDistance(player: Participant, walkingDistance: number) {
     if (!player.thirdPerson) {
@@ -56,6 +57,21 @@ export function chaseCamera(player: Participant, space: PlaySpace, walkingDistan
     const aim = !player.driver || yaw !== desired ? yaw : profile ? yaw - profile * .08 : player.yaw + shoulder / 2;
     if (!offset) {
         return { x, y, z, yaw: player.yaw, pitch: player.pitch };
+    }
+    if (!space.terrain && player.driver?.floor === coveWaterLevel && player.driver.elevation < 0) {
+        const centre = player.driver.elevation + player.driver.bounds.height / 2;
+        const rise = y + offset * .35 - centre;
+        const distance = Math.hypot(offset, rise);
+        const pitch = covePitch({ x, z, yaw, distance, desired: -Math.atan2(rise, offset) });
+        const reach = distance * Math.cos(pitch);
+        return {
+            x: x + Math.sin(yaw) * reach,
+            z: z + Math.cos(yaw) * reach,
+            y: centre - distance * Math.sin(pitch),
+            heading: player.yaw,
+            yaw,
+            pitch: player.pitch + pitch
+        };
     }
     const tilt = riding && player.driver
         ? Math.atan2(offset * .35 + (player.driver.bounds.height + eyeHeight) / 2, offset)

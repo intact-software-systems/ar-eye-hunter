@@ -12,16 +12,16 @@ import { validDrawing } from '../layers/drawing-layers.ts';
 import { validFacePaint } from '../materials/face-paint.ts';
 import { swimSiteIssue } from '../play/swimming/swim-issue.ts';
 import { validateTerrain } from '../terrain/validate-terrain.ts';
-import { groupIssue } from './collection.ts';
+import { groupIssue, type Placement } from './collection.ts';
 import type { FjordWorld } from './fjord-world.ts';
 import { isWorldShape } from './geometry/is-world-shape.ts';
 import { objectIssues } from './geometry/object-issues.ts';
 import {
     placementBounds,
-    placementIssue,
     supported,
     type PlacementBounds
 } from './geometry/placement-bounds.ts';
+import { placementIssue } from './geometry/placement-issue.ts';
 
 export const FILE_LIMIT = 4 * 1024 * 1024;
 const encoder = new TextEncoder();
@@ -46,7 +46,7 @@ export function validateWorld(value: ApiJsonValue | FjordWorld) {
 }
 
 // Only placement conflicts have a safe, useful preview.
-export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) {
+export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string, placing?: Placement) {
     if (!isWorldShape(value)) {
         return {
             world: undefined,
@@ -81,9 +81,9 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
     if (groupError) {
         issues.push(groupError);
     }
-    return inspectPlacements(world, issues);
+    return inspectPlacements(world, issues, placing);
 }
-function inspectPlacements(world: FjordWorld, issues: string[]) {
+function inspectPlacements(world: FjordWorld, issues: string[], placing?: Placement) {
     const bounds: PlacementBounds[] = [];
     let blocks = 0, faces = 0;
     for (const item of [...world.objects, undefined]) {
@@ -114,11 +114,14 @@ function inspectPlacements(world: FjordWorld, issues: string[]) {
     }
     const placed: PlacementBounds[] = [];
     for (const [index, box] of bounds.entries()) {
-        const water = swimSiteIssue(world.objects[index], world);
+        const item = world.objects[index];
+        const water = swimSiteIssue(item, world);
         if (water) {
             issues.push(water);
         }
-        const issue = placementIssue(box, placed, world.terrain);
+        const existing = item.id !== placing?.pending.id &&
+            !placing?.companions?.some((member) => member.id === item.id);
+        const issue = placementIssue(box, placed, { item, terrain: world.terrain, existing });
         if (issue) {
             issues.push(issue);
         }

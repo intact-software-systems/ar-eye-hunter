@@ -11,6 +11,7 @@ import { restPose, type PartPose } from '../../parts/animation/animation.ts';
 import type { ObjectPart, PartTool } from '../../parts/part-selection.ts';
 import type { SoloFrame } from '../../play/solo-play.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
+import { cameraDepth } from '../../terrain/swimming-water.ts';
 import type { GrowthStage } from '../../world/companion-choice.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { MountedFace } from '../face/mounted-face.ts';
@@ -130,6 +131,19 @@ export class CreationMesh {
             return travel;
         }
     }
+    get facesRight() {
+        return this.wave?.facesRight;
+    }
+    previewSwim(tick: number, reduced: boolean) {
+        if (!this.wave) {
+            return;
+        }
+        this.wave.preview(tick);
+        for (const { surface } of this.pieces) {
+            this.wave.apply(surface, reduced);
+        }
+        this.fin?.pose(tick, 0, reduced ? 0 : this.item.swim?.homeDepth ?? .12);
+    }
     arrive(wake: PartPose) {
         this.arrival.reset(wake);
     }
@@ -185,8 +199,12 @@ export class CreationMesh {
         this.face?.pose();
         this.growth?.pose();
         const turn = reduced ? 0 : pose.turnDegrees ?? 0;
-        const depth = reduced || pose.swimTicks === undefined ? 0 : Math.max(0, -pose.y - this.bodyHeight);
-        this.fin?.pose(reduced ? 0 : pose.swimTicks ?? 0, turn, depth);
+        if (this.fin) {
+            const depth = reduced || pose.swimTicks === undefined
+                ? 0
+                : Math.max(0, cameraDepth(terrain, pose) - this.bodyHeight);
+            this.fin.pose(reduced ? 0 : pose.swimTicks ?? 0, turn, depth);
+        }
         this.travel?.pose({ travel: pose.travel, pose, tick, reduced, turn, terrain });
         this.attachments.showTrailer(pose.travel?.cart, reduced);
         this.attachments.showParcel(pose.parcel);

@@ -52,7 +52,9 @@ export function SwimActions(
                     <PhotoMode canvas={props.canvas} scene={props.scene} from={input} />
                 )}
                 {mode !== 'Become' && <button onClick={() => watch('Become')}>Become fish</button>}
-                {mode === 'Become' && !props.demo && <ShoreTravel session={session} swimmer={swimmer} />}
+                {mode === 'Become' && !props.demo && studio.snapshot().world.terrain && (
+                    <ShoreTravel session={session} swimmer={swimmer} />
+                )}
                 {mode && <button onClick={() => watch()}>Return to shore</button>}
                 {!mode && !props.demo && studio.canUndoSwimmer(swimmer.id) && (
                     <button

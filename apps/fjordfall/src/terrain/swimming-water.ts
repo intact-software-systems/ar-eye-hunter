@@ -1,3 +1,4 @@
+import { coveWaterDepth, coveWaterLevel } from '../world/cove.ts';
 import type { GroundPoint } from '../world/fjord-world.ts';
 import type { Terrain } from './landscapes.ts';
 import { groundLevel, terrainCell } from './voxel-world.ts';
@@ -8,8 +9,12 @@ export interface SwimClearance {
 }
 
 // Reserve a square around the turning circle so every heading fits, even at shore.
-export function swimmingWater(terrain: Terrain, point: GroundPoint, clearance: SwimClearance) {
+export function swimmingWater(terrain: Terrain | undefined, point: GroundPoint, clearance: SwimClearance) {
     const { radius, height } = clearance;
+    if (!terrain) {
+        const depth = coveWaterDepth(point, radius, radius);
+        return depth > 0 && height <= depth;
+    }
     const bottom = -Math.ceil(height);
     for (let x = Math.floor(point.x - radius); x < point.x + radius; x++) {
         for (let z = Math.floor(point.z - radius); z < point.z + radius; z++) {
@@ -31,7 +36,10 @@ export function blockedChannel(water: GroundPoint, shore: GroundPoint, obstacle:
     return Math.hypot(obstacle.x - water.x, obstacle.z - z) < obstacle.radius + 1;
 }
 
-export function cameraDepth(terrain: Terrain, point: GroundPoint & { readonly y: number; }) {
+export function cameraDepth(terrain: Terrain | undefined, point: GroundPoint & { readonly y: number; }) {
+    if (!terrain) {
+        return Math.max(0, coveWaterLevel - point.y);
+    }
     const cell = { x: Math.floor(point.x), y: Math.floor(point.y), z: Math.floor(point.z) };
     while (terrainCell(terrain, cell) === 'Water') {
         cell.y++;

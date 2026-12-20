@@ -1,6 +1,8 @@
 import { surfaceAllows } from '../../terrain/travel-surface.ts';
 import { groundLevel, supportAt } from '../../terrain/voxel-world.ts';
+import { coveWaterLevel } from '../../world/cove.ts';
 import { onGround, type Footprint } from '../../world/geometry/footprint.ts';
+import { computeWaterDepth } from '../../world/geometry/placement-bounds.ts';
 import type { PlayObject } from '../play-object.ts';
 import { suspendedBox } from './hoist.ts';
 import { blocked, obstructed, type PlaySpace } from './play-space.ts';
@@ -14,6 +16,15 @@ export function canAdvance(candidate: Footprint, driver: PlayObject | undefined,
     }
     if (!driver) {
         return !blocked(candidate, space, false);
+    }
+    if (
+        !space.terrain && driver.floor === coveWaterLevel && driver.baseElevation < .1 &&
+        !computeWaterDepth(undefined, candidate)
+    ) {
+        return false;
+    }
+    if (!space.terrain && driver.altitude < .1 && onGround(driver.box) && !onGround(candidate)) {
+        return false;
     }
     if (driver.item.abilities?.rideable && space.occupied.has(driver) && driver.riderBlocked(candidate, space)) {
         return false;

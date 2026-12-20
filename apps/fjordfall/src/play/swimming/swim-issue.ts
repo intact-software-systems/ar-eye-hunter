@@ -30,7 +30,7 @@ export function swimSiteIssue(item: WorldObject, world: FjordWorld, check: 'Home
     const clearance = swimClearance(item);
     const depth = settings.homeDepth ?? .12;
     const height = clearance.height + Math.max(0, depth - .32);
-    if (!terrain || !swimmingWater(terrain, item, { ...clearance, height })) {
+    if (!swimmingWater(terrain, item, { ...clearance, height })) {
         return 'Choose deeper open water.';
     }
     if (check === 'Full route' && settings.mode === 'Follow path') {

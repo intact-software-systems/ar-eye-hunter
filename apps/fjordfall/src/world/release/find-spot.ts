@@ -4,8 +4,8 @@ import type {
     GroundPoint,
     WorldObject
 } from '../fjord-world.ts';
-import { computeFootprint, type Footprint } from '../geometry/footprint.ts';
-import { computeWaterDepth } from '../geometry/placement-bounds.ts';
+import type { Footprint } from '../geometry/footprint.ts';
+import { coveWaterIssue } from '../geometry/placement-issue.ts';
 import { createClearanceCheck, createSiteCheck } from './site-clearance.ts';
 
 export const surfaces = ['Land', 'Road', 'Water', 'Air'] as const;
@@ -33,8 +33,11 @@ export function findSpot(
 ): WorldObject | string {
     const { pending, companions, gridSnap, exact, radius = reach } = search;
     const members = [pending, ...companions ?? []];
-    if (surface === 'Water' && !world.terrain) {
-        return 'Choose a landscape with water such as Archipelago.';
+    if (!world.terrain && surface === 'Water') {
+        const issue = members.map(coveWaterIssue).find(Boolean);
+        if (issue) {
+            return issue;
+        }
     }
     if (surface !== 'Water' && members.some((item) => item.swim)) {
         return 'Choose Water for a swimming creation.';
@@ -46,15 +49,17 @@ export function findSpot(
         return 'Lower the group before lifting it into the air.';
     }
 
-    const fits = createClearanceCheck(world, surface, { members, clearAhead: search.clearAhead ?? 0 });
-    const box = depth ? computeFootprint(pending) : undefined;
-    function clear(point: GroundPoint) {
-        return fits(point) && (!box || computeWaterDepth(world.terrain, { ...box, x: point.x, z: point.z }) >= depth);
-    }
+    const { clear, waterHint } = createClearanceCheck(world, surface, {
+        members,
+        clearAhead: search.clearAhead ?? 0,
+        depth
+    });
     const height = heights[0] + lift;
     if (exact) {
         return clear(pending)
             ? { ...pending, height }
+            : surface === 'Water'
+            ? 'No clear water here. ' + waterHint()
             : 'Choose a clear ' + surface.toLowerCase() + ' spot away from other creations and spawn.';
     }
 
@@ -74,8 +79,8 @@ export function findSpot(
             return { ...pending, x, z, height };
         }
     }
-    const goal = depth ? 'deeper water' : surface.toLowerCase();
-    return 'No clear ' + goal + ' spot within ' + radius + ' m. Try another area.';
+    const hint = surface === 'Water' ? waterHint() : 'Try another area.';
+    return 'No clear ' + surface.toLowerCase() + ' within ' + radius + ' m. ' + hint;
 }
 
 // A building needs one level foundation, even where individual pieces would fit on different terraces.

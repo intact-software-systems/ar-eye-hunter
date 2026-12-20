@@ -1,5 +1,6 @@
 import { groundLevel } from '../../terrain/voxel-world.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
+import { coveFloor } from '../../world/geometry/placement-bounds.ts';
 import type { SwimmerView } from '../swimming/swimmer-view.ts';
 import type { SimulationState } from './simulation-state.ts';
 
@@ -32,14 +33,14 @@ export function steeredHome(
     const headingOffset = angle - quarter * Math.PI / 2;
     const pose = { x, z, turns, headingOffset };
     if (item.swim) {
-        const homeDepth = -body.elevation - body.bounds.height;
+        const homeDepth = body.floor - body.elevation - body.bounds.height;
         if (view?.ashore || body.breach || homeDepth < 0) {
             return 'Swim back under water first.';
         }
         return { ...item, ...pose, swim: { ...item.swim, homeDepth } };
     }
     const terrain = session.world.terrain;
-    const height = body.elevation - (terrain ? groundLevel(terrain, body.box) : 0);
+    const height = body.elevation - (terrain ? groundLevel(terrain, body.box) : coveFloor(item, body.box));
     if (height < 0 || height > 64) {
         return 'Choose a lower, clear spot.';
     }

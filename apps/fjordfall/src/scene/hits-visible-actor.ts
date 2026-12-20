@@ -1,9 +1,6 @@
 import * as THREE from 'three';
 
-export function hitsVisibleActor(ray: THREE.Raycaster, scene: THREE.Scene, actor: THREE.Object3D) {
-    if (!actor.visible) {
-        return false;
-    }
+function* visibleSurfaces(ray: THREE.Raycaster, scene: THREE.Scene) {
     const surfaces: THREE.Mesh[] = [];
     scene.traverseVisible((node) => {
         if (node instanceof THREE.Mesh) {
@@ -19,10 +16,29 @@ export function hitsVisibleActor(ray: THREE.Raycaster, scene: THREE.Scene, actor
             ? mesh.material[hit.face?.materialIndex ?? 0]
             : mesh.material;
         // Translucent water and non-depth-writing effects leave the actor visible.
-        if (!material.visible || (material.transparent && !material.depthWrite && material.opacity < 1)) {
+        if (!material.visible || (material.transparent && !material.depthWrite)) {
             continue;
         }
-        return !!actor.getObjectById(mesh.id);
+        yield mesh;
     }
-    return false;
+}
+
+export function hitsVisibleActor(ray: THREE.Raycaster, scene: THREE.Scene, actor: THREE.Object3D) {
+    const first = visibleSurfaces(ray, scene).next().value;
+    return !!first && !!actor.getObjectById(first.id);
+}
+
+export function visibleCreations(ray: THREE.Raycaster, scene: THREE.Scene, roots: ReadonlyMap<THREE.Object3D, string>) {
+    const ids = new Set<string>();
+    for (const mesh of visibleSurfaces(ray, scene)) {
+        let owner: THREE.Object3D | null = mesh;
+        while (owner && !roots.has(owner)) {
+            owner = owner.parent;
+        }
+        if (!owner) {
+            break;
+        }
+        ids.add(roots.get(owner)!);
+    }
+    return [...ids];
 }

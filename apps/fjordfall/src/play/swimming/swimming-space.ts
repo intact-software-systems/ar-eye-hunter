@@ -57,7 +57,7 @@ export function canSwim(
     { box, altitude }: SwimPosition
 ) {
     const settings = body.item.swim;
-    if (!settings || !space.terrain) {
+    if (!settings) {
         return false;
     }
     if (settings.mode === 'Stay nearby' && Math.hypot(box.x - body.item.x, box.z - body.item.z) > settings.radius) {

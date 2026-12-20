@@ -8,7 +8,10 @@ import type { PlayFrame } from '../../play/solo-play.ts';
 import { nearClip, verticalFovDegrees } from '../../play/visibility.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
 import { groundLevel } from '../../terrain/voxel-world.ts';
+import { coveWaterDepth, coveWaterLevel } from '../../world/cove.ts';
 import type { GroundPoint, WorldObject } from '../../world/fjord-world.ts';
+import { computeFootprint } from '../../world/geometry/footprint.ts';
+import { coveFloor } from '../../world/geometry/placement-bounds.ts';
 import { BuildCamera } from '../camera/build-camera.ts';
 import type { CompanionGesture } from '../companions/companion-reaction.ts';
 import type { CabinVisit } from '../companions/homes/cabin-visit.ts';
@@ -17,6 +20,7 @@ import { CreationMesh } from '../creations/creation-mesh.ts';
 import { disposeTree } from '../dispose-tree.ts';
 import { BuildMarkers } from '../editing/build-markers.ts';
 import { loadCreationModels } from '../editing/display-creations.ts';
+import { PlacementMotion } from '../editing/placement-motion.ts';
 import { Workshop } from '../editing/workshop.ts';
 import { DrawingAvatar } from '../explorer/drawing-avatar.ts';
 import { FacePreview } from '../face/face-preview.ts';
@@ -98,6 +102,7 @@ export class SceneStage {
     surveySeconds = 0;
     readonly camera = new THREE.PerspectiveCamera(verticalFovDegrees, 1, nearClip, 300);
     readonly contacts = new ContactShadows();
+    readonly placementMotion = new PlacementMotion();
     readonly footprints = new THREE.Group();
     readonly selection = new THREE.Box3Helper(new THREE.Box3(), 0x50ffd2);
     readonly avatars = new PlayerAvatars(disposeTree, (item) => {
@@ -114,7 +119,7 @@ export class SceneStage {
     readonly objects = new Map<string, CreationMesh>();
     readonly atlas = new SurfaceAtlas();
     animatedPaint = false;
-    paintTimer?: ReturnType<typeof setTimeout>;
+    previewTimer?: ReturnType<typeof setTimeout>;
     playTime = 0;
     readonly build = new BuildCamera(this.camera);
     workshop?: Workshop;
@@ -154,7 +159,14 @@ export class SceneStage {
             this.effects = new LandscapeEffects(this.scene);
             this.stopPower = observePower(graphics, this.refresh);
             this.reducedMotion.addEventListener('change', this.refresh);
-            this.scene.add(this.markers, this.footprints, this.selection, this.avatars, this.brush);
+            this.scene.add(
+                this.markers,
+                this.placementMotion.arrow,
+                this.footprints,
+                this.selection,
+                this.avatars,
+                this.brush
+            );
             this.brush.visible = false;
             this.resize();
         }
@@ -183,8 +195,19 @@ export class SceneStage {
         }
     }
 
+    surface(point: GroundPoint) {
+        return this.terrain ? groundLevel(this.terrain, point) : coveWaterDepth(point, 0, 0) ? coveWaterLevel : 0;
+    }
     base(item: WorldObject) {
-        return (this.terrain ? groundLevel(this.terrain, item) : 0) + (item.height ?? 0);
+        const floor = this.terrain ? groundLevel(this.terrain, item) : coveFloor(item, computeFootprint(item));
+        const preview = this.preview;
+        if (item.swim && preview && !preview.invalid && !preview.isolated && preview.ghosts.includes(item.id)) {
+            const mesh = this.objects.get(item.id);
+            if (mesh) {
+                return floor - mesh.bodyHeight - (item.swim.homeDepth ?? .12);
+            }
+        }
+        return floor + (item.height ?? 0);
     }
     get nearResident() {
         return this.resident?.near ?? false;
@@ -204,7 +227,7 @@ export class SceneStage {
         this.lighthouse?.dispose();
         this.lastPlay = undefined;
         this.resident?.dispose();
-        clearTimeout(this.paintTimer);
+        clearTimeout(this.previewTimer);
         cancelAnimationFrame(this.pendingChunk);
         cancelAnimationFrame(this.animation);
         this.stopPower?.();

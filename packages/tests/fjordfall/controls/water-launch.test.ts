@@ -10,6 +10,9 @@ import {
 } from 'vitest';
 
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
+import { travelParts } from '../../../../apps/fjordfall/src/abilities/travel/travel-parts.ts';
+import { PlaySession } from '../../../../apps/fjordfall/src/controls/play-session.tsx';
+import { DevicePreferences } from '../../../../apps/fjordfall/src/controls/settings/device-settings.tsx';
 import { SoundBank } from '../../../../apps/fjordfall/src/controls/sound-bank.ts';
 import { usePlaySession, type SessionProps } from '../../../../apps/fjordfall/src/controls/use-play-session.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
@@ -244,5 +247,40 @@ it.each(['reduced motion', 'Low'])('clears a frozen wake immediately on %s', (se
     }
     finally {
         scene.dispose();
+    }
+});
+
+it.each(['cove', 'islands'])('only offers Drive ashore on reachable terrain in %s', async (site) => {
+    const item: WorldObject = {
+        ...drawing,
+        ...(site === 'cove' ? { x: 11, z: -14 } : {}),
+        solid: false,
+        speed: 3,
+        travelDesign: { version: 1, wheels: travelParts.wheels },
+        swim: { mode: 'Free swim', personality: 'Curious', radius: 6, route: [] }
+    };
+    const world = { ...(site === 'cove' ? createWorld('cove') : bay), objects: [item] };
+    const studio = await openStudio(world);
+    studio.mode('Play', { visit: item.id, action: 'Become' });
+    expect(studio.snapshot().mode, studio.snapshot().notice).toBe('Play');
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    const canvas = document.createElement('canvas');
+    const scene = new FjordScene(canvas, studio.graphics);
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    try {
+        scene.environment(world.terrain);
+        scene.show(world.objects, '', false);
+        const audio = new SoundBank();
+        const children = createElement(PlaySession, { studio, scene, audio, canvas });
+        await act(async () => root.render(createElement(DevicePreferences, { audio, children })));
+        expect(container.textContent).toContain('Return to shore');
+        expect(container.textContent.includes('Drive ashore')).toBe(site === 'islands');
+    }
+    finally {
+        await act(async () => root.unmount());
+        scene.dispose();
+        await studio.dispose();
     }
 });

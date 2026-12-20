@@ -1,3 +1,4 @@
+import { COVE_GROUND, coveWaterLevel } from '../../../world/cove.ts';
 import type { LandscapeBlocks } from '../landscape-blocks.ts';
 
 interface Pine {
@@ -11,11 +12,19 @@ const needles = [0x144444, 0x1d5142, 0x326442, 0x567c44];
 const stone = [0x686878, 0x827b7c, 0x5e6574, 0x6d747f];
 
 export function addFjord(blocks: LandscapeBlocks, random: () => number): void {
-    blocks.add([0, -3.65, 0], [220, 0.4, 220], 0x238399);
+    // Sink the old opaque surface below the playable depth, keeping the banks grounded from below.
+    blocks.add([0, coveWaterLevel - 8.2, 0], [220, .4, 220], 0x238399);
+    const [near, , far] = COVE_GROUND;
+    for (const z of [near.minZ + 1, far.maxZ - 1]) {
+        blocks.add([0, coveWaterLevel - 4, z], [near.maxX - near.minX + 10, 8.2, 2], 0x266578);
+    }
     for (let i = 0; i < 570; i++) {
         const x = random() * 92 - 46;
         const z = random() * 90 - 58;
-        blocks.add([x, -3.45, z], [0.35 + random() * 2, 0.06, 0.09 + random() * 0.23], i % 9 ? 0x429da7 : 0xa1d7d8);
+        const width = 0.35 + random() * 2, depth = 0.09 + random() * 0.23;
+        if (Math.abs(x) - width / 2 > near.maxX || z - depth / 2 > near.minZ || z + depth / 2 < far.maxZ) {
+            blocks.add([x, -3.45, z], [width, 0.06, depth], i % 9 ? 0x429da7 : 0xa1d7d8);
+        }
     }
     addMountains(blocks, random);
     for (const side of [-1, 1]) {

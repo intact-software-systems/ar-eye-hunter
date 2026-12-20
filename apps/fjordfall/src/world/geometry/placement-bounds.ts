@@ -1,8 +1,8 @@
 import { computeSize, computeVolume } from '../../drawing/extrusion.ts';
-import { materialFor } from '../../play/physics/material-physics.ts';
 import { groundLevel, terrainCell } from '../../terrain/voxel-world.ts';
+import { coveWaterDepth, coveWaterLevel } from '../cove.ts';
 import type { FjordWorld, WorldObject } from '../fjord-world.ts';
-import { computeFootprint, onGround, overlaps, projectedRadius, spawnPad, type Footprint } from './footprint.ts';
+import { computeFootprint, onGround, projectedRadius, type Footprint } from './footprint.ts';
 
 export function supported(terrain: FjordWorld['terrain'], box: Footprint) {
     if (!terrain) {
@@ -21,7 +21,6 @@ export function supported(terrain: FjordWorld['terrain'], box: Footprint) {
 export interface PlacementBounds extends Footprint {
     readonly bottom: number;
     readonly top: number;
-    readonly floats: boolean;
     readonly depthIssue: string | undefined;
 }
 
@@ -30,10 +29,10 @@ export function canLower(item: WorldObject) {
 }
 
 export function computeWaterDepth(terrain: FjordWorld['terrain'], box: Footprint) {
-    if (!terrain) {
-        return 0;
-    }
     const dx = projectedRadius(box, 0), dz = projectedRadius(box, Math.PI / 2);
+    if (!terrain) {
+        return coveWaterDepth(box, dx, dz);
+    }
     if (Math.abs(box.x) + dx > terrain.size / 2 || Math.abs(box.z) + dz > terrain.size / 2) {
         return 0;
     }
@@ -54,13 +53,23 @@ export function computeWaterDepth(terrain: FjordWorld['terrain'], box: Footprint
     return depth;
 }
 
+export function fliesOverWater(item: WorldObject) {
+    const enabled = item.abilities?.enabled;
+    return enabled?.includes('Fly') && !enabled.includes('Float');
+}
+
+export function coveFloor(item: WorldObject, box: Footprint) {
+    return !fliesOverWater(item) && computeWaterDepth(undefined, box) > 0 ? coveWaterLevel : 0;
+}
+
 export function placementBounds(
     item: WorldObject,
     terrain?: FjordWorld['terrain'],
     volume = computeVolume(item.sketch)
 ): PlacementBounds {
-    const bottom = (terrain ? groundLevel(terrain, item) : 0) + (item.height ?? 0);
     const footprint = computeFootprint(item, volume);
+    const floor = terrain ? groundLevel(terrain, item) : coveFloor(item, footprint);
+    const bottom = floor + (item.height ?? 0);
     const depth = -(item.height ?? 0);
     return {
         ...footprint,
@@ -70,32 +79,6 @@ export function placementBounds(
             ? 'Find deeper water or raise to the surface.'
             : undefined,
         bottom,
-        top: bottom + computeSize(volume, item.scale).height,
-        floats: materialFor(item) === 'Wood' || item.abilities?.enabled.includes('Float') === true
+        top: bottom + computeSize(volume, item.scale).height
     };
-}
-export function placementIssue(
-    box: PlacementBounds,
-    bounds: readonly PlacementBounds[],
-    terrain?: FjordWorld['terrain']
-) {
-    if (box.width <= 0) {
-        return 'Draw some blocks first.';
-    }
-    if (box.depthIssue) {
-        return box.depthIssue;
-    }
-    const afloat = !terrain && box.floats && Math.abs(box.x) + projectedRadius(box, 0) <= 18 &&
-        box.z - projectedRadius(box, Math.PI / 2) >= -42 && box.z + projectedRadius(box, Math.PI / 2) <= 18;
-    if (!afloat && !supported(terrain, box)) {
-        return 'Place entirely on the banks or bridge.';
-    }
-    if (overlaps(box, spawnPad)) {
-        return 'Keep the spawn pad clear.';
-    }
-    if (
-        bounds.some((other) => other.bottom < box.top - 1e-8 && box.bottom < other.top - 1e-8 && overlaps(other, box))
-    ) {
-        return 'Objects cannot overlap.';
-    }
 }

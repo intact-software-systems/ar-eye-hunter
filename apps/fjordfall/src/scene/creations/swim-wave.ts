@@ -78,6 +78,10 @@ export class SwimWave {
     reset() {
         this.previous = undefined;
     }
+    preview(tick: number) {
+        this.phase = this.pulsing ? bellPulse(tick) : tick / 60 * 4;
+        this.speed = this.turn = 0;
+    }
     advance(pose: SoloFrame['poses'][number], tick: number) {
         const before = this.previous;
         const elapsed = (tick - this.tick) / 60;

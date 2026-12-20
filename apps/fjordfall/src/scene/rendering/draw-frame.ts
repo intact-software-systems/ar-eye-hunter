@@ -78,16 +78,19 @@ export function drawFrame(stage: SceneStage, weatherOffset = 0) {
             stage.workshop.visible = stage.scene.background === stage.workshop.sky;
             stage.workshop.floor.visible = stage.build.angles.elevation > .01;
         }
+        const seconds = stage.playing ? stage.playTime : performance.now() / 1000;
+        const reduced = stage.reducedMotion.matches;
         if (stage.animatedPaint || stage.avatars.animatedPaint) {
-            stage.atlas.animate(stage.playing ? stage.playTime : performance.now() / 1000, stage.reducedMotion.matches);
-            if (!stage.playing && !stage.reducedMotion.matches && !stage.paintTimer) {
-                stage.paintTimer = setTimeout(() => {
-                    stage.paintTimer = undefined;
-                    if (!stage.playing && stage.animatedPaint) {
-                        stage.draw();
-                    }
-                }, 125);
-            }
+            stage.atlas.animate(seconds, reduced);
+        }
+        const moving = !stage.playing && stage.placementMotion.draw(seconds, reduced);
+        if (!stage.playing && !reduced && (moving || stage.animatedPaint) && !stage.previewTimer) {
+            stage.previewTimer = setTimeout(() => {
+                stage.previewTimer = undefined;
+                if (!stage.playing && (stage.placementMotion.arrow.visible || stage.animatedPaint)) {
+                    stage.draw();
+                }
+            }, moving ? 50 : 125);
         }
         applyQuality(stage, weatherOffset);
         if (!stage.playing && stage.markers.children.length) {

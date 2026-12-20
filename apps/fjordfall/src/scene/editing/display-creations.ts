@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 
+import { coveWaterLevel } from '../../world/cove.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { computeFootprint } from '../../world/geometry/footprint.ts';
 import { CreationMesh } from '../creations/creation-mesh.ts';
 import type { ScenePreview, SceneStage } from '../rendering/scene-stage.ts';
 import { movingSpace } from './moving-clearance.ts';
+import { projectShadow } from './placement-motion.ts';
 
 interface BuildSelection {
     readonly selected: string;
@@ -61,6 +62,7 @@ export function displayCreations(
             );
         }
     }
+    stage.placementMotion.show(stage.objects.get(selected), preview);
     stage.smoke.show(stage.objects.values());
 }
 
@@ -91,9 +93,12 @@ function removeOutdated(stage: SceneStage, objects: readonly WorldObject[]) {
 function showCreation(stage: SceneStage, entry: CreationMesh, placing: boolean) {
     const { item, root: mesh } = entry;
     const { preview } = stage;
+    // Recover the drawing's colours in the shadow of the banks beneath the translucent water.
+    const channel = item.swim && !stage.terrain && mesh.position.y <= coveWaterLevel;
     for (const { surface } of entry.pieces) {
         stage.animatedPaint ||= surface.animated;
         const material = surface.mesh.material;
+        material.color.setScalar(channel ? 2 : 1);
         material.transparent = placing || surface.translucent;
         material.opacity = placing ? 0.62 : 1;
     }
@@ -108,29 +113,6 @@ function showCreation(stage: SceneStage, entry: CreationMesh, placing: boolean) 
     mesh.updateMatrixWorld();
 }
 
-function projectShadow(stage: SceneStage, index: number, entry: CreationMesh) {
-    const item = entry.item;
-    const floor = entry.root.position.y - (item.height ?? 0);
-    let shadow = stage.footprints.children[index];
-    if (!shadow) {
-        shadow = new THREE.Mesh(
-            new THREE.PlaneGeometry(1, 1),
-            new THREE.MeshBasicMaterial({
-                color: 0x09192a,
-                transparent: true,
-                opacity: .43,
-                depthWrite: false
-            })
-        );
-        shadow.name = 'Placement shadow';
-        stage.footprints.add(shadow);
-    }
-    const box = computeFootprint(item);
-    shadow.visible = true;
-    shadow.position.set(item.x, floor + .025, item.z);
-    shadow.rotation.set(-Math.PI / 2, box.yaw, 0, 'YXZ');
-    shadow.scale.set(box.width, box.depth, 1);
-}
 function add(stage: SceneStage, item: WorldObject) {
     const entry = new CreationMesh(
         item,

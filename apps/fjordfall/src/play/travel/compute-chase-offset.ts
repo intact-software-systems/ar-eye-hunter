@@ -1,5 +1,7 @@
 import type { Terrain } from '../../terrain/landscapes.ts';
 import { groundLevel } from '../../terrain/voxel-world.ts';
+import { COVE_GROUND, coveWaterDepth } from '../../world/cove.ts';
+import type { GroundPoint } from '../../world/fjord-world.ts';
 import { computeDistance, overlapsHeight } from '../physics/collision.ts';
 import type { PlayObject } from '../play-object.ts';
 import type { Point } from '../visibility.ts';
@@ -55,4 +57,28 @@ export function chaseView(path: ChasePath, terrain: Terrain | undefined) {
         }
     }
     return { yaw, offset };
+}
+
+// Look along the longer stretch of open channel to show the painted side of a drawing.
+export function coveYaw(z: number) {
+    const [, bridge] = COVE_GROUND;
+    return z > (bridge.minZ + bridge.maxZ) / 2 ? Math.PI : 0;
+}
+
+interface CoveShot extends GroundPoint {
+    readonly yaw: number;
+    readonly distance: number;
+    readonly desired: number;
+}
+
+// Raise the sight line above the subject instead of backing into the bank or the bridge.
+export function covePitch({ x, z, yaw, distance, desired }: CoveShot) {
+    const dx = Math.sin(yaw), dz = Math.cos(yaw);
+    const reach = distance * Math.cos(desired);
+    for (let offset = .1; offset <= reach; offset += .1) {
+        if (!coveWaterDepth({ x: x + offset * dx, z: z + offset * dz }, .1, .1)) {
+            return -Math.acos((offset - .1) / distance);
+        }
+    }
+    return desired;
 }

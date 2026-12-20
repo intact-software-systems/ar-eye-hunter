@@ -7,12 +7,13 @@ import type { PartTool } from '../parts/part-selection.ts';
 import type { RuleAction } from '../rules/rule-actions.ts';
 import { savedWorldLabel } from '../terrain/favourites/world-favourites.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
-import { placementWorld, type Placement } from './collection.ts';
+import { placementWorld } from './collection.ts';
 import type {
     FjordWorld,
     PlacementKind,
     WorldObject
 } from './fjord-world.ts';
+import { residentSurfaceIssue, type PlacementProposal } from './placement/resident-surface.ts';
 import type { Surface } from './release/find-spot.ts';
 import type { WorldPortal } from './storage/workspace-slot.ts';
 import type { OutlinePreview } from './studio/outline-preview.ts';
@@ -153,13 +154,14 @@ export function workspaceChanged(view: StudioView, change: Partial<StudioView>) 
 export function computePlacementPreview(
     world: FjordWorld,
     placement: PlacementKind,
-    proposal: Placement
+    proposal: PlacementProposal
 ): Partial<StudioView> {
-    const result = inspectWorld(placementWorld(world, placement, proposal));
+    const result = inspectWorld(placementWorld(world, placement, proposal), undefined, proposal);
     if (!result.world) {
         return { notice: result.issues[0] };
     }
-    return { pending: proposal.pending, companions: proposal.companions, invalid: result.issues[0] ?? '', notice: '' };
+    const invalid = result.issues[0] ?? residentSurfaceIssue(world, proposal);
+    return { pending: proposal.pending, companions: proposal.companions, invalid, notice: '' };
 }
 export function updateStudioView(view: StudioView, change: Partial<StudioView>) {
     const clearTarget = change.world || change.mode || change.tool || change.selected !== undefined;

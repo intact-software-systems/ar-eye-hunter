@@ -1,6 +1,9 @@
+import { cameraDepth } from '../../terrain/swimming-water.ts';
+import { coveWaterLevel } from '../../world/cove.ts';
 import type { GroundPoint } from '../../world/fjord-world.ts';
 import type { PlayObject } from '../play-object.ts';
 import type { PlayFrame, PlayInput } from '../solo-play.ts';
+import { covePitch, coveYaw } from '../travel/compute-chase-offset.ts';
 import { verticalFovDegrees } from '../visibility.ts';
 
 export interface SwimmerView {
@@ -76,22 +79,29 @@ export function swimmerFrame(
     const tail = item.swimDesign?.fin ? computeFinLength(bounds) : 0;
     const radius = Math.hypot(bounds.width, bounds.height, bounds.depth) / 2 + tail;
     const shore = view.mode === 'Shore';
-    const drift = shore ? Math.min(radius, item.speed * 1.5) : 0;
+    const cove = view.body.floor === coveWaterLevel;
+    if (shore && cove) {
+        yaw = coveYaw(item.z);
+    }
+    const drift = shore ? Math.min(cove ? radius * .15 : radius, item.speed * 1.5) : 0;
     const distance = Math.max(view.landmark ? 13 : 3, (radius + drift) / Math.sin(halfAngle));
-    const pitch = shore ? -.82 : -.48;
-    const reach = distance * Math.cos(pitch);
     // Keep the shore shot still while the swimmer is near home. Follow centres every movement.
     const displacement = Math.hypot(fish.x - item.x, fish.z - item.z);
     const fraction = drift ? Math.min(1, drift / displacement) : 0;
+    const x = fish.x + (item.x - fish.x) * fraction;
+    const z = fish.z + (item.z - fish.z) * fraction;
+    const desired = shore ? (cove ? -1.03 : -.82) : -.48;
+    const pitch = cove ? covePitch({ x, z, yaw, distance, desired }) : desired;
+    const reach = distance * Math.cos(pitch);
     const camera = {
-        x: fish.x + (item.x - fish.x) * fraction + reach * Math.sin(yaw),
-        z: fish.z + (item.z - fish.z) * fraction + reach * Math.cos(yaw),
+        x: x + reach * Math.sin(yaw),
+        z: z + reach * Math.cos(yaw),
         y: fish.y + bounds.y - distance * Math.sin(pitch),
         yaw,
         // Leave room below the swimmer for the touch actions.
-        pitch: view.landmark ? -.39 : shore && aspect < .8 ? pitch - .14 : pitch
+        pitch: cove ? pitch : view.landmark ? -.39 : shore && aspect < .8 ? pitch - .14 : pitch
     };
-    return { ...frame, camera, prompt: '' };
+    return { ...frame, camera, prompt: '', ...(cove ? { depth: cameraDepth(undefined, camera) } : {}) };
 }
 
 export function steerSwimmer(body: PlayObject, input: PlayInput, step: number) {

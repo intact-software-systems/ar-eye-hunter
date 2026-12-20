@@ -4,6 +4,7 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
+import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import {
@@ -67,7 +68,9 @@ it.each(['Bird', 'Vehicle', 'Boat', 'Companion', 'Building'] as const)('launches
 });
 it('explains incompatible abilities, dry worlds and blocked manual positions', () => {
     const input = { source, destination: base, nextId: () => 'copy' };
-    expect(prepareLaunch({ ...input, kind: 'Boat' })).toMatch(/water/i);
+    const dry = { ...base, terrain: createTerrain('Blank world', 256, 7) };
+    expect(prepareLaunch({ ...input, destination: dry, kind: 'Boat' })).toMatchObject({ issue: expect.stringMatching(/water/i) });
+    expect(prepareLaunch({ ...input, kind: 'Boat' })).toMatchObject({ surface: 'Water' });
     expect(prepareLaunch({ ...input, source: setAbility(source, 'Drive', true), kind: 'Boat' })).toMatch(/Drive/);
     expect(prepareLaunch({ ...input, source: setAbility(source, 'Follow', true), kind: 'Building' })).toMatch(/Follow/);
     const trial = prepare('Building');
