@@ -526,7 +526,7 @@ export class ALOutboundStoreLane<TPrepared> {
             this.input.dequeueTypes
         );
         // A claim that runs alone begins here: an ordinary one opens a place for a named row.
-        this.batchExpedite.beginClaim({ expedited: this.work.getClaimRun(claim.entry.key).expedited });
+        this.batchExpedite.startClaim({ expedited: this.work.getClaimRun(claim.entry.key).expedited });
         const attempt = (async (): Promise<ALWorkAttemptResult> => {
             const work = await this.readExpirableOutboundWork(claim.entry, observed);
             if (work === undefined) {

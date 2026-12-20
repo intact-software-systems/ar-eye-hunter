@@ -26,9 +26,9 @@ function toNamedIds(named: readonly NamedRow[]): readonly string[] {
 const NONE_SELECTED = (): boolean => false;
 
 /** A claim the batch selected, which runs alone. */
-const ORDINARY: ALOutboundBatchExpedite.BegunClaim = { expedited: false };
+const ORDINARY: ALOutboundBatchExpedite.StartedClaim = { expedited: false };
 /** A claim `expedite()` claimed. */
-const EXPEDITED: ALOutboundBatchExpedite.BegunClaim = { expedited: true };
+const EXPEDITED: ALOutboundBatchExpedite.StartedClaim = { expedited: true };
 
 describe('the batch expedite', () => {
     it('opens one place as a selection runs and one as each ordinary claim but the last begins, holding the rest in order', () => {
@@ -37,19 +37,19 @@ describe('the batch expedite', () => {
 
         ['r1', 'r2', 'r3', 'r4'].forEach((row) => expedite.expediteRow(row, 1));
         expect(toNamedIds(named)).toEqual(['r1']);
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
         expect(toNamedIds(named)).toEqual(['r1', 'r2']);
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
         expect(toNamedIds(named)).toEqual(['r1', 'r2', 'r3']);
         // The last ordinary claim opens no place: no claim of the batch is left to run behind it.
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
         expect(toNamedIds(named)).toEqual(['r1', 'r2', 'r3']);
     });
 
     it('holds a row named once the batch\'s last ordinary claim began until the next selection', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(1, NONE_SELECTED);
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
 
         expedite.expediteRow('late', 1);
         expect(named).toEqual([]);
@@ -61,28 +61,28 @@ describe('the batch expedite', () => {
     it('names held rows oldest first and each once, a place at a time', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(1, NONE_SELECTED);
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
         expedite.expediteRow('first', 1);
         expedite.expediteRow('second', 1);
         expedite.expediteRow('first', 1);
 
         expedite.setSelection(3, NONE_SELECTED);
         expect(toNamedIds(named)).toEqual(['first']);
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
         expect(toNamedIds(named)).toEqual(['first', 'second']);
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
         expect(toNamedIds(named)).toEqual(['first', 'second']);
     });
 
     it('drops a held row the selection claimed: it runs as the selection\'s own claim, and the next held row takes the place', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(1, NONE_SELECTED);
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
         expedite.expediteRow('claimed', 1);
         expedite.expediteRow('held', 1);
 
         expedite.setSelection(2, (effectId) => effectId === 'claimed');
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
         expedite.setSelection(2, NONE_SELECTED);
 
         expect(toNamedIds(named)).toEqual(['held']);
@@ -91,12 +91,12 @@ describe('the batch expedite', () => {
     it('holds at most `maxHeldRows`: one past them waits for a batch to select it', () => {
         const { expedite, named } = createExpedite(2);
         expedite.setSelection(1, NONE_SELECTED);
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
         ['r1', 'r2', 'r3'].forEach((row) => expedite.expediteRow(row, 1));
 
         expedite.setSelection(4, NONE_SELECTED);
-        expedite.beginClaim(ORDINARY);
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
 
         expect(toNamedIds(named)).toEqual(['r1', 'r2']);
     });
@@ -107,9 +107,9 @@ describe('the batch expedite', () => {
         expedite.expediteRow('r1', 1);
         expedite.expediteRow('r2', 1);
 
-        expedite.beginClaim(EXPEDITED);
+        expedite.startClaim(EXPEDITED);
         expect(toNamedIds(named)).toEqual(['r1']);
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
         expect(toNamedIds(named)).toEqual(['r1', 'r2']);
     });
 
@@ -119,7 +119,7 @@ describe('the batch expedite', () => {
         expedite.expediteRow('now', 3);
         expedite.expediteRow('held', 2);
 
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
         expedite.setSelection(1, NONE_SELECTED);
 
         expect(named).toEqual([{ effectId: 'now', maxRuns: 3 }, { effectId: 'held', maxRuns: 2 }]);
@@ -129,7 +129,7 @@ describe('the batch expedite', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(3, NONE_SELECTED);
         expedite.expediteRow('r1', 1);
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
 
         expedite.expediteRow('r1', 1);
         expedite.expediteRow('r2', 1);
@@ -144,7 +144,7 @@ describe('the batch expedite', () => {
         expedite.expediteRow('r1', 1);
         expedite.expediteRow('r2', 1);
 
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
 
         expect(toNamedIds(named)).toEqual(['r1', 'r2']);
     });
@@ -163,7 +163,7 @@ describe('the batch expedite', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(1, NONE_SELECTED);
         expedite.expediteRow('r1', 1);
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
 
         expedite.setSelection(1, NONE_SELECTED);
         expedite.expediteRow('r1', 1);
@@ -174,7 +174,7 @@ describe('the batch expedite', () => {
     it('names one row, not more, while a batch whose last ordinary claim never began keeps its stretch open', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(2, NONE_SELECTED);
-        expedite.beginClaim(ORDINARY);
+        expedite.startClaim(ORDINARY);
         // The last ordinary claim lost its lease before it began, so no claim closes the stretch.
 
         ['slack', 'r2', 'r3'].forEach((row) => expedite.expediteRow(row, 1));

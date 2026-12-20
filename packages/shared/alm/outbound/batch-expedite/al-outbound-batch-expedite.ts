@@ -7,14 +7,14 @@ export namespace ALOutboundBatchExpedite {
     }
 
     /** A claim that runs alone, as it begins. */
-    export interface BegunClaim {
+    export interface StartedClaim {
         /** Whether `expedite()` claimed it: an expedited claim opens no place. */
         readonly expedited: boolean;
     }
 }
 
-/** A row waiting for a place: its effect id and the runs the batch that claims it gives it. */
-interface HeldRow {
+/** A row named to the batch, or held for a place: its effect id and the runs the batch that claims it gives it. */
+interface NamedRow {
     readonly effectId: string;
     readonly maxRuns: number;
 }
@@ -50,7 +50,7 @@ interface HeldRow {
  */
 export class ALOutboundBatchExpedite {
     private readonly input: ALOutboundBatchExpedite.Input;
-    private heldRows: HeldRow[] = [];
+    private heldRows: NamedRow[] = [];
     /** The rows named since the selection: a repeat of one spends no place, as `expedite()` claims it once. */
     private readonly namedRowIds = new Set<string>();
     /** Whether the batch's selection claimed a row: such a row runs as its claim, and spends no place. */
@@ -82,7 +82,7 @@ export class ALOutboundBatchExpedite {
     }
 
     /** As a claim that runs alone begins: an ordinary one but the batch's last opens a place, which a held row takes. */
-    beginClaim(claim: ALOutboundBatchExpedite.BegunClaim): void {
+    startClaim(claim: ALOutboundBatchExpedite.StartedClaim): void {
         if (claim.expedited) {
             return;
         }
@@ -114,7 +114,8 @@ export class ALOutboundBatchExpedite {
         }
     }
 
-    private nameRow(row: HeldRow): void {
+    /** Names the row to the batch and remembers it, so a repeat of it takes no place. */
+    private nameRow(row: NamedRow): void {
         this.namedRowIds.add(row.effectId);
         this.input.expedite(row.effectId, row.maxRuns);
     }
