@@ -108,7 +108,7 @@ it('copies a swimmer directly into open water and starts swimming', () => {
     expect(build.mode, build.notice).toBe('Build');
     const pending = build.pending!;
     const back = new ReturnToPlay();
-    back.remember(island, undefined, new SoloPlay(island));
+    back.remember({ world: island, play: new SoloPlay(island) });
     const swimmer = { ...pending, ...back.buildSpot(island, { pending, resident: { x: 1, z: 1 } }) };
     const scene = { ...island, objects: [swimmer] };
     expect(validateWorld(scene)).toEqual([]);

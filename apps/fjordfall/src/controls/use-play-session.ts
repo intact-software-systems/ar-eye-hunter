@@ -188,7 +188,7 @@ function createPlayActions(
     }
     function remember(creation?: string, idea?: string) {
         if (solo.current) {
-            return returnToPlay?.remember(studio.snapshot().world, creation, solo.current, idea);
+            return returnToPlay?.remember({ world: studio.snapshot().world, play: solo.current, creation, idea });
         }
     }
     function feed(id: string) {

@@ -81,7 +81,7 @@ it('resumes Quick build on the starting bank mid-crossing and in place after cro
     const back = new ReturnToPlay();
     const live = play.walkingView()!;
     expect(live.z).toBeCloseTo(.4);
-    expect(back.remember(world, undefined, play)?.z).toBeCloseTo(live.z - 4);
+    expect(back.remember({ world, play })?.z).toBeCloseTo(live.z - 4);
     expect(play.walkingView()).toEqual(live);
     const resumed = new SoloPlay(world);
     back.resume(world, resumed);
@@ -94,7 +94,7 @@ it('resumes Quick build on the starting bank mid-crossing and in place after cro
         play.advance(step, forward);
     }
     expect(play.walkingView()?.z).toBeCloseTo(-2);
-    back.remember(world, undefined, play);
+    back.remember({ world, play });
     const across = new SoloPlay(world);
     back.resume(world, across);
     expect(across.walkingView()).toEqual(play.walkingView());
@@ -123,7 +123,7 @@ it('keeps an isolated pillar mid-crossing out of Stop and Quick build return poi
     }
     expect(Math.floor(play.walkingView()!.z)).toBe(-4);
     const back = new ReturnToPlay();
-    back.remember(world, undefined, play);
+    back.remember({ world, play });
     const resumed = new SoloPlay(world);
     back.resume(world, resumed);
     expect.soft(resumed.walkingView()).toEqual(start);

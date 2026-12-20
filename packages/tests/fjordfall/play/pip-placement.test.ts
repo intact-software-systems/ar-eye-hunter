@@ -22,7 +22,7 @@ it('keeps Pip and a tall borrowed drawing together after accepting the suggested
     const play = new SoloPlay(world);
     play.restoreWalk({ x: 0, z: 6.85, yaw: 0, pitch: 0, thirdPerson: false });
     const back = new ReturnToPlay();
-    back.remember(world, undefined, play);
+    back.remember({ world, play });
     back.borrowedVersion = pending.libraryVersion;
     const pip = { x: 1, z: 1 };
     const copy = { ...pending, ...back.buildSpot(world, { pending, resident: pip }) };
@@ -42,7 +42,7 @@ it('keeps the outer edge of a wide drawing clear of the quick build buttons on a
     const play = new SoloPlay(world);
     play.restoreWalk({ x: 0, z: 5.5, yaw: 0, pitch: 0, thirdPerson: false });
     const back = new ReturnToPlay();
-    back.remember(world, undefined, play);
+    back.remember({ world, play });
     const pip = { x: 1, z: 1 };
     const copy = { ...pending, ...back.buildSpot(world, { pending, resident: pip }) };
     // The 320 × 568 approach has about 512 px of focal length and 52 px of controls on the left.
@@ -55,7 +55,7 @@ it('shows a small borrowed drawing beside Glim after resuming on a phone', () =>
     const play = new SoloPlay(snow);
     play.restoreWalk({ x: 0, z: 6.85, yaw: 0, pitch: -.25, thirdPerson: false });
     const back = new ReturnToPlay();
-    back.remember(snow, undefined, play);
+    back.remember({ world: snow, play });
     const resident = new ResidentSite(snow).resolveSite([])!;
     const dot = { ...pending, sketch: { ...world.sketch, grid: [1, ...world.sketch.grid.slice(1)] } };
     const copy = { ...dot, ...back.buildSpot(snow, { pending: dot, resident }) };

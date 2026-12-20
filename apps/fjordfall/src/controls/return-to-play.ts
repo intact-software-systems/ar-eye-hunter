@@ -20,6 +20,13 @@ interface ResidentPlacement {
 export namespace ReturnToPlay {
     export type HomeAction = 'Home' | 'Continue' | 'Open';
 
+    export interface RememberInput {
+        readonly world: FjordWorld;
+        readonly play: SoloPlay;
+        readonly creation?: string;
+        readonly idea?: string;
+    }
+
     export interface Suspended {
         readonly world: FjordWorld;
         readonly play: SoloPlay;
@@ -61,7 +68,7 @@ export class ReturnToPlay {
         this.suspended = undefined;
         return session?.world === world ? session : undefined;
     }
-    remember(world: FjordWorld, creation: string | undefined, play: SoloPlay, idea?: string) {
+    remember({ world, play, creation, idea }: ReturnToPlay.RememberInput) {
         const view = play.walkingView();
         this.saved = view ? { world: world.id, creation, idea, view, bank: play.bridgeReturnBank() } : undefined;
         return this.buildSpot(world);
