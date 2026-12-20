@@ -1491,7 +1491,8 @@ and it has no status list.
   its own repair hint and repair send, so a receiver's request N is still
   repaired after its request N+1 committed. On #1211's slow hosted round,
   such superseded rows were a third of the expedited hints and about half the
-  repair sends, 16 to 25 % of the claim time between a hint and its send.
+  repair sends: 16 to 25 % of the claim time between a hint and its send,
+  about a quarter of the queue ahead.
   Coalescing changes what an incoming control writes, the per-request hint
   identity (S4ii-R3) and, on the WS server lane, the transport admission
   path's writes: it needs a maintainer ruling first.

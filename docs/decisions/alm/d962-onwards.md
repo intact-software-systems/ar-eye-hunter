@@ -6183,7 +6183,9 @@ option texts were the drafted options with their costs. The shortened wording sh
   behind the rows of at most one place: one hint row and every send row its run committed (one
   per prepared copy of each message on its page, at most 32 messages), besides the control turns
   that already run before it (D947). A hint named between the loop's batch start and the lane's
-  selection can add a second hint ahead of the first claim.
+  selection can add a second hint ahead of the first claim. The wait this costs an ordinary send
+  under the built bound was not measured; the option text's 15 ms median and 0.6 s p90 were per
+  repair claim.
 - Unbuilt clause: "make the duplicate second control cheap". As first built, a request's second
   control was absorbed before its authority read and recipient proof. That answered an
   unverified or unauthorized sender (D707) and, on hosted run 50566735383, broke both relayed gap
@@ -6208,7 +6210,10 @@ option texts were the drafted options with their costs. The shortened wording sh
   the branch at b1f8265619, both relayed gap cells, 5 runs each: unthrottled 7 to 32 ms faster;
   under a 6x CPU throttle the median p50 falls from 2.8 to 1.9 s and from 1.4 to 1.0 s, the
   median p90 from 3.9 to 2.6 s and from 4.0 to 1.6 s; `main` lost the repair send of 11
-  request-3 chains under the throttle, the branch none. Hosted on runners at 3 to 13 ms/op
+  request-3 chains under the throttle, the branch none. The earlier comparison (`main` 560088b185
+  against the branch at ab8be538fe, same method) gave 3.3 to 2.7 s and 4.1 to 2.2 s at p50 and 6.8
+  to 3.7 s and 6.1 to 4.9 s at p90, with `main` losing 9 request-3 sends under the throttle and 2
+  unthrottled. Hosted on runners at 3 to 13 ms/op
   (50584462949): arrival to repair send p50 1.7 to 2.1 s, p90 3.8 to 7.2 s. Hosted on runners at
   38 to 42 ms/op (50572800281): 18 to 23 s at p50; each step costs seconds of main-thread time,
   about a quarter of the queue ahead is repairs a later request superseded, and the rest is

@@ -41,8 +41,8 @@ export namespace ALOutboundRepairExpedite {
  * held for it waits for the batch's end.
  *
  * Each row is named for one run: one that answers `retry` waits for the batch's release, as any claim does. A batch's
- * selection drops the hints still held back, which the batch each one's commit owes claims in its own place, and opens
- * its first place. A hint named after the loop started a batch but before its selection ran is claimed by that batch
+ * selection drops the hints still held back (each was committed, so the batch its commit owes selects it in its own
+ * place) and opens its first place. A hint named after the loop started a batch but before its selection ran is claimed by that batch
  * ahead of its first claim, so that claim can wait behind two hints: the selection is the first moment this sees.
  */
 export class ALOutboundRepairExpedite {
