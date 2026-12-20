@@ -101,6 +101,7 @@ async function openBufferedTrackReceiver(): Promise<BufferedTrackReceiver> {
     const admitted: string[] = [];
     const budget = createDefaultVolatileSessionBudget();
     const initialized = createBrowserWebSocketQueueBox({
+        onOrderingSkip: () => {},
         nowEpochMs: Date.now,
         workNowEpochMs: Date.now,
         durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,

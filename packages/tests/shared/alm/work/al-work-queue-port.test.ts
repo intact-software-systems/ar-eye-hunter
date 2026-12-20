@@ -167,6 +167,25 @@ describe('ALWorkQueuePort', () => {
         expect({ renewed: (await port.renewAll([])).size, renewals }).toEqual({ renewed: 0, renewals: [] });
     });
 
+    it('renews a recovered claim as recovered and a claim of pending work as not recovered', async () => {
+        let now = 10_000;
+        const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(now));
+        const port = createLimitedTestPort(queue, () => now);
+        await port.retainIfAbsent(newWorkEntry('AL_TEST', 'pending'));
+        await port.retainIfAbsent(newReservedWorkEntry('crashed', { startMs: 0, attempts: 1 }));
+        const claims = await port.claim({ maxCount: 2, observedEntries: undefined, heldTypes: new Set() });
+
+        now = 12_500;
+        const renewed = await port.renewAll(claims);
+
+        const recoveredOf = (leases: Iterable<{ readonly entry: ResourceEntry; readonly recovered: boolean; }>) =>
+            Object.fromEntries([...leases].map((lease) => [lease.entry.key.contextId, lease.recovered]));
+        expect({ claimed: recoveredOf(claims), renewed: recoveredOf(renewed.values()) }).toEqual({
+            claimed: { crashed: true, pending: false },
+            renewed: { crashed: true, pending: false }
+        });
+    });
+
     it('rounds an odd lease\'s half-lease recovery margin up, so the row outlives the lease by at least half of it', () => {
         expect(computeALWorkRenewalOutliveMs(5_001)).toBe(7_502);
     });

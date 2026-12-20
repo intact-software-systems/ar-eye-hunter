@@ -7,6 +7,7 @@ import {
     vi
 } from 'vitest';
 
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { isPeerSetupStarted, WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import {
@@ -1192,6 +1193,7 @@ async function withClockService(
     };
     const dependencies = {
         nowEpochMs,
+        timers: { ...createDefaultTimers(), nowMs: nowEpochMs },
         faultPort: createPassThroughTransportFaultPort(),
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         writeRetainedSignalsDueNow: async () => [],

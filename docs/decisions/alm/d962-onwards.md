@@ -531,7 +531,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L516-L539) at
   `2bce325bb6`, section 7, "Rulings", 11, lines 516 to 539; #1006.
 
 Record, verbatim from the source:
@@ -573,7 +573,7 @@ Record, verbatim from the source:
   through the control outbox; the dequeuing instance rarely holds the origin's socket.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L540-L558) at
   `2bce325bb6`, section 7, "Rulings", 12, lines 540 to 558; #1030.
 
 Record, verbatim from the source:
@@ -611,7 +611,7 @@ Record, verbatim from the source:
   be taken off it, or each RTC send on its track waits the full 1 s.
 - Code and tests: `packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L559-L589) at
   `2bce325bb6`, section 7, "Rulings", 13, lines 559 to 589; #1030.
 
 Record, verbatim from the source:
@@ -659,7 +659,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `packages/shared/al-contracts/al-control.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L590-L610) at
   `2bce325bb6`, section 7, "Rulings", 14, lines 590 to 610; #1030.
 
 Record, verbatim from the source:
@@ -700,7 +700,7 @@ Record, verbatim from the source:
   0 with the floor guard.
 - Code and tests: `packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L612-L656) at
   `2bce325bb6`, section 7, "Rulings", 15, lines 612 to 656; #1030.
 
 Record, verbatim from the source:
@@ -764,7 +764,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: `docs/app-inbox-direct-write-registry.md`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L657-L670) at
   `2bce325bb6`, section 7, "Rulings", 16, lines 657 to 670; #1006.
 
 Record, verbatim from the source:
@@ -2620,7 +2620,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L479-L490) at
   `2bce325bb6`, section 7, "Rulings", 8, lines 479 to 490; #1006.
 
 Record, verbatim from the source:
@@ -2874,7 +2874,7 @@ Record, verbatim from the source:
 - Reason not recorded.
 - Code and tests: none recorded
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/2bce325bb635b3eba8a1e353853b2344b4d21172/plans/active/alm-fallback-continuity.md#L1146-L1150) at
   `2bce325bb6`, the B6 slice, "The receipt end (review I2)", lines 1146 to 1150.
 
 ### D1059
@@ -3876,7 +3876,7 @@ Record, verbatim from the source:
   `packages/tests/shared/alm/work/al-work-loop-hold.test.ts`,
   `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-reload.ts`
 - Source:
-  [`plans/active/alm-fallback-continuity.md`](../../../plans/active/alm-fallback-continuity.md) at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/affa6495cff7573ed07a52c2e3e69e78850b4bae/plans/active/alm-fallback-continuity.md#L1255-L1267) at
   `affa6495cf`, "Slice 4 as built", "Not closed here", lines 1255 to 1267; #1142.
 
 Record, verbatim from the source:
@@ -4925,6 +4925,340 @@ The question and its options, word for word as put to the maintainer:
 - Source: [PostgreSQL reproduction and recovery in #1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194#issuecomment-7863702654)
   and the maintainer's decision on [PR #1201](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201).
 
+### D1116
+
+- Date: 2026-12-19
+- Status: In force
+- Other entries: decision 5 of `plans/active/alm-v1-production-readiness.md` (2026-11-27); C1-Q1 (2026-12-09, #1144).
+- Question: how an open tab is told to reload (C1) and how the upgrade rule is rehearsed (G5). Five questions, each
+  put on its own. C1-Q2 and C1-Q3, named in #1144's follow-up, have no recorded wording or answer, so they were asked
+  fresh as Q1 to Q3.
+- Options and decision, per question:
+  - Q1, which server build counts as "the platform changed under this page": "A. A server build different from the
+    page's and committed later (Recommended)", "B. Any server build different from the page's, rollbacks included",
+    "C. A server build different from the first one this page saw". Answer: "Server build is newer (Recommended)"
+    (A). A build of `null`, on either side, never signals.
+  - Q2, what happens when the page learns it is out of date: "A. The platform states a signal on a public port, once
+    per server build, and the app decides when to reload; ALM keeps running meanwhile (Recommended)", "B. The
+    platform reloads the page itself", "C. A signal as in A, and the platform refuses new ALM sends ('superseded')
+    until the reload". Answer: "Signal the app (Recommended)" (A). The platform's own apps reload on it at a safe
+    point.
+  - Q3, how a page knows its own build: "A. Each app's build bakes in the build at build time, as a Vite define of
+    the same two values the API is given (`RALLAR_BUILD_ID`, `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`) (Recommended)",
+    "B. The build writes a static build.json beside the page, and the page fetches it at startup", "C. No page
+    build". Answer: "Baked in at build time (Recommended)" (A): all six apps and both deploy paths (`deploy.yml` and
+    the Hetzner rollout); a local build bakes in nothing.
+  - Q4, what an open page does when a tab of another build empties its ALM database under it: "A. Answer it as a
+    storage failure with a new cause 'superseded', stated failing on the storage port, and raise the same reload
+    signal as Q2 with the reason 'storage-reclaimed' (Recommended)", "B. Only the storage failure value, cause
+    'superseded', with no reload signal", "C. Keep it thrown and document it". Answer: "Storage failure plus reload
+    signal (Recommended)" (A).
+  - Q5, how the rule is rehearsed once, and when: "A. Locally, scripted, after C1-b is on main, with a hosted
+    observation at the maintainer's next real deploy (Recommended)", "B. Hosted only", "C. Locally, in this pull
+    request, with both builds cut from this branch". Answer: "Local script after merge, then hosted row
+    (Recommended)" (A). The rehearsal is a follow-up pull request, not #1205.
+  - Q6, asked after Q2, when the platform's own apps reload: the question put, word for word: "Tab signal
+    (#1205): when the platform tells one of our own apps that the server is newer, when should the app reload? Your
+    earlier ruling was 'Signal the app', with the platform's own apps reloading at a safe point; this settles what
+    'safe point' means per app. A reload at the wrong moment drops a player out of a live match or breaks a recipe
+    run. The builder mapped the safe points from the code: AR Eye when no match is active and the page is not the
+    director; Relic in the lobby, when finished, or after this player's turn is submitted; Dropworks and Grumpy Town
+    when a round is finished or the lobby is settled; the black-box operator page when nothing is being saved.
+    Black-box agent pages and headless agents are unsafe while connected to a run: they hold the run's progress in
+    memory, so a reload loses or duplicates evidence, and a server rollout would reload the whole fleet
+    mid-recipe." Options: "Reload at the next safe point; agents never (Recommended)" (each game and the operator
+    page reload by themselves at their next safe point; black-box agent pages and headless agents never reload by
+    themselves: they record the signal in their run evidence and are restarted between runs; one safe-point check
+    and one test per app; agents stay on the old build until a run ends), "Show a notice, reload on click", "Reload
+    at once everywhere". Answer: "Reload at the next safe point; agents never (Recommended)".
+  - Q7, asked after Q6's review, the question put, word for word: "Tab signal (#1205), AR Eye safe point: should the
+    director's page also reload when no match is running? The mapped rule was 'no match active and this page is not
+    the director'. Review found that every AR Eye room appoints a director automatically within 750 ms, so one page
+    per room, and every player alone in a room, would never reload while it stays in the room. When no match is
+    running the director holds nothing a reload loses: the room appoints another director within about a second and
+    the reloaded page rejoins." Options: "Director reloads too between matches (Recommended)", "Director never reloads
+    in the room". Answer: "Director reloads too between matches (Recommended)".
+  - Builder's note on Q7, not a maintainer ruling (2026-12-19): the question's premise "the room appoints another
+    director within about a second" is not what the code does. A page attempts its automatic appointment only when its
+    connection or room changes (`useArenaAutomaticAppointment`, removed for Q9, in
+    `apps/ar-eye-hunter-v1/src/game/arena-runtime/actions/use-arena-session-actions.ts`), so the other pages in the
+    room do not appoint while the director's page reloads; the reloaded page, its connection and room new, appoints
+    itself again. The room has no running director while that page is away. Between matches the director still holds
+    the room's completed match, the one its players' result shows; the follow-up question on the director's reload at a
+    completed match is Q9.
+  - Q8, asked after Q6's review, the question put, word for word: "Tab signal (#1205), the result screen: when a
+    match ends, should a page that holds a reload signal reload at once? The mapped rule counted 'finished' as a safe
+    point in Relic, Grumpy Town and Dropworks, and 'no match active' in AR Eye. Review found that this reloads the
+    page at the moment the match ends, taking the winner overlay and the rematch controls away before the player has
+    seen the result." Options: "Reload once the player leaves the result (Recommended)" (safe once the player
+    dismisses the result, starts a rematch or returns to the lobby; each app's check reads one more state it already
+    has; a player who leaves the result open stays on the old build until they act), "Reload when the match ends".
+    Answer: "Reload once the player leaves the result (Recommended)".
+  - Q9, asked after the Q7 note, the question put, word for word: "Tab signal (#1205), AR Eye director, asked again
+    because my earlier premise was wrong: a signalled director that reloads wipes the result and the rematch roster for
+    the whole room, because it alone holds the arena state and nobody takes over. What should the director do when it
+    holds a reload signal?" Answer: "Hand over first, then reload (Recommended)" (other pages retry the appointment
+    when the director goes stale; a signalled director releases its appointment, waits until a peer holding the state
+    is elected, then reloads; makes the earlier ruling true and also closes main's existing gap when a director's tab
+    closes; a change to AR Eye's director election with new tests, in this PR; the wipe is proven in a test first). The
+    corrected premise: the director holds the room's finished match, and no page replaces a director that goes away.
+  - Q10, asked after Q9, the question put, word for word: "Tab signal (#1205), AR Eye director hand-over: a member
+    cannot take the director role while the owner director is still in the room, so the ruled hand-over needs more
+    than app code. How should the owner director hand over before it reloads?" Options: "Use room director succession
+    (Recommended)" (the mechanism Dropworks and Grumpy Town already use: the director appoints the elected peer
+    atomically, waits for that peer's heartbeat and a snapshot as new as its own, then reloads; a closed tab is covered
+    by the server's recorded loss; cost: the succession helper moves from the Dropworks app into shared-web (a
+    platform change, to avoid a copy); AR Eye casual rooms switch to succession; series and tournament rooms refuse
+    succession, so their director stays on the old build while the room plays), "App only: hand over when someone is
+    eligible", "Change the server rule", "App only now; succession as its own PR". Answer: "Use room director
+    succession (Recommended)".
+- Builder's calls inside Q9 and Q10, not maintainer rulings (2026-12-19, by agreement with the coordinating session):
+  - The hand-over runs at the director's "Play again" while the page holds a signal it has not reloaded on. The
+    successor must show it holds the room's completed match before it is appointed: the director publishes an offer
+    event naming only the offer (`director-hand-over-offer`), every player page answers with an intent naming the offer
+    and carrying the arena it holds, or none (`player-hand-over-answer`, accepted only from its own session,
+    `arena-director-offer-answers.ts`; a page that answers again replaces its answer), and the director appoints, among
+    the pages holding its match at its revision or newer, the session the election ranks first, else the one holding
+    the highest revision, then the first session in order, so the order the answers arrived in decides nothing
+    (`resolveNewestArenaAnswer`). The director publishes the offer again each second until the answers settle it, so
+    one lost offer does not keep the room (`offer-arena-director-state.ts`). A capability report cannot prove this: it
+    is keyed by session, and a session's report from before its own reload stays counted. Without an answer the
+    director keeps the room. It then reloads once that session's heartbeat names it the fresh director and a snapshot
+    of the same match, at least as new as the one it held, has reached the page after the appointment. It asks the
+    successor for that snapshot once its heartbeat arrives, and again at its next read if the request was not sent. A
+    page that holds its arena back as it starts to direct (the recovery below) offers the room only once that ends
+    (`ArenaDirectorStateRecovery.waitForRelease`), with the arena it took: a page has one open offer, and an offer
+    opened during the recovery's would end it, which would then read no answers, wait its full window and take
+    nothing. The rules that keep the room are read again after that wait, and the wait counts within the 20 s bound
+    below.
+  - The whole hand-over, the answer included, is bounded at 20 s, two of AR Eye's 10 s heartbeat TTLs
+    (`DEFAULT_RALLAR_GAME_HEARTBEAT_TTL_MS`, `packages/shared-web/game/match.ts`); the successor's first heartbeat and
+    its snapshot each arrive within one. A successor that does not catch up in time leaves the director to appoint
+    itself again, keep the room, stay on its build and send its confirmation. A director whose own appointment back
+    the room refuses has been replaced (`superseded`): it stays on its build and confirms, as does a director whose
+    hand-over failed; only a released room reloads, and a director whose player leaves the result ends the hand-over
+    (its signal aborts) and sends nothing more. The succession runtime answers a refused command as a value
+    (`Either`, with the room it read back), not by throwing.
+  - A player page holding a completed match refuses a director snapshot that would take it away: one without a match,
+    or one of the same match at an older revision (`isArenaSnapshotBehindCompletedMatch`,
+    `packages/ar-eye-hunter/arena-match.ts`), as a director that reloaded without the room's state would publish. A
+    rematch starts a new match id at a newer revision, so it applies.
+  - A director alone in its room reloads at once, as before. A series occurrence's director keeps the room and stays on
+    its build, since the server refuses succession there (`computeGroupDirectorAppointment`: "Use the series
+    occurrence host offer to hand over play."); so does a director that is not the room's owner or admin, which the
+    succession rule does not let appoint another session. A tournament match has no browser director: AR Eye starts no
+    match runtime outside casual mode (`roomId: casual ? state.roomId : undefined` in `use-rallar-arena.ts`).
+  - A room takes succession at its first hand-over, not when it opens: an appointment by succession in a room without
+    one inherits the server's 5 s default heartbeat TTL, half of AR Eye's 10 s, which heartbeats each half TTL, so its
+    director would turn stale between heartbeats. Configuring first keeps the room's own appointment and its 10 s TTL;
+    the moved helper's tests state that. Its policy is the one Dropworks used, now one shared default beside the
+    runtime (`PLAYER_HOSTED_ROOM_DIRECTOR_POLICY`: 5 s reconnect window, 2 s deputy window, no deputy), which both
+    apps use.
+  - The appointment is attempted again from the 1 s director status poll while the room's presence does not hold its
+    appointed session (`arena-director-away-watch.ts`), not merely while the director's heartbeat is stale: a page that cannot
+    place the server's time reads every director as inactive, and such a page attempts nothing. A closed director tab
+    therefore leaves the room without a director until its session leaves the room's presence, when its socket closes
+    or its presence lease expires (`computeGroupPresenceSummary`), and one read after that; the one-shot rule at
+    connection and room change is gone. The check is made again right before the attempt. Attempts that the room
+    refuses or that elect another page back off from 1 s, doubling to 8 s; a page reports its capability again only
+    once half of the election's capability TTL has passed, unless its player asks. Outside casual mode, where AR Eye
+    starts no match runtime, nothing is attempted. A page attempts nothing at start while another session in the room's
+    presence is appointed, since an owner or admin may appoint over a live director. A room's own record picks the
+    rule: a room with a succession record is claimed by the shared succession rule (`refresh`, which claims a lost seat
+    as a player once its reconnect window has passed after the server's recorded loss), since the server refuses the
+    old appointment there; a page that holds none of the room's state reads that window one more reconnect window
+    later, so a page holding the match claims first and a page holding none still claims in the end. An owner's or
+    admin's "Appoint this SPA" in a room on succession appoints its own session by the succession rule. Any other room
+    is taken by the elected appointment, as before; there an elected page need not hold the match, and the snapshot
+    refusal above keeps the match on the pages that do.
+  - A page that becomes the room's fresh director by any of those paths (the elected appointment, an owner's "Appoint
+    this SPA", a succession claim, or the hand-over itself) asks the room for its arena before it publishes one: it
+    makes the same offer, and holds back its scene's snapshots (`publishCurrentArenaSnapshot`, which the scene calls
+    each frame), its relay's snapshot and its answer to a sync request (`ArenaDirectorStateRecovery.holds`,
+    `arena-director-state-recovery.ts`). The highest revision of the room's arena wins: the arena's revision is one
+    counter across its matches (`startArenaMatch` and the rematch's `startPreparedArenaMatch` each take the next one),
+    so a player's rematch at revision 51 is ahead of the completed match a director holds at 50, and a free-play arena
+    (scores and pickups, no match) at a higher revision is ahead of one that holds no match either; an arena without a
+    match is never ahead of one that holds a match, since an arena that started a match never holds none again
+    (`isArenaSnapshotAhead`, `packages/ar-eye-hunter/arena-match.ts`). Among the answers it takes the highest
+    revision, answers at the same revision resolving to the first answering session in order, so their arrival order
+    decides nothing (`resolveNewestArenaAnswer`). Without that, a director without the room's state splits the
+    room: its players refuse its snapshot without the match, and it refuses their ready and "Play again" commands as
+    against a stale preparation. The wait ends once every other player the room's presence names at that read
+    answered, so a player that leaves the room meanwhile is not waited for, else after one reconnect window (5 s,
+    `PLAYER_HOSTED_ROOM_DIRECTOR_POLICY`), and the page then publishes the arena it holds, reliably; that is also the
+    snapshot a hand-over's predecessor waits for. Its scene publishes again on the next frame, from the arena it took.
+  - During the wait the page also defers the intents that move its arena on (`acceptArenaStateIntent` in
+    `acceptance/accept-arena-match-intent.ts`): a rematch command, a player hit, a pickup and its own match start,
+    since each takes the arena's next revision and could make the arena it held win over the newer one its players
+    answer with. It judges each once the wait ends and it has published the arena it took, against that arena, by the
+    intent's own rules, and only while it still directs the room (`ArenaDirectorStateRecovery.waitForRelease`); the
+    intent's delivery does not wait, since the answers that end the wait can arrive behind it. So a rematch command is
+    accepted or refused against the room's newest match, and its player need not confirm again; a pickup touched during
+    the wait is taken then, where a dropped one was lost to its player, whose page does not send it again while the
+    pickup stays in the arena (`detectLocalPickup`, `sentPickupIds`), and held from other players for the 4 s claim TTL
+    (`PICKUP_CLAIM_TTL_MS`); a hit is refused as stale when it waited more than 1.5 s after it was sent
+    (`resolvePlayerHitIntent`), and its player fires again. A shot, which moves no arena state, is relayed as before.
+    A limit: an intent deferred by a page that stops directing during the wait is dropped, not passed on to the room's
+    next director. A rematch command's player confirms again and a hit's player fires again, but a pickup is then lost
+    to its player, whose page does not send it again while the pickup stays in the arena. That takes a change of
+    director inside a wait of at most 5 s, and loses only a pickup touched during that wait.
+  - Any current player of the room can now supply the arena a new director adopts: the director takes an answer from
+    the session that sent it and names itself in it (an answer naming another session is not counted), and trusts the
+    arena in it as its players' own. That is the player-hosted trust model of a casual room, where the director is
+    itself a player's page; a tournament room has no browser director and makes no offer.
+  - A director in the room's presence whose heartbeat is not fresh is away once this page has read it stale for one
+    more heartbeat TTL (`arena-director-away-watch.ts`), so a hung director page is replaced; the check stands behind
+    the clock-window guard above, so a page that cannot place the server's time still attempts nothing. The grace
+    counts only while this page's own socket is open (`rallar.ws.status().isOpen`), since a director's heartbeats
+    reach its players on the socket first (`sendHeartbeat`, `bestEffortFirst: 'ws'`), and a page whose socket is down
+    reads every director as silent; once it reopens, the grace counts again from its next stale read. A socket that
+    reads open but delivers nothing is not detected by this check. An automatic
+    attempt that throws, as a network error does, backs off as a refused one does.
+  - The page learns whether it holds a signal it has not reloaded on from `PageReloadAtSafePoint.isSignalled()`, the
+    same condition `reloadIfSignalled()` acts on: `rallar.pageReload.state()` names a page stale even when its tab
+    remembers that signal and does not reload, and the signal is stated once, to the subscribers present then.
+  - The succession helper has one home, `packages/shared-web/game/director/room-director-succession-runtime.ts`
+    (`RoomDirectorSuccessionRuntime`, moved from Dropworks' `workshop-succession.ts`), imported by path outside
+    `rallar.ts`; its policy is now an input. Grumpy Town keeps its own use: it already calls the shared resolver
+    (`resolveRoomDirectorSuccessionCommand`) with its own candidates and presence policy, so it holds no copy.
+- Builder's calls inside Q8, not maintainer rulings (2026-12-19, by agreement with the coordinating session): a
+  rematch must not reload its page into a match that is starting, so each app reloads before its rematch begins or
+  waits for its next break, as its code allows. AR Eye's next match starts from the result with no break, so a
+  signalled page reloads at its player's "Play again", before the confirmation is sent, and shows the result again on
+  the new build while the room's arena state holds the completed match, which its director holds; whether the
+  director's own page should reload there is Q9. Its result also ends when its
+  player returns to the tournament bracket or leaves the arena; the tab's `sessionStorage` remembers the outcome its
+  player returned from, so a page that reloads at the bracket does not show that result again, while a later one
+  shows. Relic's rematch starts its first round at once, so a page waits for its next break, this hunter's submitted
+  plan (Q6). Grumpy Town's rematch opens a lobby, a break before the next round, where a director also waits while a
+  write of the guest round clock is in flight, the close of the ended round's clock included, or while the clock names
+  the lobby's own match, which a start writes before its round is committed; it does not wait for a close that
+  failed. Dropworks has no lobby: a seat leaves the result when its host opens the
+  next attempt, and a signalled seat reloads at that attempt's first showing, before it holds a stroke or a ready
+  vote of the seat's. A page that holds the signal only after that moment waits for the next one.
+- Provisional (awaiting ruling), inside Q8, 2026-12-20: which reload of the tournament bracket hides the result its
+  player left. The ar-eye-tournaments lane of run 50571076586 failed at `tournament-journey.ts:137`: after a return to
+  the bracket and a reload, the journey waits 15 s for the final's result, which the remembered outcome hid; on `main`
+  it shows again after a reload. The question as put to the maintainer's relay: "After a player returns to the bracket
+  and the page reloads, should the result show again?" Options:
+  1. "Only stay quiet after an automatic upgrade reload (Recommended)".
+  2. "Never show it again after any reload".
+  3. "Always show it again, as on main".
+
+  Answer: option 1, decided overnight under the maintainer's standing instruction of 2026-12-20 ("Choose evidence first
+  if the recommended option is a hand-wave opinion by an agent. Then choose recommended options through the night."),
+  by the analysis session, not the maintainer's own pick. Built: quiet after an automatic reload whether the signal came
+  before or after the return; shown again after a reload by hand. The page decides at the reload, not at the return, since a signal can come after the return while the player waits
+  at the bracket, and the page then reloads at once. `PageReloadAtSafePoint` marks the tab's `sessionStorage` just
+  before the reload it starts on a signal; the page that reload opens reads and clears the mark
+  (`wasOpenedBySignal()`). `use-returned-arena-outcome.ts` keeps every return in the tab's `sessionStorage` and
+  honours it only on a page a signal opened. So a signalled reload stays quiet at the bracket, the signal held before
+  the return or arriving after it; a reload by hand shows the result again, as on `main`, a reload by hand after a
+  signalled one included; a tab that refuses its storage shows it again. Pinned by `app-diagnostics-lifecycle.test.ts`
+  ("shows the result again when its player reloads the tournament bracket by hand", "opens the page a signalled
+  return to the tournament bracket reloads without the result its player left", "opens the page a signal reloads at
+  the tournament bracket without the result its player left", "shows the result again when its player reloads by
+  hand after a signalled reload") and `page-reload-at-safe-point.test.ts` ("the page a reload opens").
+- Builder's calls inside the rulings, not maintainer rulings (2026-12-19, by agreement with the coordinating
+  session): "once per server build" holds per tab across reloads, remembered in the tab's `sessionStorage`, because a
+  page whose web host still serves an older bundle than the API would otherwise reload into the same bundle and be
+  signalled again; such a page stays on its bundle, quiet, until a later server build or a new tab, and `state()` still
+  names it stale. The `storage-reclaimed` signal is remembered per tab too, as the page build it signalled, because two tabs on two
+  bundles reclaim each other at every load; a reload onto another bundle is signalled at its own first reclaim. A tab whose `sessionStorage` cannot remember a signal is signalled neither reason, for the same loop; `state()` still names it stale. The clock decoder refuses a clock answer without `build` (the contract requires it since
+  #1144); every hosted producer states it (checked 2026-12-19), so this adds no compatibility read.
+- Code and tests, by slice of #1205:
+  - The page's own build (Q3): `packages/shared-web/browser/page-reload/page-build.ts`; the `vite.config.ts` of
+    `apps/ar-eye-hunter-v1`, `apps/relic-hunters-v1`, `apps/dropworks`, `apps/grumpy-town`, `apps/rallar-black-box`
+    and `apps/rallar-black-box-headless`; `.github/workflows/deploy.yml`,
+    `scripts/hosted-rallar/controller/rallar-public-spa-env.sh`, `rallar-controller-role.sh`,
+    `rallar-games-prod-profile.sh`; `apps/api-v1/src/configuration/decode-api-v1-platform-build.ts`. Tests:
+    `packages/tests/shared-web/page-reload/page-build.test.ts`, `packages/tests/shared/api/platform-build-environment-spellings.ts`,
+    `packages/tests/hetzner/spa-env-script.test.ts`, `packages/tests/hetzner/deploy-release-gate.test.ts`,
+    `packages/tests/hetzner/bun-server-units-script.test.ts`, `packages/tests/hetzner/api-prod-profile-lifecycle.sh`,
+    `apps/api-v1/test/configuration/platform-build-configuration.test.ts`.
+  - Read and compare; the signal port (Q1, Q2): `packages/shared/api/api-config.ts` (`decodeServerTimeResponse`,
+    `computeIsNewerPlatformBuild`), `browser-server-clock.ts`, `read-server-clock-sample.ts`,
+    `read-socket-clock-sample.ts` and `start-default-browser-server-clock-session.ts` under
+    `packages/shared-web/browser/connection/server-clock/`; `browser-page-reload.ts` and
+    `rallar-page-reload-facade.ts` under `packages/shared-web/browser/page-reload/`;
+    `packages/shared-web/browser/connection/browser-transport-runtime.ts`, the composition files and
+    `rallar-facade-contract.ts`. Tests: `packages/tests/shared/api/compute-is-newer-platform-build.test.ts`,
+    `read-server-clock-sample.test.ts`, `read-socket-clock-sample.test.ts`, `browser-server-clock.test.ts`,
+    `browser-server-clock-session.test.ts` and `start-default-browser-server-clock-session.test.ts` under
+    `packages/tests/shared-web/connection/`; `packages/tests/shared-web/page-reload/browser-page-reload.test.ts`;
+    `packages/tests/shared-web/shared-web-public-api-snapshots.test.ts`.
+  - The storage case (Q4): `packages/shared/alm/open-indexed-db-admission-database.ts`
+    (`ALStorageSchemaMismatchError`), `packages/shared/alm/storage/al-storage-unavailable.ts`,
+    `packages/shared/alm/storage/al-storage-health.ts`, `packages/shared-web/browser/al-runtime/browser-al-storage-availability.ts`,
+    `packages/shared-web/browser/session/session-auth-lifecycle.ts`. Tests:
+    `packages/tests/shared/alm/open-indexed-db-admission-database.test.ts`,
+    `packages/tests/shared/alm/storage/al-storage-health.test.ts`, `al-storage-readiness.test.ts`,
+    `al-storage-unavailable.test.ts`, `packages/tests/shared-web/al-runtime/browser-al-reclaim-under-open-session.test.ts`,
+    `packages/tests/shared-web/page-reload/browser-page-reload-connect.test.ts`,
+    `packages/tests/shared-web/session/browser-auth-session-cleanup.test.ts`.
+  - The apps' safe-point reload (Q6): `packages/shared-web/browser/page-reload/page-reload-at-safe-point.ts`,
+    `packages/shared-react/page-reload/use-page-reload-at-safe-point.ts`; the checks
+    `apps/ar-eye-hunter-v1/src/game/arena-runtime/is-arena-reload-safe-point.ts`,
+    `apps/relic-hunters-v1/src/is-relic-reload-safe-point.ts`, `apps/grumpy-town/src/match/is-town-match-reload-safe-point.ts`,
+    `apps/rallar-black-box/src/app/is-operator-reload-safe-point.ts`, wired by each app's `app.tsx` or `main.tsx`,
+    `apps/dropworks/src/multiplayer/workshop-page-reload.ts` and `workshop-view.ts`,
+    `apps/grumpy-town/src/town-page-reload.ts` and `online/online-match.ts`, and
+    `apps/rallar-black-box/src/app/use-operator-page-reload.ts`; the agents' record in
+    `packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-diagnostics.ts`
+    (`startBlackBoxRallarPageReloadRecording`). Tests: `packages/tests/shared-web/page-reload/page-reload-at-safe-point.test.ts`,
+    `packages/tests/dropworks/multiplayer/workshop-view.test.ts`,
+    `packages/tests/grumpy-town/is-town-match-reload-safe-point.test.ts`, `online-match-page-reload.test.ts`,
+    `packages/tests/rallar-black-box/is-operator-reload-safe-point.test.ts`, `use-operator-page-reload.test.ts`,
+    `packages/tests/ar-eye-hunter-v1/app-diagnostics-lifecycle.test.ts`,
+    `packages/tests/relic-hunters/relic-web-app.browser.test.ts`,
+    `packages/tests/shared-test/rallar-browser-runtime/diagnostics.test.ts`.
+  - The director between matches and the result screen (Q7, Q8): the same checks; `reloadIfSignalled` in
+    `page-reload-at-safe-point.ts`; AR Eye's shown outcome in `apps/ar-eye-hunter-v1/src/arena-ui/match-winner-overlay.tsx`
+    (`resolveShownArenaOutcome`), the outcome its player returned from in `use-returned-arena-outcome.ts`, and its
+    "Play again" in `arena-rematch-controls.tsx`; Dropworks' next attempt in
+    `apps/dropworks/src/multiplayer/workshop-view.ts`. Tests: `page-reload-at-safe-point.test.ts`,
+    `app-diagnostics-lifecycle.test.ts`, `packages/tests/ar-eye-hunter-v1/arena-rematch-feedback.test.ts`,
+    `relic-web-app.browser.test.ts`, `is-town-match-reload-safe-point.test.ts`, `workshop-view.test.ts`. The
+    reloaded page's own appointment back in its room: `packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts`
+    ("auto-appoints regular room members when the owner is offline").
+  - The director's hand-over (Q9, Q10): `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/hand-over-arena-director.ts`,
+    `arena-director-offer-answers.ts`, `offer-arena-director-state.ts`, `arena-director-state-recovery.ts`,
+    `arena-director-succession-seat.ts`, `arena-director-away-watch.ts` and `use-arena-director-appointment.ts` beside
+    it; the offer's answer and the recovery's hold in `create-arena-match-runtime.ts` and
+    `acceptance/accept-arena-match-intent.ts`; the scene's hold in `game-actions/use-arena-world-actions.ts`;
+    `isArenaSnapshotBehindCompletedMatch`, `isArenaSnapshotAhead` and `resolveNewestArenaAnswer` in
+    `packages/ar-eye-hunter/arena-match.ts`; `playAgainAfterReload` in
+    `apps/ar-eye-hunter-v1/src/arena-ui/arena-rematch-controls.tsx`; the poll's retry in
+    `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`;
+    `isSignalled` in `page-reload-at-safe-point.ts`; the moved
+    `packages/shared-web/game/director/room-director-succession-runtime.ts`. Tests:
+    `packages/tests/ar-eye-hunter-v1/arena-director-reload-handover.test.ts` (pages with real director relays, through
+    the page's own `handOverDirector`: the hand-over to the page holding the match, not an unsynced one; no answer;
+    the 20 s bound; a refused re-appointment; an abort; a sync request sent again; another room; the solo, series and
+    member directors; a player page that keeps its match from a director without it, and takes a rematch; an offer
+    made again until answered; a hand-over started during the recovery's hold; the newest holder when the election
+    ranks none; a new director that ends its hold when a player leaves during it; a new director that takes a
+    player's completed match and plays on, one that takes a newer revision, one that takes a player's rematch over the
+    completed match it holds, and one that publishes its own arena after the bound),
+    `arena-director-offer-answers.test.ts`, `arena-game-realtime.test.ts` (the scene's hold, the intents judged after
+    it, and an answer naming another session),
+    `packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts` (the closed director tab by presence, the backoff,
+    the backoff of attempts that fail on the network, a present director that stopped heartbeating, its silence
+    counted only while the page's socket is open, the
+    owner page that loads into a room another session directs, a page without the server's time, the claims of a lost
+    seat by a page holding the match and one holding none, the owner's own appointment by succession, a page without a
+    match runtime), `packages/tests/ar-eye-hunter/arena-completed-match-snapshot.test.ts`,
+    `arena-rematch-feedback.test.ts` (a failed hand-over, a replaced director, a player leaving the result mid
+    hand-over), `page-reload-at-safe-point.test.ts`,
+    `packages/tests/shared-web/game/room-director-succession-runtime.test.ts`.
+  - The rehearsal (Q5) is not built in #1205; its follow-up is `plans/active/alm-tab-signal-upgrade.md`.
+- Source: the maintainer's answers in the session of 2026-12-19, relayed by the coordinating session; #1205.
+
+The questions were drafted with a plain explanation, the options and their costs as recorded in #1205's plan entry
+`plans/active/alm-tab-signal-upgrade.md`. The maintainer was shown a shortened plain version of each explanation; the
+option texts were the drafted options with their costs. The shortened wording shown is not recorded here.
+
 ### D1117
 
 - Date: 2026-12-18
@@ -5085,11 +5419,11 @@ The question and its options, word for word as put to the maintainer:
     (`al-outbound-claim-renewal.test.ts`, red too). With #1195 a tab that stops running past the
     rows' end stays #1195's stated limit; no backstop is pending: #1195's owner will not build a
     stored "was claimed" mark.
-  - **The live lease end.** `ALWorkLoop.getClaimLeaseUntilMs(key)` (through
+  - **The live lease end.** `ALWorkLoop.getClaimLeaseUntilMs(claim)` (through
     `ALWorkClaimLeases.getLeaseUntilMs`) answers the held claim's lease end as last renewed, and 0
     once the claim is not held. #1203 has no caller of it: the seam was agreed with #1195's owner,
-    and its consumer, #1195's `resolve-al-session-delivery-end.ts:54`, reads it in place of the
-    first lease end and lands on #1195 after #1203 merges. A merge fact for whichever of the two
+    and its consumer is now the inbound lane (`al-inbound-store-lane.ts`), which hands it to
+    `ALSessionDeliveryEnds` as `ALInboundHeldClaim.getLeaseUntilMs`, never below the first lease end. A merge fact for whichever of the two
     lands second: #1195 (`4edd253861`) made `recovered` a required field of `ALWorkClaim`, which on
     #1203 extends `ALWorkLease`; `renewALWorkLeases` (`packages/shared/alm/work/al-work-queue-port.ts`)
     builds each renewed lease as `{ entry, leaseUntilMs }`, and a release keeps the claim's own
@@ -5214,11 +5548,26 @@ The question and its options, word for word as put to the maintainer:
   `packages/tests/shared-server/integration/postgres/queuebox-reservation-renewal.test.ts`
 - Source: #1203 (its body records the design, the evidence and rulings 1 to 10, quoted here); the
   design was written under #1197 and retired by #1203; readiness plan, item 41 (R28).
+- Amendment, 2026-12-19 (#1213): a renewed claim keeps its work in the commits that fence the
+  claimed row itself. As #1203 built it, a renewal moved the row's `dequeueAudit.startTs`, while the
+  outbound dequeue dispatch (its canonical-fact fence and observed canonical row) and the replay of
+  a retained pending admission (its `pending-admission` fence) still compared the row as first
+  claimed; every commit attempt of a claim held past half the lease conflicted and released the row
+  `RETRY` for a second run. This surfaced as the `rallar-middleware-queue-wake.test.ts` red on
+  `main` (about half of the `Unit tests (2/2)` runs). Those commits now read the claim's row as last
+  renewed at each commit attempt, after any renewal still running has answered
+  (`ALWorkLoop.readClaimEntry(claim)`, by claim identity, which each dispatch's `readClaimedRow`
+  calls). A claim no longer held falls back to the row as first
+  claimed, which the fence refuses once the row has moved (a renewal, a release or another owner's
+  claim); a claim the loop dropped without the row moving still commits, as before #1203. The
+  attempt identity keeps the first reservation's stamp. It restores what this decision ruled, so it
+  took no new ruling. Inbound, the work-row release and the receipt record were checked and do not
+  compare the first-claimed row (#1213's survey).
 
 ### D1118
 
 - Date: 2026-12-19
-- Status: In force
+- Status: In force; amended by D1126
 - Other entries: amends D519, D25, D590.
 - Question: an RTC responder repairs a gap NACK's missing sequences to the requester after the
   control admission judged the requester against the message that revealed the gap only. Should the
@@ -5367,3 +5716,969 @@ The question and its options, word for word as put to the maintainer:
   `packages/tests/shared/multicast/rtc-relay-gap-repair.test.ts`,
   `packages/tests/shared/services/ws-queue-box-server-ordered-repair.test.ts`
 - Source: #1207.
+
+### D1119
+
+- Date: 2026-12-19
+- Status: In force
+- Question: T1 slice 5b. Ruled first on 2026-12-09 (ruling 17 of T1's design). Asked (header "T1
+  open item"): "T1 (RTC-to-WS hand-over) has one recorded open item, and its last slice deletes the
+  plan, so the item needs a new home. Here is the problem. A send can be handed from RTC to WS, and
+  then the server drops one recipient at dequeue. That recipient was already counted as sent in the
+  sender's RTC record. So the next RTC send on the same track looks like a gap to it, and it waits
+  for a message that never comes until its hold expires. What should happen to it?" Options:
+  - "Reproduce, fix first (Recommended)": A red test first on main; if red, a slice 5b fixes it and
+    T1 closes after it. Cost: T1 stays open one slice longer; the fix is in
+    packages/shared/alm/outbound/admission/, where R7 and #1124 are active, so it queues behind
+    them.
+  - "State as a limit, close T1": The limits page gains the line, the backlog keeps the item. Cost:
+    the promise 'the track's order is kept across the hand-over' has a stated hole.
+  - "Queue as own item, close T1": The readiness plan gains a queue item. Cost: the same hole,
+    tracked instead of stated.
+  - Answer: "Reproduce, fix first (Recommended)".
+
+  The red test reproduced it on #1204: expected `{ d: 1 }`, got `{}`. Which correction should be
+  built? The sequence of asks on 2026-12-19; the question text of the first two asks is not
+  recorded:
+  - First ask. Answer: "I don't fully understand option 1. Explain it clearer".
+  - Second ask, after a plain explanation, between "Correct the RTC record, and wait for the
+    report" (A) and "Separate 'dropped' row, and wait for the report" (B), as #1204's description
+    names them. Answer: "I am torn between A and B. Why not B?".
+  - Asked whether to decide now, or whether the builder should first check what depends on the
+    forward-only rule. Answer: "Check first".
+  - The findings, as #1204 summarizes them: `main` relies on forward-only sent positions;
+    setting the entry back fails when two handed-over messages both drop the recipient and needs a
+    fence exemption; the note was correct in every order tested.
+  - Asked: "RTC connection (#1204), dropped recipient after a WS hand-over, asked again with the
+    evidence above: which correction should be built?"
+- Options: "Separate 'dropped' note (Recommended)": the report writes a note per dropped message
+  that the next send consults; entries stay forward-only; the next RTC send after a hand-over waits
+  up to 1 s for the report; ~170 lines in 6 files, one new stored row kind with the same expiry as
+  the entry it corrects, two readers changed; an early-expired note falls back to today's
+  behaviour. "Set the entry back". "Record only when RTC really sends".
+- Decision: "Separate 'dropped' note (Recommended)". As built in #1204:
+  - The note: `toALOutboundDroppedPositionKey` in the shared head's namespace, one row per track,
+    recipient and handed-over sequence, holding the prior that sequence stated for the recipient.
+    Only an ordering report writes it, for each audience member it names dropped whose sequence
+    stated a prior below it, in the commit that writes its sent-position rows, once, with the
+    track's expiry (at least 1 h on the durable pair).
+  - The reader: an RTC send on a shared head lists the track's notes (one list read) and reads a
+    recipient recorded at a dropped sequence at the prior that sequence stated, note by note down;
+    the walk steps only down, so it ends whatever the notes hold.
+  - The wait: the recording carrier's end of the hand-over adds the sequence to the room floor in
+    its commit, so every later RTC send of the track waits up to 1 s for the report from that end
+    on; the WS leg's first admission finds the sequence there and adds nothing. An end retained as
+    work after a conflict adds nothing, since it may run after the report; the WS leg's admission
+    adds it then. So does the WS leg's admission of a row an earlier end ended before the
+    hand-over (a receipt exhausted, say): that hand-over writes neither floor nor stamp
+    (`writeALOutboundMessageEnd`), and every send of the row ran, as on `main`.
+- Reason, as the question or the chosen option gives it: entries stay forward-only, which `main`
+  relies on; setting the entry back fails when two handed-over messages both drop the recipient;
+  the note was correct in every order tested.
+- Limits (`docs/rallar-alm-limits.md`, Carriers): a report later than the 1 s wait, lost or absent
+  leaves the dropped recipient reading the gap until its bounded hold ends (D713); past the wait
+  every recipient reads at least the handed-over sequence, so a late joiner outside the
+  handed-over send's audience holds behind it too, which before 5b it did not. The notes are never
+  pruned and every RTC send of the track lists them; on fake-indexeddb an admission took about 3
+  to 4 ms with 0 or 10 notes on its track, 7 ms with 100 and 55 ms with 500 (p50). A handed-over
+  sequence the WS leg never admits stays on the room floor until its message expires: the WS leg
+  refuses it (capacity, a track's rate), the readmit throws (`writeFallback` in
+  `browser-message-fallback-controller.ts`), or the page closes between the end's commit and the
+  WS admission. No report is asked for, so every RTC send of the track pays the 1 s wait once for
+  it, and past the wait outsiders and late joiners read the sequence and hold behind it until
+  D713's bound; a scratch run measured the next send's wait at 1 068 ms and the one after at
+  54 ms.
+- The AppInbox confirmation of the report's dropped-position rows, ruled on 2026-12-19. Question:
+  "RTC connection (#1204): This writes outside AppInbox. It departs from the rule 'AppInbox is
+  mandatory for every incoming database mutation'. Rows written: one 'dropped-position' row per
+  dropped recipient of a handed-over message, in the page's own ALM outbound store (browser
+  IndexedDB or memory; no server database). Path: an incoming ordering report from the server,
+  ALOutboundOrderingReportAdmission to toALOutboundOrderingReportCommit, in the same fenced commit
+  as the existing sent-position rows. What AppInbox would cost instead: not measured (AppInbox is a
+  server pipeline; this row is browser-local, as its registered sibling rows are). Do you approve
+  the write?" Options: "Approve as built (Recommended)", "Refuse". Answer: "Approve as built
+  (Recommended)". The registry entry `alm-outbound-admission` in
+  [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md) records it.
+- The AppInbox approval (B) of the hand-over end commit's two changes, ruled on 2026-12-19, its own
+  approval and not covered by the dropped-position approval above: the `mayHoldPeerIds` stamp on the
+  ended sent row, and the completion of the message's RTC send rows still new or awaiting their
+  first retry. Question: "RTC connection (#1204): This writes outside AppInbox. It departs from the
+  rule 'AppInbox is mandatory for every incoming database mutation'. It widens an existing write:
+  the hand-over's end commit, in the page's own ALM outbound store (browser IndexedDB or memory; no
+  server database), now also (1) stamps a 'may hold' recipient list on the ended sent-position row
+  and (2) completes the message's RTC send rows that are still new or awaiting their first retry,
+  through the existing ended-sends path. Path: the RTC end of a hand-over, in one fenced commit.
+  What AppInbox would cost instead: not measured (AppInbox is a server pipeline; these rows are
+  browser-local). Do you approve the write?" Options: "Approve as built (Recommended)", "Approve the
+  list, not the row completion", "Refuse". Answer: "Approve as built (Recommended)". The same
+  registry entry records it.
+- Risk 1, in the plan's words: "RTC may already have delivered sequence S to `d` before the
+  hand-over; `d` then drops S as stale if S+1 arrives first." Earlier answer: "Get evidence first
+  (Recommended)". Then, on 2026-12-19, the question: "RTC connection (#1204), the late-RTC-copy
+  risk, with the evidence you asked for. Shown in tests against the real receiver: with the
+  'dropped' note, if RTC had already put message 2 on the wire to d, then the send is handed over
+  and the WS server drops d, arrival order 1, 3, 2 delivers [1, 3] and throws 2 away; main delivers
+  [1, 2, 3]. But if 2 never arrives, the note delivers [1, 3] while main delivers [1] and d's track
+  stalls for good (400 s simulated, nothing more delivered). The bad case needs four things at
+  once: a receipt-tracked hand-over, d's WS down while its RTC link is alive, d still in the room,
+  and 2 arriving after 3 (a relay retry or layout change). Which should be built?" Options:
+  - "Note only recipients RTC cannot have reached (Recommended)": at hand-over, read which
+    recipients RTC already served or confirmed and mark them 'may hold this message'; the report
+    writes no note for them; keeps R7; one read per send row at each hand-over and one per report
+    that names drops; no new row kind; cost not measured; left over: if RTC reached d but the
+    message is lost for good, d stalls as on main.
+  - "Keep as built, state a limit".
+  - "Receiver gives up on a gap after a bound".
+  - "Record every RTC send per recipient".
+- Answer to risk 1: "Note only recipients RTC cannot have reached (Recommended)". As built in #1204:
+  - The stamp: the recording carrier's own end of a hand-over (`writeALOutboundMessageEnd`) reads
+    the RTC row's canonical row and each send row it names, and writes `mayHoldPeerIds` on the
+    ended sent row in the end's commit: every recipient the row records that a send serves which a
+    carrier claimed or sent (RESERVED, COMPLETED, or a counted attempt), or that answered the
+    receipt (acknowledged, outside the audience or refused). A send row gone counts for every
+    recipient, and so does a claimed or sent one that serves every recipient. A send this page
+    completed without sending after its in-memory hand-over mark
+    (`ALOutboundSendControls.recordEndedBeforeEffect`, from the lane's settle-before-effect read),
+    while its row still reads that first claim (attempt 1), and a send no carrier claimed (NEW, or
+    RETRY with no counted attempt: a not-ready carrier submitted nothing) count for none, whomever
+    they serve; a recorded send another tab claimed again after this page's lease lapsed counts. The
+    end commit completes each unclaimed one under its read's guard, as an admission past a
+    superseded sequence does. The decoder
+    refuses a stamp naming a recipient the row does not record.
+  - The report: the WS leg reads the RTC row (one more read, only for a report that names drops)
+    and writes no dropped-position row for a stamped recipient; with no stamp (the row ended
+    another way before the hand-over) it writes none, which is `main`'s behaviour. An end retained
+    as work after a conflict stamps when it runs (`runEnd`, which ends it as `handed-over`); only
+    the floor waits for the WS leg's admission, since a retained end has no `handOverFloorAtMs`.
+  - Proven against `ALInboundMessageRuntime` at `d` (rtc-peer source `b`): RTC sent 2 toward `d`
+    before the hand-over, the WS server drops `d`, arrival 1, 3, 2 delivers [1, 2, 3] and 3 states
+    `d` at 2; RTC never sent 2, the WS server drops `d`, 3 states `d` at 1 and [1, 3] is
+    delivered.
+  - Measured on fake-indexeddb (scratch benchmark, not committed): the end read of a hand-over
+    with one send row takes 2 more store operations (9.1 against 7.15) and about 0.05 to 0.3 ms
+    more; a report naming drops takes 1 more (11 against 10), within the run's noise in time.
+  - Left over, stated in `docs/rallar-alm-limits.md`: if RTC reached `d` (a claimed or sent
+    send, or a receipt answer) but the message is then lost for good, `d` stalls as on `main`
+    until its bounded hold ends (D713) or resync. An end that read a claim in flight, or another
+    tab's claim, counts it as reached.
+- Code and tests:
+  `packages/shared/alm/outbound/admission/sequencing/al-outbound-dropped-positions.ts`,
+  `packages/shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts`,
+  `packages/shared/alm/outbound/admission/to-al-outbound-sent-position-priors.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/compute-al-outbound-sequence-mint.ts`,
+  `packages/shared/alm/outbound/server-control/compute-al-outbound-ordering-report-admission.ts`,
+  `packages/shared/alm/outbound/server-control/read-al-outbound-report-track-positions.ts`,
+  `packages/shared/alm/outbound/message-end/write-al-outbound-message-end.ts`,
+  `packages/shared/alm/outbound/message-end/compute-al-outbound-hand-over-holders.ts`,
+  `packages/shared/alm/outbound/admission/sequencing/read-al-outbound-stored-sends.ts`,
+  `packages/shared/alm/outbound/lane/al-outbound-send-controls.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-ws-leg-origin-record.test.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-hand-over-late-rtc-copy.test.ts`,
+  `packages/tests/shared/alm/outbound/message-end/compute-al-outbound-hand-over-holders.test.ts`,
+  `packages/tests/shared/alm/outbound/message-end/write-al-outbound-hand-over-stamp.test.ts`,
+  `packages/tests/shared/alm/outbound/server-control/to-al-outbound-ordering-report-commit.test.ts`,
+  `packages/tests/shared/alm/outbound/admission/sequencing/al-outbound-dropped-positions.test.ts`,
+  `packages/tests/shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.test.ts`
+- Source: #1204; ruling 17 as T1's design recorded it, at
+  [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/95b78b32bf6b284719222d53b9bb00bf4cd1ca83/plans/active/alm-fallback-continuity.md)
+  on `main` before #1204 deleted the plan.
+
+### D1120
+
+- Date: 2026-12-20
+- Status: In force
+- Question: #1195 round 14 rulings. Four questions ruled by the maintainer, each relayed (R-A2 from
+  the previous owner's hand-over, Q1 to Q3 by the analysis session through the orchestrator); two
+  decisions first made overnight (O1, O2), then ruled by the maintainer in person on 2026-12-20; and
+  the outage-loss question (O5), the lane cell's told start (O3) and the never-settling listener
+  (O4), ruled by the maintainer in person on 2026-12-20, O3 and O4 first decided overnight. The
+  in-person rulings are the maintainer's own picks via question cards, relayed by the analysis
+  session. Then, in person on 2026-12-20, a governing statement on time promises and two rulings
+  that follow from O5: the merge order, and what `buffered-track-drains` requires over RTC.
+- Options: word for word below, the picked option first.
+- Decision:
+  - **R-A2, the two relayed cells.** Question: "What should #1195 do for these two cells
+    (relayed-gap-renewal with receipts, granted-rtc-ordered-relay)?" Answer: "Accept skip here too
+    (Recommended)". Option text: "Both cells pass when the message is delivered in order OR exactly
+    one skip is told, as in the cell you ruled on. Consequence: until the sender is made faster
+    (#1211, slice 4), one lost message on a relayed RTC path will often be skipped rather than
+    repaired; the app is always told. #1195 can go on to ready." Not picked: "Wait longer once the
+    sender answers"; "Hold #1195 for the sender fix".
+  - **Q1, the reason for a message no app code received.** Question as shown: "When an ordered
+    message can never be delivered, the page tells the app once, with a reason. Today the reason is
+    `delivery-unfinished` whenever the page tried to hand the message to the app and that did not
+    complete. That includes two cases where no app code ever received it: the message had already
+    expired before any listener ran, or the only listener left mid-delivery. So an app can be told
+    'delivery unfinished' about a message it never saw. Either way the app is told once and should
+    resync. What should the reason be in those two cases?" Answer: "Keep delivery-unfinished
+    (Recommended)". Option text: "The reason means 'a handler may have run'. The app resyncs either
+    way, so only the wording differs. Consequence: no code or storage change; the limits page
+    already says this; an app cannot tell 'my handler may have half-run' from 'nothing ran'." Not
+    picked: "Exact reason when nothing ran".
+  - **Q2, a conversation dropped at the cap.** Question as shown: "#1195: each browser page
+    remembers its place in at most 256 conversations. When a 257th arrives, the oldest record is
+    dropped. If a message then arrives on the dropped conversation, the page no longer knows where
+    it was, so it starts again and tells the app `started-here` covering messages 1 up to the one
+    before the new message, although the app already received most of those. The app is told once
+    and nothing is silent, but the range it is told is too wide. What should happen for a
+    conversation dropped at the cap?" Answer: "Keep it and state it (Recommended)". Option text:
+    "The app is told once and resyncs. Consequence: no code or storage change; the limits page
+    already states it. The told range stays too wide in this rare case, because an exact range
+    would need the very record the cap just removed." Not picked: "Keep a marker per dropped one",
+    "Raise the cap above 256".
+  - **Q3, `held-message-lost`.** Question as shown: "#1195: when the page skips an ordered message,
+    it tells the app one of eight reasons. Two of them are close: `held-message-expired` means the
+    message's own lifetime ran out while the page was holding it for its turn. `held-message-lost`
+    means the message stated no lifetime, and the page's own retention ended before it could
+    deliver it. You were told about `held-message-lost` earlier and did not object, but it was
+    never ruled, and it is part of the public list apps can see. Should it stay a separate public
+    reason?" Answer: "Keep held-message-lost (Recommended)". Option text: "It says something
+    different: the message did not expire, the page ran out of time to keep it. Consequence: no
+    code change; the public list stays at eight reasons for apps to know." Not picked: "Fold into
+    held-message-expired".
+  - **O1, seed 15: a skip told twice under refused writes. Ruled by the maintainer in person on
+    2026-12-20.** Picked: "Keep it as a limit (Recommended)". Not picked: "Narrow the test's
+    excuse", "Never tell twice". The limits page keeps the stated cost: the rule test does not by
+    itself catch a tab that never renews; that bug has its own unit test. First decided overnight
+    under the maintainer's standing instruction of 2026-12-20 ('Choose evidence first if the
+    recommended option is a hand-wave opinion by an agent. Then choose recommended options through
+    the night.'), by the analysis session, as option (a); the record of that decision follows.
+    Tab A tells a skip, its removal write is refused, its claim renewal is refused, the case's clock
+    jumps; A's 5 s claim lapses and tab B tells the skip again. A claim the storage will not let you
+    renew cannot be held. Options: (a, chosen overnight) state the limit and let the test accept
+    exactly that case: the telling tab committed nothing on that track for at least the claim's
+    length and the second telling is by a different tab; (b) make the claim survive refused writes
+    (longer lease or renewal retries): moves the window, does not close it; (c) leave seed 15 red. A
+    test oracle change made overnight without the maintainer, since ruled as above. Seed-31 caveat:
+    "the widened excuse hides one class the rule used to catch, covered by a unit test instead":
+    with the seed-31 fix reverted the rule test passes, but the committed teller test `b38629044e`
+    fails (2 tests, memory and IndexedDB). Ignoring another tab's claim still fails the rule (pages
+    seeds 1, 5). How often a real browser refuses a tab's every write for 5 s: not measured.
+  - **O2 (C2), a skip told before the app subscribes. Ruled by the maintainer in person on
+    2026-12-20.** Picked: "State it: subscribe first (Recommended)". Not picked: "Replay to a late
+    listener", "Hold the notice for a listener". It stays listed as open against Done, as a stated
+    limit. First decided overnight under the maintainer's standing instruction of 2026-12-20
+    ('Choose evidence first if the recommended option is a hand-wave opinion by an agent. Then
+    choose recommended options through the night.'), by the analysis session, as option (a); the
+    record of that decision follows. A skip told before an app subscribes to
+    `rallar.messages.onOrderingTrackBreak` is lost, and a `local-inbox` reload does not tell it
+    again. Options: (a, chosen overnight) keep it and state "subscribe before connecting"; (b) hold
+    the notice until a first listener, stalling the conversation up to the notice's lifetime when
+    no one listens; needs a shared-web change; (c) tell it again at the next listener without
+    holding deliveries (a bounded replay buffer per page). Why it was not settled overnight: (a) it
+    is a product choice among three behaviours; the maintainer's "try once for each listener" was
+    said about listeners that exist; (b) the maintainer was told earlier, as decided while
+    building, that the notice would wait for the first subscriber; this reverses that, on the
+    finding that a held notice holds back later messages; (c) it leaves one "skip the app is not
+    told" open against the plan's Done section. That a held notice holds back later messages is
+    shown by `al-session-notice-teller.test.ts:151-189` and the code
+    (`al-inbound-delivery-progress.ts:48`, `al-session-notice-teller.ts:141-150`,
+    `compute-al-session-telling.ts:44-51`, `al-inbound-ordered-delivery.ts:430-441`); the stall
+    under option (b) itself is inferred, not built. No first-party app is exposed: Relic Hunters
+    re-reads after every subscribe (connect, then listeners, then the bootstrap read; pinned by
+    "round skip told while connecting" in `relic-hunters-runtime.test.ts`); AR Eye and the
+    black-box app do not use the listener.
+  - **O5, outage loss (the `buffered-track-drains` rtc failure). Ruled by the maintainer in person
+    on 2026-12-20.** Question as shown: "#1195's failed hosted cell is a real loss case. After a
+    short RTC outage a sender resends its backlog out of order, 16 at a time with pauses. A #1195
+    receiver sees a later message while an earlier one is still in the sender's backlog, waits 7 to
+    10.5 s, gives up, then refuses the earlier messages as stale when they arrive. Hosted: 12 of 66
+    delivered, 54 refused. Locally under a 6x CPU throttle the branch fails 5 of 5 and main passes 5
+    of 5 (main never gives up; it can wait forever instead). What should we do?" Answer: "Fix the
+    sender first (Recommended)". Option text: "After an outage the sender resends a conversation's
+    backlog oldest first. Built test-first as its own change, coordinated with #1211 which owns that
+    code. #1195 stays in draft until it lands, then its cell must pass under the 6x throttle. #1195
+    and #1212 land later; no known loss case ships." Not picked: "Land #1195 now, fix sender next",
+    "State the limit, no sender fix", "Shrink the test burst". The sender fix is draft PR #1214
+    (D1128). #1195 changes no cell and no burst. Superseded as far as ordering goes by the merge-order
+    ruling below: #1195 no longer waits for #1214 or #1211, and no 6x run is a condition for it.
+  - **O3 (C3e), the told start of `lost-stream-start-bounded` where a run records no told notice.
+    Ruled by the maintainer in person on 2026-12-20.** Question as shown: "#1195, a test-strength
+    question; nothing changes for apps. When the first message of an ordered conversation never
+    arrives, a tab waits 7 to 10.5 s, tells the app 'started here' and delivers from message 2. Some
+    test-lab runs do not record what the app is told. There the test still sees 2 and 3 arrive in
+    order, 1 never arrive, and the receiver ask for 1, but not the 'started here' notice itself.
+    Overnight I accepted that as a stated gap. How should the start be proven in those runs?"
+    Answer: "Record the notice in the harness (Recommended)". Not picked: "Accept the stated gap",
+    "Add a product diagnostic". Found from the code: the gate `isAlmToldSkipRecorded`
+    (`alm-cell-told-skip-waits.ts`) is false only where a caller of `createAlmConformanceRecipes`
+    passes no `trackBreakListener`: the Hetzner entries (manifests 18 and 22,
+    `hetzner-alm-manifest-entries.ts`, the hosted combined recipe) and unit-test fixtures. The lane
+    (`full-stack-alm-conformance.spec.ts`), local and in every hosted Actions lane, always passes
+    `record`. The Hetzner entries withhold `lost-stream-start-bounded` on its every carrier (D669;
+    pinned in `hetzner-alm-manifest-entries.test.ts`), so no run of the cell went without the
+    notice: the overnight record that the hosted combined recipe ran it unrecorded was wrong. Built
+    (`7f3f254543`, the pin test red first): the cell waits for the told `started-here` 1-1 whatever
+    its caller records; its unrecorded branch, dead in every run, is deleted, and a run that
+    recorded none would fail the wait, not pass without it. No second check was added. The gate
+    stays: other cells use it, and `volatile-default`, which the Hetzner entries carry, uses it to
+    wait for a start-up event of the cell's own connect, which a combined recipe drops. Recording
+    was not turned on for Hetzner: it runs no cell with the told check, it would add told-skip guard
+    waits to every cell it carries, and manifests 18 and 22 stay as recorded. Not proven: nothing
+    left for this cell. The same for the four other cells behind the gate, `715e997592` (one test
+    red first for each: "creates %s with the same commands whatever its caller records" in
+    `alm-cell-told-skip-guard.test.ts`): `hand-over-late-joiner`, `repair-exhausted`,
+    `ordering-skips-told` and the two relayed gap renewal cells, each withheld from Hetzner
+    (`hetzner-alm-manifest-entries.ts` :162, :147, :153, :234 and :235; pinned in
+    `hetzner-alm-manifest-entries.test.ts` :292, :288, :207, :297 and :298). The control-server port
+    model now tells each receiver the gap it gives up. The gate stays for `volatile-default` and
+    `granted-rtc-ordered-relay`. First decided overnight under the maintainer's standing instruction
+    of 2026-12-20, by the analysis session, as a stated gap: the `entered-2` witness not restored,
+    the entry witnessed where no listener is recorded only by 2 and 3 in order, 1 absent, and the
+    sender's gap NACK.
+  - **O4, a message listener that never settles. Ruled by the maintainer in person on 2026-12-20.**
+    Question as shown: "#1195. If an app's message listener for an ordered conversation never
+    finishes (its promise never resolves), that conversation delivers nothing more while the tab is
+    open: every later message waits behind the stuck one, and the app is not told why. Other
+    conversations keep working. It is a bug in the app's listener, but the platform answers it with
+    silence. What should the platform do?" Answer: "State the limit, pin with a test (Recommended)".
+    Not picked: "Stop and tell the app", "Give up and move on". No product change and no timer.
+    Pinned by `al-session-unsettled-listener.test.ts` ("a session whose app listener never settles
+    on one ordered conversation", three cases, memory and IndexedDB; `c48c886806`). It shows more
+    than the question said. The page's lane hands its claims one at a time (`runClaimedWork` in
+    `al-work-loop.ts`; the inbound lane passes no `runClaimGroup`), so the stuck lane delivers
+    nothing more at all: not that conversation, not another conversation on the same carrier
+    (`beside 1`), not an unordered message. Only the page's other carrier's lane delivers on
+    (`other-lane 1`, `other-lane 2`). So "Other conversations keep working" holds only for
+    conversations that arrive over the other carrier. Nothing is told while the stuck copies' rows
+    last (copies living 600 s, run to 90 s, past the claim's 60 s hold ceiling; the stuck
+    conversation has no gap, so no give-up applies). Once their rows end (lifetime plus 10 s; copies
+    living 30 s, run to 120 s) the other lane tells each ordered copy the stuck lane holds:
+    `delivery-unfinished` for the one the listener holds, `held-message-expired` for the others; the
+    unordered copy ends untold; with only the stuck lane running nothing is told. On `main`
+    (84b353ee88) the first case's shape freezes the same: delivered exactly `stuck 1`, `other-lane
+    1`, `other-lane 2` on memory and IndexedDB, no resync. Adapted for main only where it lacks: no
+    session-conversation fixtures (head's `session()` copied inline with a fixed 600 s lifetime,
+    `T0`, the storages and a 0.5 s run loop inline), no told-skip listener and no `appHandOvers`
+    (lanes straight from `createInboundTestRuntime`, ws and rtc on the same stores; "nothing told"
+    read through `onResyncRequired`), only `Date` faked, a 120 s case timeout. First decided
+    overnight under the maintainer's standing instruction of 2026-12-20, by the analysis session, as
+    the limits page's entry (`f3f1ef9628`, "Stated; not measured"), open against the plan's Done.
+  - **O4, again, with the corrected facts. Ruled by the maintainer in person on 2026-12-20.**
+    Question as shown: "The facts behind your 'stuck listener' ruling changed. You ruled 'State the
+    limit, pin with a test' believing one stuck listener freezes one ordered conversation. The new
+    test shows more: an app listener that never finishes stops every message arriving over the same
+    carrier (WS or RTC) on that page, other conversations and unordered messages included, because
+    that carrier's inbound work runs one item at a time. Messages over the page's other carrier keep
+    working. The app is told only via the other carrier, after the stuck message's lifetime plus 10
+    s; with one carrier in use, never. main freezes the same way today (shown for one of three
+    cases; the other two are running). Do you still want it stated as a limit?" Picked: "Keep as a
+    limit, corrected wording (Recommended)". Not picked: "Fix it in its own slice after #1195", "Fix
+    it inside #1195". It supersedes the premise of the first O4 ruling, kept word for word above:
+    one stuck listener stops its carrier's lane, not one conversation. No product change and no
+    timer. Main 84b353ee88, all three cases in head's shape at 34d0a547d4 (memory and IndexedDB,
+    `Tests 6 passed (6)`): delivery matches head in every case (cases 1 and 2 `stuck 1`, `other-lane
+    1`, `other-lane 2`; case 3 `stuck 1`; `beside 1` and the unordered copy never delivered), so
+    main freezes the same way. Telling differs in case 2: main tells the app nothing when the stuck
+    copies' rows end (no `onResyncRequired`, no `omitted` ordering position), where head's other
+    lane tells `delivery-unfinished` and `held-message-expired`; cases 1 and 3 tell nothing on
+    either. Adapted for main only where it lacks: no session-conversation fixtures (head's
+    `session()` inline, with the lifetime as a parameter; `T0` and the storages inline); lanes
+    straight from `createInboundTestRuntime` on one store pair, with no `appHandOvers`; only `Date`
+    faked, as main's `runInboundWorkDueNow` awaits a real `setTimeout(0)`, so no claim renewal runs
+    (main has none); "told" read as `onResyncRequired` on either lane, main's only app callback for
+    it, with `omitted` ordering positions recorded besides; a 600 s case timeout.
+  - **No time promise. Said by the maintainer in person on 2026-12-20, as a governing statement:**
+    "This is not something any application or framework can promise: "the message gets there in
+    under 10 seconds". It is impossible. It is a best-effort promise." It was said about the summary
+    line "the sender must get the repair there in under" the receiver's 7 to 10.5 s wait. What it
+    means for the work is not ruled yet. From then on no claim in the pull request, the plan, the
+    docs or a decision is worded as a time promise: a wait is a setting the page's timers keep as
+    best they can, and a speed is a measurement, stated as one.
+  - **Merge order. Ruled by the maintainer in person on 2026-12-20, typed by the maintainer.**
+    Question as shown: "#1195 makes the receiver give up on a missing ordered message after 7 to
+    10.5 s and tell the app 'skipped'. Today, after a short RTC outage, the sender resends its
+    queued messages out of order (4, 5, 6, 55, 7 …). On main the receiver waits and all arrive. With
+    #1195 it gives up, and late ones are refused: in one hosted run 12 of 64 were delivered and the
+    app was told about the rest; locally it happened 5 of 5 with the CPU slowed 6x and 0 of 5 at
+    normal speed. #1214 makes the sender resend in order (failing test exists, fix not built).
+    Should #1195 wait for #1214?" (Its "12 of 64" counts the 64 buffered sends; the cell sends 66.)
+    Options shown: "Wait for #1214 only (Recommended)"; "Land #1195 now, #1214 after". Answer,
+    typed: "We merge whichever is ready first." It supersedes O5's "Fix the sender first
+    (Recommended)" as far as ordering goes: #1195 no longer waits for #1214 or #1211, and no 6x run
+    is a condition for it.
+  - **`buffered-track-drains` over RTC. Ruled by the maintainer in person on 2026-12-20, their own
+    pick.** Question as shown: "A correction first: the test cell 'buffered-track-drains' over RTC
+    does not block merging. Only its WebSocket run is required; the RTC run is an observation
+    nothing waits for. So #1195 can go green with it red. The cell requires all 66 messages
+    delivered. With #1195 and the sender still resending out of order, it failed in the one hosted
+    RTC run (12 of 66, rest told as skipped) and passes locally at normal speed 5 of 5. How often it
+    fails hosted is not measured. Until #1214 fixes the resend order, what should the cell require
+    over RTC?" Picked: "Leave the test as it is (Recommended)". Not picked: "Accept told skips over
+    RTC"; "Accept skips now, restore in #1214". No assertion of the cell changes; "keep 64"
+    (2026-12-19) stands. Until #1214 lands, `buffered-track-drains` can be red in the RTC
+    observation. Why: after the cell's RTC hold is released the sender resends its held backlog out
+    of sequence order, the receiver gives an earlier sequence up while it still waits at the sender,
+    and refuses the late copies as stale. Nothing is silent: each skip is told to the app. Measured,
+    not promised: hosted run 50596648729 (job 156122129341, head `d5db4bb48a`) delivered 12 of 66;
+    locally, the cell only, head `6132d3e757` failed 5 of 5 under a 6x CPU throttle and passed 5 of
+    5 unthrottled, and `main` passed 5 of 5 both ways. How often it fails hosted is not measured.
+    The RTC run is an observation nothing waits for; the cell's `ws` run is required. Its cause is
+    entered in the lane's flake ledger (`alm-lane-flake-causes.json`, key
+    `rtc/two-agent/buffered-track-drains`), though the ledger lists every failure of that key
+    against it; the entry's text says which failures it explains (a failure whose artifact shows
+    another cause is not explained by it); the ledger is a report and excuses or reruns nothing.
+- Reason, as the picked options give it: R-A2, the app is always told and #1195 can go on to ready;
+  Q1, the app resyncs either way, so only the wording differs; Q2, an exact range would need the
+  record the cap just removed; Q3, the message did not expire, the page ran out of time to keep it.
+  O1 and O2: as each states. O5: no known loss case ships. O3: every run of the cell records the
+  notice, so the existing told check runs in each. O4: as the picked option states, the limit is
+  stated and pinned; ruled again with the corrected facts, the corrected wording. Merge order: as
+  typed. The cell over RTC: the test stays as it is. The principle: no application or framework can
+  promise a delivery time.
+- Limits (`docs/rallar-alm-limits.md`): Q1's entry on `delivery-unfinished` with nothing after it,
+  Q2's on the 256 ordering snapshots, Q3's `held-message-lost` in the entry closed by #1195; O1 and
+  O2 in the entry on telling each skip once, both ruled by the maintainer on 2026-12-20. O5 and the
+  cell over RTC: the entry on a backlog resent out of order after an RTC outage, open until #1214.
+  The principle: the page's reading note that its times are settings or measurements. O3: no
+  limits entry. O4: the entry on a message listener that never settles, ruled by the maintainer on
+  2026-12-20.
+- Code and tests: R-A2,
+  `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/relay-path/relayed-gap-outcome.ts` and
+  `packages/tests/shared-test/alm-relayed-gap-outcome.test.ts`; O1, the excuse
+  `isRetoldPastALapsedClaim` in `packages/tests/shared/alm/inbound/session-gap-rule-checks.ts` and
+  the committed seed 15 case; O2,
+  `packages/tests/shared/alm/inbound/session-conversation/al-session-late-track-break-listener.test.ts`
+  and `apps/relic-hunters-v1/tests/relic-hunters-runtime.test.ts`. Q1 to Q3: no change. O5: no
+  change in #1195; the sender change is #1214's (D1128). The cell over RTC: no assertion changed;
+  its cause entered in
+  `packages/shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-flake-causes.json`. O3,
+  `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/fault-streams/lost-stream-start-bounded.ts`
+  and its pin in `packages/tests/shared-test/alm-conformance-fault-streams.test.ts`; O4,
+  `packages/tests/shared/alm/inbound/session-conversation/al-session-unsettled-listener.test.ts`; the four
+  other cells (`715e997592`), pinned in `packages/tests/shared-test/alm-cell-told-skip-guard.test.ts`.
+- Source: #1195, round 14;
+  [`plans/active/alm-ordered-delivery.md`](../../../plans/active/alm-ordered-delivery.md), section 2.
+
+### D1121
+
+- Date: 2026-12-19
+- Status: In force
+- Question: What is the live delivery contract?
+- Options: recorded below, selected option first unless the answer supplies a separate ruling.
+- Decision: ALM offers immediate events and paced latest values. After any sender pacing, attempt delivery once end to end. Drop on pressure, return the local result without waiting for a queue, a worker or the network (over RTC after signing, as ruled below) and never infer receipt. Enforce topic permission, bounded capacity, duplicate suppression and expiry. WebSocket unicast and ICE candidates come first. Offers and answers require separate evidence.
+- Reason, as the plan states it: The previous signaling worker could leave a short-lived signal waiting until expiry. Staging has independent value for replaceable streams.
+- Code and tests: `packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts`, `examples/room-live-channel/README.md` (existing boundaries).
+- Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
+
+> What should an application be promised when it sends a live message? I recommend one immediate attempt. If the destination or transport can’t accept it now, Rallar reports that outcome and never queues it for later delivery. A successful local write still doesn’t prove receipt.
+>
+> Selected: “One immediate attempt, drop under pressure”
+>
+> Other options: “Allow a short bounded wait for capacity” / “Keep only the latest pending value per stream”
+
+> Rallar’s existing `purpose: 'live'` stages replaceable values such as poses until the next scheduled send. ICE candidates are distinct events. How should apps select immediate delivery?
+>
+> Selected: “Offer two explicit live modes, immediate events and paced latest values”
+>
+> Other options: “Make all live sends immediate and move pacing to applications” / “Keep immediate mode internal to ALM for now”
+
+> Which RTC signals should adopt immediate delivery first? The browser currently retries rejected signaling once after 250 ms because losing an offer can strand negotiation. I recommend ICE candidates first and separate proof of negotiation recovery before moving offers and answers.
+>
+> Selected: “ICE candidates first, then prove offers and answers separately”
+>
+> Other options: “Plan all three together, with explicit negotiation recovery” / “Keep offers and answers on their existing delivery path indefinitely”
+
+> Should the lightweight live path extend all the way from the sending application to the receiving application?
+>
+> Selected: “End-to-end immediate delivery (recommended)”
+>
+> Other options: “Server-side only” / “Server and sender only”
+
+> Which addressing modes should immediate live delivery support?
+>
+> Selected: “Unicast, multicast and room broadcast (recommended)”
+>
+> Other options: “Unicast only” / “Unicast and multicast only”
+
+> What guarantees should immediate live delivery provide?
+>
+> Selected: “No ordering guarantee, with lightweight duplicate protection (recommended)”
+>
+> Other options: “No ordering or duplicate protection” / “Configurable ordering”
+
+> When Rallar receives a live message, how should it invoke application code?
+>
+> Selected: “Invoke immediately without awaiting completion (recommended)”
+>
+> Other options: “Invoke immediately and await completion” / “Dispatch through a separate application execution queue”
+
+> How should Rallar protect itself when applications generate more live traffic than the transport or receiver can handle?
+>
+> Selected: “Bounded capacity at each delivery boundary (recommended)”
+>
+> Other options: “Transport limits only” / “Adaptive capacity management”
+
+> What should the sending application receive when it sends an immediate live message?
+>
+> Selected: “Immediate local result with independent diagnostics (recommended)”
+>
+> Other options: “Fire and forget” / “Optional end-to-end delivery feedback”
+
+> Should immediate live delivery be available over both WebSocket and WebRTC data channels?
+>
+> Selected: “WebSocket and WebRTC (recommended)”
+>
+> Other options: “WebSocket only”
+
+> Who decides whether immediate delivery is allowed?
+>
+> Selected: “Application requests, topic policy authorizes (recommended)”
+>
+> Other options: “Application decides” / “Platform-defined topics only”
+
+> Should paced live delivery reuse the immediate path?
+>
+> Selected: “One lightweight live delivery path with optional sender-side pacing (recommended)”
+>
+> Other options: “Separate delivery implementations”
+
+> Should immediate live messages have a configurable maximum size?
+>
+> Selected: “Configurable limits per transport and topic (recommended)”
+>
+> Other options: “One universal limit of 8 KB” / “Support transparent fragmentation”
+
+> The plan promises that an immediate send returns its result at once, in the same step, on WebSocket and on RTC. But every RTC room send is signed since #1005, so a room member cannot send under another member's name, and signing in the browser cannot be done in the same step (it is asynchronous; all sends today return a promise). What should an immediate send over RTC do? (Asked in a review of the plan, 2026-12-19.)
+>
+> Selected: “Keep signing, result a moment later (Recommended)”
+>
+> Other options: “Unsigned immediate RTC sends” / “Immediate mode on WebSocket only”
+
+### D1122
+
+- Date: 2026-12-19
+- Status: In force
+- Question: When may a replica deliver a live message?
+- Options: recorded below, selected option first unless the answer supplies a separate ruling.
+- Decision: Only with current, scoped, in-memory ownership and permission evidence. PostgreSQL remains authoritative. Propagate changes and reconcile separately. Fence the old owner by acknowledgement or proven safe expiry before activating its successor. Fail closed on uncertainty. This rule concerns the new live path. D860 still governs ordinary local-first replies.
+- Reason, as the plan states it: A stale socket can take a send intended for its successor. A durable read for each signal delays unrelated work behind it.
+- Code and tests: `apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts`, `packages/tests/shared-server/rallar-system/communication/rtc-signaling-cluster-delivery.test.ts` (existing boundaries).
+- Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
+
+> During a reconnect, the old replica may still believe it owns the socket. What should Rallar guarantee? I recommend fencing the old owner before activating the new one. That can delay reconnect if the old replica is unreachable, while ordinary live sends stay immediate.
+>
+> Selected: “Fence the old owner before activation and drop while ownership is uncertain”
+>
+> Other options: “Activate immediately and tolerate brief loss or duplicate delivery during handover” / “During handover, publish through the cluster and deduplicate at the recipient”
+
+> How should a replica determine where to send a live message?
+>
+> Selected: “Maintain a distributed in-memory ownership registry (recommended)”
+>
+> Other options: “Broadcast to every replica” / “Directed routing with broadcast on unknown ownership”
+
+> How should replicas keep their ownership registries synchronized?
+>
+> Selected: “Authoritative PostgreSQL state with event-driven updates and reconciliation (recommended)”
+>
+> Other options: “PostgreSQL notifications only” / “Distributed ownership entirely in memory”
+
+> When a browser reconnects to a different replica, how should we ensure the previous replica stops delivering messages?
+>
+> Selected: “Wait for explicit acknowledgement or lease expiry (recommended)”
+>
+> Other options: “Wait for acknowledgement with a short timeout” / “Immediately activate the new generation”
+
+> How should Rallar maintain the information needed to authorize live traffic?
+>
+> Selected: “Maintain an event-driven, in-memory authorization view (recommended)”
+>
+> Other options: “Reuse the existing room membership cache” / “Validate room membership through PostgreSQL for every message”
+
+> How should we enforce room membership and permissions?
+>
+> Selected: “Maintain authorization at both endpoints (recommended)”
+>
+> Other options: “Authorize only when establishing the peer connection” / “Restrict immediate room delivery to WebSocket”
+
+### D1123
+
+- Date: 2026-12-19
+- Status: In force
+- Question: How do Rallar Server replicas communicate?
+- Options: recorded below, selected option first unless the answer supplies a separate ruling.
+- Decision: Use a general Rallar Server transport. Live delivery defaults to direct native Bun WebSockets over mutually authenticated links. The later transport choice narrows the database-free requirement to that path. An explicit live override may select PostgreSQL NOTIFY for remote publication only. No live fallback. Discover replicas through PostgreSQL and reuse existing leases where possible. Heartbeats never transfer ownership.
+- Reason, as the plan states it: Live delivery needs a direct path independent of database scheduling and a way to compare transports without changing application semantics.
+- Code and tests: `apps/api-v1/src/db/create-postgres-live-ws-notice-transport.ts`, `apps/api-v1/src/db/api-v1-database-lifecycle.ts` (existing boundaries).
+- Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
+
+> For live messages crossing API replicas, should the plan require a transport independent of PostgreSQL? I recommend making that the target, with PostgreSQL retained for connection ownership and recovery. This adds an inter-replica transport to operate.
+>
+> Selected: “Require a database-free live path across replicas”
+>
+> Other options: “Keep PostgreSQL NOTIFY if it can accept immediately or drop” / “Leave the transport choice open pending a measured comparison”
+
+> How should replicas exchange live events? For the current three replicas I recommend persistent, authenticated links directly between replicas, with a replaceable transport interface. A dedicated broker would add infrastructure but could simplify a larger fleet.
+>
+> Answer: “Agreed. Plan it as a general Rallar Server capability with native Bun WebSockets as the first implementation and live delivery as the first consumer. Make it easy to configure between pg notify and bun-ws.”
+>
+> Options: “Direct links between replicas first” / “Use a dedicated pub/sub broker first” / “Define the contract now and compare transports before choosing”
+
+> Should transport selection apply globally or per capability?
+>
+> Selected: “Global default with capability-specific overrides (recommended)”
+>
+> Other options: “Global configuration” / “Explicit configuration per capability”
+
+> How should replicas find each other when they start?
+>
+> Selected: “Automatic discovery through PostgreSQL (recommended)”
+>
+> Other options: “Static configuration” / “Support both”
+
+> What should happen when `bun-ws` is configured but the connection to another replica is unavailable?
+>
+> Selected: “Drop immediately (recommended)”
+>
+> Other options: “Fall back to PostgreSQL NOTIFY” / “Make fallback configurable per capability”
+
+> How should replicas connect to each other?
+>
+> Selected: “Full mesh with one bidirectional connection per pair (recommended)”
+>
+> Other options: “Two directional connections per pair” / “Central relay”
+
+> We agreed that live delivery should be database-free, while also making it easy to switch between `postgres-notify` and `bun-ws`. How should those requirements coexist?
+>
+> Selected: “Support both transports for immediate live delivery (recommended)”
+>
+> Other options: “Require `bun-ws` for immediate live delivery”
+
+> How should Rallar Server replicas establish trust when connecting through `bun-ws`?
+>
+> Selected: “Mutual TLS (recommended)”
+>
+> Other options: “Shared cluster secret” / “Shared secret initially, mutual TLS later”
+
+> How should Rallar determine whether a direct replica connection is healthy enough to carry live traffic?
+>
+> Selected: “Independent transport heartbeats (recommended)”
+>
+> Other options: “Rely on WebSocket connection state” / “Reuse the PostgreSQL server lease for transport health”
+
+### D1124
+
+- Date: 2026-12-19
+- Status: In force
+- Question: How is the design qualified and adopted?
+- Options: recorded below, selected option first unless the answer supplies a separate ruling.
+- Decision: Keep existing package boundaries. Use bounded counters and optional tracing. Require correctness and measured improvement before direct replacement, with no migration, temporary switch or retained superseded path. Prove progressively through 100 browsers. Absolute latency figures are objectives.
+- Reason, as the plan states it: The plan separates measured performance from correctness and keeps one implementation for each responsibility.
+- Code and tests: `packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-observed-queue.ts`, `tests/playwright/rallar-black-box/full-stack-rtc-signaling-postgres.spec.ts` (existing boundaries).
+- Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
+
+> How much instrumentation should the lightweight live path include?
+>
+> Selected: “Always-on lightweight counters with opt-in detailed diagnostics (recommended)”
+>
+> Other options: “Diagnostics disabled by default” / “Full tracing by default”
+
+> How should we introduce the new live delivery architecture?
+>
+> Selected: “Replace the existing implementation immediately”
+>
+> Other options: “Controlled rollout with temporary comparison support (recommended)” / “Retain both delivery implementations permanently”
+
+> What performance targets should the architecture be designed to meet?
+>
+> Selected: “Make architectural and correctness requirements mandatory, with latency targets treated as initial performance objectives until measured.”
+>
+> Other options: “Adopt these targets as mandatory acceptance criteria.” / “Define different targets.”
+
+> At what scale should we consider the new architecture proven?
+>
+> Selected: “Progressive qualification through 100 agents (recommended)”
+>
+> Other options: “75 agents” / “Design for larger scale immediately”
+
+> Is immediate live delivery part of what ALM 1.0 must contain, or does it come after 1.0? The readiness plan's “scope” exit criterion is marked met today, with immediate mode not in it. (Asked in a review of the plan, 2026-12-19.)
+>
+> Selected: “After 1.0, own track (Recommended)”
+>
+> Other options: “Part of 1.0” / “Only the signaling fix is 1.0”
+
+> Where should the new capabilities live in the codebase?
+>
+> Answer: “Use existing Rallar separation of concerns. Use existing Rallar libraries. Do not duplicate implementations. Do not retain legacy. Do not migrate, clean cut off. Keep repo consistent. Delete unused code. Follow repo code guidelines.”
+>
+> Options: “Adopt this separation within the existing Rallar packages.” / “Introduce a separate reusable replica networking package.” / “Keep replica networking inside `apps/api-v1` initially.”
+
+### D1126
+
+- Date: 2026-12-19
+- Status: In force
+- Other entries: amends D25, D686, D1118; confirms D706.
+- Question: three questions from #1210, the faults #1207 (D1118) left behind relays. First, put to
+  the maintainer: under a `hop` or `subtree` receipt, a recipient behind a relay gets no gap
+  repair, by D706, so an ordered recipient placed late loses the sequences it missed, which D1118's
+  F1 record says a resend serves. What should happen? Second, decided by the implementer: during a
+  layout overlap, which hops may a resent copy leave unvisited, so that a relay reaches the frozen
+  recipient its admission states (F4)? Third, put to the maintainer: a relay that already passed a
+  `receiver` or `leader` receipted message on drops the origin's resend as a duplicate, so a
+  recipient a newer layout places below it is never served (F1r, F2). Fix it?
+- Options: the first and third questions', word for word below. The second's: not recorded; none
+  was put to the maintainer.
+- Decision: the first and third ruled by the maintainer, the second decided by the implementer.
+  - **Late-placed recipient under `hop` and `subtree` (F1h): D706 stands and the limit is stated.**
+    Ruled by the maintainer, 2026-12-19, word for word: "Late-placed recipient (#1210): under a hop
+    or subtree receipt, a recipient behind a relay gets no gap repair at all, by an earlier decision
+    (D706). So an ordered recipient placed late loses the messages it missed, and #1207's record
+    says otherwise. No product code uses hop or subtree receipts today. What should happen?"
+    Options: "Keep D706 and state the limit (Recommended)", "Reopen D706: repair under hop and
+    subtree". Answer: "Keep D706 and state the limit (Recommended)".
+    - Three gates keep the repair closed: the relay forwards a gap NACK it holds no row for only
+      under `none` (`packages/shared/alm/inbound/control/al-inbound-control-admission.ts:446-450`,
+      D728 6c); the origin takes only the recipient's own word under a hop receipt
+      (`packages/shared/alm/outbound/control/validate-al-outbound-relayed-nack.ts:27-47`); the
+      recipient signs no gap NACK under `hop`
+      (`packages/shared/alm/inbound/receipt-proof/is-al-inbound-recipient-receipt.ts:43-54`,
+      ruling 19).
+    - What a recipient sees, pinned under `hop` and under `subtree` by
+      `rtc-relay-late-placed-child-hop-gap-repair.test.ts`: the relay leaves its gap NACKs
+      `not-handled` (under `none` it commits the same NACK); the recipient delivers the next
+      sequence after its bounded hold of 7 to 10.5 s from the gap it sees (7.3 to 10.65 s from that
+      sequence's send on that fixture;
+      `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts:125-129`), and never the
+      missed ones; no copy goes to the peer outside the audience. No product caller
+      asks for `hop` or `subtree`.
+    - This corrects D1118's F1 record, whose chosen option names "ordered gap repair" among the
+      resends that serve an unplaced recipient: D706 closes relayed gap recovery under `hop` and
+      `subtree`, so behind a relay that repair runs under `none` only, and a recipient placed below
+      a relay after it missed sequences never gets them there. Under `receiver` a relay that
+      already held the copy dropped the repair as a duplicate; the third ruling below decides that.
+      The limit is stated in the
+      [ALM limits page](../../rallar-alm-limits.md#delivery-and-repeats).
+  - **A resent copy leaves unvisited only the hops it carries toward a recipient it is sent for
+    (F4).** Decided by the implementer. The targeted repair (`toRtcTargetedRepairCopy`) and the
+    origin's missing-recipient retry (`toRtcRetriedCopies`) restamp each copy they keep
+    (`toRtcResentCopy`). A dispatch hop that gets no copy is left unvisited in a copy when, in a
+    layout in force, the layout does not link the hop to this peer, the hop sits in the copy's
+    branch, and a walk from the hop that passes neither this peer nor the copy's hop reaches a
+    recipient, the hop itself included (`resolveRtcCarriedHopPeerIds`,
+    `packages/shared/multicast/dispatch-plan/resolve-rtc-carried-hop-peer-ids.ts`). So a carried
+    hop is a recipient or leads to one, and of two paths through unsent hops to one recipient both
+    are carried. Every other hop of the dispatch stays visited. The recipients are the frozen
+    audience for the targeted repair and the frozen recipients the retry still misses (the frozen
+    audience less the confirmed) for the retry: a confirmed recipient on no way to a missing one
+    stays visited, so the retry never resends to it through the relay. Pinned by
+    `rtc-repair-frozen-audience.test.ts` (the `hop` and `subtree` repairs to a relay with the
+    replaced layout in force, the same after a frozen recipient refused the sequence, and the
+    receiver retry toward a recipient a newer layout places below a relay),
+    `web-rtc-overlay-missing-recipient-repair.test.ts` ("the RTC origin's receiver retry through a
+    relay during a layout overlap (D1118)" and "the RTC origin's targeted repair copy to a relay
+    during a layout overlap (D1126)") and `dispatch-plan/resolve-rtc-carried-hop-peer-ids.test.ts`.
+    - The receiver retry toward a recipient a newer layout places below a relay reaches that
+      recipient's new parent only; the parent passes it on by the third ruling below.
+    - Before, during an overlap the re-plan also addressed the frozen recipient through the replaced
+      layout, so the relay's copy named it visited although only the relay's copy was sent; the
+      relay never forwarded to it and, holding one layout, sent the sequence to a neighbour outside
+      the audience instead.
+    - A hop whose terminal NACK refused the message stays visited in every copy of the retry and
+      of the targeted repair, so neither routes anything through it: both read the refusals of the
+      message (`ALOutboundRepairRequest.refusedPeerIds`), which the targeted repair passes on to its
+      copy (`toRtcTargetedRepairDispatchPlan`). Those are the standing refusals of the receipt row
+      and, under `hop` and `subtree`, whose row expects only the origin's own hops, every recipient
+      the message's NACK history holds a terminal NACK for that the row never counts acked, such as a
+      recipient below a relay (`toALOutboundStandingRefusedPeerIds`,
+      `packages/shared/alm/outbound/control/to-al-outbound-receipt-classes.ts`). The recipient is
+      the NACK's `logicalRecipientPeerId`, never its `fromPeerId`, which a relay that forwards the
+      NACK rewrites to itself, the hop the repair still routes through (pinned by
+      `to-al-outbound-receipt-classes.test.ts`). The history is the
+      one the repair's read already holds (`ALOutboundRepairReadDto.nacks`): no read, row or write
+      is added. Pinned under `hop` and `subtree` by "keeps the recipient that refused ..." in
+      `rtc-repair-frozen-audience.test.ts`. The repair admission and retransmission pass the same
+      refusals on the WS server, whose repair planner does not read them: only the RTC planner's
+      code under `packages/shared/multicast/` reads `refusedPeerIds` (read from the code).
+    - Each unsent carried hop goes to the first kept copy that carries it, so it gets one copy.
+    - A sibling the layout links directly to this peer stays visited, so the copy's hop never owns
+      it (R-S2c-ii-8); each route keeps its own copy, as D573 and D1107 count them
+      (`rtc-two-route-repair-charge.test.ts`, unedited).
+    - A layout in force without an adjacency, or a message without a frozen audience, proves nothing
+      the copy carries: the copy is resent as planned. Only test fixtures build a layout without an
+      adjacency.
+    - The retry keeps the recipients its re-plan states each kept copy serves
+      (`toRtcCopiesAddressedToAny`), and reads the layouts in force only on this path, from the
+      same observation as the accepted layout's adjacency (`RtcRepairPlanner`). A copy that leaves
+      no hop unsent reads no layout.
+    - Unchanged, read from the code (not tested by #1210): the alternate-parent retry
+      (`planRtcAlternateParentRepair`) marks the failed and refused hops visited on purpose, so its
+      fresh plan routes around them; unvisiting one would route back through it. The relay forward
+      retry (`toRtcRelayForwardRetryPlan`) narrows the relay's own forwarding plan to the children
+      its row still owes; the children it drops already answered.
+    - This amends the old contract of `toRtcTargetedRepairCopy` ("the siblings of that peer stay
+      visited and it never owns them") and, for a resent copy, the rule of
+      `toRtcTransportVisitedPeerIds` that a copy names every next hop of its dispatch visited.
+  - **A relay passes the parent's resend under `receiver` and `leader` on to the hops a newer
+    layout places below it (F1r, F2).** Ruled by the maintainer, 2026-12-19, word for word: "Late-placed
+    recipient (#1210): a relay that already passed a receipted message on never passes the sender's
+    retry to a session a newer layout puts below it. The fix widens browser-local stored rows at
+    the relay and lets it resend an already-ended message as a retried forward. Fix it?" Options:
+    "Fix at the relay (Recommended)" (about 80 lines across the receiver's admission and control
+    code and the sender's dispatch: widen or open the relay's record and index on the retry, and
+    add a named rule that lets a relay resend an ended message as a retried forward; restores
+    delivery and the receipt on RTC for receiver and leader receipts; no server write, reverses no
+    decision; cost: edits files the ordered-delivery PR owns (hunks agreed first) and a sender file
+    #1204 touches, so it merges after #1204), "Forward only, no record change", "Leave it and state
+    the limit". Answer: "Fix at the relay (Recommended)".
+    - Before the question the maintainer was told: the fault; who it reaches (AR Eye's match
+      started and ended events, rooms of 5 or more sessions, corrected 1 to 8 s later by WS or a
+      snapshot, the banner can be lost); what the fix writes; that the prototype was green; and what
+      was not checked: real IndexedDB, any browser run, and that the WS server never reaches the
+      new code.
+    - The rule: on the parent's copy of a message under a `receiver` or `leader` receipt, the next
+      hops the relay's current layout names for the retried copy that its relay row never waited on
+      widen the row (`toALInboundWidenedHopsRow`,
+      `packages/shared/alm/inbound/control/to-al-inbound-widened-hops-row.ts`), and the
+      control-owner index gains them under the message's sender, so their answers reach the row
+      (`toALInboundControlOwnersMutation`, `al-inbound-control-rows.ts`). The parent is answered from
+      the widened row, which forwards the copy to the hops it still waits on. A relay with no row
+      opens one for the copy of the peer it first admitted the message from when the receipt does
+      not count it (the `leader` case: a relay that forwarded to nobody; `toALInboundOpenedHopsRow`):
+      the row ends with the status the relay's own ACK states, and that own ACK still goes to the
+      parent again, which may have lost it.
+    - A relay resends an ended message as a retried forward to a late-placed hop only. Its outbound
+      store sends that retried forward although its sent row ended when its own receipt completed
+      or was exhausted: the dispatch of a relay's retried forward under a logical receipt is not
+      refused as `message-ended` when none of the hops it sends through is a child hop the relay's
+      ended forward record already expected, the record's first-dispatch hops
+      (`policy.ackTracking.nextHopPeerIds` of the stored sent row; `isALOutboundEndedForDispatch`,
+      `packages/shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.ts`). The retried
+      copy's plan states its receipt over the hops it sends to alone, so that is what the rule
+      judges (`toRtcRetriedCopyRetransmission`,
+      `packages/shared/multicast/web-rtc-overlay-missing-recipient-repair.ts`). It sends the copy
+      only, past the message's end: it opens no receipt row, rewrites none and arms no ack-timeout,
+      whatever receipt row the end kept (`isALOutboundPastEndRetriedForward`,
+      `packages/shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.ts`), so the relay
+      never settles a receipt for the hops it resends to. A receipt that ended `receipt-exhausted`
+      or refused keeps its row incomplete as the end's final snapshot, so the rule cannot ask
+      whether a receipt row is open: it holds for every retried forward of an ended message that
+      the late-placed hop rule lets through. Pinned by "gets the relay's retried forward to it alone
+      after the relay's receipt ended exhausted ..." in
+      `rtc-relay-late-placed-child-receiver-repair.test.ts`: the kept row stays as it ended, not
+      rewritten to `[c,u]` with a new deadline, and `u` receives the copy. Any other retried
+      forward, under `hop`, `subtree` or no receipt, or of a message that has not ended, keeps its
+      receipt tracking as before (pinned by the "pin: ..." cases of
+      `is-al-outbound-ended-for-dispatch.test.ts`, each of which changes one fact of an ended
+      message's late-placed retried forward). So a relay with no forward record, the `leader`
+      relay that forwarded to nobody, opens its own receipt toward the late-placed hop, which
+      completes on that hop's ACK (pinned in the `leader` case of
+      `rtc-relay-late-placed-child-receiver-repair.test.ts`). Only the relay's retransmission of a copy it admitted from its
+      parent marks its dispatch `retriedForward` (`retransmitAdmittedMessage`, which only
+      `forwardRetriedCopy` in `packages/shared/multicast/web-rtc-overlay-multicast-manager.ts`
+      calls), and an admitted copy is always another sender's message, so the origin's own resends
+      of an ended message are still refused. A child the record expected is still refused
+      (D686): a relay whose receipt toward its child `c` ended `receipt-exhausted` with `c`
+      unconfirmed, and whose inbound row still owes `c`, sends `c` nothing on the parent's next
+      resend, which answers `skipped`/`message-ended`. A retry through `c` and a late-placed hop
+      together is refused whole, to both: the outbound store cannot tell which copy goes to which
+      hop (a prepared copy is opaque there), so it judges the dispatch whole. Pinned by "pin: a
+      child the relay already forwarded to and never heard from ..." and "pin: the parent's resend
+      through that child and a late-placed hop is refused whole ..." in
+      `rtc-relay-late-placed-child-receiver-repair.test.ts`, and by the pins of
+      `is-al-outbound-ended-for-dispatch.test.ts`. The sent row stays ended through the retried
+      forward, so a later retry through `c`, alone or beside the late-placed hop, is still refused:
+      pinned by "pin: after the relay's retried forward to the late-placed hop, a retried forward
+      through the child its ended record expected is still refused" in the same file.
+    - The narrowing to late-placed hops was made after the ruling, by the implementer, to keep D686
+      for the children the ended record already expected; its cost is the mixed case, limit 4
+      below.
+    - What it writes: browser-local ALM store rows only, in the relay's IndexedDB database
+      `rallar-al-runtime` (`packages/shared/alm/al-runtime-stores.ts:151,228`), or in memory on the
+      volatile lane (`:412`). These are class `browser-or-memory`, outside the AppInbox rule, which
+      is a server rule (`docs/app-inbox-direct-write-registry.md:280`); no server row is written.
+      - The relay's inbound store: the control pending row (`set-control-pending`, key
+        `${ns}:control:pending:<msgId>:<senderId>`) and the control owner index
+        (`set-control-owners`, key `${ns}:control:owners:<msgId>`), both through
+        `applyALInboundControlMutation` (`packages/shared/alm/inbound/control/al-inbound-control-rows.ts`);
+        and the effect rows the relay already writes for a retried forward: the `forward-message`
+        effect naming the hops it forwards to, and the `send-control` effects of its answer to the
+        parent (its stored child controls, its own ACK, its terminal ACK).
+      - The relay's outbound store, for the retried forward's dispatch: the message owner row
+        (`set-msg-owner`) and the sent row (`set-sent-message`), which stays ended and gains the new
+        send effect ids (an ended row stays ended on every dispatch, `toSentMessageMutation`, and its
+        dispatch states no new acknowledgement, `toALOutboundCommitSettlements`); the `send-prepared`
+        effect rows of the copies, each marked `pastEnd: true`, an optional field of the existing
+        payload and no new row kind, so the send's guard (kind `past-end`, against `receipted` for
+        every other send) sends the copy although the row ended and reads no receipt row for it
+        (`readALOutboundSendGuards`,
+        `packages/shared/alm/outbound/admission/read-al-outbound-send-guards.ts`); the outbox row it
+        marks `COMPLETED`; and, for an ordered message, the ordering rows every dispatch of it writes
+        (`set-ordering-message` with its head and sent positions). It writes no receipt row, deletes
+        none (the receipt row the relay kept, complete or ended `receipt-exhausted` or refused,
+        stays as every end leaves it), and writes no `ack-timeout` effect (`computeReceiptWrites`,
+        `packages/shared/alm/outbound/compute-al-outbound-dispatch.ts`).
+      - WS: the WS lanes compose no `forwardRetriedCopy`, so their reads name no retried next hop and
+        never reach the inbound branches; pinned by "pin: on a lane that forwards no retried copy
+        ..." in `compute-al-inbound-duplicate-changes.test.ts` and by
+        `al-inbound-ws-relay-retried-copy.test.ts`. No WS lane marks a dispatch `retriedForward`:
+        only `web-rtc-overlay-multicast-manager.ts` calls `retransmitAdmittedMessage` (read from the
+        code, not pinned).
+    - Pinned by `rtc-relay-late-placed-child-receiver-repair.test.ts`: the ordered `receiver` repair,
+      the ack-timeout retry (also with the relay's inbound rows in IndexedDB), and the `leader`
+      send. The relay's second terminal ACK reaches the origin after the receipt completed and is
+      rejected there with no effect.
+    - This amends D25's relay tree, each peer's local hop view, for these receipts: a relay row's
+      child hops are no longer only those of its first admission. It amends D686's "a dispatch
+      answers `skipped`/`message-ended`" for a relay's retried forward under a `receiver` or
+      `leader` receipt.
+    - Four limits, on the [ALM limits page](../../rallar-alm-limits.md#delivery-and-repeats):
+      1. A counted recipient that keeps no row answers with its own ACK only, so a child a newer
+         layout places below it is not served, and the receipt ends `receipt-exhausted` (inferred).
+         Pinned by "pin: a rowless relay its receipt counts opens no row ..." in
+         `compute-al-inbound-duplicate-changes.test.ts` (`toALInboundOpenedHopsRow`).
+      2. The copy of a new parent after the recorded parent left does not widen the row. Pinned by
+         "pin: the origin's copy that reparents the row ..." in the same file.
+      3. A relay's retried forward of an ended message sends the copy only: it opens or rewrites no
+         receipt row and arms no ack-timeout, so the relay never retries toward the new child itself, and only the
+         origin's next resend serves it again (`isALOutboundPastEndRetriedForward`,
+         `packages/shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.ts`). Pinned by
+         `rtc-relay-late-placed-child-receiver-repair.test.ts` (no `receipt-exhausted`, no
+         receipt row and an ended sent row at the relay) and `is-al-outbound-ended-for-dispatch.test.ts`.
+         A relay that kept no forward record, such as the `leader` relay that forwarded to nobody,
+         is outside this limit: its retried forward opens its own receipt toward the new child.
+      4. After the relay's own receipt ended, a retry through a child the ended record expected and
+         a late-placed hop together is refused whole, so the late-placed hop misses that resend too:
+         the outbound store cannot tell one prepared copy's hop from another's. It is reachable only
+         when the relay's receipt ends before its parent's last resend reaches it and the
+         unconfirmed child is still in the relay's layout; the pins inject that resend. Pinned by
+         "pin: the parent's resend through that child and a late-placed hop is refused whole ..."
+         and "pin: after the relay's retried forward to the late-placed hop, ..." in
+         `rtc-relay-late-placed-child-receiver-repair.test.ts`, and "pin: refuses a retried forward
+         to a late-placed hop and a hop the ended record expected, whole" in
+         `is-al-outbound-ended-for-dispatch.test.ts`.
+  - Not decided here: an ordered late joiner's start on a track held at position 0 (F3j), a
+    receiver ordering rule that the ordered-delivery work (#1195) owns.
+- Reason, as the question gives it for the first: "No product code uses hop or subtree receipts
+  today." For the second, the implementer's: a copy serves what its admission states (D1118), and a
+  hop marked visited that no copy reached is never reached. For the third, as the chosen option
+  gives it: "restores delivery and the receipt on RTC for receiver and leader receipts; no server
+  write, reverses no decision".
+- Code and tests: `packages/shared/multicast/dispatch-plan/resolve-rtc-carried-hop-peer-ids.ts`,
+  `packages/shared/alm/outbound/control/to-al-outbound-receipt-classes.ts`,
+  `packages/shared/alm/outbound/al-outbound-message-runtime.ts`,
+  `packages/tests/shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.test.ts`,
+  `packages/tests/shared/alm/outbound/control/to-al-outbound-receipt-classes.test.ts`,
+  `packages/shared/alm/outbound/admission/read-al-outbound-send-guards.ts`,
+  `packages/tests/shared/alm/outbound/al-outbound-send-guards.test.ts`,
+  `packages/shared/alm/inbound/control/to-al-inbound-widened-hops-row.ts`,
+  `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts`,
+  `packages/shared/alm/inbound/control/al-inbound-control-rows.ts`,
+  `packages/shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.ts`,
+  `packages/shared/alm/outbound/compute-al-outbound-dispatch.ts`,
+  `packages/shared/alm/outbound/al-outbound-repair-admission.ts`,
+  `packages/shared/alm/outbound/al-outbound-repair-retransmission.ts`,
+  `packages/tests/shared/alm/inbound/compute-al-inbound-duplicate-changes.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-ws-relay-retried-copy.test.ts`,
+  `packages/tests/shared/multicast/rtc-relay-late-placed-child-receiver-repair.test.ts`,
+  `packages/shared/multicast/web-rtc-overlay-missing-recipient-repair.ts`,
+  `packages/shared/multicast/dispatch-plan/to-rtc-targeted-repair-dispatch-plan.ts`,
+  `packages/shared/multicast/rtc-repair-planner.ts`,
+  `packages/shared/multicast/to-rtc-transport-visited-peer-ids.ts`,
+  `packages/tests/shared/multicast/dispatch-plan/resolve-rtc-carried-hop-peer-ids.test.ts`,
+  `packages/tests/shared/multicast/rtc-repair-frozen-audience.test.ts`,
+  `packages/tests/shared/multicast/web-rtc-overlay-missing-recipient-repair.test.ts`,
+  `packages/tests/shared/multicast/rtc-relay-late-placed-child-hop-gap-repair.test.ts`,
+  `docs/rallar-alm-limits.md`
+- Source: #1210.

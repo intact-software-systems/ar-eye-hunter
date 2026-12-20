@@ -24,6 +24,7 @@ import {
     type BrowserSessionVolatileBound
 } from '@shared-web/browser/connection/create-browser-session-volatile-bound.ts';
 import type { RallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
+import type { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import { createBrowserQueueBoxEngine } from '@shared-web/browser/queuebox/create-browser-queue-box-engine.ts';
 import type { RallarBrowserMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { DEFAULT_REALTIME_DATA_CHANNEL_LANE } from '@shared-web/browser/rallar-realtime-facade.ts';
@@ -57,6 +58,8 @@ import type {
     ALVolatileInboundRuntimeStores
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+import type { ALSessionAppHandOvers } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import {
     ALOrderedTrackRate,
     type ALOrderedTrackRateLimits
@@ -87,6 +90,7 @@ import type { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-ov
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
 import { pairKey } from '@shared/repository/rtt-repository.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { resolveBootstrapDegree } from '@shared/rtc/bootstrap-peer-selection.ts';
 import {
@@ -123,6 +127,7 @@ import {
     readBrowserServerExpiryEpochMs,
     type BrowserServerClockSession
 } from './server-clock/browser-server-clock-session.ts';
+import type { BrowserServerClock } from './server-clock/browser-server-clock.ts';
 import { startDefaultBrowserServerClockSession } from './server-clock/start-default-browser-server-clock-session.ts';
 import { toBrowserHeartbeatOptions } from './to-browser-heartbeat-options.ts';
 
@@ -139,6 +144,9 @@ export interface MiddlewareInitOptions {
     readonly diagnosticsPorts: RallarDiagnosticsPorts;
     /** Where both carriers' inbound runtimes hand a message they can no longer order. */
     readonly onResyncRequired: (resync: ALInboundResyncRequired) => void;
+    readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
+    /** The tab's record of what it handed its consumers, kept apart per session. */
+    readonly appHandOvers: BrowserMessageHandOvers;
     /** The key pair of the session this connect connects, read for it by the session controller; awaited once. */
     readonly publicationCrypto: Promise<PublicationCrypto>;
     /** Built once per page over its WebCrypto; each connect's RTC overlay verifies granted frames with it. */
@@ -158,6 +166,8 @@ export interface MiddlewareInitOptions {
 /** One connect's options: the caller's, and the connect's claim on its session's durable work. */
 export interface BrowserConnectOptions extends MiddlewareInitOptions {
     readonly durableWorkOwnership: ALDurableWorkOwnership;
+    /** Hears the server build each of the connect's adopted clock observations states. */
+    readonly serverBuildSink: BrowserServerClock.ServerBuildSink;
     /** The ICE expiry is server-issued, so the connect judges it with its calibrated server time. */
     readIceCandidates(signal: AbortSignal | undefined, serverNowEpochMs: () => number): Promise<IceConfig>;
 }
@@ -202,6 +212,8 @@ export interface InitialiseBrowserTransportInput {
     readonly creation: BrowserMiddlewareCreation;
     readonly session: AuthSession;
     readonly clientData: ClientInfo;
+    /** The tab's record of what it handed, as this connect's session notes and reads it. */
+    readonly appHandOvers: ALSessionAppHandOvers;
     readonly inboundStores: ALInboundRuntimeStores;
     readonly inboundVolatileStores: ALVolatileInboundRuntimeStores;
     readonly volatileBound: BrowserSessionVolatileBound;
@@ -330,7 +342,8 @@ export async function initialiseMiddleware(
         serverPeerId: apiConfig.clockPeerId ?? apiConfig.serverPeerId,
         readSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.ws,
         signal: options.signal,
-        renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics
+        renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics,
+        serverBuildSink: options.serverBuildSink
     });
     const runtimeStorage = new ALRuntimeStorage();
     let presence: BrowserSessionPresence | undefined;
@@ -422,6 +435,7 @@ export function createBrowserTransportInput(
         connectionId: readBrowserConnectionIdentity(),
         session,
         clientData,
+        appHandOvers: options.appHandOvers.toSessionHandOvers(session.sessionId),
         inboundStores: resolveBrowserSessionALInboundRuntimeStores(clientData.sessionId),
         inboundVolatileStores: createBrowserALVolatileInboundRuntimeStores(
             toBrowserSessionALInboundRuntimeStoreId(clientData.sessionId),
@@ -556,7 +570,9 @@ export function toBrowserWebSocketQueueBoxInput(
         outboundDiagnostics: input.congestionEpisodes.diagnostics,
         outboundSettlements: input.congestionEpisodes.settlements.ws,
         inboundDiagnostics: input.inboundOrderingCounters.sink,
-        onResyncRequired: input.options.onResyncRequired
+        onResyncRequired: input.options.onResyncRequired,
+        onOrderingSkip: input.options.onOrderingSkip,
+        appHandOvers: input.appHandOvers
     };
 }
 
@@ -735,7 +751,9 @@ async function initialiseBrowserRtcTransport(
                 durableWorkOwnership: input.options.durableWorkOwnership,
                 roomAuthorityRefresh: createBrowserRtcGroupSnapshotRefresh(input),
                 inboundDiagnostics: input.inboundOrderingCounters.sink,
-                onResyncRequired: input.options.onResyncRequired
+                onResyncRequired: input.options.onResyncRequired,
+                onOrderingSkip: input.options.onOrderingSkip,
+                appHandOvers: input.appHandOvers
             }
         );
         acquired.rtcRxStreamer = rtcRxStreamer;
@@ -905,7 +923,8 @@ function initBrowserRtcGroupManager(
             rttReportingDegreeLimit: input.options.rttReportingDegreeLimit,
             onDesiredPeerIdsChanged: ({ rttReportingPeerIds }) =>
                 rtcRxStreamer.setRttReportingPeerIds(rttReportingPeerIds),
-            ...createBrowserRtcHeldOfferReleases(webRtcConnectionService)
+            ...createBrowserRtcHeldOfferReleases(webRtcConnectionService),
+            timers: createDefaultTimers()
         }
     );
     webRtcGroupManager.startReconcileWakes();

@@ -25,6 +25,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { EntityStatus, type Key, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import {
     createRuntimeStatePostgresSql,
     requirePostgresDatabaseUrl,
@@ -130,6 +131,8 @@ function createStores(sql: PostgresSql, name: string): ALInboundRuntimeStores {
 /** The server's inbound owner: it orders every track it admits, and its renewal stretch is drawn as 1. */
 function createRuntime(stores: ALInboundRuntimeStores, controls: ALMessage[]): ALInboundMessageRuntime {
     const runtime = new ALInboundMessageRuntime({
+        onOrderingSkip: () => {},
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: SERVER_PEER_ID,
             stores,

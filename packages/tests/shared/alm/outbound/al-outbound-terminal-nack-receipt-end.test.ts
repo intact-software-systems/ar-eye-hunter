@@ -403,7 +403,10 @@ describe('a receipt row written before the refused list existed', () => {
         await writeReceiptRow(fixture, earlierRow);
         const dispose = takeOverDisposal(fixture);
 
-        await expect(fixture.stores.admissionStore.readMessageEnd(fixture.msg.id.msgId)).rejects.toThrow(ALAdmissionCorruptionError);
+        await expect(fixture.stores.admissionStore.readMessageEnd({ msgId: fixture.msg.id.msgId, handsOver: false, readsHandOverFloor: false })).rejects
+            .toThrow(
+                ALAdmissionCorruptionError
+            );
         await expect(fixture.runtime.handOver(fixture.msg.id.msgId)).rejects.toThrow(ALAdmissionCorruptionError);
 
         expect((await fixture.stores.admissionStore.readStoredMessage(fixture.msg.id.msgId))?.ended).toBe(false);

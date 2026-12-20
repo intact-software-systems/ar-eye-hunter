@@ -270,6 +270,7 @@ function createStreamingEndpoint(
         faultPort: createPassThroughTransportFaultPort(),
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs: () => Date.now(),
+        timers: createDefaultTimers(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });
@@ -302,6 +303,7 @@ function createStreamingEndpoint(
     });
     onTestFinished(() => multicast.dispose());
     const streamer = createDefaultWebRtcRxStreamerService({
+        onOrderingSkip: () => {},
         ...clocks,
         multicast,
         publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,

@@ -678,6 +678,7 @@ class RtcReceiveFixture {
             acknowledgementCapture: { evidence: ALInboundAcknowledgementEvidence, batchObservations: this.inboundBatches.batchObservations }
         });
         this.service = shared.createDefaultWebRtcRxStreamerService({
+            onOrderingSkip: () => {},
             multicast: this.multicast,
             publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             sessionId: 'self',

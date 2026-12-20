@@ -63,6 +63,19 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
         expected: { values: ['RallarRecentRooms'], types: [], starExports: [], namespaceExports: [] }
     },
     {
+        filePath: 'packages/shared-web/browser/page-reload/page-reload-at-safe-point.ts',
+        expected: {
+            values: ['PageReloadAtSafePoint', 'startDefaultPageReloadAtSafePoint', 'startPageReloadAtSafePoint'],
+            types: [],
+            starExports: [],
+            namespaceExports: []
+        }
+    },
+    {
+        filePath: 'packages/shared-web/game/director/room-director-succession-runtime.ts',
+        expected: { values: ['PLAYER_HOSTED_ROOM_DIRECTOR_POLICY', 'RoomDirectorSuccessionRuntime'], types: [], starExports: [], namespaceExports: [] }
+    },
+    {
         filePath: 'packages/shared-web/browser/rallar.ts',
         expected: {
             values: [
@@ -97,6 +110,8 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'ALDeliveryState',
                 'ALDurabilityAlgo',
                 'ALInboundOrderingCounters',
+                'ALInboundOrderingSkip',
+                'ALInboundOrderingSkipReason',
                 'ALInboundResyncCursor',
                 'ALOrderedTrackRateLimits',
                 'ALOutboundCongestionEpisodes',
@@ -222,6 +237,10 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'RallarOnChangeOptions',
                 'RallarOperationOptions',
                 'RallarOperationRetryPredicate',
+                'RallarPageReloadFacade',
+                'RallarPageReloadListener',
+                'RallarPageReloadSignal',
+                'RallarPageReloadState',
                 'RallarPeopleEventOptions',
                 'RallarPeopleState',
                 'RallarPerson',
@@ -413,6 +432,8 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'ALDeliveryState',
                 'ALDurabilityAlgo',
                 'ALInboundOrderingCounters',
+                'ALInboundOrderingSkip',
+                'ALInboundOrderingSkipReason',
                 'ALInboundResyncCursor',
                 'ALOrderedTrackRateLimits',
                 'ALOutboundCongestionEpisodes',
@@ -738,6 +759,8 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'ALDeliveryState',
                 'ALDurabilityAlgo',
                 'ALInboundOrderingCounters',
+                'ALInboundOrderingSkip',
+                'ALInboundOrderingSkipReason',
                 'ALInboundResyncCursor',
                 'ALOrderedTrackRateLimits',
                 'ALOutboundCongestionEpisodes',

@@ -149,25 +149,34 @@ readers.
 
 ### Server
 
-| Variable                             | Required          | Default          | Usage                                                                                                                                                                                                                                                                                                                               |
-| ------------------------------------ | ----------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RALLAR_API_CONFIGURATION_PROFILE`   | No                | `dev`            | Selects one exact committed profile.                                                                                                                                                                                                                                                                                                |
-| `RALLAR_API_REPLICA_COUNT`           | No                | `1`              | API processes serving one fleet behind one balancer. Each enforces its share of every per-client limit (rate limits, group admission and other quotas, the password-derivation bound): the configured limit divided by this count, rounded up, never below 1. The Hetzner replica units set it from the replica list.               |
-| `RALLAR_HTTP_HOSTNAME`               | No                | `0.0.0.0`        | HTTP bind address. Every interface by default, as local dev, CI and containers need; the Hetzner API replica units set `127.0.0.1` because Caddy fronts them.                                                                                                                                                                       |
-| `PORT`                               | No                | Profile/defaults | HTTP listen port from `1` through `65535`.                                                                                                                                                                                                                                                                                          |
-| `RALLAR_SHUTDOWN_DEADLINE_MS`        | No                | `60000`          | Bound on the whole graceful stop after SIGTERM/SIGINT; past it the process exits 1. The HTTP drain is force-closed 15 s before it, and that drain must outlast the HTTP idle bound or startup is rejected. The hosted units set it with `TimeoutStopSec` 10 s later. The control server reads it too.                               |
-| `CORS_ORIGINS`                       | No                | Profile/defaults | Exact comma-separated browser origins. Hardened production requires exact HTTPS origins.                                                                                                                                                                                                                                            |
-| `RALLAR_API_BASE_URL`                | No                | Profile/defaults | Canonical public HTTP API URL.                                                                                                                                                                                                                                                                                                      |
-| `RALLAR_WS_BASE_URL`                 | No                | Profile/defaults | Canonical public WebSocket URL.                                                                                                                                                                                                                                                                                                     |
-| `RALLAR_BUILD_ID`                    | With the next     | None             | The full commit id the process was started from (`git rev-parse HEAD`), stated as `build.id` on every clock answer: `GET /api/time` and the socket clock reply. Set both build values or neither; without them the clock answer states `build: null`. The Hetzner API replica units set both from the checkout each rollout starts. |
-| `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS` | With the previous | None             | That commit's committer time in epoch milliseconds (`git show -s --format=%ct HEAD` times 1000), stated as `build.committedAtEpochMs`; it orders two builds whose ids differ.                                                                                                                                                       |
-| `RALLAR_STATE_STRICT_READ_AUTH`      | No                | Profile/defaults | Applies full-state read authorization to client/group list, snapshot, and event reads. SPA statistics retain independent route-local authentication and group-policy checks.                                                                                                                                                        |
+| Variable                             | Required          | Default          | Usage                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------ | ----------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RALLAR_API_CONFIGURATION_PROFILE`   | No                | `dev`            | Selects one exact committed profile.                                                                                                                                                                                                                                                                                  |
+| `RALLAR_API_REPLICA_COUNT`           | No                | `1`              | API processes serving one fleet behind one balancer. Each enforces its share of every per-client limit (rate limits, group admission and other quotas, the password-derivation bound): the configured limit divided by this count, rounded up, never below 1. The Hetzner replica units set it from the replica list. |
+| `RALLAR_HTTP_HOSTNAME`               | No                | `0.0.0.0`        | HTTP bind address. Every interface by default, as local dev, CI and containers need; the Hetzner API replica units set `127.0.0.1` because Caddy fronts them.                                                                                                                                                         |
+| `PORT`                               | No                | Profile/defaults | HTTP listen port from `1` through `65535`.                                                                                                                                                                                                                                                                            |
+| `RALLAR_SHUTDOWN_DEADLINE_MS`        | No                | `60000`          | Bound on the whole graceful stop after SIGTERM/SIGINT; past it the process exits 1. The HTTP drain is force-closed 15 s before it, and that drain must outlast the HTTP idle bound or startup is rejected. The hosted units set it with `TimeoutStopSec` 10 s later. The control server reads it too.                 |
+| `CORS_ORIGINS`                       | No                | Profile/defaults | Exact comma-separated browser origins. Hardened production requires exact HTTPS origins.                                                                                                                                                                                                                              |
+| `RALLAR_API_BASE_URL`                | No                | Profile/defaults | Canonical public HTTP API URL.                                                                                                                                                                                                                                                                                        |
+| `RALLAR_WS_BASE_URL`                 | No                | Profile/defaults | Canonical public WebSocket URL.                                                                                                                                                                                                                                                                                       |
+| `RALLAR_BUILD_ID`                    | With the next     | None             | The full commit id the process was started from (`git rev-parse HEAD`), stated as `build.id` on every clock answer: `GET /api/time` and the socket clock reply. Both or neither; without them it states `build: null`. The Hetzner API and game server units set both; see [Page build](#page-build).                 |
+| `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS` | With the previous | None             | That commit's committer time in epoch milliseconds (`git show -s --format=%ct HEAD` times 1000), stated as `build.committedAtEpochMs`; it orders two builds whose ids differ.                                                                                                                                         |
+| `RALLAR_STATE_STRICT_READ_AUTH`      | No                | Profile/defaults | Applies full-state read authorization to client/group list, snapshot, and event reads. SPA statistics retain independent route-local authentication and group-policy checks.                                                                                                                                          |
 
 The two public URL settings must have the same normalized host, including non-default ports.
 `prod-hardened` rejects a mismatch at startup; other profiles log a warning. The browser also
 checks the resolved WebSocket destination against the API request host before acquiring a ticket.
 For reverse proxies, advertise the public proxy authority rather than an internal listen address.
 The SPA may use a separate origin when its API base URL points directly to the public API.
+
+### Page build
+
+Each browser app's Vite build (`ar-eye-hunter-v1`, `relic-hunters-v1`, `rallar-black-box`,
+`rallar-black-box-headless`, `dropworks`, `grumpy-town`) reads the same two build variables and
+bakes them into its pages (`getPageBuild` in
+[`page-build.ts`](../packages/shared-web/browser/page-reload/page-build.ts)), spelled
+as the API reads them. `deploy.yml` and the Hetzner SPA build pass both from the checkout; a build
+without them bakes in none, and a build with one alone or an invalid one fails.
 
 ### Database
 
@@ -284,6 +293,9 @@ While timing logs are on, the API also writes one `api-process` `heap-sample` ti
 This is a Vite browser app. `vite.config.ts` exposes `VITE_*` and `API_*`
 variables to the client bundle.
 
+Its Vite build also reads `RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`; see
+[Page build](#page-build).
+
 | Variable                         | Required | Default                             | Usage                                                                                                                                                                                                                                                                                  |
 | -------------------------------- | -------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `API_BASE_URL`                   | Yes      | None                                | Read from `import.meta.env` at startup. Configures the shared browser Rallar API client. The app throws `Missing API_BASE_URL` if it is absent.                                                                                                                                        |
@@ -311,6 +323,9 @@ variables.
 
 This is a Vite browser app. `vite.config.ts` exposes `VITE_*` and `API_*`
 variables to the client bundle.
+
+Its Vite build also reads `RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`; see
+[Page build](#page-build).
 
 ### Runtime
 
@@ -381,6 +396,8 @@ variables are relevant too:
   `RALLAR_APP_INBOX_WAIT_JITTER_RATIO`,
   `RALLAR_APP_INBOX_FINISHED_RETENTION_MS`.
 - API config overrides: `RALLAR_API_BASE_URL`, `RALLAR_WS_BASE_URL`.
+- Build: `RALLAR_BUILD_ID`, `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`; the Hetzner game server units set
+  both from their checkout, as the API replica units do.
 - Black-box operator brokerage when used: `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`,
   `RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS`,
   `RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS`.
@@ -391,6 +408,9 @@ This is a Vite browser app and workbench. `vite.config.ts` sets
 `envDir` to the repository root and exposes only `VITE_*` variables to the
 client bundle. Treat `VITE_*` values as public and keep server-only
 `RALLAR_*`, operator, admin, and run-token secrets outside browser builds.
+
+Its Vite build also reads `RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`; see
+[Page build](#page-build).
 
 ### Browser Runtime Bootstrap
 

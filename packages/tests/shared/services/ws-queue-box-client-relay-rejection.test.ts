@@ -587,6 +587,7 @@ async function createOriginClient(): Promise<OriginClient> {
     const settlements: ALDeliverySettlement[] = [];
     const outboundStores = createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeALOutboundTransportMessage });
     const service = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         qosProvider: {},
         outbox: new InMemoryQueueBox(new Map()),
         socket: client,

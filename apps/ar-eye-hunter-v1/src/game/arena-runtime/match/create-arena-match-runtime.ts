@@ -1,3 +1,4 @@
+import { isArenaSnapshotBehindCompletedMatch } from '@ar-eye-hunter/arena-match.ts';
 import { hasValidArenaRematch } from '@ar-eye-hunter/arena-rematch.ts';
 import type {
     Dispatch,
@@ -7,15 +8,17 @@ import type {
 
 import { rallar } from '@shared-web/browser/rallar.ts';
 
-import type { ArenaEvent, ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
+import { GAME_PROTOCOL, type ArenaEvent, type ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { GameRealtimeMessage } from '../../arena-contracts.ts';
 import { createArenaRallarGameMatch, type ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
-import { isCurrentArenaPlayerSession } from '../arena-participation.ts';
+import { isCurrentArenaPlayerSession, isCurrentArenaSpectator } from '../arena-participation.ts';
 import type { ArenaPeerMessageAcceptance } from '../messages/use-arena-peer-message-acceptance.ts';
 import { resolveArenaActiveEvent } from '../state/resolve-arena-active-event.ts';
 import type { ArenaStateAcceptance } from '../state/use-arena-state-acceptance.ts';
 import { acceptArenaMatchInput } from './acceptance/accept-arena-match-input.ts';
 import { acceptArenaMatchIntent } from './acceptance/accept-arena-match-intent.ts';
+import type { ArenaDirectorOfferAnswers } from './arena-director-offer-answers.ts';
+import type { ArenaDirectorStateRecovery } from './arena-director-state-recovery.ts';
 import type { ArenaAcceptedPose } from './to-arena-director-pose-frame.ts';
 
 export interface ArenaMatchRuntimeInput
@@ -29,6 +32,9 @@ export interface ArenaMatchRuntimeInput
     readonly acceptDirectorOutput: (message: GameRealtimeMessage, isCurrent: () => boolean) => void;
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
     readonly arenaSnapshotRef: RefObject<ArenaSnapshot | undefined>;
+    /** The answers to this page's open offer, while it directs the room. */
+    readonly offerAnswers: ArenaDirectorOfferAnswers;
+    readonly stateRecovery: Pick<ArenaDirectorStateRecovery, 'attach' | 'observe' | 'holds' | 'waitForRelease'>;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly roomIdRef: RefObject<string | undefined>;
     readonly setActiveEvent: Dispatch<SetStateAction<ArenaEvent | undefined>>;
@@ -43,10 +49,11 @@ export function createArenaMatchRuntime(
 ): ArenaRallarGameMatchHandle {
     const isCurrent = () => input.isCurrentNetworkGeneration(generation);
     const acceptedPoses = new Map<string, ArenaAcceptedPose>();
-    return createArenaRallarGameMatch({
+    const match = createArenaRallarGameMatch({
         rallar,
         roomId,
-        readSnapshot: () => input.arenaSnapshotRef.current,
+        // A director that is recovering its players' arena answers no sync with its own.
+        readSnapshot: () => input.stateRecovery.holds() ? undefined : input.arenaSnapshotRef.current,
         onPresence: (envelope) => {
             if (isCurrent()) {
                 input.acceptMotionMessage(envelope.senderId, envelope.payload, isCurrent);
@@ -55,6 +62,10 @@ export function createArenaMatchRuntime(
         onInput: (envelope) => acceptArenaMatchInput({ input, generation, acceptedPoses }, envelope),
         onIntent: (envelope) => acceptArenaMatchIntent(input, generation, envelope),
         onEvent: (envelope) => {
+            if (isCurrent() && envelope.payload.kind === 'director-hand-over-offer') {
+                answerArenaHandOverOffer(input, envelope.payload.offerId);
+                return;
+            }
             if (isCurrent() && envelope.payload.kind !== 'director-pose-frame') {
                 input.acceptDirectorOutput(envelope.payload, isCurrent);
             }
@@ -66,31 +77,64 @@ export function createArenaMatchRuntime(
             }
         },
         onSnapshot: (envelope) => {
-            if (!isCurrent() || !hasValidArenaRematch(envelope.payload.match)) {
-                return;
-            }
-            const snapshot = {
-                ...envelope.payload,
-                players: envelope.payload.players.filter((player) =>
-                    isCurrentArenaPlayerSession(player.sessionId, input.nowMs())
-                )
-            };
-            input.arenaSnapshotRef.current = snapshot;
-            input.setArenaSnapshot((previous) => isCurrent() ? snapshot : previous);
-            const nowEpochMs = input.nowMs();
-            input.setActiveEvent((previous) =>
-                isCurrent() ? resolveArenaActiveEvent(previous, envelope.payload.activeEvent, nowEpochMs) : previous
-            );
-            input.setRemoteEvents((previous) => isCurrent() ? envelope.payload.events : previous);
+            acceptArenaSnapshot(input, isCurrent, envelope.payload);
         },
         onSyncRequest: async () => {
-            if (!isCurrent()) {
-                return;
-            }
             const snapshot = input.arenaSnapshotRef.current;
-            if (snapshot) {
+            if (isCurrent() && snapshot && !input.stateRecovery.holds()) {
                 await input.arenaMatchRef.current?.publishSnapshot(snapshot, { reliable: true });
             }
         }
     });
+    input.stateRecovery.attach({
+        match,
+        roomId,
+        readSnapshot: () => input.arenaSnapshotRef.current,
+        adoptSnapshot: (snapshot) => acceptArenaSnapshot(input, isCurrent, snapshot)
+    });
+    match.onStatus(() => input.stateRecovery.observe(match));
+    return match;
+}
+
+/**
+ * The page takes a director's snapshot, or the arena a player answered its new director with, as the room's state; a
+ * snapshot behind the completed match the page holds, which only a director without the room's state sends, is
+ * refused (D1116 Q9).
+ */
+function acceptArenaSnapshot(input: ArenaMatchRuntimeInput, isCurrent: () => boolean, payload: ArenaSnapshot): boolean {
+    if (
+        !isCurrent() || !hasValidArenaRematch(payload.match) ||
+        isArenaSnapshotBehindCompletedMatch(input.arenaSnapshotRef.current, payload)
+    ) {
+        return false;
+    }
+    const snapshot = {
+        ...payload,
+        players: payload.players.filter((player) => isCurrentArenaPlayerSession(player.sessionId, input.nowMs()))
+    };
+    input.arenaSnapshotRef.current = snapshot;
+    input.setArenaSnapshot((previous) => isCurrent() ? snapshot : previous);
+    const nowEpochMs = input.nowMs();
+    input.setActiveEvent((previous) =>
+        isCurrent() ? resolveArenaActiveEvent(previous, payload.activeEvent, nowEpochMs) : previous
+    );
+    input.setRemoteEvents((previous) => isCurrent() ? payload.events : previous);
+    return true;
+}
+
+/** A player page answers its director's offer with the arena it holds, or with none. */
+function answerArenaHandOverOffer(input: ArenaMatchRuntimeInput, offerId: string): void {
+    const match = input.arenaMatchRef.current;
+    const sessionId = rallar.session()?.sessionId;
+    if (!match || !sessionId || isCurrentArenaSpectator() || match.status().directorPeerId === sessionId) {
+        return;
+    }
+    // The director reads the answers it receives; the send's delivery is not awaited.
+    void match.sendIntent({
+        protocol: GAME_PROTOCOL,
+        kind: 'player-hand-over-answer',
+        sessionId,
+        offerId,
+        snapshot: input.arenaSnapshotRef.current ?? null
+    }).catch(() => {});
 }

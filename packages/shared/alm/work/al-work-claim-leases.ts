@@ -1,4 +1,4 @@
-import { toKeyAsString, type Key } from '../../queuebox/ResourceEntry.ts';
+import { toKeyAsString, type Key, type ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import type { Timers } from '../../resilience/timers.ts';
 import { toError } from '../../resilience/to-error.ts';
 import type { ALWorkClaim, ALWorkLease, ALWorkQueuePort, ALWorkRelease } from './al-work-queue-port.ts';
@@ -120,9 +120,26 @@ export class ALWorkClaimLeases {
         return this.live.get(toKeyAsString(key))?.lost.signal ?? AbortSignal.abort(AL_WORK_CLAIM_LOST);
     }
 
-    /** The lease end of the claim of the row at `key` as the store last renewed it; 0 for a row it holds no claim on. */
-    getLeaseUntilMs(key: Key): number {
-        return this.live.get(toKeyAsString(key))?.lease.leaseUntilMs ?? 0;
+    /**
+     * The claim's lease end as the store last renewed it, while it holds its row; 0 once it does not (lost, lapsed,
+     * released, or replaced by a newer claim of the row).
+     */
+    getLeaseUntilMs(claim: ALWorkClaim): number {
+        const live = this.live.get(toKeyAsString(claim.entry.key));
+        return live?.claim === claim ? live.lease.leaseUntilMs : 0;
+    }
+
+    /**
+     * The claim's row as the store last renewed it, its reservation stamp included, once any renewal running has
+     * answered (the store may already hold the stamp it moves); undefined once this claim is not held. It answers by
+     * the claim, not its key: a newer claim of the same row holds a row the older one does not.
+     */
+    async readEntry(claim: ALWorkClaim): Promise<ResourceEntry | undefined> {
+        while (this.renewing !== undefined) {
+            await this.renewing;
+        }
+        const live = this.live.get(toKeyAsString(claim.entry.key));
+        return live?.claim === claim ? live.lease.entry : undefined;
     }
 
     /** Renews every live claim once any is due; joins a renewal already running. */

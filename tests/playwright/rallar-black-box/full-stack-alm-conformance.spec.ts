@@ -402,7 +402,8 @@ function createFamilyScenarios(
         typeId: CONFORMANCE_TYPE_ID,
         deadlineMs: CONFORMANCE_DEADLINE_MS,
         laneFamilies: [family],
-        recoveryOwner: 'record'
+        recoveryOwner: 'record',
+        trackBreakListener: 'record'
     });
 }
 

@@ -19,6 +19,7 @@ import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
@@ -104,6 +105,7 @@ async function createHeldOfferRuntime(pair: HeldOfferPair): Promise<HeldOfferRun
     const queueEngine = new InboxOutboxEngine();
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
     const queueBoxClient = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         qosProvider: {},
         queueEngine,
         socket: new JsonWebSocketClient('ws://signaling-test', createPassThroughTransportFaultPort()),
@@ -142,6 +144,7 @@ async function createHeldOfferRuntime(pair: HeldOfferPair): Promise<HeldOfferRun
             faultPort: createPassThroughTransportFaultPort(),
             createOfferId: new DeterministicRtcOfferIds().createOfferId,
             nowEpochMs: () => Date.now(),
+            timers: createDefaultTimers(),
             writeRetainedSignalsDueNow: (messages) => queueBoxClient.writeRetainedInboxMessagesDueNow(messages),
             peerAdmission: createBrowserRtcPeerAdmission(groupPeerLedger)
         }
@@ -151,7 +154,8 @@ async function createHeldOfferRuntime(pair: HeldOfferPair): Promise<HeldOfferRun
         groupPeerLedger,
         {
             onOverlayAdopted: () => connectionService.writeHeldInboundSignalsDueNow(BROWSER_RTC_STAGE_LAYOUT_MISMATCH_REASON),
-            onReconcilePassEnded: () => {}
+            onReconcilePassEnded: () => {},
+            timers: createDefaultTimers()
         }
     );
     onTestFinished(async () => {

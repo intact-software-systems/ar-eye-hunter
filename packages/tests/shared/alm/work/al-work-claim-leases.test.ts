@@ -37,6 +37,8 @@ interface RenewalHarness {
     readonly workLoop: ALWorkLoop;
     /** `run:<row>`, `renew:<rows>` and `release:<rows>`, in the order they happened. */
     readonly log: string[];
+    /** The latest claim of each row its batches reserved. */
+    readonly claims: ReadonlyMap<string, ALWorkClaim>;
     readonly batches: ALWorkBatchDiagnostics[];
     open(effectId: string): void;
     /** Moves the work clock and the timers, running every timer that falls due on the way. */
@@ -385,7 +387,7 @@ describe('a work loop renewing its live claims', () => {
         const harness = await startRenewalHarness({ answers: { a: 'gated', b: 'gated' } });
         const batch = harness.runBatch();
         await expect.poll(() => harness.log).toEqual(['run:a']);
-        const readLeaseUntilMs = (effectId: string) => harness.workLoop.getClaimLeaseUntilMs(newWorkEntry('AL_TEST', effectId).key);
+        const readLeaseUntilMs = (effectId: string) => harness.workLoop.getClaimLeaseUntilMs(harness.claims.get(effectId)!);
         const claimedAtMs = (await harness.readRow('a'))!.dequeueAudit.startTs!.epochMilliseconds;
         const first = readLeaseUntilMs('a');
 
@@ -410,13 +412,13 @@ describe('a work loop renewing its live claims', () => {
         const harness = await startRenewalHarness({ answers: { a: 'gated' } });
         void harness.runBatch();
         await expect.poll(() => harness.log).toEqual(['run:a']);
-        const key = newWorkEntry('AL_TEST', 'a').key;
+        const claim = harness.claims.get('a')!;
 
         await harness.advance(AL_WORK_CLAIM_HOLD_CEILING_MS - HALF_LEASE_MS - 1);
-        const beforeLapse = harness.workLoop.getClaimLeaseUntilMs(key);
+        const beforeLapse = harness.workLoop.getClaimLeaseUntilMs(claim);
         await harness.advance(1);
 
-        expect({ heldBeforeLapse: beforeLapse > 0, afterLapse: harness.workLoop.getClaimLeaseUntilMs(key) })
+        expect({ heldBeforeLapse: beforeLapse > 0, afterLapse: harness.workLoop.getClaimLeaseUntilMs(claim) })
             .toEqual({ heldBeforeLapse: true, afterLapse: 0 });
     });
 
@@ -428,6 +430,18 @@ describe('a work loop renewing its live claims', () => {
 });
 
 describe('the live claims of a work loop', () => {
+    it('answers the lease end of the claim that holds a row, and none for an older claim of that row', () => {
+        const leases = startClaimLeases({ answers: [] });
+        const older = toTestClaim('a', 10_000);
+        const newer = toTestClaim('a', 25_000);
+        leases.hold([older]);
+        const olderWhileHeld = leases.claims.getLeaseUntilMs(older);
+        leases.hold([newer]);
+
+        expect({ olderWhileHeld, older: leases.claims.getLeaseUntilMs(older), newer: leases.claims.getLeaseUntilMs(newer) })
+            .toEqual({ olderWhileHeld: 10_000, older: 0, newer: 25_000 });
+    });
+
     it('reports a renewal the store did not answer once, tries it again a tenth of the lease later, and loses nothing', async () => {
         const leases = startClaimLeases({ answers: ['reject', 'renew', 'renew'] });
         leases.hold([toTestClaim('a', LEASE_MS)]);
@@ -542,6 +556,48 @@ describe('the live claims of a work loop', () => {
         });
     });
 
+    it('answers a held claim\'s row as the store last renewed it, and none once it is released', async () => {
+        const leases = startClaimLeases({ answers: ['renew', 'renew'] });
+        const claim = toTestClaim('a', LEASE_MS);
+        leases.hold([claim]);
+        const claimed = await leases.claims.readEntry(claim);
+
+        await leases.timers.advance(HALF_LEASE_MS);
+        const renewedOnce = await leases.claims.readEntry(claim);
+        await leases.timers.advance(HALF_LEASE_MS);
+        const renewedTwice = await leases.claims.readEntry(claim);
+        await leases.claims.takeReleases([{ claim, outcome: { status: 'completed' } }]);
+
+        expect({
+            claimed: claimed === claim.entry,
+            renewedOnce: renewedOnce !== undefined && renewedOnce !== claim.entry,
+            renewedTwice: renewedTwice !== undefined && renewedTwice !== renewedOnce,
+            released: await leases.claims.readEntry(claim)
+        }).toEqual({ claimed: true, renewedOnce: true, renewedTwice: true, released: undefined });
+    });
+
+    it('answers a claim a renewal found lost with no row', async () => {
+        const leases = startClaimLeases({ answers: [] });
+        const claim = toTestClaim('a', LEASE_MS);
+        leases.hold([claim]);
+
+        await leases.timers.advance(HALF_LEASE_MS);
+
+        expect(await leases.claims.readEntry(claim)).toBeUndefined();
+    });
+
+    it('answers an older claim of a row a newer claim replaced with no row, never the newer claim\'s row', async () => {
+        const leases = startClaimLeases({ answers: [] });
+        const older = toTestClaim('a', LEASE_MS);
+        const newer = toTestClaim('a', LEASE_MS);
+        leases.hold([older]);
+
+        leases.hold([newer]);
+
+        expect({ older: await leases.claims.readEntry(older), newer: await leases.claims.readEntry(newer) })
+            .toEqual({ older: undefined, newer: newer.entry });
+    });
+
     it('lets a newer claim of a row replace an older one: the older is lost once, aborts, and owes no release', async () => {
         const leases = startClaimLeases({ answers: [] });
         const older = toTestClaim('a', LEASE_MS);
@@ -618,12 +674,12 @@ function startClaimLeases(input: ClaimLeasesInput): ClaimLeasesRun {
 }
 
 function toRenewedLeases(leases: readonly ALWorkLease[], storeNowMs: number): ReadonlyMap<string, ALWorkLease> {
-    return new Map(leases.map((lease) => [toKeyAsString(lease.entry.key), { entry: { ...lease.entry }, leaseUntilMs: storeNowMs + LEASE_MS }]));
+    return new Map(leases.map((lease) => [toKeyAsString(lease.entry.key), { ...lease, entry: { ...lease.entry }, leaseUntilMs: storeNowMs + LEASE_MS }]));
 }
 
 /** A claim of the row `effectId` whose lease the store stamped to end at `leaseUntilMs`. */
 function toTestClaim(effectId: string, leaseUntilMs: number): ALWorkClaim {
-    return { entry: newWorkEntry('AL_TEST', effectId), attempts: 1, leaseUntilMs };
+    return { entry: newWorkEntry('AL_TEST', effectId), attempts: 1, leaseUntilMs, recovered: false };
 }
 
 async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalHarness> {
@@ -633,6 +689,7 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
     const nowMs = () => timers.nowMs() + skippedMs;
     const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(nowMs()));
     const log: string[] = [];
+    const claims = new Map<string, ALWorkClaim>();
     const batches: ALWorkBatchDiagnostics[] = [];
     const batchEnds: ((event: ALWorkBatchDiagnostics) => void)[] = [];
     const gates = new Map(Object.keys(input.answers).map((effectId) => [effectId, Promise.withResolvers<void>()]));
@@ -673,9 +730,9 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
                 selectionFailures += 1;
                 throw new Error('The selection threw');
             }
-            return toTestALWorkReadySelection(
-                await claimable.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })
-            );
+            const reserved = await claimable.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() });
+            reserved.forEach((claim) => claims.set(claim.entry.key.contextId, claim));
+            return toTestALWorkReadySelection(reserved);
         },
         claimSuccessor: undefined,
         runClaimGroup: input.throwingGroup === true
@@ -724,6 +781,7 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
         queue,
         workLoop,
         log,
+        claims,
         batches,
         open: (effectId) => gates.get(effectId)!.resolve(),
         advance: (ms) => timers.advance(ms),

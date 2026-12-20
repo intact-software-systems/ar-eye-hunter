@@ -104,6 +104,29 @@ says why the connection ended: `rallar-disconnect` for the session's own disconn
 reason (`Browser page suspension invalidated its server clock.`, `Remote clock observation has expired.` and the
 like). A page that leaves its room with no command and no auth end therefore names the clock as the cause.
 
+## Page Reload Diagnostics
+
+`rallar.browser.page_reload.signal` carries each reload signal of the agent page's own Rallar runtime, as a `warning`;
+the event's `data` is the signal itself (`rallar.pageReload`,
+[API reference, Page Reload](../../../../docs/rallar-api-reference.md#page-reload)):
+
+- `reason`: `server-build-newer`, with `pageBuild` and `serverBuild`, each `{ id, committedAtEpochMs }`; or
+  `storage-reclaimed`, with `pageBuild`, `null` for a page built without one
+
+An agent page and a headless agent never reload on it (D1116 Q6): they hold the run's progress in memory, so a reload
+would lose or duplicate evidence. They stay on their build until the run ends; the event says the run met a server
+build newer than its agents, or a page of another build reclaimed an agent's ALM storage. The runtime records from its
+construction for the page's life: once for a page already stale then (`rallar.pageReload.state()`), since the
+black-box page installs the runtime only when a run first needs it, after its own facade may have connected and been
+signalled, and then once per signal. `state()` names one reason: a runtime constructed after the page met both
+records only `storage-reclaimed`, which `state()` names first, and records a later newer server build when it is
+signalled. The page signals each reason on its own rule, remembered in the tab, so an agent page records at most one
+signalled event per newer server build and one for reclaimed storage; a tab whose `sessionStorage` cannot remember a
+signal is not signalled, so only a page stale at the runtime's construction records there. The record from `state()`
+is per page life: an agent page reloaded onto the same stale bundle, which the tab does not signal again, records
+once more when its runtime is constructed after that page life met the newer server build or the reclaim, and
+nothing for that page life when its runtime was constructed before.
+
 ## Server Clock Renewal Diagnostics
 
 The connection's server clock renews its observation at half its 30 s maximum age and retries a failed renewal on a
@@ -1387,7 +1410,8 @@ the reclaim). The event's `data` is the event itself:
   reclaim deleted, the old identity row included
 
 A document that opened the database before refuses another schema with
-`ALStorageSchemaMismatchError` and keeps it, with no reset event.
+`ALStorageSchemaMismatchError` and keeps it, with no reset event: each of its stores
+states `health` `failing` with cause `superseded` instead.
 
 ## Storage Diagnostics
 
@@ -1408,12 +1432,14 @@ are the sync points of a paired `agent.reload`.
   `ALStorageUnavailable`: `cause` and `detail`), `lastRecoveryPointAtMs`
   (the store's last recovery point, or `undefined` before its first) and
   `oldestUnsavedAgeMs` (a checkpoint store's oldest unsaved change). A store
-  starts `healthy` without an event and states only a change of status, never
-  one event per send: `failing` at its first storage failure, `healthy` at the
-  first recovery point after it. Every emitted event carries the failure that
-  made it `failing`, and the `healthy` that ends it keeps that failure. A later
-  failure while the store is already `failing` replaces `lastFailure` without
-  an event.
+  starts `healthy` without an event and states only a change of status or of
+  the failure's cause, never one event per send: `failing` at its first storage
+  failure, `failing` again at the first later failure of each other cause,
+  `healthy` at the first recovery point after it. Every emitted event carries the
+  failure that made it `failing`, and the `healthy` that ends it keeps the last
+  failure. A later failure of a cause already stated while the store is
+  `failing` replaces `lastFailure` without an event, so a store whose sends
+  alternate between two causes states each cause once until a recovery point.
 
   A durable lane records a storage failure of its open, of a send's commit, of a
   control, receipt or inbound admission, and of a work batch. A committed send,
@@ -1452,7 +1478,13 @@ are the sync points of a paired `agent.reload`.
   even when the owner throws; without an owner nothing is stated and the
   message is dropped as before. The harness's recording owner, installed by the
   lane-only `rtc.connect.rallar.recoveryOwner: 'record'`, states the same cursor
-  as a `rallar.browser.messages.recovery_owner_invoked` diagnostic.
+  as a `rallar.browser.messages.recovery_owner_invoked` diagnostic. A skip the
+  app is told is no storage event: a page whose connect carries the lane-only
+  `rallar.trackBreakListener: 'record'` states each one its
+  `rallar.messages.onOrderingTrackBreak` listener is told as a
+  `rallar.browser.messages.ordering_track_break` diagnostic whose `data` is the
+  skip (`orderingKey`, `senderId`, `epoch`, `fromSeq`, `throughSeq`, `reason`,
+  `carrier`).
 
 - `ordering-tracks`: `storeId` and `tracks`, the number of ordering snapshots an
   inbound store holds right after the eviction a newly opened track runs (D191):

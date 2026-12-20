@@ -33,7 +33,8 @@ import { toALOutboundEndReceiptBundle } from './control/to-al-outbound-end-recei
 import {
     isALOutboundReceiptRefused,
     toALOutboundReceiptClasses,
-    toALOutboundStandingRefusals
+    toALOutboundStandingRefusals,
+    toALOutboundStandingRefusedPeerIds
 } from './control/to-al-outbound-receipt-classes.ts';
 import {
     toALOutboundHopRefusedFact,
@@ -204,7 +205,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
             recipientScope: read.plan?.recipientScope,
             sessionInvalidation: read.plan?.sessionInvalidation,
             accountView: read.plan?.accountView,
-            refusedPeerIds: [],
+            refusedPeerIds: toALOutboundStandingRefusedPeerIds(read.pendingAck, read.nacks),
             completedHopPeerIds: [],
             repair: read.plan?.repairTracking ?? { enabled: false, algo: 'none', maxAttempts: 0 }
         });

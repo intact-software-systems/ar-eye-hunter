@@ -283,6 +283,7 @@ export function createTestDurableWorkOwnership(owned: boolean): TestDurableWorkO
         owned: value,
         announced,
         isOwned: () => value.peek() === true,
+        ownsAlone: () => value.peek() === true,
         take: () => value.accept(true),
         announceCommit: (commit) => announced.push(commit),
         onForeignCommit: (workType, listener) => {

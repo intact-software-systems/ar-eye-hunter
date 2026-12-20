@@ -76,7 +76,8 @@ const ALM_STORAGE_UNAVAILABLE_CAUSES: Readonly<Record<ALStorageUnavailableCause,
     closed: true,
     evicted: true,
     'transaction-failed': true,
-    'checkpoint-lag': true
+    'checkpoint-lag': true,
+    superseded: true
 };
 
 const ALM_DURABILITY_ALGOS: Readonly<Record<ALDurabilityAlgo, true>> = {

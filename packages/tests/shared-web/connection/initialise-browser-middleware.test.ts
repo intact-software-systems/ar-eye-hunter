@@ -43,6 +43,7 @@ import type {
     ALInboundRuntimeDiagnosticsEvent,
     ALInboundRuntimeDiagnosticsSink
 } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
@@ -50,6 +51,7 @@ import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rall
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
@@ -60,6 +62,7 @@ import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagn
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import '../../setup-browser-indexeddb.ts';
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
@@ -99,9 +102,12 @@ const OPTIONS: BrowserConnectOptions = {
     deliverySettlements: { ws: () => {}, rtc: () => {} },
     diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
     onResyncRequired: () => {},
+    onOrderingSkip: () => {},
+    appHandOvers: new BrowserMessageHandOvers(),
     publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
+    serverBuildSink: () => {},
     durableWorkOwnership: new BrowserALDurableWorkClaim({
         scope: defaultStateScope(),
         sessionId: SESSION.sessionId,
@@ -119,7 +125,7 @@ const OPTIONS: BrowserConnectOptions = {
 beforeEach(() => {
     vi.stubGlobal('fetch', async (url: RequestInfo | URL) => {
         if (String(url).endsWith('/api/time')) {
-            return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() });
+            return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null });
         }
         throw new Error(`Unexpected HTTP request: ${url}`);
     });
@@ -138,7 +144,7 @@ describe('server clock startup gate', () => {
         });
         vi.spyOn(Date, 'now').mockReturnValue(10_020_000);
         vi.spyOn(performance, 'now').mockImplementation(() => monotonicNow);
-        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000_000 }));
+        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000_000, build: null }));
         vi.spyOn(connectionHttp, 'readApiConfig').mockResolvedValue({
             serverPeerId: 'server',
             apiBaseUrl: 'http://test',
@@ -198,7 +204,7 @@ describe('server clock startup gate', () => {
         let timeReads = 0;
         vi.stubGlobal('fetch', async () =>
             ++timeReads === 1
-                ? Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() })
+                ? Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null })
                 : new Response('', { status: 503 }));
         vi.spyOn(connectionHttp, 'readApiConfig').mockResolvedValue({
             serverPeerId: 'server',
@@ -267,6 +273,7 @@ describe('native observation handoff cleanup', () => {
             iceCandidates: { iceServers: [], expiresAtEpochMs: 1000 }
         }, {
             nowEpochMs: () => 1,
+            timers: { ...createDefaultTimers(), nowMs: () => 1 },
             createOfferId: () => 'offer',
             faultPort: createPassThroughTransportFaultPort(),
             signalingDiagnostics: capture.diagnostics,
@@ -327,6 +334,7 @@ describe('the inbound stores a connect hands its two carriers', () => {
             iceCandidates: { iceServers: [], expiresAtEpochMs: 1000 }
         }, {
             nowEpochMs: () => 1,
+            timers: { ...createDefaultTimers(), nowMs: () => 1 },
             createOfferId: () => 'offer',
             faultPort: createPassThroughTransportFaultPort(),
             writeRetainedSignalsDueNow: async () => [],
@@ -337,7 +345,7 @@ describe('the inbound stores a connect hands its two carriers', () => {
         });
         vi.spyOn(Date, 'now').mockReturnValue(10_020_000);
         vi.spyOn(performance, 'now').mockReturnValue(0);
-        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000_000 }));
+        vi.stubGlobal('fetch', async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000_000, build: null }));
         const epochs: number[] = [];
         const carriers: Partial<Record<'ws' | 'rtc', readonly [ALInboundRuntimeStores, ALVolatileInboundRuntimeStores]>> = {};
         const sinks: Partial<Record<'ws' | 'rtc', ALInboundRuntimeDiagnosticsSink | undefined>> = {};
@@ -430,6 +438,19 @@ describe('browser connection construction identity', () => {
         expect(constructed.connectionId).toEqual({ status: 'unavailable', reason: 'identity-source-failed' });
         expect(constructed.clientData).toEqual({ clientId: 'client-1', sessionId: 'session-1', isOnline: true });
         expect(constructed.options).toBe(OPTIONS);
+    });
+
+    it('gives the connect\'s lanes the tab\'s record of what it handed as this session alone reads it', () => {
+        configureBrowserALRuntimeStores(SESSION.sessionId, { scope: defaultStateScope(), diagnosticsPorts: OPTIONS.diagnosticsPorts });
+        const handOvers = new BrowserMessageHandOvers();
+        const handed = { senderId: 'peer-1', msgId: 'message-1' };
+        handOvers.toSessionHandOvers('session-before').noteHanded(handed);
+
+        const constructed = createBrowserTransportInput(SESSION, { ...OPTIONS, appHandOvers: handOvers }, TRANSPORT_DEPENDENCIES);
+        constructed.appHandOvers.noteHanded({ senderId: 'peer-1', msgId: 'message-2' });
+
+        expect(constructed.appHandOvers.isHanded(handed)).toBe(false);
+        expect(handOvers.toSessionHandOvers(SESSION.sessionId).isHanded({ senderId: 'peer-1', msgId: 'message-2' })).toBe(true);
     });
 });
 
@@ -760,6 +781,7 @@ function createConnectionService(): WebRtcConnectionService {
         faultPort: createPassThroughTransportFaultPort(),
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs: () => Date.now(),
+        timers: createDefaultTimers(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });
@@ -890,6 +912,7 @@ describe('failed browser startup owns acquired transport completion', () => {
             const socketClosed = vi.fn();
             vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async (input) => {
                 const service = createDefaultWsQueueBoxClientService({
+                    onOrderingSkip: () => {},
                     qosProvider: {},
                     sessionId: input.clientData.sessionId,
                     serverPeerId: input.serverPeerId,
@@ -1050,6 +1073,7 @@ async function connectWithCarrierDoubles(
     vi.spyOn(JsonWebSocketClient.prototype, 'connect').mockResolvedValue();
     vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async (input) => {
         const queueBox = createDefaultWsQueueBoxClientService({
+            onOrderingSkip: () => {},
             qosProvider: {},
             sessionId: input.clientData.sessionId,
             serverPeerId: input.serverPeerId,

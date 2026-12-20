@@ -45,6 +45,8 @@ export class FakeWorkshopRoom {
     readonly roomRef: GroupRef = { applicationId: 'dropworks', workspaceId: 'default', groupId: 'workshop' };
     readonly sent: FakeWorkshopRoom.Sent[] = [];
     delivers: FakeWorkshopRoom.Delivery = () => true;
+    /** When set, the server refuses every director command with this message. */
+    refusesDirectorCommands: string | undefined = undefined;
     nowMs = 1_000;
     private room: GroupSnapshot;
     private directorRevision = 0;
@@ -164,6 +166,9 @@ export class FakeWorkshopRoom {
         seat: { principalId: string; sessionId: string; },
         command: RoomDirectorSuccession.Command
     ): RoomDirectorOperations.View {
+        if (this.refusesDirectorCommands !== undefined) {
+            throw new Error(this.refusesDirectorCommands);
+        }
         const decision = changeRoomDirectorSuccession({
             snapshot: this.room,
             actor: seat,

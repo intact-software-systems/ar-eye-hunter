@@ -391,6 +391,7 @@ function toRepairControl(message: ALMessage, fromPeerId: string): ALMessage {
 function createWsClient(sessionId: string): WsRecipient {
     const creationNow = () => Temporal.Instant.fromEpochMilliseconds(Date.now());
     const client = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         nowEpochMs: () => Date.now(),
         creationNow,
         outbox: new InMemoryQueueBox(undefined, creationNow),

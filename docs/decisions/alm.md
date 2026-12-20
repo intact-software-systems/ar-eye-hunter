@@ -80,7 +80,7 @@ sentence, or the question); its status.
 - [D22](alm/d1-d476.md#d22): `receiver` becomes a fourth `ALAckAlgo` value, distinct from `hop`, so the conformance matrix row closes … Status: In force.
 - [D23](alm/d1-d476.md#d23): Broadcast-ACK aggregation state lives in memory for `live-only` channels and durably through AppInbox for … Status: In force.
 - [D24](alm/d1-d476.md#d24): WS `seq` and `orderingKey` are client-assigned, not server-issued (2026-09-23). Status: In force; amended by D150.
-- [D25](alm/d1-d476.md#d25): Missing-recipient retry goes through the relay tree, narrowed by the frozen audience, rather than … Status: In force; amended by D1118.
+- [D25](alm/d1-d476.md#d25): Missing-recipient retry goes through the relay tree, narrowed by the frozen audience, rather than … Status: In force; amended by D1118, D1126.
 - [D26](alm/d1-d476.md#d26): The frozen audience is pinned on the existing `GroupSnapshot.group.snapshotVersion`, not a separate audience … Status: In force.
 - [D27](alm/d1-d476.md#d27): A replacement's admission settles its superseded predecessor synchronously, in the same commit, in S2a — … Status: In force.
 - [D28](alm/d1-d476.md#d28): Hosted lifecycle recipes observe receipts on the receiver, where they are local, and correlate afterwards. Status: In force.
@@ -741,7 +741,7 @@ sentence, or the question); its status.
 - [D683](alm/d682-d851.md#d683): The cells: `seeded-loss-stream` returns and `seeded-loss-unreceipted-stream` is new, green in nine runs, with … Status: In force.
 - [D684](alm/d682-d851.md#d684): Finding: after a terminal settlement a sender kept working for the message; three mechanisms, all predating … Status: In force.
 - [D685](alm/d682-d851.md#d685): The maintainer's ruling of 2026-11-19 on D684: "Full fix here" - in this pull request a terminal settlement … Status: In force; confirmed by D922.
-- [D686](alm/d682-d851.md#d686): Part C as built: a terminal settlement ends its message, marked on the stored message row (D685). Status: In force; amended by D751, D1097.
+- [D686](alm/d682-d851.md#d686): Part C as built: a terminal settlement ends its message, marked on the stored message row (D685). Status: In force; amended by D751, D1097, D1126.
 - [D687](alm/d682-d851.md#d687): The lane after part C: twelve cell runs green, a new statement in `repair-exhausted`, and the two-agent … Status: In force.
 - [D688](alm/d682-d851.md#d688): Finding of 2026-11-20: part C dropped a first transmission held past its receipt budget, so `delivery-reload` … Status: In force.
 - [D689](alm/d682-d851.md#d689): The maintainer's ruling of 2026-11-20 on D688: "Receipt waits for first send", and its scope, the first … Status: In force; confirmed by D922.
@@ -761,7 +761,7 @@ sentence, or the question); its status.
 - [D703](alm/d682-d851.md#d703): The maintainer's rulings of 2026-11-21 on receipt truth, part C (the relay statement rules, D642), each asked … Status: In force.
 - [D704](alm/d682-d851.md#d704): Item 2: a relay encodes each control's signed content once per scan, and a retried copy's grouping compares … Status: In force; confirmed by D924.
 - [D705](alm/d682-d851.md#d705): Item 1: with no recorder left a relay forwards the control and the origin judges it (D703 ruling 3; replaces … Status: In force; confirmed by D924.
-- [D706](alm/d682-d851.md#d706): Item 4: one own-word rule for the hop-end, the outside-audience NACK and the relayed gap NACK (D703 ruling 6 … Status: In force.
+- [D706](alm/d682-d851.md#d706): Item 4: one own-word rule for the hop-end, the outside-audience NACK and the relayed gap NACK (D703 ruling 6 … Status: In force; confirmed by D1126.
 - [D707](alm/d682-d851.md#d707): Item 3: the origin reads an honest repeat `duplicate` (D703 ruling 5, "Origin only"). Status: In force; confirmed by D924.
 - [D708](alm/d682-d851.md#d708): Item 5: the WS server refuses an ACK from a captured recipient it never sent the message (D703 ruling 2 … Status: In force; confirmed by D924.
 - [D709](alm/d682-d851.md#d709): Item 5's remainder is inherent: a member speaks only for itself and can ACK before it delivers, or ACK and … Status: In force.
@@ -1167,5 +1167,13 @@ sentence, or the question); its status.
 - [D1113](alm/d962-onwards.md#d1113): Should the holder lease depend on an application database deadline? Status: In force; amended by D1114.
 - [D1114](alm/d962-onwards.md#d1114): How should the application pool limit long PostgreSQL statements? Status: In force; amended by D1115.
 - [D1115](alm/d962-onwards.md#d1115): What happens when a PostgreSQL renewal statement times out? Status: In force.
+- [D1116](alm/d962-onwards.md#d1116): How is an open tab told to reload (C1), and how is the upgrade rule rehearsed (G5): which server build counts, what the page does, how it knows its own build, a database reclaimed under it, and the rehearsal's form? Status: In force.
 - [D1117](alm/d962-onwards.md#d1117): How should the ALM work loop keep the claims it still holds, so that a handler or a batch held past the 10 s lease is not run again? Status: In force.
-- [D1118](alm/d962-onwards.md#d1118): Should the RTC repair target check apply to every frozen room send, so a repair never widens an ordinary send's frozen audience, nor sends a hop-receipted sequence to a hop whose subtree holds none of it; and should a first send over a layout that cannot place a recipient go only to the audience? Status: In force.
+- [D1118](alm/d962-onwards.md#d1118): Should the RTC repair target check apply to every frozen room send, so a repair never widens an ordinary send's frozen audience, nor sends a hop-receipted sequence to a hop whose subtree holds none of it; and should a first send over a layout that cannot place a recipient go only to the audience? Status: In force; amended by D1126.
+- [D1119](alm/d962-onwards.md#d1119): Which correction should T1 slice 5b build for a recipient the WS dequeue drops from a send handed over from RTC? Status: In force.
+- [D1120](alm/d962-onwards.md#d1120): #1195 round 14 rulings: the relayed cells accept one told skip, `delivery-unfinished` and `held-message-lost` stay, a conversation dropped at the cap is stated; O1 and O2, decided overnight, ruled by the maintainer as stated limits; outage loss waits for the sender fix (#1214, D1128); O3, every run of the lane cell records its told start; O4, a never-settling listener stops its lane, a stated limit pinned by a test. Status: In force.
+- [D1121](alm/d962-onwards.md#d1121): Immediate events and paced values share one live path. Status: In force.
+- [D1122](alm/d962-onwards.md#d1122): WebSocket ownership and authorization outside live delivery. Status: In force.
+- [D1123](alm/d962-onwards.md#d1123): Replica transport selection and trust. Status: In force.
+- [D1124](alm/d962-onwards.md#d1124): Live delivery qualification and clean replacement. Status: In force.
+- [D1126](alm/d962-onwards.md#d1126): Should an ordered recipient a relay's layout places late get gap repair under a `hop` or `subtree` receipt, which hops may an RTC copy resent during a layout overlap leave unvisited, and should a relay pass a `receiver` or `leader` resend on to a recipient a newer layout places below it? Status: In force.

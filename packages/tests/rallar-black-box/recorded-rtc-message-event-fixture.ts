@@ -53,7 +53,13 @@ export function createRecordedRtcMessageEvent(input: RecordedRtcMessageEventInpu
         scopeDiagnostics: () => ({})
     });
     const typedChannels = new BlackBoxRallarTypedChannels({
-        messages: { room: unused, readUsage: unused, rtc: { send: unused, onMessage: unused }, ws: { send: unused, onMessage: unused } },
+        messages: {
+            room: unused,
+            readUsage: unused,
+            onOrderingTrackBreak: unused,
+            rtc: { send: unused, onMessage: unused },
+            ws: { send: unused, onMessage: unused }
+        },
         connection: { session: () => undefined },
         resources: createBlackBoxRallarMessagingResourceController({ generation: () => 1, isCurrent: () => true }),
         diagnostics

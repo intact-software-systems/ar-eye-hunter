@@ -1,5 +1,5 @@
 import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
-import type { ALOrderingObservation } from '../../../al-contracts/al-runtime.ts';
+import type { ALOrderingObservation, ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
 import { jsonEquals } from '../../../repository/state-utils.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { ALBufferedOrderedMessageSnapshot } from '../../al-runtime-state-snapshots.ts';
@@ -12,8 +12,10 @@ import type {
     ALInboundOrderedDeliverySnapshot,
     ALInboundResolvedDeliverySnapshot
 } from '../al-inbound-ordering-validation.ts';
-import type { ALInboundIndexedMarker } from './al-inbound-delivered-marker-index.ts';
-import { resolveALOrderingObserverPriorSeq, type ALOrderingObserver } from './resolve-al-ordering-observer-role.ts';
+import { isALSessionConversation } from '../session-conversation/al-session-conversation.ts';
+import { toALSessionDropped, type ALSessionDropped } from '../session-conversation/compute-al-session-telling.ts';
+import type { ALInboundIndexedMarker } from './al-inbound-store-caps.ts';
+import { resolveALOrderingObserverPriorSeq } from './resolve-al-ordering-observer-role.ts';
 
 /** One ordered delivery's completion: what it read, and whether the application was handed the message. */
 export interface ALInboundDeliveryCompletion {
@@ -27,6 +29,12 @@ export interface ALInboundDeliveryCompletion {
     readonly undeliveredOwner: ALInboundUndeliveredOwnerMutation | null;
     /** The `completedThrough` the delivery's readiness found it ready at (`computeALInboundDeliveryCompletion`). */
     readonly readyThrough: number;
+    /**
+     * A session's copy the page will not deliver, stored as a notice in its conversation's record by the same write, so
+     * the app is told of it once, in its place, by the lane that tells notices: its plan refused it at its delivery, or
+     * its delivery ended for good (`ALInboundOrderedDelivery.tellUnfinished`). `null` for any other completion.
+     */
+    readonly dropped: ALSessionDropped | null;
 }
 
 /**
@@ -36,14 +44,15 @@ export interface ALInboundDeliveryCompletion {
  * when the stored `completedThrough` or the stored slot is not the one the completion read, or when those facts place no
  * completion; nothing is written then. The slot's recorded copies are not compared: a held copy that arrives after the
  * release records its pair there, and that copy is answered at its next retry, so it must not undo a completion whose
- * message the application already holds.
+ * message the application already holds. A session's dropped copy stores its notice in its conversation's record and
+ * leaves the progress where it stands: the lane that tells the notice moves it past, so no delivery after it goes first.
  */
 export function computeALInboundDeliveryCompletionMutations(
     completion: ALInboundDeliveryCompletion,
-    storedSlot: ALInboundResolvedDeliverySnapshot | undefined,
-    storedProgress: ALInboundDeliveryProgress | undefined
+    stored: ALInboundDeliveryCompletionStored
 ): Either<'conflict', readonly ALInboundAdmissionMutation[]> {
     const { trackKey, seq, observedProgress } = completion;
+    const { slot: storedSlot, progress: storedProgress, record } = stored;
     if (
         storedSlot === undefined || storedProgress === undefined ||
         storedProgress.completedThrough !== observedProgress.completedThrough ||
@@ -61,18 +70,31 @@ export function computeALInboundDeliveryCompletionMutations(
     if (completes === undefined) {
         return Either.ofLeft('conflict');
     }
+    const noticed = completion.dropped !== null && isALSessionConversation(record)
+        ? toALSessionDropped(record, completion.dropped)
+        : undefined;
     return Either.ofRight([
-        {
-            kind: 'set-delivery-progress',
-            trackKey,
-            value: {
-                completedThrough: completes,
-                expireAtTimestamp: Math.max(storedProgress.expireAtTimestamp, observedProgress.expireAtTimestamp)
+        noticed === undefined
+            ? {
+                kind: 'set-delivery-progress',
+                trackKey,
+                value: {
+                    completedThrough: completes,
+                    expireAtTimestamp: Math.max(storedProgress.expireAtTimestamp, observedProgress.expireAtTimestamp)
+                }
             }
-        },
+            : { kind: 'set-ordering', trackKey, snapshot: noticed },
         { kind: 'delete-buffered', trackKey, seq },
         ...(completion.undeliveredOwner === null ? [] : [completion.undeliveredOwner])
     ]);
+}
+
+/** What the completion's write compares and builds on: the store's slot and progress, and, for a refusal, its record. */
+export interface ALInboundDeliveryCompletionStored {
+    readonly slot: ALInboundResolvedDeliverySnapshot | undefined;
+    readonly progress: ALInboundDeliveryProgress | undefined;
+    /** The track's ordering record; read only for a dropped copy, whose notice a session's record stores. */
+    readonly record: ALOrderingTrackSnapshot | undefined;
 }
 
 /** Every fact of the slot the completion's guard compares: all but the pairs held copies recorded. */
@@ -223,7 +245,6 @@ export interface ToALInboundBufferedPriorSeqsInput {
     /** The track's buffered sequences as its snapshot holds them: one with no copy in `buffered` has lost its slot. */
     readonly bufferedSeqs: readonly number[];
     readonly selfPeerId: string;
-    readonly observer: ALOrderingObserver;
     /** The track's position, no lower than which the WS server reads a carrier prior. */
     readonly lastContiguousSeq: number;
 }
@@ -235,8 +256,8 @@ export interface ToALInboundBufferedPriorSeqsInput {
  * deleted sequence and its rewrite what the lowest deleted slot waited on, which the copy that closes the gap, or the
  * bounded hold, reaches. The next-sequence rule can carry the position onto any deleted sequence of the chain instead,
  * from a stored copy just below it or from the gap-closing copy itself, and the rewrite kept none of them: the track's
- * snapshot still lists each. A session's copy with no prior is absent. At the WS server every stored copy has an entry,
- * empty for a copy with none, so its release tells a stored copy from a sequence whose slot is gone.
+ * snapshot still lists each. They are the WS server's: every stored copy has an entry, empty for a copy with none, so its
+ * release tells a stored copy from a sequence whose slot is gone.
  */
 export function toALInboundBufferedPriorSeqs(
     input: ToALInboundBufferedPriorSeqsInput
@@ -247,7 +268,7 @@ export function toALInboundBufferedPriorSeqs(
         const recordPriorSeq = resolveALOrderingObserverPriorSeq({
             msg: copy.msg,
             selfPeerId: input.selfPeerId,
-            observer: input.observer,
+            observer: 'every-track',
             lastContiguousSeq: input.lastContiguousSeq
         });
         const waitedPriorSeq = computeALOrderingWaitedPriorSeq(copy.plan.orderingRuntime);
@@ -256,7 +277,7 @@ export function toALInboundBufferedPriorSeqs(
             : vanishedSeqs.filter((seq) => waitedPriorSeq < seq && seq < copy.seq);
         const priorSeqs = [...new Set([recordPriorSeq, waitedPriorSeq, ...passedSeqs])]
             .filter((priorSeq) => priorSeq !== undefined);
-        return priorSeqs.length === 0 && input.observer !== 'every-track' ? [] : [[copy.seq, priorSeqs]];
+        return [[copy.seq, priorSeqs]];
     }));
 }
 

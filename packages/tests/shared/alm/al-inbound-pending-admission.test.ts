@@ -47,6 +47,7 @@ import {
 import '../../setup-browser-indexeddb.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
 
 const PENDING_SOURCE: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: 'sender' };
@@ -1056,6 +1057,8 @@ async function retainConflictedAdmission(stores: ALInboundRuntimeStores): Promis
 
 function runtimeDependencies(stores: ALInboundRuntimeStores, delivered: ALMessage[], controls: ALMessage[]): ALInboundMessageRuntime.Dependencies {
     return {
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
+        onOrderingSkip: () => {},
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,

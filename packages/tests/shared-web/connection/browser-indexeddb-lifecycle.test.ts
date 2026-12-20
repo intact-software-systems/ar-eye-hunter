@@ -14,21 +14,24 @@ import { initialiseMiddleware } from '@shared-web/browser/connection/initialise-
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import * as heartbeat from '@shared-web/browser/session/browser-session-heartbeat.ts';
 import * as stateSnapshots from '@shared-web/browser/state-read/refresh-state-snapshots.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-ownership.ts';
 import * as auth from '@shared/api/auth.ts';
 import { readIndexedDbRequest, readIndexedDbTransaction } from '@shared/persistence/indexed-db-request.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import '../../setup-browser-indexeddb.ts';
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
+import { QUIET_PAGE_RELOAD } from '../page-reload/page-reload-fixtures.ts';
 
 beforeEach(() => {
     vi.stubGlobal('fetch', async (url: RequestInfo | URL) => {
         if (String(url).endsWith('/api/time')) {
-            return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() });
+            return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null });
         }
         throw new Error(`Unexpected HTTP request: ${url}`);
     });
@@ -55,7 +58,7 @@ describe('browser IndexedDB terminal ownership', () => {
             });
             return request;
         });
-        const runtime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const runtime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => {
             runtime.shutdown();
             for (const database of opened) {
@@ -83,6 +86,8 @@ describe('browser IndexedDB terminal ownership', () => {
             deliverySettlements: { ws: () => {}, rtc: () => {}, holds: () => false },
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -170,10 +175,13 @@ describe('browser IndexedDB terminal ownership', () => {
                 deliverySettlements: { ws: () => {}, rtc: () => {} },
                 diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
                 onResyncRequired: () => {},
+                onOrderingSkip: () => {},
+                appHandOvers: new BrowserMessageHandOvers(),
                 publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
                 publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
                 topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
                 durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
+                serverBuildSink: () => {},
                 readIceCandidates: (signal) => connectionHttp.readIceCandidates({ signal }),
                 scope: { applicationId: 'indexeddb-lifecycle', workspaceId: 'failure' }
             }

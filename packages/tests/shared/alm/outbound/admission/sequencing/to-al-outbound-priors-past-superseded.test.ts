@@ -3,13 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { newALMulticastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALOrderingTrackSnapshot } from '@shared/al-contracts/al-runtime.ts';
 import { computeALOrderingObservation, type ALOrderingAcceptance } from '@shared/alm/compute-al-ordering-observation.ts';
+import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
 import type { ALStoredOutboundMessage } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
+import type { ALOutboundStoredSend } from '@shared/alm/outbound/admission/sequencing/read-al-outbound-stored-sends.ts';
 import {
     toALOutboundPriorsPastSuperseded,
     type ALOutboundEndedSend,
     type ALOutboundPriorsPastSuperseded,
-    type ALOutboundSupersededRow,
-    type ALOutboundSupersededSend
+    type ALOutboundSupersededRow
 } from '@shared/alm/outbound/admission/sequencing/to-al-outbound-priors-past-superseded.ts';
 import { EntityStatus, toResourceEntryWithKey, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
@@ -114,7 +115,7 @@ function priorsPast(
 
 function superseded(
     copy: ALMessage,
-    sends: readonly ALOutboundSupersededSend[],
+    sends: readonly ALOutboundStoredSend[],
     trackKey = 'track'
 ): ALOutboundSupersededRow {
     const msgId = copy.id.msgId;
@@ -154,7 +155,7 @@ function send(
     effectId: string,
     status: EntityStatus,
     servedRecipientPeerIds: readonly string[] | null
-): ALOutboundSupersededSend {
+): ALOutboundStoredSend {
     const entry = toResourceEntryWithKey(
         { topicId: 'AL_OUTBOUND', resourceId: 'scope', contextId: effectId },
         'AL_OUTBOUND',
@@ -164,7 +165,7 @@ function send(
 }
 
 /** A waiting send as the commit ends it: named by the superseded copy it carried. */
-function toEndedSend(copy: ALMessage, sent: ALOutboundSupersededSend): ALOutboundEndedSend {
+function toEndedSend(copy: ALMessage, sent: ALOutboundStoredSend): ALOutboundEndedSend {
     return { effectId: sent.effectId, observed: sent.observed!, msgId: copy.id.msgId, traceId: copy.id.traceId };
 }
 
@@ -188,14 +189,26 @@ function observeAt(snapshot: ALOrderingTrackSnapshot | undefined, msg: ALMessage
         observer: 'addressed',
         selfPeerId: 'b',
         bufferedPriorSeqs: {},
+        liveHeldWaitedSeqs: {},
+        sessionCopy: { completedThrough: 0, broken: null, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
         evictedTrack: false,
         latestWins: true,
         repairsGaps: true
     });
 }
 
-function positionAt(lastContiguousSeq: number): ALOrderingTrackSnapshot {
-    return { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: NOW_MS };
+function positionAt(lastContiguousSeq: number): ALSessionConversation {
+    return {
+        lastContiguousSeq,
+        bufferedSeqs: [],
+        updatedAtMs: NOW_MS,
+        gaps: [],
+        orderingKey: 'conversation',
+        senderId: 'sender',
+        epoch: 0,
+        arrived: [],
+        notices: []
+    };
 }
 
 /** Origin `a`'s copy of `seq` on its latest-wins pose track, its record naming each member's prior. */

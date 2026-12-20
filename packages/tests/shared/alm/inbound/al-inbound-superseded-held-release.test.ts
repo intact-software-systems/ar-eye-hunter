@@ -8,6 +8,7 @@ import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
@@ -42,7 +43,8 @@ function createRuntime(
     carrier: ALDeliveryCarrier,
     storage: InboundTestStorage,
     orderingObserver: ALOrderingObserver = 'addressed',
-    canDispatchMessage?: (msg: ALMessage) => boolean
+    canDispatchMessage?: (msg: ALMessage) => boolean,
+    onOrderingSkip?: (skip: ALInboundOrderingSkip) => void
 ): SupersededHoldRuntime {
     const name = `inbound-superseded-held-${carrier}-${storage}`;
     const resyncs: ALInboundResyncRequired[] = [];
@@ -50,6 +52,7 @@ function createRuntime(
         carrier,
         orderingObserver,
         canDispatchMessage,
+        onOrderingSkip,
         stores: createInboundTestStores({ namespace: name, storage, observer: createPassThroughIndexedDbOperationObserver() }),
         effectWorkerId: name,
         onResyncRequired: (resync) => resyncs.push(resync)
@@ -259,6 +262,44 @@ describe('a message of a supersedence key whose delivery row is already written'
             controlRows: 0,
             resyncs: 0
         });
+    });
+});
+
+/**
+ * Comparison case 111: the copy that closes the gap releases the held message of the key, and the newer message of the
+ * key arrives in order before that release is dispatched. The release's plan drops the held message as superseded; a
+ * session tells its app it skipped it, and the WS server, which tells no app, delivers the rest.
+ */
+describe('a released held message a newer in-order message of its key supersedes before its delivery', () => {
+    it.each(
+        [
+            { observer: 'addressed', told: [{ fromSeq: 3, throughSeq: 3, reason: 'held-message-replaced' }] },
+            { observer: 'every-track', told: [] }
+        ] satisfies readonly { observer: ALOrderingObserver; told: readonly Pick<ALInboundOrderingSkip, 'fromSeq' | 'throughSeq' | 'reason'>[]; }[]
+    )('delivers 1, 2 and 4, and the $observer observer tells $told.length skips', async ({ observer, told }) => {
+        const skips: Pick<ALInboundOrderingSkip, 'fromSeq' | 'throughSeq' | 'reason'>[] = [];
+        const runtime = createRuntime('ws', 'memory', observer, undefined, (skip) => {
+            skips.push({ fromSeq: skip.fromSeq, throughSeq: skip.throughSeq, reason: skip.reason });
+        });
+        const toCopy = COPY_BY_OBSERVER[observer];
+        await runtime.admit(toCopy('first', 1, 0));
+        await runInboundWorkDueNow(runtime.fixture);
+        await runtime.admit(toCopy('replaced', 3, 2, SUPERSEDENCE_KEY));
+        await runInboundWorkDueNow(runtime.fixture);
+        expect((await readOutcome(runtime)).delivered).toEqual(['first']);
+
+        await runtime.admit(toCopy('second', 2, 1));
+        await runtime.admit(toCopy('replacing', 4, 3, SUPERSEDENCE_KEY));
+        await runInboundWorkDueNow(runtime.fixture);
+
+        expect(await readOutcome(runtime)).toEqual({
+            delivered: ['first', 'second', 'replacing'],
+            completedThrough: 4,
+            unfinishedRows: [],
+            controlRows: 0,
+            resyncs: 0
+        });
+        expect(skips).toEqual(told);
     });
 });
 

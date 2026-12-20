@@ -20,6 +20,7 @@ function createTransport(delivery: MessageDeliveryFixture): RallarCrdtMessageTra
         room: () => {
             throw new Error('Not a room test');
         },
+        onOrderingTrackBreak: () => () => undefined,
         readUsage: () => {
             throw new Error('Not a ledger test');
         }
@@ -43,6 +44,7 @@ describe('built-in CRDT message admission', () => {
             room: () => {
                 throw new Error('Not a room test');
             },
+            onOrderingTrackBreak: () => () => undefined,
             readUsage: () => {
                 throw new Error('Not a ledger test');
             }

@@ -73,7 +73,8 @@ export function createRallarFacade(): RallarFacade {
         rooms: compositions.rooms,
         peopleStats: compositions.peopleStats,
         calls: compositions.calls,
-        director: compositions.director
+        director: compositions.director,
+        pageReload: foundation.pageReload
     });
 }
 

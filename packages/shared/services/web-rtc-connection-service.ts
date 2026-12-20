@@ -3,6 +3,7 @@ import { IceConfig, PeerId } from '../api/api-config.ts';
 import { AsyncCommand, type AsyncCommandTimeoutEvent } from '../cache/AsyncCommand.ts';
 import { PullPushCommand } from '../cache/PullPushCommand.ts';
 import { Either } from '../resilience/Either.ts';
+import type { Timers } from '../resilience/timers.ts';
 import { toError } from '../resilience/to-error.ts';
 import type { TransportFaultPort } from '../transport-faults/transport-fault-port.ts';
 import {
@@ -20,13 +21,15 @@ import { QRtcPeerConnection } from '../webrtc/qrtc-peer-connection.ts';
 import {
     QRtcSignalingMessage,
     QRtcSignalingTransport,
-    QRtcSignalingTransportCallbacks
+    QRtcSignalingTransportCallbacks,
+    QRtcSignalingType
 } from '../webrtc/qrtc-signaling-contracts.ts';
 import {
     recordRtcSignalTransport,
     type RtcSignalingDiagnostics
 } from '../webrtc/rtc-signaling-diagnostics.ts';
 import { toPeerLaneOpenResultFromError, waitForRtcPeerLane } from '../webrtc/wait-for-rtc-peer-lane.ts';
+import { RtcFailedOfferRelease } from './rtc-connection/rtc-failed-offer-release.ts';
 import { RtcPeerAdmission } from './rtc-connection/rtc-peer-admission.ts';
 import { RtcServiceObservations, type PeerEntry } from './rtc-connection/rtc-service-observations.ts';
 import { RtcPeerConnectionAttemptBudget } from './rtc-peer-connection-attempt-budget.ts';
@@ -45,6 +48,8 @@ export const DEFAULT_WEB_RTC_PEER_CONNECTION_ATTEMPT_BUDGET_POLICY:
         cooldownMs: 30_000
     };
 
+/** A refused offer's setup is released at once, a further one for the same peer after 1, 2, then 4 s. */
+const FAILED_OFFER_RELEASE_BACKOFF = { baseMs: 1_000, maxMs: 4_000 } as const;
 export const DEFAULT_WEB_RTC_MAX_PEER_CONNECTIONS = 10;
 export const RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON = 'rtc-connect-attempt-budget-exhausted';
 
@@ -104,6 +109,8 @@ export namespace WebRtcConnectionService {
     export interface Dependencies extends QRtcPeerConnection.Dependencies {
         readonly faultPort: TransportFaultPort;
         readonly nowEpochMs: () => number;
+        /** Times the backed-off release of a setup whose offer failed (decision RTC2), on the clock of `nowEpochMs`. */
+        readonly timers: Timers;
         /** Brings the transport's retained delivery of each held signal due now; answers the envelopes it brought due. */
         readonly writeRetainedSignalsDueNow: (envelopes: readonly ALMessage[]) => Promise<readonly ALMessage[]>;
         readonly peerAdmission: PeerAdmission;
@@ -310,7 +317,7 @@ export namespace WebRtcConnectionService {
             event: PeerConnectionAttemptExhaustedEvent
         ): void;
 
-        /** A signal the peer could not hand to the transport; a lost offer strands that peer. */
+        /** A signal the peer could not hand to the transport; a lost setup offer then removes that peer. */
         onSignalingFailed?(peer: WebRtcConnectionService.Peer, failure: QRtcPeerConnection.SignalingFailure): void;
     }
 
@@ -354,6 +361,7 @@ export class WebRtcConnectionService {
     private readonly heldInboundSignals: HeldInboundRtcSignals;
     private readonly peerEstablishmentWatchdog: AsyncCommand<PeerId, WebRtcConnectionService.Peer>;
     private readonly attemptBudget: RtcPeerConnectionAttemptBudget;
+    private readonly failedOfferRelease: RtcFailedOfferRelease;
     private lastConnectionGeneration = 0;
 
     public readonly signaler: QRtcSignalingTransport;
@@ -378,6 +386,10 @@ export class WebRtcConnectionService {
             readPolicy: () => this.peerConnectionAttemptBudgetPolicy(),
             onExhausted: (event) =>
                 this.notifyPeerLifecycle('onConnectExhausted', (callback) => callback.onConnectExhausted?.(event))
+        });
+        this.failedOfferRelease = new RtcFailedOfferRelease({
+            timers: dependencies.timers,
+            backoff: FAILED_OFFER_RELEASE_BACKOFF
         });
         this.observations = new RtcServiceObservations(input.sessionId, dependencies);
         this.admission = new RtcPeerAdmission({
@@ -423,18 +435,12 @@ export class WebRtcConnectionService {
     ): boolean {
         this.observations.beginBatch();
         try {
-            const entry = this.peerEntryByPeerId.get(peerId);
-            if (entry === undefined) {
-                if (options.resetAttemptBudget !== false) {
-                    this.attemptBudget.clear(peerId, 'removal');
-                }
-                return false;
-            }
-
             if (options.resetAttemptBudget !== false) {
                 this.attemptBudget.clear(peerId, 'removal');
+                this.failedOfferRelease.reset(peerId);
             }
-            if (!this.releasePeer(entry, issuer)) {
+            const entry = this.peerEntryByPeerId.get(peerId);
+            if (entry === undefined || !this.releasePeer(entry, issuer)) {
                 return false;
             }
 
@@ -455,6 +461,7 @@ export class WebRtcConnectionService {
         }
 
         this.clearPeerEstablishmentTimeout(peer.peerId);
+        this.failedOfferRelease.stopWaitingRelease(peer.peerId);
         this.peerEntryByPeerId.delete(peer.peerId);
         peer.media.reset();
         for (const channel of peer.channels.values()) {
@@ -763,9 +770,38 @@ export class WebRtcConnectionService {
                 // Churn must not refund the consumed establishment attempts.
                 this.removePeer(peer.peerId, { resetAttemptBudget: false }, issuer);
             },
-            onSignalingFailed: (failure) =>
-                this.notifyPeerLifecycle('onSignalingFailed', (listener) => listener.onSignalingFailed?.(peer, failure))
+            onSignalingFailed: (failure) => {
+                this.notifyPeerLifecycle(
+                    'onSignalingFailed',
+                    (listener) => listener.onSignalingFailed?.(peer, failure)
+                );
+                if (
+                    failure.signalType === QRtcSignalingType.Offer && failure.admission.outcome === 'never-admitted'
+                ) {
+                    this.releaseSetupWithoutOffer(peer);
+                }
+            }
         });
+    }
+
+    /**
+     * A setup whose offer never reached admission -- the browser refused it, or the send failed before the
+     * transport gave a verdict -- has no offer outstanding and makes no other: `onnegotiationneeded` does not fire
+     * again. An offer whose admission the transport rejected is left to the establishment timeout (decision
+     * RTC2). The setup is released, as its establishment timeout would
+     * release it later, without refunding the attempt it spent, so the dialer starts the peer again on a fresh
+     * native connection under the same attempt budget: the first such release at once, a later one after the
+     * peer's backoff. An established peer keeps its connection.
+     */
+    private releaseSetupWithoutOffer(peer: WebRtcConnectionService.Peer): void {
+        const entry = this.peerEntryByPeerId.get(peer.peerId);
+        if (entry?.peer !== peer || entry.setup.phase !== 'in-flight') {
+            return;
+        }
+        this.failedOfferRelease.startRelease(
+            peer.peerId,
+            () => this.removePeer(peer.peerId, { resetAttemptBudget: false }, 'local-offer-failed')
+        );
     }
 
     private startPeerChannels(peer: WebRtcConnectionService.Peer, isInitiator: boolean): void {
@@ -1013,6 +1049,7 @@ export class WebRtcConnectionService {
         }
         this.clearPeerEstablishmentTimeout(peer.peerId);
         this.attemptBudget.clear(peer.peerId, 'established');
+        this.failedOfferRelease.reset(peer.peerId);
 
         const established: WebRtcConnectionService.PeerSetupEstablished = {
             ...entry.setup,

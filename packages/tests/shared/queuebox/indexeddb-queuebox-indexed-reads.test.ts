@@ -31,6 +31,7 @@ import {
     describeQueueDueOrderExpiredReadBoundCases,
     describeQueueDueOrderInjectedClockAndSpentAttemptCases,
     describeQueueDueOrderStoreCases,
+    describeQueueReservedDueOrderCases,
     DUE_CREATED_AT,
     DUE_NOW,
     DUE_TYPE_ID
@@ -440,6 +441,7 @@ describe('IndexedDbQueueBox indexed reads', () => {
 
 describeQueueDueOrderInjectedClockAndSpentAttemptCases('IndexedDB', async (queueName) => createQueueAt(queueName));
 describeQueueDueOrderStoreCases('IndexedDB', async (queueName) => createQueueAt(queueName));
+describeQueueReservedDueOrderCases('IndexedDB', async (queueName) => createQueueAt(queueName));
 describeQueueDueOrderExpiredReadBoundCases('IndexedDB', async (queueName, now) => createQueueAt(queueName, now));
 
 describe('IndexedDbQueueBox due order', () => {

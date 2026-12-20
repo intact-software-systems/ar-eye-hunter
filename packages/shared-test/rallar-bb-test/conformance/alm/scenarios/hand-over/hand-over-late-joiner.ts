@@ -11,6 +11,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
+import { toToldSkipWait } from '../../cell/alm-cell-told-skip-waits.ts';
 import { toPauseCommand } from '../../to-pause-command.ts';
 import {
     DIRECTOR_APPOINT_RESETTLE,
@@ -42,8 +43,8 @@ const FIRST_FOR_JOINER = 3;
  * fresh WS-leg admission that mints its sequence on WS, adds it to the room-wide floor and asks for its ordering
  * report; each asks for no receipt and skips `recipient-b`, which is fresh on the track when send 3 reaches the whole
  * room over RTC. The ordering reports name only `receiver`, so send 3 records `recipient-b` at none: it delivers 3 at
- * once and asks for nothing. The sender's admission of both reports is asserted, so the cell cannot pass on a record
- * that never waited for one.
+ * once, asks for nothing, and tells its app the conversation started at 3 (`started-here`). The sender's admission of
+ * both reports is asserted, so the cell cannot pass on a record that never waited for one.
  *
  * Before the report, the two sends raised the room floor to 2 (`unreceiptedSeq`), so `recipient-b` read prior 2, opened
  * the track at 0 and asked for 1 and 2, which nobody could serve: it held 3 for D713's 7 to 10.5 s. `receiver` takes
@@ -60,13 +61,25 @@ export const handOverLateJoiner: AlmConformanceScenarioDefinition = {
     toSenderCommands: toLateJoinerSenderCommands,
     toRecipientCommands: (recipient) =>
         recipient.role === HAND_OVER_LEFT_OUT_ROLE
-            ? toLeftOutRecipientCommands(recipient, [FIRST_FOR_JOINER])
+            ? toJoinerCommands(recipient)
             : [
                 toDirectorAppointCommand(recipient),
                 ...toInOrderOnceRecipientCommands(recipient, FIRST_FOR_JOINER),
                 toDirectorResignCommand(recipient)
             ]
 };
+
+/**
+ * The joiner enters the track at send 3 with no record of it, so its app is told the conversation started there, after
+ * 1 and 2, before 3 is delivered. Only the lane runs this cell, and it records track breaks: the hosted entries withhold
+ * it, and a run that recorded none would fail the wait, not pass without it.
+ */
+function toJoinerCommands(joiner: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+    return [
+        toToldSkipWait(joiner, { fromSeq: 1, throughSeq: FIRST_FOR_JOINER - 1, reason: 'started-here' }),
+        ...toLeftOutRecipientCommands(joiner, [FIRST_FOR_JOINER])
+    ];
+}
 
 function toLateJoinerSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     const toSend = (seq: number) =>

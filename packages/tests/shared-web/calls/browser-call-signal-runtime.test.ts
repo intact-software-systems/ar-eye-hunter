@@ -215,6 +215,7 @@ function createMessages(input: CallSignalTestInput): RallarMessagesOperations {
         rtc: { send: unsupportedCallOperation, onMessage: unsupportedCallOperation },
         channel: unsupportedCallOperation,
         room: unsupportedCallOperation,
+        onOrderingTrackBreak: unsupportedCallOperation,
         readUsage: unsupportedCallOperation
     };
 }

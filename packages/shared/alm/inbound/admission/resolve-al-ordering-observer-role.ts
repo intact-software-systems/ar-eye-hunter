@@ -54,10 +54,9 @@ export function resolveALOrderingObserverPriorSeq(input: ResolveALOrderingObserv
         : resolveALOrderingPriorSeq(input.msg, input.selfPeerId);
 }
 
-/** A copy above an observer's position, the prior it names there, and the sequence that position expects next. */
+/** A copy above the WS server's position, the prior it names there, and the sequence that position expects next. */
 export interface ComputeALOrderingMissingSpanInput {
     readonly msg: ALMessage;
-    readonly observer: ALOrderingObserver;
     readonly seq: number;
     /** The prior `resolveALOrderingObserverPriorSeq` read; `undefined` when no authority recorded the copy. */
     readonly priorSeq: number | undefined;
@@ -76,14 +75,13 @@ export interface ALOrderingMissingSpan {
 }
 
 /**
- * What a copy above the position says is missing: everything from the position up to the record's prior, or up to the
- * copy where its prior says nothing. At the WS server a WS-leg copy's carrier prior names the one sequence it is owed,
- * `0` or one at the position naming none: the sequences below it went over either carrier, and its own copy names the
- * next one down (`computeALCarrierPriorMissingSpan`).
+ * What a copy above the WS server's position says is missing. A WS-leg copy's carrier prior names the one sequence it
+ * is owed, `0` or one at the position naming none: the sequences below it went over either carrier, and its own copy
+ * names the next one down (`computeALCarrierPriorMissingSpan`). A copy that states no carrier prior is owed everything
+ * from the position up to its record's prior, or up to the copy where its prior says nothing.
  */
 export function computeALOrderingMissingSpan(input: ComputeALOrderingMissingSpanInput): ALOrderingMissingSpan {
-    const carrierPrior = input.observer === 'every-track' && input.msg.ordering?.carrierPriorSeq !== undefined;
-    if (carrierPrior && input.priorSeq !== undefined) {
+    if (input.msg.ordering?.carrierPriorSeq !== undefined && input.priorSeq !== undefined) {
         return computeALCarrierPriorMissingSpan(input, input.priorSeq);
     }
     const prior = { priorSeq: input.priorSeq, lastContiguousSeq: input.lastContiguousSeq, seq: input.seq };

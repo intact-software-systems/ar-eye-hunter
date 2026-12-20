@@ -12,11 +12,18 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { RemotePlayer } from '../../arena-contracts.ts';
 import { ARENA_RALLAR_GAME_DATA_CHANNEL_LANES } from '../../rallar-game-match-adapter.ts';
-import type { ArenaConnectionState } from '../arena-connection-contracts.ts';
+import type {
+    ArenaConnectionState,
+    DirectorAttemptSource,
+    DirectorAttemptState
+} from '../arena-connection-contracts.ts';
 import { isArenaPlayerSession, isCurrentArenaSpectator } from '../arena-participation.ts';
 import { arenaRecentRooms, arenaRoomEntry } from '../arena-room-entry.ts';
 
 interface ArenaConnectionSessionLifecycleInput {
+    readonly attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>;
+    readonly isDirectorAway: (roomId: string) => boolean;
+    readonly directorAttemptRef: RefObject<DirectorAttemptState>;
     readonly nowMs: () => number;
     readonly clearRoomScopedArenaState: () => void;
     readonly bumpNetworkGeneration: () => number;
@@ -49,8 +56,10 @@ export function useArenaConnectionSessionLifecycle(
     ]);
     useEffect(() => {
         void connect();
-        const unsubscribe = rallar.auth.onChange(state => {
-            if (state.session?.guestRoom) void connect();
+        const unsubscribe = rallar.auth.onChange((state) => {
+            if (state.session?.guestRoom) {
+                void connect();
+            }
         }, { emitCurrent: false });
         return () => {
             unsubscribe();
@@ -173,6 +182,15 @@ function registerArenaSessionTimers(
     const directorPoll = window.setInterval(() => {
         const currentRoomId = input.roomIdRef.current;
         input.setDirectorStatus(rallar.director.status(currentRoomId));
+        // A room whose director has left its presence, or stayed in it silent past its grace, is attempted again, at
+        // most each read and backing off after an attempt that did not appoint, so a closed director tab leaves the room
+        // without a director until its session leaves the room's presence, and a backed-off read later.
+        if (
+            currentRoomId && input.isDirectorAway(currentRoomId) &&
+            input.directorAttemptRef.current.status !== 'pending'
+        ) {
+            void input.attemptDirectorAppointment('auto');
+        }
     }, 1_000);
     subscriptions.add(() => window.clearInterval(directorPoll));
 

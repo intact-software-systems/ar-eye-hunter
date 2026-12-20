@@ -104,7 +104,8 @@ export function toALInboundGapRenewalEffects(
 ): readonly ALInboundEffectIntent[] {
     const { read, gapNack } = input;
     const trackKey = read.plan.orderingRuntime.trackKey;
-    if (gapNack === undefined || trackKey === undefined) {
+    // A session's gaps carry their own times in its conversation's record (`toALInboundArmedSessionRead`).
+    if (gapNack === undefined || trackKey === undefined || read.orderingObserver !== 'every-track') {
         return [];
     }
     const { toPeerId } = gapNack.payload;

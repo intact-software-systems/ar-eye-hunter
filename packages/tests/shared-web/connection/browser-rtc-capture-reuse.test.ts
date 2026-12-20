@@ -14,11 +14,14 @@ import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade
 import { createBrowserRtcCapture } from '@shared-web/browser/rtc/create-browser-rtc-capture.ts';
 import type { RallarSessionConnectionInput } from '@shared-web/browser/session/session-connection-lifecycle.ts';
 
+import { BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
+import { QUIET_PAGE_RELOAD } from '../page-reload/page-reload-fixtures.ts';
 import { readAuthSessionContractMocks, resetAuthSessionContractMocks } from '../session/browser-auth-session-contract-fixture.ts';
 import { createDefaultBrowserServerClockFixture } from './browser-server-clock-fixture.ts';
 
@@ -167,13 +170,15 @@ describe('immutable RTC capture on browser connections', () => {
             configurations.push(options.rtcCaptureConfiguration);
             return configurations.length === 1 ? firstUp.promise : secondUp.promise;
         });
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
         const configuration = { mode: 'off' as const, origin: 'step' as const };
         const options = {
             rtcCaptureConfiguration: configuration,
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -228,7 +233,7 @@ describe('immutable RTC capture on browser connections', () => {
         const failure = new Error('channel unavailable');
         let failSetup = true;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: QUIET_PAGE_RELOAD });
         openSessionChannel.mockImplementation(() => {
             if (failSetup) {
                 throw failure;
@@ -240,6 +245,8 @@ describe('immutable RTC capture on browser connections', () => {
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -270,6 +277,8 @@ describe('immutable RTC capture on browser connections', () => {
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -279,7 +288,7 @@ describe('immutable RTC capture on browser connections', () => {
         let reentered: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: QUIET_PAGE_RELOAD });
         openSessionChannel.mockImplementation(() => {
             if (!entered) {
                 entered = true;
@@ -317,6 +326,8 @@ describe('immutable RTC capture on browser connections', () => {
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -326,7 +337,7 @@ describe('immutable RTC capture on browser connections', () => {
         let reentered: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: QUIET_PAGE_RELOAD });
         openSessionChannel.mockImplementation(() => {
             if (!entered) {
                 entered = true;
@@ -373,7 +384,7 @@ describe('immutable RTC capture on browser connections', () => {
         let reentered: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transport.shutdown());
         const lifecycle = createRallarLifecycleCoordinator();
         const attachments: ApiMiddleware[] = [];
@@ -382,6 +393,8 @@ describe('immutable RTC capture on browser connections', () => {
         const connection = new BrowserSessionConnectionLifecycle({
             ...createDefaultBrowserSessionQosInputs(),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -432,6 +445,8 @@ describe('immutable RTC capture on browser connections', () => {
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -441,7 +456,7 @@ describe('immutable RTC capture on browser connections', () => {
         let reentered: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: QUIET_PAGE_RELOAD });
         openSessionChannel.mockImplementation(() => {
             if (!entered) {
                 entered = true;
@@ -475,6 +490,8 @@ describe('immutable RTC capture on browser connections', () => {
             diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
             ...createDefaultBrowserSessionQosInputs(),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
@@ -484,7 +501,7 @@ describe('immutable RTC capture on browser connections', () => {
         let replacement: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: QUIET_PAGE_RELOAD });
         openSessionChannel.mockImplementation(() => {
             if (!entered) {
                 entered = true;
@@ -520,7 +537,7 @@ describe('immutable RTC capture on browser connections', () => {
         let reentered: Promise<BrowserTransportRuntime.Connection> | undefined;
         let entered = false;
         const openSessionChannel = vi.fn<BrowserTransportRuntime.Input['openSessionChannelPort']>().mockReturnValue(undefined);
-        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel });
+        const transport = new BrowserTransportRuntime({ openSessionChannelPort: openSessionChannel, pageReload: QUIET_PAGE_RELOAD });
         onTestFinished(() => transport.shutdown());
         const lifecycle = createRallarLifecycleCoordinator();
         const phases: string[] = [];
@@ -529,6 +546,8 @@ describe('immutable RTC capture on browser connections', () => {
         const connection = new BrowserSessionConnectionLifecycle({
             ...createDefaultBrowserSessionQosInputs(),
             onResyncRequired: () => {},
+            onOrderingSkip: () => {},
+            appHandOvers: new BrowserMessageHandOvers(),
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,

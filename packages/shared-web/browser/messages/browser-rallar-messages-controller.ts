@@ -1,6 +1,5 @@
 import type { RallarCrdtMessageTransport } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
 import { createRallarCrdtMessageTransport } from '@shared-web/browser/crdt/create-rallar-crdt-message-transport.ts';
-import type { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/browser-channel-recovery-owners.ts';
 import { BrowserMessageInputValidator } from '@shared-web/browser/messages/browser-message-input-validator.ts';
 import { BrowserRallarMessageSender } from '@shared-web/browser/messages/browser-rallar-message-sender.ts';
 import { BrowserRallarMessageSubscriptions } from '@shared-web/browser/messages/browser-rallar-message-subscriptions.ts';
@@ -23,6 +22,8 @@ import type {
 import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
 import type { RallarMessageSelectorInput } from '@shared-web/browser/messages/rallar-message-selectors.ts';
 import { BrowserMessageReplyInbox } from '@shared-web/browser/messages/reply/browser-message-reply-inbox.ts';
+import type { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/tab-inbound/browser-channel-recovery-owners.ts';
+import { type BrowserMessageHandOvers } from '@shared-web/browser/messages/tab-inbound/browser-message-hand-overs.ts';
 import type { RallarMessageReplySender } from '@shared-web/browser/messages/to-rallar-message.ts';
 import type { BrowserTopicSubscriptions } from '@shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
@@ -30,8 +31,10 @@ import type { RallarOperationOptions } from '@shared-web/browser/rallar-operatio
 import type { RoomSendFence } from '@shared-web/browser/rooms/room-state-store.ts';
 import type { BrowserWebSocketInbox } from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import type { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import { readBrowserServerExpiryEpochMs } from '../connection/server-clock/browser-server-clock-session.ts';
@@ -56,6 +59,10 @@ export namespace BrowserRallarMessagesController {
         readonly wsInbox: BrowserWebSocketInbox;
         /** Where `channel(...)` registers a definition's recovery owner, for the resync recovery to find. */
         readonly recoveryOwners: BrowserChannelRecoveryOwners;
+        /** The tab's record of what it handed its app, kept across connects. */
+        readonly handOvers: BrowserMessageHandOvers;
+        /** Where each connect's inbound runtimes tell the ranges of a conversation they skip. */
+        readonly orderingTrackBreaks: SynchronousNotifications<ALInboundOrderingSkip>;
         /** Where a granted room channel's `subscribe` holds the session's election to receive its topic. */
         readonly topicSubscriptions: BrowserTopicSubscriptions;
         connect(capture?: Pick<RallarOperationOptions, 'rtcCaptureMode' | 'rtcCaptureContext'>): Promise<ApiMiddleware>;
@@ -102,6 +109,7 @@ export class BrowserRallarMessagesController {
             await sender.sendReply(request, payload, options);
         this.subscriptions = new BrowserRallarMessageSubscriptions({
             wsInbox: input.wsInbox,
+            handOvers: input.handOvers,
             sendReply,
             readMiddleware: input.readMiddleware,
             readInboundDiagnostics: input.readInboundDiagnostics,
@@ -147,7 +155,10 @@ export class BrowserRallarMessagesController {
 
     private createOperations(
         inputValidator: BrowserMessageInputValidator,
-        channelOwners: Pick<BrowserRallarMessagesController.Input, 'recoveryOwners' | 'topicSubscriptions'>,
+        channelOwners: Pick<
+            BrowserRallarMessagesController.Input,
+            'recoveryOwners' | 'topicSubscriptions' | 'orderingTrackBreaks'
+        >,
         readUsage: RallarMessagesOperations['readUsage']
     ): RallarMessagesOperations {
         const rtc: RallarMessagesOperations['rtc'] = {
@@ -182,6 +193,10 @@ export class BrowserRallarMessagesController {
             room: <T>(
                 definition: RallarRoomMessageChannelDefinition
             ): RallarTypedMessageChannel<T> => channels.room<T>(definition),
+            onOrderingTrackBreak: (listener) => {
+                const subscription = channelOwners.orderingTrackBreaks.subscribe(listener);
+                return () => subscription.unsubscribe();
+            },
             readUsage
         };
     }

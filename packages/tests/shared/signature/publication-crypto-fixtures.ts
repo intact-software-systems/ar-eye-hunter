@@ -2,6 +2,8 @@ import type { GroupPresencePublicationKey } from '@shared/api/group-types.ts';
 import { createSigningKeyPair } from '@shared/signature/ecdsa-p256-signature.ts';
 import type { PublicationCrypto } from '@shared/signature/publication-crypto.ts';
 
+import { waitRealTime } from '../advance-until.ts';
+
 export type AvailablePublicationCrypto = Extract<PublicationCrypto, { kind: 'available'; }>;
 
 export const UNAVAILABLE_PUBLICATION_CRYPTO: PublicationCrypto = { kind: 'unavailable', reason: 'subtle-unavailable' };
@@ -27,3 +29,34 @@ export const ROOM_PUBLICATION_KEY: GroupPresencePublicationKey = {
     keyId: ROOM_PUBLICATION_CRYPTO.keyPair.keyId,
     publicJwk: ROOM_PUBLICATION_CRYPTO.keyPair.publicJwk
 };
+
+/** `crypto` whose WebCrypto signs with `sign`; every other operation is the page's own. */
+export function toPublicationCryptoSigningWith(
+    crypto: AvailablePublicationCrypto,
+    sign: SubtleCrypto['sign']
+): AvailablePublicationCrypto {
+    const subtle = new Proxy(crypto.subtle, {
+        get(target, property) {
+            if (property === 'sign') {
+                return sign;
+            }
+            const member = Reflect.get(target, property);
+            return typeof member === 'function' ? member.bind(target) : member;
+        }
+    });
+    return { ...crypto, subtle };
+}
+
+/**
+ * How late a slow signer's signatures settle, in real time: longer than the event-loop turns any fixture's drain or
+ * advance gives, as WebCrypto signs on no turn of the event loop, late on a loaded machine.
+ */
+export const SLOW_SIGN_MS = 20;
+
+/** `crypto` whose every signature settles `milliseconds` of real time late, as WebCrypto does on a loaded machine. */
+export function toSlowlySigningPublicationCrypto(crypto: AvailablePublicationCrypto, milliseconds: number): AvailablePublicationCrypto {
+    return toPublicationCryptoSigningWith(crypto, async (algorithm, key, data) => {
+        await waitRealTime(milliseconds);
+        return await crypto.subtle.sign(algorithm, key, data);
+    });
+}

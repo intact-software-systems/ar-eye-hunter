@@ -55,12 +55,13 @@ async function commitCompletion(
         readyThrough: read.observations.deliveryProgress!.value!.completedThrough,
         observedSlot: read.snapshot,
         observedProgress: read.observations.deliveryProgress!.value!,
-        undeliveredOwner: null
+        undeliveredOwner: null,
+        dropped: null
     });
 }
 
 async function readStoredProgress(admissionStore: ALInboundAdmissionStore): Promise<ALInboundDeliveryProgress | undefined> {
-    const track = await admissionStore.readOrderingTrack({ trackKey: TRACK_KEY, message: FIRST.id, nowMs: Date.now() });
+    const track = await admissionStore.readOrderingTrack({ trackKey: TRACK_KEY, orderingObserver: 'addressed', message: FIRST.id, nowMs: Date.now() });
     return track.observations.deliveryProgress?.value;
 }
 

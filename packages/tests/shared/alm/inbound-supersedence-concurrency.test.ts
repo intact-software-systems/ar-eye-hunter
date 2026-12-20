@@ -172,6 +172,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('inbound shared supers
         });
         expect(plan.localDelivery.enabled).toBe(true);
         const buffered = computeALInboundBufferedRelease({
+            orderingObserver: 'addressed',
             read,
             plan,
             facts: readEffectFacts(read.nowMs)
@@ -270,6 +271,7 @@ async function readDecision(store: ALInboundAdmissionStore, message: ALMessage):
             facts: readEffectFacts(nowMs),
             canForward: false,
             recordedParentPresent: true,
+            gapRenewalStretch: 1,
             retriedCopyNextHopPeerIds: []
         })
     };

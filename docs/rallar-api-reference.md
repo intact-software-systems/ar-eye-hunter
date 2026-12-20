@@ -195,6 +195,38 @@ await rallar.auth.registerAndLogin({
 });
 ```
 
+### Page Reload
+
+`pageReload` tells a page that the platform moved under it. A page knows the build it was built from (`RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`, baked in by each app's Vite build; a local build bakes in none). Each connect's server clock reads the server's `build` from every `GET /api/time` and socket clock reply. When the server runs a build other than the page's and committed after it, the page is out of date. A build of `null` on either side, the same build, an earlier build, or a different build committed at the same time never counts. A clock reply without a `build`, or with one that is not a full lower-case commit id and a non-negative whole commit time, is refused as a reply with a bad time is. A page is out of date too once a page of another build reclaimed its ALM storage: its stores then refuse the database (a `health` of `failing` with cause `superseded` on the `storage` port, below), whatever either build is.
+
+`pageReload.onSignal(listener)` returns an unsubscribe function. The listener receives a `RallarPageReloadSignal`, `{ reason: 'server-build-newer', pageBuild, serverBuild }`, for a server build committed after the last one signalled in this tab, or, when none was signalled yet, for any server build newer than the page's: the tab's `sessionStorage` remembers the last server build signalled, so a reload does not signal that build again. A page that reloads onto the same old bundle, as when the CDN still serves it, hears nothing more until the server runs a build committed later still; a new tab is signalled afresh. A tab duplicated from another copies its `sessionStorage`, so it is not a new tab, and same-origin frames of one tab share that memory. A tab whose `sessionStorage` cannot remember the signal, refusing to store it or to read it back, is never signalled: each reload onto the old bundle would signal it again, and an app reloading on the signal would not stop. `state()` still names it stale.
+
+The listener receives `{ reason: 'storage-reclaimed', pageBuild }` (`pageBuild` is `null` for a local build) at the first store that states `superseded`, once per page build in a tab: the tab's `sessionStorage` remembers the page build it signalled, so a reload onto the same bundle is not signalled again. Two tabs on two bundles reclaim each other's database at every load ([upgrade rule](./rallar-alm-upgrade-rule.md#reclaiming-an-unreadable-browser-store)), so an app that reloaded on each such signal would not stop. A reload onto another bundle is signalled at its own first reclaim. A new tab is signalled afresh; a tab that cannot remember it is never signalled. The two reasons are remembered apart: each is signalled on its own rule, in the order it happens.
+
+A page learns of a reclaim only when it next uses its storage: the reclaim closes the page's connection at once (`versionchange`), and a store meets the refusal at its next open, such as for a send or an inbound message. An idle page is not signalled until then.
+
+Subscribe before `rallar.connect()`: the first signal can fire during the connect. A signal with no listener is not replayed, and a later subscriber hears no earlier signal; read `state()` instead.
+
+`pageReload.state()` returns `RallarPageReloadState`, `{ stale }`: the signal that describes why the page is out of date now, or `null`. It stays set after the signal and after a reload onto the same bundle, so an app can ask whether it is still stale; a newer server build clears when the server runs a build that no longer counts, and reclaimed storage stays for the page's life. While both hold, it names the reclaimed storage. Its changes are not pushed: only `onSignal` notifies.
+
+Messaging keeps running while the page is out of date. The app decides when to reload. Reload on the signal, never on `state()`: a page reloaded onto the same old bundle is still stale but not signalled again, so a reload on `state()` would not stop.
+
+`startPageReloadAtSafePoint({ pageReload, reload, tabStorage })`, from `@shared-web/browser/page-reload/page-reload-at-safe-point.ts`, is the shared way to do it: it subscribes at once, holds the first signal of either reason, and calls `reload` once, at the first moment the app states a safe point. The app states its safe point with `reloadIfSafe(safe)` at every change of the state its check reads; until its first statement the page is not at one, and a page already at one when the signal arrives reloads at once. `stop()` ends the subscription, and a signal already held then never reloads. `tabStorage`, the tab's `sessionStorage`, carries a mark across the reload it starts, so `wasOpenedBySignal()` answers on the page that reload opens whether a signal reloaded it; the mark is cleared once read, so a reload by hand after it answers `false`, as does any page in a tab that refuses its storage. The first instance built on a page takes the mark, so an app that reads `wasOpenedBySignal()` builds it once, when the page starts. Known limit: a reload that is started but does not happen leaves the mark, so the tab's next load by hand reads as opened by a signal, once. `startDefaultPageReloadAtSafePoint(pageReload)` reloads with `window.location.reload()` and uses the tab's `sessionStorage`; start it where the page is composed, before `rallar.connect()`:
+
+```ts
+const pageReload = startDefaultPageReloadAtSafePoint(rallar.pageReload);
+await rallar.connect();
+
+// At each change of the state the check reads, such as in a React effect:
+pageReload.reloadIfSafe(!matchIsRunning);
+
+if (rallar.pageReload.state().stale) {
+    showUpdateBanner();
+}
+```
+
+The platform's own apps use it with one safe-point check each (D1116 Q6); a room's director reloads too between matches (D1116 Q7), and a match's result stays on screen until its player leaves it (D1116 Q8): AR Eye Hunter while no match is active and no match result or cancelled tournament match is shown, which ends when its player returns to the tournament bracket or leaves the arena (`isArenaReloadSafePoint`), and at its player's "Play again", before the confirmation is sent, since the next match starts from the result with no break, where the room's director first hands the room by director succession to a player page that answers that it holds the finished match, offering again each second until a player answers, and reloads only once that player directs it, or confirms on its build when it keeps the room, its hand-over fails or another session has taken the room (D1116 Q9, Q10; `handOverArenaDirector`); a page that becomes an AR Eye room's director by any path asks its players for the room's arena before it publishes one, takes the one at the highest arena revision when it is ahead of its own, publishes after at most 5 s, and judges the rematch commands, hits, pickups and match starts that reached it meanwhile against that arena only then (`ArenaDirectorStateRecovery`), and other pages replace a director that left the room's presence or whose heartbeat stayed stale one heartbeat TTL more while their own socket is open, backing off attempts that fail; Relic Hunters outside an expedition, in its lobby, or once this hunter's plan for the round is submitted, a rematch's first round included (`isRelicReloadSafePoint`); Grumpy Town outside a room, or in a settled lobby, the one a rematch opens included, where its director waits while a write of the guest round clock is in flight or the clock names the lobby's own match (`isTownMatchReloadSafePoint`); Dropworks at the first showing of the attempt its host opens after a finished round, since a workshop has no lobby, or when the seat cannot join the room's workshop version and asks its player to reload; the black-box operator page while no sign-in, sign-out, bootstrap or recipe is in flight, no command's Rallar connection is held, no finished run or command is shown, and the page never joined a run (`isOperatorReloadSafePoint`). A moment that a check does not hold, such as AR Eye's "Play again" or Dropworks' next attempt, reloads a signalled page with `reloadIfSignalled()`, which answers whether it did; `isSignalled()` answers whether the page holds a signal it has not reloaded on, for a moment that does work before it reloads. A React app states its check with `usePageReloadAtSafePoint(pageReload, safe)` from `@shared-react/page-reload/use-page-reload-at-safe-point.ts`. Black-box agent pages and headless agents never reload by themselves: they hold their run's progress in memory, so each records the signal in the run's evidence as the diagnostic `rallar.browser.page_reload.signal`, a page already stale when its agent runtime starts once from `state()`, and stays on its build until the run ends.
+
 ### Rooms
 
 `rooms.state()` returns the current derived room state.
@@ -1040,6 +1072,19 @@ Both lanes expose:
 - `send(input)`
 - `onMessage(selector, listener)`
 
+A listener handles its own errors. Rallar tries each listener once per message
+per tab: a tab notifies a message once, to every listener of the carrier it
+arrived on that is subscribed at that moment. A listener that throws or rejects
+is logged, and the message counts as delivered; no later copy runs any listener
+again. A listener on the other carrier, or one added later, does not hear a
+message the tab already notified. A copy handed again while the listeners still
+run waits for them, so an ordered conversation never hands its next message
+beside them. The tab remembers the last 4,096 messages it notified, per session
+and in memory only (`BROWSER_MESSAGE_HAND_OVERS_MAX_MESSAGES`). ALM itself
+stays at-least-once: a message the tab forgot, a copy in another tab, after a
+reload or after a login as another session, runs the listeners again, so keep
+them idempotent ([ALM Limits](./rallar-alm-limits.md#delivery-and-repeats)).
+
 `messages.rtc.send` and `messages.ws.send` (lane sends) are at-least-once and
 volatile with a 30 s deadline: kept in the memory pair only, no IndexedDB. They
 track no receipt unless the send states `ack` (or `qos.ack`); without one,
@@ -1144,7 +1189,7 @@ again after longer than that calls the channel's recovery handler again; and
 RTC round-trip measurements are numbered from one counter for all peers, with
 no entry per peer. Each of the browser's inbound stores also keeps at most 256
 ordering snapshots (`AL_INBOUND_MAX_ORDERING_TRACKS`, D191): the track that
-opens a 257th evicts the least recently updated snapshot, so the tracks of
+opens a 257th evicts the snapshot that ends first, so the tracks of
 senders that left go under churn rather than after the hour (see Ordering,
 Repair And Resynchronization below). The cap is per store: a browser session
 holds two inbound stores, its IndexedDB store and the memory store of its
@@ -1313,7 +1358,14 @@ with `failure: { kind: 'storage-unavailable', cause }`; a channel defined with
 instead, and its evidence names `durabilityDowngrade: { requested, cause }`
 beside `admittedDurable: false`. A downgraded `local-inbox` send also loses the
 receiver's inbox persistence, and a fallback carrier receives the downgraded
-message. A lane send names no channel, so it always refuses. A `world` send
+message. On an ordered room conversation whose page already fixed it as
+stored, the option does not apply: a send that storage would downgrade there
+ends `rejected` with `{ kind: 'refused', reason: 'unsupported' }`, its detail
+naming the unavailable storage, before any carrier and with no sequence taken
+(ruled 2026-12-19, "Refuse that send"); when storage failed after the send's
+first offer, that offer charged the track's ordered rate, and the charge stands; the app sends it again once storage
+returns. It still applies to unordered sends, to a conversation fixed as
+unstored and to a conversation's first send. A lane send names no channel, so it always refuses. A `world` send
 and a `best-effort` send ask for no receipt unless the send states `ack`; a
 `world` broadcast that states `receiver` or `all-logical-recipients` is refused
 `unsupported`, since `world` names no logical audience (see Message Audiences
@@ -1753,7 +1805,10 @@ and recreates the current stores and identity in one IndexedDB upgrade, in place
 and reports a `reset` with reason `schema-mismatch`. Every record of every store is
 deleted, for every session of that scope. A document that opened the database before
 refuses another schema with `ALStorageSchemaMismatchError` and keeps it: a tab of the
-other build must reload. An identity or store schema that cannot be read is a storage
+other build must reload. That refusal is the storage failure `superseded`: a durable send
+answers it as any storage failure (`failed` with `storage-unavailable`, or one volatile send
+where the channel asks for it), the store states it on `health`, and `pageReload` signals
+`storage-reclaimed`. An identity or store schema that cannot be read is a storage
 failure (`ALStorageUnavailableError` with its original Error cause) and keeps the
 database; so does an upgrade that a connection not yet closed on `versionchange` blocks,
 an upgrade that fails, and a reclaim that another build's open made first (`open-failed`,
@@ -1778,9 +1833,13 @@ which the store's readiness tries again). Acquired handles close on failure. See
   except after a cleanup's reclaim, which each store of the next connect to open
   the database reports;
 - `health`: a store's `ALStorageHealthState` on each change of status
-  (`ALStorageHealthStatus`) only, `failing` at the first storage failure and
+  (`ALStorageHealthStatus`) or of the failure's cause only, `failing` at the
+  first storage failure and at the first later failure of each other cause, and
   `healthy` at the first commit after it, with the failure as `lastFailure`; a
-  database evicted under the document reads `failing` with cause `evicted`. A
+  cause already stated while failing is not stated again until that commit; a
+  database evicted under the document reads `failing` with cause `evicted`, and one
+  another build reclaimed under a document that opened it before reads `failing` with
+  cause `superseded`. A
   checkpoint store (`browser-ws-client-checkpoint:<sessionId>`,
   `browser-rtc-overlay-checkpoint:<sessionId>`) also reads `delayed` once a
   checkpoint write failed or its oldest unsaved change is two interval targets
@@ -1794,7 +1853,14 @@ which the store's readiness tries again). Acquired handles close on failure. See
 - `ordering-tracks`: the number of ordering snapshots (`tracks`) an inbound
   store holds after the eviction a newly opened track runs (D191), from the
   session's IndexedDB store under its store id and from its memory pair as
-  `<store id>/volatile`. A failed eviction states nothing.
+  `<store id>/volatile`. A failed eviction states nothing;
+- `delivered-markers`: the number of delivered markers (`markers`) an inbound
+  store holds after the eviction a newly written marker runs, at most 256, under
+  the same store ids as `ordering-tracks`;
+- `conversations-listed`: a session inbound lane's first list of its
+  conversations ended, so the reads of its start-up are over though it may have
+  run no work; once per lane and connect, as `<store id>/ws` and
+  `<store id>/rtc`.
 
 Room channels add room defaults and default `send(...)` to the existing
 `rtc-with-ws-fallback` strategy. This scopes sends; `onWs(...)` and
@@ -2697,7 +2763,26 @@ key alone is refused `unsupported`, since the checkpoint lane keeps no head. A
 send that states `seq` keeps it while it lies above the head, which moves to
 it; one at or below the head would reuse a position the track already sent, so
 it is refused before any carrier with
-`failure: { kind: 'refused', reason: 'unsupported' }`. A room send's stated
+`failure: { kind: 'refused', reason: 'unsupported' }`. The page also fixes
+whether a track is stored at its receivers: a receiver keeps `local-inbox`
+copies and every other durability's apart, so the page's first room send on a
+track decides as its copy goes out, and a later room send of the page on the
+track whose `local-inbox` setting differs is refused the same way, before any
+carrier, with no sequence taken: before the track's rate is charged when the
+send's first offer sees the mix, and at the copy, the offer's charge standing,
+when it arises after the offer (storage that changed, or two first sends
+offered together). The page holds this in memory for its whole life, since a
+receiver keeps its record of a track an hour past its last copy; past 256
+tracks the setting of the track sent on least recently is forgotten. A send
+counts as its copy is sent: a first send that missing storage downgrades to
+memory fixes its track as unstored, one whose storage returned after its offer
+fixes it as stored, and a send that storage would downgrade on a
+track fixed as stored is refused (see `onStorageUnavailable`). A
+reload or another tab of the session starts without the page's settings. Two room
+channels of one room that differ in it share the room's default key when an
+RTC send states `seq` alone: give one its own `orderingKey`. An application
+that numbers a send outside a room is not checked; its receivers hear a mix out of
+order (see the ALM limits page, Ordering). A room send's stated
 `seq` starts at 1: `0` is refused at the call (`invalid-track-seq`). A copy
 handed over to WS after its RTC admission keeps the sequence that admission
 fixed. An RTC room send that states `seq` without a key orders on the room's
@@ -2787,8 +2872,13 @@ reads its prior from the record, or `seq - 1` when the record lists it not:
   renewal outlives a shorter message lifetime for this, so the bound holds
   whatever the copies' lifetime, without retaining the message it names. The
   entry is stated as an `entered` position event, as an admission's is. The
-  start, arriving later, answers `before-entry`. A track that delivered
-  anything keeps waiting as before.
+  start, arriving later, answers `before-entry`. At the WS server a track that
+  delivered anything keeps waiting as before. A browser session ends every gap
+  at the same bound, above its position too: it gives the range up, tells
+  `rallar.messages.onOrderingTrackBreak` (`gave-up`, or `started-here` from 1
+  on a conversation that delivered nothing yet, below) and delivers the held
+  copies after it in order; it keeps the gap's times in the conversation's
+  record, with no timer row.
 - **Prior equal to its position**: the sequences between were never meant for
   it, so the copy delivers in order (`omitted`), and a buffered copy whose own
   prior meets the position is released the same way.
@@ -2873,7 +2963,13 @@ until its message expires; an audience, its origin left out, of more than 256
 sessions, which gets no report; in a cluster, a recipient an instance other
 than the dequeuing one drops between ingress and its send; and a recipient
 the dequeue drops from a send handed over from RTC, which the RTC admission
-already recorded as sent (read from the code; T1 slice 5b reproduces it first); an `ack: 'none'`
+already recorded as sent, when the report of that send misses the next RTC
+send's 1 s wait (T1 slice 5b, D1119, corrects it when the report lands in
+time: the report notes the dropped recipient and that send states it at the
+last sequence it was really sent); after a hand-over, every own RTC send of the
+track waits up to 1 s for the report, and past the wait every recipient, a late
+joiner outside the handed-over send's audience included, reads at least the
+handed-over sequence; an `ack: 'none'`
 ordered track behind a relay is repaired whichever link lost its sequence,
 since the relay passes the origin's repair copy down again, and two recipients
 reporting one gap through one relay are two repair requests at the origin; a
@@ -2905,7 +3001,9 @@ one track at once and never another track's. A successor claim that throws is
 reported as the batch's failure and promotes nothing; the rotation claims that
 release later. Each of the browser's inbound stores keeps at most 256 ordering
 snapshots (the WS server's are not capped): right after the message that opens
-a 257th track is admitted, the least recently updated snapshot is evicted, in
+a 257th track is admitted, the snapshot that ends first is evicted (a
+session's record ends no sooner than the last message it owes can be
+delivered), in
 a second write, so the store holds 257 snapshots between the two writes. The
 eviction is best-effort: if it fails, the next new track evicts. A later
 message on an evicted track is read as it would be on a new track: a recorded
@@ -2947,10 +3045,14 @@ defaults cover a receiver's first report and three renewals on any number of
 routes: a receiver's requests numbered 1 to `maxRepairs` are served, once
 per route that reports them, and a higher number finds the budget spent. A
 repair request that carries no number counts one each against the same
-budget. The
+budget. At the WS server the
 receiver's later
 sequences stay buffered behind the missing one until the
-track expires or the sender's next epoch opens a new track. Repair never serves
+track expires or the sender's next epoch opens a new track. A browser session
+gives the missing sequences up at its last renewal time, 7 to 10.5 s after they
+went missing, tells `onOrderingTrackBreak` and delivers the later ones; a resend
+that arrives after that is below its position and is not delivered (limits
+page, "A browser session ends every gap"). Repair never serves
 below a recipient's entry: a responder serves only the audience the message was
 frozen or admitted to, and a requester asks only above its own position. A WS
 session's gap NACK on a browser-origin track the server relayed is served by
@@ -2995,7 +3097,53 @@ logged and changes nothing. Every invocation is also stated as
 `recovery` owner the refused message is dropped as before, and the inbound
 diagnostics state the refusal. The WS server declares no owner and keeps
 NACKing `resync-required` to the sender. The once-mark lives in memory, so a
-reload invokes the owner once more for the same track.
+reload invokes the owner once more for the same track. A browser session does
+not resynchronize a gap it gives up or a sequence its delivery passes: it tells
+that range to `onOrderingTrackBreak` (below) and delivers on; the owner is
+still invoked for a copy it refuses `resync-required` at admission, past the
+repair window or the buffer caps.
+
+`rallar.messages.onOrderingTrackBreak(listener)` hears each range of an ordered
+conversation this tab moved past and will never hand its app, on every carrier
+(`ws`, `rtc`, `rtc-with-ws-fallback`) and in both the stored and the volatile
+lane, in its place among the deliveries around it: an app hears
+`['1', 'gave-up 2-2', '3']`, never 3 before the notice of 2. It returns the
+function that stops listening. The skip (`ALInboundOrderingSkip`, exported with
+`ALInboundOrderingSkipReason` from `rallar.ts`, `rallar-core.ts` and
+`rallar-messages.ts`) names the conversation as the app knows it:
+`orderingKey`, `senderId`, `epoch`, the range `fromSeq` to `throughSeq`, the
+`reason` and the `carrier` that caused it. It names no room: the page keeps a
+conversation by sender, key and epoch, not by room, so a key shared by two
+rooms is one conversation. Listeners belong to the tab and outlive its
+connects; one that throws is logged and changes nothing. Without a listener a
+skip is not heard, and a listener added after a skip was told never hears it:
+the tab keeps no told skip to replay, and a `local-inbox` reload does not tell
+again a skip told while no listener was subscribed. Subscribe before
+connecting (ruled by the maintainer on 2026-12-20, D1120; pinned by
+[`al-session-late-track-break-listener.test.ts`](../packages/tests/shared/alm/inbound/session-conversation/al-session-late-track-break-listener.test.ts)).
+The tab tells each skip once while its storage accepts the tab's writes. A tab
+whose every write on the skip is refused for 5 s, the length of its claim on
+it, loses the claim, and another tab may then tell the skip again; each tab
+tells a skip at most once (ruled by the maintainer on 2026-12-20, D1120; see
+[the limits page](rallar-alm-limits.md)). A skip whose stored record could not
+be removed after it was told is told again by the lane of the next connect,
+once the first lane's claim on it ends, as after a reload.
+
+What an app does depends on the reason (`ALInboundOrderingSkipReason`,
+[`al-inbound-ordering-skip.ts`](../packages/shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts)).
+ALM delivers at-least-once, so a re-read of authoritative state must be safe
+to run beside a message the app already handled:
+
+| Reason                  | When the tab tells it                                                                                                                                                                                                                                                            | What the app does                                                                                                       |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `gave-up`               | The session asked for the range and nothing arrived by its give-up, 7 to 10.5 s after the gap opened.                                                                                                                                                                            | The app did not get these messages here. Re-read authoritative state if it needs them.                                  |
+| `started-here`          | The page has no record of the conversation before this message: a first contact after a volatile page's reload or a late join, a start that never arrived by the give-up, or a record the store evicted at its 256-track cap, which tells from 1 in place of what it still owed. | Nothing for a first contact; ALM keeps no history for this page. Read the app's own state if it needs what came before. |
+| `held-message-expired`  | A message held for its turn reached the end of its lifetime before the page could hand it over. Also told by another tab, a reload or a new login for a message an earlier tab may have handed (limits page).                                                                    | Re-read authoritative state if it needs the message.                                                                    |
+| `held-message-lost`     | The page's own retention of a held message ended before its lifetime, as for a message that names no lifetime.                                                                                                                                                                   | As for `held-message-expired`.                                                                                          |
+| `held-message-replaced` | A newer message of the same `supersedenceKey` replaced the one held.                                                                                                                                                                                                             | Nothing: the newer value arrives in its place.                                                                          |
+| `held-message-refused`  | The page refused a held message at its delivery, for any drop reason other than `superseded` or `expired` (`toALInboundDroppedSkipReason`).                                                                                                                                      | The message is not for this page; re-read state if the app needs it.                                                    |
+| `delivery-unfinished`   | The tab handed the message to the app, or may have, and could not record its delivery: its handler failed for good or ran past its claim, or the tab holding it died. The app can hear the message and then this notice for it.                                                  | Treat it as maybe delivered: check with an idempotent step whether it was processed.                                    |
+| `conversation-broken`   | The page found its record of the conversation unreadable, damaged or written by a later version, and dropped it with the messages held under it. The range can include messages the app already received.                                                                        | Re-read authoritative state; the app may lack any of the range.                                                         |
 
 A server publication names its track and leaves the sequence to the server: the
 server application builds the message with an `ordering` option that states

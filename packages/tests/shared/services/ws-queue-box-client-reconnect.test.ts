@@ -322,6 +322,7 @@ function createDefaultReconnectService(
 ): WsQueueBoxClientService {
     vi.stubGlobal('WebSocket', TestWebSocket);
     const service = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         qosProvider: {},
         outbox: new InMemoryQueueBox(new Map()),
         socket,

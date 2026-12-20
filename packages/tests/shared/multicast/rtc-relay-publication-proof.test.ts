@@ -107,6 +107,7 @@ describe('a granted RTC publication at its relays and receivers', () => {
         const copy = toWsQueueBoxServerRecipientCopy({ message: signed, recipientPeerId: 'r', sentPositions: null }).right!;
         const creationNow = () => Temporal.Instant.fromEpochMilliseconds(now);
         const ws = createDefaultWsQueueBoxClientService({
+            onOrderingSkip: () => {},
             nowEpochMs: () => now,
             creationNow,
             outbox: new InMemoryQueueBox(undefined, creationNow),

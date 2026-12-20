@@ -97,6 +97,7 @@ export class RtcEndpointFixture {
             faultPort: createPassThroughTransportFaultPort(),
             createOfferId: new DeterministicRtcOfferIds().createOfferId,
             nowEpochMs: () => Date.now(),
+            timers: createDefaultTimers(),
             writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
@@ -134,6 +135,7 @@ export class RtcEndpointFixture {
             acknowledgementCapture: { evidence: ALInboundAcknowledgementEvidence, batchObservations: this.inboundBatches.batchObservations }
         });
         this.streamer = createDefaultWebRtcRxStreamerService({
+            onOrderingSkip: () => {},
             multicast: this.multicast,
             publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             sessionId,

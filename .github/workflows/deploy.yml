@@ -78,9 +78,16 @@ jobs:
       - name: Set up Node
         uses: ./.github/actions/release-gate-setup
 
+      # Each page bakes in the checkout's build, as the Hetzner rollout gives the API replicas and its SPAs.
       - name: Build for production
         working-directory: apps/${{ matrix.app }}
-        run: env "${{ matrix.api_variable }}=${{ matrix.api_base_url }}" npm run build
+        run: |
+          build_id="$(git rev-parse HEAD)"
+          build_committed_at_seconds="$(git show -s --format=%ct HEAD)"
+          env "${{ matrix.api_variable }}=${{ matrix.api_base_url }}" \
+            RALLAR_BUILD_ID="${build_id}" \
+            RALLAR_BUILD_COMMITTED_AT_EPOCH_MS="$((build_committed_at_seconds * 1000))" \
+            npm run build
 
       - name: Deploy
         working-directory: apps/${{ matrix.app }}

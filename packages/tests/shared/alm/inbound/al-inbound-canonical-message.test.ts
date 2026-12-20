@@ -31,12 +31,14 @@ import {
 import { readALInboundStoredMessage } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { computeALInboundPlanningObservations } from '@shared/alm/inbound/al-inbound-planner-snapshot.ts';
+import { AL_INBOUND_WORK_LEASE_MS } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import {
     computeALInboundWorkEntry,
     toALInboundWorkType
 } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { readALInboundEffectFacts } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
+import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
@@ -131,7 +133,8 @@ describe('inbound canonical message ownership', () => {
 
         // The deadline-less release work outlives the canonical row, so the fence must stop at that row.
         const releaseEffect = release.durableEffects.find((effect) => effect.payload.kind === 'release-buffered');
-        expect(releaseEffect?.expireAtTimestamp).toBe(releasedAtMs + retention.durableEffectTtlMs);
+        expect(releaseEffect?.deliverableUntilMs).toBe(releasedAtMs + retention.durableEffectTtlMs);
+        expect(releaseEffect?.expireAtTimestamp).toBe(releasedAtMs + retention.durableEffectTtlMs + AL_INBOUND_WORK_LEASE_MS);
         expect(releaseEffect!.expireAtTimestamp).toBeGreaterThan(owner!.expireAtTimestamp);
         expect(state.data.get(`${NAMESPACE}:buffered:${trackKey}:2`)?.expireAtTimestamp)
             .toBe(owner!.expireAtTimestamp);
@@ -168,7 +171,8 @@ describe('inbound canonical message ownership', () => {
 
         const canonical = readCanonicalMutation(bundle);
         const slot = bundle.mutations.find((mutation) => mutation.kind === 'set-buffered');
-        expect(slot?.expireAtTimestamp).toBe(nowMs + retention.bufferedMessageTtlMs);
+        // A session keeps a held slot one claim past its message's end.
+        expect(slot?.expireAtTimestamp).toBe(nowMs + retention.bufferedMessageTtlMs + AL_INBOUND_WORK_LEASE_MS);
         expect(canonical.expireAtTimestamp).toBeGreaterThanOrEqual(slot!.expireAtTimestamp);
         expect(canonical.expireAtTimestamp).toBeLessThan(nowMs + retention.msgOwnerTtlMs);
     });
@@ -303,6 +307,8 @@ function createCanonicalRuntime(): CanonicalRuntimeFixture {
     const delivered: string[] = [];
     const forwarded: string[] = [];
     const runtime = new ALInboundMessageRuntime({
+        onOrderingSkip: () => {},
+        appHandOvers: AL_SESSION_NO_APP_HAND_OVERS,
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,
@@ -344,6 +350,7 @@ async function admitMessage(
         plan: planIncomingMessage(msg, source, computeALInboundPlanningObservations(read)),
         canForward: false,
         recordedParentPresent: true,
+        gapRenewalStretch: 1,
         retriedCopyNextHopPeerIds: [],
         facts: readALInboundEffectFacts(nowMs, {
             selfPeerId: 'receiver',

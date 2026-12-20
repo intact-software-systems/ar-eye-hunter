@@ -291,6 +291,7 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
 
 function createSignalingQueueBox(): WsQueueBoxClientService {
     const service = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
         qosProvider: {},
         socket: new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort()),
 

@@ -3,7 +3,12 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RallarGameEnvelope } from '@shared-web/game/mod.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 
-import { GAME_PROTOCOL, type PickupIntent, type PlayerHitIntent } from '@ar-eye-hunter/arena-contracts.ts';
+import {
+    GAME_PROTOCOL,
+    type MatchStartIntent,
+    type PickupIntent,
+    type PlayerHitIntent
+} from '@ar-eye-hunter/arena-contracts.ts';
 import {
     hydrateArenaSnapshot,
     resolvePickupIntent,
@@ -45,11 +50,10 @@ export async function acceptArenaMatchIntent(
     if (!match || !roomId || !roomRef || !isSameGroupRef(envelope.roomRef, roomRef)) {
         return;
     }
-    const owner: ArenaIntentOwner = { input, generation, roomId, match };
     const message = envelope.payload;
-    if (message.protocol === GAME_PROTOCOL && message.kind === 'match-rematch-intent') {
-        if (isArenaRematchCommand(message.command) && message.command.sessionId === envelope.senderId) {
-            await input.acceptRematchIntent(message.command, () => isCurrentArenaIntentOwner(owner));
+    if (message.protocol === GAME_PROTOCOL && message.kind === 'player-hand-over-answer') {
+        if (message.sessionId === envelope.senderId) {
+            input.offerAnswers.record(message);
         }
         return;
     }
@@ -61,28 +65,86 @@ export async function acceptArenaMatchIntent(
         });
         return;
     }
-    if (isArenaPlayerHitIntentFromSender(message, envelope.senderId)) {
+    if (isArenaAcceptedShotFromSender(message, envelope.senderId)) {
+        await match.publishEvent(message);
+        return;
+    }
+    await acceptArenaStateIntent({ input, generation, roomId, match }, envelope);
+}
+
+/**
+ * The intents that move the room's arena on: a rematch command, a player hit, a pickup and the director's match start.
+ * A new director that holds its arena back while it asks its players for theirs (`ArenaDirectorStateRecovery`) judges
+ * them once the hold ends, against the arena it then holds (D1116 Q9): one judged earlier would move the arena it held
+ * past the newer one its players answer with, and one dropped would be lost to its player, since a page does not send a
+ * pickup again while the pickup stays in the arena (`detectLocalPickup`). Each keeps its own rules, so a hit that waited
+ * past 1.5 s is refused as stale (`resolvePlayerHitIntent`), and its player fires again.
+ */
+async function acceptArenaStateIntent(
+    owner: ArenaIntentOwner,
+    envelope: RallarGameEnvelope<GameRealtimeMessage>
+): Promise<void> {
+    const message = envelope.payload;
+    const senderId = envelope.senderId;
+    if (!isArenaStateIntentFromSender(message, senderId)) {
+        return;
+    }
+    if (!owner.input.stateRecovery.holds()) {
+        await judgeArenaStateIntent(owner, message, senderId);
+        return;
+    }
+    // The intent's delivery does not wait for the hold: the players' answers that end it can arrive behind it.
+    void judgeArenaStateIntentAfterHold(owner, message, senderId).catch((error) => {
+        console.error(`Failed to judge an intent the director of room ${owner.roomId} held back:`, error);
+    });
+}
+
+async function judgeArenaStateIntentAfterHold(
+    owner: ArenaIntentOwner,
+    message: ArenaStateIntent,
+    senderId: string
+): Promise<void> {
+    if (await owner.input.stateRecovery.waitForRelease() && isCurrentArenaIntentOwner(owner)) {
+        await judgeArenaStateIntent(owner, message, senderId);
+    }
+}
+
+async function judgeArenaStateIntent(
+    owner: ArenaIntentOwner,
+    message: ArenaStateIntent,
+    senderId: string
+): Promise<void> {
+    if (message.kind === 'match-rematch-intent') {
+        await owner.input.acceptRematchIntent(message.command, () => isCurrentArenaIntentOwner(owner));
+        return;
+    }
+    if (message.kind === 'player-hit-intent') {
         await acceptArenaPlayerHitIntent(owner, message.intent);
         return;
     }
-    if (isArenaPickupIntentFromSender(message, envelope.senderId)) {
+    if (message.kind === 'pickup-intent') {
         await acceptArenaPickupIntent(owner, message.intent);
         return;
     }
-    if (isArenaMatchStartIntentFromSender(message, envelope.senderId)) {
-        const status = match.status();
-        if (status.directorIsFresh && status.directorPeerId === envelope.senderId) {
-            await input.acceptMatchStartIntent(message.intent, () => {
-                const current = match.status();
-                return isCurrentArenaIntentOwner(owner) && current.directorIsFresh &&
-                    current.directorPeerId === envelope.senderId && current.directorEpoch === status.directorEpoch;
-            });
-        }
+    await acceptArenaMatchStartIntent(owner, message.intent, senderId);
+}
+
+/** The director's own match start, accepted only while the director that sent it still directs the room. */
+async function acceptArenaMatchStartIntent(
+    owner: ArenaIntentOwner,
+    intent: MatchStartIntent,
+    senderId: string
+): Promise<void> {
+    const { input, match } = owner;
+    const status = match.status();
+    if (!status.directorIsFresh || status.directorPeerId !== senderId) {
         return;
     }
-    if (isArenaAcceptedShotFromSender(message, envelope.senderId)) {
-        await match.publishEvent(message);
-    }
+    await input.acceptMatchStartIntent(intent, () => {
+        const current = match.status();
+        return isCurrentArenaIntentOwner(owner) && current.directorIsFresh &&
+            current.directorPeerId === senderId && current.directorEpoch === status.directorEpoch;
+    });
 }
 
 async function acceptArenaPlayerHitIntent(owner: ArenaIntentOwner, intent: PlayerHitIntent): Promise<void> {
@@ -149,6 +211,19 @@ async function acceptArenaPickupIntent(owner: ArenaIntentOwner, intent: PickupIn
     if (isCurrentArenaIntentOwner(owner)) {
         await match.publishSnapshot(snapshot, { reliable: false });
     }
+}
+
+type ArenaStateIntent = Extract<
+    GameRealtimeMessage,
+    { kind: 'match-rematch-intent' | 'player-hit-intent' | 'pickup-intent' | 'match-start-intent'; }
+>;
+
+function isArenaStateIntentFromSender(message: GameRealtimeMessage, senderId: string): message is ArenaStateIntent {
+    if (message.protocol === GAME_PROTOCOL && message.kind === 'match-rematch-intent') {
+        return isArenaRematchCommand(message.command) && message.command.sessionId === senderId;
+    }
+    return isArenaPlayerHitIntentFromSender(message, senderId) || isArenaPickupIntentFromSender(message, senderId) ||
+        isArenaMatchStartIntentFromSender(message, senderId);
 }
 
 function isCurrentArenaIntentOwner(owner: ArenaIntentOwner): boolean {

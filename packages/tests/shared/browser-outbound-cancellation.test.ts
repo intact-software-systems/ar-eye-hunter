@@ -40,6 +40,7 @@ describe('browser carrier cancellation ports', () => {
         const settlements: ALDeliverySettlement[] = [];
         const rtc = createRtcOwner(settlements);
         const ws = createDefaultWsQueueBoxClientService({
+            onOrderingSkip: () => {},
             qosProvider: {},
             outbox: new InMemoryQueueBox(new Map()),
             socket: new JsonWebSocketClient('ws://configured-server', createPassThroughTransportFaultPort()),
@@ -112,6 +113,7 @@ function createRtcOwner(settlements: ALDeliverySettlement[]) {
     });
     onTestFinished(() => multicast.dispose());
     const service = createDefaultWebRtcRxStreamerService({
+        onOrderingSkip: () => {},
         multicast,
         publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
         sessionId: 'self'
