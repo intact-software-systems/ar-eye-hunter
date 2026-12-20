@@ -1,10 +1,16 @@
 import { expect, it } from 'vitest';
+
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { moveHome } from '../../../../apps/fjordfall/src/world/collection.ts';
-import { createObject, createWorld, replaceObject, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    replaceObject,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const terrain = {
@@ -48,16 +54,18 @@ it('reopens one swimmer at the exact depth, position and heading reached while s
 });
 
 for (const ability of ['Fly', 'Drive'] as const) {
-    it('keeps the chosen position and elevation for ' + ability, () => {
+    it('keeps the chosen position, elevation and heading for ' + ability, () => {
         const bird = setAbility({ ...createObject(base, 'rider', { x: 0, z: 0 }), sketch: createTrout() }, ability, true);
         const world = { ...base, terrain: createTerrain('Blank world', 256, 3), objects: [bird] };
         const play = new SoloPlay(world);
         play.startAtCreation(bird.id);
-        const input = { ...idleInput, move: 1, lift: 1, strafe: .5 };
+        const initialYaw = play.advance(0, idleInput).poses[0].yaw;
+        const input = { ...idleInput, move: 1, lift: 1, turn: .5 };
         for (let i = 0; i < 20; i++) {
             play.advance(.05, input);
         }
         const pose = play.advance(0, idleInput).poses[0];
+        expect(Math.cos(pose.yaw - initialYaw)).not.toBeCloseTo(1);
         expect(pose.x === 0 && pose.z === 0).toBe(false);
         if (ability === 'Fly') {
             expect(pose.y).toBeGreaterThan(0);

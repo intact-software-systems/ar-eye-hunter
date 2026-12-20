@@ -5,6 +5,7 @@ import {
 } from '@playwright/test';
 
 import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
+import { terrainCell } from '../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { failDatabaseOpen } from './fail-database-open.ts';
 import {
     button,
@@ -100,7 +101,7 @@ for (const compact of [false, true]) {
                 await page.setViewportSize({ width: 320, height: 568 });
             }
             await draw(page, 'house');
-            await tap(page, 'Bring into my world', 'Bank near swimmer', 'Rotate');
+            await tap(page, 'Bring into my world', 'Bank near swimmer', 'Rotate', 'Rotate');
             await picture(page, 'bank');
             await tap(page, 'Keep here');
             await expect(button(page, 'Draw another')).toBeVisible();
@@ -111,6 +112,13 @@ for (const compact of [false, true]) {
             expect(world.objects).toContainEqual(fish);
             const house = world.objects.find((item) => item.id !== bird.id && item.id !== fish.id)!;
             expect(Math.hypot(house.x - fish.x, house.z - fish.z)).toBeLessThan(12);
+            const shore = (x: number, z: number) =>
+                terrainCell(world.terrain!, { x: Math.floor(x), y: -1, z: Math.floor(z) });
+            expect(shore(fish.x, fish.z)).toBe('Water');
+            expect(shore(house.x, house.z)).toBe('Wood');
+            // The painted door starts on +Z. Two quarter turns face the cove north of the pier.
+            expect(house.turns).toBe(2);
+            expect(shore(house.x, house.z - 1)).toBe('Water');
             await tap(page, 'Close', 'Move again');
             await placementPrecision(page);
             const height = page.getByRole('spinbutton', { name: 'Height (m)' });

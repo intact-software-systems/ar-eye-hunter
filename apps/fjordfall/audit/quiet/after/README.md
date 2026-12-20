@@ -82,8 +82,19 @@ must remain unchanged in the exported world. The compact run goes
 Home with a fourth drawing in progress and reopens via Continue offline.
 The separate [shape checks](../shape.md) exercise reversible choices.
 
+Proximity alone let a house face away from the water in all four replay
+variants. Two quarter turns now put its painted door towards water.
+The export must show wood under the house, water one metre in front
+and water at the fish. The flight replay keeps the bird above the fish.
+The [steering checks](../../../../../packages/tests/fjordfall/play/keep-here.test.ts)
+separately prove a changed heading survives reopening. The old sideways
+input failed to turn either vehicle. Using the turn control and comparing
+both the initial and restored headings closed that gap. All eight browser
+checks and four steering tests passed.
+
 The [invitation and twelve steps](../../../../../plans/active/fjordfall-the-quiet-interface.md#the-clarity-challenge)
-remain the field protocol. No volunteers or physical phones were observed.
+remain the field protocol. Use the [phone observation sheet](../field-trial.md)
+for each visit. No volunteers or physical phones were observed.
 Record anonymous attempts, independent successes, first wrong turn, help
 and recovery for each step, then repeat the return task on another day.
 Keep strokes and steering separate from taps. Do not collect names or
