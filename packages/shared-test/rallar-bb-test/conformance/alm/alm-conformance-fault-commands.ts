@@ -133,7 +133,7 @@ function toTypeHoldCommands(
 function toMessageHoldCommands(
     { step, name, remaining, carriers }: AlmConformanceHoldInput<AlmConformanceMessageStepInput>
 ): readonly RallarBlackBoxTestCommand[] {
-    const msgId = `{resultCache.${toCommandId(step, `send-${step.index}`)}.value.msgId}`;
+    const msgId = toSentMessageId(step);
     return carriers.map((carrier) =>
         toFaultCommand({
             step,
@@ -145,6 +145,11 @@ function toMessageHoldCommands(
             remaining
         })
     );
+}
+
+/** The message id `step.index`'s send returned, read from its result when the fault command runs. */
+function toSentMessageId(step: AlmConformanceMessageStepInput): string {
+    return `{resultCache.${toCommandId(step, `send-${step.index}`)}.value.msgId}`;
 }
 
 function toHoldAction(carrier: AlmConformanceFaultCarrier): 'drop' | 'not-ready' {
@@ -186,6 +191,26 @@ export function toRtcRewriteFaultCommand(
         faultName: 'rewrite-rtc',
         carrier: 'rtc',
         match: { typeId: toScenarioTypeId(step) },
+        action: { rewrite },
+        remaining
+    });
+}
+
+/**
+ * Rewrites every RTC frame of the one message `step.index`'s send returned, after its origin signed it, until the same id
+ * with `remaining: 0` ends it: the receiver refuses each copy, so the message is lost on the wire while its attempts
+ * complete. A resend carries the same message id, so it is lost too.
+ */
+export function toRtcMessageRewriteFaultCommand(
+    step: AlmConformanceMessageStepInput,
+    { name, rewrite, remaining }: AlmConformanceRewriteFaultInput
+): RallarBlackBoxTestTransportFaultInjectCommand {
+    return toFaultCommand({
+        step,
+        name,
+        faultName: `lose-message-${step.index}-rtc`,
+        carrier: 'rtc',
+        match: { msgId: toSentMessageId(step) },
         action: { rewrite },
         remaining
     });

@@ -1,17 +1,16 @@
 import type {
     RallarBlackBoxTestCommand,
-    RallarBlackBoxTestMessagesSendCommand,
-    RallarBlackBoxTestTransportFaultInjectCommand
+    RallarBlackBoxTestMessagesSendCommand
 } from '../../../../rallar-black-box-test-contracts.ts';
 
-import { NON_EXPIRING_SEND_TIMEOUT_MS, RESPONSE_MARGIN_MS, toBudgetMs } from '../../alm-conformance-budgets.ts';
+import { NON_EXPIRING_SEND_TIMEOUT_MS, RESPONSE_MARGIN_MS } from '../../alm-conformance-budgets.ts';
 import { computeSenderBodyMs } from '../../alm-conformance-cell-parts.ts';
 import { ALM_INBOUND_DIAGNOSTICS_TOPIC, toVerdictTimeoutMs } from '../../alm-conformance-diagnostic-waits.ts';
 import {
-    FAULT_TIMEOUT_MS,
     toHeldFaultCommands,
     toHeldMessageFaultCommands,
-    toHeldSendCommands
+    toHeldSendCommands,
+    toRtcMessageRewriteFaultCommand
 } from '../../alm-conformance-fault-commands.ts';
 import { toAdmissionCommands, toSendCommand } from '../../alm-conformance-message-commands.ts';
 import { toOrderingKey, toSentCommands } from '../../alm-conformance-ordering-commands.ts';
@@ -21,7 +20,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import { toCommandId, toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
+import { toCommandId } from '../../alm-conformance-step-identities.ts';
 import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
 import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { toPauseCommand } from '../../to-pause-command.ts';
@@ -140,7 +139,8 @@ function toBufferedSends(sender: AlmConformanceStepInput): readonly RallarBlackB
  * Seq 2's send under its fault. Over `ws` it is held at submission ({@link toHeldSendCommands}). Over `rtc` it is lost
  * on the wire, as the maintainer ruled on 2026-12-20 ("Lose message 2 on the wire"): the type's hold covers it until its
  * message id is known, then every copy of it leaves without its proof and the receiver refuses it, so its first send
- * completes. A send held at submission over `rtc` would stay pending, and the sender sends no later message of the
+ * completes. An RTC `drop` cannot lose a copy: it settles the attempt before submission, which the sender reads as
+ * `not-ready`. A send held at submission over `rtc` would stay pending, and the sender sends no later message of the
  * track while an earlier first send is pending (D1128): seq 3 to 66 would wait behind it and the receiver would buffer
  * none of them.
  */
@@ -155,32 +155,13 @@ function toHeldSeqSendCommands(
     return [
         ...toHeldFaultCommands(step, 'hold', 'until-cleared'),
         ...send,
-        toLostSeqFaultCommand(sender, `lose-message-${HELD_SEQ}-rtc`, 'until-cleared'),
+        toRtcMessageRewriteFaultCommand(step, {
+            name: `lose-message-${HELD_SEQ}-rtc`,
+            rewrite: 'strip-proof',
+            remaining: 'until-cleared'
+        }),
         ...toHeldFaultCommands(step, 'release', 0)
     ];
-}
-
-/**
- * Over `rtc`, loses every copy of seq 2 after its submission, by the message id its send returned: the frame leaves with
- * its publication proof stripped, so the attempt completes and the receiver refuses the copy as `unauthorized`. A resend
- * of seq 2 carries the same id, so it is lost too, until the same fault id with `remaining: 0` ends the loss. An RTC
- * `drop` cannot lose a copy: it settles the attempt before submission, which the sender reads as `not-ready`.
- */
-function toLostSeqFaultCommand(
-    sender: AlmConformanceStepInput,
-    name: string,
-    remaining: 'until-cleared' | 0
-): RallarBlackBoxTestTransportFaultInjectCommand {
-    return {
-        kind: 'fault.inject',
-        commandId: toCommandId(sender, name),
-        faultId: `lose-message-${HELD_SEQ}-rtc-${toScenarioTypeId(sender)}`,
-        carrier: 'rtc',
-        match: { msgId: `{resultCache.${toCommandId(sender, `send-${HELD_SEQ}`)}.value.msgId}` },
-        action: { rewrite: 'strip-proof' },
-        remaining,
-        timeoutMs: toBudgetMs(FAULT_TIMEOUT_MS, sender.input.deadlineMs)
-    };
 }
 
 /**
@@ -196,7 +177,7 @@ function toReleaseCommands(sender: AlmConformanceStepInput): readonly RallarBlac
     return [
         ...toHeldFaultCommands(sender, 'release-buffered', 0),
         ...(sender.input.carrier === 'rtc'
-            ? [toLostSeqFaultCommand(sender, `${name}-rtc`, 0)]
+            ? [toRtcMessageRewriteFaultCommand(step, { name: `${name}-rtc`, rewrite: 'strip-proof', remaining: 0 })]
             : toHeldMessageFaultCommands(step, name, 0)),
         ...toAdmissionCommands(step)
     ];
