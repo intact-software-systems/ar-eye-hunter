@@ -305,7 +305,7 @@ for a child placed late (`:137-157`), the fix ruled in D1126, F1r and F2: "Fix a
 by the message the report's first missing range names, rewriting only who it is from and to and lowering the hop
 count, which lie outside the signature. A report with no missing range, one that only says "holding" or "skipped",
 is passed up the way an unheld gap NACK is today: to the one upstream peer toward the origin over the accepted
-layouts in which the sender is this relay's child, and to none when they disagree
+layouts in which the sender is this relay's child, and to none when no layout answers or they disagree
 (`resolve-rtc-upstream-peer-id.ts:117-138`, reached through `:172-183`). No message is read on that path, so no
 receipt-kind check applies there; the ranges it carries already leave out `hop` and `subtree` messages (section 6).
 
