@@ -32,10 +32,18 @@ function useHomeNavigation(studio: Studio, view: ReturnType<Studio['snapshot']>)
     const [home, setHome] = useState(() => location.hash !== '#studio');
     function navigate(action: ReturnToPlay.HomeAction) {
         const showHome = action === 'Home';
+        if (action === 'Open') {
+            studio.workshopTray = undefined;
+        }
         returnToPlay.navigateHome(studio.snapshot().world, action);
         history.replaceState(null, '', location.pathname + location.search + (showHome ? '' : '#studio'));
         setHome(showHome);
     }
+    useEffect(() => {
+        if (view.mode !== 'Create' || view.busy || view.testing || studio.room) {
+            studio.workshopTray = undefined;
+        }
+    }, [studio, view.mode, view.busy, view.testing, studio.room]);
     useEffect(() => {
         if (view.busy || studio.room || (view.mode === 'Draw' && !returnToPlay.buildSpot(view.world))) {
             returnToPlay.clear();

@@ -20,9 +20,9 @@ interface ToolTrayHeaderProps {
     readonly children?: ReactNode;
 }
 
-export function useToolTray(initiallyOpen: boolean): ToolTray {
+export function useToolTray(initiallyOpen: boolean, initiallyExpanded = false): ToolTray {
     const [open, show] = useState(initiallyOpen);
-    const [expanded, expand] = useState(false);
+    const [expanded, expand] = useState(initiallyExpanded);
     return { open, expanded, show, expand };
 }
 

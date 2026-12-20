@@ -43,7 +43,7 @@ export interface WorkshopProps {
 
 const categories = { Shape: Shapes, Paint: Brush, Parts: Boxes, Moves: Heart };
 type Category = keyof typeof categories;
-export type Panel = Category | 'Sculpt' | 'Animate' | 'Abilities';
+export type Panel = Studio.WorkshopSelection | 'Sculpt' | 'Paint';
 
 const panelCategory: Record<Panel, Category> = {
     Shape: 'Shape',
@@ -130,12 +130,17 @@ function WorkshopTray({ tools, ...props }: WorkshopTrayProps) {
 
 function useWorkshopTools({ studio, item }: WorkshopProps) {
     const { tool, brush, partTool, target, world } = studio.snapshot();
-    const [panel, select] = useState<Panel>('Shape');
+    const saved = studio.workshopTray?.draft === item ? studio.workshopTray : undefined;
+    const [panel, select] = useState<Studio.WorkshopSelection>(saved?.panel ?? 'Shape');
     const disabled = !!partTool?.gesture || !!target;
-    const tray = useToolTray(studio.shapeTrial?.world === world.id && studio.shapeTrial.draft === item.id);
+    const trial = studio.shapeTrial?.world === world.id && studio.shapeTrial.draft === item.id;
+    const tray = useToolTray(trial || !!saved?.open, saved?.expanded);
     useLayoutEffect(() => {
         studio.shapeTrial = undefined;
     }, [studio]);
+    useLayoutEffect(() => {
+        studio.workshopTray = { draft: item, panel, open: tray.open, expanded: tray.expanded };
+    }, [studio, item, panel, tray.open, tray.expanded]);
     const sculpt = tool === 'Add' || tool === 'Remove' ? localSculptName(brush.shape) ?? tool : undefined;
     const active: Panel = tool === 'Paint' ? 'Paint' : sculpt ? 'Sculpt' : panel;
 
@@ -196,7 +201,7 @@ function WorkshopStrip({ guideActions, category, open, disabled, sculpt, choose,
 
 type WorkshopChoice = Panel | WorkspacePins['Create'][number];
 
-function chooseTool(studio: Studio, next: WorkshopChoice, select: (panel: Panel) => void) {
+function chooseTool(studio: Studio, next: WorkshopChoice, select: (panel: Studio.WorkshopSelection) => void) {
     switch (next) {
         case 'Raise':
         case 'Carve':

@@ -49,3 +49,11 @@ From the repository root run `node_modules/.bin/vite apps/fjordfall/audit/way --
 The initial map has 44 entries. Choose Phone or iPad and filter by the starting mode, screen, saved state, priority or evidence. Select the tap in a row to compare the two frames. **Follow destination** lists recorded choices from that state. **Previous view** retraces the reviewer's selections. Reset clears the filters. Full-size images open separately. The map describes the baseline even after a correction ships.
 
 Each row describes a specific route or a labelled sequence of taps. Movement type, selection and origin matter. A bird and a lone flying trout have different destinations even when both are in flight. An inactive Follow button means there is no next entry for that device in this sample. It does not establish a dead end in the game. Check indicates an open question or a state that needs more evidence. Clear applies only to the demonstrated step. Compare [the wider inventory](inventory.md) before treating a route as fully covered.
+
+## After the first return fixes
+
+Continue reopens the same draft with Shape still open on [phone](workshop/phone.png) and [tablet](workshop/ipad.png). One Back folds the tools. Another Home → Continue keeps them folded. The same rule applies to expanded Moves. Opening a recent project begins with a folded tray. This distinction lives only in the current session and leaves the saved artwork alone.
+
+Four baseline assertions failed for the missing panel or size. All 70 WebKit workshop, return and recovery checks passed across both layouts after the change. An independent touch replay also covered Paint and two consecutive Home visits. These checks cover panel choice and size. They leave internal scroll offset and keyboard focus for separate checks.
+
+[Ride comparisons](travel.md#after-restoring-steering) cover the same interruption while playing. A player who taps Continue no longer needs to find Become fish a second time.

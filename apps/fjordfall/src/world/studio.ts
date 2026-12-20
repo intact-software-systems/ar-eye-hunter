@@ -1,6 +1,6 @@
 import type { LibraryVersion } from '../library/library-version.ts';
 import type { WorkingDraft } from '../library/working-drafts.ts';
-import type { FjordWorld } from './fjord-world.ts';
+import type { FjordWorld, WorldObject } from './fjord-world.ts';
 import { confirmPlacement, place } from './placement/confirm-placement.ts';
 import { preview } from './placement/preview.ts';
 import {
@@ -64,6 +64,15 @@ import {
 import type { WorldLibrary } from './world-library.ts';
 
 export namespace Studio {
+    export type WorkshopSelection = 'Shape' | 'Parts' | 'Moves' | 'Animate' | 'Abilities';
+
+    export interface WorkshopTray {
+        readonly draft: WorldObject;
+        readonly panel: WorkshopSelection;
+        readonly open: boolean;
+        readonly expanded: boolean;
+    }
+
     export interface Dependencies {
         readonly library: WorldLibrary;
         readonly nextId: () => string;
@@ -73,6 +82,7 @@ export class Studio {
     private readonly session: StudioSession;
     gridSnap = false;
     animateFromPaper?: string;
+    workshopTray?: Studio.WorkshopTray;
     // A shape trial temporarily unmounts the workshop. Only reopen the original draft's tools.
     shapeTrial?: { readonly world: string; readonly draft: string; };
     readonly subscribe;
