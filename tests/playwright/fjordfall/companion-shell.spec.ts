@@ -86,6 +86,10 @@ test('a walk with my drawing earns one shell for its home and keeps its tricks o
     await picture(page, 'home');
     await button(page, 'Save home').click();
     await expect(button(page, 'Decorate house')).toBeEnabled();
+    // Welcome home appears during Saving… too. Wait for the flight status to return before reload.
+    await expect(page.getByText('Flying with you', { exact: true })).toBeVisible();
+    await expect(welcome).toBeVisible();
+    await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
     await page.evaluate(async () => {
         await navigator.serviceWorker.ready;
     });

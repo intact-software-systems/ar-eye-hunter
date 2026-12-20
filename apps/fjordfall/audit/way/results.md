@@ -19,8 +19,8 @@ The second sweep used five workers against a fixed production build through 6cad
 | 6 | Three models on two engines reproduced the [short landscape overlap](fit.md#the-landscape-movement-row). All six passed after the CSS correction. |
 | 1 | [Draw another after Redo](history.md#the-fourth-drawing-after-redo) could refuse a tap. Delayed and failed saves now gate the action. Standard and compact offline journeys passed. |
 | 1 | Rescue finished while the check was still waiting for the first step. Two of three WebKit repeats failed. Both recordings contained the expected text. One measured interval was 359 ms. The [test](../../../../tests/playwright/fjordfall/test-game.spec.ts) checks visibility every 50 ms with the same 18-second deadline, release and Reset checks. Five repeats passed both cases. Gameplay is unchanged. |
-| 1 | Tablet Welcome home timed out in the companion shell journey. The unchanged case passed in isolation. The cause is unresolved. |
-| 1 | Phone Fine curves did not return a byte-identical screenshot within five seconds. Three unchanged reruns passed. The cause is unresolved. |
+| 1 | Tablet Welcome home timed out in the companion shell journey. [The reload raced the save](recheck.md). Four repeats passed after checking visible completion first. |
+| 1 | Phone Fine curves did not return a byte-identical screenshot within five seconds. [25 unchanged repeats](recheck.md) passed on the original build. The cause is unresolved. |
 
 The exclusions covered two account runs, two desktop hint runs and two tablet runs of phone-specific cases. The [separate local server run](coverage.md#after-the-host-leaves) exercised accounts and shared rooms. Both desktop hint tests passed separately. The two phone-specific cases ran on the phone project.
 
@@ -35,4 +35,4 @@ The production build passed with a large-chunk warning. Desktop and phone each m
 
 - Verify physical Safari gestures, keyboard and assistive technology, native pickers, backgrounding mid-save and real network transitions. Browser Back after reloading an open Home panel can still take one extra step to exit. Resume may leave a moved fish partly out of view until Follow fish.
 - Check whether fresh players can combine two of their own drawings, hold Gas, identify the gallery chooser and explain what they saved. Record them separately from the known-route measurements.
-- Recheck the two intermittent cases and shared-session timing if they recur. Review all remaining [inventory questions](inventory.md) against the specific starting state. No blanket claim of exhaustiveness or usability sign-off.
+- Recheck the screenshot comparison and shared-session timing if they recur. Review all remaining [inventory questions](inventory.md) against the specific starting state. No blanket claim of exhaustiveness or usability sign-off.
