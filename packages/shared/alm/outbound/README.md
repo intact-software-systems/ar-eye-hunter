@@ -729,6 +729,17 @@ besides the turns that already run first. After a selection of no ordinary claim
 before it began, one place stays open until the next selection: the slack is that one row. A repair's hint and its send
 are named by nothing: each is claimed by a later batch's selection.
 
+An ordered track's backlog leaves oldest first (D1128, [`ALOutboundPredecessorGate`](./lane/al-outbound-predecessor-gate.ts)).
+A first send of an ordered message is not attempted while, for any of its recipients, the nearest lower message's
+first send to that recipient is still pending: new, retrying or reserved, not completed by the running batch's own
+claims, its message not ended and its send guards still `current`. The gate walks the track down from the sequence below
+with the existing reads, each lower message removing the recipients it serves. A held send answers `not-ready`, which
+refunds its attempt, and is due again 50 ms later (`AL_SUBMISSION_NOT_READY_RETRY_MS`), capped at its expiry; the hold
+names nothing. When an ordered first send's claim completes, the gate names its successor's pending, due first sends
+through `ALOutboundRepairExpedite.expediteRow(id, 1)`, so they take places in the same one bound as a repair's rows.
+Repairs, retransmits, first-hop resends and unordered sends are never held. A predecessor that settled, expired, was
+superseded or cancelled, or was never admitted holds nothing.
+
 The parked row's key (`toALOutboundPendingControlId`: sender, control id and type) holds one control. A repeat of the
 parked control, compared without its per-copy transport fields, waits on it, `pending-control`, writing nothing; a
 control of other content under that key is refused `rejected` with `senderNack: 'identity-conflict'`, writes nothing,
