@@ -69,6 +69,10 @@ sent without a receipt stays a stated limit. Edge-order streams (`docs/rallar-al
 | 2026-12-19 | `buffered-track-drains` over rtc: 32 or 64 buffered sends                                                                                               | "Keep the test as strong as today, so 64 is it?": 64 on both carriers; the rtc family limit rises only as far as the arithmetic needs.                                                                                                                                                                                                         |
 | 2026-12-19 | Storage fails mid-page on a stored room conversation whose channel says "send unstored anyway"                                                          | "Refuse that send (Recommended)": the send fails with an error the app can act on; the option no longer applies to ordered room conversations that already sent stored messages.                                                                                                                                                               |
 | 2026-12-19 | Relayed RTC at the default 15 s re-plan age: the sender resends a lost message after 8 to 55 s (on `main` too); the receiver gives up after 7 to 10.5 s | "Accept skip, fix sender next (Recommended)": the give-up stays; the lane cell accepts the message delivered or a skip told, never silence; the limits page states it; why the sender takes 10 to 20 s is the first item of the sender slice, in its own PR. The other options were "Fix the sender first" and "Wait longer before giving up". |
+| 2026-12-20 | `relayed-gap-renewal` with receipts and `granted-rtc-ordered-relay`: what should #1195 do? (relayed)                                                    | "Accept skip here too (Recommended)": both cells pass when the message is delivered in order or exactly one skip is told. Until the sender is faster (#1211, slice 4), a lost relayed RTC message is often skipped; the app is always told. Not picked: "Wait longer once the sender answers", "Hold #1195 for the sender fix". D1120.         |
+| 2026-12-20 | `delivery-unfinished` for a message no app code received: expired before any listener ran, or its only listener left (relayed)                          | "Keep delivery-unfinished (Recommended)": the reason means "a handler may have run"; the app resyncs either way; no code or storage change. Not picked: "Exact reason when nothing ran". D1120.                                                                                                                                                |
+| 2026-12-20 | A conversation dropped at the 256-record cap: its next message tells `started-here` from 1, too wide a range (relayed)                                  | "Keep it and state it (Recommended)": told once, the app resyncs; no code or storage change; an exact range needs the record the cap removed. Not picked: "Keep a marker per dropped one", "Raise the cap above 256". D1120.                                                                                                                   |
+| 2026-12-20 | Should `held-message-lost` stay a separate public reason? (relayed)                                                                                     | "Keep held-message-lost (Recommended)": the message did not expire, the page ran out of time to keep it; the public list stays at eight reasons. Not picked: "Fold into held-message-expired". D1120.                                                                                                                                          |
 
 Everything else here is a proposal of this plan.
 
@@ -95,6 +99,38 @@ Everything else here is a proposal of this plan.
   between two tabs of one login; a newer tab replaces an older tab's connection). Two tabs is a takeover.
 - **A test from `main` (#1184)** expected a receiver to hold message 3 for 30 s behind a stalled 2. Under the
   give-up ruling the receiver gives 2 up after 7 to 10.5 s, tells it and delivers 3; the test now expects that.
+- **Round 14, by the controller (not product decisions).** The `conversations-listed` start-up storage event, which
+  the `volatile-default` cell waits for; and the seed-31 teller fix: each telling look claims anew.
+
+Decided overnight, awaiting the maintainer (round 14, D1120). Each was decided overnight under the maintainer's standing instruction of 2026-12-20 ('Choose evidence first if the recommended option is a hand-wave opinion by an agent. Then choose recommended options through the night.'), by the analysis session, not the maintainer's own pick:
+
+- **O1, seed 15: a skip told twice under refused writes.** Tab A tells a skip, its removal write is refused, its
+  claim renewal is refused, the clock jumps; A's 5 s claim lapses and tab B tells the skip again. A claim the storage
+  will not let you renew cannot be held. Options: (a, chosen) state the limit and let the test accept exactly that
+  case: the telling tab committed nothing on that track for at least the claim's length and the second telling is by
+  a different tab; (b) make the claim survive refused writes (longer lease or renewal retries): moves the window,
+  does not close it; (c) leave seed 15 red. A test oracle change made without the maintainer, awaiting them; a
+  change to promise 1. Seed-31 caveat: "the widened excuse hides one class the rule used to catch, covered by a unit
+  test instead" (with the seed-31 fix reverted the rule passes and the teller test `b38629044e` fails, 2 tests).
+  Ignoring another tab's claim still fails the rule (pages seeds 1, 5). How often a real browser refuses a tab's
+  every write for 5 s: not measured.
+- **O2 (C2), a skip told before the app subscribes is lost**, and a `local-inbox` reload does not tell it again.
+  Options: (a, chosen, provisional) keep it and state "subscribe before connecting"; (b) hold the notice until a
+  first listener, stalling the conversation up to the notice's lifetime when no one listens, with a shared-web
+  change; (c) tell it again at the next listener without holding deliveries (a bounded replay buffer per page).
+  Not settled: (a) it is a product choice among three behaviours, and "try once for each listener" was said about
+  listeners that exist; (b) the maintainer was told earlier, as decided while building, that the notice would wait
+  for the first subscriber, and this reverses it on the finding that a held notice holds back later messages
+  (shown: `al-session-notice-teller.test.ts:151-189`; the stall under (b) is inferred); (c) it leaves one skip the
+  app is not told open against section 8. Pinned by `al-session-late-track-break-listener.test.ts`. No first-party
+  app is exposed: Relic re-reads after every subscribe (pinned in `relic-hunters-runtime.test.ts`, "round skip told
+  while connecting"); AR Eye and the black-box app do not use the listener.
+- **O3 (C3e), the `lost-stream-start-bounded` lane cell's `entered-2` witness is not restored.** A session states no
+  ordering position and no give-up diagnostic, so where no listener is recorded (hosted combined recipe, Hetzner)
+  the entry is witnessed only by 2 and 3 in order, 1 absent, and the sender's gap NACK. Restoring it needs a new
+  product diagnostic. Accepted as stated; not proven.
+- **O4, a listener that never settles stops its conversation untold** (limits page, "Stated; not measured",
+  `f3f1ef9628`). Open against section 8.
 
 ## 3. Why the design changes
 
@@ -182,8 +218,9 @@ Browser sessions only; nothing is written on the server.
 6. The app is told: `onOrderingTrackBreak` with `gave-up`, `held-message-expired` and `held-message-replaced`, carried
    over from #1185 with its tests, and a new reason for a held message the page refuses at delivery, as ruled. As
    built the reasons are eight: those three, `held-message-refused`, `started-here`, `delivery-unfinished`,
-   `conversation-broken`, and `held-message-lost`, decided while building and not asked: a held message the page
-   could no longer deliver before its lifetime ended (its rows were gone first), told apart from one that expired.
+   `conversation-broken`, and `held-message-lost`, kept as its own public reason by the ruling of 2026-12-20 (D1120):
+   a held message the page could no longer deliver before its lifetime ended (its rows were gone first), told apart
+   from one that expired.
    What is still to be told is stored in the skip's own commit and told in its place between the messages around it. The
    resynchronization
    callback stays for copies refused past the window or the hold limits.
@@ -196,7 +233,7 @@ Browser sessions only; nothing is written on the server.
 Done when the rule test is green over 50 seeds in each mode, every deliberate break of #1185's reviews still fails a
 committed test, the WS server's rows and answers are unchanged against `main`, and the full-scope lane passes hosted.
 
-#### Where slice 2 stands (2026-12-19)
+#### Where slice 2 stands (2026-12-20)
 
 Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was reviewed ready at `e901e93796`; its unreadable-record part at `853b09bc09`.
 
@@ -266,7 +303,10 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
     harness's general wait takes a `count` for this. Its timing is unchanged.
   - A measurement run of #1211's head merged with round 12b (run 50548823312) had the `rtc` two-agent and
     three-agent families and the re-plan exposure green. One run, not this branch's own head.
-  - Hosted on `190817e6ae`: run 50556019699, result not in yet.
+  - Hosted on `190817e6ae` (run 50556019699): three cells red. `relayed-gap-renewal` and `granted-rtc-ordered-relay`
+    skipped a lost relayed message where they wanted it repaired, ruled the same way (R-A2, "Accept skip here too");
+    the hand-over-mid-stream sender drain stall is not a regression of this slice (A3 below).
+  - Hosted observation 50596648729 at `d5db4bb48a`: pending.
 - **A late joiner still waits 7 to 10.5 s (found 2026-12-19, test handed over from #1210).** A page placed below a
   relay after message 1 gets 3 as its first copy; 3 names 2 before it, so the page asks for 1 and 2. Message 2 is
   resent with "0 before this"; nothing answers the ask for 1, which the page was never sent (D1118 with D530: a
@@ -277,14 +317,45 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   held conflicts with its own commit (fixed in #1213). The receiving side does not have it: a handler held 6 s
   under a 10 s lease gets one renewal and one recorded delivery on its first attempt, on both storages; the
   session test now pins the single attempt.
-- **Left in slice 2.** The hosted full scope's result; the final review; 50 seeds per mode; merging `main` once
-  #1204 and #1213 land, with budgets re-measured; then ready.
+- **Round 14 (2026-12-20, `fcbe25aced..d5db4bb48a`).**
+  - _A._ `volatile-default` waits for each lane's `conversations-listed` start-up event in place of `recovery`
+    (`f7b63ef5f3`). Local lane, two-agent, `ws` and `rtc`: passed.
+  - _A2._ Both relayed cells share one judge (`relayed-gap-outcome.ts`), as ruled (R-A2). The origin's
+    receipt-exhausted branch waits for a receiver's cue `<origin>-held-send-given-up`, sent only by a receiver told
+    `gave-up` of p2 (`c724e08835`, red first).
+  - _A3, no code._ The hand-over-mid-stream sender drain stall is not a regression: `ALWorkLoop.shiftClaim` awaits
+    `this.turns.runWaiting()` between two claims (`al-work-loop.ts:793`, same on `main`), and no bound counts that
+    time. Local longest drain: head 167 ms, `main` 153 ms unthrottled (cell passes); under 6x CPU throttle head
+    12.1 s and 7.5 s, `main` 8.1 s and 10.2 s (cell fails both). Shown locally; the hosted difference is inferred and
+    checked on the next run. Slice 4's first item.
+  - _Seeds._ 15: O1 above. 20: oracle correction, following Q1 and the oracle's header: `delivery-unfinished` is
+    accepted exactly for a copy handed to the app whose delivery writes were all refused (`c2307540a8`, red first);
+    telling it for a copy never handed, or one whose completion committed, still fails in all four modes. 31: a
+    product bug from round 12, a lane retrying a lost removal of a notice it told never renewed its claim
+    (`b71ccd3e5f`, red first).
+  - _Final review, C0 to C3f._ C1 pins `applyForeignCommit` then forget; C2 is O2; C3a bounds the told map; C3b fixes
+    the teller key; C3c did not reproduce; C3d deletes `computeALSeqRangeIntersection`; C3e is O3; C3f is O4's
+    limits entry.
+  - _Review fixes R1 to R7._ R2 deletes `ordering-skip-dropped` and makes the skip listener required; R3 pins the
+    once-guard; R4, R5 the API reference; R6 commits seed 15; R7 shares `HELD_SEQ`. Re-review: one minor, fixed.
+  - _Comparison case 111_ pinned (`c4275146fd`): a released held message superseded before its delivery is told
+    replaced at a session and nowhere at the WS server.
+  - _Merges._ `main` with #1204 (`d44961d5d6`) and #1210 (`9be3ee300d`); #1210's relay test passes.
+  - _Evidence._ Gap rule, 50 seeds in each of 4 modes at `9be3ee300d`: no failure. Breaks B1 to B17, N1 to N3 and
+    S31 each fail committed tests.
+- **Left in slice 2.** The hosted full scope on the current head (observation 50596648729 pending); then the ready
+  gate.
 
-Open against Done (section 8), not accepted as limits: three skips the app is not told.
+Open against Done (section 8), not accepted as limits:
 
-- No subscriber at the moment of the skip: the skip is dropped (`al-inbound-ordering-skip.ts:60`).
-- A buffer past 256 held messages: the app hears `onResyncRequired`, not a skip per message.
-- An unreadable record with no later message: nothing is told (also in the limits of task 3).
+1. A skip told before a listener subscribes (O2): stated, decided overnight, awaiting the maintainer.
+2. A buffer past 256 held messages: the app hears `onResyncRequired`, not a skip per message.
+3. An unreadable record with no later message: nothing is told (also in the limits of task 3).
+4. A listener that never settles stops its conversation untold (O4).
+5. The N-tab repeat telling under refused writes (O1): a change to promise 1, awaiting the maintainer.
+
+Not proven: the `lost-stream-start-bounded` entry witness where no listener is recorded (O3); the relayed cells'
+skip branch live, pending the hosted 15 s re-plan job.
 
 - **A conversation record the page cannot read.** As ruled: the page deletes the record and the copies held under
   it, tells the app `conversation-broken` once, and the next message enters as a fresh start. Decided while building,
@@ -364,8 +435,11 @@ Notes for slice 3, from this work and its neighbours:
   RTC. Designed first: which room a conversation belongs to, who confirms a WS copy in a mixed `rtc-with-ws-fallback`
   range, `hop` and `subtree` receipts, what a reload does to a report, and what a relay's receipt row then lives on.
 - **Slice 4: the sender keeps, repairs and says (M4 to M6), with one outstanding resend per message and recipient.**
-  First item, as ruled on 2026-12-19 and in its own pull request: why a resend waits 10 to 20 s in the sender's
-  stored-work drain on relayed RTC at the default re-plan age. A
+  First item, as ruled on 2026-12-19 and in its own pull request (#1211): why a resend waits 10 to 20 s in the
+  sender's stored-work drain on relayed RTC at the default re-plan age. Round 14 shows the cause locally:
+  `ALWorkLoop.shiftClaim` awaits `turns.runWaiting()` (`al-work-loop.ts:793`), which runs every waiting control
+  admission between two claims with no bound on the time; `main` stalls the same under 6x CPU throttle. Slice 5's
+  traffic-order baseline measures the fix. A
   message lives to its lifetime, not to its retry count. A member that leaves stops counting. The gap ends as soon as
   the sender says the message is gone. A resend names its target, and a relay forwards it for the message's lifetime.
   The sender also says which of two things a prior of 0 means: "nothing before this was sent to you", or "I no longer
@@ -386,7 +460,8 @@ Slices 1 and 2 are built in the pull request that adds this plan. Each later sli
 1. Slice 3: how late may a sender learn of a normal delivery (proposal: up to 200 ms), and what does it see for a
    message the receiver skipped?
 2. Slice 4: while the sender answers, may a page wait longer than 10.5 s, up to the message's lifetime? This reopens
-   the ruling of 2026-12-17 only for a sender that is known to be alive.
+   the ruling of 2026-12-17 only for a sender that is known to be alive. Declined once for the relayed cells on
+   2026-12-20 ("Wait longer once the sender answers", not picked; R-A2).
 3. Slice 5: the share of sending that repair may use, from the baseline.
 4. Slice 6, and any server part of slices 3 and 4 (storing a "holding" report, or what the server no longer has): the
    server's writes outside AppInbox, with rows, path and AppInbox cost; and who is told when the server skips.
@@ -405,7 +480,8 @@ Slices 1 and 2 are built in the pull request that adds this plan. Each later sli
 
 Both promises hold in the rule test and the hosted full-scope lane on every carrier; the limits page has no entry left
 that says an ordered conversation can stop untold, other than a lost last message sent without a receipt; the traffic
-limits of slices 3 to 5 are met and checked; and
+limits of slices 3 to 5 are met and checked; the five items under "Open against Done" in slice 2 are closed or
+ruled, a skip told before the app subscribes (O2) among them; and
 `plans/active/alm-v1-production-readiness.md` records the result. Then this file is deleted.
 
 ## 9. Risks

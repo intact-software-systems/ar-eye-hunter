@@ -5550,6 +5550,107 @@ The question and its options, word for word as put to the maintainer:
   [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/95b78b32bf6b284719222d53b9bb00bf4cd1ca83/plans/active/alm-fallback-continuity.md)
   on `main` before #1204 deleted the plan.
 
+### D1120
+
+- Date: 2026-12-20
+- Status: In force
+- Question: #1195 round 14 rulings and overnight decisions. Four questions ruled by the maintainer,
+  each relayed (R-A2 from the previous owner's hand-over, Q1 to Q3 by the analysis session through
+  the orchestrator), and two decisions made overnight that await the maintainer.
+- Options: word for word below, the picked option first.
+- Decision:
+  - **R-A2, the two relayed cells.** Question: "What should #1195 do for these two cells
+    (relayed-gap-renewal with receipts, granted-rtc-ordered-relay)?" Answer: "Accept skip here too
+    (Recommended)". Option text: "Both cells pass when the message is delivered in order OR exactly
+    one skip is told, as in the cell you ruled on. Consequence: until the sender is made faster
+    (#1211, slice 4), one lost message on a relayed RTC path will often be skipped rather than
+    repaired; the app is always told. #1195 can go on to ready." Not picked: "Wait longer once the
+    sender answers"; "Hold #1195 for the sender fix".
+  - **Q1, the reason for a message no app code received.** Question as shown: "When an ordered
+    message can never be delivered, the page tells the app once, with a reason. Today the reason is
+    `delivery-unfinished` whenever the page tried to hand the message to the app and that did not
+    complete. That includes two cases where no app code ever received it: the message had already
+    expired before any listener ran, or the only listener left mid-delivery. So an app can be told
+    'delivery unfinished' about a message it never saw. Either way the app is told once and should
+    resync. What should the reason be in those two cases?" Answer: "Keep delivery-unfinished
+    (Recommended)". Option text: "The reason means 'a handler may have run'. The app resyncs either
+    way, so only the wording differs. Consequence: no code or storage change; the limits page
+    already says this; an app cannot tell 'my handler may have half-run' from 'nothing ran'." Not
+    picked: "Exact reason when nothing ran".
+  - **Q2, a conversation dropped at the cap.** Question as shown: "#1195: each browser page
+    remembers its place in at most 256 conversations. When a 257th arrives, the oldest record is
+    dropped. If a message then arrives on the dropped conversation, the page no longer knows where
+    it was, so it starts again and tells the app `started-here` covering messages 1 up to the one
+    before the new message, although the app already received most of those. The app is told once
+    and nothing is silent, but the range it is told is too wide. What should happen for a
+    conversation dropped at the cap?" Answer: "Keep it and state it (Recommended)". Option text:
+    "The app is told once and resyncs. Consequence: no code or storage change; the limits page
+    already states it. The told range stays too wide in this rare case, because an exact range
+    would need the very record the cap just removed." Not picked: "Keep a marker per dropped one",
+    "Raise the cap above 256".
+  - **Q3, `held-message-lost`.** Question as shown: "#1195: when the page skips an ordered message,
+    it tells the app one of eight reasons. Two of them are close: `held-message-expired` means the
+    message's own lifetime ran out while the page was holding it for its turn. `held-message-lost`
+    means the message stated no lifetime, and the page's own retention ended before it could
+    deliver it. You were told about `held-message-lost` earlier and did not object, but it was
+    never ruled, and it is part of the public list apps can see. Should it stay a separate public
+    reason?" Answer: "Keep held-message-lost (Recommended)". Option text: "It says something
+    different: the message did not expire, the page ran out of time to keep it. Consequence: no
+    code change; the public list stays at eight reasons for apps to know." Not picked: "Fold into
+    held-message-expired".
+  - **O1, seed 15: a skip told twice under refused writes. Awaiting the maintainer.** Decided
+    overnight under the maintainer's standing instruction of 2026-12-20 ('Choose evidence first if
+    the recommended option is a hand-wave opinion by an agent. Then choose recommended options
+    through the night.'), by the analysis session, not the maintainer's own pick. Tab A tells a
+    skip, its removal write is refused, its claim renewal is refused, the case's clock jumps; A's
+    5 s claim lapses and tab B tells the skip again. A claim the storage will not let you renew
+    cannot be held. Options: (a, chosen) state the limit and let the test accept exactly that case:
+    the telling tab committed nothing on that track for at least the claim's length and the second
+    telling is by a different tab; (b) make the claim survive refused writes (longer lease or
+    renewal retries): moves the window, does not close it; (c) leave seed 15 red. A test oracle
+    change made without the maintainer, awaiting them. Seed-31 caveat: "the widened excuse hides
+    one class the rule used to catch, covered by a unit test instead": with the seed-31 fix
+    reverted the rule test passes, but the committed teller test `b38629044e` fails (2 tests,
+    memory and IndexedDB). Ignoring another tab's claim still fails the rule (pages seeds 1, 5).
+    How often a real browser refuses a tab's every write for 5 s: not measured.
+  - **O2 (C2), a skip told before the app subscribes. Awaiting the maintainer.** Decided overnight
+    under the maintainer's standing instruction of 2026-12-20 ('Choose evidence first if the
+    recommended option is a hand-wave opinion by an agent. Then choose recommended options through
+    the night.'), by the analysis session, not the maintainer's own pick. A skip told before an app
+    subscribes to `rallar.messages.onOrderingTrackBreak` is lost, and a `local-inbox` reload does
+    not tell it again. Options: (a, chosen, provisional) keep it and state "subscribe before
+    connecting"; (b) hold the notice until a first listener, stalling the conversation up to the
+    notice's lifetime when no one listens; needs a shared-web change; (c) tell it again at the next
+    listener without holding deliveries (a bounded replay buffer per page). Why it is not settled:
+    (a) it is a product choice among three behaviours; the maintainer's "try once for each
+    listener" was said about listeners that exist; (b) the maintainer was told earlier, as decided
+    while building, that the notice would wait for the first subscriber; this reverses that, on the
+    finding that a held notice holds back later messages; (c) it leaves one "skip the app is not
+    told" open against the plan's Done section. That a held notice holds back later messages is
+    shown by `al-session-notice-teller.test.ts:151-189` and the code
+    (`al-inbound-delivery-progress.ts:48`, `al-session-notice-teller.ts:141-150`,
+    `compute-al-session-telling.ts:44-51`, `al-inbound-ordered-delivery.ts:430-441`); the stall
+    under option (b) itself is inferred, not built. No first-party app is exposed: Relic Hunters
+    re-reads after every subscribe (connect, then listeners, then the bootstrap read; pinned by
+    "round skip told while connecting" in `relic-hunters-runtime.test.ts`); AR Eye and the
+    black-box app do not use the listener.
+- Reason, as the picked options give it: R-A2, the app is always told and #1195 can go on to ready;
+  Q1, the app resyncs either way, so only the wording differs; Q2, an exact range would need the
+  record the cap just removed; Q3, the message did not expire, the page ran out of time to keep it.
+  O1 and O2: as each states.
+- Limits (`docs/rallar-alm-limits.md`): Q1's entry on `delivery-unfinished` with nothing after it,
+  Q2's on the 256 ordering snapshots, Q3's `held-message-lost` in the entry closed by #1195; O1 and
+  O2 in the entry on telling each skip once, both "decided overnight, awaiting the maintainer".
+- Code and tests: R-A2,
+  `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/relay-path/relayed-gap-outcome.ts` and
+  `packages/tests/shared-test/alm-relayed-gap-outcome.test.ts`; O1, the excuse
+  `isRetoldPastALapsedClaim` in `packages/tests/shared/alm/inbound/session-gap-rule-checks.ts` and
+  the committed seed 15 case; O2,
+  `packages/tests/shared/alm/inbound/session-conversation/al-session-late-track-break-listener.test.ts`
+  and `apps/relic-hunters-v1/tests/relic-hunters-runtime.test.ts`. Q1 to Q3: no change.
+- Source: #1195, round 14;
+  [`plans/active/alm-ordered-delivery.md`](../../../plans/active/alm-ordered-delivery.md), section 2.
+
 ### D1121
 
 - Date: 2026-12-19
