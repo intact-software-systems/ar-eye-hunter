@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { button, drawSquare, place, worldFile } from './studio-controls.ts';
 
-for (const source of ['selection', 'library']) {
+for (const source of ['selection', 'library', 'Home after reload']) {
     test('open Powers on this resident directly from ' + source, async ({ page }) => {
         await drawSquare(page);
         await place(page);
@@ -12,7 +12,14 @@ for (const source of ['selection', 'library']) {
             await button(page, 'Powers').click({ timeout: 2000 });
         }
         else {
-            await page.getByText('My library', { exact: true }).click();
+            if (source === 'Home after reload') {
+                await page.goto('/');
+                await page.reload();
+                await button(page, 'My library').click();
+            }
+            else {
+                await page.getByText('My library', { exact: true }).click();
+            }
             await button(page, 'Powers in Fjordfall').click({ timeout: 2000 });
         }
         await expect(button(page, 'Stay')).toHaveAttribute('aria-pressed', 'true');

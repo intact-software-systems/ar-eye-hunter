@@ -31,11 +31,14 @@ import './studio.css';
 function useHomeNavigation(studio: Studio, view: ReturnType<Studio['snapshot']>) {
     const [returnToPlay] = useState(() => new ReturnToPlay());
     const [home, setHome] = useState(() => location.hash !== '#studio');
+    const previousTray = useRef<Studio.WorkshopTray>(undefined);
     function navigate(action: ReturnToPlay.HomeAction) {
         const showHome = action === 'Home';
-        if (action === 'Open') {
+        // Open discards the previous workshop, but My library can request a new tray before entering.
+        if (action === 'Open' && studio.workshopTray === previousTray.current) {
             studio.workshopTray = undefined;
         }
+        previousTray.current = showHome ? studio.workshopTray : undefined;
         returnToPlay.navigateHome(studio.snapshot().world, action);
         // Reuse the editor's Back entry across Home and Continue instead of stacking one per visit.
         const state = history.state?.creation ? history.state : null;

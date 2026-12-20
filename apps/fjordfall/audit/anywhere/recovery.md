@@ -25,3 +25,9 @@ Tests first failed with a missing rock, a rock hidden on the next draw and the p
 All four explorers searched Abilities and other tabs before finding Walk. They tried it in the test world and safely changed back. Make the current power visible in Build, direct players from Abilities to Powers, and tell them when applying a change means choosing land or water. The placement decision and the button share the same rule. Keep Apply changes when the resident can stay put.
 
 A new Archipelago regression starts in the water and follows the same resident onto land. It measures speed in Play and verifies Undo against the original world objects. Short landscape checks exposed a clipped Abilities control. After adjustment 45 focused browser checks and 127 unit tests passed.
+
+## Same resident, direct Powers
+
+All four return attempts changed only the plain Pebble. Both library records, both worlds’ paper and the striped neighbour compared equal before and after. My library shows the original drawing, so its orange thumbnail remained even when the resident was repainted. That distinction confused players checking their work.
+
+The tablet player used Powers in Archipelago after reopening. Shape opened instead. The new test failed after Home and reload because Open cleared the newly requested panel. Only discard the previous tray. Keep an explicit request made from My library. All 42 focused checks passed, plus direct cold returns with an Archipelago swimmer on all three projects.
