@@ -5498,23 +5498,32 @@ The question and its options, word for word as put to the maintainer:
       not count it (the `leader` case: a relay that forwarded to nobody; `toALInboundOpenedHopsRow`):
       the row ends with the status the relay's own ACK states, and that own ACK still goes to the
       parent again, which may have lost it.
-    - A relay resends an ended message as a retried forward. Its outbound store sends that retried
-      forward although its sent row ended when its own receipt completed or was exhausted: the
-      dispatch of a relay's retried forward under a logical receipt is not refused as
-      `message-ended` (`isALOutboundEndedForDispatch`,
-      `packages/shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.ts`). It sends
-      the copy only: with no receipt row open it opens none and no ack-timeout
+    - A relay resends an ended message as a retried forward to a late-placed hop only. Its outbound
+      store sends that retried forward although its sent row ended when its own receipt completed
+      or was exhausted: the dispatch of a relay's retried forward under a logical receipt is not
+      refused as `message-ended` when none of the hops it sends through is a child hop the relay's
+      ended forward record already expected, the record's first-dispatch hops
+      (`policy.ackTracking.nextHopPeerIds` of the stored sent row; `isALOutboundEndedForDispatch`,
+      `packages/shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.ts`). The retried
+      copy's plan states its receipt over the hops it sends to alone, so that is what the rule
+      judges (`toRtcRetriedCopyRetransmission`,
+      `packages/shared/multicast/web-rtc-overlay-missing-recipient-repair.ts`). It sends the copy
+      only: with no receipt row open it opens none and no ack-timeout
       (`isALOutboundReceiptlessRetriedForward`, same file), so the relay never settles a receipt
       for the hops it resends to. Only the relay's retransmission of a copy it admitted from its
       parent marks its dispatch `retriedForward` (`retransmitAdmittedMessage`, which only
       `forwardRetriedCopy` in `packages/shared/multicast/web-rtc-overlay-multicast-manager.ts`
       calls), and an admitted copy is always another sender's message, so the origin's own resends
-      of an ended message are still refused. The rule is not narrowed to a late-placed hop: it also
-      lets a relay's retry to the children its row still owes through after the relay's own
-      receipt ended. For example, a relay whose receipt toward its child `c` ended
-      `receipt-exhausted` with `c` unconfirmed, and whose inbound row still owes `c`, sends `c` the
-      copy again on the parent's next resend, where before that resend was refused as
-      `message-ended` (read from the code).
+      of an ended message are still refused. A child the record expected is still refused
+      (D686): a relay whose receipt toward its child `c` ended `receipt-exhausted` with `c`
+      unconfirmed, and whose inbound row still owes `c`, sends `c` nothing on the parent's next
+      resend, which answers `skipped`/`message-ended`. A retry through `c` and a late-placed hop
+      together is refused whole, to both: the outbound store cannot tell which copy goes to which
+      hop (a prepared copy is opaque there), so it judges the dispatch whole. Pinned by "pin: a
+      child the relay already forwarded to and never heard from ..." and "pin: the parent's resend
+      through that child and a late-placed hop is refused whole ..." in
+      `rtc-relay-late-placed-child-receiver-repair.test.ts`, and by the pins of
+      `is-al-outbound-ended-for-dispatch.test.ts`.
     - What it writes: browser-local ALM store rows only, in the relay's IndexedDB database
       `rallar-al-runtime` (`packages/shared/alm/al-runtime-stores.ts:151,228`), or in memory on the
       volatile lane (`:412`). These are class `browser-or-memory`, outside the AppInbox rule, which
@@ -5531,9 +5540,11 @@ The question and its options, word for word as put to the maintainer:
         effect ids, since the send's guard sends no copy of an ended row
         (`packages/shared/alm/outbound/admission/read-al-outbound-send-guards.ts:25`); the delete of
         the completed receipt row the relay kept (`delete-pending-ack`), which would otherwise stop
-        the send; the `send-prepared` effect rows of the copies; the outbox row it marks
-        `COMPLETED`; and, for an ordered message, the ordering rows every dispatch of it writes
-        (`set-ordering-message` with its head and sent positions). It writes no receipt row and no
+        the send: deleting the relay's completed receipt row instead of overwriting it is the same
+        row on the same path, browser-local, and leaves less behind; the `send-prepared` effect rows
+        of the copies; the outbox row it marks `COMPLETED`; and, for an ordered message, the
+        ordering rows every dispatch of it writes (`set-ordering-message` with its head and sent
+        positions). It writes no receipt row and no
         `ack-timeout` effect (`computeReceiptWrites`,
         `packages/shared/alm/outbound/compute-al-outbound-dispatch.ts`).
       - WS: the WS lanes compose no `forwardRetriedCopy`, so their reads name no retried next hop and

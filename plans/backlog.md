@@ -262,6 +262,10 @@ and it has no status list.
   ended on to a session a newer layout placed below it sends the copy only: it
   opens no receipt of its own, so it never retries toward that session itself;
   only the origin's next resend serves it again (#1210, D1126; limits page).
+- After a relay's own receipt ended with a child unconfirmed, the origin's
+  resend that goes to that child and to a session a newer layout placed below
+  the relay is refused whole, so the new session misses that resend (#1210,
+  D1126; limits page).
 - An ordered late joiner stalls about 8 s over RTC (found in #1207, not fixed
   there; shown on `main`'s code too): it NACKs a sequence it was never in the
   audience for beside the one it missed; the missed one is repaired at once

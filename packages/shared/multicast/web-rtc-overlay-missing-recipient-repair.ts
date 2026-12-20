@@ -171,12 +171,17 @@ export function planRtcFailedPeerRepair(
         : planRtcAlternateParentRepair(input);
 }
 
-/** A retried copy a relay still owes: the forwarding plan narrowed to the child hops its row waits on. */
+/**
+ * A retried copy a relay still owes: the forwarding plan narrowed to the child hops its row waits on, with its receipt
+ * over those hops alone, since the end of the relay's forward record judges the hops a retried copy sends through
+ * (D1126).
+ */
 export function toRtcRetriedCopyRetransmission(
     copy: ALInboundMessageRuntime.RetriedCopy,
     forwarding: ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined
 ): ALOutboundMessageRuntime.Retransmission<ALOutboundTransportMessage> {
-    const plan = toRtcRelayForwardRetryPlan(copy.msg, forwarding, copy.toPeerIds);
+    const owed = toRtcRelayForwardRetryPlan(copy.msg, forwarding, copy.toPeerIds);
+    const plan = { ...owed, ...toRtcReceiptCopiesAddressedToAny(owed, new Set(copy.toPeerIds)) };
     return { msg: plan.msg, plan, attemptIdentity: copy.attemptIdentity };
 }
 

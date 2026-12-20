@@ -1,11 +1,28 @@
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
-import type { ComputeALOutboundDispatchInput } from '../compute-al-outbound-dispatch.ts';
+import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-snapshots.ts';
+import type { ALOutboundAckTrackingPlan, ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';
+import type { ALOutboundCommitDispatchOptions } from '../compute-al-outbound-dispatch.ts';
 
-type ALOutboundRetriedForwardInput<TPrepared> = Pick<ComputeALOutboundDispatchInput<TPrepared>, 'read' | 'options'>;
+/** What the end of a message reads of a dispatch: its stored row's end and child hops, its open receipt, and its plan. */
+export interface ALOutboundEndedDispatchInput<TPrepared> {
+    readonly read: {
+        readonly storedMessage:
+            | {
+                readonly ended: boolean;
+                readonly policy: { readonly ackTracking: Pick<ALOutboundAckTrackingPlan, 'nextHopPeerIds'> | null; };
+            }
+            | undefined;
+        readonly pendingAck?: Pick<ALOutboundPendingAckSnapshot, 'msgId'>;
+        readonly plan: Pick<ALOutboundDispatchPlan<TPrepared>, 'preparedMessages'> & {
+            readonly ackTracking?: Pick<ALOutboundAckTrackingPlan, 'mode' | 'nextHopPeerIds'>;
+        };
+    };
+    readonly options: Pick<ALOutboundCommitDispatchOptions, 'retriedForward'>;
+}
 
-/** Whether the message's end refuses this dispatch: nothing more is sent for an ended message, but its retried forward. */
-export function isALOutboundEndedForDispatch<TPrepared>(input: ALOutboundRetriedForwardInput<TPrepared>): boolean {
-    return input.read.storedMessage?.ended === true && !isALOutboundLogicalRetriedForward(input);
+/** Whether the message's end refuses this dispatch: nothing more is sent for an ended message, but its retried forward to a late-placed hop. */
+export function isALOutboundEndedForDispatch<TPrepared>(input: ALOutboundEndedDispatchInput<TPrepared>): boolean {
+    return input.read.storedMessage?.ended === true && !isALOutboundLatePlacedRetriedForward(input);
 }
 
 /**
@@ -15,21 +32,29 @@ export function isALOutboundEndedForDispatch<TPrepared>(input: ALOutboundRetried
  * (D1126).
  */
 export function isALOutboundReceiptlessRetriedForward<TPrepared>(
-    input: ALOutboundRetriedForwardInput<TPrepared>
+    input: ALOutboundEndedDispatchInput<TPrepared>
 ): boolean {
     const { read, options } = input;
     return options.retriedForward === true && read.pendingAck === undefined && read.plan.preparedMessages.length > 0;
 }
 
 /**
- * A relay's retried forward of the copy its parent resent under a `receiver` or `leader` receipt: a layout accepted
- * since the relay's forward record ended placed a recipient below the relay that the origin still waits on, and the
- * parent's resend is the only copy that reaches it (D1126). Only the relay's retransmission of a copy it admitted from
- * its parent (`retransmitAdmittedMessage`, which only `forwardRetriedCopy` calls) marks a dispatch `retriedForward`,
- * and an admitted copy is always another sender's message, so the origin's own resends of an ended message are still
- * refused.
+ * A relay's retried forward of the copy its parent resent under a `receiver` or `leader` receipt, through hops its
+ * ended forward record never expected: a layout accepted since the record ended placed a recipient below the relay
+ * that the origin still waits on, and the parent's resend is the only copy that reaches it (D1126). A child the record
+ * already expected, one whose answer never came, is still refused (D686), and so is a retry that sends through such a
+ * child beside a late-placed hop: a copy is opaque here, so the dispatch is judged whole. Only the relay's
+ * retransmission of a copy it admitted from its parent (`retransmitAdmittedMessage`, which only `forwardRetriedCopy`
+ * calls) marks a dispatch `retriedForward`, and an admitted copy is always another sender's message, so the origin's
+ * own resends of an ended message are still refused.
  */
-function isALOutboundLogicalRetriedForward<TPrepared>(input: ALOutboundRetriedForwardInput<TPrepared>): boolean {
-    const mode = input.read.plan.ackTracking?.mode;
-    return input.options.retriedForward === true && mode !== undefined && isALLogicalReceiptMode(mode);
+function isALOutboundLatePlacedRetriedForward<TPrepared>(input: ALOutboundEndedDispatchInput<TPrepared>): boolean {
+    const { read, options } = input;
+    const tracking = read.plan.ackTracking;
+    if (options.retriedForward !== true || tracking === undefined || !isALLogicalReceiptMode(tracking.mode)) {
+        return false;
+    }
+    const forwardedHopPeerIds = read.storedMessage?.policy.ackTracking?.nextHopPeerIds ?? [];
+    return tracking.nextHopPeerIds.length > 0 &&
+        tracking.nextHopPeerIds.every((peerId) => !forwardedHopPeerIds.includes(peerId));
 }
