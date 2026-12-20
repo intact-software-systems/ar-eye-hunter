@@ -95,13 +95,21 @@ export class PlayerInput {
             onEnd?.();
         });
     }
-    clear() {
+    clear(scope: 'all' | 'held' = 'all') {
         for (const endDrag of this.drags.values()) {
             endDrag();
         }
         this.controller.clear();
+        if (scope === 'held') {
+            // A completed tap may still be waiting for the first frame after rotation.
+            for (const code of this.keys.keys()) {
+                this.edges.delete(code);
+            }
+        }
+        else {
+            this.edges.clear();
+        }
         this.keys.clear();
-        this.edges.clear();
         this.horizontal = 0;
         this.vertical = 0;
         this.stickX = 0;
@@ -166,7 +174,7 @@ export class PlayerInput {
         }, options);
         window.addEventListener('keyup', (event) => this.release(event.code), options);
         window.addEventListener('blur', () => this.clear(), options);
-        window.matchMedia('(orientation: landscape)').addEventListener('change', () => this.clear(), options);
+        window.matchMedia('(orientation: landscape)').addEventListener('change', () => this.clear('held'), options);
         document.addEventListener('visibilitychange', () => this.clear(), options);
         document.addEventListener('lostpointercapture', (event) => this.drags.get(event.pointerId)?.(), options);
         canvas.addEventListener('pointerdown', (event) => this.captureDrag(canvas, event.pointerId), options);

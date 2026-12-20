@@ -106,12 +106,19 @@ test('browser Back leaves a Play panel before steering, Home and the previous pa
 });
 
 for (const [movement, steering] of [['Fly now', 'Ascend'], ['Swim now', 'Dive'], ['Drive now', 'Gas']]) {
-    test('Continue restores steering after ' + movement, async ({ page }) => {
+    test('Continue restores steering after ' + movement, async ({ page, hasTouch }) => {
         await launchTrout(page, movement);
-        const control = button(page, steering);
+        const keyboardDrive = movement === 'Drive now' && !hasTouch;
+        const control = button(page, keyboardDrive ? 'Exit Creation 1' : steering);
         await expect(control).toBeVisible();
         await goHome(page);
         await expect(control).toBeVisible();
+        if (keyboardDrive) {
+            await expect(page.getByText('0 km/h', { exact: true })).toBeVisible();
+            await page.keyboard.down('w');
+            await expect(page.getByText(/^[1-9][0-9]* km\/h$/)).toBeVisible();
+            await page.keyboard.up('w');
+        }
     });
 }
 

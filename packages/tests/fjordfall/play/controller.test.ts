@@ -81,6 +81,26 @@ it('lets go of each pedal source independently, including two fingers and a phys
     expect(input.sample(true, 1).move).toBe(0);
 });
 
+it('keeps a completed Drive tap for one frame across rotation while releasing held controls', () => {
+    const input = new PlayerInput();
+    input.press('KeyE', 1);
+    input.release('KeyE', 1);
+    input.press('KeyW', 2);
+    input.press('KeyC');
+    input.look(80, 40);
+    input.stick(.4, .8);
+    input.clear('held');
+    expect(input.sample(false, 1)).toMatchObject({
+        interact: true,
+        camera: false,
+        move: 0,
+        strafe: 0,
+        lookX: 0,
+        lookY: 0
+    });
+    expect(input.sample(true, 1).interact).toBe(false);
+});
+
 it.each(['KeyD', 'KeyC', 'KeyE', 'KeyT'])('remembers %s intent once even when focus loss clears the tap', (code) => {
     const input = new PlayerInput();
     input.press(code);

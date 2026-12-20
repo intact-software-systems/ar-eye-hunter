@@ -153,3 +153,11 @@ The [first full browser run after the static repair](https://github.com/intact-s
 * Replays now enter editing explicitly after reopening a world in Play and wait for the visible result of a change before rotating or capturing a pose. Four delayed rendering and orientation probes failed before the corrections and passed after.
 * A near-quarter turn left a tiny residual angle. A separate slow replay put one swimmer over the other and the game correctly refused the save. The test now gives Minnow separate open water through the placement controls, checks both starting positions and compares the full saved direction by resident ID. It verifies the other resident is unchanged. All six desktop Chromium and phone WebKit cases passed.
 * Ten fresh first-visit and offline checks passed. The production response measured **1,982,601 compressed bytes** on both profiles, leaving 17,399 bytes. No new unaided score or physical-device claim follows from these scripted repairs.
+
+### Immediate rotation after Drive
+
+[The next run](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/50657089932) passed 18 of 20 solo groups. The two failures needed different corrections.
+
+* Quiet view lost a completed Drive tap when rotation preceded the next frame. Delaying that frame reproduced the problem. Rotation now ends drags and held inputs while retaining completed taps for one sample. Blur, backgrounding and pause still clear pending input. Removed the crane test's wait before rotating. The original Quiet view journey passed on three layouts with the delayed frame. Fourteen unit and 32 related browser checks passed.
+* On the full-width desktop, Drive showed the vehicle and keyboard instructions. The Home test was waiting for a touch pedal. It now verifies the occupied vehicle and acceleration from rest with W after Continue. Both touch layouts still require Gas before and after Home. Nine steering journeys and six repeated Drive checks passed.
+* All ten production offline and first-visit checks passed at **1,982,651 compressed bytes**, 17,349 below the limit. These checks do not resolve the player validation questions.
