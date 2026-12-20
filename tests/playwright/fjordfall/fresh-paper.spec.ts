@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { failDatabaseOpen } from './fail-database-open.ts';
 import { button, worldFile } from './studio-controls.ts';
 
 async function tap(page: Page, ...steps: string[]) {
@@ -45,4 +46,18 @@ test('switch two unfinished drawings and recover the pending pose offline', asyn
     const after = (await worldFile(page)).world;
     expect(after.objects).toEqual(placed.objects);
     expect(after.sketch).toEqual(second.sketch);
+});
+
+test('a failed paper save leaves the original in Home and permits a safe retry', async ({ page }) => {
+    await page.goto('/');
+    await tap(page, 'Start drawing', 'Try the trout');
+    const original = (await worldFile(page)).world;
+    await tap(page, 'Home');
+    await failDatabaseOpen(page, 'fjordfall-paper', 'once');
+    await tap(page, 'Draw new');
+    await expect(page.getByRole('alert')).toContainText('Could not save your drawing');
+    await tap(page, 'Continue');
+    expect((await worldFile(page)).world).toEqual(original);
+    await tap(page, 'Home', 'Draw new', 'Resume drawing', 'Resume 1');
+    expect((await worldFile(page)).world).toEqual(original);
 });

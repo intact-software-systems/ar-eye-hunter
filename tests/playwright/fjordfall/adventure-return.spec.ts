@@ -80,7 +80,7 @@ test('leaving an adventure for another project drops the suspended run', async (
     await button(page, 'Grip Parcel').click();
     await expect(button(page, 'Deliver Parcel')).toBeVisible();
     await button(page, 'Home screen').click();
-    await button(page, 'Draw new').click();
+    await button(page, 'New world').click();
     await button(page, 'Home screen').click();
     await expect(button(page, 'Continue')).not.toContainText('Resume');
     await button(page, 'Open The Broken Bridge').click();

@@ -254,3 +254,9 @@
     border-color: var(--mint);
     box-shadow: inset 0 0 0 2px var(--mint);
 }
+.home-intro .explore {display:flex;justify-content:center;gap:6px;}
+.home-intro .explore button {max-width:100%;}
+@media(max-width:640px) {
+    .home-intro .explore button { padding-inline:4px;font-size:13px;line-height:1.1; }
+    .home-intro .explore:has(button+button) svg {display:none;}
+}

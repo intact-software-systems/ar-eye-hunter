@@ -100,7 +100,7 @@ export function HomeScreen({ studio, audio, enter, resumeAdventure }: HomeProps)
                 returning={returning}
                 home={home}
                 locked={locked}
-                drawNew={() => create(starterTerrain('Blank world'))}
+                newWorld={() => create(starterTerrain('Blank world'))}
                 enter={enter}
                 explore={explore}
             />
@@ -205,14 +205,28 @@ interface HomeMenuProps {
     readonly openPanel: (panel: Panel) => void;
     readonly returning: boolean;
     readonly locked: boolean;
-    readonly drawNew: () => void;
+    readonly newWorld: () => void;
     readonly enter: () => void;
     readonly explore: () => void;
 }
 
 function HomeMenu(
-    { home, resumeAdventure, studio, openPanel, returning, locked, drawNew, enter, explore }: HomeMenuProps
+    { home, resumeAdventure, studio, openPanel, returning, locked, newWorld, enter, explore }: HomeMenuProps
 ) {
+    const separate = !!studio.snapshot().world.game;
+    async function drawHere() {
+        if (!returning) {
+            enter();
+            return;
+        }
+        if (separate) {
+            newWorld();
+            return;
+        }
+        if (await studio.freshPaper()) {
+            enter();
+        }
+    }
     function launchPanel(event: MouseEvent<HTMLButtonElement>, panel: Panel) {
         // WebKit needs a focus target to return to after a tap.
         event.currentTarget.focus({ preventScroll: true });
@@ -231,13 +245,14 @@ function HomeMenu(
                     <button
                         className={returning ? undefined : 'primary'}
                         disabled={returning && locked}
-                        aria-labelledby="home-create home-draw"
-                        onClick={returning ? drawNew : enter}
+                        aria-label={separate ? 'New world' : undefined}
+                        aria-labelledby={separate ? undefined : 'home-create home-draw'}
+                        onClick={drawHere}
                     >
                         <strong id="home-create">
                             <Pencil />Create
                         </strong>
-                        <span id="home-draw">{returning ? 'Draw new' : 'Start drawing'}</span>
+                        <span id="home-draw">{separate ? 'New world' : returning ? 'Draw new' : 'Start drawing'}</span>
                     </button>
                 </div>
                 <div role="group" aria-labelledby="home-play">
@@ -251,9 +266,12 @@ function HomeMenu(
                         <span id="home-worlds">Choose world or adventure</span>
                     </button>
                 </div>
-                <button className="explore" onClick={explore}>
-                    <Compass />Explore lagoon
-                </button>
+                <div className="explore">
+                    {returning && !separate && <button disabled={locked} onClick={newWorld}>New world</button>}
+                    <button onClick={explore}>
+                        <Compass />Explore lagoon
+                    </button>
+                </div>
             </section>
         </>
     );

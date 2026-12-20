@@ -399,7 +399,7 @@ test('create directly, keep the drawing through a demo and start a separate proj
     expect((await worldFile(page)).world.sketch).toEqual(original.sketch);
     await button(page, 'Home').click();
 
-    await button(page, 'Draw new').click();
+    await button(page, 'New world').click();
     await expect(canvas).toBeVisible();
     const blank = (await worldFile(page)).world;
     expect(blank.id).not.toBe(original.id);
@@ -436,7 +436,7 @@ test('three recent projects fit beside lagoon shortcuts in both orientations', a
     await button(page, 'Worlds').click();
     await button(page, 'Home').click();
     for (let count = 0; count < 2; count++) {
-        await button(page, 'Draw new').click();
+        await button(page, 'New world').click();
         await button(page, 'Worlds').click();
         await button(page, 'Home').click();
     }
@@ -493,4 +493,23 @@ test('empty library leads straight to Draw and settings link to offline scenery'
     await expect(draw).toBeInViewport({ ratio: 1, timeout: 1800 });
     await draw.click();
     await expect(button(page, 'Try the trout')).toBeVisible();
+});
+
+test('Draw new keeps the current world and offers the unfinished drawing on return', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    await button(page, 'Try the trout').click();
+    const original = (await worldFile(page)).world;
+    await button(page, 'Home').click();
+    await button(page, 'Draw new').click();
+    const blank = (await worldFile(page)).world;
+    expect(blank.id).toEqual(original.id);
+    expect(blank.sketch.grid.some(Boolean)).toBe(false);
+    await button(page, 'Close').click();
+    await button(page, 'Resume drawing').click();
+    await button(page, 'Resume 1').click();
+    expect((await worldFile(page)).world).toEqual(original);
+    await button(page, 'Home').click();
+    await button(page, 'New world').click();
+    expect((await worldFile(page)).world.id).not.toEqual(original.id);
 });
