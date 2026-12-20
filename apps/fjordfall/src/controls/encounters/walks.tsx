@@ -60,8 +60,7 @@ function walkStatus({ outing, travelling }: CompanionBond) {
 export function Walks({ state }: Pick<FriendListProps, 'state'>) {
     const groundHint = 'Stand on the ground where you want to play.';
     const { studio, busy, bond, solo, onFoot } = state;
-    const { outing, ...without } = bond;
-    const post = outing && 'post' in outing ? outing.post : undefined;
+    const { outing } = bond;
     const [message, report] = useState('');
     const movement = bond.movement ?? 'Ground';
     function suggest() {
@@ -96,26 +95,36 @@ export function Walks({ state }: Pick<FriendListProps, 'state'>) {
                         <PostRoute state={state} />
                     </>
                 )
-                : (
-                    <>
-                        <small>{post ? routeStatus(state, post) : walkStatus(bond)}</small>
-                        <button
-                            disabled={busy}
-                            onClick={() =>
-                                void studio.companion.choose({
-                                    ...bond,
-                                    outing: { ...outing, paused: !outing.paused }
-                                })}
-                        >
-                            {outing.paused ? 'Resume' : 'Pause'} {post ? 'deliveries' : 'walks'}
-                        </button>
-                        {!post && <button disabled={busy || !onFoot} onClick={playHere}>Move here</button>}
-                        <button disabled={busy} onClick={() => void studio.companion.choose(without)}>
-                            {post ? 'End route' : 'Forget place'}
-                        </button>
-                    </>
-                )}
+                : <RouteControls state={state} playHere={playHere} />}
             {message && <span role="status">{message}</span>}
+        </>
+    );
+}
+
+function RouteControls({ state, playHere }: Pick<FriendListProps, 'state'> & { readonly playHere: () => void; }) {
+    const { studio, busy, bond, onFoot } = state;
+    const { outing, ...without } = bond;
+    if (!outing) {
+        return null;
+    }
+    const post = 'post' in outing ? outing.post : undefined;
+    return (
+        <>
+            <small>{post ? routeStatus(state, post) : walkStatus(bond)}</small>
+            <button
+                disabled={busy}
+                onClick={() =>
+                    void studio.companion.choose({
+                        ...bond,
+                        outing: { ...outing, paused: !outing.paused }
+                    })}
+            >
+                {outing.paused ? 'Resume' : 'Pause'} {post ? 'deliveries' : 'walks'}
+            </button>
+            {!post && <button disabled={busy || !onFoot} onClick={playHere}>Move here</button>}
+            <button disabled={busy} onClick={() => void studio.companion.choose(without)}>
+                {post ? 'End route' : 'Forget place'}
+            </button>
         </>
     );
 }

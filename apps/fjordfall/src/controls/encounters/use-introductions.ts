@@ -56,58 +56,10 @@ export function useIntroductions(scene: FjordScene, state: ReturnType<typeof use
         return play?.friends.includes(friend) && play.solo.current?.canIntroduce(friend.object, place) &&
             !document.querySelector('dialog[open]');
     }
-    function welcome(host: CompanionBond) {
-        if (!play) {
-            return;
-        }
-        const neighbours = play.friends.filter((friend) =>
-            friend.object !== host.object && friend.world === play.world.id && !friend.outing &&
-            play.solo.current?.canIntroduce(friend.object)
-        ).map((friend) => {
-            if (friend.personality !== 'Shy') {
-                met.current.add(friend.object);
-            }
-            return { id: friend.object, watching: friend.personality === 'Shy' };
-        });
-        return {
-            neighbours,
-            exchange: { resident: true, trick: pairDance(play.bond, host), duet: true }
-        };
-    }
+    const welcome = (host: CompanionBond) => welcomeParty(host, play, met.current);
     useNearbyPlay({ ...encounter, welcome, met });
-    function introduce(resident: CompanionBond, activity?: Visit) {
-        if (
-            !play || !guest || !visitor || resident.world !== world?.id ||
-            !play.solo.current?.canIntroduce(resident.object)
-        ) {
-            return false;
-        }
-        const ride = activity === 'Ride' ? play.solo.current.offerLift(resident.object) : undefined;
-        if (activity === 'Ride' && !ride) {
-            return false;
-        }
-        met.current.add(resident.object);
-        stop();
-        const first = !haveMet(guest, resident);
-        show({
-            guest,
-            resident,
-            visitor,
-            first,
-            ride,
-            activity,
-            ...activity === 'Party' ? welcome(resident) : {},
-            ...activity === 'Copy'
-                ? { exchange: { resident: false, duet: true, echo: true, trick: pairDance(guest, resident) } }
-                : activity === 'Dance'
-                ? { exchange: { resident: true, trick: pairDance(guest, resident), duet: true } }
-                : {}
-        });
-        if (first) {
-            void play.studio.companion.introduce(resident);
-        }
-        return true;
-    }
+    const introduce = (resident: CompanionBond, activity?: Visit) =>
+        beginVisit({ resident, activity, play, met: met.current, show, stop });
     return { meeting, introduce, game, stop, stopVisit: () => show(undefined) };
 }
 
@@ -118,4 +70,67 @@ export interface Encounter {
     readonly game: NeighbourPlay | undefined;
     readonly canPlay: (friend: CompanionBond, place?: GroundPoint) => boolean | undefined;
     readonly show: (next: Meeting | undefined) => void;
+}
+
+function welcomeParty(host: CompanionBond, play: ActiveCompanion | undefined, met: Set<string>) {
+    if (!play) {
+        return;
+    }
+    const neighbours = play.friends.filter((friend) =>
+        friend.object !== host.object && friend.world === play.world.id && !friend.outing &&
+        play.solo.current?.canIntroduce(friend.object)
+    ).map((friend) => {
+        if (friend.personality !== 'Shy') {
+            met.add(friend.object);
+        }
+        return { id: friend.object, watching: friend.personality === 'Shy' };
+    });
+    return {
+        neighbours,
+        exchange: { resident: true, trick: pairDance(play.bond, host), duet: true }
+    };
+}
+
+interface StartVisit extends Pick<Encounter, 'play' | 'show'> {
+    readonly resident: CompanionBond;
+    readonly activity: Visit | undefined;
+    readonly met: Set<string>;
+    readonly stop: () => void;
+}
+
+function beginVisit({ resident, activity, play, met, show, stop }: StartVisit) {
+    const visitor = play?.visitor;
+    const guest = play?.bond;
+    const world = play?.world;
+    if (
+        !play || !guest || !visitor || resident.world !== world?.id ||
+        !play.solo.current?.canIntroduce(resident.object)
+    ) {
+        return false;
+    }
+    const ride = activity === 'Ride' ? play.solo.current.offerLift(resident.object) : undefined;
+    if (activity === 'Ride' && !ride) {
+        return false;
+    }
+    met.add(resident.object);
+    stop();
+    const first = !haveMet(guest, resident);
+    show({
+        guest,
+        resident,
+        visitor,
+        first,
+        ride,
+        activity,
+        ...activity === 'Party' ? welcomeParty(resident, play, met) : {},
+        ...activity === 'Copy'
+            ? { exchange: { resident: false, duet: true, echo: true, trick: pairDance(guest, resident) } }
+            : activity === 'Dance'
+            ? { exchange: { resident: true, trick: pairDance(guest, resident), duet: true } }
+            : {}
+    });
+    if (first) {
+        void play.studio.companion.introduce(resident);
+    }
+    return true;
 }

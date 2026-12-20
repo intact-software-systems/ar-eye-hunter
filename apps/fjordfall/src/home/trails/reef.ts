@@ -53,19 +53,9 @@ function anemones(world: FjordWorld) {
 
 export function reefTrail(id: string, sketch: Sketch | undefined, shelter: boolean): FjordWorld {
     const world = createWorld(id);
-    const fish = extrude(['   2   ', ' 67776 ', '6671716', ' 67776 ', '   2   '], 3);
+    const shoal = sunFish(world);
     const swimmer = extrude(['   33   ', '  2222  ', ' 212212 ', '32F22F23', ' 222222 ', '  4334  '], 4);
     const shade = extrude(['  888  ', ' 88888 ', '8888888', 'D     D', 'D     D'], 5);
-    const shoal: WorldObject[] = [-1, 0, 1].map((x, i) => {
-        const small = {
-            ...createObject(world, 'fish' + i, { x, z: i === 1 ? 1 : 2 }),
-            sketch: fish,
-            name: 'Sun fish',
-            solid: false,
-            light: '#6cfff6'
-        };
-        return { ...small, parts: [crossing(small)] };
-    });
     const drawing = {
         ...createObject(world, 'invention', { x: 0, z: 4 }),
         name: shelter ? 'Reef shelter' : 'Reef swimmer',
@@ -157,4 +147,18 @@ export function diveReef(id: string, sketch?: Sketch): FjordWorld {
         terrain: lagoon(true),
         objects: [...anemones(world), ...shoal, diver]
     };
+}
+
+function sunFish(world: FjordWorld): WorldObject[] {
+    const fish = extrude(['   2   ', ' 67776 ', '6671716', ' 67776 ', '   2   '], 3);
+    return [-1, 0, 1].map((x, i) => {
+        const small = {
+            ...createObject(world, 'fish' + i, { x, z: i === 1 ? 1 : 2 }),
+            sketch: fish,
+            name: 'Sun fish',
+            solid: false,
+            light: '#6cfff6'
+        };
+        return { ...small, parts: [crossing(small)] };
+    });
 }

@@ -49,18 +49,14 @@ export function FirstFriend({ studio, input, id, back, dismiss }: FirstFriendPro
                 <div className="companion-profile">
                     <Thumbnail item={item} />
                     <div>
-                        <label>
-                            Friend name (optional)<input
-                                aria-label="Friend name"
-                                placeholder={item.name}
-                                value={name}
-                                maxLength={48}
-                                onChange={(event) => {
-                                    rename(event.target.value);
-                                    warn('');
-                                }}
-                            />
-                        </label>
+                        <FriendName
+                            original={item.name}
+                            name={name}
+                            change={(value) => {
+                                rename(value);
+                                warn('');
+                            }}
+                        />
                         <span>Home · {world.name}</span>
                     </div>
                 </div>
@@ -73,5 +69,25 @@ export function FirstFriend({ studio, input, id, back, dismiss }: FirstFriendPro
             <button className="primary" disabled={locked} onClick={() => invite(true)}>Come with me</button>
             <button disabled={locked} onClick={() => invite(false)}>Stay here</button>
         </dialog>
+    );
+}
+
+interface FriendNameProps {
+    readonly original: string;
+    readonly name: string;
+    readonly change: (name: string) => void;
+}
+
+function FriendName({ original, name, change }: FriendNameProps) {
+    return (
+        <label>
+            Friend name (optional)<input
+                aria-label="Friend name"
+                placeholder={original}
+                value={name}
+                maxLength={48}
+                onChange={(event) => change(event.target.value)}
+            />
+        </label>
     );
 }

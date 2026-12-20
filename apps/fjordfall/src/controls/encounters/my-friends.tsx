@@ -143,27 +143,13 @@ function Introduction({ state, friend, meet }: IntroductionProps) {
                                 Copy my steps
                             </button>
                             {state.bond.movement !== 'Swim' && (!friend.movement || friend.movement === 'Ground') && (
-                                offer
-                                    ? (
-                                        <>
-                                            <small>Fly your friend to a clear spot nearby?</small>
-                                            <button onClick={() => ask(false)}>No thanks</button>
-                                            <button
-                                                disabled={state.busy || state.waiting}
-                                                onClick={() => update(!meet('Ride'))}
-                                            >
-                                                Fly together
-                                            </button>
-                                        </>
-                                    )
-                                    : (
-                                        <button
-                                            disabled={state.busy || state.waiting}
-                                            onClick={() => ask(true)}
-                                        >
-                                            {state.bond.movement === 'Fly' ? 'Offer a ride' : 'Borrow wings for a ride'}
-                                        </button>
-                                    )
+                                <RideOffer
+                                    flying={state.bond.movement === 'Fly'}
+                                    disabled={state.busy || state.waiting}
+                                    offer={offer}
+                                    ask={ask}
+                                    ride={() => update(!meet('Ride'))}
+                                />
                             )}
                             {friend.house && (
                                 <button
@@ -187,4 +173,36 @@ function Introduction({ state, friend, meet }: IntroductionProps) {
             )}
         </>
     );
+}
+
+interface RideProps {
+    readonly flying: boolean;
+    readonly disabled: boolean;
+    readonly offer: boolean;
+    readonly ask: (offer: boolean) => void;
+    readonly ride: () => void;
+}
+
+function RideOffer({ flying, disabled, offer, ask, ride }: RideProps) {
+    return offer
+        ? (
+            <>
+                <small>Fly your friend to a clear spot nearby?</small>
+                <button onClick={() => ask(false)}>No thanks</button>
+                <button
+                    disabled={disabled}
+                    onClick={ride}
+                >
+                    Fly together
+                </button>
+            </>
+        )
+        : (
+            <button
+                disabled={disabled}
+                onClick={() => ask(true)}
+            >
+                {flying ? 'Offer a ride' : 'Borrow wings for a ride'}
+            </button>
+        );
 }

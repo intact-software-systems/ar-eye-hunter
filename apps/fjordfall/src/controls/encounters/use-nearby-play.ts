@@ -15,13 +15,6 @@ export function useNearbyPlay({ play, meeting, game, lively, canPlay, show, welc
     const world = play?.world;
     const visitor = play?.visitor;
     const guest = play?.bond;
-    function available(friend: CompanionBond) {
-        const { outing } = friend;
-        if (!outing) {
-            return canPlay(friend);
-        }
-        return !outing.paused && !('post' in outing) && canPlay(friend, outing);
-    }
     useEffect(() => {
         if (!lively || !play || !guest || !visitor || meeting || game) {
             return;
@@ -38,7 +31,7 @@ export function useNearbyPlay({ play, meeting, game, lively, canPlay, show, welc
             const place = world && meetingPlace(saved, world);
             const position = play.solo.current?.walkingView();
             const nearby = place && position && Math.hypot(position.x - place.x, position.z - place.z) <= 2;
-            const resident = candidates.find(available);
+            const resident = candidates.find((friend) => available(friend, canPlay));
             if (resident) {
                 met.current.add(resident.object);
                 if (
@@ -75,4 +68,12 @@ export function useNearbyPlay({ play, meeting, game, lively, canPlay, show, welc
         }, 750);
         return () => window.clearInterval(timer);
     }, [lively, guest, visitor, world, meeting, game, play?.friends, play?.solo]);
+}
+
+function available(friend: CompanionBond, canPlay: Encounter['canPlay']) {
+    const { outing } = friend;
+    if (!outing) {
+        return canPlay(friend);
+    }
+    return !outing.paused && !('post' in outing) && canPlay(friend, outing);
 }

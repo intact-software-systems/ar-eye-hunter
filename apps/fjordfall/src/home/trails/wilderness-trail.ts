@@ -48,69 +48,18 @@ function trail(world: FjordWorld): WorldObject[] {
     }));
 }
 
-export function wildernessTrail(id: string, sketch: Sketch | undefined, shelter: boolean): FjordWorld {
-    const world = createWorld(id);
-    const fall = extrude(
-        [
-            ' GGGGGGGGGGGGGGGGGG ',
-            ' 7G7G7G776G7G6777G7 ',
-            '  7G77G676GG76G777  ',
-            '  7G67G6767G76G6G7  ',
-            '   G6776767G7GG6G   ',
-            '    67G6767G7GG67   ',
-            '    67G6767G76G67   ',
-            '    67G6G67G76G67   ',
-            '    67G6767G76G67   ',
-            '    67G6767G76G67   ',
-            '   77GG777GG77G777  ',
-            ' 7GGG77777G77GGG77G '
-        ].flatMap((row) => [row, row]),
-        5
-    );
-    const ice: WorldObject = {
-        ...createObject(world, 'falls', { x: 0, z: -6 }),
-        name: 'Frozen waterfall',
-        scale: 2,
-        sketch: fall
-    };
-    const friend = {
-        ...createObject(world, 'traveller', { x: -1.65, z: -2 }),
-        name: 'Snow traveller',
-        scale: 1.4,
-        solid: false,
-        light: '#ffad3c',
-        sketch: extrude([
-            '  2  ',
-            ' 444 ',
-            '44444',
-            ' 1D1 ',
-            ' 111 ',
-            ' 222 ',
-            '33333',
-            '13131',
-            ' DDD ',
-            ' D D ',
-            ' E E '
-        ], 3)
-    };
-    const celebrate = [
+function celebrate() {
+    return [
         { kind: 'Light up', target: 'traveller' },
         { kind: 'Start animation', target: 'traveller', name: 'jump' },
         { kind: 'Play sound', target: SELF, sound: 'Bell' }
     ] as const;
-    const traveller: WorldObject = {
-        ...friend,
-        parts: [{ ...wholeCreation(friend), id: 'jump', clip: { ...createClip('Bounce', 'y', 3), loop: false } }],
-        rules: shelter
-            ? []
-            : [{
-                id: 'rescue',
-                trigger: 'Proximity',
-                radius: 2,
-                condition: { kind: 'Has item', name: 'Sled' },
-                actions: celebrate
-            }]
-    };
+}
+
+export function wildernessTrail(id: string, sketch: Sketch | undefined, shelter: boolean): FjordWorld {
+    const world = createWorld(id);
+    const ice = frozenWaterfall(world);
+    const traveller = snowTraveller(world, shelter);
     const example = shelter
         ? extrude([
             '    G    ',
@@ -134,7 +83,7 @@ export function wildernessTrail(id: string, sketch: Sketch | undefined, shelter:
             ...drawing,
             name: 'Warm shelter',
             light: '#ffad3c',
-            rules: [{ id: 'warm', trigger: 'Interact', actions: [{ kind: 'Light up', target: SELF }, ...celebrate] }]
+            rules: [{ id: 'warm', trigger: 'Interact', actions: [{ kind: 'Light up', target: SELF }, ...celebrate()] }]
         }
         : {
             ...drawing,
@@ -156,5 +105,67 @@ export function wildernessTrail(id: string, sketch: Sketch | undefined, shelter:
         name: 'The Northern Wilderness',
         terrain: glen(),
         objects: [ice, ...trail(world), traveller, help]
+    };
+}
+
+function frozenWaterfall(world: FjordWorld): WorldObject {
+    const fall = extrude(
+        [
+            ' GGGGGGGGGGGGGGGGGG ',
+            ' 7G7G7G776G7G6777G7 ',
+            '  7G77G676GG76G777  ',
+            '  7G67G6767G76G6G7  ',
+            '   G6776767G7GG6G   ',
+            '    67G6767G7GG67   ',
+            '    67G6767G76G67   ',
+            '    67G6G67G76G67   ',
+            '    67G6767G76G67   ',
+            '    67G6767G76G67   ',
+            '   77GG777GG77G777  ',
+            ' 7GGG77777G77GGG77G '
+        ].flatMap((row) => [row, row]),
+        5
+    );
+    return {
+        ...createObject(world, 'falls', { x: 0, z: -6 }),
+        name: 'Frozen waterfall',
+        scale: 2,
+        sketch: fall
+    };
+}
+
+function snowTraveller(world: FjordWorld, shelter: boolean): WorldObject {
+    const friend = {
+        ...createObject(world, 'traveller', { x: -1.65, z: -2 }),
+        name: 'Snow traveller',
+        scale: 1.4,
+        solid: false,
+        light: '#ffad3c',
+        sketch: extrude([
+            '  2  ',
+            ' 444 ',
+            '44444',
+            ' 1D1 ',
+            ' 111 ',
+            ' 222 ',
+            '33333',
+            '13131',
+            ' DDD ',
+            ' D D ',
+            ' E E '
+        ], 3)
+    };
+    return {
+        ...friend,
+        parts: [{ ...wholeCreation(friend), id: 'jump', clip: { ...createClip('Bounce', 'y', 3), loop: false } }],
+        rules: shelter
+            ? []
+            : [{
+                id: 'rescue',
+                trigger: 'Proximity',
+                radius: 2,
+                condition: { kind: 'Has item', name: 'Sled' },
+                actions: celebrate()
+            }]
     };
 }

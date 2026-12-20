@@ -113,7 +113,6 @@ interface HomeOptionsProps extends HomeDesignProps {
 }
 
 function HomeOptions({ design, change, travelling, options, pictures }: HomeOptionsProps) {
-    const { mural, ...plain } = design;
     return (
         <div className="home-options">
             <div role="group" aria-label="Roof" className="companion-tools">
@@ -140,27 +139,7 @@ function HomeOptions({ design, change, travelling, options, pictures }: HomeOpti
                 ))}
             </div>
             <Porch design={design} options={options} change={change} />
-            <div className="home-porch nest-picture">
-                <label>
-                    {!mural && 'Nest picture'}
-                    <select
-                        aria-label="Nest picture"
-                        value=""
-                        onChange={(event) => {
-                            const source = pictures[event.target.selectedIndex - 1];
-                            if (source) {
-                                change({ ...design, mural: nestPicture(source) });
-                            }
-                        }}
-                    >
-                        <option value="">{mural ? 'Replace' : 'Choose drawing'}</option>
-                        {pictures.map((item, index) => (
-                            <option key={index} value={index}>{item.name} · {index + 1}</option>
-                        ))}
-                    </select>
-                </label>
-                {mural && <button aria-label="Remove picture" onClick={() => change(plain)}>Remove</button>}
-            </div>
+            <NestPicture design={design} pictures={pictures} change={change} />
             <small aria-live="polite">
                 {design.left === 'Shell' || design.right === 'Shell'
                     ? 'We found this shell together at Shell Cove.'
@@ -170,6 +149,32 @@ function HomeOptions({ design, change, travelling, options, pictures }: HomeOpti
                     ? 'Send your companion home.'
                     : 'Your companion is resting at home.'}
             </small>
+        </div>
+    );
+}
+
+function NestPicture({ design, change, pictures }: Pick<HomeOptionsProps, 'design' | 'change' | 'pictures'>) {
+    const { mural, ...plain } = design;
+    return (
+        <div className="home-porch nest-picture">
+            <label>
+                {!mural && 'Nest picture'}
+                <select
+                    aria-label="Nest picture"
+                    value=""
+                    onChange={(event) => {
+                        const source = pictures[event.target.selectedIndex - 1];
+                        if (source) {
+                            change({ ...design, mural: nestPicture(source) });
+                        }
+                    }}
+                >
+                    <option value="">{mural ? 'Replace' : 'Choose drawing'}</option>
+                    {pictures.map((item, index) => <option key={index} value={index}>{item.name} · {index + 1}
+                    </option>)}
+                </select>
+            </label>
+            {mural && <button aria-label="Remove picture" onClick={() => change(plain)}>Remove</button>}
         </div>
     );
 }

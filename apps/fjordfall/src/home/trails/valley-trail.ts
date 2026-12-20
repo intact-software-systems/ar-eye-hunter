@@ -57,24 +57,7 @@ export function valleyTrail(id: string, sketch: Sketch | undefined, carry: boole
     };
     const connected = tideGate(world)!.connect(carry ? { ...drawing, sketch: cog } : drawing)!;
     const device = connected.objects.at(-1)!;
-    const gear = {
-        ...createObject(world, 'gear', { x: 8.5, z: 1 }),
-        name: 'Sun gear',
-        turns: 1,
-        solid: false,
-        height: 2,
-        sketch: cog,
-        scale: 1.75
-    };
-    const wheel: WorldObject = {
-        ...gear,
-        parts: [{
-            ...wholeCreation(gear),
-            id: 'teeth',
-            axis: 'z',
-            clip: mechanismClip({ kind: 'Motor', rpm: 10, axis: 'z', backwards: false })
-        }]
-    };
+    const wheel = sunGear(world, cog);
     const key: WorldObject = {
         ...drawing,
         rules: [{
@@ -101,4 +84,25 @@ export function valleyTrail(id: string, sketch: Sketch | undefined, carry: boole
         ]
     });
     return { ...wired, objects: [...wired.objects, wheel, ...carry ? [key] : []] };
+}
+
+function sunGear(world: FjordWorld, cog: Sketch): WorldObject {
+    const gear = {
+        ...createObject(world, 'gear', { x: 8.5, z: 1 }),
+        name: 'Sun gear',
+        turns: 1,
+        solid: false,
+        height: 2,
+        sketch: cog,
+        scale: 1.75
+    };
+    return {
+        ...gear,
+        parts: [{
+            ...wholeCreation(gear),
+            id: 'teeth',
+            axis: 'z',
+            clip: mechanismClip({ kind: 'Motor', rpm: 10, axis: 'z', backwards: false })
+        }]
+    };
 }

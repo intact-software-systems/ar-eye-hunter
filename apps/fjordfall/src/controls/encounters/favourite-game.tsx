@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import { nestPicture } from '../../scene/companions/homes/companion-house.ts';
 import { harmless } from '../../scene/companions/neighbour-toy.ts';
+import type { CompanionBond } from '../../world/companion-choice.ts';
+import type { WorldObject } from '../../world/fjord-world.ts';
 import { cabin } from '../../world/house-decorations.ts';
 import type { FriendListProps, IntroductionProps } from './my-friends.tsx';
 import { pairDance } from './use-greeting.ts';
@@ -20,34 +22,12 @@ export function FavouriteGame({ state }: Pick<FriendListProps, 'state'>) {
     );
     const { spot, byToy, ...rest } = game;
     const peer = state.friends.find((entry) => entry.world === world.id && entry.object === game.peer);
-    function meetHere() {
-        const at = state.solo.current?.walkingView();
-        if (at) {
-            void studio.companion.choose({ ...bond, game: { ...rest, spot: { x: at.x, z: at.z } } });
-        }
-    }
     const toy = toys.find((item) => item.id === game.toy);
     const portrait = peer && !declined && !bond.house?.mural && world.objects.find((item) => item.id === peer.object);
     return (
         <>
             <span>Favourite game · {game.kind} {toy?.name ?? 'the star'}</span>
-            {portrait && (
-                <>
-                    <span>Gift from {portrait.name} for your companion’s home</span>
-                    <Thumbnail fit item={portrait} />
-                    <button
-                        disabled={busy}
-                        onClick={() =>
-                            void studio.companion.choose({
-                                ...bond,
-                                house: { ...(bond.house ?? cabin), mural: nestPicture(portrait) }
-                            })}
-                    >
-                        Hang portrait
-                    </button>
-                    <button onClick={() => decline(true)}>Maybe later</button>
-                </>
-            )}
+            {portrait && <PortraitGift state={state} portrait={portrait} decline={() => decline(true)} />}
             {toys.length > 0 && (
                 <select
                     aria-label="Favourite toy"
@@ -65,12 +45,61 @@ export function FavouriteGame({ state }: Pick<FriendListProps, 'state'>) {
                     ))}
                 </select>
             )}
-            {peer && !peer.outing && (
+            <MeetingPlace state={state} game={game} canMeet={!!peer && !peer.outing} toy={toy} />
+            <button disabled={busy} onClick={() => void studio.companion.choose(without)}>Forget game</button>
+        </>
+    );
+}
+
+interface PortraitProps extends Pick<FriendListProps, 'state'> {
+    readonly portrait: WorldObject;
+    readonly decline: () => void;
+}
+
+function PortraitGift({ state, portrait, decline }: PortraitProps) {
+    const { studio, bond, busy } = state;
+    return (
+        <>
+            <span>Gift from {portrait.name} for your companion’s home</span>
+            <Thumbnail fit item={portrait} />
+            <button
+                disabled={busy}
+                onClick={() =>
+                    void studio.companion.choose({
+                        ...bond,
+                        house: { ...(bond.house ?? cabin), mural: nestPicture(portrait) }
+                    })}
+            >
+                Hang portrait
+            </button>
+            <button onClick={decline}>Maybe later</button>
+        </>
+    );
+}
+
+interface PlaceProps extends Pick<FriendListProps, 'state'> {
+    readonly toy: WorldObject | undefined;
+    readonly canMeet: boolean;
+    readonly game: NonNullable<CompanionBond['game']>;
+}
+
+function MeetingPlace({ state, game, canMeet, toy }: PlaceProps) {
+    const { studio, bond, busy } = state;
+    const { spot, byToy, ...rest } = game;
+    function meetHere() {
+        const at = state.solo.current?.walkingView();
+        if (at) {
+            void studio.companion.choose({ ...bond, game: { ...rest, spot: { x: at.x, z: at.z } } });
+        }
+    }
+    return (
+        <>
+            {canMeet && (
                 <button disabled={busy || !state.onFoot} onClick={meetHere}>
                     {spot ? 'Move meeting' : 'Meet here'}
                 </button>
             )}
-            {toy && peer && !peer.outing && (
+            {toy && canMeet && (
                 <button
                     aria-pressed={!!byToy}
                     disabled={busy}
@@ -87,7 +116,6 @@ export function FavouriteGame({ state }: Pick<FriendListProps, 'state'>) {
                     Forget meeting
                 </button>
             )}
-            <button disabled={busy} onClick={() => void studio.companion.choose(without)}>Forget game</button>
         </>
     );
 }

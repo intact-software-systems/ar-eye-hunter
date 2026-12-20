@@ -13,7 +13,8 @@ interface VisitProps extends Encounter {
     readonly stop: () => void;
 }
 
-export function useVisit({ scene, idea, play, meeting, game, canPlay, show, stop, invite, lively }: VisitProps) {
+export function useVisit(props: VisitProps) {
+    const { scene, idea, play, meeting, game, canPlay, show, invite, lively } = props;
     const guest = play?.bond;
     useEffect(() => {
         if (
@@ -68,6 +69,11 @@ export function useVisit({ scene, idea, play, meeting, game, canPlay, show, stop
         });
     });
 
+    useVisitRange(props);
+}
+
+function useVisitRange({ meeting, game, play, show, stop, lively, canPlay }: VisitProps) {
+    const guest = play?.bond;
     const check = useEffectEvent(() => {
         if (meeting?.activity && !canPlay(meeting.resident)) {
             show(undefined);

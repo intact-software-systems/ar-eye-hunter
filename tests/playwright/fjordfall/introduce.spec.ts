@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { meet, prepareSecondFriend } from './meet-friends.ts';
+import {
+    meet,
+    meetFromDrawing,
+    prepareSecondFriend
+} from './meet-friends.ts';
 import { button, picture } from './studio-controls.ts';
 import { visibleTrout } from './visible-trout.ts';
 
@@ -122,7 +126,7 @@ test('quiet keeps a manual greeting and the companion controls available', async
     await expect(wildlife).toBeEnabled();
     await button(page, 'Close').click();
     await button(page, 'Start drawing').click();
-    await meet(page, 'Pebble');
+    await meetFromDrawing(page, 'Pebble');
     await prepareSecondFriend(page);
     for (const name of ['Meet companion', 'My companion', 'My friends', 'Come along', 'My friends', 'Introduce']) {
         await button(page, name).click();

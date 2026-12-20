@@ -113,22 +113,7 @@ export function WorldChooser({ studio, enter, close, open, create, locked }: Wor
                         <X />
                     </button>
                 </div>
-                {detail === 'Trails' && !studio.room && (
-                    <DiscoveryTrails
-                        worlds={studio.snapshot().worlds}
-                        createId={() => studio.nextId()}
-                        open={open}
-                        locked={locked}
-                    />
-                )}
-                {detail === 'Route' && !studio.room && (
-                    <RouteBuilder
-                        worlds={studio.snapshot().worlds}
-                        createId={() => studio.nextId()}
-                        open={(world) => open(world, false)}
-                        locked={locked}
-                    />
-                )}
+                {!studio.room && <TrailOptions {...{ detail, studio, open, locked }} />}
                 {detail === 'Island' && <MyIsland studio={studio} enter={enter} />}
                 {detail === 'Festival' && <FestivalHall {...{ studio, enter, pending, setPending }} />}
                 <PlayChoices
@@ -136,6 +121,31 @@ export function WorldChooser({ studio, enter, close, open, create, locked }: Wor
                 />
             </div>
         </dialog>
+    );
+}
+
+function TrailOptions(
+    { detail, studio, open, locked }: Pick<PlayChoicesProps, 'detail' | 'studio' | 'open' | 'locked'>
+) {
+    return (
+        <>
+            {detail === 'Trails' && (
+                <DiscoveryTrails
+                    worlds={studio.snapshot().worlds}
+                    createId={() => studio.nextId()}
+                    open={open}
+                    locked={locked}
+                />
+            )}
+            {detail === 'Route' && (
+                <RouteBuilder
+                    worlds={studio.snapshot().worlds}
+                    createId={() => studio.nextId()}
+                    open={(world) => open(world, false)}
+                    locked={locked}
+                />
+            )}
+        </>
     );
 }
 
@@ -185,18 +195,13 @@ function PlayChoices(
 ) {
     const residents = useResidentChoice();
     const view = studio.snapshot();
-    function explore(build: typeof nordicWalk | typeof secretIslands | typeof littleFjordVillage) {
-        const world = build(studio.nextId());
-        open({ ...world, name: projectName(world.name, view.worlds) }, build === littleFjordVillage && residents.meet);
-    }
-    const design = detail === 'Design';
     return (
         <>
             <WorldDesigner
-                active={design}
+                active={detail === 'Design'}
                 quality={studio.graphics.choice}
                 locked={locked}
-                create={(terrain) => create(terrain)}
+                create={create}
             />
             <div style={{ display: detail ? 'none' : 'contents' }}>
                 <WorldChoices
@@ -221,28 +226,7 @@ function PlayChoices(
                         </button>
                     )}
                     {featured && !studio.room && (
-                        <>
-                            <button
-                                className="island-start"
-                                disabled={locked}
-                                onClick={(e) => visit('Trails', e.currentTarget)}
-                            >
-                                Discovery trails
-                            </button>
-                            <button
-                                className="island-start"
-                                disabled={locked}
-                                onClick={() => explore(littleFjordVillage)}
-                            >
-                                Little Fjord Village
-                            </button>
-                            <button className="island-start" disabled={locked} onClick={() => explore(nordicWalk)}>
-                                Follow the stream
-                            </button>
-                            <button className="island-start" disabled={locked} onClick={() => explore(secretIslands)}>
-                                Secret islands
-                            </button>
-                        </>
+                        <DiscoverWorld {...{ locked, visit, studio, open, meet: residents.meet }} />
                     )}
                     {featured && !studio.room && view.worlds.some((world) => world.objects.length > 0) && (
                         <button
@@ -263,6 +247,41 @@ function PlayChoices(
                     )}
                 </WorldChoices>
             </div>
+        </>
+    );
+}
+
+interface DiscoverWorldProps extends Pick<PlayChoicesProps, 'locked' | 'visit' | 'open' | 'studio'> {
+    readonly meet: boolean;
+}
+function DiscoverWorld({ locked, visit, studio, open, meet }: DiscoverWorldProps) {
+    const view = studio.snapshot();
+    function explore(build: typeof nordicWalk | typeof secretIslands | typeof littleFjordVillage) {
+        const world = build(studio.nextId());
+        open({ ...world, name: projectName(world.name, view.worlds) }, build === littleFjordVillage && meet);
+    }
+    return (
+        <>
+            <button
+                className="island-start"
+                disabled={locked}
+                onClick={(e) => visit('Trails', e.currentTarget)}
+            >
+                Discovery trails
+            </button>
+            <button
+                className="island-start"
+                disabled={locked}
+                onClick={() => explore(littleFjordVillage)}
+            >
+                Little Fjord Village
+            </button>
+            <button className="island-start" disabled={locked} onClick={() => explore(nordicWalk)}>
+                Follow the stream
+            </button>
+            <button className="island-start" disabled={locked} onClick={() => explore(secretIslands)}>
+                Secret islands
+            </button>
         </>
     );
 }

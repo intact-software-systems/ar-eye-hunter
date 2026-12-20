@@ -27,54 +27,12 @@ interface NeighbourGameProps {
 }
 
 export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
-    const { shy, toy } = game;
+    const { turn, pass, visiting } = useTurns(game, stop);
+    const { toy } = game;
     const { drawing, studio, bond } = state;
     const [hide, change] = useState(game.favourite?.kind === 'Hide');
     const [rounds, count] = useState(0);
-    const [visiting, changeHands] = useState(true);
-    const [turn, pass] = useState<'watching' | 'player' | Recipient>('watching');
-    function swapHands() {
-        changeHands((previous) => !previous);
-    }
-    useEffect(() => {
-        if (turn === 'watching' && !shy && !game.exchange) {
-            const timer = window.setInterval(swapHands, 1300);
-            return () => window.clearInterval(timer);
-        }
-    }, [turn, shy, game.exchange]);
     const resident = state.world.objects.find((item) => item.id === game.resident.object);
-    useEffect(() => {
-        if (turn === 'player') {
-            return;
-        }
-        const timer = turn === 'watching'
-            ? window.setTimeout(stop, shy ? 5000 : 12000)
-            : window.setTimeout(() => pass('player'), 1200);
-        return () => window.clearTimeout(timer);
-    }, [stop, shy, turn]);
-    function finish(resident: WorldObject) {
-        stop();
-        if (rounds < 2 || state.busy) {
-            return;
-        }
-        const previous = state.world.objects.find((item) => item.id === game.favourite?.toy);
-        // A saved game without a spot means the maker has already forgotten it.
-        const place = game.favourite
-            ? game.favourite.spot
-            : !game.resident.outing
-            ? state.solo.current?.walkingView()
-            : undefined;
-        void studio.companion.choose({
-            ...bond,
-            game: {
-                world: state.world.id,
-                peer: resident.id,
-                ...(place ? { spot: { x: place.x, z: place.z } } : {}),
-                toy: toy?.id ?? previous?.id ?? null,
-                kind: hide ? 'Hide' : 'Pass'
-            }
-        });
-    }
     const token = toy ? <Thumbnail fit item={toy} /> : '★';
     if (turn !== 'watching' && resident && drawing) {
         return (
@@ -94,7 +52,7 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
                     count(rounds + 1);
                     pass(side);
                 }}
-                stop={() => finish(resident)}
+                stop={() => finish({ state, game, stop, resident, rounds, hide })}
                 home={() => {
                     stop();
                     void studio.companion.choose({ ...bond, travelling: false });
@@ -106,6 +64,87 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
             />
         );
     }
+    return (
+        <Invitation
+            state={state}
+            game={game}
+            stop={stop}
+            hide={hide}
+            resident={resident}
+            visiting={visiting}
+            join={() => pass('player')}
+        />
+    );
+}
+
+function useTurns(game: NeighbourPlay, stop: () => void) {
+    const { shy } = game;
+    const [visiting, changeHands] = useState(true);
+    const [turn, pass] = useState<'watching' | 'player' | Recipient>('watching');
+    function swapHands() {
+        changeHands((previous) => !previous);
+    }
+    useEffect(() => {
+        if (turn === 'watching' && !shy && !game.exchange) {
+            const timer = window.setInterval(swapHands, 1300);
+            return () => window.clearInterval(timer);
+        }
+    }, [turn, shy, game.exchange]);
+    useEffect(() => {
+        if (turn === 'player') {
+            return;
+        }
+        const timer = turn === 'watching'
+            ? window.setTimeout(stop, shy ? 5000 : 12000)
+            : window.setTimeout(() => pass('player'), 1200);
+        return () => window.clearTimeout(timer);
+    }, [stop, shy, turn]);
+    return { turn, pass, visiting };
+}
+
+interface FinishProps extends NeighbourGameProps {
+    readonly rounds: number;
+    readonly hide: boolean;
+    readonly resident: WorldObject;
+}
+
+function finish({ state, game, stop, resident, rounds, hide }: FinishProps) {
+    const { studio, bond } = state;
+    const { toy } = game;
+    stop();
+    if (rounds < 2 || state.busy) {
+        return;
+    }
+    const previous = state.world.objects.find((item) => item.id === game.favourite?.toy);
+    // A saved game without a spot means the maker has already forgotten it.
+    const place = game.favourite
+        ? game.favourite.spot
+        : !game.resident.outing
+        ? state.solo.current?.walkingView()
+        : undefined;
+    void studio.companion.choose({
+        ...bond,
+        game: {
+            world: state.world.id,
+            peer: resident.id,
+            ...(place ? { spot: { x: place.x, z: place.z } } : {}),
+            toy: toy?.id ?? previous?.id ?? null,
+            kind: hide ? 'Hide' : 'Pass'
+        }
+    });
+}
+
+interface InvitationProps extends NeighbourGameProps {
+    readonly resident: WorldObject | undefined;
+    readonly hide: boolean;
+    readonly visiting: boolean;
+    readonly join: () => void;
+}
+
+function Invitation({ state, game, stop, resident, hide, visiting, join }: InvitationProps) {
+    const { drawing } = state;
+    const { shy, toy } = game;
+    const token = toy ? <Thumbnail fit item={toy} /> : '★';
     return (
         <div role="status" className="shared-greeting neighbour-game" data-exchange={!!game.exchange}>
             {!game.exchange && drawing && <Thumbnail fit item={drawing} />}
@@ -144,7 +183,7 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
                     </>
                 )
                 : resident && <Thumbnail fit item={resident} />}
-            {!shy && resident && drawing && <button onClick={() => pass('player')}>Join in</button>}
+            {!shy && resident && drawing && <button onClick={join}>Join in</button>}
         </div>
     );
 }

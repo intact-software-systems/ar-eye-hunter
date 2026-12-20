@@ -4,6 +4,10 @@ import { button } from './studio-controls.ts';
 
 export async function meet(page: Page, name?: string) {
     await page.goto('/#studio');
+    await meetFromDrawing(page, name);
+}
+
+export async function meetFromDrawing(page: Page, name?: string) {
     await drawTrout(page, name);
     await button(page, 'Here · Fjordfall').click();
     await button(page, 'My companion').click();

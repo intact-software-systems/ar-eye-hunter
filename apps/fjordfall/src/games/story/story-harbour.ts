@@ -43,6 +43,14 @@ export function storyHarbour(id: string, light?: WorldObject): FjordWorld {
         sketch: extrude(['77777', '  7  ', '  7  ', '  7  ', '55555'], 4),
         rules: [{ id: 'lift', trigger: 'Interact', actions: [{ kind: 'Toggle open', target: span.id }] }]
     };
+    return {
+        ...village,
+        name: 'Story Harbour',
+        objects: [...village.objects, span, setAbility(tower, 'Light up', true), lever, ...mailRoute(village)]
+    };
+}
+
+function mailRoute(village: FjordWorld): WorldObject[] {
     const boat: WorldObject = {
         ...createObject(village, 'mail-boat', { x: -6, z: 1 }),
         name: 'Mail boat',
@@ -73,9 +81,5 @@ export function storyHarbour(id: string, light?: WorldObject): FjordWorld {
         speed: 2,
         behavior: { ...defaultBehavior(boat), kind: 'Carry', target: crate.id, destination: dock.id }
     };
-    return {
-        ...village,
-        name: 'Story Harbour',
-        objects: [...village.objects, span, setAbility(tower, 'Light up', true), lever, carrier, crate, dock]
-    };
+    return [carrier, crate, dock];
 }

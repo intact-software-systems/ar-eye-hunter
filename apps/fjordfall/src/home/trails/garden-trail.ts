@@ -36,6 +36,7 @@ function skyGarden() {
     }
     return { ...createTerrain('Sky Islands', 256, 831), edits };
 }
+
 function breeze(world: FjordWorld): WorldObject[] {
     const streamer = extrude([
         '    4    ',
@@ -74,8 +75,37 @@ function breeze(world: FjordWorld): WorldObject[] {
         })
     );
 }
+
 export function gardenTrail(id: string, sketch: Sketch | undefined, lift: boolean): FjordWorld {
     const world = createWorld(id);
+    const drawing = {
+        ...createObject(world, 'invention', { x: 0, z: 4 }),
+        sketch: sketch ?? gardenSketch(lift),
+        scale: sketch ? .5 : 1.45
+    };
+    const craft: WorldObject = lift
+        ? {
+            ...drawing,
+            name: 'Cloud lift',
+            solid: false,
+            abilities: { ...defaults, enabled: ['Teleport'], destination: 'landing' },
+            rules: [{
+                id: 'lift',
+                trigger: 'Proximity',
+                radius: 1,
+                actions: [{ kind: 'Teleport', target: SELF }, { kind: 'Play sound', target: SELF, sound: 'Chime' }]
+            }]
+        }
+        : {
+            ...drawing,
+            name: 'Sky kite',
+            abilities: { ...defaults, enabled: ['Fly'] }
+        };
+    const pads = lift ? landingPads(drawing) : [];
+    return { ...world, name: 'The Cloud Islands', terrain: skyGarden(), objects: [craft, ...breeze(world), ...pads] };
+}
+
+function gardenSketch(lift: boolean): Sketch {
     const kite = extrude([
         '     3     ',
         '    323    ',
@@ -97,62 +127,40 @@ export function gardenTrail(id: string, sketch: Sketch | undefined, lift: boolea
         '  D   D  ',
         'DDDDDDDDD'
     ], 6);
-    const drawing = {
-        ...createObject(world, 'invention', { x: 0, z: 4 }),
-        sketch: sketch ?? (lift ? pad : kite),
-        scale: sketch ? .5 : 1.45
-    };
-    const craft: WorldObject = lift
-        ? {
+    return lift ? pad : kite;
+}
+
+function landingPads(drawing: WorldObject): WorldObject[] {
+    return [
+        {
             ...drawing,
-            name: 'Cloud lift',
+            id: 'ground',
+            name: 'Ground landing',
+            x: 0,
+            z: 8,
+            sketch: extrude(['2222'], 4),
+            scale: 1,
+            solid: false
+        },
+        {
+            ...drawing,
+            id: 'landing',
+            name: 'Landing',
+            x: 0,
+            z: -2,
+            sketch: extrude(['2222'], 4),
+            scale: 1,
+            solid: false
+        },
+        {
+            ...drawing,
+            id: 'return',
+            name: 'Return lift',
+            x: 0,
+            z: -6,
             solid: false,
-            abilities: { ...defaults, enabled: ['Teleport'], destination: 'landing' },
-            rules: [{
-                id: 'lift',
-                trigger: 'Proximity',
-                radius: 1,
-                actions: [{ kind: 'Teleport', target: SELF }, { kind: 'Play sound', target: SELF, sound: 'Chime' }]
-            }]
+            abilities: { ...defaults, enabled: ['Teleport'], destination: 'ground' },
+            rules: [{ id: 'return', trigger: 'Interact', actions: [{ kind: 'Teleport', target: SELF }] }]
         }
-        : {
-            ...drawing,
-            name: 'Sky kite',
-            abilities: { ...defaults, enabled: ['Fly'] }
-        };
-    const pads: WorldObject[] = lift
-        ? [
-            {
-                ...drawing,
-                id: 'ground',
-                name: 'Ground landing',
-                x: 0,
-                z: 8,
-                sketch: extrude(['2222'], 4),
-                scale: 1,
-                solid: false
-            },
-            {
-                ...drawing,
-                id: 'landing',
-                name: 'Landing',
-                x: 0,
-                z: -2,
-                sketch: extrude(['2222'], 4),
-                scale: 1,
-                solid: false
-            },
-            {
-                ...drawing,
-                id: 'return',
-                name: 'Return lift',
-                x: 0,
-                z: -6,
-                solid: false,
-                abilities: { ...defaults, enabled: ['Teleport'], destination: 'ground' },
-                rules: [{ id: 'return', trigger: 'Interact', actions: [{ kind: 'Teleport', target: SELF }] }]
-            }
-        ]
-        : [];
-    return { ...world, name: 'The Cloud Islands', terrain: skyGarden(), objects: [craft, ...breeze(world), ...pads] };
+    ];
 }

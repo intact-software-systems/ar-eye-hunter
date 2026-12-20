@@ -19,7 +19,47 @@ interface GalleryProps {
     readonly update: (change: AlbumAction) => Promise<boolean>;
 }
 
-export function Gallery({ versions, cards, busy, dismiss, update }: GalleryProps) {
+export function Gallery(props: GalleryProps) {
+    const { busy, update, dismiss } = props;
+    const album = useAlbum(props);
+    const { pair, choices, guest, pages, showGuest, card, compare, reading, url, turn, index, list, unit } = album;
+    if (pair && choices.length) {
+        return (
+            <BeforeAfter
+                choices={choices}
+                card={card}
+                busy={busy}
+                cancel={() => compare(false)}
+                save={(canvas) => void update({ preview: () => canvas })}
+            />
+        );
+    }
+    if (guest) {
+        return <GuestCopy pages={pages} back={() => showGuest(false)} />;
+    }
+    return (
+        <>
+            <PageNavigation busy={busy} index={index} count={list.length} unit={unit} turn={turn} />
+            <img src={url} alt="Saved postcard" />
+            {reading
+                ? <p className="story-caption">{card.page?.caption}</p>
+                : (
+                    <PageTools
+                        url={url}
+                        key={card.id}
+                        card={card}
+                        count={pages.length}
+                        busy={busy}
+                        dismiss={dismiss}
+                        update={update}
+                    />
+                )}
+            <StoryControls album={album} busy={busy} dismiss={dismiss} />
+        </>
+    );
+}
+
+function useAlbum({ cards, versions }: GalleryProps) {
     const [position, select] = useState(0);
     const [pair, compare] = useState(false);
     const [reading, read] = useState(false);
@@ -44,20 +84,6 @@ export function Gallery({ versions, cards, busy, dismiss, update }: GalleryProps
         }, 3000);
         return () => window.clearTimeout(timer);
     }, [playing, index, pages.length]);
-    if (pair && choices.length) {
-        return (
-            <BeforeAfter
-                choices={choices}
-                card={card}
-                busy={busy}
-                cancel={() => compare(false)}
-                save={(canvas) => void update({ preview: () => canvas })}
-            />
-        );
-    }
-    if (guest) {
-        return <GuestCopy pages={pages} back={() => showGuest(false)} />;
-    }
     function turn(page: number) {
         play(false);
         select(page);
@@ -66,35 +92,61 @@ export function Gallery({ versions, cards, busy, dismiss, update }: GalleryProps
         turn(reading ? cards.indexOf(card) : 0);
         read(!reading);
     }
+    return {
+        pair,
+        choices,
+        guest,
+        pages,
+        showGuest,
+        card,
+        compare,
+        reading,
+        url,
+        turn,
+        index,
+        list,
+        unit,
+        toggle,
+        play,
+        playing,
+        select
+    };
+}
+
+interface NavigationProps {
+    readonly busy: boolean;
+    readonly index: number;
+    readonly count: number;
+    readonly unit: string;
+    readonly turn: (page: number) => void;
+}
+
+function PageNavigation({ busy, index, count, unit, turn }: NavigationProps) {
+    return (
+        <div className="row">
+            <button aria-label={'Previous ' + unit} disabled={busy || !index} onClick={() => turn(index - 1)}>
+                Previous
+            </button>
+            <span>{index + 1} / {count}</span>
+            <button
+                aria-label={'Next ' + unit}
+                disabled={busy || index + 1 === count}
+                onClick={() => turn(index + 1)}
+            >
+                Next
+            </button>
+        </div>
+    );
+}
+
+interface StoryProps extends Pick<GalleryProps, 'busy' | 'dismiss'> {
+    readonly album: ReturnType<typeof useAlbum>;
+}
+
+function StoryControls({ album, busy, dismiss }: StoryProps) {
+    const { reading, choices, compare, pages, index, select, play, playing, showGuest, toggle } = album;
     return (
         <>
-            <div className="row">
-                <button aria-label={'Previous ' + unit} disabled={busy || !index} onClick={() => turn(index - 1)}>
-                    Previous
-                </button>
-                <span>{index + 1} / {list.length}</span>
-                <button
-                    aria-label={'Next ' + unit}
-                    disabled={busy || index + 1 === list.length}
-                    onClick={() => turn(index + 1)}
-                >
-                    Next
-                </button>
-            </div>
-            <img src={url} alt="Saved postcard" />
-            {reading
-                ? <p className="story-caption">{card.page?.caption}</p>
-                : (
-                    <PageTools
-                        url={url}
-                        key={card.id}
-                        card={card}
-                        count={pages.length}
-                        busy={busy}
-                        dismiss={dismiss}
-                        update={update}
-                    />
-                )}
             {!reading && choices.length > 0 && (
                 <button
                     disabled={busy}

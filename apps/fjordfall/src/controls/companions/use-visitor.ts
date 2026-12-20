@@ -8,7 +8,7 @@ import {
 import { adventureFor } from '../../games/create-adventure.ts';
 import { companionAppearance, restingFriends } from '../../scene/companions/homes/companion-homes.ts';
 import { growthStage, type CompanionBond } from '../../world/companion-choice.ts';
-import type { WorldObject } from '../../world/fjord-world.ts';
+import type { FjordWorld, WorldObject } from '../../world/fjord-world.ts';
 import type { CompanionSession } from './use-play-companion.ts';
 
 interface Visit {
@@ -19,33 +19,16 @@ interface Visit {
     readonly friends: readonly CompanionBond[];
     readonly adventure: ReturnType<typeof adventureFor>;
 }
-export function useVisitor(
-    { studio, solo, scene, reset }: CompanionSession,
-    { allowed, here, drawing, bond, adventure, friends }: Visit
-) {
+
+export function useVisitor(session: CompanionSession, visitProps: Visit) {
+    const { studio, solo, scene, reset } = session;
+    const { allowed, here, drawing, bond } = visitProps;
     const { world } = studio.snapshot();
     const travelling = bond?.travelling;
     const preference = bond?.movement;
     const withoutWings = bond?.withoutWings;
     const house = bond?.house;
-    const resting = useMemo(() => allowed && !adventure ? restingFriends(world, friends) : undefined, [
-        allowed,
-        adventure,
-        world,
-        friends
-    ]);
-    useEffect(() => {
-        if (!resting) {
-            return;
-        }
-        const remove = resting.cabins.map(({ drawing, house }) => scene.placeCompanionHome(drawing, house));
-        return () => remove.forEach((close) => close());
-    }, [resting, scene]);
-    useEffect(() => {
-        if (allowed && !adventure && here && drawing && house) {
-            return scene.placeCompanionHome(drawing, house, travelling);
-        }
-    }, [allowed, adventure, here, drawing, house, scene, travelling]);
+    const resting = useCabins(scene, world, visitProps);
     const restingInside = !!house && here && !travelling;
     const [visit, setVisit] = useState<{ world: typeof world; item: WorldObject | undefined; }>();
     const growth = bond && growthStage(bond);
@@ -112,4 +95,32 @@ export function companionStatus({ bond, busy, present, waiting }: CompanionStatu
         : bond.movement === 'Swim'
         ? 'Swimming with you'
         : 'Following you';
+}
+
+function useCabins(
+    scene: CompanionSession['scene'],
+    world: FjordWorld,
+    { allowed, adventure, friends, here, drawing, bond }: Visit
+) {
+    const travelling = bond?.travelling;
+    const house = bond?.house;
+    const resting = useMemo(() => allowed && !adventure ? restingFriends(world, friends) : undefined, [
+        allowed,
+        adventure,
+        world,
+        friends
+    ]);
+    useEffect(() => {
+        if (!resting) {
+            return;
+        }
+        const remove = resting.cabins.map(({ drawing, house }) => scene.placeCompanionHome(drawing, house));
+        return () => remove.forEach((close) => close());
+    }, [resting, scene]);
+    useEffect(() => {
+        if (allowed && !adventure && here && drawing && house) {
+            return scene.placeCompanionHome(drawing, house, travelling);
+        }
+    }, [allowed, adventure, here, drawing, house, scene, travelling]);
+    return resting;
 }

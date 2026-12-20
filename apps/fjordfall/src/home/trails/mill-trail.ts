@@ -40,32 +40,17 @@ function millBank() {
     return { ...createTerrain('Highlands', 256, 715), edits };
 }
 
-export function millTrail(id: string, sketch: Sketch | undefined, motor: boolean): FjordWorld {
-    const world = createWorld(id);
-    const start = [
+function startWheel() {
+    return [
         { kind: 'Switch on', target: 'wheel', name: 'paddles' },
         { kind: 'Play sound', target: SELF, sound: 'Bell' },
         { kind: 'Flash lights', target: 'wheel' }
     ] as const;
-    const mill = createVillageDrawing(world, 'Waterwheel');
-    const wheel: WorldObject = {
-        ...mill,
-        id: 'wheel',
-        name: 'Waterwheel',
-        x: 1.1,
-        z: -1.2,
-        scale: .8,
-        parts: mill.parts!.map((p) => ({ ...p, ability: 'Manual' })),
-        rules: motor
-            ? []
-            : [{
-                id: 'fill',
-                trigger: 'Proximity',
-                radius: 3,
-                condition: { kind: 'Has item', name: 'Water' },
-                actions: start
-            }]
-    };
+}
+
+export function millTrail(id: string, sketch: Sketch | undefined, motor: boolean): FjordWorld {
+    const world = createWorld(id);
+    const wheel = waterwheel(world, motor);
     const starter = motor
         ? ['   222', ' 2DDDD2', ' 2D44D2', ' 2DDDD2', '   222']
         : ['  BBB', ' B   B', 'B     B', 'D77777D', 'D66666D', ' D666D ', '  DDD  '];
@@ -88,7 +73,7 @@ export function millTrail(id: string, sketch: Sketch | undefined, motor: boolean
             rules: [{
                 id: 'start',
                 trigger: 'Interact',
-                actions: [{ kind: 'Switch on', target: SELF, name: 'rotor' }, ...start]
+                actions: [{ kind: 'Switch on', target: SELF, name: 'rotor' }, ...startWheel()]
             }]
         }
         : {
@@ -107,4 +92,26 @@ export function millTrail(id: string, sketch: Sketch | undefined, motor: boolean
             }]
         };
     return { ...world, name: 'The Mountain Workshop', terrain: millBank(), objects: [wheel, invention] };
+}
+
+function waterwheel(world: FjordWorld, motor: boolean): WorldObject {
+    const mill = createVillageDrawing(world, 'Waterwheel');
+    return {
+        ...mill,
+        id: 'wheel',
+        name: 'Waterwheel',
+        x: 1.1,
+        z: -1.2,
+        scale: .8,
+        parts: mill.parts!.map((p) => ({ ...p, ability: 'Manual' })),
+        rules: motor
+            ? []
+            : [{
+                id: 'fill',
+                trigger: 'Proximity',
+                radius: 3,
+                condition: { kind: 'Has item', name: 'Water' },
+                actions: startWheel()
+            }]
+    };
 }

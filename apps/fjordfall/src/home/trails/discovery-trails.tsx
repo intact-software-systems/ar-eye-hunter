@@ -84,23 +84,14 @@ export function DiscoveryTrails({ worlds, open, locked, createId }: TrailProps) 
     return (
         <div className="world-choices island-builder" onChange={() => report('')}>
             <strong>Discovery trails</strong>
-            <label>
-                Destination<select
-                    aria-label="Destination"
-                    value={trail.name}
-                    onChange={(event) => {
-                        visit(trails[event.target.selectedIndex]);
-                        switchPath(0);
-                    }}
-                >
-                    {trails.map((t) => <option key={t.name}>{t.name}</option>)}
-                </select>
-            </label>
-            <p>
-                {diving
-                    ? 'Choose Become fish and hold Dive to swim below the shoal. Return to shore takes you back.'
-                    : trail.hint}
-            </p>
+            <Destination
+                trail={trail}
+                visit={(next) => {
+                    visit(next);
+                    switchPath(0);
+                }}
+                diving={!!diving}
+            />
             <label>
                 Your drawing<select
                     aria-label="Your drawing"
@@ -117,18 +108,57 @@ export function DiscoveryTrails({ worlds, open, locked, createId }: TrailProps) 
                     <small>Only the painted shape travels.</small>
                 </div>
             )}
-            <label>
-                Approach<select
-                    aria-label="Approach"
-                    value={trail.options[path]}
-                    onChange={(event) => switchPath(event.target.selectedIndex)}
-                >
-                    {trail.options.map((o) => <option key={o}>{o}</option>)}
-                </select>
-            </label>
+            <Approach trail={trail} path={path} switchPath={switchPath} />
             <small>Explore a new world. Your originals stay here.</small>
             {issue && <span role="alert">{issue}</span>}
             <button className="primary" onClick={explore} disabled={locked}>Explore</button>
         </div>
+    );
+}
+
+interface DestinationProps {
+    readonly trail: typeof trails[number];
+    readonly visit: (trail: typeof trails[number]) => void;
+    readonly diving: boolean;
+}
+
+function Destination({ trail, visit, diving }: DestinationProps) {
+    return (
+        <>
+            <label>
+                Destination<select
+                    aria-label="Destination"
+                    value={trail.name}
+                    onChange={(event) => {
+                        visit(trails[event.target.selectedIndex]);
+                    }}
+                >
+                    {trails.map((t) => <option key={t.name}>{t.name}</option>)}
+                </select>
+            </label>
+            <p>
+                {diving
+                    ? 'Choose Become fish and hold Dive to swim below the shoal. Return to shore takes you back.'
+                    : trail.hint}
+            </p>
+        </>
+    );
+}
+
+interface ApproachProps extends Pick<DestinationProps, 'trail'> {
+    readonly path: number;
+    readonly switchPath: (index: number) => void;
+}
+function Approach({ trail, path, switchPath }: ApproachProps) {
+    return (
+        <label>
+            Approach<select
+                aria-label="Approach"
+                value={trail.options[path]}
+                onChange={(event) => switchPath(event.target.selectedIndex)}
+            >
+                {trail.options.map((o) => <option key={o}>{o}</option>)}
+            </select>
+        </label>
     );
 }

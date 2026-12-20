@@ -55,18 +55,7 @@ interface HomeProps {
 export function HomeScreen({ studio, audio, enter, resumeAdventure }: HomeProps) {
     const [demo, setDemo] = useState(false);
     const { open, create } = useHomeWorlds(studio, enter);
-    const [panel, setPanel] = useState<PanelSession>();
-    const panelKey = useRef(0);
-
-    // Focus can return to the launcher before the previous dialog's close event arrives.
-    function openPanel(name: Panel) {
-        panelKey.current += 1;
-        setPanel({ name, key: panelKey.current });
-    }
-    function closePanel() {
-        setPanel((current) => current === panel ? undefined : current);
-    }
-
+    const { panel, openPanel, closePanel } = useHomePanel();
     const view = studio.snapshot();
     const home = useHomeViews(view.worlds);
     const returning = view.worlds.length > 0;
@@ -111,29 +100,55 @@ export function HomeScreen({ studio, audio, enter, resumeAdventure }: HomeProps)
                     <X />
                 </button>
             )}
-            {panel?.name === 'Choose world'
-                ? (
-                    <WorldChooser
-                        key={panel.key}
-                        studio={studio}
-                        enter={enter}
-                        close={closePanel}
-                        open={open}
-                        create={create}
-                        locked={locked}
-                    />
-                )
-                : panel && (
-                    <HomePanel
-                        key={panel.key}
-                        panel={panel.name}
-                        studio={studio}
-                        enter={enter}
-                        close={closePanel}
-                    />
-                )}
+            {panel && <SelectedPanel {...{ panel, studio, enter, closePanel, open, create, locked }} />}
         </main>
     );
+}
+
+function useHomePanel() {
+    const [panel, setPanel] = useState<PanelSession>();
+    const panelKey = useRef(0);
+
+    // Focus can return to the launcher before the previous dialog's close event arrives.
+    function openPanel(name: Panel) {
+        panelKey.current += 1;
+        setPanel({ name, key: panelKey.current });
+    }
+    function closePanel() {
+        setPanel((current) => current === panel ? undefined : current);
+    }
+
+    return { panel, openPanel, closePanel };
+}
+
+interface SelectedPanelProps extends ReturnType<typeof useHomeWorlds>, Pick<HomeProps, 'studio' | 'enter'> {
+    readonly panel: PanelSession;
+    readonly closePanel: () => void;
+    readonly locked: boolean;
+}
+
+function SelectedPanel({ panel, studio, enter, closePanel, open, create, locked }: SelectedPanelProps) {
+    return panel.name === 'Choose world'
+        ? (
+            <WorldChooser
+                key={panel.key}
+                studio={studio}
+                enter={enter}
+                close={closePanel}
+                open={open}
+                create={create}
+                locked={locked}
+            />
+        )
+        : (
+            <HomePanel
+                key={panel.key}
+                panel={panel.name}
+                studio={studio}
+                enter={enter}
+                close={closePanel}
+            />
+        );
 }
 
 function useHomeWorlds(studio: Studio, enter: () => void) {
@@ -210,23 +225,9 @@ interface HomeMenuProps {
     readonly explore: () => void;
 }
 
-function HomeMenu(
-    { home, resumeAdventure, studio, openPanel, returning, locked, newWorld, enter, explore }: HomeMenuProps
-) {
+function HomeMenu(props: HomeMenuProps) {
+    const { home, resumeAdventure, studio, openPanel, returning, locked, newWorld, enter, explore } = props;
     const separate = !!studio.snapshot().world.game;
-    async function drawHere() {
-        if (!returning) {
-            enter();
-            return;
-        }
-        if (separate) {
-            newWorld();
-            return;
-        }
-        if (await studio.freshPaper()) {
-            enter();
-        }
-    }
     function launchPanel(event: MouseEvent<HTMLButtonElement>, panel: Panel) {
         // WebKit needs a focus target to return to after a tap.
         event.currentTarget.focus({ preventScroll: true });
@@ -241,20 +242,7 @@ function HomeMenu(
                 </svg>
                 <h1>Fjordfall</h1>
                 {returning && <Continue home={home} resumeAdventure={resumeAdventure} studio={studio} enter={enter} />}
-                <div role="group" aria-labelledby="home-create">
-                    <button
-                        className={returning ? undefined : 'primary'}
-                        disabled={returning && locked}
-                        aria-label={separate ? 'New world' : undefined}
-                        aria-labelledby={separate ? undefined : 'home-create home-draw'}
-                        onClick={drawHere}
-                    >
-                        <strong id="home-create">
-                            <Pencil />Create
-                        </strong>
-                        <span id="home-draw">{separate ? 'New world' : returning ? 'Draw new' : 'Start drawing'}</span>
-                    </button>
-                </div>
+                <CreateButton {...{ studio, returning, locked, separate, newWorld, enter }} />
                 <div role="group" aria-labelledby="home-play">
                     <button
                         aria-labelledby="home-play home-worlds"
@@ -302,5 +290,41 @@ function HomeTools({ launchPanel }: HomeToolsProps) {
                 <Settings />
             </button>
         </nav>
+    );
+}
+
+interface CreateProps extends Pick<HomeMenuProps, 'studio' | 'returning' | 'locked' | 'newWorld' | 'enter'> {
+    readonly separate: boolean;
+}
+
+function CreateButton({ studio, returning, locked, separate, newWorld, enter }: CreateProps) {
+    async function drawHere() {
+        if (!returning) {
+            enter();
+            return;
+        }
+        if (separate) {
+            newWorld();
+            return;
+        }
+        if (await studio.freshPaper()) {
+            enter();
+        }
+    }
+    return (
+        <div role="group" aria-labelledby="home-create">
+            <button
+                className={returning ? undefined : 'primary'}
+                disabled={returning && locked}
+                aria-label={separate ? 'New world' : undefined}
+                aria-labelledby={separate ? undefined : 'home-create home-draw'}
+                onClick={drawHere}
+            >
+                <strong id="home-create">
+                    <Pencil />Create
+                </strong>
+                <span id="home-draw">{separate ? 'New world' : returning ? 'Draw new' : 'Start drawing'}</span>
+            </button>
+        </div>
     );
 }
