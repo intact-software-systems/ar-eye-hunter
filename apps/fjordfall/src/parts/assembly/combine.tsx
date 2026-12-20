@@ -12,8 +12,10 @@ import {
     useState
 } from 'react';
 
+import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import { ModelPreview } from '../../controls/tricks/trick-stage.tsx';
-import { useAvailableDrawings } from '../../library/available-drawings.ts';
+import { useAvailableDrawings, type SavedDrawing } from '../../library/available-drawings.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import { createClip, sampleAnimation } from '../animation/animation.ts';
@@ -43,6 +45,15 @@ export function Combine({ studio, item }: RuleFocus) {
     );
 }
 
+function initialDrawing(saved: readonly SavedDrawing[] | undefined, base: AssemblyProps['base']) {
+    if (!saved?.length) {
+        return;
+    }
+    // A saved version may be the drawing on the workbench. Keep it selectable for deliberate copies.
+    const other = saved.findIndex(({ item }) => !jsonEquals(item, base));
+    return Math.max(0, other);
+}
+
 function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close: () => void; }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [base] = useState(item);
@@ -51,7 +62,7 @@ function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close
     const [picked, pick] = useState<number>();
     const room = studio.room;
     const choices = library && (room ? library.choices : [...library.choices, ...kit]);
-    const index = picked ?? (library?.choices.length ? 0 : undefined);
+    const index = picked ?? (room ? 0 : initialDrawing(library?.choices, base));
     useLayoutEffect(() => dialog.current?.showModal(), []);
     return (
         <dialog ref={dialog} className="invention" aria-label="Combine drawings" onCancel={close}>
@@ -93,7 +104,7 @@ function InventionWorkshop({ studio, item, close }: RuleFocus & { readonly close
                                 close={close}
                             />
                         )}
-                    {!room && index === undefined && !library?.notice && (
+                    {index === undefined && !library?.notice && (
                         <small>To copy your own drawing, save it in My library or place it in a world.</small>
                     )}
                 </>

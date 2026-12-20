@@ -49,3 +49,15 @@ The [discovery trail regression](../../../../tests/playwright/fjordfall/discover
 [Compact portrait](recheck/fc-workshop-webkit320.jpg) and [landscape](recheck/fc-workshop-chromium844.jpg) show both options. Three long project names can require scrolling in short landscape. Unfinished work, a selected object, games, challenges and chosen portrait or landmark covers retain their original routes. A failed save disables starting while Continue still allows recovery.
 
 The explorer's route now has a test that walks away, checks the map changed, leaves the page, opens Build and then starts Play from Home. The starting coordinates returned and the exported world was identical. Twenty-two focused checks and twelve repeats passed. An independent WebKit check on a different one-object world confirmed that marking paper kept Build and a blank workspace offered Play. These checks did not establish whether the wheel communicates completion.
+
+## Two drawings of my own
+
+A separate WebKit tablet attempt at 820 × 1180 asked “Draw two different things yourself. Join them, make one part move, try it, then find the two drawings again.” This changes the prompt and omits correcting a mistake. Keep it separate from the seven original attempts.
+
+The explorer finished in 240 seconds including tool waits on the earlier a5fd66fe7c build. They drew an orange hull and a blue sail. [Both were called Creation 1](recheck/boat-12.jpg). Their thumbnails and folders differed. Editing a hull copy was blocked while the sail was active. Combine on the sail [showed another sail](recheck/boat-14.jpg). The native picker was outside the capture. This is a limit of that trial, not evidence of a broken picker.
+
+After another blocked edit the explorer opened a new world, edited a hull copy, [tested a hinged sail](recheck/boat-23.jpg), attached it and chose Try it. Interact [tilted the sail](recheck/boat-27.jpg). Home → My library showed [both separate drawings](recheck/boat-28.jpg).
+
+Combine now prefers a saved drawing that differs from the current object in solo play. The current item remains available for intentional copies. Comparing the complete saved object avoids excluding a different version by name alone. This changes the first preview. It leaves the earlier protection against replacing active work intact. We have no unaided timing after the change.
+
+The [regression](../../../../tests/playwright/fjordfall/inventions.spec.ts) opens Combine from each saved drawing. It caught a trout previewing itself. After the change, [the boot offers the trout](recheck/boot-with-trout.png) and [the trout offers the boot](recheck/trout-with-boot.png). Choosing the same drawing still works. A copy with different metadata is a different object even if it looks identical.

@@ -90,6 +90,45 @@ test('attach a saved trout to a boot and play with the invention as one creation
     expect(world.objects[1].parts?.[0]).toMatchObject({ name: 'Creation 1', clip: { name: 'Spin' } });
 });
 
+test('Combine starts with the other saved drawing even when both are named Creation 1', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Make 3D', 'Saved', 'Save draft']) {
+        await button(page, name).click();
+    }
+    await expect(page.getByRole('heading', { name: 'Favorites' })).toBeVisible();
+    for (const name of ['Close', 'Home screen', 'Draw new', 'Draw mine']) {
+        await button(page, name).click();
+    }
+    await drawBoot(page);
+    for (const name of ['Make 3D', 'Saved', 'Keep as version']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Edit a copy')).toHaveCount(2);
+    await button(page, 'Close').click();
+    const source = page.getByLabel('Copy from');
+    const trout = 'Creation 1 · Favorites';
+    const boot = 'Creation 1 · My creations';
+    await button(page, 'Parts').click();
+    await button(page, 'Combine').click();
+    await expect(source.getByRole('option', { name: trout, exact: true })).toHaveCount(1);
+    await expect(source.getByRole('option', { name: boot, exact: true })).toHaveCount(1);
+    await expect(source.locator('option:checked')).toHaveText(trout);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await expect(button(page, 'Attach part')).toBeInViewport({ ratio: 1 });
+    await picture(page, 'boot-with-trout');
+    await source.selectOption({ label: boot });
+    await expect(source.locator('option:checked')).toHaveText(boot);
+    for (const name of ['Cancel', 'Home screen', 'Draw new', 'Resume drawing', 'Resume 2', 'Parts', 'Combine']) {
+        await button(page, name).click();
+    }
+    await expect(source.locator('option:checked')).toHaveText(boot);
+    await page.setViewportSize({ width: 568, height: 320 });
+    await expect(button(page, 'Attach part')).toBeInViewport({ ratio: 1 });
+    await picture(page, 'trout-with-boot');
+    await button(page, 'Attach part').click();
+    await expect(page.getByLabel('Edit part').getByRole('option')).toHaveCount(2);
+});
+
 const drawingHint = /your own drawing.*My library.*world/i;
 
 test('Combine waits for a successful search before explaining how to add a drawing', async ({ page }) => {
