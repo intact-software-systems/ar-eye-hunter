@@ -6588,22 +6588,44 @@ option texts were the drafted options with their costs. The shortened wording sh
     that recipient is still pending. The gate reads the track down from N−1 with existing reads
     (`readOrderingPredecessor`, the stored row's `sendEffectIds`, `readWork`, `readWorkSnapshot`,
     `readSendGuards`); each lower message removes the recipients it serves, and the walk stops at
-    an empty set, a message serving everyone, or a sequence with no index row. Pending means the
-    send row is new, retrying or reserved, it did not settle `completed` earlier in the running
-    batch (an in-memory set the lane clears at each selection: a batch releases its claims only as
-    it ends), its message has not ended, and its send guards still read `current`. A predecessor
-    that is settled, expired (its index row expires with it), superseded, cancelled or never
-    admitted holds nothing, so a track cannot wedge behind a row that will never be sent. A held
-    send answers `not-ready` (its attempt is refunded) due again `AL_SUBMISSION_NOT_READY_RETRY_MS`
-    (50 ms) later, capped at its expiry: no faster than a not-ready carrier runs the same row today,
-    so it never spins. The hold names nothing.
+    an empty set, a message serving everyone, a sequence with no index row, or after
+    `AL_OUTBOUND_WORK_PAGE_SIZE` (16) lower sequences. Past that bound nothing holds, so a send can
+    pass a pending lower send only behind more than 16 lower messages that all serve other
+    recipients. Pending means the send row is new, retrying or reserved and before its deadline, it
+    did not settle `completed` earlier in the running batch (an in-memory set the lane clears at
+    each selection: a batch releases its claims only as it ends), its message has not ended, its
+    send guards still read `current`, and its receipt is not complete (`isALOutboundReceiptComplete`:
+    the predecessor's own send then completes without sending). A predecessor that is settled,
+    expired, superseded, cancelled, receipt-complete or never admitted holds nothing. A pending
+    predecessor holds its successors until it is sent, ends, is superseded or expires: bounded by
+    its TTL, not by sending. One recipient's stuck leg holds a successor row that serves several
+    recipients, the others included. A sequence whose rows fail to read or decode (a settled row
+    whose canonical message is already gone, a corrupt row, a store failure) holds nothing and ends
+    the walk: another message's row never fails the held send's claim. A lower message with no
+    `initial` first send (dispatched at dequeue) serves nobody in the walk, which goes on below it:
+    that can hold a send behind an older one, never let it pass a pending `initial` send; stopping
+    there instead would. A held send answers `not-ready` (its attempt is refunded) due again
+    `AL_SUBMISSION_NOT_READY_RETRY_MS` (50 ms) later, capped at its expiry: no faster than a
+    not-ready carrier runs the same row today, so it never spins. The hold names nothing.
   - Successor. When an ordered first send's claim completes, the gate names its successor N+1's
     pending, due first sends through `ALOutboundRepairExpedite.expediteRow(id, 1)`, so a backlog
-    drains from its lowest pending send upwards inside the running batch. They take places in
-    D1125's one bound, with no second counter, and so depend on its provisional selection-close
-    rule: a successor named after the batch's last selected claim began goes to the next
-    selection.
-  - Repairs, retransmits, first-hop resends and unordered sends pass ungated.
+    drains from its lowest pending send upwards inside the running batch. Each successor row is
+    named at most once a batch (an in-memory set cleared at each selection, as the completed set
+    is), so a message's k completed copies do not name each successor copy k times. They take
+    places in D1125's one bound, with no second counter, and so depend on its provisional
+    selection-close rule: a successor named after the batch's last selected claim began goes to
+    the next selection. Successor rows compete with repair hints for the same places and held
+    slots: the held rows are capped at a page (`maxHeldRows`), and a hint named once successor rows
+    fill them is not held, so it falls back to the batch its commit owes. Naming runs after the send settled and outside its attempt: a
+    failed read names nothing and never changes the completed send's result.
+  - Repairs, retransmits, first-hop resends, past-end forwards (D1126), dequeue-phase first sends
+    and unordered sends pass ungated. Dequeue-phase first sends are not covered: their attempt
+    identity is `["queue", attempts, startTs]`, not `initial`
+    (`lane/al-outbound-dequeued-admission.ts`). They are the first sends of foreign outbox rows
+    only the durable lane dequeues (its `dequeueTypes`; the volatile and checkpoint lanes take
+    none): `WS_OUTBOX` rows on the WS queue-box server (written by AppInbox transactions: state
+    sync, group deltas, CRDT, topology publication, auth logout) and on the WS client, and
+    `RTC_OUTBOX` rows on the RTC overlay. Such a send is never held, and holds none.
   - No stored row, index, schema or write changes; nothing outside AppInbox.
 - Rejected:
   - Seq-aware queue claim order: a seq column and index on every store, an IndexedDB version bump,
@@ -6629,10 +6651,12 @@ option texts were the drafted options with their costs. The shortened wording sh
   In this shape the successor adds nothing over the hold alone; its test shows it helping when the
   successor is due but outside the selection. Without the in-batch completed set the red test sent
   29 of 64 within its 64 batches.
-- Lane, first build (the hold naming N−1, no successor) on #1195's head 34d0a547d4, cell
-  `buffered-track-drains` over rtc: unthrottled, all 66 delivered in order with no track break,
-  release to last arrival 7.9 to 10.8 s, 5 of 5 failed; at 6x, 2 and 4 of 66 delivered in two
-  runs. The receiver's control-admission turns inside drains fell to 0: oldest first did remove the
+- Lane, first build (the hold naming N−1, no successor, rejected above) on #1195's head
+  34d0a547d4, cell `buffered-track-drains` over rtc: unthrottled, all 66 delivered in order with no
+  track break, release to last arrival 7.9 to 10.8 s, 5 of 5 failed; at 6x, 2 and 4 of 66
+  delivered in two runs. These 6x figures are the rejected first build's. No 6x lane figure exists
+  yet for the design as built, and the maintainer's condition is that the cell passes under the 6x
+  throttle. The receiver's control-admission turns inside drains fell to 0: oldest first did remove the
   NACK turns, and the drains then completed 0 or 1 sends each.
 - Conflict with the cell, pending a maintainer question (raised through the coordinator on
   2026-12-20, not yet answered): over rtc the cell holds seq 2 with a submission-stage `not-ready`

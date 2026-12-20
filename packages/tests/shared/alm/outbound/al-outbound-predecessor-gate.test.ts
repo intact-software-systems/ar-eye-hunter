@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
+import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import type {
     ALOutboundEffectSnapshot,
     ALOutboundPlanner,
@@ -21,6 +22,7 @@ import {
     toALOutboundRepairGapAttemptIdentity,
     toALOutboundRepairRequesterKey
 } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
+import { EntityStatus, isKeysEqual, type Key } from '@shared/queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import {
@@ -65,6 +67,13 @@ const ADDRESSED_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg, authorit
     const peer = name.split('@')[1]!;
     return { ...SESSION_MINTING_PLANNER(msg, authority), preparedMessages: [{ peer }], servedRecipientPeerIds: [[peer]] };
 };
+
+/** Each send has two copies, one to `b` and one to `c`. */
+const TWO_COPY_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg, authority) => ({
+    ...SESSION_MINTING_PLANNER(msg, authority),
+    preparedMessages: [{ peer: 'b' }, { peer: 'c' }],
+    servedRecipientPeerIds: [['b'], ['c']]
+});
 
 /** The carrier's answers by send name: each one's queued answers first, then `sent`; every call is recorded in order. */
 interface ScriptedCarrier {
@@ -224,7 +233,6 @@ describe('the predecessor gate on an ordered track\'s first sends', () => {
 
     it('attempts a first send whose track holds no row for the sequence below it', async () => {
         const harness = createGateHarness(OUTBOUND_TEST_SEND_PLANNER);
-        const unadmitted = createTrackSend('m-1', {});
         const second = createTrackSend('m-2', {});
         await admitMessage(harness, 'm-2', { ...second, ordering: { orderingKey: 'chat', epoch: 0, seq: 2 } });
         expect(await harness.stores.admissionStore.readOrderingPredecessor(toALOrderingTrackKey(second)!, 1))
@@ -232,7 +240,6 @@ describe('the predecessor gate on an ordered track\'s first sends', () => {
 
         await runOutboundWorkTask(harness.runtime);
 
-        expect(unadmitted.ordering).toBeUndefined();
         expect(harness.carrier.sent).toEqual(['m-2']);
     });
 
@@ -293,6 +300,99 @@ describe('the predecessor gate on an ordered track\'s first sends', () => {
 
         expect(harness.carrier.calls).toEqual(['m-1', 'm-2:repair']);
     });
+
+    it.each([
+        ['a transient store failure', () => new Error('store unavailable')],
+        ['a corrupt successor row', () => new ALAdmissionCorruptionError('successor', new TypeError('unreadable'))]
+    ])('leaves a first send completed, sent once, when naming its successor meets %s', async (_case, toFailure) => {
+        const harness = createGateHarness();
+        await admitTrackSends(harness, ['m-1']);
+        const reads = harness.stores.admissionStore;
+        const readPredecessor = reads.readOrderingPredecessor.bind(reads);
+        vi.spyOn(reads, 'readOrderingPredecessor').mockImplementation(async (trackKey, seq) => {
+            if (seq === 2) {
+                throw toFailure();
+            }
+            return await readPredecessor(trackKey, seq);
+        });
+
+        await runUntilNothingDue(harness);
+        vi.setSystemTime(Date.now() + TTL_MS / 2);
+        await runUntilNothingDue(harness);
+
+        expect(harness.carrier.calls).toEqual(['m-1']);
+        expect((await readFirstSendSnapshot(harness, 'm-1')).entry.status).toBe(EntityStatus.COMPLETED);
+    });
+
+    it('attempts a first send whose settled predecessor\'s canonical message is already gone', async () => {
+        const harness = createGateHarness();
+        await admitTrackSends(harness, ['m-1']);
+        await runOutboundWorkTask(harness.runtime);
+        const settled = await readFirstSendSnapshot(harness, 'm-1');
+        failWorkSnapshotReads(harness, settled.entry.key);
+        await admitTrackSends(harness, ['m-2']);
+
+        await runUntilNothingDue(harness);
+
+        expect(harness.carrier.sent).toEqual(['m-1', 'm-2']);
+    });
+
+    it('attempts a first send when its pending predecessor\'s row cannot be read: another message\'s row holds nothing', async () => {
+        const harness = createGateHarness();
+        harness.carrier.answers.set('m-1', [NOT_READY_FOR_LONG]);
+        await admitTrackSends(harness, ['m-1']);
+        await runUntilNothingDue(harness);
+        failWorkSnapshotReads(harness, (await readFirstSendSnapshot(harness, 'm-1')).entry.key);
+        await admitTrackSends(harness, ['m-2']);
+
+        await runUntilNothingDue(harness);
+
+        expect(harness.carrier.sent).toEqual(['m-2']);
+    });
+
+    it('attempts a first send whose pending predecessor\'s receipt is already complete: that send completes unsent', async () => {
+        const harness = createGateHarness();
+        harness.carrier.answers.set('m-1', [NOT_READY_FOR_LONG]);
+        await admitTrackSends(harness, ['m-1']);
+        await runUntilNothingDue(harness);
+        const predecessorMsgId = harness.admitted.get('m-1')!.id.msgId;
+        const reads = harness.stores.admissionStore;
+        const readGuards = reads.readSendGuards.bind(reads);
+        vi.spyOn(reads, 'readSendGuards').mockImplementation(async (message, send) => {
+            const guards = await readGuards(message, send);
+            return message.id.msgId === predecessorMsgId && guards.kind === 'current'
+                ? { ...guards, receiptState: { ...guards.receiptState!, expectedPeerIds: [] } }
+                : guards;
+        });
+        await admitTrackSends(harness, ['m-2']);
+
+        await runUntilNothingDue(harness);
+
+        expect(harness.carrier.sent).toEqual(['m-2']);
+    });
+
+    it.each([
+        { others: AL_OUTBOUND_WORK_PAGE_SIZE - 1, held: true },
+        { others: AL_OUTBOUND_WORK_PAGE_SIZE, held: false }
+    ])(
+        'walks at most a page of lower sequences: behind $others sends to another recipient, held: $held',
+        async ({ others, held }) => {
+            const harness = createGateHarness(ADDRESSED_PLANNER);
+            harness.carrier.answers.set('m-1@b', [NOT_READY_FOR_LONG]);
+            const otherNames = Array.from({ length: others }, (_, index) => `m-${index + 2}@c`);
+            await admitTrackSends(harness, ['m-1@b', ...otherNames]);
+            await runUntilNothingDue(harness);
+            const predecessorReads = vi.spyOn(harness.stores.admissionStore, 'readOrderingPredecessor');
+            await admitTrackSends(harness, ['m-last@b']);
+
+            await runUntilNothingDue(harness);
+
+            const lastSeq = others + 2;
+            const walked = predecessorReads.mock.calls.map(([, seq]) => seq).filter((seq) => seq < lastSeq);
+            expect(walked).toEqual(Array.from({ length: AL_OUTBOUND_WORK_PAGE_SIZE }, (_, index) => lastSeq - 1 - index));
+            expect(harness.carrier.sent.includes('m-last@b')).toBe(!held);
+        }
+    );
 
     it('holds no unordered send', async () => {
         const harness = createGateHarness();
@@ -394,6 +494,18 @@ async function readSendSnapshots(
     }));
 }
 
+/** Every later read of the work row under `key` with its canonical message fails, as a corrupt or gone canonical row does. */
+function failWorkSnapshotReads(harness: GateHarness, key: Key): void {
+    const reads = harness.stores.admissionStore;
+    const readWorkSnapshot = reads.readWorkSnapshot.bind(reads);
+    vi.spyOn(reads, 'readWorkSnapshot').mockImplementation(async (entry, handedOffCanonical) => {
+        if (isKeysEqual(entry.key, key)) {
+            throw new ALAdmissionCorruptionError(JSON.stringify(key), new TypeError('canonical message gone'));
+        }
+        return await readWorkSnapshot(entry, handedOffCanonical);
+    });
+}
+
 /** Commits a gap NACK's repair of the named message, as a repair hint's run does. */
 async function commitRepair(harness: GateHarness, name: string): Promise<void> {
     const msg = harness.admitted.get(name)!;
@@ -466,6 +578,55 @@ describe('the successor a completed first send names to the batch', () => {
         await admitTrackSends(harness, ['unordered'], { orderingKey: undefined });
 
         await gate.expediteSuccessor(...toSettled(await readFirstSendSnapshot(harness, 'unordered')), { status: 'completed' });
+
+        expect(named).toEqual([]);
+    });
+
+    it('names each of the successor\'s copies once per batch, however many of the first send\'s copies complete', async () => {
+        const harness = createGateHarness(TWO_COPY_PLANNER);
+        harness.carrier.answers.set('m-1', [NOT_READY, NOT_READY]);
+        await admitTrackSends(harness, ['m-1', 'm-2']);
+        await runUntilNothingDue(harness);
+        vi.setSystemTime(Date.now() + AL_SUBMISSION_NOT_READY_RETRY_MS);
+        const { gate, named } = createNamingGate(harness);
+        const successorIds = (await readSendSnapshots(harness, 'm-2')).map((send) => send.effectId);
+        const completeEveryCopy = async () => {
+            for (const copy of await readSendSnapshots(harness, 'm-1')) {
+                await gate.expediteSuccessor(...toSettled(copy), { status: 'completed' });
+            }
+        };
+
+        await completeEveryCopy();
+        expect(named).toEqual(successorIds);
+        gate.startBatch();
+        await completeEveryCopy();
+
+        expect(named).toEqual([...successorIds, ...successorIds]);
+    });
+
+    it('names no successor send that is not yet due', async () => {
+        const harness = createGateHarness();
+        harness.carrier.answers.set('m-1', [NOT_READY]);
+        await admitTrackSends(harness, ['m-1', 'm-2']);
+        await runUntilNothingDue(harness);
+        const { gate, named } = createNamingGate(harness);
+
+        await gate.expediteSuccessor(...toSettled(await readFirstSendSnapshot(harness, 'm-1')), { status: 'completed' });
+
+        expect(named).toEqual([]);
+    });
+
+    it('names no successor send another claim holds reserved', async () => {
+        const { harness, gate, named } = await createPendingPairOnTrack();
+        const reserved = (await readFirstSendSnapshot(harness, 'm-2')).entry.key;
+        const reads = harness.stores.admissionStore;
+        const readWork = reads.readWork.bind(reads);
+        vi.spyOn(reads, 'readWork').mockImplementation(async (key) => {
+            const entry = await readWork(key);
+            return entry !== undefined && isKeysEqual(key, reserved) ? { ...entry, status: EntityStatus.RESERVED } : entry;
+        });
+
+        await gate.expediteSuccessor(...toSettled(await readFirstSendSnapshot(harness, 'm-1')), { status: 'completed' });
 
         expect(named).toEqual([]);
     });
