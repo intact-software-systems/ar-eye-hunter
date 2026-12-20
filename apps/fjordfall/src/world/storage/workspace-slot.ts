@@ -7,6 +7,7 @@ import { validDrawing, type Drawing } from '../../layers/drawing-layers.ts';
 import { moveSource, placementWorld } from '../collection.ts';
 import { placeObject, type FjordWorld, type PlacementKind, type WorldObject } from '../fjord-world.ts';
 import { drawing, record, worldObject } from '../geometry/is-world-shape.ts';
+import { surfaces, type Surface } from '../release/find-spot.ts';
 import { buildTools, type BuildTool, type StudioMode } from '../studio-view.ts';
 import { FILE_LIMIT, inspectWorld } from '../world-file.ts';
 import { historyLimit, workspaceBytes } from './workspace-size.ts';
@@ -39,6 +40,7 @@ export interface WorkspaceState {
     readonly selected: string;
     readonly pending: WorldObject | null;
     readonly companions?: readonly WorldObject[];
+    readonly missingSurface?: Surface;
     readonly placement: PlacementKind;
 }
 
@@ -71,6 +73,7 @@ const valid = new Ajv({ strict: true }).compile<WorkspaceSlot>(record({
     pending: object,
     placement: { enum: ['new', 'copy', 'move'] }
 }, {
+    missingSurface: { enum: surfaces },
     drawingHistory: record({ past: stack, future: stack }),
     portals: {
         type: 'array',
@@ -134,7 +137,7 @@ export function validWorkspace(slot: WorkspaceSlot, world: FjordWorld) {
     }
     const { pending, companions, placement } = slot;
     if (!pending) {
-        return !companions;
+        return !companions && !slot.missingSurface;
     }
     if (!validPlacementSource(slot, world, pending)) {
         return false;

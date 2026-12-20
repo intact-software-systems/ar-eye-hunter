@@ -58,3 +58,55 @@ test('find water for an arbitrary drawing in Archipelago', async ({ page }) => {
     const { world } = await worldFile(page);
     expect(world.objects).toHaveLength(1);
 });
+
+test('a missing surface still blocks a valid old spot with tools closed and after reopening', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await page.goto('/');
+    for (const step of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Water', 'Hide tools']) {
+        await button(page, step).click();
+    }
+    await expect(button(page, 'Keep here')).toBeDisabled({ timeout: 1500 });
+    for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }, { width: 1280, height: 800 }]) {
+        await page.setViewportSize(size);
+        await expect(page.getByText(/Choose a landscape with water/)).toBeInViewport({ ratio: .98, timeout: 1500 });
+        for (const action of ['Visit Archipelago', 'Cancel', 'Keep here', 'Show tools']) {
+            await expect(button(page, action)).toBeInViewport({ ratio: .98, timeout: 1500 });
+        }
+    }
+    await button(page, 'Show tools').click();
+    await button(page, 'Rotate').click();
+    await expect(button(page, 'Keep here')).toBeDisabled();
+    await expect(button(page, 'Preview')).toBeVisible();
+    await page.reload();
+    await expect(button(page, 'Keep here')).toBeDisabled();
+    await button(page, 'Road').click();
+    await button(page, 'Keep here').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(1);
+});
+
+test('a dry island offers a water visit without moving an existing creation to another world', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await drawInQuickWorld(page, 'Sky Islands');
+    for (const step of ['Try the trout', 'Make 3D', 'Bring into my world', 'Water', 'Hide tools']) {
+        await button(page, step).click();
+    }
+    await expect(button(page, 'Visit Archipelago')).toBeVisible({ timeout: 1500 });
+    await button(page, 'Try nearby land').click();
+    await button(page, 'Keep here').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const original = (await worldFile(page)).world;
+    for (const step of ['Close', 'Reposition', 'Water', 'Hide tools']) {
+        await button(page, step).click();
+    }
+    await expect(button(page, 'Keep here')).toBeDisabled();
+    await expect(button(page, 'Visit Archipelago')).toHaveCount(0);
+    await button(page, 'Try nearby land').click();
+    await button(page, 'Keep here').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.id).toEqual(original.id);
+    expect(world.objects.map((item) => item.id)).toEqual(original.objects.map((item) => item.id));
+});

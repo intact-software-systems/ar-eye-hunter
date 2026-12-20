@@ -223,6 +223,7 @@ it('restores an entire pending library collection across tabs and reload', async
     const a = { ...studio.selection!, id: 'a', x: 0, z: 0, group: 'a' };
     const b = { ...a, id: 'b', x: 6 };
     studio.beginCollection([b, a]);
+    studio.preview(studio.snapshot().pending!, { missingSurface: 'Water' });
     studio.placeAt({ x: 1, z: 2 });
     studio.mode('Draw');
     await studio.dispose();
@@ -230,6 +231,9 @@ it('restores an entire pending library collection across tabs and reload', async
     restored.mode('Build');
     expect(restored.snapshot().pending).toMatchObject({ id: 'a', x: 1, z: 2 });
     expect(restored.snapshot().companions).toMatchObject([{ id: 'b', x: 7, z: 2 }]);
+    restored.place();
+    expect(restored.snapshot().world.objects).toHaveLength(0);
+    restored.preview(restored.snapshot().pending!, { missingSurface: undefined });
     restored.place();
     expect(restored.snapshot().world.objects.map((item) => item.id)).toEqual(['a', 'b']);
     expect(restored.snapshot().draft).toBeDefined();

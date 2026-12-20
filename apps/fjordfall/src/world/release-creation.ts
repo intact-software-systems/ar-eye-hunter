@@ -16,6 +16,7 @@ import type { Studio } from './studio.ts';
 export type Destination = Terrain['landscape'] | FjordWorld;
 
 interface Release {
+    readonly waterOrigin?: FjordWorld;
     readonly wake?: { readonly world: FjordWorld; readonly draft?: WorldObject; readonly pose: PartPose; };
     readonly destination: Destination;
     readonly world: FjordWorld;
@@ -27,14 +28,12 @@ interface Release {
     readonly play: boolean | 'Become' | 'Ashore';
 }
 
-export async function releaseCreation(
-    studio: Studio,
-    { destination, world, source, model, item, play, companion, withoutWings, wake }: Release
-) {
+export async function releaseCreation(studio: Studio, release: Release) {
+    const { destination, world, source, model, item, play, companion, wake, waterOrigin } = release;
     const view = studio.snapshot();
     if (
         studio.room || studio.savingPlacement || view.busy || view.status !== 'Saved' || view.draftSaving ||
-        view.mode !== (wake ? 'Draw' : 'Create') ||
+        view.mode !== (waterOrigin ? 'Build' : wake ? 'Draw' : 'Create') ||
         view.editing
     ) {
         return;
@@ -44,7 +43,11 @@ export async function releaseCreation(
         return;
     }
     const drawing = wake ? wake.world.sketch : view.draftSource;
-    const stale = wake
+    const stale = waterOrigin
+        ? view.world !== waterOrigin || view.pending !== source || view.placement !== 'new' ||
+            view.draft?.id !== source.id ||
+            view.missingSurface !== 'Water' || view.testing || view.world.game || destination !== 'Archipelago'
+        : wake
         ? wake.world !== view.world || wake.draft !== view.draft || (view.draft && !studio.draftMatchesDrawing)
         : source !== view.draft;
     if (stale || !drawing || !jsonEquals(drawing, view.world.sketch)) {
@@ -68,22 +71,29 @@ export async function releaseCreation(
         { target, item: placed, draft, intent: fresh ? 'create' : 'update' },
         !!play
     );
-    if (play && saved && studio.snapshot().world === saved) {
-        if (companion) {
-            const home = {
-                world: saved.id,
-                object: item.id,
-                travelling: true,
-                ...(companion === 'Fly' && withoutWings ? { withoutWings } : {})
-            };
-            void studio.companion.choose(companion === 'Ground' ? home : { ...home, movement: companion });
-        }
-        if (wake) {
-            studio.mode('Play', { visit: item.id, action: play === true ? undefined : play, wake: wake.pose });
-        }
-        else {
-            studio.mode('Play', play === true ? item.id : { visit: item.id, action: play });
-        }
+    if (saved && studio.snapshot().world === saved) {
+        startVisit(studio, release, saved);
+    }
+}
+
+function startVisit(studio: Studio, { item, play, companion, withoutWings, wake }: Release, saved: FjordWorld) {
+    if (!play) {
+        return;
+    }
+    if (companion) {
+        const home = {
+            world: saved.id,
+            object: item.id,
+            travelling: true,
+            ...(companion === 'Fly' && withoutWings ? { withoutWings } : {})
+        };
+        void studio.companion.choose(companion === 'Ground' ? home : { ...home, movement: companion });
+    }
+    if (wake) {
+        studio.mode('Play', { visit: item.id, action: play === true ? undefined : play, wake: wake.pose });
+    }
+    else {
+        studio.mode('Play', play === true ? item.id : { visit: item.id, action: play });
     }
 }
 

@@ -13,6 +13,7 @@ import type {
     PlacementKind,
     WorldObject
 } from './fjord-world.ts';
+import type { Surface } from './release/find-spot.ts';
 import type { WorldPortal } from './storage/workspace-slot.ts';
 import type { OutlinePreview } from './studio/outline-preview.ts';
 import type { RevisionPreview } from './studio/revision-preview.ts';
@@ -75,6 +76,7 @@ export interface StudioView {
     readonly busy: boolean;
     readonly placement: PlacementKind;
     readonly pending: WorldObject | undefined;
+    readonly missingSurface?: Surface;
     readonly invalid: string;
 }
 
@@ -138,7 +140,7 @@ export function workspaceChanged(view: StudioView, change: Partial<StudioView>) 
         change.drawTool !== undefined ||
         change.brush !== undefined || change.ink !== undefined || change.tool !== undefined ||
         change.selected !== undefined ||
-        change.pending !== undefined || change.draft !== undefined;
+        change.missingSurface !== undefined || change.pending !== undefined || change.draft !== undefined;
 }
 
 export function computePlacementPreview(
@@ -157,6 +159,9 @@ export function updateStudioView(view: StudioView, change: Partial<StudioView>) 
     const revision = clearTarget || change.pending || change.draft ? undefined : view.revision;
     const multi = change.world || change.mode ? undefined : view.multi;
     const companions = 'pending' in change ? undefined : view.companions;
+    const missingSurface = 'pending' in change && change.pending?.id !== view.pending?.id
+        ? undefined
+        : view.missingSurface;
     const draftCopyOf = 'draft' in change && change.draft?.id !== view.draft?.id ? undefined : view.draftCopyOf;
     const next = {
         ...view,
@@ -165,6 +170,7 @@ export function updateStudioView(view: StudioView, change: Partial<StudioView>) 
         outline: resolveOutlinePreview(view, change),
         multi,
         companions,
+        missingSurface,
         draftCopyOf,
         target: clearTarget ? undefined : view.target,
         ...change

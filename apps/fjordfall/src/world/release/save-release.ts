@@ -16,10 +16,18 @@ export async function saveRelease(session: StudioSession, release: WorldLibrary.
             return;
         }
     }
-    const current = () =>
-        !session.disposed && !session.room && (view.mode === 'Create' || view.mode === 'Draw') &&
-        session.view.mode === view.mode &&
-        session.view.world === view.world && session.view.draft === view.draft;
+    function current() {
+        const next = session.view;
+        if (
+            session.disposed || session.room || next.mode !== view.mode ||
+            next.world !== view.world || next.draft !== view.draft
+        ) {
+            return false;
+        }
+        return view.mode === 'Create' || view.mode === 'Draw' ||
+            (view.mode === 'Build' && !here && !!view.pending && next.pending === view.pending &&
+                next.missingSurface === 'Water');
+    }
     session.archiving = true;
     session.message(launch ? 'Saving copy for launch…' : 'Saving copy…', 'saving-copy');
     try {

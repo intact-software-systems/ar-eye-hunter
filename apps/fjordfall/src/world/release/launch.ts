@@ -64,25 +64,48 @@ export interface Launch extends LaunchCopy {
     readonly surface: Surface;
 }
 
-interface LaunchInput {
+interface DestinationCopy {
     /** Omit for an explicitly named companion, even when its name matches the workshop default. */
     readonly origin?: FjordWorld;
-    readonly companion?: CompanionMovement;
     readonly source: WorldObject;
     readonly destination: FjordWorld;
-    readonly kind: LaunchKind;
     readonly nextId: () => string;
 }
 
-export function prepareLaunch(
-    { source, origin, destination, kind, nextId, companion }: LaunchInput
-): Launch | LaunchSearch | string {
+interface LaunchInput extends DestinationCopy {
+    readonly kind: LaunchKind;
+    readonly companion?: CompanionMovement;
+}
+
+function copyForDestination({ source, origin, destination, nextId }: DestinationCopy) {
     if (destination.game) {
         return 'Choose a world without an active game.';
     }
     if (source.parts?.some((part) => part.hidden) && new PlayObject(source).broken) {
         return 'Show at least one hidden part before launching.';
     }
+    const copy = copyWorld({ ...createWorld(destination.id), objects: [source] }, new Map(), nextId);
+    if (!copy.right) {
+        return copy.left!;
+    }
+    return nameLaunchCopy(copy.right.objects[0], origin, destination);
+}
+
+export function prepareWaterPlacement(input: DestinationCopy & { readonly gridSnap: boolean; }): Launch | string {
+    const pending = copyForDestination(input);
+    if (typeof pending === 'string') {
+        return pending;
+    }
+    const { destination, gridSnap } = input;
+    const boat = pending.abilities?.enabled.includes('Float');
+    const item = findSpot(destination, { pending, gridSnap, clearAhead: boat ? 4 : 0 }, 'Water');
+    return typeof item === 'string'
+        ? item
+        : trial({ destination, item, kind: boat ? 'Boat' : 'Building', surface: 'Water' });
+}
+
+export function prepareLaunch(input: LaunchInput): Launch | LaunchSearch | string {
+    const { source, destination, kind, companion } = input;
     const { ability } = launches[kind];
     if (
         source.swim ||
@@ -98,11 +121,10 @@ export function prepareLaunch(
         return 'Remove ' + conflict + ' first to launch as ' + kind + '.';
     }
 
-    const copy = copyWorld({ ...createWorld(destination.id), objects: [source] }, new Map(), nextId);
-    if (!copy.right) {
-        return copy.left!;
+    const model = copyForDestination(input);
+    if (typeof model === 'string') {
+        return model;
     }
-    const model = nameLaunchCopy(copy.right.objects[0], origin, destination);
     const active = ability ? setAbility(model, ability, true) : model;
     const pending = kind === 'Bird' && active.abilities && !source.abilities?.enabled.some(isTravelControl)
         ? { ...active, abilities: { ...active.abilities, horn: false, lights: false } }

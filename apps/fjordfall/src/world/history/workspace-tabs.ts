@@ -41,6 +41,7 @@ export class WorkspaceTabs {
             tool: state.buildTool,
             selected: state.selected,
             pending: state.pending ?? undefined,
+            missingSurface: state.missingSurface,
             companions: state.pending ? state.companions : undefined,
             placement: state.placement
         });
@@ -78,6 +79,7 @@ export class WorkspaceTabs {
             selected: this.build.selected ?? '',
             placement: this.build.placement ?? 'new',
             pending: this.build.pending ?? null,
+            ...(this.build.pending && this.build.missingSurface ? { missingSurface: this.build.missingSurface } : {}),
             ...(this.build.companions ? { companions: this.build.companions } : {}),
             draft: view.draft ?? null,
             ...(view.editing ? { editing: view.editing } : {}),
@@ -108,6 +110,7 @@ export class WorkspaceTabs {
                 terrainTool,
                 selected,
                 pending,
+                missingSurface: view.missingSurface,
                 placement,
                 companions: view.companions
             };

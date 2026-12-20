@@ -9,7 +9,7 @@ import { attachCreations, snapPlacement, type Snap } from './snap.ts';
 
 export async function confirmPlacement(session: StudioSession, attachment?: Snap) {
     const { pending, placement, world, draft, invalid, draftSource } = session.view;
-    if (!pending || invalid || session.archiving || session.view.busy) {
+    if (!pending || invalid || session.view.missingSurface || session.archiving || session.view.busy) {
         return;
     }
     if (attachment) {
@@ -60,7 +60,7 @@ export async function confirmPlacement(session: StudioSession, attachment?: Snap
     }
 }
 export function place(session: StudioSession) {
-    if (!session.archiving) {
+    if (!session.archiving && !session.view.missingSurface) {
         commitPlacement(session);
     }
 }
