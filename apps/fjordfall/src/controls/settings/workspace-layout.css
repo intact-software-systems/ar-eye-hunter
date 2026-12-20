@@ -33,7 +33,7 @@ dialog.workspace-settings[open] {
     .workspace-settings fieldset { padding-inline: 2px; }
     .workspace-settings .layout-options { gap: 3px; }
 }
-.workspace-settings select {
+.workspace-settings select, .device-settings select {
     appearance: none;
     height: 44px;
     padding-right: 16px;

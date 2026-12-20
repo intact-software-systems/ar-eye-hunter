@@ -32,7 +32,9 @@ function rideCorners(player: Participant, ride: PlayObject) {
 
 export function arrivalSubject(player: Participant, space: PlaySpace, target?: PlayObject) {
     if (target) {
-        return target.item.abilities?.enabled.some(isTravelControl) ? target : undefined;
+        return player.framing?.subject === target || target.item.abilities?.enabled.some(isTravelControl)
+            ? target
+            : undefined;
     }
     if (space.objects.length === 1) {
         return nearestVisible({
@@ -54,7 +56,7 @@ export function frameArrival(player: Participant, space: PlaySpace) {
     }
     const points = rideCorners(player, ride);
     if (frustum(player).some((plane) => points.some((point) => plane(point) < 0))) {
-        player.arrivalSubject = ride;
+        player.framing = { kind: 'Arrival', subject: ride };
         player.thirdPerson = true;
     }
 }
@@ -133,8 +135,8 @@ export function participantCamera(player: Participant, space: PlaySpace, tick: n
     if (gardenPath(player, space)) {
         return { x, z, y: 4 - player.eyes.y, yaw: player.yaw, pitch: -player.pitch, roll: Math.PI };
     }
-    if (player.arrivalSubject) {
-        return parkedCamera(player, player.arrivalSubject, space);
+    if (player.thirdPerson && player.framing) {
+        return parkedCamera(player, player.framing.subject, space);
     }
     const workshop = workshopView(player, space);
     if (workshop) {

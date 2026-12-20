@@ -83,4 +83,9 @@ function enterPreview(session: SimulationState, player: Participant) {
             player.mounted = true;
         }
     }
+    else if (preview.item.parts?.length && !session.bridgeTrial) {
+        // Keep the player in reach of the hinge while the camera frames the assembly.
+        player.framing = { kind: 'Assembly', subject: preview };
+        player.thirdPerson = true;
+    }
 }

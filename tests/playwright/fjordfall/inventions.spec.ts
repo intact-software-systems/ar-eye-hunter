@@ -4,6 +4,7 @@ import {
     button,
     drawBoot,
     drawSquare,
+    hasDrawingAndWater,
     picture,
     place,
     worldFile
@@ -168,4 +169,46 @@ test('use a kit door on a first drawing and keep its hinge after reloading', asy
     const columns = door.blocks.map((block) => block % 64);
     expect([Math.min(...columns), Math.max(...columns)]).toContain(door.pivot % 64);
     expect(Math.abs(door.clip!.keys.at(-1)!.rotation[1])).toBe(90);
+});
+
+test('testing the hinge keeps the whole fish visible and the wing in reach', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const label of ['Try the trout', 'Make 3D', 'Parts', 'Combine']) {
+        await button(page, label).click();
+    }
+    await page.getByLabel('Copy from').selectOption({ label: 'Wing · Kit' });
+    for (const label of ['Front', 'Test pivot', 'Attach part', 'Try it']) {
+        await button(page, label).click();
+    }
+    const interact = button(page, 'Interact with Creation 1');
+    await expect(interact).toBeVisible();
+    const wholeFish = async () =>
+        page.evaluate(hasDrawingAndWater, {
+            bytes: (await page.screenshot()).toString('base64'),
+            drawing: 'whole trout' as const,
+            minimumWater: 0
+        });
+    for (const step of ['arrival', 'camera return', 'swing', 'restart']) {
+        if (step === 'camera return') {
+            await page.keyboard.press('c');
+            await expect.poll(wholeFish).toBe(false);
+            await picture(page, 'first person');
+            await page.keyboard.press('c');
+        }
+        if (step === 'swing') {
+            await interact.click();
+        }
+        if (step === 'restart') {
+            await page.keyboard.press('c');
+            await page.keyboard.down('s');
+            await expect(interact).toBeHidden();
+            await page.keyboard.up('s');
+            await button(page, 'Restart').click();
+        }
+        await picture(page, step);
+        await expect.poll(wholeFish).toBe(true);
+        await expect(interact).toBeVisible();
+    }
+    await button(page, 'Back').click();
+    await expect(button(page, 'Undo')).toBeEnabled();
 });

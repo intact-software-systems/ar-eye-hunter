@@ -93,7 +93,15 @@ test('size choices have full touch targets', async ({ page }) => {
     for (const name of ['Stick size', 'Action size', 'Graphics quality']) {
         const select = page.getByLabel(name);
         await expect(select).toBeVisible();
-        expect((await select.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        expect.soft((await select.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await select.scrollIntoViewIfNeeded();
+        await picture(page, name);
+        expect(await select.evaluate((element) => {
+            const rect = element.getBoundingClientRect();
+            return [rect.top + 3, rect.bottom - 3].every((y) =>
+                document.elementFromPoint(rect.left + rect.width / 2, y) === element
+            );
+        })).toBe(true);
     }
 });
 

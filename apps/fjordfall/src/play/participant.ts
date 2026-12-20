@@ -81,7 +81,7 @@ export class Participant {
     impulse = 0;
     gravity = 9.81;
     teleportUntil = 0;
-    arrivalSubject?: PlayObject;
+    framing?: { readonly kind: 'Assembly' | 'Arrival'; readonly subject: PlayObject; };
     thirdPerson = false;
     mounted = false;
     driver: PlayObject | undefined;
@@ -114,23 +114,29 @@ export class Participant {
             this.aspect = input.aspect;
         }
         if (input.camera) {
-            this.arrivalSubject = undefined;
-            if (this.driver?.mount && this.thirdPerson) {
-                this.thirdPerson = false;
-                this.mounted = true;
-            }
-            else if (this.mounted) {
-                this.mounted = false;
-            }
-            else {
-                this.thirdPerson = !this.thirdPerson;
-            }
+            this.cycleCamera();
         }
         this.interact ||= input.interact;
         this.honk ||= input.honk;
         this.lights ||= input.lights;
         this.pendingLookX += input.lookX;
         this.pendingLookY += input.lookY;
+    }
+
+    private cycleCamera() {
+        if (this.framing?.kind === 'Arrival') {
+            this.framing = undefined;
+        }
+        if (this.driver?.mount && this.thirdPerson) {
+            this.thirdPerson = false;
+            this.mounted = true;
+        }
+        else if (this.mounted) {
+            this.mounted = false;
+        }
+        else {
+            this.thirdPerson = !this.thirdPerson;
+        }
     }
 
     transform(form: TravelForm) {
@@ -293,7 +299,7 @@ export class Participant {
         }
         this.vehicle.cancelTransform();
         this.driver = target;
-        this.arrivalSubject = undefined;
+        this.framing = undefined;
         this.thirdPerson = !!target.item.abilities;
         this.yaw = target.driveYaw(target.box.yaw);
         this.pitch = 0;
@@ -307,11 +313,8 @@ export class Participant {
     view(space: PlaySpace, tick: number): Omit<PlayFrame, 'tick' | 'poses' | 'players' | 'sounds'> {
         const canInteract = this.onFoot && !this.held;
         this.promptTarget = canInteract ? nearestInteraction(this.eyes, this, space) : undefined;
-        if (
-            this.arrivalSubject && (!canInteract ||
-                arrivalSubject(this, space, this.promptTarget) !== this.arrivalSubject)
-        ) {
-            this.arrivalSubject = undefined;
+        if (this.framing && (!canInteract || arrivalSubject(this, space, this.promptTarget) !== this.framing.subject)) {
+            this.framing = undefined;
             this.thirdPerson = false;
         }
         return {
