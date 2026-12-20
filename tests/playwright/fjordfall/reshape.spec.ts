@@ -21,6 +21,7 @@ test.beforeEach(async ({ page, context }) => {
     await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state);
     await context.setOffline(true);
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
 });
 
 interface DrawingBounds {
@@ -195,6 +196,7 @@ test('protect a locked drawing layer from Punch and Remove until unlocked in Dra
     await button(page, 'Done').click();
 
     await button(page, 'Draw').click();
+    await button(page, 'More tools').click();
     await button(page, 'Layers').click();
     await button(page, 'Unlock layer').click();
     await button(page, 'Done').click();

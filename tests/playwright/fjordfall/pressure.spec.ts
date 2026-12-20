@@ -4,6 +4,7 @@ import { button, picture, worldFile } from './studio-controls.ts';
 async function brush(page: Page) {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Brush').click();
     await button(page, 'Drawing options').click();
     const pressure = page.getByLabel('Pen pressure');

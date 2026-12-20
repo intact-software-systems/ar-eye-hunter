@@ -12,6 +12,7 @@ import {
 
 async function drawRing(page: Page) {
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Colour #cc4144').click();
     await button(page, 'Ellipse').click();
     const box = (await page.getByLabel('Drawing canvas').boundingBox())!;

@@ -1,10 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import {
-    button,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
 
 test('place a workshop creation in another local world via My library', async ({ page }) => {
     await page.goto('/#studio');
@@ -36,6 +32,7 @@ test('place a workshop creation in another local world via My library', async ({
 test('edit an autosaved layered model in a new world without changing the original', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
+    await button(page, 'More tools').click();
     await button(page, 'Layers').click();
     await button(page, 'Duplicate layer').click();
     await page.getByRole('combobox', { name: 'Layer depth' }).selectOption('3');
@@ -72,6 +69,7 @@ test('edit an autosaved layered model in a new world without changing the origin
     await name.fill('Branch marker');
     await name.press('Enter');
     await button(page, 'Draw').click();
+    await button(page, 'More tools').click();
     await button(page, 'Layers').click();
     await expect(page.getByRole('combobox', { name: 'Layer depth' })).toHaveValue('3');
     await button(page, 'Delete layer').click();
@@ -83,6 +81,7 @@ test('edit an autosaved layered model in a new world without changing the origin
     await button(page, 'Shape').click();
     await expect(depth).toHaveValue(originalDepth);
     await button(page, 'Draw').click();
+    await button(page, 'More tools').click();
     await button(page, 'Layers').click();
     await expect(page.getByRole('combobox', { name: 'Layer depth' })).toHaveValue('3');
 });
@@ -108,6 +107,7 @@ for (const action of ['Keep as version', 'Save draft']) {
         await expect(button(page, 'Edit autosaved copy')).toHaveCount(0);
         await button(page, 'Close').click();
         await button(page, 'Place in world').click();
+        await placementPrecision(page);
         await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('5');
         await button(page, 'Rotate').click();
         await button(page, 'Place').click();

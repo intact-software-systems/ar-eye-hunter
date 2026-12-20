@@ -50,10 +50,12 @@ test(
         await button(page, 'Draw').last().click();
         await button(page, 'Make 3D').click();
         await button(page, 'Place in world').click();
+        await button(page, 'More tools').click();
         await page.getByText('Snap to creation', { exact: true }).click();
         await page.getByLabel('Target face').selectOption('Front');
         await button(page, 'Preview snap').click();
         await button(page, 'Attach & place').click();
+        await button(page, 'Edit tools').click();
         await expect(button(page, 'Ungroup')).toBeVisible();
         await button(page, 'Undo').click();
         await expect(page.getByRole('heading', { name: 'Objects · 1', exact: true })).toBeVisible();

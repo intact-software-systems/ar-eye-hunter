@@ -1,0 +1,54 @@
+.studio.build:has(> .placement-arrival) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.build > .placement-arrival {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(3, minmax(8rem, auto));
+    gap: var(--group-gap);
+    align-items: center;
+    padding: var(--group-gap);
+    background: var(--panel);
+}
+.build > .placement-arrival small {
+    padding-inline: var(--group-gap);
+    font-size: var(--editor-action);
+    font-weight: 600;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    max-height: 4.9em;
+    overflow: auto;
+}
+.placement-arrival [role=alert] { color: var(--ui-danger); }
+.build > .placement-arrival button {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 2px 4px;
+    font-size: 13px;
+    line-height: 1.15;
+    color: var(--ui-text);
+}
+@media (max-width: 700px) and (orientation: portrait) {
+    .build > .placement-arrival {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--tool-gap);
+        padding: var(--tool-gap) var(--group-gap);
+    }
+    .build > .placement-arrival small {
+        grid-column: 1 / -1;
+        text-align: center;
+    }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    .studio.build:has(> .placement-arrival) {
+        grid-template-columns: minmax(0, 1fr) 128px;
+    }
+    .build > .placement-arrival {
+        grid-area: 2 / 2;
+        grid-template-columns: minmax(0, 1fr);
+        align-content: center;
+        overflow: auto;
+        padding: var(--tool-gap);
+    }
+    .build > .placement-arrival small { text-align: center; }
+}

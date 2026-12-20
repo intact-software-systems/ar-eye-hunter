@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { button, fillSquare, picture, place } from './studio-controls.ts';
+import { button, fillSquare, picture, place, placementPrecision } from './studio-controls.ts';
 
 test('start drawing from a walk, place a creation and return to the avatar', async ({ page }) => {
     await page.goto('/#studio');
@@ -15,6 +15,7 @@ test('start drawing from a walk, place a creation and return to the avatar', asy
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
+    await placementPrecision(page);
     await expect(page.getByRole('spinbutton', { name: 'Z', exact: true })).toHaveValue('6');
     await button(page, 'Place').click();
     await button(page, 'Resume play').click();
@@ -51,6 +52,7 @@ test('preview a library copy ahead, cancel and retry without losing the original
         await expect(page.getByText('Draft · 1 object', { exact: true })).toBeVisible({ timeout: 1500 });
         await picture(page, 'quick-library');
         await button(page, 'Place draft copy').click();
+        await placementPrecision(page);
         const z = page.getByRole('spinbutton', { name: 'Z', exact: true });
         await expect(z).toHaveValue('6');
         await z.fill('3');
@@ -83,6 +85,7 @@ test('preview a clear village spot before the first placement and respect later 
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
     await expect(button(page, 'Place')).toBeEnabled({ timeout: 2000 });
+    await placementPrecision(page);
     const x = page.getByRole('spinbutton', { name: 'X', exact: true });
     const z = page.getByRole('spinbutton', { name: 'Z', exact: true });
     await x.fill('0');

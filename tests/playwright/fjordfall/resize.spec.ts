@@ -13,10 +13,11 @@ test('resize and rotate two creations around their anchor, undo, redo and reload
     await place(page);
     await button(page, 'Repeat').click();
     await button(page, 'Place 3 copies').click();
-    await button(page, 'Select multiple').click();
+    await expect(page.getByText('3 selected', { exact: true })).toBeVisible();
     await button(page, 'Creation 1').nth(1).click();
     await button(page, 'Group').click();
     await button(page, 'Move group').click();
+    await button(page, 'More tools').click();
     const size = page.getByRole('combobox', { name: 'Group size' });
     await size.selectOption('0.5', { timeout: 2500 });
     await button(page, 'Rotate').click();
@@ -33,6 +34,7 @@ test('resize and rotate two creations around their anchor, undo, redo and reload
     await button(page, 'Place').click();
     await button(page, 'Undo').click();
     await button(page, 'Move group').click();
+    await button(page, 'More tools').click();
     await expect(size).toHaveValue('1');
     await button(page, 'Cancel').click();
     await button(page, 'Redo').click();

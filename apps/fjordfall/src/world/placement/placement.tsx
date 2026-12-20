@@ -1,4 +1,3 @@
-import { RotateCw } from 'lucide-react';
 import {
     useContext,
     useLayoutEffect,
@@ -7,10 +6,11 @@ import {
     useState
 } from 'react';
 
+import { AdvancedTools } from '../../controls/settings/advanced-tools.tsx';
 import { Depth } from '../../drawing/depth.tsx';
 import { ChallengeGoalContext } from '../../drawing/guide/challenge-hints.tsx';
 import { createMovingClearanceCheck } from '../../scene/editing/moving-clearance.ts';
-import type { FjordWorld, WorldObject } from '../fjord-world.ts';
+import type { WorldObject } from '../fjord-world.ts';
 import { canLower } from '../geometry/placement-bounds.ts';
 import type { Studio } from '../studio.ts';
 import { placementSizes } from './placement-sizes.ts';
@@ -26,9 +26,8 @@ import './placement.css';
 interface PlacementProps {
     readonly studio: Studio;
     readonly item: WorldObject;
-    readonly placed: (world: FjordWorld) => void;
 }
-export function Placement({ studio, item, placed }: PlacementProps) {
+export function Placement({ studio, item }: PlacementProps) {
     const spots = useSpotSearch(studio, item);
     const { placement, world } = studio.snapshot();
     const [preview, attach] = useState<Attachment>();
@@ -36,20 +35,19 @@ export function Placement({ studio, item, placed }: PlacementProps) {
     return (
         <>
             <div className="placement-tools">
-                <h2>Place {item.name}</h2>
                 <SpotTools studio={studio} item={item} aligned={aligned} spots={spots} />
-                {!studio.room && placement === 'new' && <small>Keep here also saves a copy in My library.</small>}
-
-                <SnapTools studio={studio} item={item} onPreview={attach} />
                 <PlacementAdjustments studio={studio} item={item} />
-                <Depth studio={studio} item={item} />
+                <SnapTools studio={studio} item={item} onPreview={attach} />
+                <small>Tap a spot or drag your creation. Drag empty space to pan. Tap another creation to stack.</small>
+                {!studio.room && placement === 'new' && <small>Keep here also saves a copy in My library.</small>}
             </div>
-            <PlacementActions studio={studio} item={item} placed={placed} aligned={aligned} spots={spots} />
+
+            <PlacementActions studio={studio} item={item} aligned={aligned} spots={spots} />
         </>
     );
 }
 
-function PlacementActions({ studio, item, placed, aligned, spots }: PlacementProps & SpotToolsProps) {
+function PlacementActions({ studio, item, aligned, spots }: SpotToolsProps) {
     const goal = useContext(ChallengeGoalContext);
     const { invalid, missingSurface, world, companions } = studio.snapshot();
     const neighbours = companions?.length
@@ -65,13 +63,6 @@ function PlacementActions({ studio, item, placed, aligned, spots }: PlacementPro
             confirm.current?.scrollIntoView({ block: 'nearest' });
         }
     }, [aligned]);
-    async function place() {
-        await studio.confirmPlacement(attachment);
-        const next = studio.snapshot();
-        if (!studio.room && next.world !== world && !next.pending && next.selected === item.id) {
-            placed(next.world);
-        }
-    }
     const saving = studio.savingPlacement;
     const issue = missingSurface
         ? spots.current?.message ?? 'Choose another spot for ' + missingSurface.toLowerCase() + '.'
@@ -93,7 +84,7 @@ function PlacementActions({ studio, item, placed, aligned, spots }: PlacementPro
                     className="primary"
                     ref={confirm}
                     disabled={!!issue || saving}
-                    onClick={() => void place()}
+                    onClick={() => void studio.confirmPlacement(attachment)}
                 >
                     {saving ? 'Saving…' : attachment ? 'Attach & place' : studio.room ? 'Place' : 'Keep here'}
                 </button>
@@ -115,7 +106,7 @@ function PlacementAdjustments({ studio, item }: { studio: Studio; item: WorldObj
         });
     }
     return (
-        <>
+        <div className="placement-adjustments">
             <label>
                 {companions?.length ? 'Group size' : 'Creation size'}
                 <select
@@ -130,9 +121,12 @@ function PlacementAdjustments({ studio, item }: { studio: Studio; item: WorldObj
                     ))}
                 </select>
             </label>
-            <Position studio={studio} item={item} />
-            <Height studio={studio} item={item} />
-        </>
+            <AdvancedTools task="placement">
+                <Position studio={studio} item={item} />
+                <Height studio={studio} item={item} />
+                <Depth studio={studio} item={item} />
+            </AdvancedTools>
+        </div>
     );
 }
 
@@ -158,12 +152,6 @@ function Position({ studio, item }: { studio: Studio; item: WorldObject; }) {
                         />
                     </label>
                 ))}
-                <button
-                    aria-label="Rotate"
-                    onClick={() => studio.preview({ ...item, turns: (item.turns + 1) % 4 })}
-                >
-                    <RotateCw />
-                </button>
             </div>
         </>
     );

@@ -268,13 +268,3 @@
 .layer-side { display:flex; align-items:center; gap:2px; font-size:13px; }
 .layer-side i { flex:1; height:18px; border-radius:3px; border:1px solid var(--soft); }
 .layer-side i[data-active=true] { background:var(--mint); border-color:var(--mint); height:24px; }
-
-.tools .fold-tools { display: none; }
-@media (orientation: landscape) and (max-height: 560px) {
-    .tools .fold-tools { display: flex; }
-    .drawing:has(.tools[data-folded=true]) {
-        grid-template-columns: 44px minmax(0,1fr) 196px;
-    }
-    .tools[data-folded=true] { grid-template-columns: 1fr; }
-    .tools[data-folded=true] button:not(.fold-tools) { display: none; }
-}

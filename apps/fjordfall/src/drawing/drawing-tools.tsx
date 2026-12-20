@@ -1,9 +1,6 @@
 import {
     Box,
     Brush,
-    Check,
-    ChevronLeft,
-    ChevronRight,
     Circle,
     Eraser,
     Minus,
@@ -16,7 +13,6 @@ import {
 } from 'lucide-react';
 import {
     useContext,
-    useLayoutEffect,
     useRef,
     useState,
     type ReactNode,
@@ -37,6 +33,7 @@ import { MaterialPicker } from '../materials/material-picker.tsx';
 import type { Studio } from '../world/studio.ts';
 import { DrawingBoard } from './board/drawing-board.tsx';
 import { tools } from './board/stroke.ts';
+import { ColourStrip } from './colour-strip.tsx';
 import { createTrout } from './create-trout.ts';
 import { DrawingIdeas } from './drawing-ideas.tsx';
 import { createSketch, type Sketch } from './extrusion.ts';
@@ -44,12 +41,6 @@ import { ChallengeGoalContext } from './guide/challenge-hints.tsx';
 import { colours, finishes } from './palette.ts';
 import { WakeDrawing } from './wake-drawing.tsx';
 import './paper.css';
-
-interface ColourStripProps {
-    readonly studio: Studio;
-    readonly material: number;
-    readonly colour: number;
-}
 
 interface DrawingControls {
     readonly studio: Studio;
@@ -127,77 +118,6 @@ export function Swatches({ studio, children }: SwatchesProps) {
             {children}
             <ColourStrip studio={studio} material={material} colour={colour} />
             <MaterialPicker studio={studio} />
-        </div>
-    );
-}
-
-function useColourScroll(colour: number) {
-    const strip = useRef<HTMLDivElement>(null);
-    const [previous, setHasPrevious] = useState(false);
-    const [next, setHasNext] = useState(false);
-
-    function updateArrows() {
-        const row = strip.current;
-        if (row) {
-            setHasPrevious(row.scrollLeft > 0);
-            setHasNext(row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
-        }
-    }
-
-    useLayoutEffect(() => {
-        const row = strip.current;
-        if (!row) {
-            return;
-        }
-        function revealSelection() {
-            if (!row || !row.clientWidth) {
-                return;
-            }
-            const selected = row.children[colour].getBoundingClientRect();
-            const bounds = row.getBoundingClientRect();
-            row.scrollLeft += Math.min(0, selected.left - bounds.left) + Math.max(0, selected.right - bounds.right);
-            updateArrows();
-        }
-        revealSelection();
-        const observer = new ResizeObserver(revealSelection);
-        observer.observe(row);
-        return () => observer.disconnect();
-    }, [colour]);
-
-    function pageColours(direction: -1 | 1) {
-        const row = strip.current;
-        if (row) {
-            const width = row.children[0].getBoundingClientRect().width;
-            row.scrollLeft += direction * Math.floor(row.clientWidth / width) * width;
-            updateArrows();
-        }
-    }
-    return { strip, previous, next, updateArrows, pageColours };
-}
-
-function ColourStrip({ studio, material, colour }: ColourStripProps) {
-    const { strip, previous, next, updateArrows, pageColours } = useColourScroll(colour);
-    return (
-        <div className="colour-strip">
-            <button aria-label="Previous colours" disabled={!previous} onClick={() => pageColours(-1)}>
-                <ChevronLeft />
-            </button>
-            <div className="colours" ref={strip} onScroll={updateArrows}>
-                {colours.map((value, index) => (
-                    <button
-                        key={value}
-                        aria-label={'Colour ' + value}
-                        aria-pressed={colour === index}
-                        style={{ backgroundColor: value }}
-                        onClick={() => studio.ink(material * colours.length + index + 1)}
-                    >
-                        {colour === index && <Check />}
-                    </button>
-                ))}
-            </div>
-            <button aria-label="Next colours" disabled={!next} onClick={() => pageColours(1)}>
-                <ChevronRight />
-            </button>
         </div>
     );
 }
@@ -425,13 +345,19 @@ function DrawingActions(
 
 function DrawingToolbar({ studio }: { readonly studio: Studio; }) {
     const tool = studio.snapshot().drawTool;
-    const [folded, fold] = useState(false);
+    const [folded, fold] = useState(true);
     return (
         <nav className="tools" data-folded={folded}>
             {tools.map((value) => {
                 const Icon = icons[value];
                 return (
-                    <button key={value} aria-pressed={tool === value} onClick={() => studio.drawTool(value)}>
+                    <button
+                        data-tool={value}
+                        data-shape={value === 'Rectangle' || value === 'Ellipse' || value === 'Line'}
+                        key={value}
+                        aria-pressed={tool === value}
+                        onClick={() => studio.drawTool(value)}
+                    >
                         <Icon />
                         {value}
                     </button>
@@ -440,11 +366,11 @@ function DrawingToolbar({ studio }: { readonly studio: Studio; }) {
             <button
                 className="fold-tools"
                 aria-expanded={!folded}
-                aria-label={folded ? 'Show drawing tools' : 'Hide drawing tools'}
+                aria-label={folded ? 'More tools' : 'Hide drawing tools'}
                 onClick={() => fold(!folded)}
             >
                 {folded ? <PanelLeftOpen /> : <PanelLeftClose />}
-                {folded ? 'Tools' : 'Hide'}
+                {folded ? 'More tools' : 'Hide'}
             </button>
         </nav>
     );

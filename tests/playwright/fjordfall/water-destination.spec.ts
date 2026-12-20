@@ -31,7 +31,9 @@ test('choose an island preview from dry ground and keep the drawing on water wit
     const keep = preview.getByRole('button', { name: 'Keep here', exact: true });
     await expect(keep).toBeInViewport({ ratio: .98 });
     await keep.click();
-    await expect(button(page, 'Saved')).toBeVisible();
+    await expect(page.getByText(/lives here · Saved/)).toBeVisible({ timeout: 2200 });
+    await expect(button(page, 'Abilities')).toBeHidden();
+    await expect(button(page, 'Move again')).toBeInViewport({ ratio: .98 });
     const { world } = await worldFile(page);
     expect(world.id).not.toBe(original.id);
     expect(world.terrain?.landscape).toBe('Archipelago');
@@ -41,6 +43,15 @@ test('choose an island preview from dry ground and keep the drawing on water wit
     expect(item.swim).toBeUndefined();
     expect(item.abilities?.enabled ?? []).toEqual([]);
     expect(terrainCell(world.terrain!, { x: Math.floor(item.x), y: -1, z: Math.floor(item.z) })).toBe('Water');
+    await button(page, 'Close').click();
+    await picture(page, 'water-arrival');
+    await button(page, 'Undo placement').click();
+    const { world: empty } = await worldFile(page);
+    expect(empty.id).toBe(world.id);
+    expect(empty.objects).toHaveLength(0);
+    await button(page, 'Close').click();
+    await button(page, 'Redo').click();
+    await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
     expect((await worldFile(page)).world.objects).toEqual(world.objects);
 });
@@ -80,7 +91,9 @@ test('keep Float through an island preview, a failed library save and an offline
     await expect(keep).toBeInViewport({ ratio: .98, timeout: 1800 });
     await picture(page, 'retry');
     await keep.click();
-    await expect(button(page, 'Saved')).toBeVisible();
+    await expect(page.getByText(/lives here · Saved/)).toBeVisible({ timeout: 2200 });
+    await expect(button(page, 'Abilities')).toBeHidden();
+    await expect(button(page, 'Move again')).toBeInViewport({ ratio: .98 });
     const { world } = await worldFile(page);
     expect(world.terrain?.landscape).toBe('Archipelago');
     expect(world.objects).toHaveLength(1);

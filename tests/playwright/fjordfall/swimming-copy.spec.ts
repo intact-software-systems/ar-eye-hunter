@@ -55,6 +55,7 @@ test('preview a painted boot and confirm a smaller swimmer without shrinking the
     expect(world.objects).toMatchObject([{ scale: .75, turns: 0, swim: { mode: 'Free swim' } }]);
     await button(page, 'Fjordfall · 0 objects').click();
     await button(page, 'Place in world').click();
+    await button(page, 'More tools').click();
     await expect(page.getByLabel('Creation size')).toHaveValue('1');
     await button(page, 'Cancel').click();
     const original = await worldFile(page);

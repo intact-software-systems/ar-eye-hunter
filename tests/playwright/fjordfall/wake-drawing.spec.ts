@@ -58,6 +58,7 @@ for (const mark of ['dot', 'open line', 'filled oval']) {
         await page.goto('/#studio');
         const canvas = page.getByLabel('Drawing canvas');
         await button(page, 'Draw mine').click();
+        await button(page, 'More tools').click();
         if (mark === 'dot') {
             await canvas.click();
         }
@@ -139,6 +140,7 @@ test('the first curved body stays round through Make 3D and reload until I choos
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Ellipse').click();
     const canvas = page.getByLabel('Drawing canvas');
     const box = (await canvas.boundingBox())!;

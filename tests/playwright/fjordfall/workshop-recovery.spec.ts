@@ -127,6 +127,7 @@ test('keep all four workshop categories together and depth reachable on a small 
 test('draw a new layer, protect it, change its extrusion and update the 3D draft', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
+    await button(page, 'More tools').click();
     await button(page, 'Layers').click();
     await button(page, 'Add layer').click();
     const depth = page.getByRole('combobox', { name: 'Layer depth', exact: true });
@@ -180,6 +181,7 @@ test('draw a new layer, protect it, change its extrusion and update the 3D draft
 test('reorder, duplicate and clear just one drawing layer without losing the original', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
+    await button(page, 'More tools').click();
     await button(page, 'Layers').click();
     await button(page, 'Duplicate layer').click();
     await button(page, 'Move down').click();
@@ -196,6 +198,7 @@ test('reorder, duplicate and clear just one drawing layer without losing the ori
 test('mirror one five pixel brush dab, undo and redo once, then export the same drawing', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Brush').click();
     await button(page, 'Drawing options').click();
     await page.getByLabel('Stroke width').selectOption('5');
@@ -219,6 +222,7 @@ test('mirror one five pixel brush dab, undo and redo once, then export the same 
 test('keep drawing controls in reach on a small phone and centre the canvas again after zooming', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     const canvas = page.getByLabel('Drawing canvas');
     for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
         await page.setViewportSize(viewport);
@@ -250,6 +254,7 @@ test('keep drawing controls in reach on a small phone and centre the canvas agai
 test('copy a selected mark, cancel a preview and undo the whole transformation once', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     const canvas = page.getByLabel('Drawing canvas');
     const box = (await canvas.boundingBox())!;
     const step = Math.min(box.width, box.height) / 64;
@@ -281,6 +286,7 @@ test('copy a selected mark, cancel a preview and undo the whole transformation o
 test('drag to select, warn before replacing different ink and discard the preview when closed', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     const canvas = page.getByLabel('Drawing canvas');
     const box = (await canvas.boundingBox())!;
     const step = Math.min(box.width, box.height) / 64;
@@ -309,6 +315,7 @@ test('drag to select, warn before replacing different ink and discard the previe
 test('flip the whole trout with the keyboard and undo to recover its original colours', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
+    await button(page, 'More tools').click();
     await button(page, 'Drawing options').press('Enter');
     await button(page, 'Select area').press('Enter');
     await button(page, 'Flip').press('Space');
@@ -324,6 +331,7 @@ test('flip the whole trout with the keyboard and undo to recover its original co
 test('preview outline repair, undo it and fill the repaired shape without a leak', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     const canvas = page.getByLabel('Drawing canvas');
     const box = (await canvas.boundingBox())!;
     const step = Math.min(box.width, box.height) / 64;
@@ -359,6 +367,7 @@ test('preview outline repair, undo it and fill the repaired shape without a leak
 test('orbit the live drawing, see a stroke before lifting the pen and recover the view without painting', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
+    await button(page, 'More tools').click();
     await button(page, 'Drawing options').click();
     await page.getByLabel('Live 3D preview').check();
     await button(page, 'Done').click();
@@ -399,6 +408,7 @@ test('orbit the live drawing, see a stroke before lifting the pen and recover th
 test('explain preview rotation and avoid resizing the graphics buffer on every turn', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
+    await button(page, 'More tools').click();
     await button(page, 'Drawing options').click();
     await page.getByLabel('Live 3D preview').check();
     await button(page, 'Done').click();
@@ -534,6 +544,7 @@ test('shuffle an editable starter without losing earlier art, resume and undo a 
     await picture(page, 'starters');
     await button(page, 'Original').click();
     await button(page, 'Use starter').click();
+    await button(page, 'More tools').click();
     await button(page, 'Drawing options').click();
     await button(page, 'Starters').click();
     await button(page, 'Tree').click();
@@ -627,6 +638,7 @@ test('show readable surface names in the picker and keep it available inside sma
 test('preview a custom repeating pattern on the drawing, cancel it, then apply and undo in one step', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
+    await button(page, 'More tools').click();
     const open = async () => {
         await button(page, 'Drawing options').click();
         await button(page, 'Pixel patterns').click();
@@ -679,6 +691,7 @@ test('stamp a surface on one visible block from the workshop, undo and redo, the
 test('reuse a pattern after reload, transfer a copy through My library and delete just the selected copy', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
+    await button(page, 'More tools').click();
     const open = async () => {
         await button(page, 'Drawing options').click();
         await button(page, 'Pixel patterns').click();
@@ -707,6 +720,7 @@ test('reuse a pattern after reload, transfer a copy through My library and delet
     await expect(page.getByText('Pattern deleted.', { exact: true })).toBeVisible();
     await expect(button(page, 'Export Reef')).toHaveCount(1);
     await page.reload();
+    await button(page, 'More tools').click();
     await open();
     await button(page, 'My patterns').click();
     await expect(button(page, 'Use Reef')).toHaveCount(1);

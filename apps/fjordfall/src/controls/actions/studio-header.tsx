@@ -29,9 +29,12 @@ interface StudioHeaderProps {
 
 export function StudioHeader({ studio, audio, challengeState, home, resume }: StudioHeaderProps) {
     const menu = useRef<HTMLDialogElement>(null);
-    const { mode, draft } = studio.snapshot();
+    const { mode, draft, pending, world } = studio.snapshot();
     const workshop = mode === 'Create' && draft;
     const back = useCreationBack(studio, home);
+    const placing = mode === 'Build' && pending;
+    const previous = !studio.room && mode !== 'Draw' &&
+        <button className="creation-back" aria-label="Back one stage" onClick={back}>Back</button>;
 
     function tryDraft() {
         if (workshop) {
@@ -44,16 +47,22 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
         <header onSubmitCapture={() => audio.unlock()}>
             <div className="studio-bar">
                 <HomeButton studio={studio} home={home} />
+                {placing && previous}
                 <LibraryMenu home={home} studio={studio} menu={menu} />
-                <History studio={studio} />
+                {placing
+                    ? (
+                        <div className="placement-world">
+                            <strong>Place {placing.name}</strong>
+                            <small>{world.name}</small>
+                        </div>
+                    )
+                    : <History studio={studio} />}
                 {workshop && <ObjectCommands studio={studio} item={workshop} />}
                 <SaveState studio={studio} showWorlds={() => showWorlds(menu.current, studio)} />
-                <EnterWorld studio={studio} audio={audio} resume={resume} />
+                {!placing && <EnterWorld studio={studio} audio={audio} resume={resume} />}
             </div>
             <nav>
-                {!studio.room && mode !== 'Draw' && (
-                    <button className="creation-back" aria-label="Back one stage" onClick={back}>Back</button>
-                )}
+                {!placing && previous}
                 <button aria-pressed={mode === 'Draw'} onClick={() => studio.mode('Draw')}>
                     <Pencil />Draw
                 </button>
@@ -62,7 +71,7 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                     : mode === 'Draw'
                     ? <ResumePaper studio={studio} />
                     : null)}
-                <button aria-pressed={mode === 'Create'} onClick={() => studio.mode('Create')}>
+                <button className="create-tab" aria-pressed={mode === 'Create'} onClick={() => studio.mode('Create')}>
                     <Boxes />
                     <span>Create 3D</span>
                 </button>

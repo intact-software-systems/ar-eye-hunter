@@ -47,6 +47,7 @@ test('pin and restore personal shortcuts without changing a drawing or resetting
     await expect(button(page, 'Shortcut 1 Live 3D')).toHaveAttribute('aria-pressed', 'true');
     await expect(button(page, 'Hide preview')).toBeVisible();
     await button(page, 'Redo').click();
+    await button(page, 'More tools').click();
     await expect(button(page, 'Clear')).toBeVisible();
     await expect(button(page, 'Try the trout')).toHaveCount(0);
     await expect(page.getByLabel('Rotate drawing in 3D')).toBeVisible();
@@ -103,6 +104,7 @@ test('use the build preset and suspend shortcuts during placement', async ({ pag
     await page.keyboard.press('1');
     await expect(button(page, 'Place')).toBeVisible();
     await button(page, 'Place').click();
+    await button(page, 'Edit tools').click();
     await button(page, 'Shortcut 1 Games').click();
     await expect(button(page, 'Create game')).toBeVisible();
     await expect(button(page, 'Creation 1')).toHaveCount(0);
@@ -220,6 +222,7 @@ test('explorer can select, clear and reselect an object without starting placeme
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
+    await button(page, 'Edit tools').click();
     await button(page, 'Shortcut 3 Deselect').click();
     await expect(button(page, 'Shortcut 3 Deselect')).toBeDisabled();
     await button(page, 'Shortcut 2 Previous').click();
@@ -236,6 +239,7 @@ test('pinned mirror adds and removes horizontal symmetry without losing the chos
     await advanced(page, 'Sculptor');
     await apply(page);
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Drawing options').click();
     const symmetry = page.getByLabel('Drawing symmetry');
     await symmetry.selectOption('Top and bottom');

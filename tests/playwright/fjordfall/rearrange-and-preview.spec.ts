@@ -24,6 +24,7 @@ async function mark(page: Page, x: number, y: number) {
 
 test('rotate and resize a triangular copy without duplicating a mark outside the lasso', async ({ page, browserName, hasTouch }) => {
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Colour #cc4144').click();
     await mark(page, 22, 22);
     await button(page, 'Colour #5d83da').click();
@@ -132,6 +133,7 @@ test('trace a car without writing the guide or adding undo steps', async ({ page
 
 test('move the preview clear of the canvas and keep the first stroke after docking', async ({ page, hasTouch }) => {
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Drawing options').click();
     await page.getByLabel('Live 3D preview').check();
     await button(page, 'Done').click();
@@ -180,6 +182,7 @@ test('move the preview clear of the canvas and keep the first stroke after docki
 
 test('moving a zoomed preview leaves the same drawing cell under the centre', async ({ page }) => {
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Drawing options').click();
     await page.getByLabel('Live 3D preview').check();
     await button(page, 'Done').click();
@@ -207,6 +210,7 @@ test('moving a zoomed preview leaves the same drawing cell under the centre', as
 
 test('fit pattern preview to a small patch of ink on a phone', async ({ page }) => {
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await mark(page, 22, 22);
     await mark(page, 27, 24);
     await button(page, 'Drawing options').click();

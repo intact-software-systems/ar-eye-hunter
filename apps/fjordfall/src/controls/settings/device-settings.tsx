@@ -49,6 +49,7 @@ interface DevicePreferencesProps {
 
 const DeviceContext = createContext<Settings | null>(null);
 const notices = {
+    advanced: { label: 'Advanced tools', failure: 'This choice lasts for this session.' },
     explorer: { label: 'Explorer', failure: 'This explorer lasts for this session.' },
     sound: { label: 'Sound', failure: 'Sound settings last for this session.' },
     touch: { label: 'Touch controls', failure: 'These controls last for this session.' },
@@ -56,6 +57,14 @@ const notices = {
     workspace: { label: 'Layout', failure: 'This layout lasts for this session.' },
     wildlife: { label: 'Ambient wildlife', failure: 'This choice lasts for this session.' }
 };
+
+export function useAdvancedSettings() {
+    const settings = useContext(DeviceContext);
+    if (!settings) {
+        throw new Error('Advanced tools need device preferences.');
+    }
+    return settings;
+}
 
 export function useWorkspaceLayout() {
     return useContext(DeviceContext)?.workspace ?? defaultWorkspace;
@@ -93,6 +102,7 @@ export function useSoundSettings() {
 function useStoredChoices(audio: SoundBank) {
     // Keep audio and ambient movement quiet until the saved choices arrive.
     const [choices, apply] = useState<DeviceChoices>({
+        advanced: [],
         explorer: defaultExplorer,
         sound: { muted: true, cues: true },
         touch: defaultLayout,

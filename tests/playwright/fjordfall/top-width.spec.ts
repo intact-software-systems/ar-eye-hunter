@@ -3,6 +3,7 @@ import { button, picture, worldFile } from './studio-controls.ts';
 
 async function sailboat(page: Page) {
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     const box = (await page.getByLabel('Drawing canvas').boundingBox())!;
     const cell = Math.min(box.width, box.height) / 64;
     const x = box.x + box.width / 2 - 31.5 * cell, y = box.y + box.height / 2 - 31.5 * cell;

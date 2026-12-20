@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { button, drawInQuickWorld, fillSquare, worldFile } from './studio-controls.ts';
+import { button, drawInQuickWorld, fillSquare, placementPrecision, worldFile } from './studio-controls.ts';
 
 test('sink stationary treasure, reposition and cancel without changing its saved depth', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
@@ -14,6 +14,7 @@ test('sink stationary treasure, reposition and cancel without changing its saved
     }
     await expect(button(page, 'Hide underwater')).toBeInViewport({ ratio: .98 });
     await button(page, 'Lower to bottom').click();
+    await placementPrecision(page);
     const height = page.getByRole('spinbutton', { name: 'Height (m)' });
     const shallow = Number(await height.inputValue());
     await button(page, 'Hide underwater').click();
@@ -26,7 +27,8 @@ test('sink stationary treasure, reposition and cancel without changing its saved
     await expect.poll(async () => (await canvas.boundingBox())!.height).toBeGreaterThan(398);
     await expect(button(page, 'Place')).toBeInViewport({ ratio: .98 });
     await button(page, 'Place').click();
-    await button(page, 'Reposition').click();
+    await button(page, 'Move again').click();
+    await placementPrecision(page);
     await button(page, 'Raise to surface').click();
     await expect(height).toHaveValue('0');
     await button(page, 'Cancel').click();
@@ -49,6 +51,7 @@ test('retry a blocked road after a turn and cycle available spots without commit
     await expect(button(page, 'Try nearby road')).toBeInViewport({ ratio: .98 });
     await button(page, 'Try nearby road').click();
     await expect(button(page, 'Place')).toBeEnabled();
+    await placementPrecision(page);
     const z = page.getByRole('spinbutton', { name: 'Z', exact: true });
     const before = await z.inputValue();
     await button(page, 'Next road spot').click();

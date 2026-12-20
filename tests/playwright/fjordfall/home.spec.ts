@@ -32,8 +32,10 @@ test('open the lagoon and start a sketch or continue without replacing it', asyn
     await expect(button(page, 'Continue')).toBeVisible();
     await picture(page, 'returning');
     await button(page, 'Continue').click();
+    await button(page, 'More tools').click();
     await expect(button(page, 'Clear')).toBeVisible();
     await page.reload();
+    await button(page, 'More tools').click();
     await expect(button(page, 'Clear')).toBeVisible();
 });
 

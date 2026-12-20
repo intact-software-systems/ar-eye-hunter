@@ -1,17 +1,13 @@
 import { expect, test } from '@playwright/test';
 
-import {
-    button,
-    drawInQuickWorld,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { button, drawInQuickWorld, picture, placementPrecision, worldFile } from './studio-controls.ts';
 
 test('compare nearby placement surfaces, recover a missing surface and place once', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
+    await placementPrecision(page);
     const x = page.getByRole('spinbutton', { name: 'X', exact: true });
     const height = page.getByRole('spinbutton', { name: 'Height' });
     await page.getByRole('checkbox', { name: 'Grid snap' }).check();
@@ -62,18 +58,28 @@ test('find water for an arbitrary drawing in Archipelago', async ({ page }) => {
 test('a missing surface still blocks a valid old spot with tools closed and after reopening', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 780 });
     await page.goto('/');
-    for (const step of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Water', 'Hide tools']) {
+    for (
+        const step of [
+            'Start drawing',
+            'Try the trout',
+            'Make 3D',
+            'Bring into my world',
+            'Water',
+            'More tools',
+            'Hide tools'
+        ]
+    ) {
         await button(page, step).click();
     }
     await expect(button(page, 'Keep here')).toBeDisabled({ timeout: 1500 });
     for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }, { width: 1280, height: 800 }]) {
         await page.setViewportSize(size);
         await expect(page.getByText(/Choose a landscape with water/)).toBeInViewport({ ratio: .98, timeout: 1500 });
-        for (const action of ['Visit Archipelago', 'Cancel', 'Keep here', 'Show tools']) {
+        for (const action of ['Visit Archipelago', 'Cancel', 'Keep here', 'More tools']) {
             await expect(button(page, action)).toBeInViewport({ ratio: .98, timeout: 1500 });
         }
     }
-    await button(page, 'Show tools').click();
+    await button(page, 'More tools').click();
     await button(page, 'Rotate').click();
     await expect(button(page, 'Keep here')).toBeDisabled();
     await expect(button(page, 'Preview')).toBeVisible();
@@ -90,7 +96,7 @@ test('a dry island offers a water visit without moving an existing creation to a
     await page.goto('/');
     await button(page, 'Choose world').click();
     await drawInQuickWorld(page, 'Sky Islands');
-    for (const step of ['Try the trout', 'Make 3D', 'Bring into my world', 'Water', 'Hide tools']) {
+    for (const step of ['Try the trout', 'Make 3D', 'Bring into my world', 'Water', 'More tools', 'Hide tools']) {
         await button(page, step).click();
     }
     await expect(button(page, 'Visit Archipelago')).toBeVisible({ timeout: 1500 });
@@ -98,7 +104,7 @@ test('a dry island offers a water visit without moving an existing creation to a
     await button(page, 'Keep here').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const original = (await worldFile(page)).world;
-    for (const step of ['Close', 'Reposition', 'Water', 'Hide tools']) {
+    for (const step of ['Close', 'Move again', 'Water', 'More tools', 'Hide tools']) {
         await button(page, step).click();
     }
     await expect(button(page, 'Keep here')).toBeDisabled();

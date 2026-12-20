@@ -9,6 +9,7 @@ import {
 async function drawDragon(page: Page) {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Colour #ab74ce').click();
     await button(page, 'Ellipse').click();
     const canvas = page.getByLabel('Drawing canvas');
@@ -78,6 +79,7 @@ test('give one dragon wing a sunset palette and undo the whole recolouring', asy
 test('see a covered mark while colouring its layer or part and leave its cover alone', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Colour #ab74ce').click();
     const canvas = page.getByLabel('Drawing canvas');
     await canvas.click();

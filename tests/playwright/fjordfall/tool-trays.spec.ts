@@ -5,7 +5,7 @@ import {
     type Page
 } from '@playwright/test';
 
-import { button } from './studio-controls.ts';
+import { button, placementPrecision } from './studio-controls.ts';
 
 test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
@@ -21,6 +21,7 @@ for (const mode of ['Create', 'Build']) {
         }
         else {
             await button(page, 'Place in world').click();
+            await placementPrecision(page);
         }
         await button(page, 'Expand tools').click();
         const field = mode === 'Create'
@@ -50,6 +51,7 @@ for (const mode of ['Create', 'Build']) {
         if (mode === 'Build') {
             await button(page, 'Place in world').click();
             await button(page, 'Place').click();
+            await button(page, 'Edit tools').click();
             await button(page, 'Hide tools').click();
         }
         const toggle = button(page, mode === 'Create' ? 'Paint' : 'Show tools');
@@ -75,6 +77,7 @@ for (const mode of ['Create', 'Build']) {
 
 test('keep the scene available beside expanded landscape tools', async ({ page }) => {
     await button(page, 'Place in world').click();
+    await button(page, 'More tools').click();
     await page.setViewportSize({ width: 568, height: 320 });
     await button(page, 'Expand tools').click();
     await expect(page.getByLabel('Fjordfall landscape')).toBeVisible({ timeout: 2000 });
@@ -82,7 +85,7 @@ test('keep the scene available beside expanded landscape tools', async ({ page }
 });
 
 test('keep Amount and Save rule reachable together when the keyboard reduces available height', async ({ page }) => {
-    for (const name of ['Place in world', 'Place', 'Advanced rules · 0', 'Add rule']) {
+    for (const name of ['Place in world', 'Place', 'Edit tools', 'Advanced rules · 0', 'Add rule']) {
         await button(page, name).click();
     }
     await page.getByLabel('When').selectOption('Touch begins');

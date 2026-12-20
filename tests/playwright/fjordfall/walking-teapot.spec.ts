@@ -31,6 +31,7 @@ async function drawPot(page: Page) {
 test('walk my blinking teapot and recover its wagging handle offline', async ({ page, context }) => {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await drawPot(page);
     await button(page, 'Make 3D').click();
     await button(page, 'Bring to life').click();
@@ -43,6 +44,7 @@ test('walk my blinking teapot and recover its wagging handle offline', async ({ 
     await button(page, 'Keep for later').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
+    await button(page, 'Edit tools').click();
     await button(page, 'Parts').click();
     await button(page, 'Rectangle').click();
     const field = page.getByLabel('Select painted columns');

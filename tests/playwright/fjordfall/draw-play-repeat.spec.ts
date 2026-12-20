@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
 import { failDatabaseOpen } from './fail-database-open.ts';
-import { button, picture, worldFile } from './studio-controls.ts';
+import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
 
 async function tap(page: Page, ...labels: string[]) {
     for (const label of labels) {
@@ -128,7 +128,7 @@ test('a preview is distinct from a saved home and retrying the same spot leaves 
     await tap(page, 'Bring into my world');
     await expect(button(page, 'Preview')).toBeVisible();
     await expect(button(page, 'Saved')).toHaveCount(0);
-    await expect(page.getByText('Finding a home · Fjordfall')).toBeVisible();
+    await expect(page.locator('.placement-world').getByText('Fjordfall')).toBeVisible();
     await expect(button(page, 'Keep here')).toBeInViewport({ ratio: .98 });
     await picture(page, 'before');
     await button(page, 'Keep here').dblclick();
@@ -136,7 +136,7 @@ test('a preview is distinct from a saved home and retrying the same spot leaves 
     await picture(page, 'after');
     const { world } = await worldFile(page);
     expect(world.objects).toHaveLength(1);
-    await tap(page, 'Close', 'Reposition', 'Rotate', 'Keep here');
+    await tap(page, 'Close', 'Move again', 'Rotate', 'Keep here');
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();
     const { world: rotated } = await worldFile(page);
     expect(rotated.objects).toHaveLength(1);
@@ -148,6 +148,7 @@ test('a failed archive keeps the intended pose through an offline interruption',
     await page.goto('/');
     await tap(page, 'Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Rotate', 'Air');
     await expect(button(page, 'Preview')).toBeVisible();
+    await placementPrecision(page);
     const x = page.getByRole('spinbutton', { name: 'X', exact: true });
     const z = page.getByRole('spinbutton', { name: 'Z', exact: true });
     const position = { x: Number(await x.inputValue()), z: Number(await z.inputValue()) };
@@ -161,6 +162,7 @@ test('a failed archive keeps the intended pose through an offline interruption',
     await context.setOffline(true);
     await page.reload();
 
+    await placementPrecision(page);
     await expect(x).toHaveValue(String(position.x));
     await expect(z).toHaveValue(String(position.z));
     await tap(page, 'Keep here');

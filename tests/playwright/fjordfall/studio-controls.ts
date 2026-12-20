@@ -68,6 +68,7 @@ export async function place(page: Page) {
     await button(page, 'Place in world').click();
     await expect(page.getByText('Place Creation 1')).toBeVisible();
     await button(page, 'Place').click();
+    await button(page, 'Edit tools').click();
     await expect(button(page, 'Drive')).toBeAttached();
 }
 export async function worldFile(page: Page) {
@@ -94,13 +95,19 @@ export async function hasDrawingAndWater({ bytes, drawing, minimumWater = .2 }: 
     image.src = 'data:image/png;base64,' + bytes;
     await image.decode();
     const canvas = document.createElement('canvas');
-    const w = canvas.width = image.width, h = canvas.height = image.height;
+    const w = canvas.width = image.width;
+    const h = canvas.height = image.height;
     const context = canvas.getContext('2d')!;
     context.drawImage(image, 0, 0);
     const pixels = context.getImageData(0, 0, w, h).data;
-    let orange = 0, gold = 0, red = 0, turquoise = 0;
+    let orange = 0;
+    let gold = 0;
+    let red = 0;
+    let turquoise = 0;
     for (let i = 0; i < pixels.length; i += 4) {
-        const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+        const r = pixels[i];
+        const g = pixels[i + 1];
+        const b = pixels[i + 2];
         if (r > 165 && r > g + 48 && g > b + 12) {
             if (drawing === 'whole trout') {
                 const pixel = i / 4;
@@ -153,6 +160,7 @@ export async function drawSquare(page: Page) {
 }
 
 export async function fillSquare(page: Page) {
+    await button(page, 'More tools').click();
     await button(page, 'Rectangle').click();
     const canvas = page.getByLabel('Drawing canvas');
     const box = (await canvas.boundingBox())!;
@@ -203,4 +211,9 @@ export async function drawBoot(page: Page) {
 export async function changePlaySpeed(page: Page, rate: '0' | '0.25' | '1') {
     await button(page, 'Play menu').click();
     await page.getByRole('combobox', { name: 'Play speed' }).selectOption(rate);
+}
+
+export async function placementPrecision(page: Page) {
+    await button(page, 'More tools').click();
+    await page.getByText('Advanced', { exact: true }).click();
 }

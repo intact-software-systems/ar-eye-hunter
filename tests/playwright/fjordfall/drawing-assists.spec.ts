@@ -29,7 +29,8 @@ async function stroke(page: Page, points: number[][], preview?: 'touch' | 'mouse
             await page.mouse.down();
         }
     }
-    const shown = preview ? await canvas.screenshot() : undefined;
+    const bitmap = () => canvas.evaluate((node: HTMLCanvasElement) => node.toDataURL());
+    const shown = preview ? await bitmap() : undefined;
     if (touch) {
         await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await touch.detach();
@@ -38,13 +39,14 @@ async function stroke(page: Page, points: number[][], preview?: 'touch' | 'mouse
         await page.mouse.up();
     }
     if (shown) {
-        expect(shown.equals(await canvas.screenshot())).toBe(true);
+        expect(await bitmap()).toEqual(shown);
     }
 }
 
 test.beforeEach(async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Colour #cc4144').click();
 });
 

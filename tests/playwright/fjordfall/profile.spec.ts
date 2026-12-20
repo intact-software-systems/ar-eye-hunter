@@ -3,6 +3,7 @@ import { button, picture, worldFile } from './studio-controls.ts';
 
 async function drawCar(page: Page) {
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     const rect = (await page.getByLabel('Drawing canvas').boundingBox())!;
     const unit = Math.min(rect.width, rect.height) / 64;
     const x = rect.x + rect.width / 2 - 31.5 * unit, y = rect.y + rect.height / 2 - 31.5 * unit;

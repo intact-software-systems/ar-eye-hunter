@@ -4,11 +4,7 @@ import {
     type Page
 } from '@playwright/test';
 
-import {
-    button,
-    picture,
-    place
-} from './studio-controls.ts';
+import { button, picture, place, placementPrecision } from './studio-controls.ts';
 
 async function checkModes(page: Page, active: string) {
     const navigation = page.getByRole('navigation');
@@ -32,6 +28,7 @@ test('turn, shape and paint a draft, undo the paint and return from Bring to lif
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
+    await button(page, 'More tools').click();
     await checkModes(page, 'Draw');
     await expect(button(page, 'Make 3D')).toBeInViewport({ ratio: 1 });
     await picture(page, 'bottom-draw');
@@ -63,6 +60,7 @@ test('turn, shape and paint a draft, undo the paint and return from Bring to lif
     await button(page, 'Shape').click();
     await expect(style).toHaveValue('Round');
     await button(page, 'Draw').click();
+    await button(page, 'More tools').click();
     await checkModes(page, 'Draw');
 });
 
@@ -77,6 +75,7 @@ test('keep phone navigation below the world and drawing after placing an inert c
     await picture(page, 'bottom-landscape');
     await button(page, 'Place').click();
     await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
+    await button(page, 'More tools').click();
     await checkModes(page, 'Draw');
     await expect(button(page, 'Make 3D')).toBeInViewport({ ratio: 1 });
     await button(page, 'Help').click();
@@ -92,6 +91,7 @@ test('keep Place and Cancel in reach above phone navigation while adjusting the 
     for (const name of ['Try the trout', 'Make 3D', 'Place in world']) {
         await button(page, name).click();
     }
+    await placementPrecision(page);
     for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 320, height: 568 }]) {
         await page.setViewportSize(viewport);
         const grid = page.getByLabel('Grid snap');
@@ -114,6 +114,7 @@ test('explain disabled placement next to the action even when the phone sheet is
     for (const name of ['Try the trout', 'Make 3D', 'Place in world']) {
         await button(page, name).click();
     }
+    await placementPrecision(page);
     const x = page.getByRole('spinbutton', { name: 'X', exact: true });
     await x.fill('35');
     const reason = page.getByText('Place entirely on the banks or bridge.');
@@ -126,11 +127,12 @@ test('explain disabled placement next to the action even when the phone sheet is
     await page.setViewportSize({ width: 568, height: 320 });
     await expect.soft(reason).toBeInViewport({ ratio: 1, timeout: 1000 });
     await expect.soft(button(page, 'Cancel')).toBeInViewport({ ratio: 1, timeout: 1000 });
-    await button(page, 'Show tools').click();
+    await placementPrecision(page);
     await x.fill('0');
     await expect(reason).toHaveCount(0);
     await button(page, 'Hide tools').click();
     await button(page, 'Place').click();
+    await button(page, 'Edit tools').click();
     await expect(button(page, 'Creation 1')).toBeVisible();
 });
 
@@ -245,6 +247,9 @@ test('keep project, save, history and mode controls in place while switching edi
         const frame = await readFrame(page, 'Create');
         for (const mode of ['Draw', 'Build', 'Create']) {
             await button(page, mode).click();
+            if (mode === 'Draw') {
+                await button(page, 'More tools').click();
+            }
             expect(await readFrame(page, mode)).toEqual(frame);
         }
         await expect(name).toHaveValue('Harbour trout');

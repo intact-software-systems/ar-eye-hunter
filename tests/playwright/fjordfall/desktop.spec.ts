@@ -15,13 +15,15 @@ import {
 
 async function drawBarrier(page: Page, z: number) {
     await button(page, 'Draw').last().click();
+    await button(page, 'More tools').click();
     await button(page, 'Rectangle').click();
     const field = page.getByLabel('Drawing canvas');
     const box = await field.boundingBox();
     if (!box) {
         throw new Error('Drawing area missing');
     }
-    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
     await page.mouse.move(x - 90, y - 50);
     await page.mouse.down();
     await page.mouse.move(x + 90, y + 50, { steps: 5 });
@@ -47,6 +49,7 @@ test('a touch rule opens another object and lets the fish through a closed gate'
     await page.keyboard.up('w');
     await button(page, 'Edit world').click();
     await drawBarrier(page, 6);
+    await button(page, 'Edit tools').click();
     await button(page, 'Shape').click();
     await page.getByText('Properties', { exact: true }).click();
     await page.getByLabel('Solid').uncheck();
@@ -95,7 +98,8 @@ test('a save finishing during the next stroke preserves both gestures', async ({
     await page.goto('/#studio');
     const field = page.getByLabel('Drawing canvas');
     const box = (await field.boundingBox())!;
-    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
     await page.evaluate(holdWorldWrite);
     await page.mouse.click(x - 80, y - 80);
     await expect(button(page, 'Saving')).toBeVisible();
@@ -166,6 +170,7 @@ test('other tabs cannot overwrite newer worlds by switching or editing', async (
     await button(other, 'Worlds').click();
     await button(other, 'New world').click();
     await expect(button(other, 'Try the trout')).toBeVisible();
+    await button(page, 'More tools').click();
     await button(page, 'Clear').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(other, 'Worlds').click();

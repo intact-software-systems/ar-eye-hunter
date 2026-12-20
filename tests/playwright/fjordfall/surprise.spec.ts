@@ -47,6 +47,7 @@ test('surprise me offers a new editable mix each time without changing my origin
 test('surprise explains when there is no room for any parts', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Fill').click();
     await page.getByLabel('Drawing canvas').click();
     await button(page, 'Make it magical').click();

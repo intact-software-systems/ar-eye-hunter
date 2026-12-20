@@ -10,6 +10,7 @@ test('Tab reaches the paper and keyboard strokes share Undo and Make 3D', async 
     await page.goto('/');
     await button(page, 'Start drawing').click();
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Drawing options').press('Shift+Tab');
     const paper = page.getByLabel('Drawing canvas');
     await expect(paper).toBeFocused({ timeout: 2000 });
@@ -29,6 +30,7 @@ test('light paper makes dark ink visible without painting the background', async
     await page.goto('/');
     await button(page, 'Start drawing').click();
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Colour #12151c').click();
     const paper = page.getByLabel('Drawing canvas');
     await paper.click();
@@ -50,6 +52,7 @@ test('follow the keyboard cursor to the edge on zoomed paper and keep its positi
     await page.goto('/');
     await button(page, 'Start drawing').click();
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     const paper = page.getByLabel('Drawing canvas');
     const { x, y, width, height } = (await paper.boundingBox())!;
     await paper.dispatchEvent('wheel', { deltaY: -1000, clientX: x + width / 2, clientY: y + height / 2 });
@@ -114,6 +117,7 @@ for (const width of [320, 390]) {
                 expect.soft(Math.max(...edge)).toBeGreaterThan(105);
             }
         }
+        await button(page, 'More tools').click();
         await button(page, 'Drawing options').click();
         await expect(page.getByLabel('Light paper')).toBeChecked();
         await button(page, 'Done').click();

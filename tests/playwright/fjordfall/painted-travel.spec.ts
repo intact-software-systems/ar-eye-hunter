@@ -8,6 +8,7 @@ async function paintPair(page: Page, travel: 'Drive' | 'Walk') {
     await page.goto('/');
     await button(page, 'Start drawing').click();
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     const paper = page.getByLabel('Drawing canvas');
     const box = (await paper.boundingBox())!;
     const size = Math.min(box.width, box.height);

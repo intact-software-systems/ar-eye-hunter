@@ -50,6 +50,9 @@ export async function saveRelease(session: StudioSession, release: WorldLibrary.
             session.publish({ ...build, ...saved, selected: release.item.id, tool: 'Orbit' });
         }
         if (!saved.draftNotice && !saved.notice) {
+            if (view.mode === 'Build' && session.view.world === saved.world) {
+                session.publish({ arrival: session.selection }, 'transient');
+            }
             return saved.world;
         }
     }

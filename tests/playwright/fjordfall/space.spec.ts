@@ -3,6 +3,7 @@ import { button, picture, worldFile } from './studio-controls.ts';
 
 async function drawPanel(page: Page) {
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Rectangle').click();
     const rect = (await page.getByLabel('Drawing canvas').boundingBox())!;
     const step = Math.min(rect.width, rect.height) / 64;

@@ -25,6 +25,7 @@ test('return from swimming and placement without losing the drawing', async ({ p
 test('go straight from paper to a parked preview and resume it offline', async ({ page, context }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
+    await button(page, 'More tools').click();
     await button(page, 'Place drawing').click();
     await expect(button(page, 'Place')).toBeVisible();
     await button(page, 'Back one stage').click();
@@ -115,6 +116,7 @@ test('see four creation stages on paper and try movement without hunting through
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
+    await button(page, 'More tools').click();
     for (const name of ['Draw', 'Create 3D', 'Animate', 'Place drawing', 'Build', 'Guide']) {
         await expect(button(page, name)).toBeInViewport({ ratio: 1, timeout: 1700 });
     }
@@ -132,7 +134,7 @@ for (
 ) {
     test('choose float or still directly from Animate · ' + motion, async ({ page }) => {
         await page.goto('/#studio');
-        for (const name of ['Try the trout', 'Animate', motion, 'Back']) {
+        for (const name of ['Try the trout', 'More tools', 'Animate', motion, 'Back']) {
             await button(page, name).click({ timeout: 5000 });
         }
         await expect(button(page, motion)).toBeFocused();
@@ -152,7 +154,7 @@ test('use browser Back on paper and continue the same drawing', async ({ page })
 
 test('Escape from Swim returns one step to the movement choices', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Animate', 'Swim']) {
+    for (const name of ['Try the trout', 'More tools', 'Animate', 'Swim']) {
         await button(page, name).click();
     }
     await page.keyboard.press('Escape');
@@ -164,12 +166,14 @@ test('Animate from paper resumes a parked swim before offering a fresh one', asy
     for (
         const name of [
             'Try the trout',
+            'More tools',
             'Animate',
             'Swim',
             'Choose world',
             'Archipelago',
             'Back to Shape',
             'Draw',
+            'More tools',
             'Animate'
         ]
     ) {

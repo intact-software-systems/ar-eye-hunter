@@ -75,7 +75,7 @@ test('two friends with same-named homes still get distinct place labels', async 
 
 test('see the layer thickness and offset change before drawing on it', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Layers', 'Add layer']) {
+    for (const name of ['Try the trout', 'More tools', 'Layers', 'Add layer']) {
         await button(page, name).click();
     }
     await page.getByRole('combobox', { name: 'Layer depth', exact: true }).selectOption('2');

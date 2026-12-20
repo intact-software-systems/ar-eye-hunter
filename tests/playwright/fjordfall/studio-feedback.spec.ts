@@ -88,6 +88,7 @@ for (const theme of ['Light', 'Dark', 'High contrast']) {
         await page.getByLabel('Interface theme').selectOption(theme);
         await button(page, 'Close').click();
         await button(page, 'Start drawing').click();
+        await button(page, 'More tools').click();
         const more = button(page, 'More starters');
         for (const [width, height] of [[320, 480], [320, 520], [480, 320], [568, 320]]) {
             await page.setViewportSize({ width, height });

@@ -15,6 +15,7 @@ test('open Fjordfall and recover a saved drawing without secure-context APIs', a
     await expect(button(page, 'Saved')).toBeVisible();
 
     await page.reload();
+    await button(page, 'More tools').click();
     await expect(button(page, 'Clear')).toBeVisible();
     await expect(button(page, 'Worlds')).toContainText('Highlands');
 });

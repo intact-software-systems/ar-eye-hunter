@@ -51,6 +51,7 @@ export interface StudioView {
         candidate: string;
     } | undefined;
     readonly selected: string;
+    readonly arrival?: WorldObject;
     readonly multi?: readonly string[];
     readonly companions?: readonly WorldObject[];
     readonly mode: StudioMode;
@@ -165,6 +166,7 @@ export function updateStudioView(view: StudioView, change: Partial<StudioView>) 
     const draftCopyOf = 'draft' in change && change.draft?.id !== view.draft?.id ? undefined : view.draftCopyOf;
     const next = {
         ...view,
+        arrival: clearTarget || change.pending || change.multi || change.target ? undefined : view.arrival,
         noticeKind: change.notice === undefined ? view.noticeKind : change.noticeKind,
         revision,
         outline: resolveOutlinePreview(view, change),

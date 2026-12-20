@@ -133,6 +133,7 @@ test(
 test('keep the layered drawing in My library after placement and reopen a fresh editable copy', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
+    await button(page, 'More tools').click();
     await button(page, 'Layers').click();
     await button(page, 'Duplicate layer').click();
     await page.getByRole('combobox', { name: 'Layer depth' }).selectOption('3');
@@ -142,6 +143,7 @@ test('keep the layered drawing in My library after placement and reopen a fresh 
     await page.getByLabel('Object name').press('Enter');
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
+    await button(page, 'Edit tools').click();
     await expect(button(page, 'Edit creation')).toBeVisible();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
@@ -151,6 +153,7 @@ test('keep the layered drawing in My library after placement and reopen a fresh 
     await button(page, 'Edit a copy').click();
     await expect(page.getByLabel('Object name')).toHaveValue('Salmon');
     await button(page, 'Draw').click();
+    await button(page, 'More tools').click();
     await button(page, 'Layers').click();
     await expect(page.getByRole('combobox', { name: 'Layer depth' })).toHaveValue('3');
     await button(page, 'Delete layer').click();
@@ -171,6 +174,7 @@ async function saveDeeperTroutRevision(page: Page) {
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
+    await button(page, 'Edit tools').click();
     await expect(button(page, 'Edit creation')).toBeVisible();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(page, 'Worlds').click();

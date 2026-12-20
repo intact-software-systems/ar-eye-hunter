@@ -10,6 +10,7 @@ test('sample a face, gloss its block and undo a whole layer in one step', async 
     for (
         const name of [
             'Try the trout',
+            'More tools',
             'Layers',
             'Duplicate layer',
             'Done',

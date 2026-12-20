@@ -169,6 +169,7 @@ test('give a butterfly independent wings and antennae', async ({ page, hasTouch 
 test('undoing a fill clears the selection within that opening', async ({ page, hasTouch }) => {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Ellipse').click();
     const box = (await page.getByLabel('Drawing canvas').boundingBox())!;
     const cell = Math.min(box.width, box.height) / 64;

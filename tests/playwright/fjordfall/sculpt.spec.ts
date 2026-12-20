@@ -8,6 +8,7 @@ async function front(page: Page) {
     await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state);
     await page.context().setOffline(true);
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Rectangle').click();
     const rect = (await page.getByLabel('Drawing canvas').boundingBox())!;
     const step = Math.min(rect.width, rect.height) / 64;

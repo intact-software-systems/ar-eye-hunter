@@ -32,7 +32,7 @@ test('changing one copy preserves the original through Undo', async ({ page }) =
     expect(objects).toHaveLength(2);
     expect(objects).toContainEqual(original);
     const copy = objects.find((item) => item.id !== original.id)!;
-    for (const name of ['Close', 'Reposition', 'Rotate', 'Place']) {
+    for (const name of ['Close', 'Move again', 'Rotate', 'Place']) {
         await button(page, name).click();
     }
     const revised = (await worldFile(page)).world.objects;

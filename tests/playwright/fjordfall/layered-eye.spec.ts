@@ -11,6 +11,7 @@ test('keep the layered eye and animated tail when adding a fin after reload', as
     for (const name of ['Start drawing', 'Try the trout', 'Colour #f56726']) {
         await button(page, name).click();
     }
+    await button(page, 'More tools').click();
     const canvas = page.getByLabel('Drawing canvas');
     async function paintPupil() {
         const { width, height } = (await canvas.boundingBox())!;

@@ -11,6 +11,9 @@ export function useCreationBack(studio: Studio, home: () => void) {
         if (current.busy || studio.savingPlacement || studio.room) {
             return;
         }
+        if (current.pending && dismissPlacementTools()) {
+            return;
+        }
         if (current.pending && (current.editing || current.pending.id !== current.draft?.id)) {
             studio.cancelPlacement();
             return;
@@ -46,50 +49,73 @@ export function useCreationBack(studio: Studio, home: () => void) {
                 stages.push(mode);
             }
         }
-        function arm() {
-            if (!history.state?.creation) {
-                history.pushState({ creation: true }, '');
-            }
-        }
-        arm();
-        function previous() {
-            if (studio.savingPlacement) {
-                arm();
-                return;
-            }
-            const dialog = document.querySelector<HTMLDialogElement>('dialog[open]:focus-within') ??
-                document.querySelector<HTMLDialogElement>('dialog[open]');
-            if (dialog) {
-                const exit = dialog.querySelector<HTMLButtonElement>('[data-creation-back]');
-                if (exit) {
-                    exit.click();
-                }
-                else if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) {
-                    dialog.close();
-                }
-                arm();
-            }
-            else if (active) {
-                back();
-                arm();
-            }
-            else {
-                home();
-            }
-        }
-        function escape(event: KeyboardEvent) {
-            if (!active || event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) {
-                return;
-            }
-            event.preventDefault();
-            back();
-        }
-        window.addEventListener('popstate', previous);
-        window.addEventListener('keydown', escape);
-        return () => {
-            window.removeEventListener('popstate', previous);
-            window.removeEventListener('keydown', escape);
-        };
+        return listenForBack({ studio, active, back, home });
     }, [studio, world.id, mode, active, pending, editing, home]);
     return back;
+}
+
+function dismissPlacementTools() {
+    const tools = document.querySelector('.placement-tools');
+    const control = tools?.querySelector<HTMLElement>('.advanced-tools[open] > summary') ??
+        tools?.closest('.inspector')?.querySelector<HTMLButtonElement>('.sheet > button[aria-expanded=true]');
+    if (!control) {
+        return false;
+    }
+    control.click();
+    control.focus();
+    return true;
+}
+
+interface BackNavigation {
+    readonly studio: Studio;
+    readonly active: boolean;
+    readonly back: () => void;
+    readonly home: () => void;
+}
+
+function listenForBack({ studio, active, back, home }: BackNavigation) {
+    function arm() {
+        if (!history.state?.creation) {
+            history.pushState({ creation: true }, '');
+        }
+    }
+    arm();
+    function previous() {
+        if (studio.savingPlacement) {
+            arm();
+            return;
+        }
+        const dialog = document.querySelector<HTMLDialogElement>('dialog[open]:focus-within') ??
+            document.querySelector<HTMLDialogElement>('dialog[open]');
+        if (dialog) {
+            const exit = dialog.querySelector<HTMLButtonElement>('[data-creation-back]');
+            if (exit) {
+                exit.click();
+            }
+            else if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) {
+                dialog.close();
+            }
+            arm();
+        }
+        else if (active) {
+            back();
+            arm();
+        }
+        else {
+            home();
+        }
+    }
+    function escape(event: KeyboardEvent) {
+        if (!active || event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) {
+            return;
+        }
+        event.preventDefault();
+        back();
+    }
+    window.addEventListener('popstate', previous);
+    window.addEventListener('keydown', escape);
+    return () => {
+        window.removeEventListener('popstate', previous);
+        window.removeEventListener('keydown', escape);
+    };
 }

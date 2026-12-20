@@ -66,6 +66,7 @@ test('preview a hand-drawn boot with motion off and cancel without changing it',
 test('protect locked drawing colours in Magic paint and Surface effects', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
+    await button(page, 'More tools').click();
     await button(page, 'Layers').click();
     await button(page, 'Lock layer').click();
     await button(page, 'Done').click();

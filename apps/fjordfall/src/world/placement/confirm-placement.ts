@@ -93,4 +93,7 @@ function commitPlacement(session: StudioSession, target?: WorldObject) {
         }
     }
     select(session, pending.id);
+    if (!session.room) {
+        session.publish({ arrival: session.selection }, 'transient');
+    }
 }

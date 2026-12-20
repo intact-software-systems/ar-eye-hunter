@@ -123,7 +123,7 @@ test('Magical spares small marks by default while Full sparkle coats every unloc
 
 test('locked colours cannot be targeted by a finish', async ({ page }) => {
     await startBoot(page);
-    for (const step of ['Layers', 'Lock layer', 'Done', 'Make 3D', 'Paint', 'Try finishes']) {
+    for (const step of ['More tools', 'Layers', 'Lock layer', 'Done', 'Make 3D', 'Paint', 'Try finishes']) {
         await button(page, step).click();
     }
     await expect(button(page, 'Full sparkle')).toBeDisabled();

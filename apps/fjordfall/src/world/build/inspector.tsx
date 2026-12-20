@@ -21,7 +21,7 @@ import { BehaviorEditor } from '../../play/behavior-editor.tsx';
 import { Reconnect } from '../../rules/reconnect.tsx';
 import { RuleEditor, type RuleFocus } from '../../rules/rule-editor.tsx';
 import { Thumbnail } from '../../rules/target-picker.tsx';
-import type { FjordWorld, GroundPoint, WorldObject } from '../fjord-world.ts';
+import type { GroundPoint, WorldObject } from '../fjord-world.ts';
 import { Placement } from '../placement/placement.tsx';
 import type { Studio } from '../studio.ts';
 import { BrushTools } from './brush-tools.tsx';
@@ -30,6 +30,7 @@ import { GroupTools, toggleMember } from './group-tools.tsx';
 import { MachineConnections, MachineTrace } from './machine-connections.tsx';
 import { MovementSpeed, PhysicalProperties } from './physical-properties.tsx';
 import { signalPick, TraceSignal } from './trace-signal.tsx';
+import './arrival.css';
 
 function Properties({ studio, item }: RuleFocus) {
     return (
@@ -190,29 +191,17 @@ interface InspectorProps {
 type ObjectIntent = Exclude<BuildIntent, 'Landscape' | 'Games'>;
 
 interface WorkspaceToolsProps extends InspectorProps {
+    readonly focusSelection: boolean;
     readonly list: ObjectIntent;
     readonly chooseList: (list: ObjectIntent) => void;
 }
 
 export function Inspector(props: InspectorProps) {
     const [list, chooseList] = useState<ObjectIntent>('Objects');
-    const [arrival, placed] = useState<{ world: FjordWorld; object: string; }>();
+    const [editing, edit] = useState<WorldObject>();
     const { studio } = props;
-    const { mode, testing, draft, pending, world, selected, target, multi, status } = studio.snapshot();
-    useLayoutEffect(() => {
-        if (!arrival) {
-            return;
-        }
-        if (world !== arrival.world || selected !== arrival.object || pending || multi || mode !== 'Build' || target) {
-            placed(undefined);
-            return;
-        }
-        if (status !== 'Saved') {
-            return;
-        }
-        const timer = window.setTimeout(() => placed(undefined), 9000);
-        return () => window.clearTimeout(timer);
-    }, [arrival, world, selected, pending, multi, mode, target, status]);
+    const { mode, testing, draft, pending, world, arrival } = studio.snapshot();
+    const current = arrival && arrival === studio.selection && mode === 'Build' && !studio.room && !world.game && !testing;
     const editorMode = testing?.libraryReturn?.mode ?? mode;
     if (draft && (editorMode === 'Create' || testing?.candidate)) {
         return (
@@ -221,26 +210,23 @@ export function Inspector(props: InspectorProps) {
             </WorkshopPanel>
         );
     }
+    if (current && arrival !== editing) {
+        return <Arrival studio={studio} item={arrival} edit={() => edit(arrival)} />;
+    }
     return (
         <BuildTray key={pending ? 'placing' : 'editing'} studio={studio}>
-            {arrival?.world === world && !pending && selected && studio.canUndo &&
-                <Arrival studio={studio} />}
             {pending
-                ? <Placement studio={studio} item={pending} placed={(world) => placed({ world, object: pending.id })} />
-                : <WorkspaceTools {...props} list={list} chooseList={chooseList} />}
+                ? <Placement studio={studio} item={pending} />
+                : <WorkspaceTools {...props} focusSelection={!!current} list={list} chooseList={chooseList} />}
         </BuildTray>
     );
 }
 
-function Arrival({ studio }: { readonly studio: Studio; }) {
+function Arrival({ studio, item, edit }: RuleFocus & { readonly edit: () => void; }) {
     const { world, status } = studio.snapshot();
-    const item = studio.selection;
-    if (!item) {
-        return null;
-    }
     return (
-        <div className="placement-arrival">
-            <small role="status">
+        <aside className="placement-arrival">
+            <small role={status === 'Saved' || status === 'Saving' ? 'status' : 'alert'}>
                 {status === 'Saved'
                     ? item.name + ' lives here · Saved ✓'
                     : status === 'Saving'
@@ -249,8 +235,8 @@ function Arrival({ studio }: { readonly studio: Studio; }) {
                     ? 'World changed · Check save'
                     : 'Couldn\'t save · Retry above'}
             </small>
-            <button onClick={() => studio.beginPlacement('move')}>Move again</button>
-            <button
+            <button disabled={status !== 'Saved'} onClick={() => studio.beginPlacement('move')}>Move again</button>
+            {studio.canUndo && <button
                 onClick={() => {
                     if (studio.snapshot().world === world && studio.canUndo) {
                         studio.history(false);
@@ -258,12 +244,13 @@ function Arrival({ studio }: { readonly studio: Studio; }) {
                 }}
             >
                 Undo placement
-            </button>
-        </div>
+            </button>}
+            <button onClick={edit}>Edit tools</button>
+        </aside>
     );
 }
 
-function WorkspaceTools({ studio, audio, list, chooseList }: WorkspaceToolsProps) {
+function WorkspaceTools({ studio, audio, list, chooseList, focusSelection }: WorkspaceToolsProps) {
     const { multi, terrainTool, target, world } = studio.snapshot();
     const item = studio.selection;
     const [games, showGames] = useState(false);
@@ -285,7 +272,7 @@ function WorkspaceTools({ studio, audio, list, chooseList }: WorkspaceToolsProps
             return;
         }
         panel.scrollTop = 0;
-        if (item && panel.querySelector('.objects button:focus')) {
+        if (item && ((focusSelection && !previous.current) || panel.querySelector('.objects button:focus'))) {
             panel.querySelector<HTMLButtonElement>(
                 '.machine-connections button[aria-pressed=true], .selection-title button'
             )?.focus({ preventScroll: true });

@@ -1,0 +1,35 @@
+import { expect, test } from '@playwright/test';
+
+import { button, worldFile } from './studio-controls.ts';
+
+test('keeping a drawing leaves room to see it until I ask to edit', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Keep here']) {
+        await button(page, name).click();
+    }
+    await expect(page.getByText(/lives here · Saved/)).toBeVisible();
+    await expect(button(page, 'Abilities')).toBeHidden({ timeout: 1000 });
+    await expect(button(page, 'What if it flew?')).toBeHidden();
+    const landscape = page.getByLabel('Fjordfall landscape', { exact: true });
+    for (const [width, height] of [[320, 568], [390, 780], [568, 320], [1366, 768]]) {
+        await page.setViewportSize({ width, height });
+        for (const name of ['Enter world', 'Draw another', 'Undo placement', 'Move again', 'Edit tools']) {
+            await expect(button(page, name)).toBeInViewport({ ratio: .98, timeout: 1800 });
+        }
+        await expect.poll(async () =>
+            landscape.evaluate((canvas) => {
+                const { width, height } = canvas.getBoundingClientRect();
+                return width * height / (innerWidth * innerHeight);
+            })
+        ).toBeGreaterThan(height < 400 ? .55 : .70);
+        await page.screenshot({ path: test.info().outputPath('arrival-' + width + '.jpg'), quality: 78 });
+    }
+    await button(page, 'Edit tools').click();
+    await expect(button(page, 'Abilities')).toBeVisible();
+    await expect(button(page, 'Move again')).toBeHidden();
+    await expect(button(page, 'Reposition')).toBeFocused({ timeout: 1200 });
+    await button(page, 'Reposition').click();
+    await button(page, 'Cancel').click();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(1);
+});

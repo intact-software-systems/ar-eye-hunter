@@ -10,7 +10,7 @@ async function tap(page: Page, ...steps: string[]) {
 
 test('start a second drawing from Build and a third in Play without replacing the first', async ({ page }) => {
     await page.goto('/');
-    await tap(page, 'Start drawing', 'Try the trout', 'Place drawing', 'Place');
+    await tap(page, 'Start drawing', 'Try the trout', 'More tools', 'Place drawing', 'Place');
     const before = (await worldFile(page)).world;
     await tap(page, 'Close', 'Draw another', 'Draw mine');
     expect((await worldFile(page)).world).toEqual(before);
@@ -24,6 +24,7 @@ test('switch two unfinished drawings and recover the pending pose offline', asyn
         page,
         'Start drawing',
         'Try the trout',
+        'More tools',
         'Place drawing',
         'Rotate',
         'Try nearby land',

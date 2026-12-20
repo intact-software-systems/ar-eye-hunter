@@ -34,7 +34,7 @@ for (const [width, height] of [[320, 568], [390, 844], [568, 320], [768, 561]]) 
         await button(page, 'Draw mine').click();
         const canvas = page.getByLabel('Drawing canvas');
         await canvas.click();
-        await expectReachable(button(page, 'Clear'));
+        await expect(button(page, 'Clear')).toBeHidden();
         await expectReachable(button(page, 'Wake up'));
         await expectReachable(make);
         const highlight = await make.evaluate((node) => getComputedStyle(node).backgroundColor);

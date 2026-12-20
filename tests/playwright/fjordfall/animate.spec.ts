@@ -1,10 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import {
-    button,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
 
 test('animate a whole fish without selecting blocks, undo and place it', async ({ page }) => {
     await page.goto('/#studio');
@@ -94,11 +90,13 @@ test('draw and correct a route on the landscape before enabling Move', async ({ 
     await expect(page.getByText('Place your creation to draw a path.')).toBeVisible();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
+    await button(page, 'Edit tools').click();
     await button(page, 'Animate').click();
     await button(page, 'Draw path').click();
     const surface = page.getByLabel('Motion surface');
     const box = (await surface.boundingBox())!;
-    const x = box.width / 2, y = box.height * .56;
+    const x = box.width / 2;
+    const y = box.height * .56;
     await surface.click({ position: { x: x - 40, y } });
     await button(page, 'Cancel path').click();
     await button(page, 'Draw path').click();
@@ -126,6 +124,7 @@ test('leaving the workshop drops the recording surface without affecting the dra
     await button(page, 'Record movement').click();
     await expect(page.getByLabel('Motion surface')).toBeVisible();
     await button(page, 'Draw').click();
+    await button(page, 'More tools').click();
     await button(page, 'Create').click();
     await expect(page.getByLabel('Motion surface')).toHaveCount(0);
     await button(page, 'Actions').click();
@@ -241,6 +240,7 @@ test('preview a walking recipe, cancel safely, then keep both movement and anima
     await button(page, 'Animate').click();
     await expect(button(page, 'Preview clip')).toBeVisible();
     await button(page, 'Place in world').click();
+    await placementPrecision(page);
     await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('5');
     await button(page, 'Place').click();
     await expect(button(page, 'Saved')).toBeVisible();
@@ -340,6 +340,7 @@ test('board a platform from the workshop and step off without vehicle pedals', a
     await expect(page.getByLabel('Allow a rider')).toBeChecked({ timeout: 2500 });
     await button(page, 'Close settings').click();
     await button(page, 'Place in world').click();
+    await placementPrecision(page);
     for (const [name, value] of [['X', '0'], ['Z', '8']]) {
         await page.getByRole('spinbutton', { name, exact: true }).fill(value);
     }
@@ -359,12 +360,13 @@ test('board a platform from the workshop and step off without vehicle pedals', a
 
 test('show the trout a route, step through it and change just one stop', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Animate', 'Draw path']) {
+    for (const name of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Edit tools', 'Animate', 'Draw path']) {
         await button(page, name).click();
     }
     const surface = page.getByLabel('Motion surface');
     const box = (await surface.boundingBox())!;
-    const x = box.x + box.width / 2, y = box.y + box.height * .56;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height * .56;
     await page.mouse.move(x - 46, y);
     await page.mouse.down();
     await page.mouse.move(x + 46, y, { steps: 3 });

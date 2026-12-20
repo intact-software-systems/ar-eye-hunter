@@ -17,6 +17,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
         });
 
         test('draw with a wider brush beside colour without moving Make 3D', async ({ page }) => {
+            await button(page, 'More tools').click();
             for (const name of ['Layers', 'Add layer', 'Done']) {
                 await button(page, name).click();
             }

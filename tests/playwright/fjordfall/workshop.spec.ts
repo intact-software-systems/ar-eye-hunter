@@ -1,11 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import {
-    button,
-    holdWorldSave,
-    picture,
-    worldFile
-} from './studio-controls.ts';
+import { button, holdWorldSave, picture, placementPrecision, worldFile } from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
 test('a private workshop survives workspace changes and reload before a single placement', async ({ page }) => {
@@ -32,9 +27,11 @@ test('a private workshop survives workspace changes and reload before a single p
     await button(page, 'Shape').click();
     await expect(depth).toHaveValue('1');
     await button(page, 'Place in world').click();
+    await placementPrecision(page);
     await page.getByRole('spinbutton', { name: 'Z' }).fill('4');
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
+    await placementPrecision(page);
     await expect(page.getByRole('spinbutton', { name: 'Z' })).toHaveValue('4');
     await button(page, 'Place').click();
     await expect(button(page, 'Saved')).toBeVisible();
@@ -250,6 +247,7 @@ test('place above ground, revise privately and apply in place', async ({ page })
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
+    await placementPrecision(page);
     await page.getByRole('checkbox', { name: 'Grid snap' }).check();
     const x = page.getByRole('spinbutton', { name: 'X', exact: true });
     await x.fill('3.3');
@@ -259,6 +257,7 @@ test('place above ground, revise privately and apply in place', async ({ page })
     const before = (await worldFile(page)).world.objects[0];
     await button(page, 'Close').click();
     expect(before).toMatchObject({ height: 2, x: 3 });
+    await button(page, 'Edit tools').click();
     await button(page, 'Edit creation').click();
     await button(page, 'Shape').click();
     await page.getByRole('slider', { name: /Depth/ }).press('End');
@@ -277,12 +276,14 @@ test('group two creations and place a separate library collection', async ({ pag
         await button(page, 'Try the trout').click();
         await button(page, 'Make 3D').click();
         await button(page, 'Place in world').click();
+        await placementPrecision(page);
         await page.getByRole('spinbutton', { name: 'X', exact: true }).fill(x);
         await button(page, 'Place').click();
         if (x === '-5') {
             await button(page, 'Draw').last().click();
         }
     }
+    await button(page, 'Edit tools').click();
     await button(page, 'Select multiple').click();
     await button(page, 'Creation 1').click();
     await button(page, 'Group').click();
@@ -294,7 +295,9 @@ test('group two creations and place a separate library collection', async ({ pag
     await page.getByLabel('Description').fill('Two trout');
     await button(page, 'Save collection').click();
     await expect(page.getByText('Two trout', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Twin fish.*Show actions/ }).click();
     await button(page, 'Place a copy').click();
+    await placementPrecision(page);
     await expect(button(page, 'Place')).toBeDisabled();
     await page.getByRole('spinbutton', { name: 'Z', exact: true }).fill('3');
     await button(page, 'Place').click();
@@ -325,6 +328,7 @@ test('place with a disabled external rule and choose its new target', async ({ p
         world: { ...world, objects: [source] }
     };
     await page.getByText('My library', { exact: true }).click();
+    await expect(button(page, 'Place draft copy')).toBeVisible();
     await page.getByLabel('Import library file').setInputFiles({
         name: 'switch.json',
         mimeType: 'application/json',
@@ -332,6 +336,7 @@ test('place with a disabled external rule and choose its new target', async ({ p
     });
     await button(page, 'Place a copy').click();
     await button(page, 'Place').click();
+    await button(page, 'Edit tools').click();
     const field = page.getByRole('group', { name: 'Interact · Disabled' });
     await field.getByRole('combobox').selectOption(world.objects[0].id);
     await expect(field).toHaveCount(0);
@@ -526,6 +531,7 @@ test('hold completion until durable and never count an unrelated duplicate', asy
     await button(page, 'Creation 1').click();
     await button(page, 'Shape').click();
     await button(page, 'Duplicate').click();
+    await placementPrecision(page);
     await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('8');
     await button(page, 'Place').click();
     await expect(button(page, 'Saved')).toBeVisible();

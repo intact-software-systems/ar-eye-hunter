@@ -4,6 +4,7 @@ import { button, picture, worldFile } from './studio-controls.ts';
 
 async function drawKey(page: Page) {
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     const box = (await page.getByLabel('Drawing canvas').boundingBox())!;
     const step = Math.min(box.width, box.height) / 64;
     const x = box.x + box.width / 2 - 31.5 * step, y = box.y + box.height / 2 - 31.5 * step;

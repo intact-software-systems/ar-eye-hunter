@@ -45,3 +45,112 @@
         width: clamp(84px, 100vw - 292px, 100px);
     }
 }
+
+.drawing .tools .fold-tools {
+    width: auto;
+    min-width: 44px;
+    white-space: normal;
+    line-height: 1.1;
+    color: var(--mint);
+}
+.studio.draw:has(.tools[data-folded=true]) > header > nav:has(.paper-place) {
+    display: flex;
+    gap: var(--tool-gap);
+    justify-content: center;
+}
+.studio.draw:has(.tools[data-folded=true]) > header > nav:has(.paper-place) > :is(.create-tab,.paper-place,.paper-animate,[aria-pressed=true]),
+.drawing .tools[data-folded=true] button[data-shape=true]:not([aria-pressed=true]),
+.drawing:has(.tools[data-folded=true]) .drawing-actions > :is(span,button:not(.primary,.wake,.hide-guide)) {
+    display: none;
+}
+
+.studio .drawing:has(.tools[data-folded=true]) {
+    padding: 4px;
+    gap: 4px;
+    grid-template-columns: minmax(0,1fr) auto;
+    grid-template-rows: minmax(0,1fr) auto auto;
+}
+.drawing:has(.tools[data-folded=true]) .board { grid-column: 1/-1; grid-row: 1; }
+.drawing:has(.tools[data-folded=true]) > .swatches { grid-column: 1/-1; grid-row: 2; }
+.drawing .tools[data-folded=true] {
+    display: flex;
+    flex-direction: row;
+    grid-column: 1;
+    grid-row: 3;
+    gap: 0;
+    width: 100%;
+}
+.drawing .tools[data-folded=true] button {
+    flex: 1 0 44px;
+    max-width: 100px;
+    min-height: 44px;
+    padding: 0;
+    font-size: 11px;
+    gap: 0;
+}
+.drawing:has(.tools[data-folded=true]) .drawing-actions {
+    display: flex;
+    grid-column: 2;
+    grid-row: 3;
+    width: auto;
+    gap: 4px;
+}
+.drawing:has(.tools[data-folded=true]) .drawing-actions > button { min-width: 44px; height: 44px; }
+@media(max-width:700px) and (orientation: portrait) {
+    .drawing .tools[data-folded=false] button { min-width: 44px; width: 12.5%; }
+    .drawing .tools[data-folded=false] .fold-tools { order: -1; }
+}
+@media(max-width:390px) {
+    .studio .drawing:has(.tools[data-folded=true]) { padding-inline: 0; }
+    .drawing:has(.tools[data-folded=true]) > .swatches { width: 100%; }
+}
+@media(max-width:370px), (max-height:560px) and (orientation:landscape) {
+    .studio.draw:has(.tools[data-folded=true]) > header > nav:has(.paper-place):not(:has(.challenge,.paper-resume)) {
+        display: none;
+    }
+}
+
+@media(max-height:560px) and (orientation:landscape) {
+    .studio .drawing:has(.tools[data-folded=true]) {
+        grid-template-columns:minmax(0,1fr) 184px;
+        grid-template-rows: minmax(0,1fr) auto auto;
+        padding: 0;
+    }
+    .drawing:has(.tools[data-folded=true]) .board { grid-column:1; grid-row:1/-1; }
+    .drawing:has(.tools[data-folded=true]) .tools {
+        grid-column:2;
+        grid-row:1;
+        display:grid;
+        grid-template-columns:repeat(3,1fr);
+    }
+    .drawing:has(.tools[data-folded=true]) .tools button {width:100%;}
+    .drawing:has(.tools[data-folded=true]) > .swatches {grid-column:2; padding-inline:0; gap:2px;}
+    .drawing:has(.tools[data-folded=true]) .drawing-actions { width: 100%; padding-right: 4px; }
+    .drawing:has(.tools[data-folded=true]) .drawing-actions .primary { flex: 0 0 116px; margin-left: auto; }
+    .drawing:has(.tools[data-folded=true]) .drawing-actions .wake { width: 60px; }
+}
+@media(max-width:380px) and (orientation:portrait) {
+    .drawing .tools[data-folded=true]:has([data-shape=true][aria-pressed=true]) button:is([data-tool=Brush],[data-tool=Fill]) {
+        display:none;
+    }
+    .drawing .tools[data-folded=true] button[data-shape=true] {flex-basis:58px;}
+}
+@media(min-height:561px), (orientation:portrait) {
+    .drawing .tools[data-folded=true] .fold-tools { flex-basis: 68px; }
+    .drawing .tools[data-folded=true] .fold-tools svg { display:none; }
+}
+
+@media(max-width:380px) and (orientation:portrait) {
+    .drawing .tools[data-folded=true] .fold-tools {flex-basis:44px;}
+    .drawing .tools[data-folded=true] button {height:44px;}
+}
+@media(max-width:390px) and (orientation:portrait) {
+    .drawing:has(.tools[data-folded=true]) .drawing-actions { padding-right: 4px; }
+}
+@media(max-width:340px) and (orientation:portrait) {
+    .drawing:has(.tools[data-folded=true]) .drawing-actions button.primary {
+        width: 44px;
+        white-space: normal;
+        line-height: 1.1;
+    }
+}

@@ -16,6 +16,7 @@ interface ToolTray {
 
 interface ToolTrayHeaderProps {
     readonly tray: ToolTray;
+    readonly closedLabel?: string;
     readonly children?: ReactNode;
 }
 
@@ -25,13 +26,13 @@ export function useToolTray(initiallyOpen: boolean): ToolTray {
     return { open, expanded, show, expand };
 }
 
-export function ToolTrayHeader({ tray, children }: ToolTrayHeaderProps) {
+export function ToolTrayHeader({ tray, children, closedLabel = 'Show tools' }: ToolTrayHeaderProps) {
     const header = useRef<HTMLDivElement>(null);
     const { open, expanded, show, expand } = tray;
     const resize = expanded ? 'Shrink' : 'Expand';
     const Chevron = expanded ? ChevronDown : ChevronUp;
 
-    const toggle = open ? 'Hide tools' : 'Show tools';
+    const toggle = open ? 'Hide tools' : closedLabel;
     function hide() {
         show(false);
         header.current?.querySelector<HTMLButtonElement>('button[aria-pressed=true]')?.focus();

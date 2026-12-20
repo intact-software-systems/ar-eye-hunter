@@ -10,6 +10,7 @@ test('give a purple pebble a smile and take off just the nose after reopening', 
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Colour #ab74ce').click();
     await button(page, 'Ellipse').click();
     const canvas = page.getByLabel('Drawing canvas');

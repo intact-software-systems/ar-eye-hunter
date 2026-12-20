@@ -9,6 +9,7 @@ import {
 test('mix antlers, wings and boots around a box and undo all three together', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Colour #65c7ec').click();
     await button(page, 'Rectangle').click();
     const canvas = page.getByLabel('Drawing canvas');
@@ -70,6 +71,7 @@ test('mix antlers, wings and boots around a box and undo all three together', as
 test('add arms to a tall line that has no room for a complete idea', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Line').click();
     const box = (await page.getByLabel('Drawing canvas').boundingBox())!;
     const cell = Math.min(box.width, box.height) / 64;
@@ -97,6 +99,7 @@ test('add arms to a tall line that has no room for a complete idea', async ({ pa
 test('drag a joint on the trout, nudge it with keys and keep the original layer intact', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
+    await button(page, 'More tools').click();
     const paper = (await worldFile(page)).world.sketch;
     await button(page, 'Close').click();
     await button(page, 'Make it magical').click();
@@ -131,6 +134,7 @@ test('keyboard joints jump across blank columns to the next painted island', asy
     for (const x of [24, 39]) {
         await paper.click({ position: { x: box.width / 2 + (x - 31.5) * cell, y: box.height / 2 + cell / 2 } });
     }
+    await button(page, 'More tools').click();
     await button(page, 'Make it magical').click();
     const joint = page.getByRole('slider', { name: 'Top joint' });
     await expect(joint).toHaveAttribute('aria-valuenow', '24');

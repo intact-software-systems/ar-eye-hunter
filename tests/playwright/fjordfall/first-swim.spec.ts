@@ -486,6 +486,7 @@ test('tap the 3D preview at two depths and save the loop', async ({ page }) => {
 test('keep a right-facing drawing facing right when trying suggested parts', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
+    await button(page, 'More tools').click();
     await button(page, 'Drawing options').press('Enter');
     await button(page, 'Select area').press('Enter');
     await button(page, 'Flip').press('Space');

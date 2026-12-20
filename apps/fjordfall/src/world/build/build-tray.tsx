@@ -9,13 +9,14 @@ import {
     ToolTrayHeader,
     useToolTray
 } from '../../controls/tool-tray.tsx';
+import { TrayVisible } from '../../controls/settings/advanced-tools.tsx';
 import { EditCreation } from '../../multiplayer/edit-creation.tsx';
 import { RepeatButton } from '../repeat/repeat-button.tsx';
 import type { Studio } from '../studio.ts';
 import { MachineTrace } from './machine-connections.tsx';
 
 export function BuildTray({ studio, children }: { readonly studio: Studio; readonly children: ReactNode; }) {
-    const tray = useToolTray(true);
+    const tray = useToolTray(!studio.snapshot().pending);
     const trace = useContext(MachineTrace);
     useLayoutEffect(() => {
         if (!trace?.reveal) {
@@ -45,8 +46,8 @@ export function BuildTray({ studio, children }: { readonly studio: Studio; reado
                         <ToolTrayHeader tray={tray} />
                     </div>
                 )
-                : <ToolTrayHeader tray={tray} />}
-            {children}
+                : <ToolTrayHeader tray={tray} closedLabel={pending ? 'More tools' : undefined} />}
+            <TrayVisible.Provider value={tray.open}>{children}</TrayVisible.Provider>
         </aside>
     );
 }

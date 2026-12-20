@@ -39,3 +39,25 @@ Both scenarios passed in touch Chromium and WebKit device emulation.
 The production build and 74 targeted checks of launch, release, shore
 and terrain behaviour passed. The captures are from WebKit. These checks
 do not establish physical touch comfort or unaided discovery.
+
+## Arrival in the new world
+
+The first pass through Keep here opened Abilities immediately. Both the
+stationary drawing and the offline retry failed the check for “lives here ·
+Saved”. Switching worlds remounts the inspector, so local state there could
+only handle a placement within the same world.
+
+The [placement](../../src/world/placement/confirm-placement.ts) and
+[release](../../src/world/release/save-release.ts) paths now record the
+successful arrival on the [studio view](../../src/world/studio-view.ts).
+The [inspector](../../src/world/build/inspector.tsx) shows Move again and
+Edit tools for that selection. Undo placement requires real undo history.
+The dry-world test now follows Move again after closing the export instead
+of looking for Reposition inside the unopened editor.
+
+![The trout after closing Worlds in WebKit at 320 × 568](water-arrival.png)
+
+Touch Chromium and WebKit passed both water cases, the dry-world check
+and explicit editing from the quiet arrival. The stationary case also
+checked that Undo placement emptied the same island and Redo restored the
+original resident through an offline reload.

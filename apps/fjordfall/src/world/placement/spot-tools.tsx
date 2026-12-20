@@ -1,3 +1,4 @@
+import { RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { computeSize, computeVolume } from '../../drawing/extrusion.ts';
 import type { GroundPoint, WorldObject } from '../fjord-world.ts';
@@ -76,7 +77,9 @@ export function useSpotSearch(studio: Studio, item: WorldObject) {
 }
 
 export function Recovery(
-    { studio, item, spots, invalid }: Omit<SpotToolsProps, 'aligned'> & { readonly invalid: string; }
+    { studio, item, spots, invalid }: Omit<SpotToolsProps, 'aligned'> & {
+        readonly invalid: string;
+    }
 ) {
     const { snap, preferred } = spots;
     const { missingSurface, companions } = studio.snapshot();
@@ -96,10 +99,7 @@ export function SpotTools({ studio, item, aligned, spots }: SpotToolsProps) {
     const { snap, preferred, current } = spots;
     const saving = studio.savingPlacement;
     return (
-        <div className="spot-tools">
-            <strong className="placement-world">
-                {studio.room ? 'Find a spot' : 'Finding a home · ' + studio.snapshot().world.name}
-            </strong>
+        <div className="spot-tools" data-submerged={(item.height ?? 0) < 0}>
             <div className="spot-options">
                 {surfaces.map((surface) => (
                     <button
@@ -111,6 +111,13 @@ export function SpotTools({ studio, item, aligned, spots }: SpotToolsProps) {
                         {surface}
                     </button>
                 ))}
+                <button
+                    aria-label="Rotate"
+                    disabled={saving}
+                    onClick={() => studio.preview({ ...item, turns: (item.turns + 1) % 4 })}
+                >
+                    <RotateCw />
+                </button>
             </div>
             {spots.swimmer && (
                 <button disabled={saving} title={spots.swimmer.name} onClick={spots.bank}>Bank near swimmer</button>
@@ -129,8 +136,7 @@ export function SpotTools({ studio, item, aligned, spots }: SpotToolsProps) {
                     ? 'Aligned with ' + aligned.snap.target.name + ' · ' + aligned.snap.face + '. ' +
                         (aligned.attach ? 'Adjusting clears the link.' : 'Place separately.')
                     : !invalid && !missingSurface &&
-                        (current?.message ??
-                            'Tap a spot or drag your creation. Drag empty space to pan. Tap another creation to stack.')}
+                        current?.message}
             </small>
         </div>
     );

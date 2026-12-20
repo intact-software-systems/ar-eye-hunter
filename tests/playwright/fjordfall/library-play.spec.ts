@@ -29,7 +29,16 @@ test('drive a saved creation and return to a different draft without changing ei
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#studio');
     for (
-        const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Drive', 'Try Drive', 'Keep ability']
+        const action of [
+            'Try the trout',
+            'Make 3D',
+            'Place in world',
+            'Place',
+            'Edit tools',
+            'Drive',
+            'Try Drive',
+            'Keep ability'
+        ]
     ) {
         await button(page, action).click();
     }

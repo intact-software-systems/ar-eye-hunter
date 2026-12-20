@@ -1,10 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import {
-    button,
-    picture,
-    place
-} from './studio-controls.ts';
+import { button, picture, place, placementPrecision } from './studio-controls.ts';
 
 test('touch controls and materials stay usable after rotation', async ({ page }) => {
     await page.goto('/#studio');
@@ -37,10 +33,11 @@ test('collapsed placement remains accessible after rotation', async ({ page }) =
     await button(page, 'Try the trout').tap();
     await button(page, 'Make 3D').tap();
     await button(page, 'Place in world').tap();
-    await button(page, 'Hide tools').tap();
+
     await page.setViewportSize({ width: 844, height: 390 });
-    await button(page, 'Show tools').tap();
+    await button(page, 'More tools').tap();
     await button(page, 'Place').tap();
+    await button(page, 'Edit tools').tap();
     await expect(button(page, 'Creation 1')).toBeVisible();
 });
 
@@ -50,12 +47,12 @@ test('map covers the near corners even with a tall portrait canvas', async ({ pa
     await button(page, 'Try the trout').tap();
     await button(page, 'Make 3D').tap();
     await button(page, 'Place in world').tap();
-    await button(page, 'Hide tools').tap();
+
     await button(page, 'View').tap();
     const canvas = page.getByLabel('Fjordfall landscape');
     const bounds = (await canvas.boundingBox())!;
     await canvas.tap({ position: { x: bounds.width - 4, y: bounds.height - 4 } });
-    await button(page, 'Show tools').tap();
+    await placementPrecision(page);
     expect(Number(await page.getByRole('spinbutton', { name: 'X' }).inputValue())).toBeGreaterThan(18);
     expect(Number(await page.getByRole('spinbutton', { name: 'Z' }).inputValue())).toBeGreaterThan(18);
 });
@@ -79,6 +76,7 @@ test(
         }
         await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await canvas.tap();
+        await placementPrecision(page);
         expect(Number(await page.getByRole('spinbutton', { name: 'X' }).inputValue())).toBeLessThan(-1);
     }
 );
@@ -99,6 +97,7 @@ test('a visible vehicle can be driven through the gap in a sparse drawing', asyn
     await button(page, 'Place in world').tap();
     await page.getByRole('spinbutton', { name: 'Z' }).fill('8.5');
     await button(page, 'Place').tap();
+    await button(page, 'Edit tools').tap();
     await button(page, 'Drive').tap();
     await button(page, 'Keep ability').tap();
     await button(page, 'Enter world').tap();
@@ -113,8 +112,10 @@ test('interaction follows the visible landscape when rotating during play', asyn
     await page.getByLabel('Drawing canvas').tap();
     await button(page, 'Make 3D').tap();
     await button(page, 'Place in world').tap();
+    await placementPrecision(page);
     await page.getByRole('spinbutton', { name: 'X' }).fill('1.6');
     await button(page, 'Place').tap();
+    await button(page, 'Edit tools').tap();
     await button(page, 'Drive').tap();
     await button(page, 'Keep ability').tap();
     await button(page, 'Enter world').tap();

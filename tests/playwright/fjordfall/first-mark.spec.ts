@@ -50,6 +50,7 @@ test('a first mark needs no setup and comes back with the corner dot offline', a
 
     await mark(page, 32, 36);
     await expect(page.getByText('Draw anything here')).toHaveCount(0);
+    await button(page, 'More tools').click();
     const clear = (await button(page, 'Clear').boundingBox())!;
     const wake = (await button(page, 'Wake up').boundingBox())!;
     expect(Math.hypot(clear.x - wake.x, clear.y - wake.y)).toBeGreaterThan(85);
@@ -82,6 +83,7 @@ test('fold the tool rail for a wider short landscape board and reopen on the sam
     await page.setViewportSize({ width: 480, height: 320 });
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Brush').click();
     const board = page.getByLabel('Drawing canvas');
     const size = async () => {
@@ -92,7 +94,7 @@ test('fold the tool rail for a wider short landscape board and reopen on the sam
     await button(page, 'Hide drawing tools').click({ timeout: 1800 });
     expect(await size()).toBeGreaterThan(original + 30);
     await mark(page, 63, 63);
-    await button(page, 'Show drawing tools').click();
+    await button(page, 'More tools').click();
     await expect(button(page, 'Brush')).toHaveAttribute('aria-pressed', 'true');
     expect(await size()).toBeCloseTo(original, 0);
     await expect(button(page, 'Undo')).toBeEnabled();

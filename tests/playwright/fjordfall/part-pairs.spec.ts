@@ -8,6 +8,7 @@ test.beforeEach(async ({ page, context }) => {
     await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state);
     await context.setOffline(true);
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
 });
 
 async function fill(page: Page, [left, top]: number[], [right, bottom]: number[]) {

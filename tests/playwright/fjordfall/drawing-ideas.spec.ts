@@ -11,6 +11,7 @@ test('turn a violet oval into a dragon and keep the original on its own layer', 
     await page.goto('/');
     await button(page, 'Start drawing').click();
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Colour #ab74ce').click();
     await button(page, 'Ellipse').click();
     const canvas = page.getByLabel('Drawing canvas');

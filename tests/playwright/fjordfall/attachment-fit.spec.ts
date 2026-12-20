@@ -12,6 +12,7 @@ test.beforeEach(async ({ page, context }) => {
 
 async function bar(page: Page, axis: 'horizontal' | 'vertical') {
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     await button(page, 'Line').click();
     await button(page, axis === 'horizontal' ? 'Colour #5d83da' : 'Colour #f56726').click();
     const rect = (await page.getByLabel('Drawing canvas').boundingBox())!;
