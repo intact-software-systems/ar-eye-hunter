@@ -6995,17 +6995,39 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Lane, first build (the hold naming N−1, no successor, rejected above) on #1195's head
   34d0a547d4, cell `buffered-track-drains` over rtc: unthrottled, all 66 delivered in order with no
   track break, release to last arrival 7.9 to 10.8 s, 5 of 5 failed; at 6x, 2 and 4 of 66
-  delivered in two runs. These 6x figures are the rejected first build's. No 6x lane figure exists
-  yet for the design as built, and the maintainer's condition is that the cell passes under the 6x
-  throttle. The receiver's control-admission turns inside drains fell to 0: oldest first did remove the
-  NACK turns, and the drains then completed 0 or 1 sends each.
+  delivered in two runs. The receiver's control-admission turns inside drains fell to 0: oldest
+  first did remove the NACK turns, and the drains then completed 0 or 1 sends each.
+- Lane, as built (098c512d54 merged into #1195's head ada144c1d5, local, measured; it depends on
+  #1211's provisional selection-close rule), the cell unchanged, over rtc, 5 runs each:
+  unthrottled, all 66 delivered in order, no track break, seq 2 first after the release, release to
+  last arrival 1.8 to 2.6 s, every run failing only `promoted-release` (the conflict below); at 6x
+  CPU throttle, no track break and seq 2 first, release to last arrival 12.5 to 25.2 s, 66 delivered
+  in 3 runs (failing only `promoted-release`) and 60 and 43 in 2 (failing the count, `received-1`).
+  So the cell does not pass under the 6x throttle as built, for both reasons.
 - Conflict with the cell, pending a maintainer question (raised through the coordinator on
   2026-12-20, not yet answered): over rtc the cell holds seq 2 with a submission-stage `not-ready`
   fault, so seq 2's row stays pending and the gate holds seq 3 to 66 behind it. The receiver then
   never buffers: 0 inbound drains with `promoted` above 0 in every gate run (gate-u-1: 0 of 78), so
   the cell's `promoted-release` step fails even when all 66 arrive in order. The cell was ruled
-  "Leave the test as it is" and "keep 64"; it is not changed here. A post-submission fault
-  (`drop`, `delayMs`, seeded loss, jitter) still reorders on the wire after the gate.
+  "Leave the test as it is" and "keep 64"; it is not changed here. Over rtc neither `drop` nor
+  `delayMs` loses a copy after its submission: an RTC `drop` settles the attempt `dropped` before
+  submission, which the sender reads as `not-ready` (`qrtc-data-channel.ts`,
+  `rtc-outbound-submission.ts`), and that is the cell's own hold; a `delay` is not supported for RTC
+  and passes. Only a rewrite (`strip-proof`) does: the copy leaves, the receiver refuses it
+  (`unauthorized`), and seq 2's first send completes, so the gate holds nothing behind it.
+- Measured only, scratch, nothing pushed (the cell's seq 2 RTC message hold made `strip-proof`, with
+  a 250 ms pause so the copy leaves before the type hold returns; `ws` unchanged), 5 unthrottled and
+  5 at 6x on each base. Gap open to seq 2's repair is from the first later arrival:
+
+  | Base                        | Unthrottled                                                          | 6x                                                                                |
+  | --------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+  | `main` 84b353ee88           | 5 pass; 66; gap to repair 7.6 to 10.5 s; no skips                    | 5 fail at the count; 1 delivered; no repair arrived; no skips                     |
+  | #1195 head ada144c1d5       | 5 pass; 66; gap to repair 2.1 to 2.6 s; no skips                     | 5 fail at the count; 27 to 34; no repair arrived; 11 to 15 skips told (`gave-up`) |
+  | #1195 with this, cbcebd1a3c | 5 pass (one run's copy was not lost); 66; gap to repair under 0.11 s | 4 pass, 1 fail at the count (38); gap to repair 0.3 to 2.0 s; no skips            |
+
+  Every pass had at least one drain with `promoted` above 0. D573's rider held: one gap's repeated
+  reports drew no second charge; the refused copies were 1 a run on both #1195 bases and 4 to 5 on
+  `main`, whose hold stays on through the 64 sends.
 - Code and tests: `packages/shared/alm/outbound/track-order/al-outbound-predecessor-gate.ts`,
   `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`; tests
   `packages/tests/shared/alm/outbound/al-outbound-held-backlog-order.test.ts` and
