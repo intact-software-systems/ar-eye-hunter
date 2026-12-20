@@ -1,6 +1,7 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALAdmissionReadSession } from '../../al-admission-work-backend.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-snapshots.ts';
+import { isALOutboundReceiptComplete } from '../transition-al-outbound-pending-ack.ts';
 import type { ALOutboundAdmissionReads } from './al-outbound-admission-reads.ts';
 
 /**
@@ -15,6 +16,12 @@ export type ALOutboundSendGuards =
         receiptState: ALOutboundPendingAckSnapshot | undefined;
         carrierPriorSeq: number | undefined;
     }>;
+
+/** Whether the guarded send is still owed: its message is current and no complete receipt has settled it. */
+export function isALOutboundSendOwed(guards: ALOutboundSendGuards): boolean {
+    return guards.kind === 'current' &&
+        !(guards.receiptState !== undefined && isALOutboundReceiptComplete(guards.receiptState));
+}
 
 /**
  * Whose send the guards judge: a `receipted` one, which the message's end and its receipt row stop, or the

@@ -18,6 +18,7 @@ import {
     toALOutboundCapturedLane,
     type ALOutboundCapturedPolicy
 } from './admission/al-outbound-admission-validation.ts';
+import { isALOutboundSendOwed } from './admission/read-al-outbound-send-guards.ts';
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
 import type {
     ALOutboundDispatchPlan,
@@ -31,7 +32,6 @@ import type { ALOutboundReceiptWorkEvidence } from './lane/al-outbound-receipt-o
 import { writeALOutboundRelayForwardDiagnostic } from './lane/write-al-outbound-relay-forward-diagnostic.ts';
 import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
 import { toALOutboundSupersededAttemptSettlement } from './supersedence/to-al-outbound-superseded-attempt-settlement.ts';
-import { isALOutboundReceiptComplete } from './transition-al-outbound-pending-ack.ts';
 
 export namespace ALOutboundMessageEffects {
     export interface Dependencies<TPrepared> {
@@ -184,7 +184,8 @@ export class ALOutboundMessageEffects<TPrepared> {
             return this.writeSupersededBeforeTransport(send, msgId, traceId);
         }
         // An ended message, or a complete receipt, already stated its settlement; this attempt owes none of its own.
-        if (guards.kind === 'ended' || (guards.receiptState && isALOutboundReceiptComplete(guards.receiptState))) {
+        // The `ended` test is the predicate's own, kept so the compiler narrows the guards to `current` below.
+        if (guards.kind === 'ended' || !isALOutboundSendOwed(guards)) {
             return { status: 'completed' };
         }
         if (lifecycle.expiresAtMs !== undefined && lifecycle.expiresAtMs <= this.readNowMs()) {

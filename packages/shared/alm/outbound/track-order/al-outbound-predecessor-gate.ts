@@ -15,10 +15,10 @@ import type {
     ALOutboundDurableEffect,
     ALOutboundEffectSnapshot
 } from '../admission/al-outbound-admission-store.ts';
+import { isALOutboundSendOwed } from '../admission/read-al-outbound-send-guards.ts';
 import { AL_SUBMISSION_NOT_READY_RETRY_MS, type ALOutboundDispatchPhase } from '../al-outbound-message-runtime.ts';
 import { AL_OUTBOUND_WORK_PAGE_SIZE, toALOutboundWorkKey } from '../al-outbound-work-entry.ts';
 import { hasALOutboundAttemptSend, toALOutboundAttemptIdentity } from '../to-al-outbound-effect-id.ts';
-import { isALOutboundReceiptComplete } from '../transition-al-outbound-pending-ack.ts';
 
 /** The identity a dispatch's sends carry when no repair or resend names its own. */
 const FIRST_SEND_ATTEMPT_IDENTITY = toALOutboundAttemptIdentity({});
@@ -292,9 +292,7 @@ export class ALOutboundPredecessorGate<TPrepared> {
      * receipt is complete, is not sent.
      */
     private async isStillSent(message: ALMessage): Promise<boolean> {
-        const guards = await this.input.admissionStore.readSendGuards(message, 'receipted');
-        return guards.kind === 'current' &&
-            !(guards.receiptState !== undefined && isALOutboundReceiptComplete(guards.receiptState));
+        return isALOutboundSendOwed(await this.input.admissionStore.readSendGuards(message, 'receipted'));
     }
 }
 
