@@ -16,6 +16,9 @@ function createExpedite(maxHeld = 4): { expedite: ALOutboundRepairExpedite; name
     return { expedite, named, runs };
 }
 
+/** A selection that claimed none of the rows held. */
+const NONE_SELECTED = (): boolean => false;
+
 /** An ordinary claim the batch selected that names no sends of its own. */
 const ORDINARY: ALOutboundRepairExpedite.BegunClaim<never> = {
     expedited: false,
@@ -203,6 +206,32 @@ describe('the repair expedite (D1125)', () => {
         expedite.expediteSends(['s1']);
 
         expect(named).toEqual([['s1']]);
+    });
+
+    it('names no held row the selection itself claimed: its first place takes the next one held', () => {
+        const { expedite, named } = createExpedite();
+        expedite.setSelection(1, NONE_SELECTED);
+        expedite.releaseHeldHint(ORDINARY);
+        expedite.expediteHint('h1');
+        expedite.expediteHint('h2');
+
+        expedite.setSelection(2, (effectId) => effectId === 'h1');
+
+        expect(named).toEqual([['h2']]);
+    });
+
+    it('holds a row named twice once', () => {
+        const { expedite, named } = createExpedite();
+        expedite.setSelection(1, NONE_SELECTED);
+        expedite.releaseHeldHint(ORDINARY);
+        expedite.expediteRow('control', 3);
+        expedite.expediteRow('control', 3);
+        expedite.expediteHint('h2');
+
+        expedite.setSelection(3, NONE_SELECTED);
+        expedite.releaseHeldHint(ORDINARY);
+
+        expect(named).toEqual([['control'], ['h2']]);
     });
 
     it('names nothing for a control whose commit wrote no hint row', () => {
