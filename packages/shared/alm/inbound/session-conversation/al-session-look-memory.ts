@@ -1,6 +1,7 @@
 import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
 import { LatestRepository } from '../../../cache/LatestRepository.ts';
 import { toError } from '../../../resilience/to-error.ts';
+import { AL_INBOUND_MAX_ORDERING_TRACKS } from '../admission/evict-al-inbound-ordering-tracks-past-cap.ts';
 import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '../al-inbound-runtime-diagnostics.ts';
 import {
@@ -15,6 +16,11 @@ import { computeALSessionLookAtMs, type ALSessionDueStep } from './compute-al-se
 export const AL_SESSION_CONVERSATION_LIST_INTERVAL_MS = 3_000;
 /** How long a lane waits to look again at a conversation whose look failed or lost twice, or to list after a failed list. */
 export const AL_SESSION_LOOK_RETRY_MS = 1_000;
+/**
+ * How many tracks a lane may be told of before it lists again, which drops those its store no longer holds: twice the
+ * most its store holds, so a lane told of every commit lists once per as many new tracks as its store keeps.
+ */
+const AL_SESSION_TOLD_TRACKS_BEFORE_LIST = AL_INBOUND_MAX_ORDERING_TRACKS * 2;
 
 export namespace ALSessionLookMemory {
     export interface Dependencies {
@@ -52,7 +58,8 @@ export namespace ALSessionLookMemory {
  * tab's commit is announced, and once the clock moved back past it. An idle lane reads nothing. Only where another tab
  * may own the work and announce nothing (`listsEveryRound`) does it list again every
  * `AL_SESSION_CONVERSATION_LIST_INTERVAL_MS`, so a memory that is wrong costs at most that. A list that fails keeps the
- * memory and lists again after a second.
+ * memory and lists again after a second. A lane told of more tracks than `AL_SESSION_TOLD_TRACKS_BEFORE_LIST` lists at its
+ * next probe, so what it was told of tracks its store removed stays bounded.
  *
  * A change older than one the lane was told of the same track (`ALSessionConversationChange.commitNumber`) is ignored,
  * however late it is told, and a read or list of a track does not replace what a change told during it: every commit
@@ -118,6 +125,9 @@ export class ALSessionLookMemory {
             if (this.told.tellNewer(trackKey, change.commitNumber)) {
                 this.looks.delete(trackKey);
             }
+        }
+        if (this.told.getTrackCount() > AL_SESSION_TOLD_TRACKS_BEFORE_LIST) {
+            this.forget();
         }
     }
 

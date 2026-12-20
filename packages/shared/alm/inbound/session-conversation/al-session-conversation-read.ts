@@ -355,6 +355,11 @@ export class ALSessionToldChanges {
         return true;
     }
 
+    /** How many tracks it holds a change of: every track told since a list last dropped those the store no longer holds. */
+    getTrackCount(): number {
+        return this.told.size();
+    }
+
     wasToldSince(trackKey: string, count: number): boolean {
         return (this.told.read(trackKey)?.toldAt ?? Number.NEGATIVE_INFINITY) > count;
     }
