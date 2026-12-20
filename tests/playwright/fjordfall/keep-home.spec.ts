@@ -4,7 +4,56 @@ import {
     type Page
 } from '@playwright/test';
 
-import { button, picture, worldFile } from './studio-controls.ts';
+import { failDatabaseOpen } from './fail-database-open.ts';
+import { button, holdWorldSave, picture, worldFile } from './studio-controls.ts';
+
+for (const [scenario, database] of [
+    ['pending world save', ''],
+    ['failed world save', 'fjordfall'],
+    ['failed workspace save', 'fjordfall-workspaces']
+]) {
+    test('Play toolbar Draw waits for Keep here · ' + scenario, async ({ page }) => {
+        await page.goto('/');
+        for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim now']) {
+            await button(page, name).click();
+        }
+        await expect(button(page, 'Dive')).toBeVisible();
+        await page.keyboard.down('a');
+        await expect(page.getByText(/Away from home/)).toBeVisible();
+        await page.keyboard.up('a');
+        const draw = button(page, 'Draw');
+        await expect(draw).toBeEnabled();
+        if (database) {
+            await failDatabaseOpen(page, database, 'once');
+        }
+        else {
+            await page.evaluate(holdWorldSave, false);
+        }
+        await button(page, 'Keep here').click();
+        if (!database) {
+            await expect(page.getByText(/Saving… · Archipelago/)).toBeVisible();
+            await expect(draw).toBeDisabled();
+            await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
+        }
+        else {
+            const retry = button(page, 'Retry save');
+            await expect(retry).toBeEnabled();
+            await expect(draw).toBeDisabled();
+            await retry.click();
+        }
+        await expect(page.getByText(/lives here · Saved/)).toBeVisible();
+        await expect(draw).toBeEnabled();
+        await draw.click();
+        await button(page, 'Draw mine').click();
+        const { world } = await worldFile(page);
+        expect(world.objects).toHaveLength(1);
+        expect(world.objects[0].headingOffset).not.toBeCloseTo(0);
+        await button(page, 'Close').click();
+        await button(page, 'Resume play').click();
+        await button(page, 'Become fish').click();
+        await expect(button(page, 'Dive')).toBeVisible();
+    });
+}
 
 async function checkHomeEdge(page: Page, activity: string, saved: boolean) {
     const original = page.viewportSize()!;

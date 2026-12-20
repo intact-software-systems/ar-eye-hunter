@@ -82,9 +82,12 @@ export function PlaybackBar(controls: PlaybackControls) {
 }
 
 function DrawButton({ props, session }: PlaySession.PlayControls) {
+    // freshPaper waits for a pending draft save. A world write or failed save needs to settle first.
+    const { status, draftSaveFailed } = props.studio.snapshot();
     return (
         <button
             className="play-draw"
+            disabled={status !== 'Saved' || draftSaveFailed || props.studio.savingPlacement}
             onClick={() => {
                 session.input.clear();
                 session.remember();
