@@ -71,7 +71,7 @@
   },
   {
     "key": "rtc/two-agent/buffered-track-drains",
-    "cause": "Known only where the run's artifact shows this cause; any other failure of this cell is not covered by this entry. After the cell's RTC hold is released the sender resends its held backlog out of sequence order (#1214 makes it resend in order), so the receiver, a browser session since #1195, gives up an earlier sequence while it is still queued at the sender, tells the app each skip, and refuses the late copies as stale; the receiver then counts fewer than 66 deliveries. Nothing is silent: every missing sequence is told as a skip. Measured: hosted run 50596648729 delivered 12 of 66; locally, cell only, the #1195 head failed 5 of 5 under a 6x CPU throttle and passed 5 of 5 unthrottled, and main passed 5 of 5 both ways.",
+    "cause": "Explains a failure of this cell only where the run's artifact shows this cause; the ledger lists every failure of the key against this entry, so read the artifact before counting a red as known. After the cell's RTC hold is released the sender resends its held backlog out of sequence order (#1214 makes it resend in order), so the receiver, a browser session since #1195, gives up an earlier sequence while it is still queued at the sender, tells the app each skip, and refuses the late copies as stale; the receiver then counts fewer than 66 deliveries. Nothing is silent: every missing sequence is told as a skip. Measured: hosted run 50596648729 delivered 12 of 66; locally, cell only, the #1195 head (6132d3e757) failed 5 of 5 under a 6x CPU throttle and passed 5 of 5 unthrottled, and main passed 5 of 5 both ways.",
     "fixedByPullRequest": null
   },
   {

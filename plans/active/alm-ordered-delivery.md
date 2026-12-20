@@ -236,10 +236,10 @@ Round 14 (D1120). O1 and O2 were first decided overnight under the maintainer's 
   short RTC outage, the sender resends its queued messages out of order (4, 5, 6, 55, 7 …). On main the receiver waits
   and all arrive. With #1195 it gives up, and late ones are refused: in one hosted run 12 of 64 were delivered and the
   app was told about the rest; locally it happened 5 of 5 with the CPU slowed 6x and 0 of 5 at normal speed. #1214 makes
-  the sender resend in order (failing test exists, fix not built). Should #1195 wait for #1214?" Options shown: "Wait
-  for #1214 only (Recommended)"; "Land #1195 now, #1214 after". Answer, typed: "We merge whichever is ready first." It
-  supersedes O5's "Fix the sender first (Recommended)" as far as ordering goes: #1195 no longer waits for #1214 or
-  #1211, and no 6x run is a condition for it.
+  the sender resend in order (failing test exists, fix not built). Should #1195 wait for #1214?" (Its "12 of 64" counts
+  the 64 buffered sends; the cell sends 66.) Options shown: "Wait for #1214 only (Recommended)"; "Land #1195 now, #1214
+  after". Answer, typed: "We merge whichever is ready first." It supersedes O5's "Fix the sender first (Recommended)" as
+  far as ordering goes: #1195 no longer waits for #1214 or #1211, and no 6x run is a condition for it.
 - **`buffered-track-drains` over RTC. Ruled by the maintainer in person on 2026-12-20, their own pick.** Question as
   shown: "A correction first: the test cell 'buffered-track-drains' over RTC does not block merging. Only its WebSocket
   run is required; the RTC run is an observation nothing waits for. So #1195 can go green with it red. The cell requires
@@ -251,11 +251,12 @@ Round 14 (D1120). O1 and O2 were first decided overnight under the maintainer's 
   observation. Why: after the cell's RTC hold is released the sender resends its held backlog out of sequence order, the
   receiver gives an earlier sequence up while it still waits at the sender, and refuses the late copies as stale.
   Nothing is silent: each skip is told to the app. Measured, not promised: hosted run 50596648729 (job 156122129341,
-  head `d5db4bb48a`) delivered 12 of 66; locally, the cell only, the head failed 5 of 5 under a 6x CPU throttle and
-  passed 5 of 5 unthrottled, and `main` passed 5 of 5 both ways. How often it fails hosted is not measured. The RTC run
-  is an observation nothing waits for; the cell's `ws` run is required. Its cause is entered in the lane's flake ledger
-  (`alm-lane-flake-causes.json`, key `rtc/two-agent/buffered-track-drains`), counted known only where the run's artifact
-  shows this cause; the ledger is a report and excuses or reruns nothing.
+  head `d5db4bb48a`) delivered 12 of 66; locally, the cell only, head `6132d3e757` failed 5 of 5 under a 6x CPU throttle
+  and passed 5 of 5 unthrottled, and `main` passed 5 of 5 both ways. How often it fails hosted is not measured. The RTC
+  run is an observation nothing waits for; the cell's `ws` run is required. Its cause is entered in the lane's flake
+  ledger (`alm-lane-flake-causes.json`, key `rtc/two-agent/buffered-track-drains`), though the ledger lists every
+  failure of that key against it; the entry's text says which failures it explains (a failure whose artifact shows
+  another cause is not explained by it); the ledger is a report and excuses or reruns nothing.
 
 ## 3. Why the design changes
 
