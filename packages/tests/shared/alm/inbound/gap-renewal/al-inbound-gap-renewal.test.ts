@@ -32,7 +32,8 @@ import '../../../../setup-browser-indexeddb.ts';
 import { verifyTestALReceiptControl } from '../../../../al-control-test-payloads.ts';
 import {
     createAvailablePublicationCryptoFixture,
-    UNAVAILABLE_PUBLICATION_CRYPTO
+    UNAVAILABLE_PUBLICATION_CRYPTO,
+    type AvailablePublicationCrypto
 } from '../../../signature/publication-crypto-fixtures.ts';
 import { readInboundTestWorkDueAtMs } from '../../../wait-for-al-inbound-work.ts';
 import {
@@ -70,6 +71,12 @@ const ROOM: GroupRef = { applicationId: 'app-1', workspaceId: 'workspace-1', gro
 const RTC_SOURCE: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID };
 const CRYPTO = await createAvailablePublicationCryptoFixture();
 const SIGNED: ALInboundReceiptProofs = { kind: 'signed', signer: new RtcReceiptProofSigner({ crypto: CRYPTO }) };
+/** Longer than the store's turns of one round: WebCrypto signs on no turn of the event loop, late on a loaded machine. */
+const SLOW_SIGN_MS = 20;
+const SLOWLY_SIGNED: ALInboundReceiptProofs = {
+    kind: 'signed',
+    signer: new RtcReceiptProofSigner({ crypto: toSlowlySigningCrypto(CRYPTO) })
+};
 /** A page whose WebCrypto holds no key: every signature it tries fails. */
 const UNSIGNABLE: ALInboundReceiptProofs = {
     kind: 'signed',
@@ -328,6 +335,14 @@ describe('a receiver whose ordered track has a gap', () => {
 
         expect(nacks.map((nack) => nack.gapRequestNumber)).toEqual([1, 2]);
         expect(await Promise.all(nacks.map(async (nack) => await verifyTestALReceiptControl(CRYPTO, nack.msg)))).toEqual([true, true]);
+    });
+
+    it('sends a renewal whose signature outlasts the store\'s turns before the run of due work ends', async () => {
+        const fixture = createRenewalFixture('memory', { carrier: 'rtc', receiptProofs: SLOWLY_SIGNED });
+        await fixture.runtime.admitIncomingMessage(orderedMessage(2), RTC_SOURCE);
+        await advanceTo(fixture, 1_000);
+
+        expect(readGapNacks(fixture).map((nack) => nack.gapRequestNumber)).toEqual([1, 2]);
     });
 
     it.each(['none', 'receiver'] as const)(
@@ -1225,4 +1240,22 @@ async function readFirstRenewalTimer(fixture: InboundTestRuntime) {
         throw new Error('The gap admission armed no timer');
     }
     return { ...timer, payload: timer.payload };
+}
+
+/** The page's WebCrypto, whose every signature settles `SLOW_SIGN_MS` of real time late. */
+function toSlowlySigningCrypto(crypto: AvailablePublicationCrypto): AvailablePublicationCrypto {
+    const { subtle } = crypto;
+    const slowSubtle = new Proxy(subtle, {
+        get: (target, key) => {
+            if (key !== 'sign') {
+                const value: unknown = Reflect.get(target, key);
+                return typeof value === 'function' ? value.bind(target) : value;
+            }
+            return async (...signInput: Parameters<SubtleCrypto['sign']>) => {
+                await new Promise((resolve) => setTimeout(resolve, SLOW_SIGN_MS));
+                return await target.sign(...signInput);
+            };
+        }
+    });
+    return { ...crypto, subtle: slowSubtle };
 }

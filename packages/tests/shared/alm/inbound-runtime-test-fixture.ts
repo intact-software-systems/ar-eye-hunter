@@ -213,6 +213,8 @@ export interface InboundTestRuntime {
     readonly sequence: readonly InboundTestEffectCall[];
     /** The control messages of each control-send call, so the sends one call carried stay together. */
     readonly controlSends: readonly (readonly ALMessage[])[];
+    /** The receipt signatures the runtime started, which settle on no turn of the event loop. */
+    readonly receiptSignatures: InboundTestReceiptSignatures;
 }
 
 export interface CreateInboundTestRuntimeInput {
@@ -284,6 +286,7 @@ export interface CreateInboundTestRuntimeInput {
 /** The runtime never owns its engine here: a test drives every round it runs beyond a commit's own. */
 export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): InboundTestRuntime {
     const queueEngine = new InboxOutboxEngine();
+    const receiptSignatures = new InboundTestReceiptSignatures();
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
     const delivered: string[] = [];
     const deliveredMessages: ALMessage[] = [];
@@ -344,7 +347,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         onResyncRequired: input.onResyncRequired,
         onOrderingSkip: input.onOrderingSkip ?? (() => {}),
         appHandOvers,
-        receiptProofs: input.receiptProofs ?? CARRIER_AUTHENTICATED_RECEIPT_PROOFS,
+        receiptProofs: receiptSignatures.toObservedReceiptProofs(input.receiptProofs ?? CARRIER_AUTHENTICATED_RECEIPT_PROOFS),
         diagnostics: input.observesDiagnostics === false ? undefined : Object.assign((event: ALInboundRuntimeDiagnosticsEvent) => {
             diagnostics.push(event);
         }, {
@@ -365,32 +368,68 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         delivered,
         deliveredMessages,
         sequence,
-        controlSends
+        controlSends,
+        receiptSignatures
     };
+}
+
+/**
+ * Holds each receipt signature a runtime's signer started until it settles. WebCrypto signs outside the event loop, so
+ * a signature may outlast any number of the store's turns: on a loaded machine, a run that counted turns alone ended
+ * before the control it signed was written.
+ */
+export class InboundTestReceiptSignatures {
+    private readonly pending = new Set<Promise<unknown>>();
+
+    toObservedReceiptProofs(receiptProofs: ALInboundReceiptProofs): ALInboundReceiptProofs {
+        if (receiptProofs.kind !== 'signed') {
+            return receiptProofs;
+        }
+        const { signer } = receiptProofs;
+        return { kind: 'signed', signer: { signReceiptProof: (control) => this.hold(signer.signReceiptProof(control)) } };
+    }
+
+    /** Waits for every signature started so far; false when none was pending. */
+    async settle(): Promise<boolean> {
+        if (this.pending.size === 0) {
+            return false;
+        }
+        await Promise.allSettled([...this.pending]);
+        return true;
+    }
+
+    private hold<T>(signature: Promise<T>): Promise<T> {
+        this.pending.add(signature);
+        const release = () => this.pending.delete(signature);
+        signature.then(release, release);
+        return signature;
+    }
 }
 
 /**
  * Runs the runtime's engine rounds until, two rounds in a row, the engine claimed nothing or its work queue held no row
  * due now, and its store no session record due a look but as the round before left it: what the engine's own wakes
  * would leave once the lane advertises nothing it can claim. A row due now that the engine does not claim does not keep
- * the run going. A batch a commit woke, such as the one a look's release rows wake, is not awaited by the run that woke
- * it, so each round gives the store its turns before it reads. A session's look is no row: a record due a look that a
- * round left as it was is blocked, and waits for its own next time.
+ * the run going; a receipt signature the round left pending does, once it settled, since the control it signs is
+ * written after it. A batch a commit woke, such as the one a look's release rows wake, is not awaited by the run that
+ * woke it, so each round gives the store its turns before it reads. A session's look is no row: a record due a look
+ * that a round left as it was is blocked, and waits for its own next time.
  */
 export async function runInboundWorkDueNow(
-    fixture: Pick<InboundTestRuntime, 'queueEngine' | 'stores' | 'carrier' | 'orderingObserver'>
+    fixture: Pick<InboundTestRuntime, 'queueEngine' | 'stores' | 'carrier' | 'orderingObserver' | 'receiptSignatures'>
 ): Promise<void> {
     let settledRounds = 0;
     let dueLooks: string | undefined;
     for (let round = 0; round < 100 && settledRounds < 2; round += 1) {
         const claimed = await fixture.queueEngine.runOnce();
         await yieldToStorage();
+        const signed = await fixture.receiptSignatures.settle();
         const dueAtMs = await readInboundTestWorkDueAtMs(fixture.stores.workQueue);
         const looks = fixture.orderingObserver === 'addressed'
             ? await readInboundTestDueLooks(fixture.stores.admissionStore, [fixture.carrier])
             : undefined;
         const waiting = !claimed || dueAtMs === undefined || dueAtMs > Date.now();
-        const quiet = waiting && (looks === undefined || looks === dueLooks);
+        const quiet = !signed && waiting && (looks === undefined || looks === dueLooks);
         dueLooks = looks;
         settledRounds = quiet ? settledRounds + 1 : 0;
     }
