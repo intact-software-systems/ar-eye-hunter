@@ -11,24 +11,33 @@ test('browse one moving exhibit at a time offline and return to the same library
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
     await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state);
-    for (
-        const action of [
-            'Start drawing',
-            'Try the trout',
-            'Make 3D',
-            'Home screen',
-            'My library',
-            'Keep as version',
-            'Duplicate in library'
-        ]
-    ) {
+    for (const action of ['Start drawing', 'Try the trout', 'Make 3D']) {
         await button(page, action).click();
     }
-    await context.setOffline(true);
+    const name = page.getByLabel('Object name');
+    await name.fill('A rainbow trout swimming through the north fjord');
+    await name.press('Enter');
+    await expect(button(page, 'Saved')).toBeVisible();
+    for (const action of ['Home screen', 'My library', 'Keep as version']) {
+        await button(page, action).click();
+    }
     const visit = button(page, 'Living gallery');
+    const gallery = page.getByRole('dialog', { name: 'Living gallery' });
+    const exhibits = gallery.getByLabel('Choose exhibit');
+    const selected = exhibits.locator('option:checked');
+    await visit.click();
+    await expect(selected).toHaveText(/^1 · A rainbow trout/);
+    await expect(exhibits).toHaveCSS('appearance', 'none');
+    await button(page, 'Back to library').click();
+    await button(page, 'Duplicate in library').click();
+    await context.setOffline(true);
     await expect(visit).toBeVisible({ timeout: 2000 });
     await visit.click();
-    const gallery = page.getByRole('dialog', { name: 'Living gallery' });
+    await picture(page, 'first-exhibit');
+    await expect.soft(selected).toHaveText(/^1 of 2 · A rainbow trout/, { timeout: 1500 });
+    await expect.soft(exhibits).not.toHaveCSS('appearance', 'none', { timeout: 1500 });
+    await expect(exhibits).toBeInViewport({ ratio: 1 });
+    expect(await gallery.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     const angle = gallery.getByLabel('Viewing angle');
     await expect(angle).toHaveValue('0');
     await button(page, 'Play exhibit').click();
@@ -36,7 +45,8 @@ test('browse one moving exhibit at a time offline and return to the same library
     await button(page, 'Pause exhibit').click();
     await angle.press('End');
     await expect(angle).toHaveValue('359');
-    await gallery.getByLabel('Choose exhibit').selectOption({ index: 1 });
+    await exhibits.selectOption({ index: 1 });
+    await expect(selected).toHaveText(/^2 of 2 · A rainbow trout/, { timeout: 1500 });
     await expect(gallery.locator('canvas')).toHaveCount(1);
     await expect(button(page, 'Back to library')).toBeInViewport();
     await picture(page, 'exhibit');

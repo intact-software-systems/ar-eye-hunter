@@ -31,12 +31,16 @@ export function LivingGallery({ heads }: { readonly heads: LibraryVersion[]; }) 
                     }}
                 >
                     <select
+                        className={exhibits.length > 1 ? 'exhibit-choice' : undefined}
                         value={head.id}
                         aria-label="Choose exhibit"
                         onChange={(event) => select(event.target.value)}
                     >
                         {exhibits.map(({ id, world }, index) => (
-                            <option key={id} value={id}>{index + 1} · {world.name}</option>
+                            <option key={id} value={id}>
+                                {index + 1}
+                                {exhibits.length > 1 && ' of ' + exhibits.length} · {world.name}
+                            </option>
                         ))}
                     </select>
                 </Exhibit>
