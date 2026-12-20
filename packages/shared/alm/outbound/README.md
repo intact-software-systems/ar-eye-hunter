@@ -738,7 +738,7 @@ send row that hint's run committed (one per prepared copy of each message of its
 run first. A hint named after a batch started but before its selection ran is claimed ahead of that batch's first
 claim, which can then wait behind two hints.
 
-An ordered track's backlog leaves oldest first (D1128, [`ALOutboundPredecessorGate`](./lane/al-outbound-predecessor-gate.ts)).
+An ordered track's backlog leaves oldest first (D1128, [`ALOutboundPredecessorGate`](./track-order/al-outbound-predecessor-gate.ts)).
 A first send of an ordered message is not attempted while, for any of its recipients, the nearest lower message's
 first send to that recipient is still pending: new, retrying or reserved, not completed by the running batch's own
 claims, before its deadline, its message not ended, its send guards still `current` and its receipt not complete. The

@@ -6581,7 +6581,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   plus 50 ms, and a drain claims a page of 16. The red test
   `al-outbound-held-backlog-order.test.ts` (64 sends on one ordering key, held 1 s as RTC
   `not-ready`, then released) failed 5 of 5 on `main` 84b353ee88: `[4, 5, 6, 55, 7, 56, …]`.
-- Decision (as built), `lane/al-outbound-predecessor-gate.ts` (`ALOutboundPredecessorGate`),
+- Decision (as built), `track-order/al-outbound-predecessor-gate.ts` (`ALOutboundPredecessorGate`),
   called from `lane/al-outbound-store-lane.ts`:
   - Hold. A first send (attempt identity `initial`, not a past-end forward) of an ordered message
     is not attempted while, for any of its recipients, the nearest lower message's first send to
@@ -6665,10 +6665,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   the cell's `promoted-release` step fails even when all 66 arrive in order. The cell was ruled
   "Leave the test as it is" and "keep 64"; it is not changed here. A post-submission fault
   (`drop`, `delayMs`, seeded loss, jitter) still reorders on the wire after the gate.
-- Code and tests: `packages/shared/alm/outbound/lane/al-outbound-predecessor-gate.ts`,
-  `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`,
-  `packages/shared/alm/outbound/to-al-outbound-effect-id.ts` (`AL_OUTBOUND_INITIAL_ATTEMPT_IDENTITY`,
-  `isALOutboundAttemptSend`); tests
+- Code and tests: `packages/shared/alm/outbound/track-order/al-outbound-predecessor-gate.ts`,
+  `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`; tests
   `packages/tests/shared/alm/outbound/al-outbound-held-backlog-order.test.ts` and
-  `packages/tests/shared/alm/outbound/al-outbound-predecessor-gate.test.ts`.
+  `packages/tests/shared/alm/outbound/track-order/al-outbound-predecessor-gate.test.ts`.
 - Source: #1214.
