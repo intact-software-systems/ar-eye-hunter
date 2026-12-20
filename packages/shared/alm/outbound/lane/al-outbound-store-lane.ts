@@ -3,7 +3,7 @@ import { isALServerControlTypeId } from '../../../al-contracts/al-control-type-i
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import type { Unsubscribe } from '../../../cache/RepositoryInterfaces.ts';
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
-import { toKeyAsString, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
+import { toKeyAsString, type Key, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { createDefaultBackgroundTimers } from '../../../resilience/timers.ts';
 import { toError } from '../../../resilience/to-error.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../ALStoreRetention.ts';
@@ -177,8 +177,7 @@ export class ALOutboundStoreLane<TPrepared> {
         const workType = toALOutboundWorkType(stores.admissionStore.namespace);
         this.work = this.createWorkLoop(workPort, workType);
         this.batchExpedite = new ALOutboundBatchExpedite({
-            expedite: (effectId, maxRuns) =>
-                this.work.expedite([toALOutboundWorkKey(stores.admissionStore.namespace, effectId)], maxRuns),
+            expedite: (effectId, maxRuns) => this.work.expedite([this.toWorkKey(effectId)], maxRuns),
             maxHeldRows: AL_OUTBOUND_WORK_PAGE_SIZE
         });
         this.messageEnd = new ALOutboundLaneMessageEnd({
@@ -457,10 +456,7 @@ export class ALOutboundStoreLane<TPrepared> {
         const selectedKeys = new Set(claims.map((claim) => toKeyAsString(claim.entry.key)));
         this.batchExpedite.setSelection(
             claims.length - resolveALOutboundDequeueClaimGroup(claims, this.input.dequeueTypes).length,
-            (effectId) =>
-                selectedKeys.has(
-                    toKeyAsString(toALOutboundWorkKey(this.input.stores.admissionStore.namespace, effectId))
-                )
+            (effectId) => selectedKeys.has(toKeyAsString(this.toWorkKey(effectId)))
         );
         const claimDurationMs = Math.max(0, this.input.runtime.workClock.nowMs() - startedAtMs);
         if (this.input.runtime.dequeueTiming !== undefined) {
@@ -480,6 +476,11 @@ export class ALOutboundStoreLane<TPrepared> {
             claimDurationMs,
             earliestDueAtMs: undefined
         };
+    }
+
+    /** The queue key of this lane's work row `effectId`. */
+    private toWorkKey(effectId: string): Key {
+        return toALOutboundWorkKey(this.input.stores.admissionStore.namespace, effectId);
     }
 
     /** The memory pair has no eviction loop of its own: its round sweeps it, at most once per interval. */
