@@ -51,7 +51,7 @@ describe('a volatile latest-value send handed over to WS, then superseded by a s
         const [superseded] = await session.volatile.wsClient.admissionStore.readMessageSupersedence([first]);
         expect(superseded).toEqual({ status: 'fulfilled', value: true });
         // The prepared send rechecks this guard before its carrier runs, and settles the attempt `superseded`.
-        expect(await session.volatile.wsClient.admissionStore.readSendGuards(first)).toEqual({ kind: 'superseded' });
+        expect(await session.volatile.wsClient.admissionStore.readSendGuards(first, 'receipted')).toEqual({ kind: 'superseded' });
     });
 
     it('keeps the backend for the RTC pair after the WS runtime is disposed, so its later send still supersedes', async () => {
@@ -62,7 +62,7 @@ describe('a volatile latest-value send handed over to WS, then superseded by a s
 
         await session.admitOnRtc('position-2');
 
-        expect(await session.volatile.wsClient.admissionStore.readSendGuards(first)).toEqual({ kind: 'superseded' });
+        expect(await session.volatile.wsClient.admissionStore.readSendGuards(first, 'receipted')).toEqual({ kind: 'superseded' });
     });
 });
 

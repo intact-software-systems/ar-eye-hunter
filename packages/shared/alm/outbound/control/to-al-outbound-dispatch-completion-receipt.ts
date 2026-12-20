@@ -8,10 +8,10 @@ import {
     toALOutboundTrackedReceipt
 } from '../transition-al-outbound-pending-ack.ts';
 
-/** What one dispatch read holds about the receipt its plan may complete. */
+/** What one dispatch read holds about the receipt its plan may complete, and whether the message already ended. */
 export type ALOutboundDispatchCompletionRead<TPrepared> = Pick<
     ALOutboundMessageReadDto<TPrepared>,
-    'msg' | 'plan' | 'pendingAck' | 'acks' | 'nowMs'
+    'msg' | 'plan' | 'pendingAck' | 'acks' | 'nowMs' | 'storedMessage'
 >;
 
 /**

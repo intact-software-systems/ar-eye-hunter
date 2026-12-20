@@ -81,7 +81,7 @@ describe('the settlement-free hand-over (D56, Q3)', () => {
             expect(await fixture.stores.admissionStore.readPendingAck(receipt)).toBeDefined();
 
             await fixture.runtime.handOver(message.id.msgId);
-            expect(await fixture.stores.admissionStore.readSendGuards(message)).toEqual({ kind: 'ended' });
+            expect(await fixture.stores.admissionStore.readSendGuards(message, 'receipted')).toEqual({ kind: 'ended' });
             expect(await fixture.stores.admissionStore.readPendingAck(receipt)).toBeUndefined();
             await claims.release(fixture.runtime);
             await runOutboundWorkTask(fixture.runtime);
@@ -103,7 +103,7 @@ describe('the settlement-free hand-over (D56, Q3)', () => {
         vi.spyOn(fixture.stores.admissionStore, 'commitBundle').mockResolvedValueOnce('conflict');
 
         await fixture.runtime.handOver(message.id.msgId);
-        expect((await fixture.stores.admissionStore.readSendGuards(message)).kind).toBe('current');
+        expect((await fixture.stores.admissionStore.readSendGuards(message, 'receipted')).kind).toBe('current');
         const endKey = toALOutboundWorkKey(
             fixture.stores.admissionStore.namespace,
             toALOutboundEndMessageEffectId(message.id.msgId)
@@ -116,7 +116,7 @@ describe('the settlement-free hand-over (D56, Q3)', () => {
         vi.setSystemTime(Date.now() + 2_000);
         await runOutboundWorkTask(fixture.runtime);
 
-        expect(await fixture.stores.admissionStore.readSendGuards(message)).toEqual({ kind: 'ended' });
+        expect(await fixture.stores.admissionStore.readSendGuards(message, 'receipted')).toEqual({ kind: 'ended' });
         expect((await fixture.stores.workQueue.getItem(endKey))?.status).toBe(EntityStatus.COMPLETED);
         expect(await fixture.stores.admissionStore.readPendingAck(receipt)).toBeUndefined();
         expect(await peekOutboundWorkReadyAt(fixture.stores.workQueue, fixture.stores.admissionStore.namespace))
@@ -145,7 +145,7 @@ describe('the settlement-free hand-over (D56, Q3)', () => {
         await fixture.runtime.handOver(message.id.msgId);
 
         expect(await fixture.stores.admissionStore.readPendingAck(receipt)).toBeUndefined();
-        expect(await fixture.stores.admissionStore.readSendGuards(message)).toEqual({ kind: 'ended' });
+        expect(await fixture.stores.admissionStore.readSendGuards(message, 'receipted')).toEqual({ kind: 'ended' });
         expect(fixture.settlements.map((settlement) => settlement.kind)).not.toContain('cancelled');
     });
 
@@ -159,7 +159,7 @@ describe('the settlement-free hand-over (D56, Q3)', () => {
         expect(admitted).toBeDefined();
 
         fixture.runtime.cancel(message.id.msgId, message.id.traceId);
-        await vi.waitFor(async () => expect(await fixture.stores.admissionStore.readSendGuards(message)).toEqual({ kind: 'ended' }));
+        await vi.waitFor(async () => expect(await fixture.stores.admissionStore.readSendGuards(message, 'receipted')).toEqual({ kind: 'ended' }));
         await claims.release(fixture.runtime);
 
         expect(await fixture.stores.admissionStore.readPendingAck(receipt)).toEqual(admitted);

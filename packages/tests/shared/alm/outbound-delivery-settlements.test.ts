@@ -758,9 +758,9 @@ it.each(BACKEND_KINDS)(
         const message = createOutboundMessage('msg-cancelled-pre-transport');
         // The abort lands mid-await, inside `writeAttemptedSend`'s own read -- before its carrier runs.
         const readSendGuards = stores.admissionStore.readSendGuards.bind(stores.admissionStore);
-        vi.spyOn(stores.admissionStore, 'readSendGuards').mockImplementationOnce(async (sent) => {
+        vi.spyOn(stores.admissionStore, 'readSendGuards').mockImplementationOnce(async (sent, kind) => {
             runtime.cancel(sent.id.msgId, sent.id.traceId);
-            return await readSendGuards(sent);
+            return await readSendGuards(sent, kind);
         });
 
         await enqueueOutboundOrThrow(runtime, message);

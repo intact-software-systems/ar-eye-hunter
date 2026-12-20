@@ -68,8 +68,8 @@ describe('AL outbound durable effect lifecycle', () => {
         const stores = createDefaultOutboundTestStores();
         const send = vi.fn(async () => ({ status: 'sent' as const, submissionAttempted: true }));
         const readSendGuards = stores.admissionStore.readSendGuards.bind(stores.admissionStore);
-        vi.spyOn(stores.admissionStore, 'readSendGuards').mockImplementation(async (message) => {
-            const guards = await readSendGuards(message);
+        vi.spyOn(stores.admissionStore, 'readSendGuards').mockImplementation(async (message, kind) => {
+            const guards = await readSendGuards(message, kind);
             vi.setSystemTime(2_000);
             return guards;
         });

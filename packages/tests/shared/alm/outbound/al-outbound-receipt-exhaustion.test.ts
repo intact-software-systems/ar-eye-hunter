@@ -292,7 +292,7 @@ async function createSupersededReceiptFixture(
             .toBe('committed');
     }
     await admitLatestWins(stores, 'superseding-receipt');
-    expect(await stores.admissionStore.readSendGuards(message)).toEqual({ kind: 'superseded' });
+    expect(await stores.admissionStore.readSendGuards(message, 'receipted')).toEqual({ kind: 'superseded' });
     return { stores, message, repair, facts };
 }
 

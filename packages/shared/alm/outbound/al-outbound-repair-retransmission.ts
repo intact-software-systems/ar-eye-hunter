@@ -20,7 +20,10 @@ import type {
     ALOutboundRepairTrackingPlan,
     ALOutboundSettlementEmitter
 } from './al-outbound-message-runtime.ts';
-import { toALOutboundReceiptClasses } from './control/to-al-outbound-receipt-classes.ts';
+import {
+    toALOutboundReceiptClasses,
+    toALOutboundStandingRefusedPeerIds
+} from './control/to-al-outbound-receipt-classes.ts';
 import { isALOutboundOwnHopPeer } from './is-al-outbound-own-hop-peer.ts';
 import { toALOutboundReadCommitFences } from './message-end/to-al-outbound-message-end-bundle.ts';
 import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
@@ -388,7 +391,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         }
         return await this.dependencies.planRepairMessage(msg, {
             ...request,
-            refusedPeerIds: [],
+            refusedPeerIds: toALOutboundStandingRefusedPeerIds(read.pendingAck, read.nacks),
             completedHopPeerIds: [],
             repair,
             recipientScope: plan.recipientScope,
