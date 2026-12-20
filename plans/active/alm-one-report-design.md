@@ -2,7 +2,12 @@
 
 Written 2026-12-20 on `main` at `e8f7246718`. This is the design that `plans/active/alm-ordered-delivery.md` asks for
 before slice 3 ("one report", its mechanisms M3 and M8) gets any code. It holds no product code and approves none.
-Every file and line below is at `e8f7246718`. The pull request that builds or drops slice 3 deletes this file.
+Every file and line below is at `e8f7246718`.
+
+**Status: designed, not built; kept until an app sends ordered messages between pages (D1130).** The maintainer
+ruled on 2026-12-20, on the first question of section 9: "Build nothing now (Recommended)". D1130 records how the
+question was shown, which differed from section 9's wording. Questions Q2 to Q5 of section 9 are not asked. The pull
+request that builds slice 3, or that drops it for good, deletes this file.
 
 Words used here. A _conversation_ is one ordered track: one sender session, one `orderingKey`, one epoch. _Hop order_
 is the ordering an `orderingKey` asks for. The _pair_ is the two controls a receiver sends for a gap today, the gap
@@ -21,8 +26,7 @@ code shows, which costs were not known when the choice was made, and how small t
 
 The same day the maintainer paused the pull requests on the browser hop-order send path (#1211, #1212, #1214, #1215,
 #1216): "Pause these, close the PRs when we have the useful code in main, if anything." And earlier: "Hop order is
-counter-intuitive and how does it help any app?" That is recorded as D1129 in draft pull request #1217, which is not
-on `main` yet; this design lands after it.
+counter-intuitive and how does it help any app?" That is recorded as D1129 (#1217).
 
 The governing statement of 2026-12-20 holds for every line here: "This is not something any application or framework
 can promise: "the message gets there in under 10 seconds". It is impossible. It is a best-effort promise." No claim
@@ -129,7 +133,8 @@ item 3, which does not exist (`performance-observations/` holds no ALM figures);
 
 ## 4. What can be built, smallest first
 
-How much to build is the first question for the maintainer (section 9, Q1).
+How much to build was the first question for the maintainer (section 9, Q1), answered "Build nothing now
+(Recommended)" (D1130). What follows is kept as designed.
 
 **Step A, "ask once per gap", on today's controls. No wire change.** A message that arrives behind a gap sends no
 pair when that gap already asks over the same carrier and has a scheduled ask still ahead. Browser receivers only.
@@ -446,7 +451,9 @@ the path (the WS server's transport admission store), and the AppInbox cost, whi
 
 ## 9. Questions for the maintainer
 
-One at a time, in this order. Each is worded to be answered without this document. Q2 is asked if Q1 picks a report; Q3 to Q5
+Q1 is answered: "Build nothing now (Recommended)", on a card worded by the coordinating session, not as below
+(D1130 has the wording shown). Q2 to Q5 are not asked and stay here for the day slice 3 reopens. Each is worded to be
+answered without this document. Q2 is asked if Q1 picks a report; Q3 to Q5
 only for the larger one.
 
 **Q1. How much of slice 3 to build.**
@@ -584,8 +591,7 @@ chain, then browsers. Nothing here has been run beyond section 3.
 
 ## 12. What the plan needs, by the answer to Q1
 
-This pull request adds one line to the plan's "Notes for slice 3" and changes nothing else in it; #1217 edits the
-same region and lands first. The pull request that acts on Q1 makes these edits:
+Option 4 was picked, and this pull request makes its edit. The others are kept for the day slice 3 reopens:
 
 - **Option 1 or 2.** The slice 3 line under "Later" names what was built; section 4's "What goes away" says the pair
   goes between pages over RTC only, and the confirmations only under option 2; M3 and M8 take the wording of section
