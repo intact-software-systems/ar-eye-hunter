@@ -77,7 +77,7 @@ export function LaunchActions(props: ActionProps) {
                     className="primary"
                     onClick={() => release(props, trial, true)}
                 >
-                    {launch.action}
+                    {companion ? launch.action : 'Keep here · ' + launch.action}
                 </button>
                 {!companion && (
                     <button disabled={locked} onClick={() => release(props, trial, false)}>Place in world</button>

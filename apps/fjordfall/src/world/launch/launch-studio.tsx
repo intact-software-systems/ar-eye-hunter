@@ -34,6 +34,7 @@ import { MovementPicker } from './movement-picker.tsx';
 import './launch-studio.css';
 
 export interface LaunchStudioProps {
+    readonly here?: boolean;
     readonly travel?: { readonly model: WorldObject; readonly kind: LaunchKind; };
     readonly source: WorldObject;
     readonly studio: Studio;
@@ -136,7 +137,7 @@ function useLaunchPlacement({ named, studio, kind, source, model, companion, wit
     };
 }
 
-export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStudioProps) {
+export function LaunchStudio({ studio, source, back, cancel, travel, here }: LaunchStudioProps) {
     const details = useRef<HTMLDivElement>(null);
     const [movement, setMovement] = useState(() => suggestedMovement(source));
     const companion = travel?.kind === 'Companion' ? movement : undefined;
@@ -155,6 +156,13 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
         withoutWings: companion === 'Fly' && !extraWings ? true : undefined,
         ...selection
     });
+    const openedHere = useRef(false);
+    useLayoutEffect(() => {
+        if (here && !openedHere.current) {
+            openedHere.current = true;
+            select(view.world);
+        }
+    }, [here, select, view.world]);
     const [changing, showWorlds] = useState(false);
     const local = companion && !view.world.game && companion !== 'Swim';
     useLayoutEffect(() => {
@@ -183,7 +191,7 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
                     key={choice.initial.destination.id}
                     {...choice}
                     studio={studio}
-                    back={cancelPlacement}
+                    back={here ? back : cancelPlacement}
                     cancel={cancel}
                     findWater={() => select('Archipelago', 'water')}
                 />

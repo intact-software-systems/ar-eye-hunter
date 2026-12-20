@@ -70,6 +70,7 @@ export function MotionPreview({ studio, item, choice, label, steerable }: Motion
                     rate={paused ? 0 : 1}
                     quality={studio.graphics.choice}
                 />
+                {steerable && <strong className="practice-label">Practice only</strong>}
             </div>
             {steerable && (
                 <div className="row rehearsal" role="group" aria-label="Try steering">

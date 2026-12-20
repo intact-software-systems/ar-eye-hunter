@@ -155,7 +155,7 @@ function useTravelEditor(props: TravelWorkshopProps) {
     const { model, change } = draft;
     const kitState = usePaintedKit(props, draft);
     const { painting, recordPainting } = kitState;
-    const [launching, launch] = useState(false);
+    const [launching, launch] = useState<'here' | 'choose'>();
     const [marking, mark] = useState(false);
     function changeKit(next: WorldObject) {
         change(next);
@@ -182,7 +182,7 @@ function useTravelEditor(props: TravelWorkshopProps) {
             recordPainting({ ...painting, item: faceVehicle(painting.item, forward), forward });
         }
     }
-    const { button, remember } = useLaunchReturn(launching, 'dialog');
+    const { button, remember } = useLaunchReturn(!!launching, 'dialog');
     function testCart() {
         if (typeof model !== 'string') {
             studio.tryObject(model, 'Cart');
@@ -193,7 +193,7 @@ function useTravelEditor(props: TravelWorkshopProps) {
     }
     function chooseWorld() {
         remember();
-        launch(true);
+        launch('choose');
     }
     return {
         ...draft,
@@ -207,6 +207,10 @@ function useTravelEditor(props: TravelWorkshopProps) {
         mark,
         button,
         testCart,
+        previewHere: draft.view.world.game ? undefined : () => {
+            remember();
+            launch('here');
+        },
         chooseWorld
     };
 }
@@ -247,7 +251,8 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
                     studio={studio}
                     source={original}
                     travel={{ model, kind: name === 'Fly' ? 'Bird' : 'Vehicle' }}
-                    back={() => launch(false)}
+                    here={launching === 'here'}
+                    back={() => launch(undefined)}
                     cancel={cancel}
                 />
             </WorkshopFeedback>
@@ -309,6 +314,7 @@ function RidePreview(props: PreviewProps & { readonly studio: Studio; }) {
                         : undefined}
                     worldButton={button}
                     chooseWorld={physics ? chooseWorld : undefined}
+                    previewHere={editor.previewHere}
                 />
             </div>
         </div>
@@ -433,10 +439,13 @@ interface TravelActionsProps {
     readonly locked: boolean;
     readonly keep: () => void;
     readonly worldButton: React.RefObject<HTMLButtonElement | null>;
+    readonly previewHere: (() => void) | undefined;
     readonly chooseWorld: (() => void) | undefined;
 }
 
-function TravelActions({ name, busy, locked, keep, chooseWorld, worldButton, testCart }: TravelActionsProps) {
+function TravelActions(
+    { name, busy, locked, keep, chooseWorld, previewHere, worldButton, testCart }: TravelActionsProps
+) {
     const save = (
         <button className={chooseWorld ? undefined : 'primary'} disabled={locked} aria-busy={busy} onClick={keep}>
             <Save aria-hidden="true" />
@@ -450,12 +459,21 @@ function TravelActions({ name, busy, locked, keep, chooseWorld, worldButton, tes
     return (
         <>
             {trial}
-            <small>Keep changes on this drawing, or choose a world to preview a copy.</small>
-            <div className="release-actions">
-                {save}
-                <button className="primary" disabled={locked} aria-busy={busy} ref={worldButton} onClick={chooseWorld}>
+            <small>Keep for later saves the design. Preview to place it.</small>
+            <div className="release-actions" data-current-world={!!previewHere}>
+                {previewHere && (
+                    <button className="primary" disabled={locked} onClick={previewHere}>Preview here</button>
+                )}
+                <button
+                    className={previewHere ? undefined : 'primary'}
+                    disabled={locked}
+                    aria-busy={busy}
+                    ref={worldButton}
+                    onClick={chooseWorld}
+                >
                     Choose world<ArrowRight aria-hidden="true" />
                 </button>
+                {save}
             </div>
         </>
     );

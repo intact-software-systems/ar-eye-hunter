@@ -29,7 +29,7 @@ export function SwimRelease(
     const { world, fish, history, size, issue } = trial;
     const view = studio.snapshot();
     const disabled = !!issue || view.busy || view.status !== 'Saved' || view.draftSaving || !!studio.room;
-    function release(play: boolean) {
+    function release(play: boolean | 'Become') {
         void releaseCreation(studio, { destination, world, source, model: item, item: fish, play }).then(() => {
             if (studio.snapshot().world.objects.some((entry) => entry.id === fish.id)) {
                 clearParked();
@@ -72,20 +72,21 @@ export function SwimRelease(
                 )}
                 <span>Preview · {world.name} · {fish.swim.mode}</span>
                 <small>
-                    {destination === view.world
-                        ? 'Release starts on shore. Place opens Build. Your original stays in Create.'
-                        : 'Release starts on shore. Place opens Build. Your original stays in ' + view.world.name + '.'}
+                    Keep here to steer, release to watch from shore or place to edit. Your original stays in{' '}
+                    {view.world.name}.
                 </small>
                 {!!fish.disabledRules?.length && <small role="status">Reconnect missing rule targets in Build.</small>}
             </div>
-            <div className="release-actions">
+            <div className="release-actions swim-keep">
+                <button className="primary" disabled={disabled} onClick={() => release('Become')}>
+                    Keep here{size && <small>· {size}</small>}
+                </button>
                 <button
-                    className="primary"
                     aria-label={size ? undefined : 'Release fish'}
                     disabled={disabled}
                     onClick={() => release(true)}
                 >
-                    {size ? 'Release at ' + size : 'Let it swim!'}
+                    {size ? 'Release at ' + size : 'Release fish'}
                 </button>
                 <button disabled={disabled} onClick={() => release(false)}>
                     {size ? 'Place at ' + size : 'Place in world'}
