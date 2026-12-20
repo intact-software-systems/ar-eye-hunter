@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
+
 import { failDatabaseOpen } from './fail-database-open.ts';
-import { button, drawSquare, place, worldFile } from './studio-controls.ts';
+import {
+    button,
+    drawSquare,
+    place,
+    worldFile
+} from './studio-controls.ts';
 
 test('shape a stationary creation in Play and undo only the change', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
@@ -41,7 +47,8 @@ test('tap the creation and return to Play with the new shape offline', async ({ 
     await place(page);
     await button(page, 'Enter world').click();
     await expect(button(page, 'Actions for Creation 1')).toBeVisible();
-    await page.mouse.click(195, 422);
+    // The creation is above the explorer in the walking camera.
+    await page.mouse.click(195, 240);
     await button(page, 'Shape').click({ timeout: 2500 });
     await page.setViewportSize({ width: 844, height: 390 });
     await page.getByLabel('Touch model').press('ArrowUp');
@@ -87,7 +94,7 @@ test('try walking, flapping and steering from Shape before placing anything', as
         await page.keyboard.up('w');
         await button(page, 'Back').click();
         await expect(button(page, 'Shape by touch')).toBeVisible({ timeout: 3500 });
-        await expect(button(page, 'Undo')).toBeDisabled();
+        await expect(page.getByLabel('Undo', { exact: true })).toBeDisabled();
     }
     await button(page, 'Shape by touch').click();
     await page.getByLabel('Touch model').press('ArrowUp');

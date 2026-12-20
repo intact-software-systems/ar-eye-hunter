@@ -3,6 +3,7 @@ import {
     test,
     type Page
 } from '@playwright/test';
+
 import {
     button,
     picture,
@@ -36,6 +37,7 @@ async function find(page: Page) {
     await button(page, 'Make 3D').click();
     await button(page, 'Parts').click();
     await picture(page, 'before');
+    await button(page, 'Painted side').click({ trial: true, position: { x: 20, y: 6 } });
     await button(page, 'Find pairs').press('Enter');
     return page.getByRole('dialog', { name: 'Find pairs' });
 }
@@ -55,13 +57,18 @@ test('correct a wheel pair then animate one shifted wheel offline', async ({ pag
     await picture(page, 'wheels');
     await button(page, 'Join').press('Enter');
     await expect(name).toHaveValue('Wheels');
+    const focus = page.getByTitle('Focus (F)');
+    const before = await focus.boundingBox();
     await button(page, 'Apply').click();
     await expect(page.getByLabel('Part name')).toHaveValue('Wheels');
     await expect(part.locator('option')).toHaveText(['New part', 'Wheels']);
+    await picture(page, 'history');
+    expect(await focus.boundingBox()).toEqual(before);
     await button(page, 'Undo').click();
     await expect(part).toHaveValue('');
     await expect(part.locator('option')).toHaveText(['New part']);
     await expect(button(page, 'Undo')).toBeDisabled();
+    await button(page, 'Redo').click({ trial: true });
     await button(page, 'Find pairs').click();
     await button(page, 'Join').click();
     await button(page, 'Split').click();
@@ -132,7 +139,9 @@ test('leave out one ear from a single colour drawing', async ({ page }) => {
     await button(page, 'B: Right ear').click();
     await button(page, 'Leave out').click();
     await button(page, 'Cancel').click();
-    await expect(button(page, 'Undo')).toBeDisabled();
+    const undo = page.getByLabel('Undo', { exact: true });
+    await expect(undo).toBeDisabled();
+    await expect(undo).toBeHidden();
     await button(page, 'Find pairs').click();
     await page.setViewportSize({ width: 568, height: 320 });
     await expect(dialog).toBeInViewport({ ratio: 1 });

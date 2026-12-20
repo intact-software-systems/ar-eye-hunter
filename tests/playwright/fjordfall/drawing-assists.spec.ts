@@ -18,10 +18,16 @@ async function stroke(page: Page, points: number[][], preview?: 'touch' | 'mouse
     for (const [index, [x, y]] of points.entries()) {
         const point = { x: box.x + box.width / 2 + (x - 31.5) * cell, y: box.y + box.height / 2 + (y - 31.5) * cell };
         if (touch) {
+            // Chromium can acknowledge touchMove before delivering the sample to the board.
+            const sample = await canvas.evaluateHandle((node, event) => ({
+                delivered: new Promise<void>((resolve) => node.addEventListener(event, () => resolve(), { once: true }))
+            }), index === 0 ? 'pointerdown' : 'pointermove');
             await touch.send('Input.dispatchTouchEvent', {
                 type: index === 0 ? 'touchStart' : 'touchMove',
                 touchPoints: [point]
             });
+            await sample.evaluate(({ delivered }) => delivered);
+            await sample.dispose();
             continue;
         }
         await page.mouse.move(point.x, point.y);

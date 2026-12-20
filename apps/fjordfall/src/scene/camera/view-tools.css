@@ -169,9 +169,6 @@
 @media (orientation: portrait) and (max-height: 700px) {
     .workshop:has(.workshop-panel[data-expanded=true]) .camera-trigger,
     .workshop:has(.workshop-tools:not([hidden]) .part-selection) .camera-trigger {
-        left: 4px;
-        justify-content: space-between;
-        pointer-events: none;
+        flex-direction: column;
     }
-    .camera-trigger > button { pointer-events: auto; }
 }
