@@ -402,7 +402,8 @@ export async function admitCopy(run: CaseRun, copy: HandedCopy): Promise<void> {
 
 /**
  * Runs every lane until, twice in a row, no row is claimed or due now and no conversation is due a look but as the
- * round before left it, then reads the open gaps. A batch a commit woke is not awaited by the run that woke it, so each
+ * round before left it and no lane's receipt signature was pending, then reads the open gaps: the rule
+ * `runInboundWorkDueNow` keeps for one lane. A batch a commit woke is not awaited by the run that woke it, so each
  * round gives the stores their turns before it reads; a look is no row, and one that left its record as it was is
  * blocked. While the app does not listen, every delivery is refused and comes due again at once, so two rounds show as
  * much as eighty. A page that closed while telling its app of a skip opens again first.
@@ -419,8 +420,10 @@ export async function settleAndLook(run: CaseRun): Promise<void> {
             }
         }));
         await yieldToStorage();
+        const signed = await settleReceiptSignatures(run.lanes);
         const looks = await readDueLooks(run);
-        quietRounds = !await isWorkDue(run.stores) && (looks === undefined || looks === dueLooks) ? quietRounds + 1 : 0;
+        const quiet = !signed && !await isWorkDue(run.stores) && (looks === undefined || looks === dueLooks);
+        quietRounds = quiet ? quietRounds + 1 : 0;
         dueLooks = looks;
     }
     if (typeof run.closeWhileTelling === 'object') {
@@ -430,6 +433,12 @@ export async function settleAndLook(run: CaseRun): Promise<void> {
         openPages(run, [page]);
     }
     await look(run);
+}
+
+/** Waits for every signature each lane started; true when any was pending, since the control it signs is written after it. */
+async function settleReceiptSignatures(lanes: readonly Lane[]): Promise<boolean> {
+    const settled = await Promise.all(lanes.map(async (lane) => await lane.fixture!.receiptSignatures.settle()));
+    return settled.some((signed) => signed);
 }
 
 async function isWorkDue(stores: readonly ALInboundRuntimeStores[]): Promise<boolean> {
