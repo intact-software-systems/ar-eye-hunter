@@ -747,13 +747,25 @@ export class ALOutboundStoreLane<TPrepared> {
         if (held !== undefined) {
             return held;
         }
-        const msgId = canonicalMessage.id.msgId;
+        const result = await this.writeSendAttempt(effect, payload, { canonicalMessage, deferReceiptObservation });
+        // Outside the attempt and its release: naming the successor never changes the send's result.
+        await this.predecessorGate.expediteSuccessor(effect, payload, result);
+        return result;
+    }
+
+    /** States the attempt and runs its carrier, holding the message's send control until the attempt settles. */
+    private async writeSendAttempt(
+        effect: ALOutboundEffectSnapshot<TPrepared>,
+        payload: Extract<ALOutboundDurableEffect<TPrepared>, { kind: 'send-prepared'; }>,
+        send: Pick<ALOutboundMessageRuntime.SendLifecycle, 'canonicalMessage' | 'deferReceiptObservation'>
+    ): Promise<ALWorkAttemptResult> {
+        const msgId = send.canonicalMessage.id.msgId;
         const { sendControls } = this.input;
         const signal = sendControls.acquire(msgId);
         this.input.settlements({
             kind: 'attempt-started',
             msgId,
-            traceId: canonicalMessage.id.traceId,
+            traceId: send.canonicalMessage.id.traceId,
             attemptId: effect.effectId
         });
         try {
@@ -761,9 +773,8 @@ export class ALOutboundStoreLane<TPrepared> {
                 attemptId: effect.effectId,
                 payload,
                 lifecycle: {
-                    canonicalMessage,
+                    ...send,
                     sentPositions: payload.sentPositions,
-                    deferReceiptObservation,
                     signal: AbortSignal.any([signal, this.work.getClaimSignal(effect.entry.key)]),
                     expiresAtMs: effect.expireAtTimestamp,
                     leaseUntilMs: effect.leaseUntilMs
@@ -771,7 +782,6 @@ export class ALOutboundStoreLane<TPrepared> {
                 attempts: effect.attempts
             });
             sendControls.releaseWhenSettled(msgId, result);
-            await this.predecessorGate.expediteSuccessor(effect, payload, result);
             return result;
         }
         catch (error) {

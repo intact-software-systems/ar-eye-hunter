@@ -38,7 +38,7 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-// Red on purpose: evidence for a pending ruling on the sender's held-backlog order (buffered-track-drains, PR #1195).
+// D1128: the sender resends a held backlog oldest first (the shape of #1195's `buffered-track-drains` cell).
 it('sends a held ordered backlog lowest sequence first once its carrier is ready again', async () => {
     vi.useFakeTimers();
     const carrier = { ready: false };
