@@ -23,3 +23,9 @@ Phone visible completions were 3/4 and tablet 2/3. Reported phone taps had media
 ## What the third item was
 
 The tablet Creator saw three items for two drawings. Replaying the route showed a working autosave alongside two saved versions. A regression test reproduced the misleading total and the strong highlight on the unavailable placement action. The revised [library separates the counts](repeat/library-saved-and-autosaved.png), emphasises Visit in Play and explains how to enable placement. A second check caught the count disappearing after rotation. [Short landscape](repeat/library-landscape-568.png) now keeps the two counts and save shortcut visible. The underlying originals, autosave and version history are unchanged.
+
+## After the three Gas taps
+
+The quick taps were repeatable. On both engines, speed read zero 450 ms after each tap. Holding the pedal produced movement. The [original button](repeat/gas-before-webkit-rotate.png) gave no indication that holding it mattered. The [compact control](repeat/gas-after-webkit-rotate.png) now says Hold Gas. It keeps the accessible name Gas and adds the description Hold to accelerate. Voice users may need the shorter name. The change affects compact driving controls generally. Physics and input remain unchanged.
+
+Nine focused checks passed. The regression test uses a sustained mouse press after rotating. An independent Chromium touch probe also rotated during a press, saw acceleration and verified speed returned to zero after release. The button measured 44 × 44 at 320 × 568 and 568 × 320. These are coached checks. The blind Playful result remains partial.

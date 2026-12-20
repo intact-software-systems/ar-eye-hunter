@@ -113,6 +113,8 @@ function AvatarActions({ input, hud, occupied, flight, context }: ActionButtonsP
 
 function compactAction(label: string) {
     switch (label) {
+        case 'Gas':
+            return 'Hold Gas';
         case 'Camera':
             return <Camera />;
         case 'Honk':
@@ -149,6 +151,7 @@ function actionButton(input: PlayerInput, code: string, label: string) {
             key={code}
             className={cargo ? 'cargo-action' : undefined}
             aria-label={label}
+            aria-description={label === 'Gas' ? 'Hold to accelerate' : undefined}
             title={label}
             onPointerDown={(event) => {
                 event.currentTarget.setPointerCapture(event.pointerId);

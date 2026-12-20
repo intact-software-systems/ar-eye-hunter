@@ -59,6 +59,27 @@ test('home touch settings persist into the lagoon and reset from Worlds', async 
     await expect(page.getByLabel('Stick size')).toHaveValue('108');
     await expect(page.getByLabel('Action size')).toHaveValue('44');
 });
+test('Rescue shows how to hold Gas and releases it after rotation', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'Rescue in a car').click();
+    const gas = button(page, 'Gas');
+    for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(size);
+        await expect(gas).toBeInViewport({ ratio: 1 });
+        await expect(gas).toHaveText('Hold Gas', { useInnerText: true });
+        await expect(gas).toHaveAccessibleDescription(/hold.*accelerate/i);
+        expect(await gas.boundingBox()).toMatchObject({ width: 44, height: 44 });
+    }
+    await gas.hover();
+    await page.mouse.down();
+    const speed = page.getByText(/^\d+ km\/h$/);
+    await expect(speed).toHaveText(/^[1-9]/);
+    await page.mouse.up();
+    await expect(speed).toHaveText('0 km/h');
+});
+
 test('large left-handed driving controls work in both orientations', async ({ page }) => {
     if (page.viewportSize()!.width > 900) {
         await page.setViewportSize({ width: 320, height: 568 });
@@ -96,12 +117,14 @@ test('size choices have full touch targets', async ({ page }) => {
         expect.soft((await select.boundingBox())!.height).toBeGreaterThanOrEqual(44);
         await select.scrollIntoViewIfNeeded();
         await picture(page, name);
-        expect(await select.evaluate((element) => {
-            const rect = element.getBoundingClientRect();
-            return [rect.top + 3, rect.bottom - 3].every((y) =>
-                document.elementFromPoint(rect.left + rect.width / 2, y) === element
-            );
-        })).toBe(true);
+        expect(
+            await select.evaluate((element) => {
+                const rect = element.getBoundingClientRect();
+                return [rect.top + 3, rect.bottom - 3].every((y) =>
+                    document.elementFromPoint(rect.left + rect.width / 2, y) === element
+                );
+            })
+        ).toBe(true);
     }
 });
 
