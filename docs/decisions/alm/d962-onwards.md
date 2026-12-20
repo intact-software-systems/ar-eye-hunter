@@ -6829,11 +6829,42 @@ option texts were the drafted options with their costs. The shortened wording sh
     #1211. They cost, measured by the bundle guards on `main` `e8f7246718` with (a) alone,
     `browser/rallar.ts` 377.760 to 378.438 KiB (+0.68) and the headless agent 484.771 to 485.474
     KiB (+0.70). Their code and tests are on #1215 at `df1fa4f2ff` and `ba84154c61`.
+- Where the work of each pull request lives: on its branch at the head below and nowhere else, so
+  closing a pull request loses nothing that can be found from here.
+  - #1172 at `832088bab9`: the one-report-per-gap code (D1101). Replaced by #1195's design; slice 3
+    is its open descendant.
+  - #1185 at `114e38fc14`: D1109's text, the `relayed-loss-repair` lane cell,
+    `to-alm-cell-skip-guard.ts` and `rtc-relay-gap-give-up.test.ts`. Replaced by #1195, which
+    carried its session tests.
+  - #1211 at `34c8397f50`: Repairs to the front, the per-batch bound and the diagnostics, as built
+    first; the front change is also on #1214.
+  - #1212 at `ce9aecbe7d`: the 256-track cap, the `capacity-room-tracks` cell, D1127 and its plan.
+  - #1214 at `8a398ff819`: nothing that #1211 and #1216 do not also hold.
+  - #1215 at `6ecb2b6b76`: the diagnostics (`df1fa4f2ff`, `ba84154c61`), the per-batch bound and
+    D1125.
+  - #1216 at `f9b9b91f90`: the hold, its model test `al-outbound-held-backlog-order.test.ts`, the
+    candidate `1ecaaafe7b` and D1128.
+- Ids with no entry on `main`: each entry's text lives only on the branch named, and is not landed
+  for the reason given.
+  - D1101: #1172 at `832088bab9`; replaced by #1195's design. Not cited on `main`.
+  - D1109: #1185 at `114e38fc14`; #1185 was replaced by #1195. Cited on `main` by D1106,
+    `plans/backlog.md` and the headers of three session tests carried from #1185.
+  - D1125: #1211 at `34c8397f50` and #1215 at `6ecb2b6b76`; paused here. Not cited on `main`.
+  - D1127: #1212 at `ce9aecbe7d`; paused here. Not cited on `main`.
+  - D1128: #1216 at `f9b9b91f90` (and #1214); paused here. Cited on `main` by D1120 and
+    `plans/active/alm-ordered-delivery.md`.
+- Carried as a test: one case from #1215 (`4890df1c65`), test only:
+  `packages/tests/shared/alm/outbound/validate-al-outbound-control-admission.test.ts`, "answers an
+  unverified or unauthorized repeat of a committed request as before, writing nothing (D707)". A
+  forged or unsigned repeat of a committed gap request is refused for its proof, one whose repair
+  authority was revoked is not handled, and none writes a work row. `main` did not cover it: its
+  repeat cases are for ACKs and first requests. It passes on `main` unchanged.
 - Code and tests: `docs/rallar-alm-limits.md`, `plans/active/alm-ordered-delivery.md`,
   `plans/active/alm-v1-production-readiness.md`, `plans/active/alm-gap-cells-evidence.md`,
   `plans/backlog.md`,
   `packages/shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-flake-causes.json`,
-  `packages/shared-test/rallar-bb-test/docs/schema-and-capabilities.md`
+  `packages/shared-test/rallar-bb-test/docs/schema-and-capabilities.md`,
+  `packages/tests/shared/alm/outbound/validate-al-outbound-control-admission.test.ts`
 - Source: the maintainer in person, 2026-12-20, relayed by the analysis session; #1211, #1212,
   #1214, #1215, #1216. D1125 (#1211, #1215), D1127 (#1212) and D1128 (#1214, #1216) exist only on
   those unmerged branches; this entry carries what matters of them.
