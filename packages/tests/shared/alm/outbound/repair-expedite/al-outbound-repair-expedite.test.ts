@@ -184,6 +184,27 @@ describe('the repair expedite (D1125)', () => {
         expect(named).toEqual([['h1'], ['s1'], ['held'], ['held-behind-it']]);
     });
 
+    it('names no sends for a selected hint that is the batch\'s last ordinary claim: they wait for the next selection', () => {
+        const { expedite, named } = createExpedite();
+        expedite.setSelection(1);
+
+        expedite.releaseHeldHint(SELECTED_HINT);
+        expedite.expediteSends(['s1']);
+
+        expect(named).toEqual([]);
+    });
+
+    it('names the sends of a hint `expedite()` claimed, which holds its place, even past the last ordinary claim', () => {
+        const { expedite, named } = createExpedite();
+        expedite.setSelection(1);
+        expedite.releaseHeldHint(ORDINARY);
+
+        expedite.releaseHeldHint({ ...SELECTED_HINT, expedited: true });
+        expedite.expediteSends(['s1']);
+
+        expect(named).toEqual([['s1']]);
+    });
+
     it('names nothing for a control whose commit wrote no hint row', () => {
         const { expedite, named } = createExpedite();
         expedite.setSelection(2);

@@ -481,6 +481,85 @@ describe('repairs that outnumber the batch\'s ordinary claims (D1125 bound)', ()
     });
 });
 
+/**
+ * A gap NACK arrives during a gate send, the batch's last claim, so the next batch selects its hint alone. A fresh
+ * send commits while that hint's run plans its repair. Answers the payload kinds each durable batch claimed from the
+ * gate's on, in run order.
+ */
+async function measureHintAsLastOrdinaryClaim(): Promise<readonly (readonly string[])[]> {
+    let measuring = false;
+    const batches: (readonly string[])[] = [];
+    const gate = Promise.withResolvers<void>();
+    const repairPlan = Promise.withResolvers<void>();
+    let gateSending = false;
+    let repairPlanning = false;
+    const stores = createDefaultOutboundTestStores();
+    const runtime = createDefaultOutboundTestRuntime({
+        stores,
+        planOutgoingMessage: (msg) => ({
+            msg,
+            dropReasonCode: undefined,
+            lane: 'durable',
+            preparedMessages: [{ kind: 'send', label: msg.route.resourceId }],
+            repairTracking: { enabled: true, algo: 'retransmit', maxAttempts: 4 }
+        }),
+        planRepairMessage: async (msg) => {
+            if (measuring) {
+                repairPlanning = true;
+                await repairPlan.promise;
+            }
+            return { msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [{ kind: 'repair', label: msg.route.resourceId }] };
+        },
+        diagnostics: (event) => {
+            if (measuring && event.kind === 'effect-drain' && event.lane === 'durable' && event.claims.length > 0) {
+                batches.push(event.claims.map((claim) => claim.payloadKind));
+            }
+        },
+        sendPreparedMessage: async (prepared) => {
+            if (measuring && prepared.label === 'gate') {
+                gateSending = true;
+                await gate.promise;
+            }
+            return { status: 'sent', submissionAttempted: true };
+        }
+    });
+    const track = [1, 2, 3].map(toOrderedMessage);
+    for (const message of track) {
+        await enqueueOutboundOrThrow(runtime, message);
+    }
+    await waitForOutboundWorkDrained(stores);
+    measuring = true;
+
+    expect((await runtime.enqueueIfAbsent(createOutboundMessage('gate', { ttlMs: 600_000 }))).verdict)
+        .toMatchObject({ kind: 'admitted' });
+    await vi.waitFor(() => expect(gateSending).toBe(true));
+    const admission = runtime.acceptControlMessage(toGapNack(track), 'peer');
+    gate.resolve();
+    await vi.waitFor(() => expect(repairPlanning).toBe(true));
+    expect((await runtime.enqueueIfAbsent(createOutboundMessage('fresh', { ttlMs: 600_000 }))).verdict)
+        .toMatchObject({ kind: 'admitted' });
+    repairPlan.resolve();
+    expect(await admission).toEqual({ kind: 'committed' });
+    await waitForOutboundWorkDrained(stores);
+    await runtime.dispose();
+    return batches;
+}
+
+describe('a gap request\'s hint that is its batch\'s last ordinary claim (D1125 bound)', () => {
+    it('names none of its sends: they and a send committed during its run are the next selection\'s', async () => {
+        const batches = await measureHintAsLastOrdinaryClaim();
+
+        expect(batches).toEqual([
+            // The gate: the request arrives during its send, the batch's last claim, so its hint waits.
+            [SEND],
+            // The hint alone: nothing of its batch is left to run behind its sends.
+            [HINT],
+            // The fresh send and the repair send, committed during the hint's run, in commit order.
+            [SEND, SEND]
+        ]);
+    });
+});
+
 describe('repairs that arrive during a batch of dequeued outbox rows', () => {
     it('take the selection\'s one place: the group\'s rows began with it, so the second waits for the next batch', async () => {
         const { repair, repairSends } = await measureRepairAfterMidBatchControls({
