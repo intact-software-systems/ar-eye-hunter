@@ -1,6 +1,7 @@
 import { isALOutsideAudienceNackReason } from '../../delivery/is-al-outside-audience-nack-reason.ts';
 import type { ALControlAdmissionRead } from '../compute-al-outbound-control-admission.ts';
 import { toALOutboundRefusalIssue, type ALOutboundControlIssue } from '../control/read-al-outbound-recipient-proof.ts';
+import { isALOutboundRepairHintControl } from '../control/to-al-outbound-control-repair-hint.ts';
 import { isALOutboundReceiptComplete } from '../transition-al-outbound-pending-ack.ts';
 
 type ALOutboundEndedMessageControlRead = Pick<ALControlAdmissionRead, 'parsed' | 'sent' | 'pending'>;
@@ -22,7 +23,7 @@ export function validateALOutboundEndedMessageControl(
 
 function isRefusedOnEndedMessage(read: ALOutboundEndedMessageControlRead): boolean {
     const { parsed } = read;
-    if (parsed.type === 'repair' || (parsed.type === 'nack' && parsed.payload.reason === 'gap')) {
+    if (isALOutboundRepairHintControl(parsed)) {
         return false;
     }
     if (parsed.type === 'ack' || isALOutsideAudienceNackReason(parsed.payload.reason)) {

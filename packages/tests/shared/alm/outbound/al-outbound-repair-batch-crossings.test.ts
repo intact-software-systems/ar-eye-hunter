@@ -468,7 +468,7 @@ describe('repairs that arrive during a batch of dequeued outbox rows', () => {
 
         expect(repair.batches).toEqual([
             // Both repairs run in the group's batch: its rows' admissions began with the selection, so none waits.
-            { startedAtMs: 0, claims: [DEQUEUE, DEQUEUE, DEQUEUE, DEQUEUE, HINT, SEND, HINT, SEND] },
+            { startedAtMs: 0, claims: [DEQUEUE, DEQUEUE, DEQUEUE, DEQUEUE, HINT, HINT, SEND, SEND] },
             // The sends the group's admission committed.
             { startedAtMs: SEND_MS, claims: [SEND, SEND, SEND, SEND] }
         ]);

@@ -11,7 +11,7 @@ import {
 
 export namespace ALOutboundDequeueClaimGroup {
     export interface Input<TPrepared> {
-        /** The selection's dequeued rows, in claim order. */
+        /** The selection's group (`resolveALOutboundDequeueClaimGroup`), in claim order. */
         readonly claims: readonly ALWorkClaim[];
         /** What `runOutboundClaim` runs before a dequeued row's admission, here for every row at once. */
         readonly readWork: (claim: ALWorkClaim) => ALOutboundEffectSnapshot<TPrepared>;
@@ -29,6 +29,18 @@ export namespace ALOutboundDequeueClaimGroup {
         ) => readonly Promise<ALWorkAttemptResult>[];
         readonly settle: (settlement: ALOutboundClaimAttemptSettlement) => Promise<ALWorkAttemptResult>;
     }
+}
+
+/**
+ * The claims of a selection that admit as one group: its dequeued rows, when it holds two or more. Each one begins with
+ * the group, as the batch starts, rather than in its place in the batch's order.
+ */
+export function resolveALOutboundDequeueClaimGroup(
+    claims: readonly ALWorkClaim[],
+    dequeueTypes: ReadonlySet<string>
+): readonly ALWorkClaim[] {
+    const dequeued = claims.filter((claim) => dequeueTypes.has(claim.entry.typeId));
+    return dequeued.length < 2 ? [] : dequeued;
 }
 
 /**

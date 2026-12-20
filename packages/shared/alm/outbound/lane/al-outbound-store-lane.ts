@@ -88,7 +88,10 @@ import type { ALOutboundReceiptWorkEvidence } from './al-outbound-receipt-observ
 import type { ALOutboundEndedReason, ALOutboundSendControls } from './al-outbound-send-controls.ts';
 import { computeALOutboundSettledCommittedRows } from './compute-al-outbound-settled-committed-rows.ts';
 import { recordALOutboundDequeueTiming } from './record-al-outbound-dequeue-timing.ts';
-import { runALOutboundDequeueClaimGroup } from './run-al-outbound-dequeue-claim-group.ts';
+import {
+    resolveALOutboundDequeueClaimGroup,
+    runALOutboundDequeueClaimGroup
+} from './run-al-outbound-dequeue-claim-group.ts';
 import {
     createALOutboundClaimEvidence,
     createALOutboundClaimObservation,
@@ -384,7 +387,9 @@ export class ALOutboundStoreLane<TPrepared> {
                 repairHintEffectId: undefined
             })
         );
-        this.repairExpedite.nameHint(repairHintEffectId);
+        if (repairHintEffectId !== undefined) {
+            this.repairExpedite.expediteHint(repairHintEffectId);
+        }
         // A foreign control and a rejected one write nothing, so they owe no batch.
         if (admitted.kind === 'committed') {
             this.work.committed(AL_WORK_UNDESCRIBED_COMMIT);
@@ -455,13 +460,15 @@ export class ALOutboundStoreLane<TPrepared> {
     ): Promise<ALWorkReadySelection> {
         this.evictWhenDue();
         this.claimRuns = [];
-        this.repairExpedite.startSelection();
         const startedAtMs = this.input.runtime.workClock.nowMs();
         const claims = await port.claim({
             maxCount: pageSize,
             observedEntries: undefined,
             heldTypes: resolveALOutboundHeldWorkTypes(this.getDequeueDeferral(startedAtMs))
         });
+        this.repairExpedite.dropHeldHints(
+            claims.length - resolveALOutboundDequeueClaimGroup(claims, this.input.dequeueTypes).length
+        );
         const claimDurationMs = Math.max(0, this.input.runtime.workClock.nowMs() - startedAtMs);
         if (this.input.runtime.dequeueTiming !== undefined) {
             recordALOutboundDequeueTiming(this.input.runtime.dequeueTiming, {
@@ -525,6 +532,7 @@ export class ALOutboundStoreLane<TPrepared> {
             this.input.dequeueTypes
         );
         const attempt = (async (): Promise<ALWorkAttemptResult> => {
+            this.repairExpedite.releaseHeldHint(this.work.getClaimRun(claim.entry.key).expedited);
             const work = await this.readExpirableOutboundWork(claim.entry, observed);
             if (work === undefined) {
                 recordALOutboundClaimTerminalReason(observed, 'expired');
@@ -532,7 +540,6 @@ export class ALOutboundStoreLane<TPrepared> {
             }
             observed.evidence = this.createClaimEvidence(work, batchStartedAtMs, deferObservation);
             recordALOutboundClaimWork(observed, work);
-            this.repairExpedite.startClaim(this.work.getClaimRun(claim.entry.key).expedited);
             if (commitsALOutboundWorkOutsideLane(work.payload.kind)) {
                 this.work.claimCommitted();
             }
@@ -548,7 +555,7 @@ export class ALOutboundStoreLane<TPrepared> {
         deferObservation: ALWorkObservationDeferral | undefined
     ): ReadonlyMap<ALWorkClaim, Promise<ALWorkAttemptResult>> {
         return runALOutboundDequeueClaimGroup<TPrepared>({
-            claims: claims.filter((claim) => this.input.dequeueTypes.has(claim.entry.typeId)),
+            claims: resolveALOutboundDequeueClaimGroup(claims, this.input.dequeueTypes),
             readWork: (claim) => toALOutboundDequeueWork(claim.entry, this.input.runtime.readMessageFromEntry),
             timing: this.input.runtime.dequeueTiming,
             hasReachedDeadline: (claim) => this.hasReachedDeadline(claim.entry),
@@ -668,7 +675,7 @@ export class ALOutboundStoreLane<TPrepared> {
                 await this.firstHopWait.retry(effect.payload.msgId);
                 return { status: 'completed' };
             case 'repair-hint':
-                this.repairExpedite.nameSends(
+                this.repairExpedite.expediteSends(
                     await this.repairRetransmission.retransmitFromRepairHint({
                         msgId: effect.payload.msgId,
                         request: effect.payload.request,
@@ -698,7 +705,9 @@ export class ALOutboundStoreLane<TPrepared> {
             return await this.serverControlAdmission.replay(payload, claimRun);
         }
         const { outcome, repairHintEffectId } = await this.repairAdmission.replayControlAdmission(payload, claimRun);
-        this.repairExpedite.nameHint(repairHintEffectId);
+        if (repairHintEffectId !== undefined) {
+            this.repairExpedite.expediteHint(repairHintEffectId);
+        }
         return outcome;
     }
 
