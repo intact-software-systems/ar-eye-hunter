@@ -6698,16 +6698,16 @@ option texts were the drafted options with their costs. The shortened wording sh
   modelling report is in. Reduce #1215 to its diagnostics. Treat #1212 as low priority."
 - Decision: the maintainer, in person, 2026-12-20: "Pause these, close the PRs when we have the
   useful code in main, if anything. Can we keep diagnostics? Document the decision and why."
-  Paused, their branches kept and not merged: #1211 (diagnostics, the per-batch bound and "Repairs
-  to the front"), #1214 and #1216 (the sender hold on a track's first sends), #1215's per-batch
+  Paused, their branches kept and not merged: #1211 (diagnostics, the per-batch bound and the change
+  #1211 calls Repairs to the front), #1214 and #1216 (the sender hold on a track's first sends), #1215's per-batch
   bound (its part (b), `ALOutboundBatchExpedite`), and #1212 (the ordered room track cap). Nothing
   of them lands on `main`, and `main` keeps its sender as #1195 left it. Read from the ruling by the
   analysis session, not said by the maintainer: the ordered-delivery plan's slices 3 to 6, which
   make the browser sender of a hop-ordered track and then the WS server keep, repair and bound its
   sends, serve the same path and are paused with them; so is the fix of the relayed gap cells'
   slow-runner failures (#1199's diagnosis), which #1211 was.
-  - "Can we keep diagnostics?": answered by the analysis session, not by the maintainer: not kept
-    (the reason is below). If the maintainer asks to keep them, they come to `main` unchanged.
+  - "Can we keep diagnostics?": not answered by the maintainer. The analysis session put to them
+    its answer, not to keep them, with the cost and readers below. Nothing of them is on `main`.
   - What `main` keeps as a result, stated: on the browser hop-order send path (used only by the
     lane), more told skips under load where a slow sender's copy arrives after the receiver's
     wait; `buffered-track-drains` over `rtc` red in the observation run (below); slower repairs at
@@ -6762,16 +6762,17 @@ option texts were the drafted options with their costs. The shortened wording sh
       passed 5 of 5 unthrottled and failed 5 of 5 at 6x; #1195 the same, with 11 to 15 skips
       told; #1195 with #1214 passed 5 of 5 unthrottled and 4 of 5 at 6x, gap to repair 27 to 104
       ms unthrottled and 0.3 to 2.0 s at 6x.
-    - A stuck send, read from the code on #1216's branch, not measured: a not-ready outcome returns
-      the row as a retry with no attempt counted (`work/al-work-queue-port.ts`,
+    - A stuck send, read from the code on #1216's branch at `f9b9b91f90` (which includes the
+      `1ecaaafe7b` candidate below), not measured: a not-ready outcome returns
+      the row as a retry with no attempt counted (`packages/shared/alm/work/al-work-queue-port.ts`,
       `toReleaseDisposition`); the hold keeps every later first send to that send's recipients
-      back, rechecking every 50 ms up to the row's expiry (`al-outbound-predecessor-gate.ts`,
-      `readHold`, `:154`); an outbound message lives 30 s by default
+      back, rechecking every 50 ms up to the row's expiry (`readHold` in
+      `packages/shared/alm/outbound/track-order/al-outbound-predecessor-gate.ts:151-164`); an outbound message lives 30 s by default
       (`packages/shared/alm/outbound/to-al-outbound-message.ts:5`). #1216's model adds: on `main`
       the later sends leave within 0.3 to 1.6 s and the receiver skips the stuck one within its 7
       to 10.5 s wait; the hold keeps the later sends until the stuck send ends, which can be its
-      lifetime (in run 50666729901 that would have been past 176 s). The "hold until its lifetime"
-      case is not measured: in the fixture the stuck send's index row vanished 2 to 4 s after
+      lifetime (in run 50666729901 that would have been past 176 s). A hold that lasts to the stuck send's
+      lifetime is not measured: in the fixture the stuck send's index row vanished 2 to 4 s after
       release, cause not found.
     - #1216's model (at `f9b9b91f90`): unit level, fake time, the real fixture runtime on memory
       stores; a store read costs 10 ms, a claimed row 80 ms, a carrier attempt 1 ms, an idle batch
@@ -6800,8 +6801,8 @@ option texts were the drafted options with their costs. The shortened wording sh
       `main` runs before it. In the same run, `relayed-gap-renewal` over `rtc` three-agent failed
       on a slow runner (54.48 ms per operation; it failed on `main` before #1195 too, in 50463885070
       at 50.75 ms per operation), and the re-plan exposure job failed it on a normal runner (23.97
-      ms per operation) with both send-2 handles still queued; cause undetermined, and "new with
-      #1195" is not shown.
+      ms per operation) with both send-2 handles still queued; cause undetermined; that it is new with
+      #1195 is not shown.
     - A partial local matrix, stopped by this ruling: `edge-order-late-join`, `rtc` two-agent, on
       `main` `e8f7246718` and #1215 `6ecb2b6b76`, alternating; 11 of 36 planned runs finished and
       all 11 passed (`main` 3 unthrottled and 3 at 6x, #1215 3 and 2). 7 of the 11 started without
@@ -6811,15 +6812,12 @@ option texts were the drafted options with their costs. The shortened wording sh
     ledger, observation regime or artifact document reads them; only scratch scripts read them for
     #1211. They cost, measured by the bundle guards on `main` `e8f7246718` with (a) alone,
     `browser/rallar.ts` 377.760 to 378.438 KiB (+0.68) and the headless agent 484.771 to 485.474
-    KiB (+0.70). Not kept: their code and tests stay on #1215 at `df1fa4f2ff` and `ba84154c61`
-    for the main-thread profiling item in `plans/backlog.md`.
-- Code and tests: none changed. `docs/rallar-alm-limits.md`,
-  `plans/active/alm-ordered-delivery.md`, `plans/active/alm-v1-production-readiness.md`,
-  `plans/backlog.md`, the lane's flake ledger
-  (`packages/shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-flake-causes.json`, key
-  `rtc/two-agent/buffered-track-drains`) and
-  `packages/shared-test/rallar-bb-test/docs/schema-and-capabilities.md` now name this entry
-  instead of promising the paused work.
+    KiB (+0.70). Their code and tests are on #1215 at `df1fa4f2ff` and `ba84154c61`.
+- Code and tests: `docs/rallar-alm-limits.md`, `plans/active/alm-ordered-delivery.md`,
+  `plans/active/alm-v1-production-readiness.md`, `plans/active/alm-gap-cells-evidence.md`,
+  `plans/backlog.md`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-flake-causes.json`,
+  `packages/shared-test/rallar-bb-test/docs/schema-and-capabilities.md`
 - Source: the maintainer in person, 2026-12-20, relayed by the analysis session; #1211, #1212,
   #1214, #1215, #1216. D1125 (#1211, #1215), D1127 (#1212) and D1128 (#1214, #1216) exist only on
   those unmerged branches; this entry carries what matters of them.
