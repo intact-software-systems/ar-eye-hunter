@@ -73,7 +73,9 @@ describe('stated limit: a track-break listener subscribed after the skip was tol
         expect(told).toEqual(['held-message-expired 3']);
 
         const heard: string[] = [];
-        trackBreaks.subscribe((skip) => heard.push(`${skip.reason} ${skip.fromSeq}`));
+        trackBreaks.subscribe((skip) => {
+            heard.push(`${skip.reason} ${skip.fromSeq}`);
+        });
         await runUntil(first, 4_000);
         await first.runtime.dispose();
         const reloaded = open();
