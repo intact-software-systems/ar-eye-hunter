@@ -1,4 +1,5 @@
 import { playingShapeIssue } from '../../drawing/sculpt/shape-patch.ts';
+import { moveHome } from '../collection.ts';
 import { replaceObject, type FjordWorld, type WorldObject } from '../fjord-world.ts';
 import { editView, type StudioView } from '../studio-view.ts';
 import { previewBlockRepair } from './revision-preview.ts';
@@ -107,7 +108,10 @@ export function homeInPlay(session: StudioSession, before: WorldObject, kept: Wo
         if (kept.id !== before.id) {
             return 'Return to the creation.';
         }
-        const world = replaceObject(view.world, kept);
+        const world = moveHome(view.world, before, kept);
+        if (typeof world === 'string') {
+            return world;
+        }
         if (!recordChange(session, { world, view, token: undefined })) {
             return session.view.notice || 'Choose a clear spot.';
         }

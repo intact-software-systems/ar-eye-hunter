@@ -24,9 +24,7 @@ export function steeredHome(
     if (body.load || body.carrier || body.heldBy) {
         return 'Set the load down first.';
     }
-    if (item.group) {
-        return 'Use Move in Build to keep the group together.';
-    }
+
     const { x, z, yaw } = body.box;
     const angle = body.modelYaw(yaw);
     const quarter = Math.round(angle / (Math.PI / 2));

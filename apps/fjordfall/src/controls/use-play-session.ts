@@ -127,6 +127,11 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     const { audio, studio, canvas, scene, demo, returnToPlay } = props;
     const solo = useRef<SoloPlay | undefined>(undefined);
     const [input] = useState(() => new PlayerInput());
+    const steeredHome = useCallback(
+        (item: WorldObject) =>
+            solo.current?.steeredHome(item, input.view === 'Fly' ? undefined : input.view) ?? 'Return to the creation.',
+        [input]
+    );
     const [reset, setReset] = useState(0);
     const [mode, setMode] = useState<PlaySessionState['mode']>();
     const watch = useCallback((view: PlayerInput['view']) => {
@@ -222,6 +227,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
         hud: invitation && !hud.message ? { ...hud, message: invitation } : hud,
         resident,
         ...createPlayActions(solo, input, props),
+        steeredHome,
         gesture: (name: ExplorerGesture) => {
             solo.current?.gesture(name);
             friend?.demonstrate(name);
@@ -254,8 +260,6 @@ function createPlayActions(
     return {
         become: (item: WorldObject | undefined) => solo.current?.become(item) ?? false,
         currentForm: () => solo.current?.form,
-        steeredHome: (item: WorldObject) =>
-            solo.current?.steeredHome(item, input.view === 'Fly' ? undefined : input.view) ?? 'Return to the creation.',
         selectShot: (shot: TripShot, subject?: string) => solo.current?.tripCamera.select(shot, subject),
         changeEffect,
         rope: (action: RopeAction) => solo.current?.pulley.use(action),

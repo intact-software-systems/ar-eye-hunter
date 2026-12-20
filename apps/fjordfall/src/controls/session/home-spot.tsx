@@ -20,7 +20,8 @@ function HomeActions({ controls, item }: { readonly controls: PlayControls; read
         const id = setInterval(() => {
             const point = session.steeredHome(item);
             setAway(
-                typeof point === 'string' ||
+                typeof point === 'string' || point.turns !== item.turns ||
+                    Math.abs((point.headingOffset ?? 0) - (item.headingOffset ?? 0)) > .02 ||
                     Math.hypot(
                             point.x - item.x,
                             point.z - item.z,
@@ -43,7 +44,7 @@ function HomeActions({ controls, item }: { readonly controls: PlayControls; read
         if (message) {
             return;
         }
-        confirm(next);
+        confirm(next ? studio.snapshot().world.objects.find((object) => object.id === next.id) : undefined);
         session.input.clear();
         session.restart();
     }

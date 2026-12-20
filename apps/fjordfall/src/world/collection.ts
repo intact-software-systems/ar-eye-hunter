@@ -65,8 +65,10 @@ export function transformCollection(previous: Placement, next: WorldObject): Pla
         return { pending: next };
     }
     const turns = (next.turns - pending.turns + 4) % 4;
-    const cos = [1, 0, -1, 0][turns];
-    const sin = [0, 1, 0, -1][turns];
+    const offset = (next.headingOffset ?? 0) - (pending.headingOffset ?? 0);
+    const angle = turns * Math.PI / 2 + offset;
+    const cos = offset ? Math.cos(angle) : [1, 0, -1, 0][turns];
+    const sin = offset ? Math.sin(angle) : [0, 1, 0, -1][turns];
     const ratio = (next.scale ?? 1) / (pending.scale ?? 1);
     const heights = [pending, ...companions ?? []].map((item) => (item.height ?? 0) * ratio);
     const lift = Math.max(-Math.min(...heights), Math.min(64 - Math.max(...heights), (next.height ?? 0) - heights[0]));
@@ -78,10 +80,13 @@ export function transformCollection(previous: Placement, next: WorldObject): Pla
     function member(source: WorldObject): WorldObject {
         const item = source === pending ? next : source;
         const { abilities, behavior, swim } = item;
+        const remainder = (source.headingOffset ?? 0) + offset;
+        const quarters = offset ? Math.round(remainder / (Math.PI / 2)) : 0;
         return {
             ...item,
             ...transform(source),
-            turns: (source.turns + turns) % 4,
+            turns: (source.turns + turns + quarters + 4) % 4,
+            ...(offset ? { headingOffset: remainder - quarters * Math.PI / 2 } : {}),
             ...(ratio !== 1 && source !== pending ? { scale: (source.scale ?? 1) * ratio } : {}),
             ...(lift || item.height !== undefined ? { height: (source.height ?? 0) * ratio + lift } : {}),
             ...(abilities ? { abilities: { ...abilities, route: abilities.route.map(transform) } } : {}),
@@ -94,4 +99,16 @@ export function transformCollection(previous: Placement, next: WorldObject): Pla
         };
     }
     return { pending: member(pending), companions: companions?.map(member) };
+}
+
+export function moveHome(world: FjordWorld, before: WorldObject, kept: WorldObject): FjordWorld | string {
+    if (!before.group) {
+        return placeObject(world, kept, 'move');
+    }
+    const companions = moveSource(world, before).filter((item) => item !== before);
+    const moved = transformCollection({ pending: before, companions }, kept);
+    if (moved.pending.height !== kept.height) {
+        return 'No room to lift this group. Choose a different height.';
+    }
+    return placementWorld(world, 'move', moved);
 }

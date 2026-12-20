@@ -3,6 +3,7 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { moveHome } from '../../../../apps/fjordfall/src/world/collection.ts';
 import { createObject, createWorld, replaceObject, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
@@ -72,3 +73,19 @@ for (const ability of ['Fly', 'Drive'] as const) {
         expect(Math.cos(reopened.yaw - pose.yaw)).toBeCloseTo(1, 8);
     });
 }
+
+it('moves a group with the steered member and preserves relative facing between grid turns', () => {
+    const driver = { ...setAbility({ ...fish, swim: undefined, swimDesign: undefined }, 'Drive', true), group: 'flag' };
+    const flag = { ...createObject(base, 'flag', { x: 6, z: 0 }), group: 'flag', sketch: createTrout(), turns: 1 };
+    const world = { ...base, terrain: createTerrain('Blank world', 256, 3), objects: [flag, driver] };
+    const kept = { ...driver, x: 4, z: 4, turns: 0, headingOffset: Math.PI / 6 };
+    const moved = moveHome(world, driver, kept);
+    if (typeof moved === 'string') {
+        throw Error(moved);
+    }
+    expect(moved.objects[1]).toEqual(kept);
+    expect(moved.objects[0].x).toBeCloseTo(4 + Math.sqrt(12));
+    expect(moved.objects[0].z).toBeCloseTo(2);
+    expect(moved.objects[0]).toMatchObject({ id: 'flag', group: 'flag', turns: 1, headingOffset: Math.PI / 6 });
+    expect(validateWorld(moved)).toEqual([]);
+});
