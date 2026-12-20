@@ -11,8 +11,10 @@ import {
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId, toSendHandleId } from '../../alm-conformance-step-identities.ts';
+import { isAlmToldSkipRecorded } from '../../cell/alm-cell-told-skip-waits.ts';
 import { SUBSCRIPTION_PHASE_MS } from '../../granted-topic/subscription-phase-budgets.ts';
 import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
+import { toRelayedGapOutcomeCommands } from '../relay-path/relayed-gap-outcome.ts';
 import { toGrantedSend } from '../topic-subscription/to-granted-send.ts';
 import { TOPIC_SUBSCRIPTION_SELECTOR } from '../topic-subscription/topic-subscription-commands.ts';
 import {
@@ -31,6 +33,8 @@ import { PATH_START_GRANTS } from './granted-rtc-start-grants.ts';
 
 /** The track's publications, each named after its place on the track. */
 const PUBLICATIONS = [1, 2, 3] as const;
+/** The publication the sender holds at its RTC transport until its repair was dispatched. */
+const HELD_PUBLICATION = 2;
 
 /**
  * A gap on an ordered track is repaired across the path, whichever page it puts in the middle. The sender mints a
@@ -38,8 +42,9 @@ const PUBLICATIONS = [1, 2, 3] as const;
  * `p3` leaves and reveals the gap. The hop that sees it NACKs the range: the receiver, the sender's next hop or not,
  * or recipient-b in the middle, which relays the receiver's NACK to the sender. The sender's repair dispatch of `p2`
  * is proven before the hold is released, so the release cannot stand in for it. The receiver enters the track at `p1`
- * and receives all three, with no omission. Each page records its next hops, which name the layout the run drew; the
- * relay's NACK is reported from the run's evidence, never asserted, since the layout decides whether one is relayed.
+ * and receives `p1` and `p3`, with no omission, and `p2` or one told `gave-up` skip of it in its place. Each page
+ * records its next hops, which name the layout the run drew; the relay's NACK is reported from the run's evidence,
+ * never asserted, since the layout decides whether one is relayed.
  */
 export const grantedRtcOrderedRelay: AlmConformanceScenarioDefinition = {
     scenarioId: 'granted-rtc-ordered-relay',
@@ -85,15 +90,29 @@ function toHeldTrackCommands(sender: AlmConformanceStepInput): readonly RallarBl
 
 /**
  * The receiver's position on the track: entered at `p1`, then in order. An omission of the held `p2` would name
- * whatever prior the sender recorded, so no omission of any prior may follow.
+ * whatever prior the sender recorded, so no omission of any prior may follow. The receiver may give `p2` up before
+ * the relayed repair reaches it, as the relayed gap renewal cells may (ruled 2026-12-20: "Accept skip here too
+ * (Recommended)"), so where the page records told skips it waits for `p1` and `p3` and then claims `p2` delivered or
+ * told skipped in its place, never neither nor both. A run that records no told skips cannot tell a skip from
+ * silence, so it waits for all three.
  */
 function toReceivedTrackCommands(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
-    const arrivals = PUBLICATIONS.map((index) => toPublicationWait(receiver, toPublicationName(index), false));
+    const recorded = isAlmToldSkipRecorded(receiver);
+    const arrivals = PUBLICATIONS.filter((index) => !recorded || index !== HELD_PUBLICATION)
+        .map((index) => toPublicationWait(receiver, toPublicationName(index), false));
     const track = toArrivedTrackKey(receiver, arrivals[0]);
     return [
         ...arrivals,
         toOrderingPositionWait(receiver, { name: 'entered-p1', status: 'entered', priorSeq: 0, track }),
-        toOrderingPositionWait(receiver, { name: 'no-omitted', status: 'omitted', track, absent: true })
+        toOrderingPositionWait(receiver, { name: 'no-omitted', status: 'omitted', track, absent: true }),
+        ...(recorded
+            ? toRelayedGapOutcomeCommands(receiver, {
+                origins: ['sender'],
+                toOrderingKey: () => receiver.scenarioKey,
+                toHeldCopyWait: (_, absent) => toPublicationWait(receiver, toPublicationName(HELD_PUBLICATION), absent),
+                toCountCommands: () => []
+            })
+            : [])
     ];
 }
 
