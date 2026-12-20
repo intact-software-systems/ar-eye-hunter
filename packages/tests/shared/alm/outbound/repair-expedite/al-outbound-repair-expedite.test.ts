@@ -116,6 +116,17 @@ describe('the repair expedite (D1125)', () => {
         expect(named).toEqual([['before-selection'], ['after-selection']]);
     });
 
+    it('names a request\'s hint once in a batch, though both its controls commit and name it', () => {
+        const { expedite, named } = createExpedite();
+        expedite.dropHeldHints(2);
+        expedite.expediteHint('h1');
+        expedite.expediteHint('h1');
+        expedite.expediteHint('h2');
+
+        expedite.releaseHeldHint(false);
+        expect(named).toEqual([['h1'], ['h2']]);
+    });
+
     it('names a hint\'s sends at once, and nothing for a run that committed none', () => {
         const { expedite, named } = createExpedite();
 
