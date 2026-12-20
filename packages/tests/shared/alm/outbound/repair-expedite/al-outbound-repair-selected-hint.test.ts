@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
 import type { ALOutboundControlAdmissionResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import { ALWorkLoop } from '@shared/alm/work/al-work-loop.ts';
 
 import { toTestALNackPayload } from '../../../../al-control-test-payloads.ts';
 import {
@@ -83,6 +84,13 @@ function toHeldLabel(repairSendNumber: number, label: string): string {
  */
 async function measureSelectedHintBatch(): Promise<readonly (readonly string[])[]> {
     let measuring = false;
+    // A control's admission waits in the batch's turn: counted as it is offered one.
+    let offeredTurns = 0;
+    const runInTurn = ALWorkLoop.prototype.runInTurn;
+    vi.spyOn(ALWorkLoop.prototype, 'runInTurn').mockImplementation(function<T> (this: ALWorkLoop, task: () => Promise<T>) {
+        offeredTurns += 1;
+        return runInTurn.call(this, task) as Promise<T>;
+    });
     const batches: (readonly string[])[] = [];
     const held = createHeldLabels(['gate', 'unrelated-0', 'first-repair', 'followup-repair']);
     let repairSends = 0;
@@ -150,16 +158,21 @@ async function measureSelectedHintBatch(): Promise<readonly (readonly string[])[
     // The batch after the page selects the follow-up hint, unrelated-1 and unrelated-2; two requests arrive during its
     // send.
     await waitFor(() => held.isHeld('followup-repair'));
+    const turnsBeforeRequests = offeredTurns;
     admissions.push(
         ...[2, 3].map((gapRequestNumber) => runtime.acceptControlMessage(toGapNack(track, track[2]!, { from: 2, to: 2 }, gapRequestNumber), 'peer'))
     );
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.waitFor(() => expect(offeredTurns - turnsBeforeRequests).toBe(2));
     held.release('followup-repair');
     expect(await Promise.all(admissions)).toEqual([{ kind: 'committed' }, { kind: 'committed' }, { kind: 'committed' }]);
     await waitForOutboundWorkDrained(stores);
     await runtime.dispose();
     return batches;
 }
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
 
 describe('a hint its batch selected, which a held hint waits behind (D1125 bound)', () => {
     it('keeps its own place for its sends: the held hint is named as the next selected claim begins', async () => {
