@@ -3,35 +3,60 @@ import { describe, expect, it } from 'vitest';
 import type { ALReceiptMode } from '@shared/al-contracts/al-policy.ts';
 import {
     isALOutboundEndedForDispatch,
-    isALOutboundReceiptlessRetriedForward
+    isALOutboundReceiptlessRetriedForward,
+    type ALOutboundEndedDispatchInput
 } from '@shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.ts';
-
-type EndedDispatchInput = Parameters<typeof isALOutboundEndedForDispatch>[0];
 
 interface DispatchFacts {
     readonly ended: boolean;
     readonly mode: ALReceiptMode;
     readonly retriedForward: boolean;
     readonly receiptOpen: boolean;
+    /** The child hops the relay's stored forward record expected when it first forwarded the message. */
+    readonly forwardedHopPeerIds: readonly string[];
+    /** The hops this dispatch sends its copies through. */
+    readonly retriedHopPeerIds: readonly string[];
 }
 
-/** The facts the two predicates read of a dispatch; every other field of the read is irrelevant to them. */
-function toDispatchInput(facts: DispatchFacts): EndedDispatchInput {
+function toDispatchInput(facts: DispatchFacts): ALOutboundEndedDispatchInput<string> {
     return {
         read: {
-            storedMessage: { ended: facts.ended },
+            storedMessage: { ended: facts.ended, policy: { ackTracking: { nextHopPeerIds: facts.forwardedHopPeerIds } } },
             pendingAck: facts.receiptOpen ? { msgId: 'forwarded' } : undefined,
-            plan: { ackTracking: { mode: facts.mode }, preparedMessages: [{}] }
+            plan: {
+                ackTracking: { mode: facts.mode, nextHopPeerIds: facts.retriedHopPeerIds },
+                preparedMessages: facts.retriedHopPeerIds.map((peerId) => `copy to ${peerId}`)
+            }
         },
         options: facts.retriedForward ? { retriedForward: true } : {}
-    } as unknown as EndedDispatchInput;
+    };
 }
 
-const RELAY_RETRY: DispatchFacts = { ended: true, mode: 'receiver', retriedForward: true, receiptOpen: false };
+/** `b` forwarded to `c`; a newer layout placed `u` below it, and the parent's resend reaches `b` again. */
+const RELAY_RETRY: DispatchFacts = {
+    ended: true,
+    mode: 'receiver',
+    retriedForward: true,
+    receiptOpen: false,
+    forwardedHopPeerIds: ['c'],
+    retriedHopPeerIds: ['u']
+};
 
 describe('the end of a message refusing a dispatch (D1126)', () => {
-    it.each(['receiver', 'leader'] as const)('lets a relay\'s retried forward of an ended %s-receipted message through', (mode) => {
+    it.each(['receiver', 'leader'] as const)('lets a relay\'s retried forward of an ended %s-receipted message through to a late-placed hop', (mode) => {
         expect(isALOutboundEndedForDispatch(toDispatchInput({ ...RELAY_RETRY, mode }))).toBe(false);
+    });
+
+    it('pin: refuses a relay\'s retried forward to a hop its ended forward record already expected (D686)', () => {
+        expect(isALOutboundEndedForDispatch(toDispatchInput({ ...RELAY_RETRY, retriedHopPeerIds: ['c'] }))).toBe(true);
+    });
+
+    it('pin: refuses a retried forward to a late-placed hop and a hop the ended record expected, whole', () => {
+        expect(isALOutboundEndedForDispatch(toDispatchInput({ ...RELAY_RETRY, retriedHopPeerIds: ['c', 'u'] }))).toBe(true);
+    });
+
+    it('pin: refuses a retried forward that sends no copy', () => {
+        expect(isALOutboundEndedForDispatch(toDispatchInput({ ...RELAY_RETRY, retriedHopPeerIds: [] }))).toBe(true);
     });
 
     it.each(['hop', 'subtree'] as const)('pin: refuses a relay\'s retried forward of an ended %s-receipted message', (mode) => {
@@ -40,6 +65,11 @@ describe('the end of a message refusing a dispatch (D1126)', () => {
 
     it('pin: refuses the origin\'s own resend of an ended message, which no retried forward marks', () => {
         expect(isALOutboundEndedForDispatch(toDispatchInput({ ...RELAY_RETRY, retriedForward: false }))).toBe(true);
+    });
+
+    it('pin: refuses nothing for a message that has not ended', () => {
+        expect(isALOutboundEndedForDispatch(toDispatchInput({ ...RELAY_RETRY, ended: false, retriedHopPeerIds: ['c'] })))
+            .toBe(false);
     });
 });
 

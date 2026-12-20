@@ -68,6 +68,14 @@ describe('a logically receipted recipient a newer layout places below a relay th
         );
     }, 60_000);
 
+    it('pin: a child the relay already forwarded to and never heard from gets no copy on the parent\'s resend after the relay\'s receipt ended', async () => {
+        await expectResendAfterRelayEndRefused(false);
+    }, 60_000);
+
+    it('pin: the parent\'s resend through that child and a late-placed hop is refused whole, to both', async () => {
+        await expectResendAfterRelayEndRefused(true);
+    }, 60_000);
+
     it(
         'gets a group-leader room send the relay admitted before its own layout placed it, the leader, below it, and the receipt completes with it confirmed',
         async () => {
@@ -120,6 +128,40 @@ async function expectRelayForwardStaysEnded(mesh: LayoutMesh, message: ALMessage
     const relay = mesh.peers.get('b')!;
     expect(relay.outboundSettlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
     expect(await relay.readOutboundReceipt({ originPeerId: 'a', msgId: message.id.msgId })).toBeUndefined();
+}
+
+/**
+ * `c` receives but its edge back to `b` is closed, so its ACK never arrives and `b`'s receipt ends exhausted with `c`
+ * unconfirmed; the parent's next resend reaches `b` after that, with `u` placed below `b` first when `placesU`. The
+ * relay's retried forward is refused `message-ended` (D686), and no copy leaves it (D1126).
+ */
+async function expectResendAfterRelayEndRefused(placesU: boolean): Promise<void> {
+    const mesh = withoutEdgesFrom(createLatePlacedUMesh(createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4)), 'c');
+    const sent: TransportCopy[] = [];
+    const message = await send(mesh, createReceiverSend(1, false), sent);
+    const relay = mesh.peers.get('b')!;
+    await exchangeInto(mesh, { totalMs: SETTLE_MS, stepMs: 50, carried: sent });
+    const relayEnd = relay.outboundSettlements.find((settlement) => settlement.kind === 'receipt-exhausted');
+    expect(relayEnd).toMatchObject({ msgId: message.id.msgId, unconfirmedPeerIds: ['c'] });
+    if (placesU) {
+        await placeU(mesh, sent);
+    }
+
+    // The origin's own retries stop with its receipt at about the same time; a resend arriving now is the parent's next one.
+    const resend = sent.findLast((copy) => copy.fromPeerId === 'a' && copy.message.id.msgId === message.id.msgId)!;
+    await relay.receive(resend.message, 'a');
+    await exchangeInto(mesh, { totalMs: 200, stepMs: 50, carried: sent });
+
+    expect(readCarryingEdges(sent, message, { fromMs: relayEnd!.atMs, untilMs: Number.POSITIVE_INFINITY })).toEqual([]);
+    expect(relay.outboundDiagnostics.filter((event) => event.kind === 'relay-forward-not-enqueued')).toEqual([
+        expect.objectContaining({ msgId: message.id.msgId, outcome: 'skipped', reason: 'message-ended' })
+    ]);
+}
+
+/** `mesh` with every frame `sessionId` sends left on its channel, never carried. */
+function withoutEdgesFrom(mesh: LayoutMesh, sessionId: string): LayoutMesh {
+    const edges = new Map([...mesh.edges].map(([fromPeerId, toPeerIds]) => [fromPeerId, fromPeerId === sessionId ? [] : toPeerIds]));
+    return { ...mesh, edges };
 }
 
 function deleteIndexedDbDatabase(dbName: string): Promise<void> {
