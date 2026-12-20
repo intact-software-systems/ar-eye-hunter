@@ -22,6 +22,7 @@ export namespace ALOutboundPhaseTimings {
 export class ALOutboundPhaseTimings<TPhase extends string> {
     private readonly input: ALOutboundPhaseTimings.Input;
     private readonly durationsMs = new Map<TPhase, number>();
+    private readonly runCounts = new Map<TPhase, number>();
     private readOperationCount = 0;
 
     constructor(input: ALOutboundPhaseTimings.Input) {
@@ -29,6 +30,7 @@ export class ALOutboundPhaseTimings<TPhase extends string> {
     }
 
     async time<T>(phase: TPhase, run: () => Promise<T>): Promise<T> {
+        this.runCounts.set(phase, this.getRunCount(phase) + 1);
         const startedAtMs = this.input.nowMs();
         try {
             return await run();
@@ -53,6 +55,11 @@ export class ALOutboundPhaseTimings<TPhase extends string> {
 
     getDurationMs(phase: TPhase): number {
         return this.durationsMs.get(phase) ?? 0;
+    }
+
+    /** The runs the phase started, a run that threw included. */
+    getRunCount(phase: TPhase): number {
+        return this.runCounts.get(phase) ?? 0;
     }
 
     getReadOperationCount(): number {
@@ -84,7 +91,6 @@ export class ALOutboundCommitPhases {
     private readonly input: ALOutboundCommitPhases.Input;
     private readonly timings: ALOutboundPhaseTimings<'read' | 'commit'>;
     private commitOutcome: ALOutboundCommitBundleOutcome = 'not-attempted';
-    private commitAttemptCount = 0;
 
     constructor(input: ALOutboundCommitPhases.Input) {
         this.input = input;
@@ -101,7 +107,6 @@ export class ALOutboundCommitPhases {
     async withCommitPhase<TOutcome extends ALOutboundCommitBundleOutcome>(
         commit: () => Promise<TOutcome>
     ): Promise<TOutcome> {
-        this.commitAttemptCount += 1;
         const outcome = await this.timings.time('commit', commit);
         this.commitOutcome = outcome;
         return outcome;
@@ -119,7 +124,7 @@ export class ALOutboundCommitPhases {
             readOperationCount: this.timings.getReadOperationCount(),
             commitDurationMs: this.timings.getDurationMs('commit'),
             commitOutcome: this.commitOutcome,
-            commitAttemptCount: this.commitAttemptCount,
+            commitAttemptCount: this.timings.getRunCount('commit'),
             ...this.input.trace,
             // After the trace, so every match above still finds the event: the hint whose run committed it.
             ...this.input.repairHint?.toFields()

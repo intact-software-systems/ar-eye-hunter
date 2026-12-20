@@ -108,7 +108,6 @@ export namespace ALOutboundControlAdmissionPhases {
  */
 export class ALOutboundControlAdmissionPhases {
     private readonly timings: ALOutboundPhaseTimings<ALOutboundControlAdmissionPhase>;
-    private commitAttemptCount = 0;
 
     constructor(input: ALOutboundControlAdmissionPhases.Input) {
         this.timings = new ALOutboundPhaseTimings({
@@ -130,7 +129,6 @@ export class ALOutboundControlAdmissionPhases {
     }
 
     async withCommit<T>(commit: () => Promise<T>): Promise<T> {
-        this.commitAttemptCount += 1;
         return await this.timings.time('commit', commit);
     }
 
@@ -154,7 +152,7 @@ export class ALOutboundControlAdmissionPhases {
             retainDurationMs: retain,
             otherDurationMs: Math.max(0, durationMs - authorityRead - decisionRead - recipientProof - commit - retain),
             readOperationCount: timings.getReadOperationCount(),
-            commitAttemptCount: this.commitAttemptCount
+            commitAttemptCount: timings.getRunCount('commit')
         };
     }
 }
