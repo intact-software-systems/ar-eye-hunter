@@ -34,6 +34,7 @@ import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-life
 import { createALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
+import type { ALInboundReceiptProofs } from '@shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
@@ -58,7 +59,8 @@ import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-w
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
-import { advanceUntil } from '../../shared/advance-until.ts';
+import { advanceUntil, waitRealTime } from '../../shared/advance-until.ts';
+import { InboundTestReceiptSignatures } from '../../shared/alm/inbound-runtime-test-fixture.ts';
 import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
@@ -159,9 +161,20 @@ class ReceiptLoopClock {
     private advance: Promise<void> | undefined;
     private closed = false;
 
+    /** The receivers' receipt signatures, held so an advance waits for what each one signs. */
+    constructor(private readonly receiptSignatures: InboundTestReceiptSignatures) {}
+
+    /**
+     * Moves the clock on by `milliseconds`, then waits for every receipt signature the receivers started: WebCrypto signs
+     * outside the event loop, and the control it signs, with the release a buffered message's answer commits, is written
+     * after it.
+     */
     async advanceBy(milliseconds: number): Promise<void> {
         await this.advanceWith(async () => {
             await vi.advanceTimersByTimeAsync(milliseconds);
+            while (await this.receiptSignatures.settle()) {
+                await vi.advanceTimersByTimeAsync(0);
+            }
         });
     }
 
@@ -365,52 +378,59 @@ describe('cross-carrier receipts', () => {
     // With a low draw, c gives up gap 2 seven seconds after it opened, during the WS fallback, and releases the held
     // message. Its WS lane tells the skip and, with no app port, drops it. The WS copy after the release is a duplicate,
     // which draws the WS answer the release owes; the late copy of 2 is refused as stale and answered before-entry.
-    it('gives up the gap below a handed-over message it held after 7 s with a low draw, and still completes the WS receipt (leader)', async () => {
-        const loop = await createReceiptLoop(LEADER_GIVEN_UP_EXPECTATION, 0);
-        const c = loop.receivers.c;
-        const completed = loop.origin.handle.wait({ until: ['acknowledged'] });
-        const entry = await sendOrderedPredecessorToC(loop, 1);
-        expect((await c.rtc.admitIncomingMessage(entry, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
-        await loop.clock.advanceBy(100);
-        const missing = await sendOrderedPredecessorToC(loop, 2);
-        loop.origin.dispatch.send(loop.origin.delivery);
-        const isBufferedCopy = (frame: ALMessage) => frame.id.msgId === loop.origin.handle.msgId;
-        await loop.clock.advanceUntil(() => loop.origin.rtc.channels.c!.sent.some(isBufferedCopy));
-        const bufferedCopy = loop.origin.rtc.channels.c!.sent.find(isBufferedCopy)!;
-        expect((await c.rtc.admitIncomingMessage(bufferedCopy, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
-        await loop.clock.advanceBy(100);
-        expect(c.delivered).toEqual(['{"beforeStart":1}']);
+    // The release commits c's signed RTC answer before it dispatches the message, so a slow signature delays the release.
+    it.each([
+        { signing: 'at once', receiptProofs: RECEIVER_RECEIPT_PROOFS },
+        { signing: 'slowly', receiptProofs: SLOW_RECEIVER_RECEIPT_PROOFS }
+    ])(
+        'gives up the gap below a handed-over message it held after 7 s with a low draw, and still completes the WS receipt (leader, signed $signing)',
+        async ({ receiptProofs }) => {
+            const loop = await createReceiptLoop(LEADER_GIVEN_UP_EXPECTATION, 0, receiptProofs);
+            const c = loop.receivers.c;
+            const completed = loop.origin.handle.wait({ until: ['acknowledged'] });
+            const entry = await sendOrderedPredecessorToC(loop, 1);
+            expect((await c.rtc.admitIncomingMessage(entry, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
+            await loop.clock.advanceBy(100);
+            const missing = await sendOrderedPredecessorToC(loop, 2);
+            loop.origin.dispatch.send(loop.origin.delivery);
+            const isBufferedCopy = (frame: ALMessage) => frame.id.msgId === loop.origin.handle.msgId;
+            await loop.clock.advanceUntil(() => loop.origin.rtc.channels.c!.sent.some(isBufferedCopy));
+            const bufferedCopy = loop.origin.rtc.channels.c!.sent.find(isBufferedCopy)!;
+            expect((await c.rtc.admitIncomingMessage(bufferedCopy, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
+            await loop.clock.advanceBy(100);
+            expect(c.delivered).toEqual(['{"beforeStart":1}']);
 
-        await exhaustRtcAndAdmitWsFallback(loop);
-        expect(c.skips).toEqual(['ws told gave-up 2-2']);
-        await deliverWsDuplicates(loop);
-        const releaseAck = readSubmittedAck(c, 'c');
-        expect(readSubmittedAcks(c)).toHaveLength(1);
+            await exhaustRtcAndAdmitWsFallback(loop);
+            expect(c.skips).toEqual(['ws told gave-up 2-2']);
+            await deliverWsDuplicates(loop);
+            const releaseAck = readSubmittedAck(c, 'c');
+            expect(readSubmittedAcks(c)).toHaveLength(1);
 
-        const controlsBefore = c.rtcControls.length;
-        expect((await c.rtc.admitIncomingMessage(missing, { kind: 'rtc-peer', peerId: 'a' })).right).toMatchObject({
-            kind: 'not-admitted',
-            dropReasonCode: 'ordering-rejected'
-        });
-        await loop.clock.advanceBy(100);
-        expect(c.delivered).toEqual(LEADER_GIVEN_UP_EXPECTATION.delivered.c);
-        expect(
-            c.rtcControls.slice(controlsBefore).map((message) => [message.payload.typeId, JSON.parse(message.payload.resource).reason])
-        ).toEqual([[AL_CONTROL_NACK_TYPE_ID, 'before-entry']]);
-        expect(c.skips).toEqual(['ws told gave-up 2-2']);
+            const controlsBefore = c.rtcControls.length;
+            expect((await c.rtc.admitIncomingMessage(missing, { kind: 'rtc-peer', peerId: 'a' })).right).toMatchObject({
+                kind: 'not-admitted',
+                dropReasonCode: 'ordering-rejected'
+            });
+            await loop.clock.advanceBy(100);
+            expect(c.delivered).toEqual(LEADER_GIVEN_UP_EXPECTATION.delivered.c);
+            expect(
+                c.rtcControls.slice(controlsBefore).map((message) => [message.payload.typeId, JSON.parse(message.payload.resource).reason])
+            ).toEqual([[AL_CONTROL_NACK_TYPE_ID, 'before-entry']]);
+            expect(c.skips).toEqual(['ws told gave-up 2-2']);
 
-        await returnAckToServer(loop, 'c', releaseAck);
-        await loop.clock.advanceBy(100);
-        expect(readServerReceipts(loop.server)).toEqual([
-            expect.objectContaining({ phase: 'admitted', confirmedRecipientPeerIds: [] }),
-            expect.objectContaining({ phase: 'complete', expectedRecipientPeerIds: ['c'], confirmedRecipientPeerIds: ['c'] })
-        ]);
-        await returnReceiptToOrigin(loop, 'complete');
-        expect(await completed).toMatchObject({
-            status: 'settled',
-            lifecycle: { state: 'acknowledged', evidence: { confirmedRecipientPeerIds: ['c'], unconfirmedRecipientPeerIds: [] } }
-        });
-    });
+            await returnAckToServer(loop, 'c', releaseAck);
+            await loop.clock.advanceBy(100);
+            expect(readServerReceipts(loop.server)).toEqual([
+                expect.objectContaining({ phase: 'admitted', confirmedRecipientPeerIds: [] }),
+                expect.objectContaining({ phase: 'complete', expectedRecipientPeerIds: ['c'], confirmedRecipientPeerIds: ['c'] })
+            ]);
+            await returnReceiptToOrigin(loop, 'complete');
+            expect(await completed).toMatchObject({
+                status: 'settled',
+                lifecycle: { state: 'acknowledged', evidence: { confirmedRecipientPeerIds: ['c'], unconfirmedRecipientPeerIds: [] } }
+            });
+        }
+    );
 
     it('times out naming c when both ACKs are submitted but only b reaches server ingress', async () => {
         const loop = await createReceiptLoop(RECEIVER_EXPECTATION);
@@ -489,12 +509,34 @@ describe('cross-carrier receipts', () => {
  */
 const LATE_GIVE_UP_DRAW = 0.999;
 
+/** The room key every fixture session registers, so the origin verifies what a recipient signs. */
+const RECEIVER_RECEIPT_PROOFS: ALInboundReceiptProofs = {
+    kind: 'signed',
+    signer: new RtcReceiptProofSigner({ crypto: ROOM_PUBLICATION_CRYPTO })
+};
+
+/** Longer than a receipt loop's advance gives real turns: WebCrypto signs on no turn of the event loop, late under load. */
+const SLOW_RECEIPT_SIGN_MS = 20;
+
+const SLOW_RECEIVER_RECEIPT_PROOFS: ALInboundReceiptProofs = {
+    kind: 'signed',
+    signer: {
+        signReceiptProof: async (control) => {
+            await waitRealTime(SLOW_RECEIPT_SIGN_MS);
+            return await RECEIVER_RECEIPT_PROOFS.signer.signReceiptProof(control);
+        }
+    }
+};
+
 async function createReceiptLoop(
     expectation: ReceiptLoopExpectation,
-    gapDraw: number = LATE_GIVE_UP_DRAW
+    gapDraw: number = LATE_GIVE_UP_DRAW,
+    receiptProofs: ALInboundReceiptProofs = RECEIVER_RECEIPT_PROOFS
 ): Promise<ReceiptLoop> {
     vi.useFakeTimers();
-    const clock = new ReceiptLoopClock();
+    const receiptSignatures = new InboundTestReceiptSignatures();
+    const observedReceiptProofs = receiptSignatures.toObservedReceiptProofs(receiptProofs);
+    const clock = new ReceiptLoopClock(receiptSignatures);
     registerReceiptLoopCleanup([() => clock.close()]);
     vi.stubGlobal('WebSocket', SimulatedWebSocket);
     vi.spyOn(Temporal.Now, 'instant').mockImplementation(() => Temporal.Instant.fromEpochMilliseconds(Date.now()));
@@ -516,11 +558,18 @@ async function createReceiptLoop(
         onSettlement: (settlement) => registry.record(settlement)
     });
     const origin = createReceiptLoopOrigin({ ws, rtc, registry }, expectation);
-    const b = await createReceiptLoopReceiver({ peerId: 'b', snapshot, gapDraw, readSubmissionIneligibility: () => undefined });
+    const b = await createReceiptLoopReceiver({
+        peerId: 'b',
+        snapshot,
+        gapDraw,
+        receiptProofs: observedReceiptProofs,
+        readSubmissionIneligibility: () => undefined
+    });
     const c = await createReceiptLoopReceiver({
         peerId: 'c',
         snapshot,
         gapDraw,
+        receiptProofs: observedReceiptProofs,
         readSubmissionIneligibility: (message) => {
             if (!submission.holdFinalAck || message.payload.typeId !== AL_CONTROL_ACK_TYPE_ID) {
                 return undefined;
@@ -632,6 +681,7 @@ interface ReceiptLoopReceiverInput {
     readonly snapshot: GroupSnapshot;
     /** What the receiver's RTC lane draws for its gaps' stretch. */
     readonly gapDraw: number;
+    readonly receiptProofs: ALInboundReceiptProofs;
     readonly readSubmissionIneligibility: WsQueueBoxClientService.Dependencies['readSubmissionIneligibility'];
 }
 
@@ -657,8 +707,7 @@ async function createReceiptLoopReceiver(input: ReceiptLoopReceiverInput): Promi
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,
         isLayoutChildPeer: () => false,
-        // The room key every fixture session registers, so the origin verifies what this recipient signs.
-        receiptProofs: { kind: 'signed', signer: new RtcReceiptProofSigner({ crypto: ROOM_PUBLICATION_CRYPTO }) },
+        receiptProofs: input.receiptProofs,
         orderingObserver: 'addressed',
         onOrderingSkip: (skip) => {
             peer.skips.push(`rtc told ${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`);
