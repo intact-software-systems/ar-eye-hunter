@@ -89,6 +89,14 @@ test('long creation names leave the action and drawer reachable on a small scree
     const menu = page.getByRole('dialog', { name: name + ' actions' });
     await expect(menu).toBeVisible();
     expect(await menu.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+    await button(page, 'Customise action').click();
+    await page.getByLabel('Action name').fill('Discard me');
+    await page.goBack();
+    await expect(button(page, 'Customise action')).toBeFocused();
+    await page.goBack();
+    await expect(button(page, 'Actions for ' + name)).toBeFocused();
+    await expect(primary).toBeVisible();
+    await button(page, 'Actions for ' + name).click();
     await menu.getByRole('button', { name: 'Drive ' + name }).click();
     await expect(button(page, 'Exit ' + name)).toBeInViewport({ ratio: 1 });
 });

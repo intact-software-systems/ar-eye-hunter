@@ -85,6 +85,16 @@ test('open a working harbour and invite Pip for tea', async ({ page }) => {
     await openVillage();
     await tap('Add café, cart and harbour switch');
     await expect(button(page, 'Saved')).toBeVisible();
-    await tap('Resume play', 'Invite Pip', 'Meet at Café table');
+    await tap('Resume play');
+    const invite = button(page, 'Invite Pip');
+    await invite.press('Enter');
+    await expect(button(page, 'Meet at Café table')).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('dialog', { name: 'Invite Pip' })).toBeHidden();
+    await expect(invite).toBeFocused();
+    await expect(page).toHaveURL('/#studio');
+    await tap('Invite Pip');
+    await expect(button(page, 'Meet at Café table')).toHaveAttribute('aria-pressed', 'false');
+    await tap('Meet at Café table');
     await expect(button(page, 'Quick build')).toBeVisible();
 });

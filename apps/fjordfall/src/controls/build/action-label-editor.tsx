@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+
 import { actionIcons, readActionLabel, type ActionLabel } from '../../play/action-label.ts';
 import { savedActionLabel } from '../../world/build/saved-action-label.ts';
 
@@ -86,7 +87,7 @@ export function ActionLabelEditor({ original, storageKey, label, done, back }: {
             {error && <span role="alert">{error}</span>}
             <button className="primary" disabled={saving}>Save label</button>
             {label && <button type="button" disabled={saving} onClick={() => void save(true)}>Use original</button>}
-            <button type="button" disabled={saving} onClick={back}>Back</button>
+            <button type="button" data-creation-back="step" disabled={saving} onClick={back}>Back</button>
         </form>
     );
 }

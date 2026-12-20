@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import type { Studio } from '../../world/studio.ts';
-import { armBack, dismissDialog } from './dialog-back.ts';
+import { listenForWorkspaceBack } from './dialog-back.ts';
 
 interface BackNavigation {
     readonly studio: Studio;
@@ -79,26 +79,13 @@ function dismissTools() {
 }
 
 function listenForBack({ studio, active, back, home }: BackNavigation) {
-    armBack();
-    function previous() {
-        if (studio.savingPlacement) {
-            armBack();
-            return;
+    const stop = listenForWorkspaceBack(studio, home, () => {
+        if (!active) {
+            return dismissTools();
         }
-        const dialog = document.querySelector<HTMLDialogElement>('dialog[open]:focus-within') ??
-            document.querySelector<HTMLDialogElement>('dialog[open]');
-        if (dialog) {
-            dismissDialog(dialog);
-        }
-        else if (active) {
-            back();
-        }
-        else if (!dismissTools()) {
-            home();
-            return;
-        }
-        armBack();
-    }
+        back();
+        return true;
+    });
     function escape(event: KeyboardEvent) {
         if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) {
             return;
@@ -111,10 +98,9 @@ function listenForBack({ studio, active, back, home }: BackNavigation) {
             back();
         }
     }
-    window.addEventListener('popstate', previous);
     window.addEventListener('keydown', escape);
     return () => {
-        window.removeEventListener('popstate', previous);
+        stop();
         window.removeEventListener('keydown', escape);
     };
 }

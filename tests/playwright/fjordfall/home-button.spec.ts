@@ -87,6 +87,23 @@ async function launchTrout(page: Page, movement: string) {
     }
 }
 
+test('browser Back leaves a Play panel before steering, Home and the previous page', async ({ page }) => {
+    await page.goto('/?prior');
+    await launchTrout(page, 'Swim now');
+    await button(page, 'Play menu').click();
+    await expect(button(page, 'Reset')).toBeVisible();
+    await page.goBack();
+    await expect(button(page, 'Play menu')).toBeFocused();
+    await expect(button(page, 'Dive')).toBeVisible();
+    await page.goBack();
+    await button(page, 'Continue').click();
+    await expect(button(page, 'Dive')).toBeVisible();
+    await page.goBack();
+    await expect(button(page, 'Continue')).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL('/?prior');
+});
+
 for (const [movement, steering] of [['Fly now', 'Ascend'], ['Swim now', 'Dive'], ['Drive now', 'Gas']]) {
     test('Continue restores steering after ' + movement, async ({ page }) => {
         await launchTrout(page, movement);

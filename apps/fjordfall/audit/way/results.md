@@ -32,7 +32,13 @@ Another 130 phone and tablet checks passed before the final card refactor and Co
 
 The [returning explorer](recheck.md#after-a-fresh-visit) now has a choice between the editor and starting Play. A [separate two-drawing attempt](recheck.md#two-drawings-of-my-own) completed with a detour. Combine now prefers another saved drawing when the first option exactly matches the current one. Neither change has been retested by a first-time player.
 
-The production build including the Home and Combine changes passed with a large-chunk warning. Desktop and phone each measured **1,979,218 gzip response bytes** on the first visit, 20,782 below the 2,000,000 limit. The ten first-visit and offline checks passed. The app unit run passed 2,665 tests in 341 files. Test type checking, the separate Atlas type check and the scoped source style check passed.
+The production build including the Play history changes passed with a large-chunk warning. Desktop and phone each measured **1,979,329 gzip response bytes** on the first visit, 20,671 below the 2,000,000 limit. The app unit run passed 2,665 tests in 341 files. Test type checking, the separate Atlas type check and the scoped source style check passed.
+
+## Play and trial recheck
+
+The [current Atlas](current-routes.ts) now includes the [Play panel and private trial exits](history.md#browser-back-during-play). All 138 focused navigation checks passed on the updated build. Separate tests verified nested photo dismissal, keyboard and touch activation and equality of the original world on both returns from a library trial.
+
+Nine of ten initial download and offline checks passed during parallel browser runs. Desktop Start drawing missed the 11-second deadline with a deliberately stalled installer. The failure snapshot already included the button. The [startup fallback](../../src/start.ts) waits up to eight seconds for installation. Keep the original deadline. Three unchanged desktop repeats passed in 9.6 to 9.9 seconds, followed by all ten checks with one worker and both desktop hint cases. The earlier timeout remains unexplained.
 
 ## Still open
 

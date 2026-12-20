@@ -4,6 +4,33 @@ import { button } from './studio-controls.ts';
 
 const home = '/?trial=panels';
 
+test('browser Back ends a trial at its caller and keeps the next Back available', async ({ page }) => {
+    await page.goto('/?prior');
+    await page.goto(home);
+    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Try it']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Restart')).toBeVisible();
+    await page.goBack();
+    await expect(button(page, 'Try it')).toBeVisible();
+    await expect(page).toHaveURL(home + '#studio');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Home screen').click();
+    const library = button(page, 'My library');
+    await library.click();
+    const trial = button(page, 'Try a copy');
+    await trial.press('Enter');
+    await expect(button(page, 'Restart')).toBeVisible();
+    await page.goBack();
+    await expect(trial).toBeFocused();
+    await expect(button(page, 'Edit autosaved copy')).toBeEnabled();
+    await expect(page).toHaveURL(home);
+    await page.goBack();
+    await expect(library).toBeFocused();
+    await page.goBack();
+    await expect(page).toHaveURL('/?prior');
+});
+
 for (const name of ['My library', 'My explorer', 'Play together', 'Settings', 'Choose world']) {
     test('Back closes ' + name + ' before leaving Home', async ({ page }) => {
         await page.goto('/?prior');

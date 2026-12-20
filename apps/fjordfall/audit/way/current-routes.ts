@@ -275,5 +275,57 @@ export const current: readonly Route[] = [
         note:
             'Unknown sample 1619 on phone. Reopening a rotated preview shows Keep here and Cancel. See coverage.md, controls/actions/resume-paper.tsx and fresh-paper.spec.ts.',
         exit: 'Keep here retains one quarter turn. Draw another → Resume drawing → Resume 1 recovers the second sketch.'
+    },
+    {
+        area: 'Playing',
+        mode: 'Play',
+        from: 'Invite Pip',
+        action: 'Browser Back',
+        to: 'Play in Little Fjord Village',
+        priority: 'Clear',
+        evidence: 'Replay',
+        work: 'Placed',
+        note:
+            'Samples 1408–1409 reached the invitation. Browser Back previously left it open. Reopening after dismissal showed no selected destination. See controls/encounters/invite-resident.tsx and little-village.spec.ts.',
+        exit: 'Back and Escape also reach Quick build. Reopen Invite Pip to choose Meet at Café table.'
+    },
+    {
+        area: 'Playing',
+        mode: 'Play',
+        from: 'Actions for a 48-letter creation',
+        action: 'Browser Back',
+        to: 'Play beside the vehicle',
+        priority: 'Clear',
+        evidence: 'Replay',
+        work: 'Placed',
+        note:
+            'Samples 1323–1324 reached the menu. At 320 × 568 on both engines browser Back now restores Actions focus with Drive visible. See controls/actions/context-actions.tsx and context-actions.spec.ts.',
+        exit: 'Close and Escape also dismiss. Reopen the menu and choose Drive to reach Exit.'
+    },
+    {
+        area: 'Personal work',
+        mode: 'Play',
+        from: 'Trial swimmer from Home',
+        action: 'Browser Back',
+        to: 'Library with Try a copy focused',
+        priority: 'Clear',
+        evidence: 'Replay',
+        work: 'Draft',
+        note:
+            'After Restart, the trial ends without keeping its changes. See history.md, controls/actions/dialog-back.ts and home-panel-back.spec.ts.',
+        exit: 'Another Back restores the My library launcher on Home.'
+    },
+    {
+        area: 'Personal work',
+        mode: 'Home',
+        from: 'Library with Try a copy focused',
+        action: 'Browser Back',
+        to: 'Home with My library focused',
+        priority: 'Clear',
+        evidence: 'Replay',
+        work: 'Draft',
+        note:
+            'The original saved Blue trout was unchanged on reopening. See history.md, controls/actions/dialog-back.ts and home-panel-back.spec.ts.',
+        exit: 'Back reaches the prior document. Continue instead reopens the draft.'
     }
 ];

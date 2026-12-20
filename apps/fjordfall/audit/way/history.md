@@ -77,3 +77,17 @@ The [browser regression](../../../../tests/playwright/fjordfall/home-panel-back.
 At b3d04d851f we used a real prior document on both WebKit phone and Chromium tablet. Reloading plain Home and going Back returned to that document in one step. With My library or Settings open, reload closed the panel but retained the editor history entry. The first Back stayed on Home. The second reached the prior document. Opening and reloading a panel three times did not grow the stack. Four control cases passed. Eight expectations of exiting in one step failed and all eight reached the prior page on the second step.
 
 Keep the extra step in this case. Automatically going back at startup risks leaving the game without a tap. Restoring the library on startup could expose private drawings. This exception concerns leaving the document after reload. A panel still open in the live game should dismiss on Back.
+
+## Browser Back during Play
+
+In the original Play tests, Invite Pip and the actions for a 48-character name stayed open on browser Back. This happened on both engines as the first dismissal and after earlier exits. The visible buttons and Escape worked. Back consumed the editor history entry, leaving the open panel behind. Six focused regressions covering these panels, a nested label and a steering interruption failed before repair.
+
+The [history listener](../../src/controls/actions/dialog-back.ts) now handles solo Play and editing. Back from a nested action label leaves its parent menu in view. Back in a panel returns to the game. Back in ordinary Play goes Home. Continue restores the live ride. A pending placement keeps its save protection. Shared rooms retain their departure controls.
+
+Six focused checks passed after the change. Twelve independent dismissal checks and two address checks passed. [Invite Pip](../../../../tests/playwright/fjordfall/little-village.spec.ts) reopened without a destination selected. A repeat expected focus after a pointer click and failed in WebKit. Pointer activation there did not focus the launcher even with the visible Back button. The regression now checks focus after keyboard activation and the independent pointer runs check dismissal and reopening. A separate Photo mode test returned to Play menu first, then Dive.
+
+## Back from a temporary copy
+
+Browser Back also left the player in Try it or Try a copy. The first correction restored the card but lost focus on the next return from My library. The [regression](../../../../tests/playwright/fjordfall/home-panel-back.spec.ts) now follows both callers all the way to the preceding document. A trial ends without keeping changes. When the library is shown again, the launcher regains focus before the dialog opens so that closing the dialog has a return target.
+
+An independent run saved a Blue trout, tried a copy and restarted it. Both visible Back and browser Back returned to the same card on [phone](history/trial-phone.png) and [tablet](history/trial-tablet.png). The next Back restored My library on Home. One more reached the previous document. Reopening the draft and comparing exports confirmed the private world was identical in all four runs.

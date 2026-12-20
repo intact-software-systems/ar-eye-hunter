@@ -25,7 +25,7 @@ Group the [observed rows](observations.tsv) by project and the [main subject](ow
 For each project, compare the set of destinations with the set of 77 starting labels. The same four labels had no outgoing observation. None is sufficient evidence of a trap.
 
 - **Ferry actions** and **the 48-character name followed by actions** belong to the same [context menu](../../../../tests/playwright/fjordfall/context-actions.spec.ts). In the first example Customise action → Use original restored Drive Ferry. In the second, choosing Drive exposed Exit even at 320 pixels. Escape is checked from the ordinary name. Keep the long label as its own layout risk.
-- **Invite Pip** has a [tested choice](../../../../tests/playwright/fjordfall/little-village.spec.ts). Meet at Café table returns to Quick build. This verifies selecting the table, leaving dismissal without inviting as a separate question.
+- **Invite Pip** has a [tested choice](../../../../tests/playwright/fjordfall/little-village.spec.ts). Meet at Café table returns to Quick build. The [dismissal replay](history.md#browser-back-during-play) exposed and corrected a browser Back failure here and in the long-name menu. Exiting without inviting left the destination unset.
 - **Unknown** groups five phone routes and one tablet route sampled before a recognisable screen appeared. The [follow-up](#after-the-next-render) found a destination for all six.
 
 ## After the next render
@@ -60,6 +60,8 @@ We used the local Fjordfall test server and disposable accounts. A host shared t
 The separate server suite passed 37 of 41 checks on the first run. Rejoining during edits, workshop approval, a shared gate and the guest dialog each missed a visibility expectation. All four passed when run again in isolation. The rerun does not eliminate the risk of a timing issue. We left the platform unchanged.
 
 ## Checking the updated Atlas
+
+The later Play checks added two menu dismissals and two steps back from a private trial. This brings the current view to 25 phone entries and 24 tablet entries. Each entry represents the specific replay described.
 
 The first 21 [current entries](current-routes.ts) covered seven Arrival, five Personal work, three Playing, two Placement, two Building, one System states and one Adventures route. Twenty apply to both projects. Hold Gas was checked on phone only. These entries are a selected set with return evidence. The two baseline projects still contain 951 and 1,013 early samples. Their status stays unverified even where a current replay has a similar label.
 
