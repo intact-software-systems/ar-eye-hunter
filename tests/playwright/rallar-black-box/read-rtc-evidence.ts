@@ -2,11 +2,37 @@ import { createReadStream, existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+
+import { toRecorderJsonlRow } from '../../../packages/shared-test/black-box-runner/artifacts/read-recorder-jsonl-rows.ts';
+import type { ControlDistributedRunCommandLink } from '../../../packages/shared-test/rallar-bb-test/control-snapshots.ts';
+import { CONTROL_ARTIFACT_OVERFLOW_ROW_KIND } from '../../../packages/shared-test/rallar-bb-test/control/control-artifact-overflow.ts';
 import { RtcTeardownJournal } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/read-rtc-teardown-observations.ts';
 import { computeRtcRecovery } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-rtc-recovery.ts';
 import type { BrowserSocketSnapshot } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-socket-closures.ts';
 import { computeTopologyHealth } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-topology-health.ts';
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+
+export async function readRtcResultCoverage(
+    lines: AsyncIterable<string> | Iterable<string>,
+    links: readonly Pick<ControlDistributedRunCommandLink, 'agentId' | 'commandId'>[]
+) {
+    const pending = new Map(links.map((link) => [link.commandId, link.agentId]));
+    let overflow = false;
+    for await (const line of lines) {
+        const row = toRecorderJsonlRow(line);
+        if (row?.kind === CONTROL_ARTIFACT_OVERFLOW_ROW_KIND) {
+            overflow = true;
+        }
+        if (
+            row && typeof row.commandId === 'string' && pending.get(row.commandId) === row.agentId &&
+            isApiJsonObject(row.fullResult)
+        ) {
+            pending.delete(row.commandId);
+        }
+    }
+    return { missing: pending.size, overflow };
+}
+
 export async function readJournal(path: string): Promise<ApiJsonValue[]> {
     return (await readFile(path, 'utf8')).split('\n').filter(Boolean).map((line): ApiJsonValue => JSON.parse(line));
 }

@@ -19,7 +19,7 @@ const NOW_MS = Date.now();
 /** `a` froze its send to `b` and `c`; `d` joined after the freeze. */
 const FROZEN_RECIPIENT_PEER_IDS = ['b', 'c'];
 
-describe('computeRtcRepairTargetAdmission', () => {
+describe('computeRtcRepairTargetAdmission for a granted publication', () => {
     it('admits a frozen recipient whose principal still holds subscribe', () => {
         expect(computeRtcRepairTargetAdmission(toInput(createRoom({ c: SUBSCRIBE_ONLY }), 'c')).right).toBe('admitted');
     });
@@ -37,10 +37,31 @@ describe('computeRtcRepairTargetAdmission', () => {
     });
 
     it.each(['subtree', 'hop'] as const)(
-        'admits a pure relay outside the frozen audience under a %s receipt: it asks a copy for its subtree, never for itself',
+        'admits a pure relay outside the frozen audience under a %s receipt whose copy serves a frozen recipient below it',
         (receiptMode) => {
-            expect(computeRtcRepairTargetAdmission({ ...toInput(createRoom({ c: SUBSCRIBE_ONLY }), 'd'), receiptMode }).right)
-                .toBe('admitted');
+            const input = { ...toInput(createRoom({ c: SUBSCRIBE_ONLY }), 'd'), receiptMode, servedRecipientPeerIds: ['c'] };
+            expect(computeRtcRepairTargetAdmission(input).right).toBe('admitted');
+        }
+    );
+
+    it.each(['subtree', 'hop'] as const)(
+        'refuses a hop outside the frozen audience under a %s receipt whose copy serves no frozen recipient',
+        (receiptMode) => {
+            const input = { ...toInput(createRoom({ d: PUBLISH_AND_SUBSCRIBE }), 'd'), receiptMode, servedRecipientPeerIds: [] };
+            expect(computeRtcRepairTargetAdmission(input).left).toEqual({ kind: 'outside-frozen-audience' });
+        }
+    );
+
+    it('refuses any target of a message that carries no frozen audience under a receiver receipt, a subscriber included', () => {
+        const input = { ...toInput(createRoom({ d: PUBLISH_AND_SUBSCRIBE }), 'd'), frozenRecipientPeerIds: undefined };
+        expect(computeRtcRepairTargetAdmission(input).left).toEqual({ kind: 'outside-frozen-audience' });
+    });
+
+    it.each(['subtree', 'hop'] as const)(
+        'admits a hop of a message that carries no frozen audience under a %s receipt, reading no subscribe grant',
+        (receiptMode) => {
+            const input = { ...toInput(createRoom({}), 'd'), frozenRecipientPeerIds: undefined, servedRecipientPeerIds: undefined, receiptMode };
+            expect(computeRtcRepairTargetAdmission(input).right).toBe('admitted');
         }
     );
 
@@ -65,15 +86,73 @@ describe('computeRtcRepairTargetAdmission', () => {
     });
 });
 
+describe('computeRtcRepairTargetAdmission for an ordinary room send', () => {
+    it('refuses a target outside the frozen audience: a repair never widens it', () => {
+        expect(computeRtcRepairTargetAdmission(toOrdinaryInput('d')).left).toEqual({ kind: 'outside-frozen-audience' });
+    });
+
+    it('refuses a target outside the frozen audience of a repair that tracks no receipt', () => {
+        expect(computeRtcRepairTargetAdmission({ ...toOrdinaryInput('d'), receiptMode: 'none' }).left)
+            .toEqual({ kind: 'outside-frozen-audience' });
+    });
+
+    it('admits a frozen recipient by the audience alone, reading neither the snapshot nor a grant', () => {
+        expect(computeRtcRepairTargetAdmission(toOrdinaryInput('c')).right).toBe('admitted');
+    });
+
+    it.each(['subtree', 'hop'] as const)(
+        'admits a pure relay outside the frozen audience under a %s receipt whose copy serves a frozen recipient below it',
+        (receiptMode) => {
+            const input = { ...toOrdinaryInput('d'), receiptMode, servedRecipientPeerIds: ['b'] };
+            expect(computeRtcRepairTargetAdmission(input).right).toBe('admitted');
+        }
+    );
+
+    it.each(['subtree', 'hop'] as const)(
+        'refuses a hop outside the frozen audience under a %s receipt whose copy serves no frozen recipient',
+        (receiptMode) => {
+            const input = { ...toOrdinaryInput('d'), receiptMode, servedRecipientPeerIds: [] };
+            expect(computeRtcRepairTargetAdmission(input).left).toEqual({ kind: 'outside-frozen-audience' });
+        }
+    );
+
+    it.each(['subtree', 'hop'] as const)(
+        'refuses a hop outside the frozen audience under a %s receipt whose copy names only peers outside that audience',
+        (receiptMode) => {
+            const input = { ...toOrdinaryInput('d'), receiptMode, servedRecipientPeerIds: ['d'] };
+            expect(computeRtcRepairTargetAdmission(input).left).toEqual({ kind: 'outside-frozen-audience' });
+        }
+    );
+
+    it.each(['subtree', 'hop'] as const)(
+        'refuses a hop outside the frozen audience under a %s receipt whose copy states no recipients it serves',
+        (receiptMode) => {
+            const input = { ...toOrdinaryInput('d'), receiptMode, servedRecipientPeerIds: undefined };
+            expect(computeRtcRepairTargetAdmission(input).left).toEqual({ kind: 'outside-frozen-audience' });
+        }
+    );
+
+    it('admits any target of a message that carries no frozen audience: its repair planning checks room membership', () => {
+        const input = { ...toOrdinaryInput('d'), frozenRecipientPeerIds: undefined, servedRecipientPeerIds: undefined };
+        expect(computeRtcRepairTargetAdmission(input).right).toBe('admitted');
+    });
+});
+
+function toOrdinaryInput(targetPeerId: string): RtcRepairTargetAdmissionInput {
+    return { ...toInput(null, targetPeerId), granted: false };
+}
+
 function createRoom(grants: Parameters<typeof createPublicationRoomSnapshot>[0]['grants']): GroupSnapshot {
     return createPublicationRoomSnapshot({ sessionIds: ['a', 'b', 'c', 'd'], snapshotVersion: 4, keys: {}, grants });
 }
 
 function toInput(snapshot: GroupSnapshot | null, targetPeerId: string): RtcRepairTargetAdmissionInput {
     return {
+        granted: true,
         snapshot,
         frozenRecipientPeerIds: FROZEN_RECIPIENT_PEER_IDS,
         targetPeerId,
+        servedRecipientPeerIds: FROZEN_RECIPIENT_PEER_IDS.filter((peerId) => peerId === targetPeerId),
         topicId: PUBLICATION_TOPIC_ID,
         receiptMode: 'receiver',
         nowEpochMs: NOW_MS

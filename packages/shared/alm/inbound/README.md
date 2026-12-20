@@ -663,15 +663,21 @@ children and acknowledges itself `delivered`; in a tree a relay still owns its
 descendants, and a peer that is both sibling and descendant is not owned. A
 multicast frozen to its recipients (a `group-leader` send, a narrowed audience)
 keeps only the children whose subtree over the accepted layout's adjacency
-(`OverlayInfo.nextHopsBySessionId`) holds a recipient, at the origin, at every
-relay and at the origin's missing-recipient retry; without that adjacency, or
-with a recipient it does not place, every child stays. A peer that is the only
-recipient keeps no child. A relay that is no recipient and whose adjacency leads
-none of its children to one holds a layout that disagrees with its sender's, so
-it keeps every child, as the flood did. That fallback cascades: once one peer
-keeps every child (no adjacency, an unplaced recipient, or a path child its
-room, hint or visited set removes), each relay below it with a consistent layout
-sees every recipient behind its sender and keeps every child too, so one
+(`OverlayInfo.nextHopsBySessionId`) holds a recipient that adjacency places, at
+the origin, at every relay and at the origin's missing-recipient retry. The
+adjacency places a session that has a row with at least one edge; a recipient it
+does not place, with no row or a row without edges, keeps no child for itself, so
+a peer whose adjacency places none of the recipients keeps none (D1118). A
+validated server layout of two or more sessions has no edgeless row, so that
+check is defensive. A layout
+without an adjacency keeps every child. A peer that is the only recipient keeps no
+child. A relay that is no recipient, whose adjacency places a recipient and leads
+none of its children to one, reads its layout as disagreeing with its sender's (the
+recipient is behind its sender, or outside its tree), so it keeps every neighbour,
+as the flood did. That fallback cascades: once one peer keeps every child (no adjacency,
+or a path child its room, hint or visited set removes), each relay below it with a
+consistent layout sees every recipient its adjacency places behind its sender and
+keeps every child too, so one
 disagreement floods that whole subtree at the cost of the flood before the
 adjacency was kept, still at least once. A receiver admits a replaced layout's
 authorized neighbours for the session's whole overlap after a layout promotion,
@@ -682,11 +688,13 @@ A copy is then not refused when two browsers applied the promotion up to that
 half apart. In that first half a relay and an origin also own that layout's
 authorized neighbours, after the accepted layout's children and without
 repeats, a frozen multicast pruned over that layout's own adjacency. The fallback is narrower in that
-half: when every recipient has a neighbour that leads to it and only the visited set removes (a path child the
+half: when every recipient some layout in force places has a neighbour that leads to it and only the visited
+set removes (a path child the
 other layout may have addressed), a relay keeps only the neighbours whose subtree holds a recipient over the
-edges of both layouts, not every neighbour. A recipient behind the sender in every layout in force, a layout
-with no adjacency and an unplaced recipient still keep every child, as does a path child the room, hint or
-broadcast list removes, and the relays below a flooding peer flood too. A layout whose own adjacency finds
+edges of both layouts, not every neighbour. A recipient behind the sender in every layout in force and a
+layout with no adjacency still keep every child, as does a path child the room, hint or broadcast list
+removes, and the relays below a flooding peer flood too; a recipient no layout's adjacency places keeps no child for itself.
+A layout whose own adjacency finds
 no route keeps only the neighbours that the union of both layouts' edges leads to a recipient; a layout whose
 adjacency finds one prunes over its own. The missing-recipient retry and the failed-peer
 repair keep the accepted layout's adjacency, but a failed-peer repair's re-plan

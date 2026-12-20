@@ -1,6 +1,7 @@
 import type { AuthPasswordDerivationAdmission } from '@shared-server/rallar-system/auth/credentials/auth-password-derivation-admission.ts';
 import { computeAuthPasswordVerifierNeedsUpgrade } from '@shared-server/rallar-system/auth/credentials/auth-password-verifier.ts';
 import type { AppAuthInboxService } from '@shared-server/rallar-system/auth/inbox/app-auth-inbox-service.ts';
+import type { AuthLoginTiming } from '@shared-server/rallar-system/auth/login/auth-login-timing.ts';
 import {
     authenticateAuthUser,
     toRegisteredUserIdentity,
@@ -13,6 +14,7 @@ import type { RuntimeStateEntryValue } from '@shared-server/runtime-state/runtim
 import type { LoginRequest } from '@shared/api/api-config.ts';
 
 export interface LoginInput {
+    readonly timing?: AuthLoginTiming;
     readonly identity: AppAuthInboxService.RequestIdentity;
     readonly request: LoginRequest;
     readonly userRepository: AuthUserLoginRepository;
@@ -51,6 +53,7 @@ export async function login(input: LoginInput): Promise<AuthenticatedUserIdentit
 
 async function authenticateLogin(input: LoginInput): Promise<AuthenticatedUserIdentity | undefined> {
     return await authenticateAuthUser(input.request, {
+        timing: input.timing,
         userRepository: input.userRepository,
         staticClients: input.staticClients,
         passwordDerivationAdmission: input.passwordDerivationAdmission

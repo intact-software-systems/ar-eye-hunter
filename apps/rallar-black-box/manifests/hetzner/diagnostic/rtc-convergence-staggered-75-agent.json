@@ -109,6 +109,12 @@
             }
           },
           {
+            "kind": "barrier",
+            "commandId": "members-ready",
+            "barrierId": "members-ready",
+            "timeoutMs": 180000
+          },
+          {
             "kind": "rtc.connect",
             "commandId": "convergence-connect",
             "connection": "convergenceRtc",
@@ -463,6 +469,12 @@
                 201
               ]
             }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "members-ready",
+            "barrierId": "members-ready",
+            "timeoutMs": 180000
           },
           {
             "kind": "rtc.connect",
@@ -821,6 +833,12 @@
             }
           },
           {
+            "kind": "barrier",
+            "commandId": "members-ready",
+            "barrierId": "members-ready",
+            "timeoutMs": 180000
+          },
+          {
             "kind": "rtc.connect",
             "commandId": "convergence-connect",
             "connection": "convergenceRtc",
@@ -1177,6 +1195,12 @@
             }
           },
           {
+            "kind": "barrier",
+            "commandId": "members-ready",
+            "barrierId": "members-ready",
+            "timeoutMs": 180000
+          },
+          {
             "kind": "rtc.connect",
             "commandId": "convergence-connect",
             "connection": "convergenceRtc",
@@ -1531,6 +1555,12 @@
                 201
               ]
             }
+          },
+          {
+            "kind": "barrier",
+            "commandId": "members-ready",
+            "barrierId": "members-ready",
+            "timeoutMs": 180000
           },
           {
             "kind": "rtc.connect",
@@ -1896,11 +1926,12 @@
     "manifestSuite": "hetzner-distributed",
     "diagnostic": true,
     "expectedFailure": false,
-    "participantCount": 75,
-    "transport": "realtime",
+    "family": "authentication",
     "schedule": "staggered",
     "intervalMs": 12000,
-    "recommendedTerminalTimeoutSeconds": 1440
+    "participantCount": 75,
+    "transport": "realtime",
+    "recommendedTerminalTimeoutSeconds": 1620
   },
-  "description": "Authenticate five waves of 15 agents 12 seconds apart before the common RTC convergence test."
+  "description": "Require all 75 agents to authenticate and join before starting RTC convergence."
 }

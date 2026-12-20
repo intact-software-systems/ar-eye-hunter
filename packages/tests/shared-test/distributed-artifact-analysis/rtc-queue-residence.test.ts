@@ -91,7 +91,14 @@ it('clips the union of same-publisher drains at expiry, counting only complete b
         residenceMs: 100,
         busyMs: 60,
         uncoveredMs: 40,
-        completeBatches: { batches: 2, claimed: 6, signalDispatches: 4, runMs: 10, rescheduled: 2 }
+        completeBatches: {
+            batches: 2,
+            claimed: 6,
+            signalDispatches: 4,
+            runMs: 10,
+            rescheduled: 2,
+            longestBatch: { endedAtEpochMs: 130, durationMs: 20 }
+        }
     }]);
     expect(JSON.stringify(report)).not.toContain('private-');
     expect(report.observedQueue[0].worker).toMatchObject({ batches: 5, busyMs: 180 });
@@ -160,6 +167,54 @@ it('attributes a dispatch to one dequeue and clips its occupancy to another sign
             heldMs: 90
         }],
         expiredUnclaimed: [{ dispatchBusyMs: 110, handlerBusyMs: 30 }]
+    });
+});
+
+it('reports one longest batch with its actual phases, work and matched handler occupancy', () => {
+    const longest = drain(215, 130, 'private-worker');
+    longest.details.runDurationMs = 121;
+    const other = drain(300, 80, 'private-worker');
+    other.details.claimDurationMs = 55;
+    other.details.signalDispatches = 0;
+    const report = computeRtcSignalingTrace({
+        runId: 'run',
+        events: [submission('Offer')],
+        timings: [queue('dequeued', 90, 'private-worker'), dispatch(), other, longest, drain(500, 400)]
+    });
+    expect(report.observedQueue[0].worker).toMatchObject({
+        batches: 2,
+        claimMs: 57,
+        longestBatch: {
+            endedAtEpochMs: 215,
+            durationMs: 130,
+            selectionMs: 1,
+            claimMs: 2,
+            runMs: 121,
+            releaseMs: 1,
+            claimed: 3,
+            completed: 2,
+            rescheduled: 1,
+            rejected: 0,
+            signalDispatches: 2,
+            otherDispatches: 1,
+            matchedDispatches: 1,
+            dispatchBusyMs: 120,
+            handlerBusyMs: 30
+        }
+    });
+    expect(JSON.stringify(report)).not.toContain('private-worker');
+});
+
+it('excludes dispatches contained in multiple drains from the longest batch', () => {
+    const report = computeRtcSignalingTrace({
+        runId: 'run',
+        events: [submission('Offer')],
+        timings: [queue('dequeued', 90), dispatch(), drain(215, 130), drain(215, 140)]
+    });
+    expect(report.observedQueue[0].worker?.longestBatch).toMatchObject({
+        matchedDispatches: 0,
+        dispatchBusyMs: 0,
+        handlerBusyMs: 0
     });
 });
 
