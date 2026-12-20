@@ -7025,9 +7025,10 @@ option texts were the drafted options with their costs. The shortened wording sh
   | #1195 head ada144c1d5       | 5 pass; 66; gap to repair 2.1 to 2.6 s; no skips                     | 5 fail at the count; 27 to 34; no repair arrived; 11 to 15 skips told (`gave-up`) |
   | #1195 with this, cbcebd1a3c | 5 pass (one run's copy was not lost); 66; gap to repair under 0.11 s | 4 pass, 1 fail at the count (38); gap to repair 0.3 to 2.0 s; no skips            |
 
-  Every pass had at least one drain with `promoted` above 0. D573's rider held: one gap's repeated
-  reports drew no second charge; the refused copies were 1 a run on both #1195 bases and 4 to 5 on
-  `main`, whose hold stays on through the 64 sends.
+  Every pass had at least one drain with `promoted` above 0. D573's charge was not read; what was
+  read is the seq 2 copies the receiver refused: 1 a run on both #1195 bases and 4 to 5 on `main`, whose rewrite stays on
+  through the 64 sends. Every measured repair on the #1195 bases arrived inside the receiver's 7 s
+  wait (2.6 s at most); at 6x on #1195's head none arrived before it gave up.
 - Code and tests: `packages/shared/alm/outbound/track-order/al-outbound-predecessor-gate.ts`,
   `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`; tests
   `packages/tests/shared/alm/outbound/al-outbound-held-backlog-order.test.ts` and
