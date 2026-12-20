@@ -46,13 +46,14 @@ interface PanelSession {
 }
 
 interface HomeProps {
-    readonly resumeAdventure?: string;
+    readonly resumeCue?: string;
+    readonly resume: () => void;
     readonly studio: Studio;
     readonly audio: SoundBank;
     readonly enter: () => void;
 }
 
-export function HomeScreen({ studio, audio, enter, resumeAdventure }: HomeProps) {
+export function HomeScreen({ studio, audio, enter, resume, resumeCue }: HomeProps) {
     const [demo, setDemo] = useState(false);
     const { open, create } = useHomeWorlds(studio, enter);
     const { panel, openPanel, closePanel } = useHomePanel();
@@ -83,7 +84,8 @@ export function HomeScreen({ studio, audio, enter, resumeAdventure }: HomeProps)
                 choose={() => openPanel('Choose world')}
             />
             <HomeMenu
-                resumeAdventure={resumeAdventure}
+                resume={resume}
+                resumeCue={resumeCue}
                 openPanel={openPanel}
                 studio={studio}
                 returning={returning}
@@ -214,7 +216,8 @@ function HomePanel({ panel, studio, enter, close }: HomePanelProps) {
 }
 
 interface HomeMenuProps {
-    readonly resumeAdventure?: string;
+    readonly resumeCue?: string;
+    readonly resume: () => void;
     readonly home: ReturnType<typeof useHomeViews>;
     readonly studio: Studio;
     readonly openPanel: (panel: Panel) => void;
@@ -226,7 +229,7 @@ interface HomeMenuProps {
 }
 
 function HomeMenu(props: HomeMenuProps) {
-    const { home, resumeAdventure, studio, openPanel, returning, locked, newWorld, enter, explore } = props;
+    const { home, resume, resumeCue, studio, openPanel, returning, locked, newWorld, enter, explore } = props;
     const separate = !!studio.snapshot().world.game;
     function launchPanel(event: MouseEvent<HTMLButtonElement>, panel: Panel) {
         // WebKit needs a focus target to return to after a tap.
@@ -241,7 +244,7 @@ function HomeMenu(props: HomeMenuProps) {
                     <path d="M4 56L44 14L64 35L91 7L120 39" fill="none" stroke="currentColor" strokeWidth="10" />
                 </svg>
                 <h1>Fjordfall</h1>
-                {returning && <Continue home={home} resumeAdventure={resumeAdventure} studio={studio} enter={enter} />}
+                {returning && <Continue home={home} resumeCue={resumeCue} studio={studio} resume={resume} />}
                 <CreateButton {...{ studio, returning, locked, separate, newWorld, enter }} />
                 <div role="group" aria-labelledby="home-play">
                     <button

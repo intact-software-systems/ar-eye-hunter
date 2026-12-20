@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('one swimmer can walk, rise and return to the lake', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
@@ -28,6 +32,10 @@ test('one swimmer can walk, rise and return to the lake', async ({ page }) => {
     const walk = button(page, 'Walk ashore');
     await expect(walk).toBeInViewport({ ratio: .98 });
     await walk.click();
+    await expect(button(page, 'Swim again')).toBeVisible();
+    await button(page, 'Home screen').click();
+    await button(page, 'Continue').click();
+    await expect(button(page, 'Swim again')).toBeVisible();
     await page.keyboard.down('w');
     await page.keyboard.down('r');
     await page.waitForTimeout(800);

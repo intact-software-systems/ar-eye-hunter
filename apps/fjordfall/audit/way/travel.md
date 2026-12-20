@@ -32,3 +32,15 @@ A fresh repeat verified both visits. From Continue, tap Visit to [ride the bird]
 ## Where to check a change
 
 [Home and suspension](../../src/controls/use-play-session.ts) keeps a live session for adventures and challenges. [Session entry](../../src/controls/session/start-session.ts) otherwise constructs a new solo session. [Visit](../../src/world/build/object-panel.tsx) explicitly targets the selected creation. Compare [quick moves](../../../../tests/playwright/fjordfall/quick-moves.spec.ts), [first flight](../../../../tests/playwright/fjordfall/first-flight.spec.ts) and [visiting a creation](../../../../tests/playwright/fjordfall/visit-creation.spec.ts). For the pair, trace [project cards](../../src/home/project-cards.tsx) through [save identity](../../src/terrain/save-identity.ts), which uses the last object for recent project cards when neither a custom cover nor a companion takes priority. Continue also considers the current selection and pending work.
+
+## After restoring steering
+
+Repeat the seven taps above in the same WebKit layouts. Continue now retains steering in all six trials. Each took 10–12 seconds including the same waits. No scrolling or recovery taps were needed. These screenshots cover the initial fix before the additional checks for the adventure card and amphibious controls.
+
+| Shortcut | Phone after Continue | Tablet after Continue |
+| --- | --- | --- |
+| Fly now | [Up and Down](travel/after-390-Fly-7.jpg) | [Up and Down](travel/after-820-Fly-7.jpg) |
+| Swim now | [Dive and Rise](travel/after-390-Swim-7.jpg) | [Dive and Rise](travel/after-820-Swim-7.jpg) |
+| Drive now | [Gas and Brake](travel/after-390-Drive-7.jpg) | [Gas and Brake](travel/after-820-Drive-7.jpg) |
+
+The [Home test](../../../../tests/playwright/fjordfall/home-button.spec.ts) checks that explicitly choosing the saved Archipelago through My worlds still starts on shore. [Adventure return](../../../../tests/playwright/fjordfall/adventure-return.spec.ts) checks that opening the current Broken Bridge card keeps the parcel. [Travel ashore](../../../../tests/playwright/fjordfall/travel-ashore.spec.ts) checks that a swimmer already walking on land still offers Swim again. Suspension lasts for the current session. The separate issue of finding both copies on Home remains open.

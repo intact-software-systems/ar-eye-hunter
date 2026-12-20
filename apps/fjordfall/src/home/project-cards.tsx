@@ -27,12 +27,12 @@ function Preview({ card, item, world, fallback }: PreviewProps) {
 }
 
 interface ContinueProps {
-    readonly resumeAdventure?: string;
+    readonly resumeCue?: string;
     readonly home: ReturnType<typeof useHomeViews>;
     readonly studio: Studio;
-    readonly enter: () => void;
+    readonly resume: () => void;
 }
-export function Continue({ home, studio, enter, resumeAdventure }: ContinueProps) {
+export function Continue({ home, studio, resume, resumeCue }: ContinueProps) {
     const { mode, world, pending, draft, selected, worlds } = studio.snapshot();
     const item = mode === 'Draw'
         ? createObject(world, 'preview', { x: 0, z: 0 })
@@ -40,7 +40,7 @@ export function Continue({ home, studio, enter, resumeAdventure }: ContinueProps
         ? draft
         : pending ?? world.objects.find((object) => object.id === selected) ?? world.objects.at(-1);
     const name = savedWorldName(worlds, world);
-    const cue = resumeAdventure ?? (mode === 'Build' && pending ? 'Place in world' : mode);
+    const cue = resumeCue ?? (mode === 'Build' && pending ? 'Place in world' : mode);
     const view = home.views?.get(world.id);
     const identity = resolveSaveIdentity(world, useSaveRoster(studio));
     const saved = !view?.landmark && !view?.portrait && mode !== 'Create' && mode !== 'Draw' && !pending
@@ -52,7 +52,7 @@ export function Continue({ home, studio, enter, resumeAdventure }: ContinueProps
         <div className="resume-row">
             <button
                 className="primary resume"
-                onClick={enter}
+                onClick={resume}
                 aria-label="Continue"
                 aria-description={[cue, name, label].filter(Boolean).join(' · ')}
             >

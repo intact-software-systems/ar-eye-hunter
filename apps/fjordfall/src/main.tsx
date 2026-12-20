@@ -27,15 +27,26 @@ import { createLocalLibrary } from './world/create-local-library.ts';
 import { Studio } from './world/studio.ts';
 import './studio.css';
 
-function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
+function useHomeNavigation(studio: Studio, view: ReturnType<Studio['snapshot']>) {
     const [returnToPlay] = useState(() => new ReturnToPlay());
     const [home, setHome] = useState(() => location.hash !== '#studio');
-    function navigate(showHome: boolean) {
-        returnToPlay.navigateHome(studio.snapshot().world);
+    function navigate(action: ReturnToPlay.HomeAction) {
+        const showHome = action === 'Home';
+        returnToPlay.navigateHome(studio.snapshot().world, action);
         history.replaceState(null, '', location.pathname + location.search + (showHome ? '' : '#studio'));
         setHome(showHome);
     }
+    useEffect(() => {
+        if (view.busy || studio.room || (view.mode === 'Draw' && !returnToPlay.buildSpot(view.world))) {
+            returnToPlay.clear();
+        }
+    }, [returnToPlay, view.busy, studio.room, view.mode, view.world]);
+    return { home, navigate, returnToPlay };
+}
+
+function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
     const view = useSyncExternalStore(studio.subscribe, studio.snapshot);
+    const { home, navigate, returnToPlay } = useHomeNavigation(studio, view);
     const previous = useRef(view.mode);
     useEffect(() => {
         const from = previous.current;
@@ -44,11 +55,6 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
             audio.cue(view.mode);
         }
     }, [view.mode, home, view.busy, audio]);
-    useEffect(() => {
-        if (view.busy || studio.room || (view.mode === 'Draw' && !returnToPlay.buildSpot(view.world))) {
-            returnToPlay.clear();
-        }
-    }, [returnToPlay, view.busy, studio.room, view.mode, view.world]);
     const challengeState = useChallenge(view, studio.room);
     useEffect(() => {
         void studio.companion.start();
@@ -73,8 +79,9 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
                     <HomeScreen
                         studio={studio}
                         audio={audio}
-                        enter={() => navigate(false)}
-                        resumeAdventure={returnToPlay.adventureCue(view.world)}
+                        enter={() => navigate('Open')}
+                        resume={() => navigate('Continue')}
+                        resumeCue={returnToPlay.resumeCue(view.world)}
                     />
                 )
                 : (
@@ -85,7 +92,7 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
                             view={view}
                             returnToPlay={returnToPlay}
                             challengeState={challengeState}
-                            home={() => navigate(true)}
+                            home={() => navigate('Home')}
                         />
                     </MachineSelection>
                 )}

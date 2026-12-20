@@ -1,5 +1,6 @@
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
 import type { SoloPlay, WalkingView } from '../play/solo-play.ts';
+import type { SwimmerView } from '../play/swimming/swimmer-view.ts';
 import { inside } from '../terrain/voxel-world.ts';
 import { COVE_GROUND } from '../world/cove.ts';
 import type {
@@ -16,13 +17,21 @@ interface ResidentPlacement {
     readonly resident: GroundPoint;
 }
 
-export class ReturnToPlay {
-    borrowedVersion?: string;
-    private adventure?: {
+export namespace ReturnToPlay {
+    export type HomeAction = 'Home' | 'Continue' | 'Open';
+
+    export interface Suspended {
         readonly world: FjordWorld;
         readonly play: SoloPlay;
-        readonly cue: string;
-    };
+        readonly adventure: boolean;
+        readonly swimmer: SwimmerView | undefined;
+        readonly progress: string | undefined;
+    }
+}
+
+export class ReturnToPlay {
+    borrowedVersion?: string;
+    private suspended?: ReturnToPlay.Suspended;
     private saved?: {
         world: string;
         creation: string | undefined;
@@ -31,23 +40,26 @@ export class ReturnToPlay {
         bank: GroundPoint | undefined;
     };
     // Only a round trip through Home in the same unmodified project may retain a live simulation.
-    navigateHome(world: FjordWorld) {
-        if (this.adventure?.world !== world) {
+    navigateHome(world: FjordWorld, action: ReturnToPlay.HomeAction) {
+        if (this.suspended?.world !== world || (action === 'Open' && !this.suspended.adventure)) {
             this.clear();
         }
     }
-    suspendAdventure(world: FjordWorld, play: SoloPlay, progress?: string) {
+    suspend(session: ReturnToPlay.Suspended) {
         this.clear();
-        const stage = progress?.match(/^Quest (\d+) \/ (\d+)/);
-        this.adventure = { world, play, cue: stage ? 'Resume ' + stage[1] + '/' + stage[2] : 'Resume' };
+        this.suspended = session;
     }
-    adventureCue(world: FjordWorld) {
-        return this.adventure?.world === world ? this.adventure.cue : undefined;
+    resumeCue(world: FjordWorld) {
+        if (this.suspended?.world !== world) {
+            return;
+        }
+        const stage = this.suspended.progress?.match(/^Quest (\d+) \/ (\d+)/);
+        return stage ? 'Resume ' + stage[1] + '/' + stage[2] : 'Resume';
     }
-    takeAdventure(world: FjordWorld) {
-        const run = this.adventure;
-        this.adventure = undefined;
-        return run?.world === world ? run.play : undefined;
+    takeSession(world: FjordWorld) {
+        const session = this.suspended;
+        this.suspended = undefined;
+        return session?.world === world ? session : undefined;
     }
     remember(world: FjordWorld, creation: string | undefined, play: SoloPlay, idea?: string) {
         const view = play.walkingView();
@@ -99,7 +111,7 @@ export class ReturnToPlay {
             (saved.creation === undefined || world.objects.some((item) => item.id === saved.creation));
     }
     clear() {
-        this.adventure = undefined;
+        this.suspended = undefined;
         this.saved = undefined;
         this.borrowedVersion = undefined;
     }

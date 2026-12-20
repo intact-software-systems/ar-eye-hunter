@@ -1,5 +1,3 @@
-import { useState } from 'react';
-
 import { RepeatSwimmer } from '../../swimming/repeat-swimmer.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { PhotoMode } from '../album/photo-mode.tsx';
@@ -7,20 +5,20 @@ import type { PlayControls } from '../play-session.tsx';
 
 function ShoreTravel({ session, swimmer }: { session: PlayControls['session']; swimmer: WorldObject; }) {
     const { input, watch } = session;
-    const [ashore, choose] = useState(false);
+    const view = input.view;
+    if (!view || view === 'Fly' || view.id !== swimmer.id) {
+        return null;
+    }
     const design = swimmer.travelDesign;
     if (!design?.gait && !design?.wings && !design?.wheels) {
         return null;
     }
     const motion = design.gait?.kind ?? (design.wheels ? 'Drive' : 'Fly');
-    function switchTravel() {
-        if (!input.view || input.view === 'Fly' || input.view.id !== swimmer.id) {
-            return;
-        }
-        watch({ ...input.view, ashore: !ashore });
-        choose(!ashore);
-    }
-    return <button onClick={switchTravel}>{ashore ? 'Swim again' : motion + ' ashore'}</button>;
+    return (
+        <button onClick={() => watch({ ...view, ashore: !view.ashore })}>
+            {view.ashore ? 'Swim again' : motion + ' ashore'}
+        </button>
+    );
 }
 
 export function SwimActions(

@@ -130,17 +130,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     const { resident, quiet } = useSessionResident(props, solo, hud.shore);
     useEffect(
         () => startSession({ audio, studio, canvas, scene, demo, returnToPlay, input, watch, publish: setHud, solo }),
-        [
-            audio,
-            studio,
-            canvas,
-            scene,
-            input,
-            demo,
-            watch,
-            reset,
-            returnToPlay
-        ]
+        [audio, studio, canvas, scene, input, demo, watch, reset, returnToPlay]
     );
     const onFoot = !hud.driving && !mode && (!hud.trip || hud.trip.shot === 'Steady');
     const companion = usePlayCompanion({
@@ -157,8 +147,13 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     const invitation = useFriendInvitation({ scene, reset, friend });
     function goHome() {
         const { world, testing } = studio.snapshot();
-        if (solo.current && !studio.room && !testing && !demo && (adventureFor(world) || challengeName(world))) {
-            returnToPlay?.suspendAdventure(world, solo.current, hud.game?.progress);
+        if (solo.current && !studio.room && !testing && !demo) {
+            const swimmer = input.view === 'Fly' ? undefined : input.view;
+            const travelling = !world.game && (hud.driving || swimmer?.mode === 'Become');
+            const adventure = !!(adventureFor(world) || challengeName(world));
+            if (travelling || adventure) {
+                returnToPlay?.suspend({ world, play: solo.current, adventure, swimmer, progress: hud.game?.progress });
+            }
         }
         props.home?.();
     }
@@ -248,12 +243,13 @@ function useCameraMode(input: PlayerInput, solo: React.RefObject<SoloPlay | unde
             solo.current?.steeredHome(item, input.view === 'Fly' ? undefined : input.view) ?? 'Return to the creation.',
         [input]
     );
-    const [mode, setMode] = useState<PlaySessionState['mode']>();
+    const [camera, setCamera] = useState<PlayerInput['view']>();
+    const mode = camera === 'Fly' ? camera : camera?.mode;
     const watch = useCallback((view: PlayerInput['view']) => {
         input.clear();
         solo.current?.tripCamera.select('Steady');
         input.view = view;
-        setMode(view === 'Fly' ? view : view?.mode);
+        setCamera(view);
     }, [input]);
 
     return { mode, watch, steeredHome };

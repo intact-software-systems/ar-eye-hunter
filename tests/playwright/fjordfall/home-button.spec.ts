@@ -40,6 +40,35 @@ test('Home returns directly from Play and Continue reopens Play', async ({ page 
     await expect(button(page, 'Edit world')).toBeVisible();
 });
 
+async function launchTrout(page: Page, movement: string) {
+    await page.goto('/');
+    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', movement]) {
+        await button(page, action).click();
+    }
+}
+
+for (const [movement, steering] of [['Fly now', 'Ascend'], ['Swim now', 'Dive'], ['Drive now', 'Gas']]) {
+    test('Continue restores steering after ' + movement, async ({ page }) => {
+        await launchTrout(page, movement);
+        const control = button(page, steering);
+        await expect(control).toBeVisible();
+        await goHome(page);
+        await expect(control).toBeVisible();
+    });
+}
+
+test('choosing the saved world for a fresh visit starts on shore', async ({ page }) => {
+    await launchTrout(page, 'Swim now');
+    await expect(button(page, 'Dive')).toBeVisible();
+    for (const action of ['Home screen', 'Choose world', 'My worlds']) {
+        await button(page, action).click();
+    }
+    // Software rendering can hold the click through the first frame of the loaded world.
+    await button(page, 'Archipelago · 1 object').click({ timeout: 45000 });
+    await expect(button(page, 'Become fish')).toBeVisible();
+    await expect(button(page, 'Dive')).toBeHidden();
+});
+
 test('Home leaves room for Enter world beside camera tools on a landscape phone', async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 320 });
     await page.goto('/#studio');
