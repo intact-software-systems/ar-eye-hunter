@@ -31,3 +31,9 @@ We followed Start drawing → Try the trout → Make 3D → Shape, then tested S
 For each control, resize the same page and wait two animation frames. Check that the control is inside the viewport, its centre hits it or a child, both dimensions reach 44 CSS pixels and horizontal spill stays within one pixel. On WebKit and Chromium, 832 measurements passed, including the four repeated steps in each run. That represents 624 distinct control, size and engine combinations.
 
 The 26 viewports used both orientations of 320 × 480, 320 × 568, 365 × 680, 366 × 680, 390 × 844, 430 × 932, 744 × 1133, 799 × 1024, 800 × 1024, 801 × 1024, 820 × 1180 and 1024 × 1366, plus 1280 × 720 and 1440 × 900. These checks cover centre hits at default text size. A tappable control can still intrude into the artwork. The separate model framing tests check that boundary.
+
+## The landscape movement row
+
+A different check caught a regression from adding movement words. At 568 × 320 the [placement row](fit/row-before.png) overlapped the canvas by 4.9 pixels in WebKit and 6.1 in Chromium. The trout, scribble and wings each failed the existing [framing check](../../../../tests/playwright/fjordfall/model-framing.spec.ts). Isolated repeats confirmed it. The [revised row](fit/row-after.png) fits within 44 pixels and keeps the movement cue. Try it remains separate.
+
+The six failing combinations passed across all eight framing sizes. The final focused run passed 16 checks. Additional measurements at 480, 520, 559 and 568 wide by 320 high and 844 × 390 confirmed the row height on both engines.
