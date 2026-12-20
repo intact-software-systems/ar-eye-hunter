@@ -196,7 +196,8 @@ export class ALOutboundStoreLane<TPrepared> {
             admissionStore: stores.admissionStore,
             dispatchAdmission: this.dispatchAdmission,
             sendSignal: input.sendControls.signal,
-            settlements
+            settlements,
+            readClaimedRow: (claim) => this.work.readClaimEntry(claim)
         });
         this.dequeuedAdmission = new ALOutboundDequeuedAdmission({
             runtime,
@@ -204,6 +205,7 @@ export class ALOutboundStoreLane<TPrepared> {
             commitDispatchPlans: (dispatches) => this.commitAllSettled(dispatches),
             sendSignal: input.sendControls.signal,
             getClaimSignal: (key) => this.work.getClaimSignal(key),
+            readClaimedRow: (claim) => this.work.readClaimEntry(claim),
             settlements,
             timing: runtime.dequeueTiming
         });
@@ -519,7 +521,7 @@ export class ALOutboundStoreLane<TPrepared> {
             }
             return await this.runDurableEffect(work, observed, deferObservation);
         })();
-        return await this.settleOutboundClaim({ attempt, observed, claim, batchIndex: 0 });
+        return await this.settleOutboundClaim({ attempt, observed, batchIndex: 0 });
     }
 
     /** A selection's dequeued rows admit as one group; every other claim runs alone through `runOutboundClaim`. */
@@ -561,7 +563,7 @@ export class ALOutboundStoreLane<TPrepared> {
      */
     private async settleOutboundClaim(settlement: ALOutboundClaimAttemptSettlement): Promise<ALWorkAttemptResult> {
         const { heldSendDeadlines } = this.input;
-        const { key } = settlement.claim.entry;
+        const { key } = settlement.observed.claim.entry;
         const heldAttempt = heldSendDeadlines?.startAttempt(toKeyAsString(key));
         try {
             const settled = await settleALOutboundClaim({
@@ -633,7 +635,7 @@ export class ALOutboundStoreLane<TPrepared> {
             case 'admit-message':
                 return await this.messageEnd.runAdmissionUnlessEnding(
                     effect.payload.message.msgId,
-                    () => this.effects.admitPendingMessage(effect, evidence)
+                    () => this.effects.admitPendingMessage(effect, observed.claim, evidence)
                 );
             case 'dequeue-message':
                 return await this.dequeuedAdmission.admitDequeuedMessage(effect, evidence, observed);
