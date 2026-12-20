@@ -1,15 +1,15 @@
 import { Camera, Images } from 'lucide-react';
 import {
     useEffect,
-    useLayoutEffect,
-    useRef,
     useState,
+    type MouseEvent,
     type RefObject
 } from 'react';
 
 import { Either } from '@shared/resilience/Either.ts';
 
 import type { LibraryVersion } from '../../library/library-version.ts';
+import { PanelStep, usePanelStep } from '../actions/panel-step.tsx';
 import { BeforeAfter, beforeChoices } from './before-after.tsx';
 import { deviceAlbum, storyPages, type AlbumEdit, type Postcard, type StoryChange } from './device-album.ts';
 import { GuestCopy } from './guest-copy.tsx';
@@ -36,7 +36,7 @@ interface GalleryProps {
 
 export function PhotoAlbum(props: PhotoAlbumProps) {
     const album = useDeviceAlbum();
-    const { busy, update } = album;
+    const { busy, launch } = album;
     const compact = 'postcard' in props;
     const preview = () => compact ? props.postcard.current?.() ?? null : props.preview.current;
     return (
@@ -45,7 +45,7 @@ export function PhotoAlbum(props: PhotoAlbumProps) {
                 <button
                     aria-label="Save to album"
                     disabled={busy || (!compact && props.disabled)}
-                    onClick={() => update({ preview })}
+                    onClick={(event) => launch(event, { preview })}
                 >
                     {compact
                         ? (
@@ -59,7 +59,7 @@ export function PhotoAlbum(props: PhotoAlbumProps) {
                     aria-label="My Fjordfall Album"
                     disabled={busy}
                     aria-haspopup="dialog"
-                    onClick={() => update('open')}
+                    onClick={(event) => launch(event, 'open')}
                 >
                     {compact
                         ? (
@@ -77,17 +77,16 @@ export function PhotoAlbum(props: PhotoAlbumProps) {
 }
 
 const privacy =
-    'Only in this browser. Anyone using this profile can see the album. No uploads. Up to 8 postcards or 24 MiB.';
+    'Only in this browser. Anyone using this profile can see the album. No uploads. Up to 8 postcards.';
 
 export function LibraryPostcards({ play, versions }: Pick<AlbumDialogProps, 'play' | 'versions'>) {
     const album = useDeviceAlbum();
-    const opener = useRef<HTMLButtonElement>(null);
     return (
         <section className="photo-album">
-            <button ref={opener} disabled={album.busy} aria-haspopup="dialog" onClick={() => album.update('open')}>
+            <button disabled={album.busy} onClick={(event) => album.launch(event, 'open')}>
                 <Images /> Postcards
             </button>
-            <AlbumDialog album={album} showPrivacy library={opener} versions={versions} play={play} />
+            <AlbumDialog album={album} showPrivacy library versions={versions} play={play} />
         </section>
     );
 }
@@ -95,33 +94,26 @@ export function LibraryPostcards({ play, versions }: Pick<AlbumDialogProps, 'pla
 interface AlbumDialogProps {
     readonly album: ReturnType<typeof useDeviceAlbum>;
     readonly showPrivacy: boolean;
-    readonly library?: RefObject<HTMLButtonElement | null>;
+    readonly library?: boolean;
     readonly versions?: readonly LibraryVersion[];
     readonly play?: () => void;
 }
 
 function AlbumDialog({ album, showPrivacy, library, play, versions }: AlbumDialogProps) {
     const { cards, busy, message, close, update, dismiss } = album;
-    const gallery = useRef<HTMLDialogElement>(null);
-    useLayoutEffect(() => {
-        if ((cards || message) && !gallery.current?.open) {
-            gallery.current?.showModal();
-        }
-    }, [cards, message]);
+    if (!album.origin || (!cards && !message)) {
+        return null;
+    }
     return (
-        <dialog
-            ref={gallery}
+        <PanelStep
+            origin={album.origin}
+            label="My Fjordfall Album"
             className="postcard-gallery"
-            aria-label="My Fjordfall Album"
-            onCancel={(event) => busy && event.preventDefault()}
-            onClose={(event) => {
-                event.stopPropagation();
-                library?.current?.focus();
-                close();
-            }}
+            pending={busy}
+            close={close}
         >
-            <div className="row">
-                <button disabled={busy} onClick={() => gallery.current?.close()}>
+            <div className="row postcard-heading">
+                <button disabled={busy} onClick={close}>
                     {library ? 'Back to library' : 'Back to editing'}
                 </button>
                 <strong>My Fjordfall Album</strong>
@@ -149,18 +141,23 @@ function AlbumDialog({ album, showPrivacy, library, play, versions }: AlbumDialo
                 <button
                     disabled={busy}
                     onClick={() => {
-                        gallery.current?.close();
+                        close();
                         play();
                     }}
                 >
                     {cards.length ? 'Play current world' : 'Open Play'}
                 </button>
             )}
-        </dialog>
+        </PanelStep>
     );
 }
 
 function useDeviceAlbum() {
+    const step = usePanelStep();
+    function launch(event: MouseEvent<HTMLButtonElement>, action: AlbumAction) {
+        step.open(event);
+        void update(action);
+    }
     const [cards, show] = useState<readonly Postcard[]>();
     const [busy, setBusy] = useState(false);
     const [message, report] = useState('');
@@ -168,6 +165,7 @@ function useDeviceAlbum() {
         report('');
     }
     function close() {
+        step.close();
         show(undefined);
         dismiss();
     }
@@ -201,7 +199,7 @@ function useDeviceAlbum() {
         }
         return false;
     }
-    return { cards, busy, message, close, update, dismiss };
+    return { cards, busy, message, close, update, dismiss, launch, origin: step.origin };
 }
 
 async function openOrEditAlbum(action: AlbumAction) {

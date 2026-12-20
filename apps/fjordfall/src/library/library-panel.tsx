@@ -70,6 +70,7 @@ interface LoadedLibrary {
 
 export function LibraryPanel({ studio, close, children, expanded, visible }: LibraryProps) {
     const [open, setOpen] = useState(expanded ?? false);
+    const [showFiles, setShowFiles] = useState(false);
     const active = open && (visible ?? true);
     const { versions, notice, message, busy, change, fileSession } = useVersions(studio, active);
     const view = studio.snapshot();
@@ -121,13 +122,20 @@ export function LibraryPanel({ studio, close, children, expanded, visible }: Lib
                             />
                         )}
                     </Collection>
-                    <LibraryBackupPanel
-                        key={fileSession}
-                        studio={studio}
-                        versions={versions}
-                        clearNotice={() => message('')}
-                        change={change}
-                    />
+                    {expanded && (
+                        <button aria-expanded={showFiles} onClick={() => setShowFiles(!showFiles)}>
+                            Import, backup and transfer
+                        </button>
+                    )}
+                    {(!expanded || showFiles) && (
+                        <LibraryBackupPanel
+                            key={fileSession}
+                            studio={studio}
+                            versions={versions}
+                            clearNotice={() => message('')}
+                            change={change}
+                        />
+                    )}
                     <PatternLibrary />
                     <FinishLibrary />
                     <RecipeLibrary />

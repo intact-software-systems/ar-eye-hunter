@@ -1171,7 +1171,7 @@ dialog input {
 dialog[open]:is([data-steps], .field-guide, .exploration-map, .companion-menu, .postcard-gallery) {
     inset: 0;
     margin: 0 0 0 auto;
-    width: min(100dvw, 32rem);
+    width: min(100dvw, var(--destination-width, 32rem));
     max-width: 100dvw;
     height: 100dvh;
     max-height: 100dvh;

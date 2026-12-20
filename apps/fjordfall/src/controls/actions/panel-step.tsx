@@ -38,7 +38,8 @@ export function usePanelStep() {
 
     function open({ currentTarget: launcher }: MouseEvent<HTMLButtonElement>) {
         launcher.focus({ preventScroll: true });
-        const panel = launcher.closest<HTMLDialogElement>('dialog[data-steps]');
+        const dialog = launcher.closest('dialog');
+        const panel = dialog?.hasAttribute('data-steps') ? dialog : null;
         setOrigin({ launcher, panel, scrollTop: panel?.scrollTop ?? 0 });
     }
     return { origin, open, close: () => setOrigin(undefined) };

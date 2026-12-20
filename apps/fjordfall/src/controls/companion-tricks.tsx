@@ -82,7 +82,7 @@ function startTrickPlayback(request: TrickPlaybackRequest, progress: RefObject<n
     return () => cancelAnimationFrame(frame);
 }
 
-function useTrickNavigation(back: Lesson['back'], playMoves: Playback['playMoves']) {
+function useTrickNavigation(back: Lesson['back'], playMoves: Playback['playMoves'], busy: boolean) {
     const backButton = useRef<HTMLButtonElement>(null);
     const copyButton = useRef<HTMLButtonElement>(null);
     const [game, play] = useState<CompanionTrick>();
@@ -108,11 +108,15 @@ function useTrickNavigation(back: Lesson['back'], playMoves: Playback['playMoves
     useLayoutEffect(() => {
         if (game) {
             backButton.current?.focus();
+        }
+    }, [game]);
+    useLayoutEffect(() => {
+        if (game || busy) {
             return;
         }
         copyButton.current?.focus();
         copyButton.current = null;
-    }, [game]);
+    }, [game, busy]);
     useLayoutEffect(() => {
         if (!game && !confirming) {
             return;
@@ -131,7 +135,7 @@ function useTrickNavigation(back: Lesson['back'], playMoves: Playback['playMoves
 export function CompanionTricks({ drawing, choice, bond, busy, back }: Lesson) {
     const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const { move, progress, playMoves, cue, replaying } = useTrickPlayback();
-    const { backButton, goBack, game, copy, ...book } = useTrickNavigation(back, playMoves);
+    const { backButton, goBack, game, copy, ...book } = useTrickNavigation(back, playMoves, busy);
     function rememberPlay(trick: CompanionTrick) {
         const next = chooseTrick(bond, trick.name);
         if (next !== bond) {
