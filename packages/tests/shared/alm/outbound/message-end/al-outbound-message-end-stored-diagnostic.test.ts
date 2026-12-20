@@ -70,7 +70,7 @@ async function readStoreAtStoredEnd(
     msgId: string
 ): Promise<StoreAtStoredEnd> {
     const [read, endMessage, pendingWork] = await Promise.all([
-        stores.admissionStore.readMessageEnd(msgId),
+        stores.admissionStore.readMessageEnd({ msgId, handsOver: false, readsHandOverFloor: false }),
         readEndMessageRow(stores, msgId),
         readPendingOutboundWorkKinds(stores, msgId)
     ]);
@@ -260,7 +260,14 @@ describe('the message-end-stored diagnostic', () => {
         const message = createOutboundMessage('durable-receipt-only');
         await runtime.enqueueIfAbsent(message);
         // An earlier end marked the row and kept its receipt, as every terminal end does.
-        expect(await writeALOutboundMessageEnd(stores.admissionStore, message.id.msgId, 'cancelled')).toEqual({ kind: 'ended' });
+        expect(
+            await writeALOutboundMessageEnd(stores.admissionStore, {
+                msgId: message.id.msgId,
+                endedReason: 'cancelled',
+                handOverFloorAtMs: undefined,
+                sendControls: { readUnsentHandedOverSendIds: () => new Set() }
+            })
+        ).toEqual({ kind: 'ended' });
 
         await runtime.handOver(message.id.msgId);
 

@@ -176,7 +176,8 @@ export class ALOutboundStoreLane<TPrepared> {
             workPort,
             nowMs: () => runtime.workClock.nowMs(),
             announce: (rows) => this.work.committed(rows),
-            diagnostics: input.storedEndDiagnostics
+            diagnostics: input.storedEndDiagnostics,
+            sendControls: input.sendControls
         });
         this.removeForeignCommitListener = input.durableWorkOwnership?.onForeignCommit(
             workType,
@@ -686,6 +687,7 @@ export class ALOutboundStoreLane<TPrepared> {
         const msgId = resolveALOutboundEffectMsgId(effect);
         const endedReason = msgId === undefined ? undefined : this.input.sendControls.readEndedReason(msgId);
         if (endedReason !== undefined) {
+            this.input.sendControls.recordEndedBeforeEffect(effect);
             recordALOutboundClaimTerminalReason(observed, endedReason);
             observed.evidence?.recordStage('ended');
             return { status: 'completed' };

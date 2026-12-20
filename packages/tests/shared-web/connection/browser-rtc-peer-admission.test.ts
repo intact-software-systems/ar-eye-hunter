@@ -10,6 +10,7 @@ import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupLifecycleState } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import type { WebRtcGroupPeerLedger } from '@shared/services/group-dial/web-rtc-group-peer-ledger.ts';
 import { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
@@ -465,7 +466,7 @@ async function createFullCapRuntime(layouts: FullCapLayouts): Promise<AdmissionR
     const manager = new WebRtcGroupManager(
         connection.service,
         groupPeerLedger,
-        createBrowserRtcHeldOfferReleases(connection.service)
+        { ...createBrowserRtcHeldOfferReleases(connection.service), timers: createDefaultTimers() }
     );
     await connection.service.connectSignaler();
     await manager.acceptGroupUpdate(group);
@@ -604,7 +605,7 @@ async function createAdmissionRuntime(scenario: AdmissionScenario): Promise<Admi
     const manager = new WebRtcGroupManager(
         connection.service,
         groupPeerLedger,
-        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {} }
+        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
     );
     // Hydrate the real group owner without starting automatic reconciliation;
     // outbound and inbound tests must each attempt creation from an empty service.
