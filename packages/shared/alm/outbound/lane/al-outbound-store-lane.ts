@@ -76,6 +76,7 @@ import { ALOutboundFirstHopWait } from '../first-hop/al-outbound-first-hop-wait.
 import { ALOutboundLaneMessageEnd } from '../message-end/al-outbound-lane-message-end.ts';
 import { ALOutboundOrderingReportAdmission } from '../server-control/al-outbound-ordering-report-admission.ts';
 import { ALOutboundServerControlAdmission } from '../server-control/al-outbound-server-control-admission.ts';
+import { ALOutboundBatchExpedite } from './al-outbound-batch-expedite.ts';
 import type { ALOutboundCanonicalHandoff } from './al-outbound-canonical-handoff.ts';
 import { ALOutboundDequeuedAdmission } from './al-outbound-dequeued-admission.ts';
 import {
@@ -87,7 +88,10 @@ import type { ALOutboundReceiptWorkEvidence } from './al-outbound-receipt-observ
 import type { ALOutboundEndedReason, ALOutboundSendControls } from './al-outbound-send-controls.ts';
 import { computeALOutboundSettledCommittedRows } from './compute-al-outbound-settled-committed-rows.ts';
 import { recordALOutboundDequeueTiming } from './record-al-outbound-dequeue-timing.ts';
-import { runALOutboundDequeueClaimGroup } from './run-al-outbound-dequeue-claim-group.ts';
+import {
+    resolveALOutboundDequeueClaimGroup,
+    runALOutboundDequeueClaimGroup
+} from './run-al-outbound-dequeue-claim-group.ts';
 import {
     createALOutboundClaimEvidence,
     createALOutboundClaimObservation,
@@ -152,6 +156,7 @@ export class ALOutboundStoreLane<TPrepared> {
     private readonly takeOverSubscription: Unsubscribe | undefined;
     private readonly workHoldSubscription: Unsubscribe | undefined;
     private readonly messageEnd: ALOutboundLaneMessageEnd<TPrepared>;
+    private readonly batchExpedite: ALOutboundBatchExpedite;
     private nextEvictionAtMs = Number.NEGATIVE_INFINITY;
     private disposed = false;
     /** The running batch's settled claims; its selection empties it, so a batch that never ended leaves nothing here. */
@@ -171,6 +176,11 @@ export class ALOutboundStoreLane<TPrepared> {
         this.repairRetransmission = admissions.repairRetransmission;
         const workType = toALOutboundWorkType(stores.admissionStore.namespace);
         this.work = this.createWorkLoop(workPort, workType);
+        this.batchExpedite = new ALOutboundBatchExpedite({
+            expedite: (effectId, maxRuns) =>
+                this.work.expedite([toALOutboundWorkKey(stores.admissionStore.namespace, effectId)], maxRuns),
+            maxHeldRows: AL_OUTBOUND_WORK_PAGE_SIZE
+        });
         this.messageEnd = new ALOutboundLaneMessageEnd({
             admissionStore: stores.admissionStore,
             workPort,
@@ -398,14 +408,11 @@ export class ALOutboundStoreLane<TPrepared> {
     /**
      * A control whose commit lost to this owner's own writes is replayed ahead of the running batch's remaining
      * claims, and again while its replays keep losing, `AL_OUTBOUND_COMMIT_ATTEMPTS` runs in all: those
-     * claims are the writes it lost to, and a page of them can outlast the deadline it answers.
+     * claims are the writes it lost to, and a page of them can outlast the deadline it answers. It takes a place in
+     * the batch expedite's bound, so replays cannot hold a batch open past its selection.
      */
     private expeditePendingControl(control: ALMessage): void {
-        const { namespace } = this.input.stores.admissionStore;
-        this.work.expedite(
-            [toALOutboundWorkKey(namespace, toALOutboundPendingControlId(control))],
-            AL_OUTBOUND_COMMIT_ATTEMPTS
-        );
+        this.batchExpedite.expediteRow(toALOutboundPendingControlId(control), AL_OUTBOUND_COMMIT_ATTEMPTS);
         // Harmless when the batch claims the row: the follow-up batch this owes finds it gone, a readiness probe.
         this.work.committed(AL_WORK_UNDESCRIBED_COMMIT);
     }
@@ -447,6 +454,14 @@ export class ALOutboundStoreLane<TPrepared> {
             observedEntries: undefined,
             heldTypes: resolveALOutboundHeldWorkTypes(this.getDequeueDeferral(startedAtMs))
         });
+        const selectedKeys = new Set(claims.map((claim) => toKeyAsString(claim.entry.key)));
+        this.batchExpedite.setSelection(
+            claims.length - resolveALOutboundDequeueClaimGroup(claims, this.input.dequeueTypes).length,
+            (effectId) =>
+                selectedKeys.has(
+                    toKeyAsString(toALOutboundWorkKey(this.input.stores.admissionStore.namespace, effectId))
+                )
+        );
         const claimDurationMs = Math.max(0, this.input.runtime.workClock.nowMs() - startedAtMs);
         if (this.input.runtime.dequeueTiming !== undefined) {
             recordALOutboundDequeueTiming(this.input.runtime.dequeueTiming, {
@@ -509,6 +524,8 @@ export class ALOutboundStoreLane<TPrepared> {
             this.input.runtime.dequeueTiming,
             this.input.dequeueTypes
         );
+        // A claim that runs alone begins here: an ordinary one opens a place for a named row.
+        this.batchExpedite.beginClaim({ expedited: this.work.getClaimRun(claim.entry.key).expedited });
         const attempt = (async (): Promise<ALWorkAttemptResult> => {
             const work = await this.readExpirableOutboundWork(claim.entry, observed);
             if (work === undefined) {
@@ -532,7 +549,7 @@ export class ALOutboundStoreLane<TPrepared> {
         deferObservation: ALWorkObservationDeferral | undefined
     ): ReadonlyMap<ALWorkClaim, Promise<ALWorkAttemptResult>> {
         return runALOutboundDequeueClaimGroup<TPrepared>({
-            claims: claims.filter((claim) => this.input.dequeueTypes.has(claim.entry.typeId)),
+            claims: resolveALOutboundDequeueClaimGroup(claims, this.input.dequeueTypes),
             readWork: (claim) => toALOutboundDequeueWork(claim.entry, this.input.runtime.readMessageFromEntry),
             timing: this.input.runtime.dequeueTiming,
             hasReachedDeadline: (claim) => this.hasReachedDeadline(claim.entry),

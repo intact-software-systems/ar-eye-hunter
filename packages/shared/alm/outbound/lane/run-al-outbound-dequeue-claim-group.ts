@@ -11,7 +11,7 @@ import {
 
 export namespace ALOutboundDequeueClaimGroup {
     export interface Input<TPrepared> {
-        /** The selection's dequeued rows, in claim order. */
+        /** The selection's group (`resolveALOutboundDequeueClaimGroup`), in claim order. */
         readonly claims: readonly ALWorkClaim[];
         /** What `runOutboundClaim` runs before a dequeued row's admission, here for every row at once. */
         readonly readWork: (claim: ALWorkClaim) => ALOutboundEffectSnapshot<TPrepared>;
@@ -32,14 +32,26 @@ export namespace ALOutboundDequeueClaimGroup {
 }
 
 /**
+ * The claims of a selection that admit as one group: its dequeued rows, when it holds two or more. Each one begins with
+ * the group, as the batch starts, rather than in its place in the batch's order.
+ */
+export function resolveALOutboundDequeueClaimGroup(
+    claims: readonly ALWorkClaim[],
+    dequeueTypes: ReadonlySet<string>
+): readonly ALWorkClaim[] {
+    const dequeued = claims.filter((claim) => dequeueTypes.has(claim.entry.typeId));
+    return dequeued.length < 2 ? [] : dequeued;
+}
+
+/**
  * Starts every dequeued row of a selection at once and admits the ones still owed an admission together, so
- * the rows of one sender commit under one fence. A lone row is left to run alone: the group takes nothing.
+ * the rows of one sender commit under one fence. An empty group, a selection's lone row included, starts nothing.
  */
 export function runALOutboundDequeueClaimGroup<TPrepared>(
     input: ALOutboundDequeueClaimGroup.Input<TPrepared>
 ): ReadonlyMap<ALWorkClaim, Promise<ALWorkAttemptResult>> {
     const attempts = new Map<ALWorkClaim, Promise<ALWorkAttemptResult>>();
-    if (input.claims.length < 2) {
+    if (input.claims.length === 0) {
         return attempts;
     }
     const starts = input.claims.map((claim, index) => startDequeueClaim(input, claim, index));
