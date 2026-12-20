@@ -14,11 +14,21 @@ function createExpedite(maxHints = 4): { expedite: ALOutboundRepairExpedite; nam
 }
 
 /** An ordinary claim the batch selected that names no sends of its own. */
-const ORDINARY = { expedited: false, namesSends: false };
+const ORDINARY: ALOutboundRepairExpedite.BegunClaim = {
+    expedited: false,
+    payload: { kind: 'ack-timeout', msgId: 'm' }
+};
 /** A claim `expedite()` claimed. */
-const EXPEDITED = { expedited: true, namesSends: false };
-/** A gap or repair request's hint the batch selected, whose run names its own sends. */
-const SELECTED_HINT = { expedited: false, namesSends: true };
+const EXPEDITED: ALOutboundRepairExpedite.BegunClaim = { expedited: true, payload: undefined };
+/** A gap request's hint the batch selected, whose run names its own sends. */
+const SELECTED_HINT: ALOutboundRepairExpedite.BegunClaim = {
+    expedited: false,
+    payload: {
+        kind: 'repair-hint',
+        msgId: 'm',
+        request: { trigger: 'nack', requestedByPeerId: 'peer-1', failedPeerIds: [], missingRanges: [{ from: 2, to: 2 }], gapRequestNumber: 1 }
+    }
+};
 
 describe('the repair expedite (D1125)', () => {
     it('names one hint per ordinary claim, holding the rest in arrival order', () => {

@@ -1,3 +1,5 @@
+import type { ALOutboundDurableEffect } from '../admission/al-outbound-admission-store.ts';
+
 export namespace ALOutboundRepairExpedite {
     export interface Input {
         /** Names work rows of this lane to its running batch, for one run each; does nothing while no batch runs. */
@@ -12,8 +14,8 @@ export namespace ALOutboundRepairExpedite {
     export interface BegunClaim {
         /** Whether `expedite()` claimed it: an expedited claim opens no place. */
         readonly expedited: boolean;
-        /** Whether its run may name send rows, as a gap or repair request's hint does: they take its own place. */
-        readonly namesSends: boolean;
+        /** The work it runs; undefined when none could be read. A gap or repair request's hint fills its own place. */
+        readonly payload: ALOutboundDurableEffect<unknown> | undefined;
     }
 }
 
@@ -84,8 +86,9 @@ export class ALOutboundRepairExpedite {
             return;
         }
         this.ordinaryClaimsLeft = Math.max(0, this.ordinaryClaimsLeft - 1);
-        const next = claim.namesSends ? undefined : this.heldHintEffectIds.shift();
-        this.placeTaken = claim.namesSends || next !== undefined;
+        const namesSends = claim.payload?.kind === 'repair-hint' && claim.payload.request.trigger !== 'ack-timeout';
+        const next = namesSends ? undefined : this.heldHintEffectIds.shift();
+        this.placeTaken = namesSends || next !== undefined;
         if (next !== undefined) {
             this.input.expedite([next]);
         }

@@ -609,7 +609,7 @@ export class ALOutboundStoreLane<TPrepared> {
         }
     }
 
-    /** A claim that runs alone begins once its work is read: whether its run names sends decides who takes its place. */
+    /** A claim that runs alone begins once its work is read: what it runs decides who takes its place. */
     private async readBegunOutboundWork(
         claim: ALWorkClaim,
         observed: ALOutboundClaimObservation
@@ -621,7 +621,7 @@ export class ALOutboundStoreLane<TPrepared> {
             return work;
         }
         finally {
-            this.repairExpedite.releaseHeldHint({ expedited, namesSends: namesALOutboundRepairSends(work?.payload) });
+            this.repairExpedite.releaseHeldHint({ expedited, payload: work?.payload });
         }
     }
 
@@ -1001,11 +1001,6 @@ function createALOutboundLaneReceiptAdmission<TPrepared>(
  */
 function commitsALOutboundWorkOutsideLane<TPrepared>(kind: ALOutboundDurableEffect<TPrepared>['kind']): boolean {
     return kind !== 'send-prepared' && kind !== 'dequeue-message';
-}
-
-/** Whether a claim's run may name send rows to the running batch: a gap or repair request's hint (D1125). */
-function namesALOutboundRepairSends<TPrepared>(payload: ALOutboundDurableEffect<TPrepared> | undefined): boolean {
-    return payload?.kind === 'repair-hint' && payload.request.trigger !== 'ack-timeout';
 }
 
 /** The message a durable effect names to the page's ended-message guard, read from the field its kind carries it in. */
