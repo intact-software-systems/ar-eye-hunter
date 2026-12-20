@@ -10,6 +10,7 @@ import type {
     ALOutboundRepairReadDto
 } from './admission/al-outbound-admission-store.ts';
 import type { ALStoredOutboundMessage } from './admission/al-outbound-admission-validation.ts';
+import { ALOutboundRepairHintPhases } from './al-outbound-commit-phases.ts';
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
 import type {
     ALOutboundDispatchPhase,
@@ -40,6 +41,11 @@ import {
 
 interface ALOutboundRetransmitOptions {
     readonly attemptIdentity: string;
+}
+
+/** A retransmit's commit: a hint's names the run that made it; a direct retransmit's names none. */
+interface ALOutboundRetransmitCommitOptions extends ALOutboundRetransmitOptions {
+    readonly repairHint: ALOutboundRepairHintPhases | undefined;
 }
 
 /** A repair dispatch as its hint is about to commit it, with the message's sent row as the hint read it. */
@@ -109,6 +115,13 @@ function isALOutboundPlanWritingBeyondSends<TPrepared>(plan: ALOutboundDispatchP
         plan.recordsSentPositions !== undefined;
 }
 
+/** What a receipt retry of a hint's run dispatches under: the hint's request, its attempt, and its run's phases. */
+interface ALOutboundHintDispatch {
+    readonly request: ALOutboundRepairHint;
+    readonly attemptIdentity: string;
+    readonly phases: ALOutboundRepairHintPhases;
+}
+
 /** A hint's repair of one stored message, read and found by the message's own plan. */
 interface ALOutboundRequestedRepairInput<TPrepared> {
     readonly read: ALOutboundRepairReadDto<TPrepared>;
@@ -117,6 +130,7 @@ interface ALOutboundRequestedRepairInput<TPrepared> {
     /** The message's repair policy, as its own plan states it. */
     readonly repair: ALOutboundRepairTrackingPlan | undefined;
     readonly run: ALOutboundRepairRetransmission.HintRun;
+    readonly phases: ALOutboundRepairHintPhases;
 }
 
 export interface ALOutboundCommitRepairInput<TPrepared> {
@@ -128,6 +142,8 @@ export interface ALOutboundCommitRepairInput<TPrepared> {
     /** The hint's gap request number, which the requester's count is charged up to; `undefined` for an unnumbered hint. */
     readonly requestNumber: number | undefined;
     readonly attemptIdentity: string;
+    /** The hint's run that commits the repair, and what it spent before it; undefined for a repair no hint's run made. */
+    readonly repairHint: ALOutboundRepairHintPhases | undefined;
 }
 
 export namespace ALOutboundRepairRetransmission {
@@ -135,6 +151,9 @@ export namespace ALOutboundRepairRetransmission {
     export interface HintRun {
         readonly msgId: string;
         readonly request: ALOutboundRepairHint;
+        /** The hint's work row, which every dispatch of the run names as `repairHintEffectId`. */
+        readonly effectId: string;
+        /** The hint's own run's is its work row's effect id; a sequence of its page has that sequence's attempt. */
         readonly attemptIdentity: string;
         /** The claims of the hint's work row so far, this run's included: 1 on its first run. */
         readonly claims: number;
@@ -143,6 +162,8 @@ export namespace ALOutboundRepairRetransmission {
     export interface Dependencies<TPrepared> {
         readonly admissionStore: ALOutboundAdmissionStore<TPrepared>;
         readonly dispatchAdmission: ALOutboundDispatchAdmission<TPrepared>;
+        /** The clock a hint run's reads and repair plan are timed on, for the dispatch's `commit-phases`. */
+        readonly clock: ALOutboundMessageRuntime.Clock;
         readonly planOutgoingMessage: ALOutboundPlanner<TPrepared>;
         readonly planRepairMessage:
             | ((
@@ -184,7 +205,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         const { request } = run;
         const trackKey = request.orderingTrackKey;
         if (trackKey === undefined || request.missingRanges.length === 0) {
-            await this.repairByMsgId(run);
+            await this.repairByMsgId(run, this.createHintPhases(run.effectId));
             return;
         }
 
@@ -193,13 +214,16 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             AL_MESSAGE_RESOURCE_LIMITS.repairPageMessages
         );
         for (const seq of page) {
-            const cached = await this.dependencies.admissionStore.readSentMessageByOrdering(trackKey, seq);
+            const phases = this.createHintPhases(run.effectId);
+            const cached = await phases.withRead(() =>
+                this.dependencies.admissionStore.readSentMessageByOrdering(trackKey, seq)
+            );
             if (cached) {
                 await this.repairByMsgId({
                     ...run,
                     msgId: cached.msgId,
                     attemptIdentity: toALOutboundRepairGapAttemptIdentity(request, trackKey, seq)
-                });
+                }, phases);
             }
         }
 
@@ -218,20 +242,34 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             return;
         }
 
-        await this.commitRetransmit(sent.msg, this.dependencies.planOutgoingMessage, options.attemptIdentity);
+        await this.commitRetransmit(sent.msg, this.dependencies.planOutgoingMessage, {
+            attemptIdentity: options.attemptIdentity,
+            repairHint: undefined
+        });
     }
 
-    private async repairByMsgId(run: ALOutboundRepairRetransmission.HintRun): Promise<void> {
+    /** The phases of one dispatch of a hint's run, timed on the owner's clock. */
+    private createHintPhases(effectId: string): ALOutboundRepairHintPhases {
+        const { clock } = this.dependencies;
+        return new ALOutboundRepairHintPhases({ effectId, nowMs: () => clock.nowMs() });
+    }
+
+    private async repairByMsgId(
+        run: ALOutboundRepairRetransmission.HintRun,
+        phases: ALOutboundRepairHintPhases
+    ): Promise<void> {
         const { msgId, request, attemptIdentity } = run;
-        const read = await this.dependencies.admissionStore.readRepairMessage(
-            msgId,
-            (msg, authority) => this.planOwnRow(msg, authority)
+        const read = await phases.withRead(() =>
+            this.dependencies.admissionStore.readRepairMessage(
+                msgId,
+                (msg, authority) => this.planOwnRow(msg, authority)
+            )
         );
         const msg = read.sentSnapshot?.msg;
         // A relay's forwarded copy re-sends only through its own forward, at its receipt windows: no other hint reaches it.
         if (msg && this.isRelayForwardRow(msg)) {
             if (request.trigger === 'ack-timeout') {
-                await this.retryRelayForward(read, msg, request, attemptIdentity);
+                await this.retryRelayForward(read, msg, { request, attemptIdentity, phases });
             }
             return;
         }
@@ -245,7 +283,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             return;
         }
         if (request.trigger === 'ack-timeout') {
-            await this.retryMissingAcknowledgements(read, request, attemptIdentity);
+            await this.retryMissingAcknowledgements(read, { request, attemptIdentity, phases });
             return;
         }
         await this.repairRequestedCopies({
@@ -253,7 +291,8 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             msg,
             stored: storedMessage,
             repair: plan.repairTracking,
-            run
+            run,
+            phases
         });
     }
 
@@ -262,12 +301,12 @@ export class ALOutboundRepairRetransmission<TPrepared> {
      * already served it or its hint has run past its rerun (`isALOutboundRepairDispatchSkipped`).
      */
     private async repairRequestedCopies(input: ALOutboundRequestedRepairInput<TPrepared>): Promise<void> {
-        const { read, msg, stored, repair, run } = input;
+        const { read, msg, stored, repair, run, phases } = input;
         const { request, attemptIdentity } = run;
         if (!repair?.enabled || repair.algo === 'none') {
             return;
         }
-        const plan = await this.readRepairPlan(read, request);
+        const plan = await phases.withPlan(() => this.readRepairPlan(read, request));
         if (plan?.dropReason) {
             console.warn(`Skipping outbound repair dispatch: ${plan.dropReason}`);
             return;
@@ -281,7 +320,8 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             requesterKey: toALOutboundRepairRequesterKey(request),
             maxAttempts: repair.maxAttempts,
             requestNumber: request.gapRequestNumber,
-            attemptIdentity
+            attemptIdentity,
+            repairHint: phases
         });
     }
 
@@ -358,9 +398,9 @@ export class ALOutboundRepairRetransmission<TPrepared> {
 
     private async retryMissingAcknowledgements(
         read: ALOutboundRepairReadDto<TPrepared>,
-        request: ALOutboundRepairHint,
-        attemptIdentity: string
+        hint: ALOutboundHintDispatch
     ): Promise<void> {
+        const { request, attemptIdentity, phases } = hint;
         const pending = read.pendingAck;
         const msg = read.sentSnapshot?.msg;
         const plan = read.plan;
@@ -375,26 +415,29 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         ) {
             return;
         }
-        const retryPlan = this.dependencies.planRepairMessage
-            ? await this.dependencies.planRepairMessage(msg, {
-                ...request,
-                recipientScope: plan.recipientScope,
-                principalTargetId: plan.principalTargetId,
-                sessionInvalidation: plan.sessionInvalidation,
-                accountView: plan.accountView,
-                admittedAudience: plan.admittedAudience,
-                admittedConnectionGenerationIds: plan.admittedConnectionGenerationIds,
-                referenceKey: read.storedMessage?.reference.key,
-                failedPeerIds: owedPeerIds,
-                refusedPeerIds: classes.refusedPeerIds,
-                completedHopPeerIds: toALOutboundCompletedHopPeerIds(read.acks),
-                repair: { enabled: true, algo: 'retransmit', maxAttempts: pending.maxAttempts }
-            })
+        const { planRepairMessage } = this.dependencies;
+        const retryPlan = planRepairMessage
+            ? await phases.withPlan(() =>
+                planRepairMessage(msg, {
+                    ...request,
+                    recipientScope: plan.recipientScope,
+                    principalTargetId: plan.principalTargetId,
+                    sessionInvalidation: plan.sessionInvalidation,
+                    accountView: plan.accountView,
+                    admittedAudience: plan.admittedAudience,
+                    admittedConnectionGenerationIds: plan.admittedConnectionGenerationIds,
+                    referenceKey: read.storedMessage?.reference.key,
+                    failedPeerIds: owedPeerIds,
+                    refusedPeerIds: classes.refusedPeerIds,
+                    completedHopPeerIds: toALOutboundCompletedHopPeerIds(read.acks),
+                    repair: { enabled: true, algo: 'retransmit', maxAttempts: pending.maxAttempts }
+                })
+            )
             : plan;
         if (!retryPlan || retryPlan.dropReason) {
             return;
         }
-        await this.commitRetransmit(msg, () => retryPlan, attemptIdentity);
+        await this.commitRetransmit(msg, () => retryPlan, { attemptIdentity, repairHint: phases });
     }
 
     /**
@@ -404,14 +447,16 @@ export class ALOutboundRepairRetransmission<TPrepared> {
     private async retryRelayForward(
         read: ALOutboundRepairReadDto<TPrepared>,
         msg: ALMessage,
-        request: ALOutboundRepairHint,
-        attemptIdentity: string
+        hint: ALOutboundHintDispatch
     ): Promise<void> {
+        const { request, attemptIdentity, phases } = hint;
         const pending = read.pendingAck;
         if (!pending || isALOutboundReceiptComplete(pending) || request.failedPeerIds.length === 0) {
             return;
         }
-        const retryPlan = await this.dependencies.relayForward?.planRetry(msg, request.failedPeerIds);
+        const retryPlan = await phases.withPlan(async () =>
+            await this.dependencies.relayForward?.planRetry(msg, request.failedPeerIds)
+        );
         if (!retryPlan || retryPlan.dropReason || retryPlan.preparedMessages.length === 0) {
             const reason = retryPlan?.dropReason ?? 'no route to the late children now';
             console.warn(
@@ -419,7 +464,10 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             );
             return;
         }
-        await this.commitRetransmit(retryPlan.msg, () => retryPlan, attemptIdentity);
+        await this.commitRetransmit(retryPlan.msg, () => retryPlan, {
+            attemptIdentity,
+            repairHint: phases
+        });
     }
 
     /**
@@ -429,7 +477,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
     private async commitRetransmit(
         msg: ALMessage,
         planner: ALOutboundPlanner<TPrepared>,
-        attemptIdentity: string
+        options: ALOutboundRetransmitCommitOptions
     ): Promise<void> {
         await this.dependencies.dispatchAdmission.commit({
             msg,
@@ -438,7 +486,8 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             intent: 'repair',
             phase: 'immediate',
             origin: 'repair',
-            options: { attemptIdentity }
+            options: { attemptIdentity: options.attemptIdentity },
+            repairHint: options.repairHint
         });
     }
 
@@ -496,7 +545,8 @@ export function toALOutboundRepairDispatchInput<TPrepared>(
                 requestNumber: repair.requestNumber
             },
             attemptIdentity: repair.attemptIdentity
-        }
+        },
+        repairHint: repair.repairHint
     };
 }
 

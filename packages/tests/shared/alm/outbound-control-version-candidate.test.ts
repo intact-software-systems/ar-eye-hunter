@@ -28,6 +28,7 @@ import { createOutboundMessage, readOutboundTestAdmission } from './outbound-run
 import { decodeOutboundTestPayload } from './outbound-test-payload.ts';
 
 import { toTestALAckPayload, toTestALNackPayload } from '../../al-control-test-payloads.ts';
+import { toTestALOutboundControlAdmission } from './to-test-al-outbound-control-admission.ts';
 
 describe('outbound control version candidate', () => {
     afterEach(() => vi.restoreAllMocks());
@@ -224,7 +225,7 @@ describe('outbound control version candidate', () => {
             historyBeforeWrite.push(await backend.read(`${namespace}:control:nacks:${message.id.msgId}`, (value) => value) !== undefined);
             return await write(apply, deadline);
         });
-        expect(await controlAdmission.admit(control, 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await controlAdmission.admit(toTestALOutboundControlAdmission(control, 'peer', undefined))).toEqual({ kind: 'committed' });
         expect(injected).toBe(true);
         // Before the attempt that committed, the lost one had written no NACK history.
         expect(historyBeforeWrite).toEqual([false]);

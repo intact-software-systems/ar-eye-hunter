@@ -177,7 +177,8 @@ export class ALOutboundFirstHopWait<TPrepared> {
             intent: 'repair',
             phase: 'immediate',
             origin: 'repair',
-            options: { attemptIdentity: next.attemptIdentity }
+            options: { attemptIdentity: next.attemptIdentity },
+            repairHint: undefined
         });
     }
 

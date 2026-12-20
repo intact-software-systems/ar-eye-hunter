@@ -264,21 +264,44 @@ it.each(['memory', 'indexeddb'] as const)(
             durationMs: 0,
             turnWaitMs: 0
         };
+        // An ACK's admission reads no repair authority; on a still clock every phase it ran cost nothing.
+        const phases = {
+            authorityReadDurationMs: 0,
+            decisionReadDurationMs: 0,
+            recipientProofDurationMs: 0,
+            commitDurationMs: 0,
+            retainDurationMs: 0,
+            otherDurationMs: 0,
+            readOperationCount: 4
+        };
         expect(controlAdmissionsOf(diagnostics)).toEqual([
-            { ...verdict, msgId: 'control-peer-1', outcome: 'committed', reason: 'none', ...trace, corrId: 'control-peer-1' },
+            {
+                ...verdict,
+                msgId: 'control-peer-1',
+                outcome: 'committed',
+                reason: 'none',
+                ...trace,
+                ...phases,
+                commitAttemptCount: 1,
+                corrId: 'control-peer-1'
+            },
             {
                 ...verdict,
                 msgId: 'control-peer-2',
                 outcome: 'rejected',
                 reason: 'AL acknowledgement confirms no peer of the pending outbound receipt',
                 ...trace,
+                // Refused by its validation, before any commit.
+                ...phases,
+                commitAttemptCount: 0,
                 corrId: 'control-peer-2'
             }
         ]);
-        // Only a receipt has a phase: an ACK's verdict states none (R-S3a-9) and ends with its trace and its cost.
+        // Only a receipt has a phase: an ACK's verdict states none (R-S3a-9) and ends with its trace, its cost and that
+        // cost's split.
         for (const admission of controlAdmissionsOf(diagnostics)) {
             expect(admission).not.toHaveProperty('phase');
-            expect(Object.keys(admission).slice(-4)).toEqual(['traceId', 'corrId', 'durationMs', 'turnWaitMs']);
+            expect(Object.keys(admission).slice(-12, -8)).toEqual(['traceId', 'corrId', 'durationMs', 'turnWaitMs']);
         }
         await runtime.dispose();
     }

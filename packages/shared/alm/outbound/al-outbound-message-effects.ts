@@ -120,7 +120,8 @@ export class ALOutboundMessageEffects<TPrepared> {
             phase: 'immediate',
             origin: 'drain',
             options: { pendingAdmission: claimed.effect.entry },
-            readClaimedRow: () => this.dependencies.readClaimedRow(claimed.claim)
+            readClaimedRow: () => this.dependencies.readClaimedRow(claimed.claim),
+            repairHint: undefined
         });
         evidence?.recordAdmission(result.computed.verdict.kind, result.committed);
         evidence?.recordStage('pending-settlement');

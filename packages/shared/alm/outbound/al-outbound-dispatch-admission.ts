@@ -30,7 +30,7 @@ import type {
 import { captureALOutboundPolicy } from './admission/al-outbound-admission-validation.ts';
 import { toALOutboundUnadmittedMessage } from './admission/to-al-outbound-request-comparable-message.ts';
 import { toALOutboundCanonicalKey, toALOutboundMessageReference } from './al-outbound-canonical-message.ts';
-import { ALOutboundCommitPhases } from './al-outbound-commit-phases.ts';
+import { ALOutboundCommitPhases, type ALOutboundRepairHintPhases } from './al-outbound-commit-phases.ts';
 import {
     writeALOutboundRuntimeDiagnostic,
     type ALOutboundCommitOrigin,
@@ -152,6 +152,8 @@ export namespace ALOutboundDispatchAdmission {
         readonly origin: ALOutboundCommitOrigin;
         /** The options that name the claimed work row name it as first claimed, which is what timing reports. */
         readonly options: ALOutboundCommitDispatchOptions;
+        /** The repair hint's run that commits this dispatch and what it spent before it; undefined for every other. */
+        readonly repairHint: ALOutboundRepairHintPhases | undefined;
         /**
          * The claimed work row this dispatch runs under, as its claim holds it now, read at each commit attempt: each
          * option that names that row (a dequeue's outbox row, a replay's pending admission) names this one in the
@@ -280,6 +282,7 @@ export class ALOutboundDispatchAdmission<TPrepared> {
             typeId: dispatch.msg.payload.typeId,
             origin: dispatch.origin,
             trace: toALMessageTrace(dispatch.msg),
+            repairHint: dispatch.repairHint,
             nowMs: () => this.readNowMs(),
             getReadOperationCount: () => this.admissionStore.getReadOperationCount()
         });

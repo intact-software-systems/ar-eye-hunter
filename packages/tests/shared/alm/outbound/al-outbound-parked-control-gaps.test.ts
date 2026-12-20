@@ -42,6 +42,7 @@ import {
 import type { OutboundTestPayload } from '../outbound-test-payload.ts';
 
 import { toTestALAckPayload, toTestALNackPayload } from '../../../al-control-test-payloads.ts';
+import { toTestALOutboundControlAdmission } from '../to-test-al-outbound-control-admission.ts';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -51,7 +52,7 @@ describe('a second, differing control for a parked control\'s slot (gap 1)', () 
         const parkedRows = await readParkedRows(admissionStore, workQueue);
         loseNextAdmission();
 
-        expect(await control.admit(toAck(2), 'peer', undefined)).toEqual({
+        expect(await control.admit(toTestALOutboundControlAdmission(toAck(2), 'peer', undefined))).toEqual({
             kind: 'rejected',
             reason: 'Another control holds the identity of control ack from receiver',
             senderNack: 'identity-conflict'
@@ -65,7 +66,7 @@ describe('a second, differing control for a parked control\'s slot (gap 1)', () 
         const parkedRows = await readParkedRows(admissionStore, workQueue);
         loseNextAdmission();
 
-        expect(await control.admit(toAck(1), 'peer', undefined)).toEqual({ kind: 'pending-control' });
+        expect(await control.admit(toTestALOutboundControlAdmission(toAck(1), 'peer', undefined))).toEqual({ kind: 'pending-control' });
         expect(await readParkedRows(admissionStore, workQueue)).toEqual(parkedRows);
     });
 
@@ -74,7 +75,7 @@ describe('a second, differing control for a parked control\'s slot (gap 1)', () 
         const parkedRows = await readParkedRows(admissionStore, workQueue);
         loseNextAdmission();
 
-        expect(await control.admit(toRelayedCopy(toAck(1)), 'peer', undefined)).toEqual({ kind: 'pending-control' });
+        expect(await control.admit(toTestALOutboundControlAdmission(toRelayedCopy(toAck(1)), 'peer', undefined))).toEqual({ kind: 'pending-control' });
         expect(await readParkedRows(admissionStore, workQueue)).toEqual(parkedRows);
     });
 
@@ -84,7 +85,7 @@ describe('a second, differing control for a parked control\'s slot (gap 1)', () 
         await workQueue.enqueue({ ...parked!, resource: '{"namespace":"parked-control-gaps"}' });
         loseNextAdmission();
 
-        await expect(control.admit(toAck(2), 'peer', undefined)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        await expect(control.admit(toTestALOutboundControlAdmission(toAck(2), 'peer', undefined))).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
     });
 });
 
@@ -178,7 +179,7 @@ async function createParkedAckFixture(): Promise<ParkedAckFixture> {
         }
     };
     loseNextAdmission();
-    expect(await control.admit(toAck(1), 'peer', undefined)).toEqual({ kind: 'pending-control' });
+    expect(await control.admit(toTestALOutboundControlAdmission(toAck(1), 'peer', undefined))).toEqual({ kind: 'pending-control' });
     return { admissionStore, workQueue: state.workQueue, control, loseNextAdmission };
 }
 

@@ -184,7 +184,16 @@ async function readDispatchDecision(
 function toEnqueue(lane: SenderFenceLane, msg: ALMessage): ArrangedDispatch {
     return {
         lane,
-        dispatch: { msg, batchPredecessorSeqs: [], planner: lane.planner, intent: 'enqueue', phase: 'immediate', origin: 'send', options: {} },
+        dispatch: {
+            msg,
+            batchPredecessorSeqs: [],
+            planner: lane.planner,
+            intent: 'enqueue',
+            phase: 'immediate',
+            origin: 'send',
+            options: {},
+            repairHint: undefined
+        },
         run: async () => {
             await lane.runtime.enqueueIfAbsent(msg);
         }
@@ -202,7 +211,8 @@ function toDequeue(lane: SenderFenceLane, msg: ALMessage, entry: ResourceEntry):
             intent: 'dequeue',
             phase: 'dequeue',
             origin: 'drain',
-            options: { observedOutboxEntry: entry, claimedOutboxEntry: entry, attemptIdentity: 'sender-fence-dequeue' }
+            options: { observedOutboxEntry: entry, claimedOutboxEntry: entry, attemptIdentity: 'sender-fence-dequeue' },
+            repairHint: undefined
         },
         run: async () => {
             await runOutboundWorkTask(lane.runtime);
@@ -244,6 +254,7 @@ function toRepair(lane: SenderFenceLane, msg: ALMessage, attemptIdentity: string
             diagnostics: undefined,
             settlements: () => {}
         }),
+        clock: { nowMs: Date.now },
         planOutgoingMessage: lane.planner,
         planRepairMessage: undefined,
         hopPeerIds: undefined,
@@ -260,10 +271,17 @@ function toRepair(lane: SenderFenceLane, msg: ALMessage, attemptIdentity: string
             intent: 'repair',
             phase: 'immediate',
             origin: 'repair',
-            options: { repairBudget: { requesterKey: 'peer-1', maxAttempts: 1, requestNumber: undefined }, attemptIdentity }
+            options: { repairBudget: { requesterKey: 'peer-1', maxAttempts: 1, requestNumber: undefined }, attemptIdentity },
+            repairHint: undefined
         },
         run: async () => {
-            await retransmission.retransmitFromRepairHint({ msgId: msg.id.msgId, request: hint, attemptIdentity: attemptIdentity, claims: 1 });
+            await retransmission.retransmitFromRepairHint({
+                msgId: msg.id.msgId,
+                request: hint,
+                effectId: attemptIdentity,
+                attemptIdentity: attemptIdentity,
+                claims: 1
+            });
         }
     };
 }

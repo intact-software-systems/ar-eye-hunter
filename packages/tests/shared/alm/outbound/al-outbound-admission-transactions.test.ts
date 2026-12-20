@@ -45,6 +45,7 @@ import { decodeOutboundTestPayload, type OutboundTestPayload } from '../outbound
 import { recordIndexedDbTransactions } from '../record-indexed-db-transactions.ts';
 
 import { toTestALAckPayload } from '../../../al-control-test-payloads.ts';
+import { toTestALOutboundControlAdmission } from '../to-test-al-outbound-control-admission.ts';
 
 const TRANSACTION_NAMESPACE = 'admission-transactions';
 /** Longer than a few engine passes at their 100 ms delay, and far inside the 3 s readiness memory. */
@@ -127,7 +128,7 @@ function createTransactionDispatchAdmission(
 }
 
 function toSendDispatch(msg: ALMessage): ALOutboundDispatchAdmission.Input<OutboundTestPayload> {
-    return { msg, batchPredecessorSeqs: [], intent: 'enqueue', phase: 'immediate', origin: 'send', options: {}, planner: SEND_PLANNER };
+    return { msg, batchPredecessorSeqs: [], intent: 'enqueue', phase: 'immediate', origin: 'send', options: {}, planner: SEND_PLANNER, repairHint: undefined };
 }
 
 async function createAdmissionFixture(name: string): Promise<AdmissionTransactionFixture> {
@@ -452,7 +453,7 @@ it('reads a control decision surface from one readonly transaction before its wr
     );
 
     const recorded = recordIndexedDbTransactions();
-    expect((await control.admit(ack, 'peer', undefined)).kind).toBe('committed');
+    expect((await control.admit(toTestALOutboundControlAdmission(ack, 'peer', undefined))).kind).toBe('committed');
 
     // Its decision surface, then the commit.
     expect(recorded.modes()).toEqual(OBSERVING_ADMISSION_TRANSACTIONS);

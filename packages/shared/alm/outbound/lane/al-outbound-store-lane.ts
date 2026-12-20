@@ -655,6 +655,7 @@ export class ALOutboundStoreLane<TPrepared> {
                 await this.repairRetransmission.retransmitFromRepairHint({
                     msgId: effect.payload.msgId,
                     request: effect.payload.request,
+                    effectId: effect.effectId,
                     attemptIdentity: effect.effectId,
                     claims: effect.attempts
                 });
@@ -886,6 +887,7 @@ function createALOutboundLaneAdmissions<TPrepared>(
         repairRetransmission: new ALOutboundRepairRetransmission({
             admissionStore: stores.admissionStore,
             dispatchAdmission,
+            clock: runtime.clock,
             planOutgoingMessage: runtime.planOutgoingMessage,
             planRepairMessage: runtime.planRepairMessage,
             relayForward: runtime.relayForward,

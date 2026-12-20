@@ -126,7 +126,8 @@ describe('outbound dispatch value ownership', () => {
             intent: 'enqueue',
             phase: 'immediate',
             origin: 'send',
-            options: {}
+            options: {},
+            repairHint: undefined
         });
 
         expect(result.computed.verdict.kind).toBe('failed');
@@ -223,7 +224,8 @@ describe('outbound dispatch value ownership', () => {
             intent,
             phase: intent === 'enqueue' ? 'immediate' : 'dequeue',
             origin: intent === 'enqueue' ? 'send' : 'drain',
-            options: { observedOutboxEntry }
+            options: { observedOutboxEntry },
+            repairHint: undefined
         });
         expect(result.committed).toBe(true);
         expect(result.computed.verdict).toMatchObject({ kind: 'admitted', durable: true });

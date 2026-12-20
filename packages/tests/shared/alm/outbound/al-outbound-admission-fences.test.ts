@@ -71,6 +71,7 @@ import {
 import { decodeOutboundTestPayload, type OutboundTestPayload } from '../outbound-test-payload.ts';
 
 import { toTestALAckPayload, toTestALNackPayload } from '../../../al-control-test-payloads.ts';
+import { toTestALOutboundControlAdmission } from '../to-test-al-outbound-control-admission.ts';
 
 const ADMISSION_STORE_NAME = 'entries';
 const FENCE_NAMESPACE = 'fence';
@@ -271,7 +272,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
             return await write(operation);
         });
 
-        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer', undefined)).toEqual({
+        expect(await control.admit(toTestALOutboundControlAdmission(toDeliveredAck(message, Date.now()), 'peer', undefined))).toEqual({
             kind: 'rejected',
             reason: 'AL control has no retained outbound message obligation'
         });
@@ -295,7 +296,9 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
                 return await write(operation);
             });
 
-            expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer', undefined)).toEqual({ kind: 'committed' });
+            expect(await control.admit(toTestALOutboundControlAdmission(toDeliveredAck(message, Date.now()), 'peer', undefined))).toEqual({
+                kind: 'committed'
+            });
 
             expect((await fixture.store.readReceiptState(toFenceReceipt(message)))?.ackedPeerIds).toEqual(['peer-1']);
         }
@@ -351,7 +354,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
             clock: { nowMs: () => Date.now() }
         });
 
-        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(toDeliveredAck(message, Date.now()), 'peer', undefined))).toEqual({ kind: 'committed' });
 
         expect(await fixture.store.commitBundle(send)).toBe('committed');
     });
@@ -369,7 +372,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         });
 
         // The next in-call attempt reads the moved message afresh: the ACK now confirms no peer the receipt waits on.
-        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer', undefined)).toEqual({
+        expect(await control.admit(toTestALOutboundControlAdmission(toDeliveredAck(message, Date.now()), 'peer', undefined))).toEqual({
             kind: 'rejected',
             reason: 'AL acknowledgement confirms no peer of the pending outbound receipt'
         });
@@ -390,7 +393,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
                 preparedMessages: []
             }))
         );
-        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(toDeliveredAck(message, Date.now()), 'peer', undefined))).toEqual({ kind: 'committed' });
         const before = await fixture.readAdmissionState();
 
         expect(await fixture.store.commitBundle(decided)).toBe('conflict');
@@ -495,7 +498,9 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         const message = await seedControlObligation(fixture.store, { orderingKey: 'stream', epoch: 1, seq: 3 });
         // A relay's retransmit requests from two positions of the track name the same repair-hint effect, so the
         // second observes what the first wrote.
-        expect(await control.admit(toRepairControl(message, 2, Date.now()), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(toRepairControl(message, 2, Date.now()), 'peer', undefined))).toEqual({
+            kind: 'committed'
+        });
         const repairWork = await readOutboundWorkRow(fixture.backend, 'repair-hint');
         const write = fixture.backend.write.bind(fixture.backend);
         let before = '';
@@ -508,7 +513,9 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         const afterLostAttempt = readStateBeforeNextWrite(fixture, write);
 
         // The next in-call attempt reads the settled repair afresh and commits.
-        expect(await control.admit(toRepairControl(message, 3, Date.now()), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(toRepairControl(message, 3, Date.now()), 'peer', undefined))).toEqual({
+            kind: 'committed'
+        });
 
         expect(afterLostAttempt()).toBe(before);
     });
@@ -529,11 +536,11 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
 
         // The next in-call attempt observes the row the other owner wrote and commits the NACK with its retry.
         expect(
-            await control.admit(toNotYetInSyncNack(message, Date.now()), 'peer', {
+            await control.admit(toTestALOutboundControlAdmission(toNotYetInSyncNack(message, Date.now()), 'peer', {
                 maxAttempts: 3,
                 retryDelayMs: 0,
                 expireAtTimestamp: Date.now() + 60_000
-            })
+            }))
         ).toEqual({ kind: 'committed' });
 
         expect(afterLostAttempt()).toBe(before);
@@ -925,7 +932,7 @@ async function commitSiblingOf(
     commit: FenceSiblingCommit
 ): Promise<'committed' | 'conflict' | 'expired'> {
     if (commit.sibling === 'control') {
-        const admitted = await control.admit(toDeliveredAck(commit.other, Date.now()), 'peer', undefined);
+        const admitted = await control.admit(toTestALOutboundControlAdmission(toDeliveredAck(commit.other, Date.now()), 'peer', undefined));
         return admitted.kind === 'committed' ? 'committed' : 'conflict';
     }
     return await fixture.store.commitBundle(
@@ -967,7 +974,8 @@ function toFenceSendDispatch(msg: ALMessage): ALOutboundDispatchAdmission.Input<
         intent: 'enqueue',
         phase: 'immediate',
         origin: 'send',
-        options: { explicitPlan: false }
+        options: { explicitPlan: false },
+        repairHint: undefined
     };
 }
 

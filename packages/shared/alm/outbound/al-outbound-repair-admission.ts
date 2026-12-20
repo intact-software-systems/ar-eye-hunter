@@ -41,6 +41,7 @@ import {
     toALOutboundReceiptExhaustedFact
 } from './control/to-al-outbound-receipt-exhausted-fact.ts';
 import {
+    ALOutboundControlAdmissionPhases,
     writeALOutboundControlAdmissionDiagnostic,
     type ALOutboundControlAdmissionPass
 } from './control/write-al-outbound-control-admission-diagnostic.ts';
@@ -133,10 +134,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
         return { status: admitted.kind === 'pending-control' ? 'retry' : 'completed' };
     }
 
-    /**
-     * A repair authority control is admitted only while its sender holds that authority, on arrival and on each replay;
-     * the message's plan that authority reads also names the not-yet-in-sync retry the control's commit writes.
-     */
+    /** Every control's admission states its verdict and where its duration went, on arrival and on each replay. */
     private async admitControl(
         arrival: Pick<ALOutboundPendingControl, 'msg' | 'source'>,
         pass: ALOutboundControlAdmissionPass
@@ -146,24 +144,44 @@ export class ALOutboundRepairAdmission<TPrepared> {
             return { kind: 'not-handled' };
         }
         const control = decoded.right!;
-        const startedAtMs = this.dependencies.clock.nowMs();
-        const read = await this.readAuthorityMessage(control);
-        const admitted: ALOutboundControlAdmissionResult = await this.readRepairAuthority(control, read)
-            ? await this.dependencies.controlAdmission.admit(
-                arrival.msg,
-                arrival.source,
-                this.toNotYetInSyncRetryPolicy(control, read)
-            )
-            : { kind: 'not-handled' };
+        const { clock } = this.dependencies;
+        const phases = new ALOutboundControlAdmissionPhases({
+            nowMs: () => clock.nowMs(),
+            getReadOperationCount: () => this.admissionStore.getReadOperationCount()
+        });
+        const startedAtMs = clock.nowMs();
+        const admitted = await this.admitAuthorizedControl(arrival, control, phases);
         writeALOutboundControlAdmissionDiagnostic(this.dependencies.diagnostics, {
             control: arrival.msg,
             parsed: control,
             admitted,
             pass,
             startedAtMs,
-            settledAtMs: this.dependencies.clock.nowMs()
+            settledAtMs: clock.nowMs(),
+            phases
         });
         return admitted;
+    }
+
+    /**
+     * A repair authority control is admitted only while its sender holds that authority, on arrival and on each replay;
+     * the message's plan that authority reads also names the not-yet-in-sync retry the control's commit writes.
+     */
+    private async admitAuthorizedControl(
+        arrival: Pick<ALOutboundPendingControl, 'msg' | 'source'>,
+        control: ALPeerControlMessage,
+        phases: ALOutboundControlAdmissionPhases
+    ): Promise<ALOutboundControlAdmissionResult> {
+        const read = await phases.withAuthorityRead(() => this.readAuthorityMessage(control));
+        if (!await phases.withAuthorityRead(() => this.readRepairAuthority(control, read))) {
+            return { kind: 'not-handled' };
+        }
+        return await this.dependencies.controlAdmission.admit({
+            msg: arrival.msg,
+            source: arrival.source,
+            notYetInSyncRetryPolicy: this.toNotYetInSyncRetryPolicy(control, read),
+            phases
+        });
     }
 
     /** The message a repair authority control names, read outside its admission; undefined for any other control. */
