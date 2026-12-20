@@ -33,6 +33,8 @@ export namespace ALOutboundRepairExpedite {
 export class ALOutboundRepairExpedite {
     private readonly input: ALOutboundRepairExpedite.Input;
     private readonly waitingHintEffectIds: string[] = [];
+    /** The hints named or held since the batch's selection: a request's second control names the same row again. */
+    private readonly hintEffectIdsSinceSelection = new Set<string>();
     private hintNamedSinceOrdinaryClaim = false;
     private ordinaryClaimsLeft = 0;
     private hintsNamedPastOrdinaryClaims = 0;
@@ -41,8 +43,12 @@ export class ALOutboundRepairExpedite {
         this.input = input;
     }
 
-    /** After a gap NACK or repair request committed: the hint row it raised. */
+    /** After a gap NACK or repair request committed: the hint row it raised, named once per batch. */
     expediteHint(effectId: string): void {
+        if (this.hintEffectIdsSinceSelection.has(effectId)) {
+            return;
+        }
+        this.hintEffectIdsSinceSelection.add(effectId);
         if (this.ordinaryClaimsLeft === 0) {
             this.expediteUnheldHint(effectId);
         }
@@ -81,6 +87,7 @@ export class ALOutboundRepairExpedite {
     /** As a batch selects its claims, `ordinaryClaimCount` of them run alone: what was held belongs to it now. */
     dropHeldHints(ordinaryClaimCount: number): void {
         this.waitingHintEffectIds.length = 0;
+        this.hintEffectIdsSinceSelection.clear();
         this.hintNamedSinceOrdinaryClaim = false;
         this.ordinaryClaimsLeft = ordinaryClaimCount;
         this.hintsNamedPastOrdinaryClaims = 0;
