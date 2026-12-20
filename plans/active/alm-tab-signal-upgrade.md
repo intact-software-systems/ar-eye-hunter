@@ -3,6 +3,14 @@
 Status: not started; its own pull request after #1205 merges. #1205 built the signal that tells an open tab to reload
 (C1, D1116 Q1 to Q4 and Q6 to Q8); Git history holds this plan's slices for it.
 
+## Open ruling (#1205, D1116 Q8, provisional since 2026-12-20)
+
+"After a player goes from a match result back to the tournament bracket and the page then reloads, should the result
+show again?" Options: "Keep the rule for every reload and change the journey"; "Remember the outcome only when the
+reload signal is held at that return (Recommended)"; "Drop the sessionStorage memory". Answer: the recommended option,
+decided overnight under the maintainer's standing instruction of 2026-12-20 by the analysis session, not the
+maintainer's own pick; awaiting the maintainer's ruling. D1116 records the options' consequences.
+
 ## What the readiness plan asks
 
 From `plans/active/alm-v1-production-readiness.md`, section 5.4, row G5 (Should): "No upgrade window was run against a

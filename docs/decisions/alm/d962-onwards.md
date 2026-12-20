@@ -5137,6 +5137,25 @@ The question and its options, word for word as put to the maintainer:
   failed. Dropworks has no lobby: a seat leaves the result when its host opens the
   next attempt, and a signalled seat reloads at that attempt's first showing, before it holds a stroke or a ready
   vote of the seat's. A page that holds the signal only after that moment waits for the next one.
+- Provisional (awaiting ruling), inside Q8, 2026-12-20: which reload of the tournament bracket hides the result its
+  player left. The ar-eye-tournaments lane of run 50571076586 failed at `tournament-journey.ts:137`: after a return to
+  the bracket and a reload, the journey waits 15 s for the final's result, which the remembered outcome hid; on `main`
+  it shows again after a reload. The question put, word for word: "After a player goes from a match result back to the
+  tournament bracket and the page then reloads, should the result show again?" Options:
+  1. "Keep the rule for every reload and change the journey": no product change; the journey loses its check that a
+     completed result recovers after a reload.
+  2. "Remember the outcome only when the reload signal is held at that return (Recommended)": a signalled reload stays
+     quiet at the bracket; a manual reload shows the result again, as on `main`; the journey is unchanged; a small
+     product change.
+  3. "Drop the sessionStorage memory": a signalled reload shows again the result the player just left, against Q8's
+     intent.
+
+  Answer: option 2, decided overnight under the maintainer's standing instruction of 2026-12-20 ("Choose evidence first
+  if the recommended option is a hand-wave opinion by an agent. Then choose recommended options through the night."),
+  by the analysis session, not the maintainer's own pick. `use-returned-arena-outcome.ts` keeps the outcome in the
+  tab's `sessionStorage` only when `app.tsx` passes `pageReload.isSignalled()` at the return; pinned by
+  `app-diagnostics-lifecycle.test.ts` ("shows the result again when its player reloads the tournament bracket by hand",
+  "opens the page a signalled return to the tournament bracket reloads without the result its player left").
 - Builder's calls inside the rulings, not maintainer rulings (2026-12-19, by agreement with the coordinating
   session): "once per server build" holds per tab across reloads, remembered in the tab's `sessionStorage`, because a
   page whose web host still serves an older bundle than the API would otherwise reload into the same bundle and be

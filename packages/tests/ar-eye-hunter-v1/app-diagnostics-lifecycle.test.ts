@@ -341,7 +341,19 @@ describe('AR Eye Hunter page reload', () => {
         expect(app.reload).toHaveBeenCalledTimes(1);
     });
 
-    it('opens the page a return to the tournament bracket reloads without the result its player left', async () => {
+    it('shows the result again when its player reloads the tournament bracket by hand', async () => {
+        const completed = createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament });
+        const app = openSignalledApp();
+        await app.render(completed);
+        await returnToBracket();
+        expect(container.querySelector('[aria-label="Match results"]')).toBeNull();
+
+        await reopenApp(completed);
+
+        expect(container.querySelector('[aria-label="Match results"]')).not.toBeNull();
+    });
+
+    it('opens the page a signalled return to the tournament bracket reloads without the result its player left', async () => {
         const completed = createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament });
         const app = openSignalledApp();
         await app.render(completed);
@@ -367,6 +379,7 @@ describe('AR Eye Hunter page reload', () => {
         const completed = createArenaConnection({ arenaSnapshot: toArenaSnapshotWithMatch('complete'), tournament });
         const app = openSignalledApp();
         await app.render(completed);
+        app.signal();
         await returnToBracket();
 
         vi.stubGlobal('sessionStorage', {

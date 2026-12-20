@@ -79,7 +79,7 @@ export default function App({ pageReload }: AppProps) {
                 pageReload={pageReload}
                 onReturnToBracket={() => {
                     if (outcome) {
-                        writeReturnedFrom(outcome.id);
+                        writeReturnedFrom(outcome.id, pageReload.isSignalled());
                     }
                     setOperationsOpen(true);
                     requestAnimationFrame(() => document.querySelector('[aria-label="Tournaments"]')?.scrollIntoView());
