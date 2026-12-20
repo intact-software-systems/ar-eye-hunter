@@ -25,9 +25,9 @@ afterEach(() => {
 });
 
 describe('stated limit: a track-break listener subscribed after the skip was told', () => {
-    // Decided overnight, awaiting the maintainer (#1195 final-review C2, option (a)): the tab keeps no told skip to
-    // replay and removes a skip told to no listener as told, so an app subscribes before connecting. This pins what
-    // happens today; option (b) or (c) would turn it around.
+    // Ruled by the maintainer on 2026-12-20, "State it: subscribe first" (#1195 final-review C2, D1120): the tab keeps
+    // no told skip to replay and removes a skip told to no listener as told, so an app subscribes before connecting.
+    // This pins that stated limit; "Replay to a late listener" or "Hold the notice for a listener" would reverse it.
 
     it('hears nothing, neither on the same lane nor after a local-inbox reload', async () => {
         const dbName = `late-listener-${crypto.randomUUID()}`;

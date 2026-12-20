@@ -73,6 +73,9 @@ sent without a receipt stays a stated limit. Edge-order streams (`docs/rallar-al
 | 2026-12-20 | `delivery-unfinished` for a message no app code received: expired before any listener ran, or its only listener left (relayed)                          | "Keep delivery-unfinished (Recommended)": the reason means "a handler may have run"; the app resyncs either way; no code or storage change. Not picked: "Exact reason when nothing ran". D1120.                                                                                                                                                |
 | 2026-12-20 | A conversation dropped at the 256-record cap: its next message tells `started-here` from 1, too wide a range (relayed)                                  | "Keep it and state it (Recommended)": told once, the app resyncs; no code or storage change; an exact range needs the record the cap removed. Not picked: "Keep a marker per dropped one", "Raise the cap above 256". D1120.                                                                                                                   |
 | 2026-12-20 | Should `held-message-lost` stay a separate public reason? (relayed)                                                                                     | "Keep held-message-lost (Recommended)": the message did not expire, the page ran out of time to keep it; the public list stays at eight reasons. Not picked: "Fold into held-message-expired". D1120.                                                                                                                                          |
+| 2026-12-20 | O1, seed 15: a skip told twice under 5 s of refused writes (in person; first decided overnight)                                                         | "Keep it as a limit (Recommended)": the limits page keeps the stated cost: the rule test does not by itself catch a tab that never renews; that bug has its own unit test. Not picked: "Narrow the test's excuse", "Never tell twice". D1120.                                                                                                  |
+| 2026-12-20 | O2 (C2): a skip told before any listener (in person; first decided overnight)                                                                           | "State it: subscribe first (Recommended)": it stays listed as open against Done, as a stated limit. Not picked: "Replay to a late listener", "Hold the notice for a listener". D1120.                                                                                                                                                          |
+| 2026-12-20 | O5, outage loss: `buffered-track-drains` over rtc, a sender's out-of-order backlog resend after an outage (in person)                                   | "Fix the sender first (Recommended)": the sender resends a conversation's backlog oldest first, test-first in its own change (#1214, D1128) after #1211; #1195 stays in draft until it lands, then its cell must pass under the 6x throttle. #1195 changes no cell and no burst. Not picked: "Land #1195 now, fix sender next", "State the limit, no sender fix", "Shrink the test burst". D1120. |
 
 Everything else here is a proposal of this plan.
 
@@ -102,29 +105,41 @@ Everything else here is a proposal of this plan.
 - **Round 14, by the controller (not product decisions).** The `conversations-listed` start-up storage event, which
   the `volatile-default` cell waits for; and the seed-31 teller fix: each telling look claims anew.
 
-Decided overnight, awaiting the maintainer (round 14, D1120). Each was decided overnight under the maintainer's standing instruction of 2026-12-20 ('Choose evidence first if the recommended option is a hand-wave opinion by an agent. Then choose recommended options through the night.'), by the analysis session, not the maintainer's own pick:
+Round 14 (D1120). O1 and O2 were first decided overnight under the maintainer's standing instruction of 2026-12-20 ('Choose evidence first if the recommended option is a hand-wave opinion by an agent. Then choose recommended options through the night.'), by the analysis session; the maintainer then ruled both in person on 2026-12-20, by their own picks via question cards, relayed by the analysis session (section 2's table). O5 was ruled the same way. O3 and O4 stay as decided overnight under that instruction, not ruled by the maintainer:
 
-- **O1, seed 15: a skip told twice under refused writes.** Tab A tells a skip, its removal write is refused, its
-  claim renewal is refused, the clock jumps; A's 5 s claim lapses and tab B tells the skip again. A claim the storage
-  will not let you renew cannot be held. Options: (a, chosen) state the limit and let the test accept exactly that
-  case: the telling tab committed nothing on that track for at least the claim's length and the second telling is by
-  a different tab; (b) make the claim survive refused writes (longer lease or renewal retries): moves the window,
-  does not close it; (c) leave seed 15 red. A test oracle change made without the maintainer, awaiting them; a
-  change to promise 1. Seed-31 caveat: "the widened excuse hides one class the rule used to catch, covered by a unit
-  test instead" (with the seed-31 fix reverted the rule passes and the teller test `b38629044e` fails, 2 tests).
-  Ignoring another tab's claim still fails the rule (pages seeds 1, 5). How often a real browser refuses a tab's
-  every write for 5 s: not measured.
-- **O2 (C2), a skip told before the app subscribes is lost**, and a `local-inbox` reload does not tell it again.
-  Options: (a, chosen, provisional) keep it and state "subscribe before connecting"; (b) hold the notice until a
-  first listener, stalling the conversation up to the notice's lifetime when no one listens, with a shared-web
-  change; (c) tell it again at the next listener without holding deliveries (a bounded replay buffer per page).
-  Not settled: (a) it is a product choice among three behaviours, and "try once for each listener" was said about
-  listeners that exist; (b) the maintainer was told earlier, as decided while building, that the notice would wait
-  for the first subscriber, and this reverses it on the finding that a held notice holds back later messages
-  (shown: `al-session-notice-teller.test.ts:151-189`; the stall under (b) is inferred); (c) it leaves one skip the
-  app is not told open against section 8. Pinned by `al-session-late-track-break-listener.test.ts`. No first-party
-  app is exposed: Relic re-reads after every subscribe (pinned in `relic-hunters-runtime.test.ts`, "round skip told
-  while connecting"); AR Eye and the black-box app do not use the listener.
+- **O1, seed 15: a skip told twice under refused writes.** Ruled: "Keep it as a limit (Recommended)". Not picked:
+  "Narrow the test's excuse", "Never tell twice". The limits page keeps the stated cost: the rule test does not by
+  itself catch a tab that never renews; that bug has its own unit test. As decided overnight: tab A tells a skip, its
+  removal write is refused, its claim renewal is refused, the clock jumps; A's 5 s claim lapses and tab B tells the skip
+  again. A claim the storage will not let you renew cannot be held. Options: (a, chosen overnight) state the limit and
+  let the test accept exactly that case: the telling tab committed nothing on that track for at least the claim's length
+  and the second telling is by a different tab; (b) make the claim survive refused writes (longer lease or renewal
+  retries): moves the window, does not close it; (c) leave seed 15 red. A test oracle change made overnight without the
+  maintainer, since ruled; a change to promise 1. Seed-31 caveat: "the widened excuse hides one class the rule used to
+  catch, covered by a unit test instead" (with the seed-31 fix reverted the rule passes and the teller test `b38629044e`
+  fails, 2 tests). Ignoring another tab's claim still fails the rule (pages seeds 1, 5). How often a real browser
+  refuses a tab's every write for 5 s: not measured.
+- **O2 (C2), a skip told before the app subscribes is lost**, and a `local-inbox` reload does not tell it again. Ruled:
+  "State it: subscribe first (Recommended)". Not picked: "Replay to a late listener", "Hold the notice for a listener".
+  It stays listed as open against Done, as a stated limit. As decided overnight, options: (a, chosen) keep it and state
+  "subscribe before connecting"; (b) hold the notice until a first listener, stalling the conversation up to the
+  notice's lifetime when no one listens, with a shared-web change; (c) tell it again at the next listener without
+  holding deliveries (a bounded replay buffer per page). Not settled overnight: (a) it is a product choice among three
+  behaviours, and "try once for each listener" was said about listeners that exist; (b) the maintainer was told earlier,
+  as decided while building, that the notice would wait for the first subscriber, and this reverses it on the finding
+  that a held notice holds back later messages (shown: `al-session-notice-teller.test.ts:151-189`; the stall under (b)
+  is inferred); (c) it leaves one skip the app is not told open against section 8. Pinned by
+  `al-session-late-track-break-listener.test.ts`. No first-party app is exposed: Relic re-reads after every subscribe
+  (pinned in `relic-hunters-runtime.test.ts`, "round skip told while connecting"); AR Eye and the black-box app do not
+  use the listener.
+- **O5, outage loss (the `buffered-track-drains` rtc failure).** Ruled: "Fix the sender first (Recommended)". Not
+  picked: "Land #1195 now, fix sender next", "State the limit, no sender fix", "Shrink the test burst". The question and
+  options as shown are in D1120. After a short RTC outage the sender resends its backlog out of order, 16 at a time with
+  pauses; a #1195 receiver gives up on an earlier message after 7 to 10.5 s and refuses it as stale when it arrives
+  (hosted: 12 of 66 delivered, 54 refused; locally under a 6x CPU throttle the branch fails 5 of 5, `main` passes 5 of
+  5). The sender fix is draft PR #1214 (D1128): after an outage the sender resends a conversation's backlog oldest
+  first; it lands after #1211. #1195 stays in draft until it lands, then the `buffered-track-drains` cell must pass
+  under the 6x throttle. #1195 changes no cell and no burst.
 - **O3 (C3e), the `lost-stream-start-bounded` lane cell's `entered-2` witness is not restored.** A session states no
   ordering position and no give-up diagnostic, so where no listener is recorded (hosted combined recipe, Hetzner)
   the entry is witnessed only by 2 and 3 in order, 1 absent, and the sender's gap NACK. Restoring it needs a new
@@ -343,19 +358,23 @@ Tasks 1 to 3 are built. Task 3, "the app is told of every skip, in order", was r
   - _Merges._ `main` with #1204 (`d44961d5d6`) and #1210 (`9be3ee300d`); #1210's relay test passes.
   - _Evidence._ Gap rule, 50 seeds in each of 4 modes at `9be3ee300d`: no failure. Breaks B1 to B17, N1 to N3 and
     S31 each fail committed tests.
-- **Left in slice 2.** The hosted full scope on the current head (observation 50596648729 pending); then the ready
-  gate.
+- **Left in slice 2.** The hosted full scope on the current head (observation 50596648729 pending). Ruled
+  2026-12-20 (O5, "Fix the sender first"): #1195 stays in draft until the sender fix (#1214, D1128, after #1211)
+  lands; then the `buffered-track-drains` cell must pass under the 6x CPU throttle; then the ready gate.
 
 Open against Done (section 8), not accepted as limits:
 
-1. A skip told before a listener subscribes (O2): stated, decided overnight, awaiting the maintainer.
+1. A skip told before a listener subscribes (O2): a stated limit, ruled by the maintainer on 2026-12-20 ("State it:
+   subscribe first").
 2. A buffer past 256 held messages: the app hears `onResyncRequired`, not a skip per message.
 3. An unreadable record with no later message: nothing is told (also in the limits of task 3).
 4. A listener that never settles stops its conversation untold (O4).
-5. The N-tab repeat telling under refused writes (O1): a change to promise 1, awaiting the maintainer.
+5. The N-tab repeat telling under refused writes (O1): a change to promise 1, ruled by the maintainer on 2026-12-20
+   ("Keep it as a limit").
 
 Not proven: the `lost-stream-start-bounded` entry witness where no listener is recorded (O3); the relayed cells'
-skip branch live, pending the hosted 15 s re-plan job.
+skip branch live, pending the hosted 15 s re-plan job; `buffered-track-drains` over rtc (O5), which waits for the
+sender fix (#1214) and must pass at 6x.
 
 - **A conversation record the page cannot read.** As ruled: the page deletes the record and the copies held under
   it, tells the app `conversation-broken` once, and the next message enters as a fresh start. Decided while building,
@@ -429,6 +448,9 @@ Notes for slice 3, from this work and its neighbours:
 
 ### Later, outcome-shaped
 
+- **Its own pull request, now, ruled 2026-12-20 (O5): the backlog order after an outage (#1214, D1128).** After an
+  outage the sender resends a conversation's backlog oldest first, built test-first, coordinated with #1211, which
+  owns that code, and landing after it. #1195 waits for it in draft; #1195 and #1212 land later.
 - **Its own pull request, now: the audience check.** On `main` the RTC sender re-sends a message meant for others to a
   neighbour that asks. #1185's records hold the proof and a tried patch. No later slice waits for it.
 - **Slice 3: one report (M3, M8).** A new control replaces the pair and the ordered confirmations between pages over
