@@ -40,19 +40,26 @@ interface HeldRow {
  *   for at most a page of messages (a paged request's follow-up hint is not named). A send row's run names no row; a
  *   pending control's replay names the hint row its commit wrote, through `expediteHint`, in a place of its own.
  * - Once the batch's last ordinary claim began, no place opens until the next selection, and a row named meanwhile is
- *   held (provisional, awaiting ruling). When that claim is a hint, its run names none of its sends: they are
- *   committed rows the next selection claims; a hint `expedite()` claimed already holds a place and names its own. Named then, it would hold open a batch none of whose own claims waits behind
+ *   held (provisional, awaiting ruling). Named then, it would hold open a batch none of whose own claims waits behind
  *   it, while the rows committed meanwhile and its due retries wait for its end (hosted run 50599100565 kept one open
- *   16 s that way). The rows held back go to the next selection's places, oldest first, each held once; a held row
- *   that selection already claimed is dropped, as it runs as the selection's own claim.
+ *   16 s that way). When that last claim is a hint, its run names none of its sends: they are committed rows the next
+ *   selection claims. A hint `expedite()` claimed already holds a place, so it names its own sends.
+ * - The rows held back, each once, go to the next selection's places, oldest first; a held row that selection already
+ *   claimed is dropped, as it runs as the selection's own claim.
  * So an ordinary claim waits behind the rows of at most one place: one named row and every send row a hint's run
  * committed, besides the control turns that already run before it (D947). A selection's dequeued rows that admit as
- * one group all begin with it, before any row is named, so none waits behind one. A claim whose lease the loop found
- * lost never begins, so a row held for it waits for the next selection.
+ * one group all begin with it, before any named row is claimed, so none waits behind one.
+ *
+ * The stretch in which places open, from a selection on, closes only as a begun claim leaves no ordinary claim of its
+ * selection to begin: this sees no batch's end. After a selection of no ordinary claim (an empty or dequeue-only one), or one whose last claim the loop skipped
+ * before it began because its lease was lost, the stretch stays open until the next selection, and one row named then
+ * takes its one place. Between batches the loop ignores that name, and the row, committed work, is selected later as
+ * any row is; while a batch whose last lease was lost still runs, that one row can run after its last begun claim; and
+ * named after the loop started the next batch but before its selection ran, it is claimed ahead of that batch's first
+ * claim, which can then wait behind two places. The slack is that one place, at most one row.
  *
  * Each row is named for its runs: one that answers `retry` past them waits for the batch's release, as any claim
- * does. A row named after the loop started a batch but before its selection ran is claimed by that batch ahead of its
- * first claim, so that claim can wait behind two places: the selection is the first moment this sees.
+ * does.
  */
 export class ALOutboundRepairExpedite {
     private readonly input: ALOutboundRepairExpedite.Input;
