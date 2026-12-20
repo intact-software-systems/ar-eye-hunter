@@ -24,6 +24,9 @@ The main build was e9bc177309. Tablet Rescue started before the library return c
 
 ### Other phone attempts
 
+* **Adventurer succeeded.** The first hold took Rescue to 2/3. Home, a ten-second break and rotation preserved the bridge approach. Continue and another hold [won Rescue](effortless/redoadventurep.jpg). No recovery. Exit was checked separately.
+* **Offline Player succeeded.** Started disconnected, drew a triangle, reopened and used Continue instead of searching the library. Added a crossbar, reopened again and saw both previews update. The [independent reopen](effortless/redoofflinep-reopened.jpg) confirmed 104 cells.
+
 * **Explorer succeeded.** Marked Start on the map. Expected zoom, then sought the southern dock. Overshot on a long hold, shortened turns and rose over submerged steps. Return home landed within two metres. Nearby → Guide me and one short hold confirmed [Start · Arrived](effortless/redoexplorep.jpg). Away from home refers to the fish's home, not the custom pin. Unchanged resident and world.
 * **Collector succeeded.** [Both Pebbles](effortless/redocollectp.jpg) distinguished by Gallery numbers. Tried the first, tested the stick, returned and visited the second. No detour. All original records and both residents unchanged. Identity at destination relies on the card and framing. The separate library test compares coordinates.
 * **Mistake Maker succeeded.** Ellipse created the expected bubble. Undo retained Ellipse, Pencil added [three dots](effortless/redomistakep.jpg). Both layers remained. Only the sketch changed.
@@ -31,6 +34,11 @@ The main build was e9bc177309. Tablet Rescue started before the library return c
 * **Minimal Reader succeeded.** Pencil suggested drawing. Expected Wake to fly directly, read Wake up, Choose how to play, Fly and Return home. Surprised by teal wings. Held the arrow above the bridge and returned without a detour. Reading remained necessary.
 
 ### Other tablet attempts
+
+* **Collector succeeded.** [My library](effortless/redocollectt.jpg) → Try a copy on Gallery 1 → Back → Visit on Gallery 2. Both drawings were named Pebble. Gallery numbers helped. The world showed two fish without the numbers. No detour and both original records and residents unchanged.
+* **Mistake Maker succeeded.** One Undo removed an oversized bubble, keeping Ellipse selected. Pencil added [two scales](effortless/redomistaket.jpg). Only the sketch changed and both layers survived.
+* **Impatient Player partial.** Saw [Saving copy](effortless/redoimpatientt.jpg) and looked for Draw another. Three waits across the 18-second lock, then started a square. [Offline reopen](effortless/redoimpatientt-reopened.jpg) verified one resident and 56 painted cells. No wrong turn.
+* **Minimal Reader succeeded.** Followed the pencil and cube, read Fly under the waves and rose above the bridge with a [single hold](effortless/redominimalt.jpg). Return home took reading. Unexpected teal wings, no detour.
 
 * **Inventor succeeded.** Drew a square and triangle. Group preserved their spacing unexpectedly. Cleared an oversized selection, named the tip, chose Bob and saw it lift. Play showed solid orange. Camera and reversing a mistaken drag revealed motion. Two library originals and two grouped objects, one with a moving part. Group labels wrapped. [Camera replay](effortless.md#4b-reopened--the-first-playable-view).
 * **Adventurer succeeded.** Held Gas, paused at Home, rotated and continued with the same trout, 2/3 and 73 seconds. A second hold and coasting [won Rescue](effortless/redoadventuret.jpg). The vehicle looked sideways and the placed count was unclear. The agent stopped at victory. A separate rotation replay exited to Edit and compared the reopened world.
@@ -51,9 +59,40 @@ These two independent attempts do not replace either partial above. Same return 
 
 | Layout | First tap → choice | Prediction and recovery | Outcome |
 | --- | --- | --- | --- |
-| Phone | [My library](effortless/newreturnp-2.jpg) → Edit in Archipelago on Creation 1 | Expected direct control. [Play showed a close view](effortless/newreturnp-7.jpg). Become fish took one tap. | [Dived with the fish](effortless/newreturnp-9.jpg). Eight taps and a hold, 55.876 seconds including tools. |
-| Tablet | [My library](effortless/newreturnt-2.jpg) → Edit in Archipelago on Creation 2 | Expected to play with the blue stripe. [Play cropped it](effortless/newreturnt-7.jpg). Become fish took one tap. | [Steered it](effortless/newreturnt-9.jpg). Nine taps and a drag, 72.613 seconds including tools. |
+| Phone | [My library](effortless/newreturnp-2.jpg) → Edit in Archipelago on Creation 1 | Expected direct control. [Play showed a close view](effortless/newreturnp-7.jpg). Become fish took one tap. | [Dived](effortless/newreturnp-9.jpg). Eight taps and a hold, 55.876 seconds including tools. |
+| Tablet | [My library](effortless/newreturnt-2.jpg) → Edit in Archipelago on Creation 2 | Expected to play with the blue stripe. [Play cropped it](effortless/newreturnt-7.jpg). Become fish took one tap. | [Swam](effortless/newreturnt-9.jpg). Nine taps and a drag, 72.613 seconds including tools. |
 
-Each saved world retained exactly two swimmers. The only change was the selected resident's sketch. The other resident and both library originals stayed identical. Both chose the first card. The setup has no real elapsed day and supplied no identity beyond “yesterday”. Count the edit and control as demonstrated, recognition as unknown. Future human attempts should use the player's own artwork from an earlier visit.
+Each saved world retained exactly two swimmers. The only change was the selected resident's sketch. The other resident and both library originals stayed identical. Both chose the first card. The setup has no real elapsed day and supplied no identity beyond “yesterday”. The edits are proven. Neither the steering target nor recognition from yesterday can be scored from these attempts alone. Future human attempts should use the player's own artwork from an earlier visit.
 
 Review also found an unexplained disabled Edit during a hidden placement. With a pending placement there is now no second edit invitation. A refused copy has one local explanation and Back to placement. Sixteen browser checks and 112 unit checks passed.
+
+## Comparison with the first round
+
+**Eight successes and two partials out of ten per layout.** No assisted, failed or blocked attempts in this repeat. Six successes on each layout in the first round including the replacement Collector. The original phone round including its blocked attempt had five. The target of nine was missed on both layouts. The two follow-up edits above are separate. Starting the next sheet safely still requires the write to finish. An unintended third resident on the returning phone attempt prevents an integrity pass for the whole round.
+
+The table gives taps / drags / holds / scrolls, then command groups, then first input after the opening frame → elapsed seconds to final evidence. Commands can include several choices. Rotations, typing, waits and reopens are in the narratives. The first inputs advanced the task in each case. Timing includes predictions, tool overhead and creative work. Load before the first interactive frame, active interaction time, art time and tool time cannot be separated. The five-second active target remains unknown. One observation per goal and layout is both its median and maximum.
+
+| Goal | WebKit phone | Chromium tablet |
+| --- | --- | --- |
+| create | 29/8/3/0 · 21 · 18.636 → 146.489 | 23/5/3/0 · 14 · 11.058 → 142.961 |
+| explore | 14/0/11/0 · 19 · 18.926 → 175.67 | 10/0/3/0 · 9 · 9.87 → 83.762 |
+| invent | 21/3/0/0 · 13 · 10.555 → 102.72 | 32/6/0/2 · 25 · 9.088 → 204.607 |
+| return | 19/2/0/0 · 18 · 14.612 → 124.802 | 8/2/0/0 · 8 · 16.901 → 73.577 |
+| collect | 4/1/0/0 · 5 · 15.89 → 41.713 | 4/0/0/0 · 4 · 14.91 → 37.799 |
+| mistake | 6/1/0/0 · 3 · 12.367 → 26.894 | 5/1/0/0 · 3 · 12.309 → 28.492 |
+| adventure | 4/0/2/0 · 7 · 12.694 → 61.261 | 4/0/2/0 · 8 · 18.691 → 77.417 |
+| impatient | 9/2/0/0 · 9 · 9.69 → 58.923 | 6/2/0/0 · 9 · 10.132 → 82.965 |
+| minimal | 5/1/1/0 · 7 · 10.15 → 56.061 | 6/1/1/0 · 8 · 13.337 → 75.078 |
+| offline | 2/2/0/0 · 6 · 12.526 → 56.054 | 2/2/0/0 · 5 · 8.172 → 50.329 |
+
+Phone median and maximum elapsed seconds changed from 69.219 and 230.552 to 60.092 and 175.670. Tablet went from 75.982 and 286.799 to 76.248 and 204.607. The slowest attempts shifted from Creator to phone Explorer and tablet Inventor. Direction changes and finding the path back on the water, then grouping and viewing a moving invention, merit physical observation. No claim of a faster interface from these small samples.
+
+### First choices on busy screens
+
+The first Creator on each layout originally put three subjects on one sheet. Both repeat Creators drew just one before starting another. Neither needed Draw mine. Both returning artists now chose Fill without hunting for a selector. Both still chose Edit a copy before the resident shortcut, then two new participants chose Edit in Archipelago. Both Collectors went straight from the named library card to Try a copy. The repeated delay remained the strongest reason to look elsewhere. Home stayed safe. Keep the write guard. Do not count waiting as simultaneous drawing.
+
+Both Creators saved a swimmer, an airborne object with Fly at height 4 and a ground object at height 0. The phone house used wheels and the tablet house had a Walk gait. Neither run ended with an extra resident. Stored activities and interaction logs were checked separately.
+
+### A dive cannot prove which fish the player controls
+
+The phone artist edited the first swimmer in the saved world. The tablet artist edited the second. Both saw the expected colours on the model and could dive. A separate reproduction named the first fish Guppy and the second Minnow. After visiting or editing Guppy, Follow fish → Become fish → Return to shore → Edit fish opened Minnow on both layouts. All four cases failed. Treat this as a wrong return even if the player could not distinguish the two on screen.
