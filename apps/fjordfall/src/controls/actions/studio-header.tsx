@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useRef } from 'react';
 import { useCreationBack } from './creation-back.ts';
+import { ResumePaper } from './resume-paper.tsx';
 
 import { FieldGuide } from '../../drawing/guide/field-guide.tsx';
 import type { useChallenge } from '../../drawing/guide/use-challenge.ts';
@@ -80,6 +81,11 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                 <button aria-pressed={mode === 'Draw'} onClick={() => studio.mode('Draw')}>
                     <Pencil />Draw
                 </button>
+                {!studio.room && !studio.snapshot().world.game && (mode === 'Build'
+                    ? <button className="another-drawing" onClick={() => void studio.freshPaper()}>Draw another</button>
+                    : mode === 'Draw'
+                    ? <ResumePaper studio={studio} />
+                    : null)}
                 <button aria-pressed={mode === 'Create'} onClick={() => studio.mode('Create')}>
                     <Boxes />
                     <span>Create 3D</span>
@@ -153,7 +159,7 @@ function EnterWorld({ studio, audio, resume }: Pick<StudioHeaderProps, 'studio' 
 
 function SaveState({ studio, showWorlds }: { studio: Studio; showWorlds: () => void; }) {
     const room = studio.room;
-    const { status, draftSaving, draftSaveFailed, mode, draftNotice, noticeKind } = studio.snapshot();
+    const { pending, status, draftSaving, draftSaveFailed, mode, draftNotice, noticeKind } = studio.snapshot();
     if (room) {
         return (
             <button className="save" onClick={showWorlds}>
@@ -169,7 +175,8 @@ function SaveState({ studio, showWorlds }: { studio: Studio; showWorlds: () => v
     const checking = status === 'Saved' && (draftSaveFailed || creating && !!draftNotice);
     const saving = status === 'Saving' || status === 'Saved' && (draftSaving || studio.savingPlacement);
     const failed = status === 'Retry' || status === 'Conflict' || checking;
-    const label = checking ? 'Check draft' : saving ? 'Saving' : status;
+    const preview = mode === 'Build' && pending && !saving && !failed;
+    const label = checking ? 'Check draft' : saving ? 'Saving' : preview ? 'Preview' : status;
     let detail: string = label;
     if (studio.savingPlacement) {
         detail = 'Saving copy';
@@ -184,6 +191,7 @@ function SaveState({ studio, showWorlds }: { studio: Studio; showWorlds: () => v
             aria-live={noticeKind === 'saving-copy' ? 'off' : undefined}
             role={failed ? 'alert' : 'status'}
             data-saving={saving}
+            data-preview={!!preview}
         >
             {status === 'Retry' && <span>Failed</span>}
             <button

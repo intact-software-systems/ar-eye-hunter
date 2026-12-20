@@ -45,6 +45,18 @@ export function PlaybackBar(controls: PlaybackControls) {
             <div className="hud top">
                 {session.home && <HomeButton studio={studio} home={session.home} input={input} />}
                 {canAdjust && <PlayMenu {...controls} />}
+                {canAdjust && !world.game && (
+                    <button
+                        className="play-draw"
+                        onClick={() => {
+                            input.clear();
+                            session.remember();
+                            void studio.freshPaper();
+                        }}
+                    >
+                        Draw
+                    </button>
+                )}
                 {props.backHome
                     ? <button onClick={props.backHome}>Back home</button>
                     : <PlayControls studio={studio} input={input} reset={canAdjust ? undefined : reset} />}

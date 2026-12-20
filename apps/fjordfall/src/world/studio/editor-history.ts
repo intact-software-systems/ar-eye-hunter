@@ -94,3 +94,24 @@ export function history(session: StudioSession, redo: boolean) {
         session.publish(previous);
     }
 }
+
+export function homeInPlay(session: StudioSession, before: WorldObject, kept: WorldObject | undefined) {
+    const view = session.view;
+    if (
+        session.archiving || session.room || view.mode !== 'Play' || view.testing || view.busy || view.world.game ||
+        view.status !== 'Saved' || !view.world.objects.includes(before)
+    ) {
+        return 'Wait for saving or return to the creation.';
+    }
+    if (kept) {
+        if (kept.id !== before.id) {
+            return 'Return to the creation.';
+        }
+        const world = replaceObject(view.world, kept);
+        if (!recordChange(session, { world, view, token: undefined })) {
+            return session.view.notice || 'Choose a clear spot.';
+        }
+    }
+    session.released = before.swim ? { visit: before.id, action: 'Become' } : before.id;
+    return '';
+}

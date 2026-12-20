@@ -51,3 +51,6 @@
     .play .play-options .play-tools { grid-template-columns:repeat(auto-fit,minmax(103px,1fr)); }
     .play-tools button {font-size:14px;}
 }
+
+.play .hud.top .play-draw { min-height:44px;min-width:44px;padding:3px;color:var(--mint);font-size:13px; }
+.play:has(.play-draw) .play-navigation {max-width:calc(100% - 220px);}

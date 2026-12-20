@@ -1,0 +1,48 @@
+import { expect, test, type Page } from '@playwright/test';
+import { button, worldFile } from './studio-controls.ts';
+
+async function tap(page: Page, ...steps: string[]) {
+    for (const label of steps) {
+        await button(page, label).click({ timeout: 3600 });
+    }
+}
+
+test('start a second drawing from Build and a third in Play without replacing the first', async ({ page }) => {
+    await page.goto('/');
+    await tap(page, 'Start drawing', 'Try the trout', 'Place drawing', 'Place');
+    const before = (await worldFile(page)).world;
+    await tap(page, 'Close', 'Draw another', 'Draw mine');
+    expect((await worldFile(page)).world).toEqual(before);
+    await tap(page, 'Close', 'Enter world', 'Draw', 'Draw mine');
+    expect((await worldFile(page)).world).toEqual(before);
+});
+
+test('switch two unfinished drawings and recover the pending pose offline', async ({ page, context }) => {
+    await page.goto('/');
+    await tap(
+        page,
+        'Start drawing',
+        'Try the trout',
+        'Place drawing',
+        'Rotate',
+        'Try nearby land',
+        'Draw another',
+        'Draw mine'
+    );
+    await page.getByLabel('Drawing canvas').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const second = (await worldFile(page)).world;
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await context.setOffline(true);
+    await page.reload();
+    await tap(page, 'Resume drawing', 'Resume 1', 'Place');
+    const placed = (await worldFile(page)).world;
+    expect(placed.objects).toHaveLength(1);
+    expect(placed.objects[0].turns).toBe(1);
+    await tap(page, 'Close', 'Draw another', 'Resume drawing', 'Resume 1');
+    const after = (await worldFile(page)).world;
+    expect(after.objects).toEqual(placed.objects);
+    expect(after.sketch).toEqual(second.sketch);
+});
