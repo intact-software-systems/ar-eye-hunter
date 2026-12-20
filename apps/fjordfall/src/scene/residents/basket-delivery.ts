@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { picnicAtMarket } from '../../games/picnic.ts';
 import type { PlayFrame } from '../../play/solo-play.ts';
 import { VillageWalk } from '../../play/village-walk.ts';
 import type { FjordWorld } from '../../world/fjord-world.ts';
@@ -8,6 +9,7 @@ import type { ResidentEncounter } from './resident-encounter.ts';
 export class BasketDelivery extends THREE.Group {
     delivered = false;
     moving = false;
+    private readonly packed: boolean;
     private readonly walk: VillageWalk;
     readonly destination = new THREE.Vector3(0, .9, -5);
 
@@ -17,7 +19,11 @@ export class BasketDelivery extends THREE.Group {
         if (market) {
             this.destination.set(market.x, .9, market.z);
         }
+        this.packed = world.objects.some((item) => item.id === 'picnic-basket');
         this.walk = new VillageWalk(world);
+        if (this.packed) {
+            return;
+        }
         const weave = new THREE.MeshLambertMaterial({ color: 0xffb834 });
         const tub = new THREE.Mesh(new THREE.CylinderGeometry(.31, .24, .29, 10), weave);
         const handle = new THREE.Mesh(new THREE.TorusGeometry(.25, .035, 6, 12, Math.PI), weave);
@@ -34,7 +40,8 @@ export class BasketDelivery extends THREE.Group {
     }
 
     place(root: THREE.Group, frame: PlayFrame, view: ResidentEncounter.View) {
-        const point = this.walk.advance(frame.tick, frame.poses);
+        const point = this.packed ? this.findPicnic(frame) : this.walk.advance(frame.tick, frame.poses);
+
         this.delivered = point.delivered;
         this.moving = !point.delivered && point.z < 5;
         root.visible = true;
@@ -47,6 +54,15 @@ export class BasketDelivery extends THREE.Group {
         root.rotation.y = this.moving ? Math.PI : 0;
         this.position.set(-.68, point.delivered ? .15 : .42, .2);
         return view.walker && Math.hypot(view.walker.x - point.x, view.walker.z - point.z) < 5;
+    }
+
+    private findPicnic(frame: PlayFrame) {
+        const basket = frame.poses.find((pose) => pose.id === 'picnic-basket');
+        const market = frame.poses.find((pose) => pose.id === 'market');
+        if (basket && market && picnicAtMarket(basket, market)) {
+            return { x: market.x - .85, z: market.z + 1, y: 0, delivered: true };
+        }
+        return { x: 0, z: 5, y: 0, delivered: false };
     }
 
     dispose() {

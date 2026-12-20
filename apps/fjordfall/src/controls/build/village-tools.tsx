@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 
 import { isLittleFjordVillage, villagePlank } from '../../games/little-fjord-village.ts';
+import { packBasket, spreadBlanket } from '../../games/picnic.ts';
 import { openForBusiness } from '../../games/village-business.ts';
 import { villageUses } from '../../library/village/village-part.ts';
 import { assignUse, seatFits } from '../../play/village-use.ts';
@@ -66,6 +67,7 @@ export function VillageTools({ studio, remember, close, ready }: Tools) {
             <summary>Village</summary>
             <VillageResidents id={world.id} />
             <p role="status">{notice || crossing.hint}</p>
+            <Picnic world={world} keep={keep} ready={ready} />
             <MarketVisit world={world} ready={ready} keep={keep} />
             {crossing.route && !world.objects.some((item) => item.id === 'port-lever') && (
                 <button
@@ -92,6 +94,32 @@ export function VillageTools({ studio, remember, close, ready }: Tools) {
             <VillageJobs world={world} keep={keep} message={message} />
         </details>
     );
+}
+
+function Picnic(
+    { world, keep, ready }: {
+        readonly world: FjordWorld;
+        readonly keep: (next: FjordWorld) => void;
+        readonly ready: boolean;
+    }
+) {
+    const residents = useResidentChoice();
+    if (!residents.visible || world.objects.some((item) => item.id === 'picnic-blanket')) {
+        return null;
+    }
+    const packed = world.objects.some((item) => item.id === 'picnic-basket');
+    if (ready) {
+        return <button onClick={() => keep(spreadBlanket(world))}>Keep the picnic at the market</button>;
+    }
+    if (packed) {
+        return (
+            <p>
+                Carry the basket by the workshop or lift it with a machine. Set it down within two metres of the market,
+                then open Village.
+            </p>
+        );
+    }
+    return <button onClick={() => keep(packBasket(world))}>Pack a picnic basket</button>;
 }
 
 function VillageResidents({ id }: { readonly id: string; }) {
