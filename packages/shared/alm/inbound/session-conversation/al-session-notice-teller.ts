@@ -41,8 +41,8 @@ export namespace ALSessionNoticeTeller {
 /**
  * Tells a session's app the notices of one conversation once, across its lanes and tabs: it claims them in the record,
  * tells them, then removes them and moves the progress past them, which lets the deliveries after them go. A removal
- * that loses leaves the claim, which this lane alone removes without telling again; a page that closes before it is
- * told again after a reload, by whichever lane looks once the claim ends.
+ * that loses leaves the claim, which this lane renews and removes at its next look without telling again; a page that
+ * closes before it is told again after a reload, by whichever lane looks once the claim ends.
  */
 export class ALSessionNoticeTeller {
     private readonly dependencies: ALSessionNoticeTeller.Dependencies;
@@ -53,40 +53,36 @@ export class ALSessionNoticeTeller {
         this.dependencies = dependencies;
     }
 
-    /** Whether it wrote: a claim or a removal that committed. */
+    /**
+     * Whether it wrote: the claim committed. Each look claims anew, so a look that tries a lost removal again renews the
+     * claim: a lane that keeps running keeps its notices.
+     */
     async tell(input: ALSessionNoticeTeller.TellInput): Promise<boolean> {
         const { read, look } = input;
         const { effectWorkerId, memory } = this.dependencies;
-        const ownedUntilMs = input.notices.flatMap(({ telling }) =>
-            telling !== null && telling.workerId === effectWorkerId && telling.untilMs > read.nowMs
-                ? [telling.untilMs]
-                : []
-        );
-        const owned = ownedUntilMs.length === input.notices.length;
-        const claimUntilMs = owned ? Math.min(...ownedUntilMs) : read.nowMs + AL_SESSION_TELLING_LEASE_MS;
-        if (!owned) {
-            const claimed = toALSessionClaimedConversation(read.conversation!, input.notices, {
-                workerId: effectWorkerId,
-                untilMs: claimUntilMs
-            });
-            const status = await this.commit(input.track, [{
-                kind: 'set-ordering',
-                trackKey: read.trackKey,
-                snapshot: claimed
-            }], look);
-            if (status !== 'committed') {
-                memory.rememberLostCommit(read.trackKey, look, read.nowMs);
-                return false;
-            }
+        const claimUntilMs = read.nowMs + AL_SESSION_TELLING_LEASE_MS;
+        const claimed = toALSessionClaimedConversation(read.conversation!, input.notices, {
+            workerId: effectWorkerId,
+            untilMs: claimUntilMs
+        });
+        const status = await this.commit(input.track, [{
+            kind: 'set-ordering',
+            trackKey: read.trackKey,
+            snapshot: claimed
+        }], look);
+        if (status !== 'committed') {
+            memory.rememberLostCommit(read.trackKey, look, read.nowMs);
+            return false;
         }
         for (const notice of input.notices) {
             // A lane held past its claim, a frozen tab, leaves the notice to the lane that may have claimed it since.
             if (this.dependencies.clock.nowMs() >= claimUntilMs) {
-                return !owned;
+                return true;
             }
             this.tellOnce(read.trackKey, read.conversation!, notice);
         }
-        return await this.remove(read.trackKey, input.notices, look) || !owned;
+        await this.remove(read.trackKey, input.notices, look);
+        return true;
     }
 
     private tellOnce(trackKey: string, conversation: ALSessionConversation, notice: ALSessionNotice): void {
