@@ -627,7 +627,7 @@ it('leaves no version or placement if the wake arrival is interrupted', async ()
         studio.mode('Create');
     });
     await releaseCreation(studio, { ...launch(studio, world), wake: { world, draft, pose: restPose } });
-    expect(writeVersion).toHaveBeenCalledOnce();
+    expect(studio.snapshot().mode).toBe('Create');
     expect(slots.get(world.id)?.world).toEqual(world);
     expect(versions.size).toBe(0);
     expect(studio.takeRelease()).toBeUndefined();

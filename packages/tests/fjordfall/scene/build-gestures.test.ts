@@ -100,7 +100,9 @@ function workshopStudio(change: Partial<StudioView>) {
         room: undefined,
         gridSnap: false,
         terrainTool: vi.fn(),
-        preview: vi.fn(),
+        preview(pending: typeof item) {
+            view = { ...view, pending };
+        },
         pickTarget: vi.fn(),
         reshape(next: typeof item) {
             this.sketch = next.sketch;
@@ -438,11 +440,11 @@ it('pans across empty ground during placement while a tap parks the preview', ()
     pointer('pointerdown', -10);
     pointer('pointermove', -25);
     pointer('pointerup', -25);
-    expect(studio.preview).not.toHaveBeenCalled();
+    expect(studio.snapshot().pending).toEqual(item);
     expect(scene.pinch).toHaveBeenCalledWith(-15, 0, 1);
     pointer('pointerdown', -25);
     pointer('pointerup', -25);
-    expect(studio.preview).toHaveBeenCalledWith(parked);
+    expect(studio.snapshot().pending).toEqual(parked);
 });
 
 it('holds still on a preview tap and pans at the edge only when dragging the preview', () => {
@@ -451,10 +453,10 @@ it('holds still on a preview tap and pans at the edge only when dragging the pre
     scene.placement.mockReturnValue(parked);
     pointer('pointerdown', 50);
     pointer('pointerup', 50);
-    expect(studio.preview).not.toHaveBeenCalled();
+    expect(studio.snapshot().pending).toEqual(item);
     pointer('pointerdown', 50);
     pointer('pointermove', 98);
     pointer('pointerup', 98);
-    expect(studio.preview).toHaveBeenCalledWith(parked);
+    expect(studio.snapshot().pending).toEqual(parked);
     expect(scene.pinch.mock.calls[0][0]).toBeLessThan(0);
 });

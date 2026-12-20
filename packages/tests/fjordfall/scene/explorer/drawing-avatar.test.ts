@@ -71,9 +71,10 @@ it('moves and expresses all three gestures without moving the participant or acc
 it('keeps the travel kit and gestures steady with reduced motion, disposing only its own resources', () => {
     const avatar = new DrawingAvatar(boot, material);
     const surface = avatar.creation.pieces[0].surface.mesh;
-    const geometry = vi.fn(), texture = vi.fn();
-    surface.geometry.addEventListener('dispose', geometry);
-    material.map!.addEventListener('dispose', texture);
+    const released: string[] = [];
+    const releaseTexture = () => released.push('shared texture');
+    surface.geometry.addEventListener('dispose', () => released.push('avatar geometry'));
+    material.map!.addEventListener('dispose', releaseTexture);
     const still = { walking: true, reduced: true };
     avatar.pose(.5, { ...still, gesture: { name: 'Wave', progress: .2 } });
     const start = bounds(avatar);
@@ -81,9 +82,8 @@ it('keeps the travel kit and gestures steady with reduced motion, disposing only
     expect(bounds(avatar)).toEqual(start);
     expect(avatar.creation.travel).toBeDefined();
     avatar.dispose();
-    expect(geometry).toHaveBeenCalledOnce();
-    expect(texture).not.toHaveBeenCalled();
-    material.map!.removeEventListener('dispose', texture);
+    material.map!.removeEventListener('dispose', releaseTexture);
+    expect(released).toEqual(['avatar geometry']);
 });
 
 it('walks on the drawing’s own jointed legs without lifting both boots', () => {

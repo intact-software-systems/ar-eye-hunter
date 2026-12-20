@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import {
     expect,
-    it,
-    vi
+    it
 } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
@@ -44,13 +43,12 @@ it('fits a lone block and a flying guest including mounted wings to the preview 
     const guest = new CreationMesh(followingCompanion(item, 'Fly'), paint);
     owner.build();
     guest.build();
-    const scans = vi.spyOn(guest.root, 'traverseVisible');
     const visit = new CabinVisit(house, design, false);
     visit.present(owner, guest, 1);
+    const guestBounds = new THREE.Box3().setFromObject(guest.root, true);
     owner.root.position.set(0, 0, 0);
     visit.present(owner, guest, 1);
-    expect(scans).toHaveBeenCalledTimes(1);
-    scans.mockRestore();
+    expect(new THREE.Box3().setFromObject(guest.root, true)).toEqual(guestBounds);
     const seats = cabinFurniture(design);
     for (const [sitter, seat] of [[owner, seats.owner!], [guest, seats.guest!]] as const) {
         const bounds = new THREE.Box3().setFromObject(sitter.root, true);

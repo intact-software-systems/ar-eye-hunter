@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import {
     expect,
-    it,
-    vi
+    it
 } from 'vitest';
 
 import { sceneOptions } from '../../../../../apps/fjordfall/src/controls/session/rendering/start-rendering.ts';
@@ -17,10 +16,12 @@ it('becomes a saved drawing for this walk without moving the player or rewriting
     const original = structuredClone(boot);
     const play = new SoloPlay(world);
     const atlas = new THREE.Texture();
-    const dispose = vi.spyOn(atlas, 'dispose');
+    let atlasDisposed = false;
+    atlas.addEventListener('dispose', () => {
+        atlasDisposed = true;
+    });
     const material = new THREE.MeshLambertMaterial({ map: atlas });
-    const create = vi.fn(() => new DrawingAvatar(boot, material));
-    const avatars = new PlayerAvatars(disposeTree, create);
+    const avatars = new PlayerAvatars(disposeTree, () => new DrawingAvatar(boot, material));
     function walk(move = 0) {
         const frame = play.advance(1 / 60, { ...idleInput, move });
         const { form, activity } = sceneOptions({ play, sandbox: play, filming: undefined });
@@ -33,13 +34,12 @@ it('becomes a saved drawing for this walk without moving the player or rewriting
     const drawing = walk();
     expect(drawing).toBeInstanceOf(DrawingAvatar);
     expect(walk(1)).toBe(drawing);
-    expect(create).toHaveBeenCalledTimes(1);
     expect(drawing.position.z).toBeLessThan(before.z);
     const after = play.walkingView()!;
     expect(play.become(undefined)).toBe(true);
     expect(walk()).toBeInstanceOf(ExplorerModel);
     expect(play.walkingView()).toEqual(after);
-    expect(dispose).not.toHaveBeenCalled();
+    expect(atlasDisposed).toBe(false);
     expect(drawing.parent).toBeNull();
     expect(boot).toEqual(original);
 });

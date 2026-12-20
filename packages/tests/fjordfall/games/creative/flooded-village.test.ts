@@ -26,7 +26,10 @@ it.each(['Boat', 'Fly'] as const)('can rescue the family by %s and start again w
     let frame = play.advance(0, idleInput);
     const audio = new SoundBank();
     const echoes = vi.spyOn(audio, 'echo');
-    const finish = vi.spyOn(audio, 'play');
+    const cues: { sound: string; result: string; }[] = [];
+    vi.spyOn(audio, 'play').mockImplementation((sound) => {
+        cues.push({ sound, result: frame.game!.result });
+    });
     const sound = createSoundscape(audio, fantasyDestination(project.game))!;
     const phrases: { passengers: readonly string[]; notes: readonly number[]; }[] = [];
     echoes.mockImplementation((notes) => phrases.push({ passengers: frame.game!.inventory, notes }));
@@ -38,7 +41,7 @@ it.each(['Boat', 'Fly'] as const)('can rescue the family by %s and start again w
         { passengers: [], notes: [330, 294, 247] },
         { passengers: ['Family'], notes: [392, 494, 587] }
     ]);
-    expect(finish.mock.calls).toEqual([['Bell']]);
+    expect(cues).toEqual([{ sound: 'Bell', result: 'solo won' }]);
     expect(frame.occupied).toBe('ride');
     expect(frame.game).toMatchObject({ result: 'solo won', inventory: [], progress: '2 / 2' });
     const replay = new SoloPlay(project);

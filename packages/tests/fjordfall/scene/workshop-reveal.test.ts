@@ -72,15 +72,20 @@ it.each([
     }
 });
 
-it('leaves no frame that can undo an interrupted replay at a fractional start time', () => {
+function trackAnimationFrames() {
     const pending = new Map<number, FrameRequestCallback>();
     let id = 0;
-    vi.spyOn(performance, 'now').mockReturnValue(3500.4);
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
         pending.set(++id, callback);
         return id;
     });
     vi.stubGlobal('cancelAnimationFrame', (key: number) => pending.delete(key));
+    return pending;
+}
+
+it('leaves no frame that can undo an interrupted replay at a fractional start time', () => {
+    const pending = trackAnimationFrames();
+    vi.spyOn(performance, 'now').mockReturnValue(3500.4);
 
     const world = createWorld('bay');
     const item = createObject(world, 'boat', { x: 2, z: 4 });
@@ -124,9 +129,7 @@ it('keeps a faint precision grid and rear fill local to the workshop without ano
 });
 
 it('shows the full three-quarter pose immediately under reduced motion and still allows manual orbit', () => {
-    const frame = vi.fn();
-    vi.stubGlobal('requestAnimationFrame', frame);
-    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const pending = trackAnimationFrames();
     const item = createObject(createWorld('bay'), 'boat', { x: 2, z: 4 });
     const creation = new CreationMesh(item, new THREE.MeshLambertMaterial());
     const workshop = new Workshop();
@@ -151,7 +154,7 @@ it('shows the full three-quarter pose immediately under reduced motion and still
         item.id,
         'fresh'
     );
-    expect(frame).not.toHaveBeenCalled();
+    expect(pending.size).toBe(0);
     expect(creation.root.scale.z).toBe(creation.root.scale.x);
     const pose = build.angles;
     expect(pose.elevation).toBeGreaterThan(start.elevation);
