@@ -205,14 +205,24 @@ const TOLD_IN_EVERY_RUN = [
     'relayed-gap-renewal'
 ] as const;
 
-/** Each role's command names, nested ones included, without the guards only a recording connect earns. */
-function toUnguardedNames(scenario: AlmConformanceScenario): readonly (readonly string[])[] {
+/**
+ * Each role's commands, nested ones included, without what only a recording connect earns: the guards, and the
+ * connect's listener flag.
+ */
+function toUnguardedCommands(scenario: AlmConformanceScenario): readonly (readonly RallarBlackBoxTestCommand[])[] {
     return [scenario.sender, scenario.receiver, scenario.recipientB].map((recipe) =>
-        recipe === undefined
-            ? []
-            : toNestedCommands(recipe.commands).map((command) => (command.commandId ?? '').replace(`${recipe.recipeId}-`, ''))
-                .filter((name) => !name.startsWith('none-told-'))
+        toNestedCommands(recipe?.commands ?? [])
+            .filter((command) => !(command.commandId ?? '').startsWith(`${recipe?.recipeId}-none-told-`))
+            .map(toUnlistenedCommand)
     );
+}
+
+function toUnlistenedCommand(command: RallarBlackBoxTestCommand): RallarBlackBoxTestCommand {
+    if (command.kind !== 'rtc.connect' || command.rallar === undefined) {
+        return command;
+    }
+    const { trackBreakListener: _, ...rallar } = command.rallar;
+    return { ...command, rallar };
 }
 
 describe('a cell that waits for its told skips in every run', () => {
@@ -225,7 +235,7 @@ describe('a cell that waits for its told skips in every run', () => {
 
         expect(cells.length).toBeGreaterThan(0);
         for (const { unrecorded, recorded } of cells) {
-            expect(toUnguardedNames(unrecorded), recorded.receiver.recipeId).toEqual(toUnguardedNames(recorded));
+            expect(toUnguardedCommands(unrecorded), recorded.receiver.recipeId).toEqual(toUnguardedCommands(recorded));
         }
     });
 });

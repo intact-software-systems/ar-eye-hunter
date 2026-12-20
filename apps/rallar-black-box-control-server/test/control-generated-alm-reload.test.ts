@@ -368,7 +368,8 @@ for (const carrier of REPAIR_EXHAUSTED_UNDELIVERED_CARRIERS) {
     // replay in the lane's order around that gate: the first send through its admission, both recipients' arrival and
     // cue, then the rest, which starts with the sender's waits for those cues.
     test(`the ${carrier} repair-exhausted trio keeps the hold, spends each requester's budget of one and reads the second send skipped on a renewal`, async () => {
-        const { sender, receiver, recipientB } = findCatalogScenario(toCatalogInput(carrier), 'repair-exhausted');
+        // The recipients record their told skips, as the lane's do; the cell waits for the give-up it is told.
+        const { sender, receiver, recipientB } = findCatalogScenario({ ...toCatalogInput(carrier), trackBreakListener: 'record' }, 'repair-exhausted');
         assert(recipientB);
         const ports = new AlmReloadPorts(true, createFixtureParticipants(true));
         const firstSendEnd = `alm-${carrier}-repair-exhausted-sender-assert-admitted-1`;

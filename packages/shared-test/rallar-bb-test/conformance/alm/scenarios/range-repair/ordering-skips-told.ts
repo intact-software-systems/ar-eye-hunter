@@ -35,16 +35,17 @@ const LATEST_GIVE_UP_MS =
 const EXPIRING_THIRD_TTL_MS = 4_000;
 
 /**
- * A browser session tells its app every message it skips, in its place among the deliveries (plan slice 2, task 6).
- * The sender's second send is held by its message id for good, so nothing repairs the gap the third reveals. The third
+ * A browser session tells its app every message it skips, in its place among the deliveries (plan slice 2, task 6). The
+ * sender's second send is held by its message id for good, so nothing repairs the gap the third reveals. The third
  * states a lifetime of 4 s, the fourth the default. The receiver delivers the first, holds the third and fourth behind
  * the gap and asks for the second; 7 to 10.5 s after the gap it gives it up (the wait ruled on 2026-12-17) and tells
  * `gave-up` for 2, then finds the third past its lifetime and tells `held-message-expired` for 3, then delivers the
  * fourth. So its app reads 1 and 4 in order and nothing more, and it was told both skips. Only the lane runs this cell,
- * and it records track breaks: the hosted entries withhold it, and a run that recorded none would fail the waits. The gap opens only once the receiver cued that it delivered the first: a page that passed nothing yet would
- * tell `started-here` instead (`lost-stream-start-bounded` proves that). The second is released only once the receiver
- * cued that it delivered the fourth, so its late copy is refused below the receiver's position. Over `rtc` alone: over `ws` the WS server
- * orders the track and keeps the gap open, unchanged by this slice.
+ * and it records track breaks: the hosted entries withhold it, and a run that recorded none would fail the waits. The
+ * gap opens only once the receiver cued that it delivered the first: a page that passed nothing yet would tell
+ * `started-here` instead (`lost-stream-start-bounded` proves that). The second is released only once the receiver cued
+ * that it delivered the fourth, so its late copy is refused below the receiver's position. Over `rtc` alone: over `ws`
+ * the WS server orders the track and keeps the gap open, unchanged by this slice.
  */
 export const orderingSkipsTold: AlmConformanceScenarioDefinition = {
     scenarioId: 'ordering-skips-told',

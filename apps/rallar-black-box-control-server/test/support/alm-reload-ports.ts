@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import type { BlackBoxRallarDeliveryObservation } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
 import { decodeBlackBoxRallarConfigFields } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-connection-config.ts';
 import type { RallarBlackBoxTestMessagesReceivedResultValue } from '@shared-test/rallar-bb-test/alm/rallar-black-box-alm-result-values.ts';
+import { ALM_TOLD_SKIP_TOPIC } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-diagnostic-waits.ts';
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestCommandOutcome,
@@ -257,6 +258,8 @@ export class AlmReloadPorts {
     private readonly memberSendHandles = new Set<string>();
     /** Whether the receiver's connect installed the recording recovery owner on its channel. */
     recoveryOwnerInstalled = false;
+    /** The pages whose connect installed the recording track break listener, which alone state a told skip. */
+    private readonly trackBreakListeners = new Set<PortRole>();
     private deliveries = 0;
     private readonly volatileSessions: Readonly<Record<PortRole, AlmReloadVolatileSession>> = {
         sender: new AlmReloadVolatileSession(AL_VOLATILE_SESSION_LIMITS),
@@ -437,6 +440,12 @@ export class AlmReloadPorts {
         this.acceptedLayoutSince.set(role, this.now);
         if (role === 'receiver') {
             this.recoveryOwnerInstalled = command.rallar?.recoveryOwner === 'record';
+        }
+        if (command.rallar?.trackBreakListener === 'record') {
+            this.trackBreakListeners.add(role);
+        }
+        else {
+            this.trackBreakListeners.delete(role);
         }
         if (role === 'sender') {
             const namedLimits = command.rallar?.almPublicationLimits;
@@ -1170,7 +1179,7 @@ export class AlmReloadPorts {
      * after the gap opened, unstretched, and hands on the successors it held behind it. The model gives up only once a
      * request found the sender's repair budget spent: its clock jumps past every interval before a repair that is
      * still owed lands, which a page does not see. Over WS the server orders the track and keeps waiting. Each receiver
-     * tells its app the skip, as its recording listener states it.
+     * still in the room tells its app the skip, which only a page whose connect installed the recording listener states.
      */
     private giveUpSessionGap(held: PortMessage): void {
         const { gapRevealedAtMs } = held;
@@ -1183,7 +1192,9 @@ export class AlmReloadPorts {
         }
         held.givenUp = true;
         for (const role of held.recipientRoles) {
-            this.recordToldGiveUp(role, held);
+            if (this.trackBreakListeners.has(role) && !this.group.left.has(role)) {
+                this.recordToldGiveUp(role, held);
+            }
         }
         this.releaseBuffered(held);
     }
@@ -1192,7 +1203,7 @@ export class AlmReloadPorts {
         const { orderingKey, seq } = held.command;
         this.toRuntime(role).recordEvent({
             kind: 'diagnostic',
-            topic: 'rallar.browser.messages.ordering_track_break',
+            topic: ALM_TOLD_SKIP_TOPIC,
             payload: {
                 data: {
                     orderingKey,

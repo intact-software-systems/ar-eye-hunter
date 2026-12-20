@@ -1040,8 +1040,8 @@ handles `acknowledged`. `lost-stream-start-bounded` runs over `rtc` alone, since
 by another rule: it proves the bounded hold. The sender holds send 1 by its message id, sends 2 and 3 and waits for the
 gap NACK about its track, then keeps the hold until the receiver cues that it entered (a cue on the cell's own cue
 type, which the sender subscribes in its arming run). The receiver, a browser session, gives the gap up 7 to 10.5 s
-after it opened and states no `entered` position for it; it waits for its app to be told `started-here` for 1,
-which every run of the cell records (only the lane runs it, and the lane records track breaks). It then reads 2 and 3 in sequence order within a budget that covers the give-up, cues,
+after it opened and states no `entered` position for it; it waits for its app to be told `started-here` for 1, which
+every run of the cell records (only the lane runs it, and the lane records track breaks). It then reads 2 and 3 in sequence order within a budget that covers the give-up, cues,
 proves the absence of a third arrival while the sender releases send 1, and reads send 1 refused `before-entry` (prior
 `0`). The sender reads handle 1 `failed`. `ordering-skips-told` (in the range repair cells, over `rtc` alone) holds
 send 2 by its message id, sends 3 with a 4 s lifetime and 4 with the default once the receiver cued that it delivered
