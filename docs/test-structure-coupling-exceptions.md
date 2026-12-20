@@ -6905,6 +6905,21 @@ moved or changed test.
       }
     },
     {
+      "id": "ar-eye-director-poll-stops-on-unmount",
+      "domain": "AR Eye Hunter director succession",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "An unmounted arena reads the director's status no more: its director poll interval is cleared with the page's subscriptions.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#reads the director's status no more once its arena unmounts",
+      "coverageRelation": "The test renders a connected arena, lets the poll run, unmounts it, then advances three poll periods and reads the director status port.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Rallar director status read",
+        "observableEffect": "Each read sets React state on the arena; after the page is gone it fires into a torn-down page and keeps the room's director attempts running.",
+        "requiredConstraint": "No director status read after the arena unmounts.",
+        "failureRationale": "A poll left running after teardown sets state on an unmounted page and can start appointment attempts for a page that is gone."
+      }
+    },
+    {
       "id": "alm-reclaim-not-a-batch-failure",
       "domain": "Browser ALM storage reclaim",
       "owner": "Rallar browser maintainers",
@@ -14595,6 +14610,17 @@ moved or changed test.
       "owner": "AR Eye Hunter maintainers",
       "rationale": "The request count proves a second request was made after the refused one; the released result alone could come from another path.",
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-reload-handover.test.ts#asks its successor again for the snapshot when its first request was not sent"
+    },
+    {
+      "id": "test-structure-coupling-185bfc02ab309c4a",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-eye-director-poll-stops-on-unmount",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "No status read after unmount is the requirement itself: the cleared interval leaves no other trace.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-retry.test.ts#reads the director's status no more once its arena unmounts"
     },
     {
       "id": "test-structure-coupling-c5b2e6379e20a8ad",
