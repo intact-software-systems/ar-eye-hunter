@@ -319,10 +319,10 @@ async function startLostPreparedSend(text: string, stage: LostPreparedSendStage)
     }
     const readSendGuards = stores.admissionStore.readSendGuards.bind(stores.admissionStore);
     let guardsRead = false;
-    vi.spyOn(stores.admissionStore, 'readSendGuards').mockImplementation(async (message) => {
+    vi.spyOn(stores.admissionStore, 'readSendGuards').mockImplementation(async (message, kind) => {
         guardsRead = true;
         await guardRead.promise;
-        return await readSendGuards(message);
+        return await readSendGuards(message, kind);
     });
     const settlements: ALDeliverySettlement[] = [];
     const drains: Extract<ALOutboundRuntimeDiagnosticsEvent, { kind: 'effect-drain'; }>[] = [];

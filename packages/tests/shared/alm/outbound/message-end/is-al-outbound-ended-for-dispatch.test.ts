@@ -3,107 +3,77 @@ import { describe, expect, it } from 'vitest';
 import type { ALReceiptMode } from '@shared/al-contracts/al-policy.ts';
 import {
     isALOutboundEndedForDispatch,
-    isALOutboundReceiptlessRetriedForward,
+    isALOutboundPastEndRetriedForward,
     type ALOutboundEndedDispatchInput
 } from '@shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.ts';
 
 interface DispatchFacts {
     readonly ended: boolean;
-    readonly mode: ALReceiptMode;
+    /** The dispatch's receipt mode; `null` for a dispatch that states no receipt. */
+    readonly mode: ALReceiptMode | null;
     readonly retriedForward: boolean;
-    readonly receiptOpen: boolean;
     /** The child hops the relay's stored forward record expected when it first forwarded the message. */
     readonly forwardedHopPeerIds: readonly string[];
     /** The hops this dispatch sends its copies through. */
     readonly retriedHopPeerIds: readonly string[];
 }
 
-function toDispatchInput(facts: DispatchFacts): ALOutboundEndedDispatchInput<string> {
+function toDispatchInput(facts: DispatchFacts): ALOutboundEndedDispatchInput {
     return {
         read: {
             storedMessage: { ended: facts.ended, policy: { ackTracking: { nextHopPeerIds: facts.forwardedHopPeerIds } } },
-            pendingAck: facts.receiptOpen ? { msgId: 'forwarded' } : undefined,
-            plan: {
-                ackTracking: { mode: facts.mode, nextHopPeerIds: facts.retriedHopPeerIds },
-                preparedMessages: facts.retriedHopPeerIds.map((peerId) => `copy to ${peerId}`)
-            }
+            plan: facts.mode === null ? {} : { ackTracking: { mode: facts.mode, nextHopPeerIds: facts.retriedHopPeerIds } }
         },
         options: facts.retriedForward ? { retriedForward: true } : {}
     };
 }
 
-/** `b` forwarded to `c`; a newer layout placed `u` below it, and the parent's resend reaches `b` again. */
+/** `b` forwarded to `c` and its receipt ended; a newer layout placed `u` below it, and the parent's resend reaches `b` again. */
 const RELAY_RETRY: DispatchFacts = {
     ended: true,
     mode: 'receiver',
     retriedForward: true,
-    receiptOpen: false,
     forwardedHopPeerIds: ['c'],
     retriedHopPeerIds: ['u']
 };
+
+/** Every case below changes one fact of `RELAY_RETRY`, whose message ended. */
+const REFUSED_CHANGES: readonly (readonly [string, Partial<DispatchFacts>])[] = [
+    ['to a hop its ended forward record already expected (D686)', { retriedHopPeerIds: ['c'] }],
+    ['to a late-placed hop and a hop the ended record expected, whole', { retriedHopPeerIds: ['c', 'u'] }],
+    ['that sends no copy', { retriedHopPeerIds: [] }],
+    ['under a hop receipt', { mode: 'hop' }],
+    ['under a subtree receipt', { mode: 'subtree' }],
+    ['that states no receipt', { mode: null }],
+    ['the origin resends, which no retried forward marks', { retriedForward: false }]
+];
 
 describe('the end of a message refusing a dispatch (D1126)', () => {
     it.each(['receiver', 'leader'] as const)('lets a relay\'s retried forward of an ended %s-receipted message through to a late-placed hop', (mode) => {
         expect(isALOutboundEndedForDispatch(toDispatchInput({ ...RELAY_RETRY, mode }))).toBe(false);
     });
 
-    it('pin: refuses a relay\'s retried forward to a hop its ended forward record already expected (D686)', () => {
-        expect(isALOutboundEndedForDispatch(toDispatchInput({ ...RELAY_RETRY, retriedHopPeerIds: ['c'] }))).toBe(true);
+    it.each(REFUSED_CHANGES)('pin: refuses the dispatch of an ended message %s', (_name, change) => {
+        expect(isALOutboundEndedForDispatch(toDispatchInput({ ...RELAY_RETRY, ...change }))).toBe(true);
     });
 
-    it('pin: refuses a retried forward to a late-placed hop and a hop the ended record expected, whole', () => {
-        expect(isALOutboundEndedForDispatch(toDispatchInput({ ...RELAY_RETRY, retriedHopPeerIds: ['c', 'u'] }))).toBe(true);
-    });
-
-    it('pin: refuses a retried forward that sends no copy', () => {
-        expect(isALOutboundEndedForDispatch(toDispatchInput({ ...RELAY_RETRY, retriedHopPeerIds: [] }))).toBe(true);
-    });
-
-    it.each(['hop', 'subtree'] as const)('pin: refuses a relay\'s retried forward of an ended %s-receipted message', (mode) => {
-        expect(isALOutboundEndedForDispatch(toDispatchInput({ ...RELAY_RETRY, mode }))).toBe(true);
-    });
-
-    it('pin: refuses the origin\'s own resend of an ended message, which no retried forward marks', () => {
-        expect(isALOutboundEndedForDispatch(toDispatchInput({ ...RELAY_RETRY, retriedForward: false }))).toBe(true);
-    });
-
-    it('pin: refuses nothing for a message that has not ended', () => {
-        expect(isALOutboundEndedForDispatch(toDispatchInput({ ...RELAY_RETRY, ended: false, retriedHopPeerIds: ['c'] })))
-            .toBe(false);
+    it('pin: refuses nothing for a message that has not ended, even through a hop the record expected', () => {
+        const throughExpectedHop: DispatchFacts = { ...RELAY_RETRY, retriedHopPeerIds: ['c'] };
+        expect(isALOutboundEndedForDispatch(toDispatchInput(throughExpectedHop))).toBe(true);
+        expect(isALOutboundEndedForDispatch(toDispatchInput({ ...throughExpectedHop, ended: false }))).toBe(false);
     });
 });
 
-describe('a relay\'s retried forward that sends its copy only (D1126)', () => {
-    it('writes no receipt when no receipt row is open for it', () => {
-        expect(isALOutboundReceiptlessRetriedForward(toDispatchInput(RELAY_RETRY))).toBe(true);
+describe('a relay\'s retried forward past its message\'s end (D1126)', () => {
+    it.each(['receiver', 'leader'] as const)('sends the copy only for an ended %s-receipted message to a late-placed hop', (mode) => {
+        expect(isALOutboundPastEndRetriedForward(toDispatchInput({ ...RELAY_RETRY, mode }))).toBe(true);
     });
 
-    it('pin: keeps the receipt row the relay\'s forward still holds open', () => {
-        expect(isALOutboundReceiptlessRetriedForward(toDispatchInput({ ...RELAY_RETRY, ended: false, receiptOpen: true })))
-            .toBe(false);
+    it.each(REFUSED_CHANGES)('pin: is not the dispatch of an ended message %s, which its end refuses', (_name, change) => {
+        expect(isALOutboundPastEndRetriedForward(toDispatchInput({ ...RELAY_RETRY, ...change }))).toBe(false);
     });
 
-    it('pin: leaves every other dispatch\'s receipt to its tracking', () => {
-        expect(isALOutboundReceiptlessRetriedForward(toDispatchInput({ ...RELAY_RETRY, retriedForward: false }))).toBe(false);
+    it('pin: leaves the receipt of a retried forward of a message that has not ended to its tracking', () => {
+        expect(isALOutboundPastEndRetriedForward(toDispatchInput({ ...RELAY_RETRY, ended: false }))).toBe(false);
     });
-
-    it.each(['hop', 'subtree'] as const)(
-        'pin: leaves the receipt of a %s-receipted retried forward with no receipt row open to its tracking',
-        (mode) => {
-            expect(isALOutboundReceiptlessRetriedForward(toDispatchInput({ ...RELAY_RETRY, ended: false, mode }))).toBe(false);
-        }
-    );
-
-    it('pin: leaves an unreceipted retried forward to its tracking', () => {
-        const unreceipted = toDispatchInput({ ...RELAY_RETRY, ended: false });
-        const input = { ...unreceipted, read: { ...unreceipted.read, plan: { ...unreceipted.read.plan, ackTracking: undefined } } };
-        expect(isALOutboundReceiptlessRetriedForward(input)).toBe(false);
-    });
-
-    it.each(['receiver', 'leader'] as const)(
-        'pin: leaves the receipt of a %s-receipted retried forward of a message that has not ended to its tracking',
-        (mode) => {
-            expect(isALOutboundReceiptlessRetriedForward(toDispatchInput({ ...RELAY_RETRY, ended: false, mode }))).toBe(false);
-        }
-    );
 });

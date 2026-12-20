@@ -5511,14 +5511,20 @@ The question and its options, word for word as put to the maintainer:
       copy's plan states its receipt over the hops it sends to alone, so that is what the rule
       judges (`toRtcRetriedCopyRetransmission`,
       `packages/shared/multicast/web-rtc-overlay-missing-recipient-repair.ts`). It sends the copy
-      only: with no receipt row open it opens none and no ack-timeout
-      (`isALOutboundReceiptlessRetriedForward`,
+      only, past the message's end: it opens no receipt row, rewrites none and arms no ack-timeout,
+      whatever receipt row the end kept (`isALOutboundPastEndRetriedForward`,
       `packages/shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.ts`), so the relay
-      never settles a receipt for the hops it resends to. That holds only for a retried forward of a
-      message whose sent row ended, under a `receiver` or `leader` receipt: any other retried
-      forward with no receipt row open, under `hop`, `subtree` or no receipt, or of a message that
-      has not ended, keeps its receipt tracking as before (pinned by the "pin: leaves ..." cases of
-      `is-al-outbound-ended-for-dispatch.test.ts`). So a relay with no forward record, the `leader`
+      never settles a receipt for the hops it resends to. A receipt that ended `receipt-exhausted`
+      or refused keeps its row incomplete as the end's final snapshot, so the rule cannot ask
+      whether a receipt row is open: it holds for every retried forward of an ended message that
+      the late-placed hop rule lets through. Pinned by "gets the relay's retried forward to it alone
+      after the relay's receipt ended exhausted ..." in
+      `rtc-relay-late-placed-child-receiver-repair.test.ts`: the kept row stays as it ended, not
+      rewritten to `[c,u]` with a new deadline, and `u` receives the copy. Any other retried
+      forward, under `hop`, `subtree` or no receipt, or of a message that has not ended, keeps its
+      receipt tracking as before (pinned by the "pin: ..." cases of
+      `is-al-outbound-ended-for-dispatch.test.ts`, each of which changes one fact of an ended
+      message's late-placed retried forward). So a relay with no forward record, the `leader`
       relay that forwarded to nobody, opens its own receipt toward the late-placed hop, which
       completes on that hop's ACK (pinned in the `leader` case of
       `rtc-relay-late-placed-child-receiver-repair.test.ts`). Only the relay's retransmission of a copy it admitted from its
@@ -5556,14 +5562,15 @@ The question and its options, word for word as put to the maintainer:
         (`set-msg-owner`) and the sent row (`set-sent-message`), which stays ended and gains the new
         send effect ids (an ended row stays ended on every dispatch, `toSentMessageMutation`, and its
         dispatch states no new acknowledgement, `toALOutboundCommitSettlements`); the `send-prepared`
-        effect rows of the copies, each marked `receiptless: true`, an optional field of the existing
-        payload and no new row kind, so the send's guard sends the copy although the row ended and
-        reads no receipt row for it (`readALOutboundSendGuards`,
+        effect rows of the copies, each marked `pastEnd: true`, an optional field of the existing
+        payload and no new row kind, so the send's guard (kind `past-end`, against `receipted` for
+        every other send) sends the copy although the row ended and reads no receipt row for it
+        (`readALOutboundSendGuards`,
         `packages/shared/alm/outbound/admission/read-al-outbound-send-guards.ts`); the outbox row it
         marks `COMPLETED`; and, for an ordered message, the ordering rows every dispatch of it writes
         (`set-ordering-message` with its head and sent positions). It writes no receipt row, deletes
-        none (the completed receipt row the relay kept stays as every end leaves it), and writes no
-        `ack-timeout` effect (`computeReceiptWrites`,
+        none (the receipt row the relay kept, complete or ended `receipt-exhausted` or refused,
+        stays as every end leaves it), and writes no `ack-timeout` effect (`computeReceiptWrites`,
         `packages/shared/alm/outbound/compute-al-outbound-dispatch.ts`).
       - WS: the WS lanes compose no `forwardRetriedCopy`, so their reads name no retried next hop and
         never reach the inbound branches; pinned by "pin: on a lane that forwards no retried copy
@@ -5586,9 +5593,9 @@ The question and its options, word for word as put to the maintainer:
          `compute-al-inbound-duplicate-changes.test.ts` (`toALInboundOpenedHopsRow`).
       2. The copy of a new parent after the recorded parent left does not widen the row. Pinned by
          "pin: the origin's copy that reparents the row ..." in the same file.
-      3. A relay's retried forward of an ended message sends the copy only: it opens no receipt row
-         and no ack-timeout, so the relay never retries toward the new child itself, and only the
-         origin's next resend serves it again (`isALOutboundReceiptlessRetriedForward`,
+      3. A relay's retried forward of an ended message sends the copy only: it opens or rewrites no
+         receipt row and arms no ack-timeout, so the relay never retries toward the new child itself, and only the
+         origin's next resend serves it again (`isALOutboundPastEndRetriedForward`,
          `packages/shared/alm/outbound/message-end/is-al-outbound-ended-for-dispatch.ts`). Pinned by
          `rtc-relay-late-placed-child-receiver-repair.test.ts` (no `receipt-exhausted`, no
          receipt row and an ended sent row at the relay) and `is-al-outbound-ended-for-dispatch.test.ts`.

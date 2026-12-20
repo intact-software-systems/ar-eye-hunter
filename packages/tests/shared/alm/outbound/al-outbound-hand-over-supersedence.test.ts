@@ -40,7 +40,7 @@ describe('a latest-value send handed over to WS, then superseded by a send that 
         const [superseded] = await session.stores.ws.admissionStore.readMessageSupersedence([first]);
         expect(superseded).toEqual({ status: 'fulfilled', value: true });
         // The prepared send rechecks this guard before its carrier runs, and settles the attempt `superseded`.
-        expect(await session.stores.ws.admissionStore.readSendGuards(first)).toEqual({ kind: 'superseded' });
+        expect(await session.stores.ws.admissionStore.readSendGuards(first, 'receipted')).toEqual({ kind: 'superseded' });
     });
 });
 

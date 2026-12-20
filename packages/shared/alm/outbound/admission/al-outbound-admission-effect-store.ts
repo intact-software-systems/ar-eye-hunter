@@ -296,7 +296,7 @@ export function readALOutboundWorkMessageReference(entry: ResourceEntry): ALOutb
             'phase',
             'sentPositions',
             'servedRecipientPeerIds',
-            'receiptless',
+            'pastEnd',
             'msgId',
             'msg',
             'source',

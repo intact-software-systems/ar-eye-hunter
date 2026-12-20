@@ -405,10 +405,11 @@ export type ALOutboundDurableEffect<TPrepared> =
          */
         servedRecipientPeerIds: readonly string[] | null;
         /**
-         * Present on the copies of a relay's retried forward that keeps no receipt (D1126): the copy is sent although its
-         * sent row ended, and no receipt row decides its send (`readALOutboundSendGuards`). Absent on every other send.
+         * Present on the copies of a relay's retried forward past its message's end (D1126): the copy is sent although
+         * its sent row ended, and no receipt row decides its send (`readALOutboundSendGuards`). Absent on every other
+         * send.
          */
-        receiptless?: true;
+        pastEnd?: true;
     }>
     | Readonly<{
         kind: 'ack-timeout';
@@ -545,9 +546,9 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
 
     /**
      * The end, the supersedence and then the receipt state of one canonical message, read in one session; a
-     * `receiptless` send reads neither the end nor the receipt (`readALOutboundSendGuards`).
+     * `past-end` send reads neither the end nor the receipt (`readALOutboundSendGuards`).
      */
-    readonly readSendGuards: (message: ALMessage, send?: ALOutboundSendGuardKind) => Promise<ALOutboundSendGuards>;
+    readonly readSendGuards: (message: ALMessage, send: ALOutboundSendGuardKind) => Promise<ALOutboundSendGuards>;
 
     /** True while the admission fact is retained, including after the canonical payload expired. */
     readonly hasSentMessageAdmission: (msgId: string) => Promise<boolean>;
@@ -809,10 +810,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         );
     }
 
-    async readSendGuards(
-        message: ALMessage,
-        send: ALOutboundSendGuardKind = 'receipted'
-    ): Promise<ALOutboundSendGuards> {
+    async readSendGuards(message: ALMessage, send: ALOutboundSendGuardKind): Promise<ALOutboundSendGuards> {
         return await this.backend.readWithin((session) =>
             readALOutboundSendGuards(this.reads, session, { message, send })
         );

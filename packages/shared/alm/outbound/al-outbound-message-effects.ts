@@ -172,7 +172,7 @@ export class ALOutboundMessageEffects<TPrepared> {
         const traceId = lifecycle.canonicalMessage.id.traceId;
         const guards = await this.dependencies.admissionStore.readSendGuards(
             lifecycle.canonicalMessage,
-            send.payload.receiptless ? 'receiptless' : 'receipted'
+            send.payload.pastEnd ? 'past-end' : 'receipted'
         );
         if (guards.kind === 'superseded') {
             return this.writeSupersededBeforeTransport(send, msgId, traceId);

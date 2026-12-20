@@ -1568,7 +1568,9 @@ describe('a receiver relay row complete before a newer layout placed a frozen re
     });
 
     function toForwardedRetryPeerIds(bundle: ALInboundCommitBundle): readonly (readonly string[])[] {
-        return bundle.durableEffects.flatMap((effect) => effect.payload.kind === 'forward-message' ? [effect.payload.retryPeerIds] : []);
+        return bundle.durableEffects.flatMap((effect) =>
+            effect.payload.kind === 'forward-message' && effect.payload.retryPeerIds !== undefined ? [effect.payload.retryPeerIds] : []
+        );
     }
 
     function toRtcPeerSource(peerId: string): ALInboundMessageRuntime.Source {

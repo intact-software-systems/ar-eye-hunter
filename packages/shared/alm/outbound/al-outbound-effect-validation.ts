@@ -99,7 +99,7 @@ export function decodeALOutboundEffectPayload<TPrepared>(
         'phase',
         'sentPositions',
         'servedRecipientPeerIds',
-        'receiptless',
+        'pastEnd',
         'entry',
         'replaceExisting',
         'msgId',
@@ -258,9 +258,9 @@ function decodeALOutboundSendEffect<TPrepared>(
         'attemptIdentity',
         'phase',
         'servedRecipientPeerIds'
-    ], ['sentPositions', 'receiptless']);
-    if (payload.receiptless !== undefined && payload.receiptless !== true) {
-        throw new TypeError('Persisted AL receiptless send marker must be true');
+    ], ['sentPositions', 'pastEnd']);
+    if (payload.pastEnd !== undefined && payload.pastEnd !== true) {
+        throw new TypeError('Persisted AL past-end send marker must be true');
     }
     const message = decodeALOutboundMessageReference(payload.message);
     const sentPositions = decodeALOutboundSentPositionRecord(payload.sentPositions);
@@ -292,7 +292,7 @@ function decodeALOutboundSendEffect<TPrepared>(
         servedRecipientPeerIds: payload.servedRecipientPeerIds === null
             ? null
             : decodeALOutboundServedRecipientPeerIds(payload.servedRecipientPeerIds),
-        ...(payload.receiptless === true ? { receiptless: true } : {})
+        ...(payload.pastEnd === true ? { pastEnd: true } : {})
     };
 }
 

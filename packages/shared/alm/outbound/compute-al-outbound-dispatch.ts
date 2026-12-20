@@ -41,7 +41,7 @@ import { computeALOutboundFirstHopWaitWrites } from './first-hop/compute-al-outb
 import { toALCapacityRefusedVerdict } from './lane/admit-al-outbound-volatile-budget.ts';
 import {
     isALOutboundEndedForDispatch,
-    isALOutboundReceiptlessRetriedForward
+    isALOutboundPastEndRetriedForward
 } from './message-end/is-al-outbound-ended-for-dispatch.ts';
 import {
     isALOutboundEmptyAudienceReceipt,
@@ -264,8 +264,7 @@ function computeReceiptWrites<TPrepared>(
     if (input.completesReceiptAtAdmission) {
         return RECEIPT_COMPLETE_AT_ADMISSION;
     }
-    // A relay's retried forward with no receipt open sends its copy only: no receipt row, no timer (D1126).
-    return isALOutboundReceiptlessRetriedForward(input.dispatch)
+    return isALOutboundPastEndRetriedForward(input.dispatch)
         ? NO_RECEIPT_WRITES
         : computeAckTrackingWrites(input.dispatch, messageExpiresAtMs);
 }
@@ -326,7 +325,7 @@ function computePreparedEffects<TPrepared>(
     const sentPositions = toALOutboundRecordedSentPositions(read);
     const { servedRecipientPeerIds, preparedMessages } = read.plan;
     const sends = toALOutboundAttemptSends({ msgId: read.msg.id.msgId, phase, attemptIdentity, preparedMessages });
-    const receiptless = isALOutboundReceiptlessRetriedForward(input) ? { receiptless: true as const } : {};
+    const pastEnd = isALOutboundPastEndRetriedForward(input) ? { pastEnd: true as const } : {};
     return sends.map(({ effectId, prepared, preparedFingerprint }, index) => ({
         effectId,
         expireAtTimestamp: reference.expiresAtMs,
@@ -339,7 +338,7 @@ function computePreparedEffects<TPrepared>(
             phase,
             sentPositions,
             servedRecipientPeerIds: servedRecipientPeerIds?.[index] ?? null,
-            ...receiptless
+            ...pastEnd
         }
     }));
 }
@@ -481,7 +480,7 @@ export interface ALOutboundCommitSettlementsInput<TPrepared> {
 /**
  * What a committed dispatch states at once: each message it superseded, and the receipt it completed -- only when
  * this commit itself completed it, which its sent row's end marker on a row not ended before states. A commit that
- * ends a message for another reason states its own fact, and the receiptless retried forward of an ended message
+ * ends a message for another reason states its own fact, and the past-end retried forward of an ended message
  * keeps the marker and states none (D1126).
  */
 export function toALOutboundCommitSettlements<TPrepared>(

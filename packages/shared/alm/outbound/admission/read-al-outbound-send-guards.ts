@@ -18,10 +18,10 @@ export type ALOutboundSendGuards =
 
 /**
  * Whose send the guards judge: a `receipted` one, which the message's end and its receipt row stop, or the
- * `receiptless` copy of a relay's retried forward (D1126), which goes out although the message ended and keeps no
- * receipt row, so neither stops it; a newer message's supersedence still does.
+ * `past-end` copy of a relay's retried forward (D1126), which goes out although the message ended and settles no
+ * receipt, so neither stops it; a newer message's supersedence still does.
  */
-export type ALOutboundSendGuardKind = 'receipted' | 'receiptless';
+export type ALOutboundSendGuardKind = 'receipted' | 'past-end';
 
 /** The canonical message a prepared send carries, and the kind of send it is. */
 export interface ALOutboundSendGuardInput {
