@@ -12,8 +12,9 @@ import type {
 import { toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { createDefaultALOutboundDequeueResilience } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { toALOutboundRepairHintEffectId } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
+import { ALWorkLoop } from '@shared/alm/work/al-work-loop.ts';
 import { InMemoryQueueBox, QueueBoxUtilities } from '@shared/mod.ts';
-import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
+import { EntityStatus, toKeyAsString } from '@shared/queuebox/ResourceEntry.ts';
 
 import { toTestALNackPayload } from '../../../al-control-test-payloads.ts';
 import {
@@ -76,6 +77,8 @@ interface Measured {
     readonly repairSends: readonly string[];
     /** The status of the hint row the track's first request raises, or undefined when no such row is held. */
     readonly firstRequestHintStatus: EntityStatus | undefined;
+    /** How many times the lane named the first request's hint row to a running batch. */
+    readonly firstRequestHintNamed: number;
 }
 
 /** An unrelated send the carrier holds until the test has done what arrives during it. */
@@ -290,6 +293,7 @@ async function measureRepairAfterMidBatchControls(input: MeasureInput): Promise<
     await waitForOutboundWorkDrained(stores);
 
     measuring = true;
+    const expedite = vi.spyOn(ALWorkLoop.prototype, 'expedite');
     expect((await runtime.enqueueIfAbsent(createOutboundMessage('gate', { ttlMs: 600_000 }))).verdict)
         .toMatchObject({ kind: 'admitted' });
     await waitUntil(() => gateSending);
@@ -332,9 +336,12 @@ async function measureRepairAfterMidBatchControls(input: MeasureInput): Promise<
         }
         await new Promise((resolve) => setTimeout(resolve, 5));
     }
-    const firstRequestHint = await stores.admissionStore.readWork(
-        toALOutboundWorkKey(stores.admissionStore.namespace, toFirstRequestHintEffectId(track))
-    );
+    const firstRequestHintKey = toALOutboundWorkKey(stores.admissionStore.namespace, toFirstRequestHintEffectId(track));
+    const firstRequestHint = await stores.admissionStore.readWork(firstRequestHintKey);
+    const firstRequestHintNamed = expedite.mock.calls
+        .flatMap(([keys]) => keys.map(toKeyAsString))
+        .filter((key) => key === toKeyAsString(firstRequestHintKey)).length;
+    expedite.mockRestore();
     vi.useRealTimers();
     await waitForOutboundWorkDrained(stores);
     await runtime.dispose();
@@ -356,7 +363,8 @@ async function measureRepairAfterMidBatchControls(input: MeasureInput): Promise<
         },
         admissions,
         repairSends,
-        firstRequestHintStatus: firstRequestHint?.status
+        firstRequestHintStatus: firstRequestHint?.status,
+        firstRequestHintNamed
     };
 }
 
@@ -478,7 +486,7 @@ describe('repairs that arrive during a batch of dequeued outbox rows', () => {
 
 describe('a request\'s second control, whose hint row already exists', () => {
     it('runs its full admission, its authority read and recipient proof first (D707), and adds no second hint run', async () => {
-        const { repair, admissions, repairSends, firstRequestHintStatus } = await measureRepairAfterMidBatchControls({
+        const { repair, admissions, repairSends, firstRequestHintStatus, firstRequestHintNamed } = await measureRepairAfterMidBatchControls({
             claimsInBatch: 4,
             stream: false,
             // The repair control commits first (147 of 152 hosted chains); the NACK is the request's second control.
@@ -496,6 +504,8 @@ describe('a request\'s second control, whose hint row already exists', () => {
             storeCallsSincePreviousAdmission: { readSessions: 3, writes: 1 }
         });
         expect(firstRequestHintStatus).toBe(EntityStatus.COMPLETED);
+        // Only the commit that wrote the hint row names it: the second control's found it written.
+        expect(firstRequestHintNamed).toBe(1);
         expect(repairSends).toEqual(['track-seq-2']);
         expect(repair.batches).toEqual([{ startedAtMs: 0, claims: [SEND, HINT, SEND, SEND, SEND, SEND] }]);
     });
