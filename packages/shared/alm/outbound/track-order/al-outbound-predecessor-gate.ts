@@ -93,13 +93,12 @@ const AL_OUTBOUND_UNREAD_SEQUENCE: ALOutboundSequenceFirstSends = { served: 'all
  * more than a page of lower messages that all serve other recipients, or behind a lower sequence that does not decode.
  * A lower message with no `initial` first send (one dispatched at dequeue, whose sends this gate never holds) serves
  * nobody here, so the walk goes on below it: that can hold a send behind an older one, never let it pass a pending
- * `initial` send. A sequence whose rows do
- * not decode (a settled row's canonical message already gone) holds nothing and ends the walk, so another message's
- * corrupt row never fails this claim; any other read failure fails it, as every read before its attempt does, rather
- * than let it pass a predecessor it could not read. Naming a successor is best-effort: a failed read names nothing
- * and never changes the result of the send that completed. Every row it names goes through
- * `ALOutboundBatchExpedite`, whose one bound holds it with every other named row and names it at most once a batch,
- * however many of the completed message's copies name it.
+ * `initial` send. A sequence whose rows do not decode (a settled row's canonical message already gone) holds nothing
+ * and ends the walk, so another message's corrupt row never fails this claim; any other read failure fails it, as
+ * every read before its attempt does, rather than let it pass a predecessor it could not read. Naming a successor is
+ * best-effort: a failed read names nothing and never changes the result of the send that completed. Every row it
+ * names goes through `ALOutboundBatchExpedite`, whose one bound holds it with every other named row and names it at
+ * most once a batch, however many of the completed message's copies name it.
  */
 export class ALOutboundPredecessorGate<TPrepared> {
     private readonly input: ALOutboundPredecessorGate.Input<TPrepared>;
