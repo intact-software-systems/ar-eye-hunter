@@ -9,7 +9,6 @@ import { Depth } from '../drawing/depth.tsx';
 import { Swatches } from '../drawing/drawing-tools.tsx';
 import { EditFace } from '../drawing/face/face-workshop.tsx';
 import { ChallengeGoalContext, placementLabel } from '../drawing/guide/challenge-hints.tsx';
-import { isLittleFjordVillage } from '../games/village/little-fjord-village.ts';
 import { ProjectionEditor } from '../layers/projection/projection-editor.tsx';
 import { FinishDrawing } from '../materials/finishes/finish-drawing.tsx';
 import { MagicPaint } from '../materials/magic-paint.tsx';
@@ -26,8 +25,8 @@ import { PhysicalProperties } from '../world/build/physical-properties.tsx';
 import { withPlacement } from '../world/history/build-workspace.ts';
 import { WorkshopDestination } from '../world/launch/workshop-destination.tsx';
 import { revisionSurface } from '../world/placement/place-revision.ts';
-import { findSpot } from '../world/release/find-spot.ts';
 import { canTryRoundBody } from '../world/studio/outline-preview.ts';
+import { placeDraft } from './actions/place-draft.ts';
 import { DrawInSpace } from './profiles/draw-in-space.tsx';
 import { FamilyPicker } from './profiles/family-picker.tsx';
 import { ProfileEditor } from './profiles/profile-editor.tsx';
@@ -189,30 +188,12 @@ function NewCreationActions(
     { studio, item, buildSpot, audio }: Pick<WorkshopProps, 'audio' | 'studio' | 'item' | 'buildSpot'>
 ) {
     const goal = useContext(ChallengeGoalContext);
-    function place() {
-        studio.beginPlacement('new');
-        if (
-            buildSpot && !item.swim && !item.abilities?.enabled.includes('Float') &&
-            studio.snapshot().pending?.id === item.id
-        ) {
-            studio.placeAt(buildSpot);
-            // The first spot ahead of the workshop can overlap the doorstep.
-            // Once the maker starts adjusting, leave the position entirely to them.
-            const { world, pending, companions, invalid } = studio.snapshot();
-            if (invalid && pending && !studio.room && isLittleFjordVillage(world)) {
-                const land = findSpot(world, { pending, companions, gridSnap: studio.gridSnap }, 'Land');
-                if (typeof land !== 'string') {
-                    studio.preview(land);
-                }
-            }
-        }
-    }
     return (
         <>
             <button
                 aria-current={goal === 'Place in world' ? 'step' : undefined}
                 className="primary"
-                onClick={place}
+                onClick={() => placeDraft(studio, item, buildSpot)}
             >
                 {placementLabel(studio, 'Place in world')}
             </button>

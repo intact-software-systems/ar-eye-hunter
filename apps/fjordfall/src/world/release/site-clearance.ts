@@ -1,4 +1,6 @@
+import { fallenBranch } from '../../play/physics/fallen-branch.ts';
 import { swimClearance } from '../../play/swimming/swimming-space.ts';
+import { hasShellBank, shellBankBounds } from '../../terrain/shell-bank.ts';
 import { swimmingWater } from '../../terrain/swimming-water.ts';
 import { COVE_GROUND } from '../cove.ts';
 import type {
@@ -61,6 +63,9 @@ export function createClearanceCheck(
 ): ClearanceCheck {
     const [pending] = members;
     const { fits, occupied } = createSiteSurvey(world, surface, members);
+    // Leave the shell and its branch clear on suggested runs, without restricting manual placement.
+    const shore = clearAhead > 0 && surface === 'Land' && !world.game &&
+        hasShellBank(world.terrain, world.objects.map((item) => ({ item })));
     const shapes = members.map((item) => ({
         box: computeTravelBounds(item, clearAhead),
         clearance: item.swim ? swimClearance(item) : undefined
@@ -92,7 +97,7 @@ export function createClearanceCheck(
                 shallow = true;
                 return false;
             }
-            if (occupied(moved)) {
+            if (occupied(moved) || (shore && (overlaps(moved, shellBankBounds) || overlaps(moved, fallenBranch)))) {
                 blocked = true;
                 return false;
             }
@@ -137,11 +142,11 @@ function computeTravelBounds(item: WorldObject, metres: number): Footprint {
     if (!metres) {
         return box;
     }
-    const angle = (item.turns + item.forward) % 4;
+    const yaw = box.yaw + item.forward * Math.PI / 2;
     return {
         ...box,
-        x: box.x - [0, 1, 0, -1][angle] * metres / 2,
-        z: box.z - [1, 0, -1, 0][angle] * metres / 2,
+        x: box.x - Math.sin(yaw) * metres / 2,
+        z: box.z - Math.cos(yaw) * metres / 2,
         width: box.width + (item.forward % 2 ? metres : 0),
         depth: box.depth + (item.forward % 2 ? 0 : metres)
     };

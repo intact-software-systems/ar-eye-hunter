@@ -7,7 +7,7 @@ export const shellBank = { x: -2.5, z: 17.5 } as const;
 // Every wake in this rectangle can lead to the shell. The upper bounds are exclusive.
 export const shellApproach = { minX: -5, maxX: 17, minZ: 18, maxZ: 30 } as const;
 
-const bank = { x: 0, z: shellBank.z, width: 10, depth: 1.5, yaw: 0 };
+export const shellBankBounds = { x: 0, z: shellBank.z, width: 10, depth: 1.5, yaw: 0 };
 const { minX, maxX, minZ, maxZ } = shellApproach;
 const channel = {
     x: (minX + maxX) / 2,
@@ -21,8 +21,8 @@ export function hasShellBank(terrain?: Terrain, objects: Iterable<{ readonly ite
     if (terrain?.landscape !== 'Archipelago' || terrain.generation || terrain.seed !== 715 || terrain.size !== 256) {
         return false;
     }
-    for (let x = -bank.width / 2; x < bank.width / 2; x++) {
-        const z = Math.floor(bank.z);
+    for (let x = -shellBankBounds.width / 2; x < shellBankBounds.width / 2; x++) {
+        const z = Math.floor(shellBankBounds.z);
         if (groundLevel(terrain, { x, z }) !== 0 || terrainCell(terrain, { x, y: -1, z }) === 'Water') {
             return false;
         }
@@ -45,7 +45,7 @@ export function hasShellBank(terrain?: Terrain, objects: Iterable<{ readonly ite
             continue;
         }
         const footprint = computeFootprint(item);
-        if (overlaps(bank, footprint) || overlaps(channel, footprint)) {
+        if (overlaps(shellBankBounds, footprint) || overlaps(channel, footprint)) {
             return false;
         }
     }

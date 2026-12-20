@@ -4,12 +4,15 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { proposePower, type MovementPower } from '../../../../apps/fjordfall/src/abilities/movement-power.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { defaultBehavior } from '../../../../apps/fjordfall/src/play/autonomy.ts';
+import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { shellBankBounds } from '../../../../apps/fjordfall/src/terrain/shell-bank.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import {
     createObject,
     createWorld,
     type FjordWorld
 } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { computeFootprint, overlaps } from '../../../../apps/fjordfall/src/world/geometry/footprint.ts';
 import { openStudioView } from '../../../../apps/fjordfall/src/world/studio-view.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { receiveRoomView } from '../../../../apps/fjordfall/src/world/studio/receive-room-view.ts';
@@ -63,6 +66,58 @@ async function openEditor(world: FjordWorld, power: MovementPower) {
     studio.applyChanges();
     return { studio, disk };
 }
+
+it.each(['Walk', 'Crawl', 'Drive'] as const)('suggests a bank with room to %s forward after swimming', async (power) => {
+    const swimmer = { ...fish, speed: 2, sketch: { ...fish.sketch, depth: 14 } };
+    const { studio, disk } = await openEditor({ ...bay, objects: [swimmer] }, power);
+    expect(studio.snapshot().invalid).toBe('');
+    const start = studio.snapshot().pending!;
+    expect(overlaps(computeFootprint(start), shellBankBounds)).toBe(false);
+    await studio.confirmPlacement();
+    expectForwardRun(disk.slot.world);
+    await studio.dispose();
+});
+
+it.each([
+    { headingOffset: -.6, x: -2.8060725798148938, z: 12.023993155270965 },
+    { headingOffset: -.7, x: -2.067346938286927, z: 11.705473438146534 }
+])('clears the starting footprint and forward path at $headingOffset radians', async ({ headingOffset, x, z }) => {
+    const swimmer = { ...fish, speed: 2, scale: .5, headingOffset, sketch: { ...fish.sketch, depth: 14 } };
+    const obstacle = { ...rock, solid: true, scale: .5, x, z };
+    const { studio, disk } = await openEditor({ ...bay, objects: [swimmer, obstacle] }, 'Walk');
+    expect(studio.snapshot().invalid).toBe('');
+    expect(studio.snapshot().pending?.headingOffset).toBe(headingOffset);
+    await studio.confirmPlacement();
+    expectForwardRun(disk.slot.world);
+    await studio.dispose();
+});
+
+function expectForwardRun(world: FjordWorld) {
+    const play = new SoloPlay(world);
+    play.exploreShore();
+    play.startAtCreation(fish.id, 390 / 844);
+    const forward = { ...idleInput, move: 1 };
+    let frame = play.advance(0, forward);
+    for (let tick = 0; tick < 120; tick++) {
+        frame = play.advance(1 / 60, forward);
+        if (tick > 15) {
+            expect(frame.speed, 'tick ' + tick).toBeGreaterThan(0);
+        }
+    }
+    expect(frame.occupied).toBe(fish.id);
+    expect(frame.poses[0].travel?.metres).toBeGreaterThan(2);
+}
+
+it('allows a manually chosen bank facing the water even without a clear forward run', async () => {
+    const swimmer = { ...fish, speed: 2, sketch: { ...fish.sketch, depth: 14 } };
+    const { studio, disk } = await openEditor({ ...bay, objects: [swimmer] }, 'Walk');
+    const edge = { x: 15.5, z: 38 };
+    studio.placeAt(edge);
+    expect(studio.snapshot().invalid).toBe('');
+    await studio.confirmPlacement();
+    expect(disk.slot.world.objects[0]).toMatchObject(edge);
+    await studio.dispose();
+});
 
 it('moves Return home and a stored route with a Float resident on confirmation', async () => {
     const world = createWorld('cove');

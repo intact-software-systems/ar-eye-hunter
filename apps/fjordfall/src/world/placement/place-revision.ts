@@ -23,6 +23,21 @@ export function revisionSurface({ world, editing, pending, home }: RevisionSite)
     return preview.invalid ? surface : undefined;
 }
 
+function suggestHome(world: FjordWorld, item: WorldObject, surface: 'Land' | 'Water') {
+    const pending = { ...item, height: 0 };
+    if (surface === 'Water') {
+        return findSpot(world, { pending }, surface);
+    }
+    for (const clearAhead of [6, 0]) {
+        for (const ground of ['Land', 'Road'] as const) {
+            const spot = findSpot(world, { pending, clearAhead }, ground);
+            if (typeof spot !== 'string') {
+                return spot;
+            }
+        }
+    }
+}
+
 export function placeRevision(session: StudioSession, item: WorldObject, placement: 'copy' | 'move') {
     if (session.room?.offline || session.view.busy || session.tabs.submittedDraft) {
         session.message('Wait for the connection before placing your changes.');
@@ -41,7 +56,7 @@ export function placeRevision(session: StudioSession, item: WorldObject, placeme
         session.message('Ungroup before moving this creation to ' + surface.toLowerCase() + '.');
         return;
     }
-    const spot = surface && findSpot(world, { pending: { ...item, height: 0 } }, surface);
+    const spot = surface && suggestHome(world, item, surface);
     const preview = spot && typeof spot !== 'string'
         ? computePlacementPreview(world, placement, { pending: withPlacement(item, spot) })
         : home;

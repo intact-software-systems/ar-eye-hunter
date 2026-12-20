@@ -14,6 +14,7 @@ import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
 import { isReveal } from '../../play/trip-camera.ts';
 import type { FjordWorld } from '../../world/fjord-world.ts';
 import { HomeButton } from '../actions/home-button.tsx';
+import { placeDraft } from '../actions/place-draft.ts';
 import { PlayControls, TrialInstructions } from '../actions/session-bar.tsx';
 import { PhotoMode } from '../album/photo-mode.tsx';
 import { shotLabels, TripShots } from '../album/trip-shots.tsx';
@@ -63,6 +64,7 @@ export function PlaybackBar(controls: PlaybackControls) {
                     : !controls.quiet && (
                         <PlayControls studio={studio} input={input} reset={canAdjust ? undefined : reset} />
                     )}
+                {testing?.label === 'creation' && <TrialPlacement {...controls} />}
                 {!canAdjust && <Mute />}
                 {rate !== 0 && <EffectButton session={session} />}
                 {rate !== 0 && hud.trip && hud.trip.shot !== 'Steady' && (
@@ -79,6 +81,23 @@ export function PlaybackBar(controls: PlaybackControls) {
             <PlayNavigation controls={controls} world={world} />
         </>
     );
+}
+
+function TrialPlacement({ props, session }: PlaySession.PlayControls) {
+    const { studio, returnToPlay } = props;
+    const { testing, draft, editing, world } = studio.snapshot();
+    if (
+        !draft || testing?.candidate !== draft || testing.libraryReturn || editing ||
+        studio.room || world.game || studio.unfinishedWork === 'Build'
+    ) {
+        return null;
+    }
+    const place = () => {
+        session.input.clear();
+        studio.finishTest(false);
+        placeDraft(studio, draft, returnToPlay?.buildSpot(world));
+    };
+    return <button className="primary trial-placement" onClick={place}>Place in world</button>;
 }
 
 function DrawButton({ props, session }: PlaySession.PlayControls) {
