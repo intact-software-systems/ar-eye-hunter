@@ -27,6 +27,7 @@ test('back out of the mill or walk to the waterwheel on Low', async ({ page }) =
         await page.keyboard.up('w');
     }
     await button(page, 'Interact with motor').click();
+    await expect(page.getByText('motor + Waterwheel · On', { exact: true })).toBeVisible({ timeout: 1600 });
     await button(page, 'Edit world').click();
     const { world } = await worldFile(page);
     expect(world.name).toBe('The Mountain Workshop');

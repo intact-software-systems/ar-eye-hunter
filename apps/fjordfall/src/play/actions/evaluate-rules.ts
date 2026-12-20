@@ -13,7 +13,8 @@ export function evaluateRules(session: SimulationState, source: PlayObject, play
 
         let on = 0;
         let off = 0;
-        let switched = '';
+        let first = '';
+        let last = '';
         const event = { source, player, events, firstPlayer: player === players[0] };
         for (const { action, trigger } of session.timeline.actions(event)) {
             const wasOpen = source.open;
@@ -31,7 +32,8 @@ export function evaluateRules(session: SimulationState, source: PlayObject, play
             }
             const showSwitch = events.Interact || trigger === 'Cargo arrives' || trigger === 'Creation arrives';
             if (change && showSwitch && action.kind !== 'Start animation') {
-                switched = change.target.item.name;
+                last = change.target.item.name;
+                first ||= last;
                 if (change.running) {
                     on++;
                 }
@@ -43,12 +45,22 @@ export function evaluateRules(session: SimulationState, source: PlayObject, play
         }
 
         if (on + off) {
-            const label = on + off === 1 ? switched : (on + off) + ' parts';
+            const label = switchLabel(on + off, first, last);
             const state = on && off ? on + ' on, ' + off + ' off' : on ? 'On' : 'Off';
             player.hint(label + ' · ' + state, session.tick);
         }
     }
     session.machineTrial?.endPulse(source);
+}
+
+function switchLabel(count: number, first: string, last: string) {
+    if (count === 1) {
+        return last;
+    }
+    // Name short pairs so players can see which other drawing responded.
+    return count === 2 && first !== last && first.length + last.length <= 28
+        ? first + ' + ' + last
+        : count + ' parts';
 }
 
 function interact(
