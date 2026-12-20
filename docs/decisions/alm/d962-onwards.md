@@ -5137,7 +5137,7 @@ The question and its options, word for word as put to the maintainer:
   failed. Dropworks has no lobby: a seat leaves the result when its host opens the
   next attempt, and a signalled seat reloads at that attempt's first showing, before it holds a stroke or a ready
   vote of the seat's. A page that holds the signal only after that moment waits for the next one.
-- Provisional (awaiting ruling), inside Q8, 2026-12-20: which reload of the tournament bracket hides the result its
+- Ruled inside Q8, 2026-12-20: which reload of the tournament bracket hides the result its
   player left. The ar-eye-tournaments lane of run 50571076586 failed at `tournament-journey.ts:137`: after a return to
   the bracket and a reload, the journey waits 15 s for the final's result, which the remembered outcome hid; on `main`
   it shows again after a reload. The question as put to the maintainer's relay: "After a player returns to the bracket
@@ -5146,9 +5146,9 @@ The question and its options, word for word as put to the maintainer:
   2. "Never show it again after any reload".
   3. "Always show it again, as on main".
 
-  Answer: option 1, decided overnight under the maintainer's standing instruction of 2026-12-20 ("Choose evidence first
-  if the recommended option is a hand-wave opinion by an agent. Then choose recommended options through the night."),
-  by the analysis session, not the maintainer's own pick. Built: quiet after an automatic reload whether the signal came
+  Answer: option 1, first decided overnight by the analysis session, then ruled by the maintainer in person on
+  2026-12-20 (own pick on a question card, relayed by the analysis session): "Quiet only after auto reload
+  (Recommended)"; not picked: "Never show it again", "Always show it again". Built: quiet after an automatic reload whether the signal came
   before or after the return; shown again after a reload by hand. The page decides at the reload, not at the return, since a signal can come after the return while the player waits
   at the bracket, and the page then reloads at once. `PageReloadAtSafePoint` marks the tab's `sessionStorage` just
   before the reload it starts on a signal; the page that reload opens reads and clears the mark
@@ -5160,6 +5160,11 @@ The question and its options, word for word as put to the maintainer:
   return to the tournament bracket reloads without the result its player left", "opens the page a signal reloads at
   the tournament bracket without the result its player left", "shows the result again when its player reloads by
   hand after a signalled reload") and `page-reload-at-safe-point.test.ts` ("the page a reload opens").
+- Ruled 2026-12-20, #1205's matchmaking click limit: the maintainer in person, own pick on a question card, relayed by
+  the analysis session: "Keep 5 s (Recommended)"; not picked: "Back to 1 s, hardware rendering", "Back to 1 s, owner
+  need not click". No revert pull request follows. Recorded here because #1205's merged body cannot carry it. Only the
+  option labels were relayed, for this ruling and for the result-dialog one above; the question card's own wording was
+  not, so none is quoted. No earlier entry recorded this ruling or marked the limit provisional, so nothing is replaced.
 - Builder's calls inside the rulings, not maintainer rulings (2026-12-19, by agreement with the coordinating
   session): "once per server build" holds per tab across reloads, remembered in the tab's `sessionStorage`, because a
   page whose web host still serves an older bundle than the API would otherwise reload into the same bundle and be
@@ -6137,6 +6142,211 @@ option texts were the drafted options with their costs. The shortened wording sh
 > Answer: “Use existing Rallar separation of concerns. Use existing Rallar libraries. Do not duplicate implementations. Do not retain legacy. Do not migrate, clean cut off. Keep repo consistent. Delete unused code. Follow repo code guidelines.”
 >
 > Options: “Adopt this separation within the existing Rallar packages.” / “Introduce a separate reusable replica networking package.” / “Keep replica networking inside `apps/api-v1` initially.”
+
+### D1125
+
+- Date: 2026-12-20
+- Status: In force; "Repairs to the front" is left out of what lands (the split, below); what
+  lands is the phase diagnostics and one per-batch bound on the rows the outbound lane names.
+- Other entries: amends D733 (its `expedite()` was built for parked controls, ruling 21, and was
+  declined for the inbound hand-on because it grows a batch past its page; this bounds the
+  parked controls' replays, and any other row the outbound lane names, at one place per ordinary
+  claim). Leaves D947, D707 and `al-work-loop.ts` unchanged.
+- The split (2026-12-20), the maintainer in person in the orchestrator session, word for word,
+  after reading the hosted table below: "the stats look worse from main", then "Prepare the
+  split", then "and update decisions". The change built in #1211 (head 34c8397f50, kept as the
+  record) is split; the pull request that carries the split lands only:
+  - the phase diagnostics: `commit-phases` names the repair hint whose run committed a repair
+    dispatch, with that run's read and plan time; a peer control's `control-admission` splits its
+    duration by phase;
+  - the per-batch bound, `ALOutboundBatchExpedite`
+    (`packages/shared/alm/outbound/batch-expedite/al-outbound-batch-expedite.ts`): every row the
+    outbound lane names to its running batch through `ALWorkLoop.expedite` takes a place; a
+    selection opens one place and each ordinary claim but the last one more; once the batch's last
+    ordinary claim began nothing is named until the next selection (provisional, the late-repair
+    question below, still unruled); held rows, at most a page, go to the next selection oldest
+    first. Its one caller there is a parked control's replay (`expeditePendingControl`); #1214's
+    ordered-track gate (D1128) is to be its second, through `expediteRow(id, 1)`.
+- Left out: "Repairs to the front". No control admission names its repair hint, no hint's run
+  names its repair sends, and nothing else of that change remains (`writtenRepairHintEffectId`,
+  the hint and send naming in the bound, `to-al-outbound-repair-send-effect-ids.ts` and their
+  tests). Why: on the hosted `hand-over-mid-stream` runs below, option 1 against `main` had a
+  longest batch of 14.1 s against 6.2 to 7.7 s and a longest repair wait of 11.6 s against 6.3 to
+  7.2 s. Those are single runs on runners of different speeds (54.63 ms/op against 30.03 and
+  82.44), so they are not a controlled comparison; no controlled comparison of option 1 against
+  `main` was run. The left-out change is not ruled dropped: it is kept on #1211.
+- What `main` keeps as a result, against the controlled local comparisons below (5 runs each, 6x
+  CPU throttle): a repair's hint and its send are each claimed one batch later, as on `main`
+  (every `main` chain crossed two batches, no branch chain did); arrival to the first repair send
+  at median p50 2.8 s and 1.4 s on the two relayed gap cells where the front change gave 1.9 s and
+  1.0 s, and median p90 3.9 s and 4.0 s where it gave 2.6 s and 1.6 s; and the request-3 chains
+  whose hint was claimed with no repair send after it, 11 under the throttle (9 under it and 2
+  unthrottled in the earlier comparison), where the front change had none. Unthrottled the
+  difference was 7 to 32 ms. With the front change out, a repair's hint and its send are claimed
+  exactly as on `main`; the one difference from `main` is a parked control's replay, which `main`
+  names at once and without limit and which now takes a place in the bound.
+- Governing statement, the maintainer in person on 2026-12-20 (relayed by the analysis session),
+  about the summary that "the sender must get the repair there in under" the receiver's 7 to
+  10.5 s wait: "This is not something any application or framework can promise: "the message
+  gets there in under 10 seconds". It is impossible. It is a best-effort promise." What it means
+  for the work is not ruled yet; every time in this entry is a measurement, not a promise.
+- First ruling (2026-12-19), question as put: "Sender resend (#1211): a repair waits through two
+  extra work batches after the sender admits the request, which is 70% of the 10 to 30 s delay on a
+  slow page. How should the sender fix that?" Options: "Move a repair's own rows to the front
+  (Recommended)", "Front of the line, and skip repeat requests", "Only skip repeat requests",
+  "Measure more before choosing". Answer: "Measure more before choosing". (The 70 % was the
+  uncorrected figure; corrected, about 75 %.) #1211 then measured two hosted rounds, diagnostics
+  only.
+- Second ruling (2026-12-20), question as put to the maintainer: "#1211: a repair resend waits through two extra work batches
+  on the sending page (76-86% of the delay on every run). Which fix should the builder implement?"
+- Options, as put:
+  - "Repairs to the front (Recommended)": "Move a repair's own rows to the front and make the
+    duplicate second control cheap. Removes the two waits; ordinary sends wait behind a repair's
+    two rows (15 ms median, 0.6 s p90 each). No stored rows change."
+  - "Profile the main thread first"
+  - "Only skip repeat requests"
+  - "Bound a turn's whole wait"
+- Answer: "Repairs to the front (Recommended)". Superseded on 2026-12-20 by the maintainer's
+  words recorded under "The split" above: the change it chose is built on #1211 and left out of
+  what lands.
+- Evidence (#1211, two hosted rounds of `alm-conformance-observation.yml`, eight runs): on the
+  origin a gap NACK or `al.control.repair.v3` commits a repair-hint row; a later batch claims the
+  hint and commits the repair's send row; a batch after that claims the send. Those two batch
+  crossings are 76-86 % of arrival-to-first-repair-send on every run (p50 5.1-9.5 s in round 2);
+  the hint and its send were never claimed in one batch. The control's own compute is 0 %; its
+  time is IndexedDB reads and the commit. A request's second control (NACK and repair carry the
+  same hint id) runs a full admission only to be absorbed.
+- Decision as built on #1211 (left out of what lands, above): a committed gap NACK or `al.control.repair.v3` whose commit wrote a repair
+  hint names that hint's work row to the running batch, and the hint's run names the repair send
+  rows its dispatch committed, each through `ALWorkLoop.expedite(keys, 1)`, so the batch already
+  running claims them before its next ordinary claim. Only a gap or repair request's hint does:
+  an ack-timeout retry and a relay's retried forward name nothing. No stored row, row shape or
+  store write changes. Bound, stated in rows rather than the option text's "a repair's two rows":
+  each ordinary claim opens one place; its run fills the place when it is a gap or repair
+  request's hint, whose sends this names; otherwise the place takes the hint held back longest,
+  or the first hint committed once it began, and every other hint is held back for a later place
+  (up to a page; past it, a hint falls to the batch its commit owes). So an ordinary claim waits
+  behind the rows of at most one place: one hint row and every send row its run committed (one
+  per prepared copy of each message on its page, at most 32 messages), besides the control turns
+  that already run before it (D947). A hint named between the loop's batch start and the lane's
+  selection can add a second hint ahead of the first claim. The wait this costs an ordinary send
+  under the built bound was not measured; the option text's 15 ms median and 0.6 s p90 were per
+  repair claim.
+- The batch bound, rebuilt in #1211 after hosted run 50599100565: one per-batch count in
+  `ALOutboundRepairExpedite` counts every row the lane names to its running batch: a hint, a hint's
+  sends (in that hint's place) and a pending control's replays (`expeditePendingControl` now goes
+  through `expediteRow`); another caller is counted the same way. A selection opens one place and
+  each ordinary claim but the last one more. Provisional, awaiting ruling: once the batch's last
+  selected claim began, nothing more is named, and held rows go to the next selection's places,
+  oldest first. As first built, up to a page of hints was named past the selection and
+  pending-control replays were named outside any bound. On 50599100565's `hand-over-mid-stream`
+  that held one RTC-store batch open 16.7 s after its 9 selected claims ended at +12.77 s (13
+  listed expedited claims, all after them: 3 hints, 2 hint sends, 9 replays); sends 8 to 10
+  committed at +15 to +22 s were first claimed at +29.1 s, after the recipients stopped at +27 s;
+  18 claims were lost, so two not-ready retries were never rescheduled and a hand-over came about
+  10.5 s late. Question, as put: "A repair that arrives after the sending page's current batch has
+  started all its selected work: should it still jump ahead in that same batch, which on slow
+  pages kept one batch open for 16 s and starved hand-over sends (the AR Eye-style hand-over cell
+  lost 3 of 10 messages), or wait for the next batch?" Options: "End the batch with its selection
+  (Recommended)"; "Keep jumping ahead for a few seconds"; "Keep it as built"; "Front of the next
+  batch too". Not ruled: the maintainer answered "Are these options you present based on evidence
+  or just a guess?" and "How can I decide? So yes, evidence first." Nothing about "Repairs to the
+  front" is recorded as changed; the question returns with measurements.
+  - Review fixes (f89c85bcee): a selected hint that is the batch's last ordinary claim names none
+    of its sends (they are the next selection's committed rows); a selection spends no place on a
+    held row it claimed itself; a row is held once. Known slack of one place: after a selection with
+    no ordinary claim, or a last claim whose lease was lost, until the next selection; closing it
+    needs a batch-end signal `al-work-loop.ts` does not give the lane.
+  - Measured on hosted runners, `hand-over-mid-stream` over `rtc-with-ws-fallback` (cell ms/op;
+    longest batch; claims lost; expedited claims after the batch's last ordinary claim; repair
+    request committed to its hint's claim, median and longest; delivered of 10 to receiver and
+    recipient-b):
+    - As built, 50599100565: 57.98; 16.7 s; 18; 14; 2.3 and 5.1 s, then 0.9 and 1.1 s after the
+      selection; 7 and 7.
+    - Option 1 before the review fixes, 50637336258: 49.05; 9.6 s; 0; 2; 2.6 and 8.0 s; 8 and 10.
+    - Option 1 fixed, 50642031829: 54.63; 14.1 s; 0; 0; 4.4 and 11.6 s; 8 and 8.
+    - `main` 84b353ee88, 50598050271: 30.03; 6.2 s; 0; 0; 4.3 and 6.3 s; 10 and 10 (passed).
+    - `main` c95087eef4, 50561352926: 82.44; 7.7 s; 1; 0; 6.5 and 7.2 s; 4 and 4.
+    - The "few seconds" variant has no hosted run (local only, three runs, the machine not quiet).
+  - With option 1 the cell fails for another reason, the ordered hand-over chain: once RTC goes
+    not-ready, each message moves to ws only after its predecessor's first-hop timeout (seq 5 took
+    10.0 s in 50642031829). `main` shows the same shape in 50561352926 (seq 4 7.7 s, seq 5 9.0 s,
+    seq 6 never) and locally at 6x CPU throttle.
+  - Returned with those measurements, 2026-12-20, still not ruled. The maintainer, word for word
+    (relayed by the analysis session): "What are we trying to solve and why is A the better
+    option?", then "Is A better than what is currently in main?". The analysis session answered
+    that this is not shown and recommended measuring first; the maintainer answered "yes". Option 1
+    stays provisional with no ruling, and #1211 does not go ready before a controlled comparison
+    of option 1 against `main` on one quiet machine. The split above followed; in it the
+    provisional close applies to the rows the bound still names, a parked control's replays.
+- Unbuilt clause: "make the duplicate second control cheap". As first built, a request's second
+  control was absorbed before its authority read and recipient proof. That answered an
+  unverified or unauthorized sender (D707) and, on hosted run 50566735383, broke both relayed gap
+  cells' `gap-request-N` waits, which expect a committed gap NACK. It was withdrawn; the second
+  control runs its full admission as on `main`. Done safely, after the checks, it saves one write
+  transaction per duplicate (about 0.4 to 1.2 ms measured on fake IndexedDB) and on the WS
+  server's PostgreSQL lane stops two `alm-outbound-admission` rows per duplicate (control history
+  and message version), a change to the transport admission path. Question, as put: "#1211 moved
+  a repair's hint and send to the front of the sending page's work, which removes the two batch
+  waits; on the test runtime a repair now leaves after 1 s instead of 4 to 8 s. The ruling also
+  asked to make a request's duplicate second control cheap. Done safely, after the sender's
+  authority and signature checks, that saves one store write per duplicate, about 1 ms. What
+  should the builder do with the duplicate control?" Options: "Leave it as main does
+  (Recommended)"; "Absorb it after the checks, without writing"; "Keep the write, skip only the
+  unneeded read". First decided overnight by the analysis session; then ruled by the maintainer in
+  person on 2026-12-20 (own pick on a question card, relayed by the analysis session): "Leave it
+  as main (Recommended)". The clause "make the duplicate second control cheap" is dropped as not
+  worth building (about 1 ms per duplicate); no server write changes.
+- Measured results of the front change on #1211 (left out of what lands; #1195's receiver holds 7 to 10.5 s; about 4 s were measured through the relay,
+  leaving about 3 s measured for the sender): the two batch crossings are gone in every controlled run (no
+  branch chain crossed a batch; every chain on `main` did). Local, `main` de8be029d4 against
+  the branch at b1f8265619, both relayed gap cells, 5 runs each: unthrottled 7 to 32 ms faster;
+  under a 6x CPU throttle the median p50 falls from 2.8 to 1.9 s and from 1.4 to 1.0 s, the
+  median p90 from 3.9 to 2.6 s and from 4.0 to 1.6 s; `main` lost the repair send of 11
+  request-3 chains under the throttle, the branch none. The earlier comparison (`main` 560088b185
+  against the branch at ab8be538fe, same method) gave 3.3 to 2.7 s and 4.1 to 2.2 s at p50 and 6.8
+  to 3.7 s and 6.1 to 4.9 s at p90, with `main` losing 9 request-3 sends under the throttle and 2
+  unthrottled. Hosted on runners at 3 to 13 ms/op
+  (50584462949): arrival to repair send p50 1.7 to 2.1 s, p90 3.8 to 7.2 s. Hosted on runners at
+  38 to 42 ms/op (50572800281): 18 to 23 s at p50; each step costs seconds of main-thread time,
+  up to a quarter of the queue ahead is repairs a later request superseded, and the rest is
+  turns. Below that measured share at the median under the throttle; above it in the worst tenth
+  and on slow hosted pages.
+- Third question, as put: "#1211 promised a sender repair fast enough that #1195's page, which
+  gives up 7 to 10.5 s after a gap, gets its copy: about 4 s goes through the relay, so the
+  sender has about 3 s. What was built: a repair's hint and its send now run in the batch
+  already running ('Repairs to the front'). The clause 'make the duplicate second control cheap'
+  was left unbuilt overnight: done safely, it saves about 1 ms per duplicate and would change the
+  server's stored rows. Controlled local comparison, same machine, alternating, 5 runs each: the
+  two batch waits are gone in every run (0 of 207 chains, against every chain on main). Arrival
+  to repair send improves in all four cases: unthrottled by 14 to 23 ms at the median; under a 6x
+  CPU throttle from 3.3 to 2.7 s and from 4.1 to 2.2 s at the median, and p90 from 6.8 to 3.7 s
+  and from 6.1 to 4.9 s. On hosted slow runners (38 to 42 ms per operation), a repair still
+  leaves 18 to 23 s after the request. There each step costs seconds of main-thread time; a
+  quarter of the queue ahead is repairs a later request already superseded, and the rest is
+  turns between claims. What should the builder do next?" Options: "Land the batch fix as a
+  stated partial step, profile the main-thread cost next (Recommended)"; "Add renewal coalescing
+  in this PR"; "Stop and profile the main-thread cost first". First decided overnight by the
+  analysis session; then ruled by the maintainer in person on 2026-12-20 (own pick on a question
+  card, relayed by the analysis session), on the PR's scope once the starvation fix is in and
+  green: "Land it as a partial step (Recommended)"; not picked: "Hold it until the target is
+  met", "Add coalescing in this PR". The ruling holds only with the batch-bound (starvation) fix
+  in and green, which is part of this PR. The profiling slice follows; the "accept skip" rulings
+  stay until the target is met on slow pages. Profiling, renewal
+  coalescing and a bound on the turns run between claims are backlog lines. This ruling was on
+  #1211's scope, front change included; the split above lands less than it, by the maintainer's
+  later words.
+- Code and tests of what lands: `packages/shared/alm/outbound/batch-expedite/al-outbound-batch-expedite.ts`
+  (`ALOutboundBatchExpedite`) and its wiring in `lane/al-outbound-store-lane.ts` (with
+  `resolveALOutboundDequeueClaimGroup` in `lane/run-al-outbound-dequeue-claim-group.ts`); the
+  phase diagnostics in `al-outbound-commit-phases.ts` (`ALOutboundPhaseTimings`,
+  `ALOutboundRepairHintPhases`) and `control/write-al-outbound-control-admission-diagnostic.ts`
+  (`ALOutboundControlAdmissionPhases`); tests
+  `packages/tests/shared/alm/outbound/batch-expedite/al-outbound-batch-expedite.test.ts`, the
+  replay-bound case in `packages/tests/shared/alm/outbound-ack-conflict-replay.test.ts`,
+  `al-outbound-phase-timings.test.ts`, `al-outbound-repair-hint-claim-phases.test.ts` and
+  `control/al-outbound-control-admission-phases.test.ts`. The left-out front change and its tests
+  are on #1211 (34c8397f50).
 
 ### D1126
 

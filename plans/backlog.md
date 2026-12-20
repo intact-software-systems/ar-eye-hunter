@@ -1481,3 +1481,26 @@ and it has no status list.
   runs. Read from the code, not run; on `main` before the C2-a reclaim, which
   handles only its own `schema-mismatch` reset this way. It needs a red test
   before any change.
+- ALM sender repair, what D1125 left: on a slow sending page
+  (hosted runners at 38 to 42 ms/op) a relayed gap repair still leaves 18 to
+  23 s after the request, past the receiver's 7 to 10.5 s hold. Profile what
+  occupies the page's main thread: round 2 of #1211 measured it late for 80 to
+  86 % of every outbound step (admissions, hint and repair claims, batch
+  reservations, release flushes). Measure first; no change is chosen.
+- ALM renewal coalescing (not built, D1125): every gap-request renewal mints
+  its own repair hint and repair send, so a receiver's request N is still
+  repaired after its request N+1 committed. On #1211's slow hosted round,
+  such superseded rows were a third of the expedited hints and about half the
+  repair sends: 16 to 25 % of the claim time between a hint and its send,
+  up to a quarter of the queue ahead.
+  Coalescing changes what an incoming control writes, the per-request hint
+  identity (S4ii-R3) and, on the WS server lane, the transport admission
+  path's writes: it needs a maintainer ruling first.
+- ALM work loop: the turns run between two claims are unbounded as a run
+  (`ALWorkLoop.shiftClaim` awaits `turns.runWaiting()`, every waiting turn
+  one by one; `AL_WORK_TURN_MAX_WAIT_MS` bounds one step's hold, D947). Under
+  a 6x CPU throttle #1195's builder measured 8 to 16 turns at 0.4 to 0.5 s
+  each holding the next send 1 to 4 s (turn share 6.2 of 7.5 s on its head,
+  8.4 of 10.2 s on `main`); a control's own admission and a repair's rows
+  wait in them. A bound is
+  a change to D947 and needs a maintainer ruling.

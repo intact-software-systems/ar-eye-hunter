@@ -337,6 +337,13 @@ every server message keeps its one backend.
 - **Every lane-emitted diagnostic names its lane.** `commit-phases`, `effect-drain-started`, `effect-drain`
   and `readiness-probe` carry a required `lane` (`ALStoreDurability`: `durable`, `checkpoint` or
   `volatile`) (R-S3a-15), so a reader of the runner's storage speed can leave the memory lanes out.
+- **A repair hint's claim is attributable.** The `commit-phases` event of a repair dispatch a hint's run commits ends,
+  after its trace, with `repairHintEffectId` (the hint's work row, which the claim names in its `effect-drain` entry),
+  `repairHintReadDurationMs` (the run's store reads for that dispatch) and `repairHintPlanDurationMs` (the repair plan
+  it asked for that dispatch) ([`ALOutboundRepairHintPhases`](./al-outbound-commit-phases.ts)). With the event's
+  own `readDurationMs` and `commitDurationMs` they span the claim's `durationMs`; a commit no hint's run made has none
+  of them. A hint whose page names several sequences runs one dispatch for each, so its claim spans at least the sum
+  of those dispatches' hint and commit phases.
 
 ### The checkpoint lane
 
@@ -708,6 +715,18 @@ each replay the running batch gives it `admission: 'expedited'` with its `run` (
 batch's selection claims `admission: 'replay'` with `run` 1. Each replay reads the repair authority again, as an
 arrival does: one it refuses completes its row and is stated `not-handled` with its run. The parked row keeps the
 control's source, which says who spoke, never what they may do.
+
+A parked control's replay runs ahead of the running batch's remaining claims (D733), within one per-batch bound
+(D1125, [`ALOutboundBatchExpedite`](./batch-expedite/al-outbound-batch-expedite.ts)) that every row the lane names to
+`expedite()` shares. The batch's selection opens one place and each ordinary claim it selected, one that runs alone,
+one more as it begins, except the last; a named row takes the open place, and every other one is held, at most a page
+of them, each once, for the next place oldest first. Once the batch's last ordinary claim began, nothing is named until
+the next selection (provisional), and the rows held then go to that selection's places; a held row the selection
+claimed itself runs as its claim and takes no place. A selection's dequeued rows that admit as one group begin with the
+selection and open no place. So an ordinary claim waits behind at most one named row, besides the turns that already
+run first. After a selection of no ordinary claim, or one whose last claim lost its lease before it began, one place
+stays open until the next selection: the slack is that one row. A repair's hint and its send are named by nothing:
+each is claimed by a later batch's selection.
 
 The parked row's key (`toALOutboundPendingControlId`: sender, control id and type) holds one control. A repeat of the
 parked control, compared without its per-copy transport fields, waits on it, `pending-control`, writing nothing; a
@@ -1545,7 +1564,12 @@ completes its timer in the commit that admits it.
 `targetMsgId`, whether it commits or is refused. Only a receipt's diagnostic carries a `phase`
 (`admitted`, `complete` or `timed-out`), straight after `reason`; every other control's has none. Every
 `control-admission` diagnostic ends with `admission` (and a replay's `run`), then the control's own `traceId` and
-its `corrId`, so on a receipt they follow `phase`.
+its `corrId`, so on a receipt they follow `phase`, then `durationMs` and a direct admission's `turnWaitMs`. A peer
+control's diagnostic (an ACK, NACK or repair) then splits `durationMs` by phase
+([`ALOutboundControlAdmissionPhases`](./control/write-al-outbound-control-admission-diagnostic.ts)):
+`authorityReadDurationMs`, `decisionReadDurationMs`, `recipientProofDurationMs`, `commitDurationMs`,
+`retainDurationMs` and the remainder `otherDurationMs`, which sum to it, then `readOperationCount` and
+`commitAttemptCount`; a server receipt's or ordering report's has none of them.
 
 Every receipt row states its `acknowledgement` settlement through `toALOutboundAcknowledgementFact`.
 Under `hop` and `subtree` the row counts next hops, so its peers are both the hop lists and the
