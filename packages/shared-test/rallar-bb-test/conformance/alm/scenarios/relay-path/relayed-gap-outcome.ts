@@ -74,15 +74,22 @@ export function toRelayedGapOutcomeCommands(
     );
 }
 
+/** The origin's read of its held send's handle, which resolves at any end; `toHeldHandleOutcomeCommands` judges it. */
+export function toHeldHandleObserveCommand(step: AlmConformanceMessageStepInput): RallarBlackBoxTestCommand {
+    return toObserveCommand({ ...step, state: 'acknowledged' });
+}
+
 /**
- * The origin's held send ends one way or the other: `acknowledged` when every receiver was handed it, or `failed`
- * with `receipt-exhausted` when a receiver gave it up and refused the late copy, which it then never confirms. Any
- * other end fails. The observe resolves at any end, so the branches read what it returned.
+ * The origin's held send ended one way or the other: `acknowledged` when every receiver was handed it, or `failed`
+ * with `receipt-exhausted` when a receiver gave it up and refused the late copy, which it then never confirms. The
+ * second holds only once `gaveUpCueWait` heard a receiver say it was told the `gave-up` skip of the send, so a receipt
+ * that ran out with every receiver handed the send fails. Any other end fails. The branches read what the observe
+ * `toHeldHandleObserveCommand` built returned.
  */
 export function toHeldHandleOutcomeCommands(
-    step: AlmConformanceMessageStepInput
+    step: AlmConformanceMessageStepInput,
+    gaveUpCueWait: RallarBlackBoxTestWaitCommand
 ): readonly RallarBlackBoxTestCommand[] {
-    const observe = toObserveCommand({ ...step, state: 'acknowledged' });
     const resultName = `observe-acknowledged-${step.index}`;
     const claim = (name: string, field: string, expected: string) =>
         toResultAssertion({
@@ -93,22 +100,52 @@ export function toHeldHandleOutcomeCommands(
             operator: 'equals',
             expected
         });
-    return [
-        observe,
-        ...toOneOutcomeCommands(step, 'held-handle-outcome', [
-            {
-                name: `held-handle-acknowledged-${step.index}`,
-                commands: [claim('acknowledged', 'state', 'acknowledged')]
-            },
-            {
-                name: `held-handle-receipt-exhausted-${step.index}`,
-                commands: [
-                    claim('failed', 'state', 'failed'),
-                    claim('receipt-exhausted', 'failure.kind', 'receipt-exhausted')
-                ]
-            }
-        ])
-    ];
+    return toOneOutcomeCommands(step, 'held-handle-outcome', [
+        {
+            name: `held-handle-acknowledged-${step.index}`,
+            commands: [claim('acknowledged', 'state', 'acknowledged')]
+        },
+        {
+            name: `held-handle-receipt-exhausted-${step.index}`,
+            commands: [
+                claim('failed', 'state', 'failed'),
+                claim('receipt-exhausted', 'failure.kind', 'receipt-exhausted'),
+                gaveUpCueWait
+            ]
+        }
+    ]);
+}
+
+/** A receiver's statement that it was told the `gave-up` skip of one origin's held send. */
+export interface HeldSendGaveUpCueInput {
+    /** Names the statement after the origin whose track it speaks of. */
+    readonly name: string;
+    /** The ordering key of the origin's track. */
+    readonly orderingKey: string;
+    /** The commands that tell the origin so. */
+    readonly cueCommands: readonly RallarBlackBoxTestCommand[];
+}
+
+/**
+ * Runs `cueCommands` only where the page was told the `gave-up` skip of the held send on the track, and passes either
+ * way: whether the skip was told is the outcome's claim, not this statement's. The page runs it once it released the
+ * track's third send, by which the skip is decided and recorded.
+ */
+export function toHeldSendGaveUpCueCommands(
+    step: AlmConformanceStepInput,
+    input: HeldSendGaveUpCueInput
+): RallarBlackBoxTestCommand {
+    const branch = toLoopBranch(step, {
+        name: `${input.name}-told`,
+        commands: [toGaveUpWait(step, `${input.name}-gave-up`, input.orderingKey), ...input.cueCommands]
+    });
+    return {
+        kind: 'parallel',
+        commandId: toCommandId(step, input.name),
+        continueOnFailure: true,
+        timeoutMs: branch.timeoutMs,
+        groups: [{ groupId: branch.commandId, commands: [branch] }]
+    };
 }
 
 /**

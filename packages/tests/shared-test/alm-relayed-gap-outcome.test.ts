@@ -330,6 +330,7 @@ async function runHeldHandle(
             command.kind === 'messages.observe' ? { status: 'ok', value: { handleId: command.handleId, ...HANDLE_ENDS[end] } } : undefined
     });
     const commands = toRecordedReads(toHeldHandleCommands(recipe));
+    writeAlmCellStartEvents(runtime, commands);
     const connection = requireHereWait(recipe, toOtherOrigin(recipe)).match.connection;
     if (cue !== undefined) {
         runtime.recordEvent({

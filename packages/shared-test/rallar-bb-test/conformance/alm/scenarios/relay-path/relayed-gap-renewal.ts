@@ -41,7 +41,12 @@ import {
     toCueSendCommands,
     toCueWait
 } from '../topic-subscription/topic-subscription-publications.ts';
-import { toHeldHandleOutcomeCommands, toRelayedGapOutcomeCommands } from './relayed-gap-outcome.ts';
+import {
+    toHeldHandleObserveCommand,
+    toHeldHandleOutcomeCommands,
+    toHeldSendGaveUpCueCommands,
+    toRelayedGapOutcomeCommands
+} from './relayed-gap-outcome.ts';
 
 /** What one statement of the cell sends and proves: its receipt, the request that releases the hold, its handles. */
 interface RelayedGapRenewalStatement {
@@ -51,6 +56,11 @@ interface RelayedGapRenewalStatement {
     readonly requestNumber: number;
     /** How an origin reads one of its handles once its hold is released. */
     readonly toHandleCommands: (step: AlmConformanceMessageStepInput) => readonly RallarBlackBoxTestCommand[];
+    /**
+     * Whether an origin judges how its held send's handle ended, last, once a receiver could say it gave the send up;
+     * only a receipt runs out where a receiver gave it up.
+     */
+    readonly judgesHeldHandle: boolean;
 }
 
 interface AlmConformanceGapRequestAdmissionWaitInput {
@@ -117,7 +127,8 @@ const SEQS = [1, 2, 3] as const;
  * the second arrives or once it gave the second up, within the track budget from its entry, and omits nothing. Each
  * heard track's held send is delivered or told skipped in its place, and the held send's handle ends `acknowledged`,
  * or `failed` with `receipt-exhausted` where a receiver gave it up (ruled 2026-12-20: "Accept skip here too
- * (Recommended)"). The tracks run on one type, so each
+ * (Recommended)"); the origin judges that last, and the second end only once a receiver said on the cue channel that it
+ * was told the `gave-up` skip of the send. The tracks run on one type, so each
  * origin's track has its own ordering key and a receiver tells them apart by the key and the sender's peer id, which
  * each page states on the cue channel before `start`. A middle origin's type hold, which covers its second send until
  * the message hold takes over, can drop a forward of the other origin's frame once; that attempt settles `not-ready`
@@ -127,7 +138,8 @@ export const relayedGapRenewal: AlmConformanceScenarioDefinition = toRelayedGapR
     scenarioId: 'relayed-gap-renewal',
     ack: 'receiver',
     requestNumber: 3,
-    toHandleCommands: toReceiptedHandleCommands
+    toHandleCommands: toReceiptedHandleCommands,
+    judgesHeldHandle: true
 });
 
 /**
@@ -139,17 +151,57 @@ export const relayedUnreceiptedGapRenewal: AlmConformanceScenarioDefinition = to
     scenarioId: 'relayed-unreceipted-gap-renewal',
     ack: 'none',
     requestNumber: 2,
-    toHandleCommands: toSentCommands
+    toHandleCommands: toSentCommands,
+    judgesHeldHandle: false
 });
 
 /**
  * A receipted handle ends `acknowledged`; the held send's may instead run out of its receipt where a receiver gave it
  * up, which a run that records no told skips cannot tell from a lost send, so there it too must end `acknowledged`.
+ * Where skips are recorded the held send's handle is only read here; `toHeldHandleClaims` judges it.
  */
 function toReceiptedHandleCommands(step: AlmConformanceMessageStepInput): readonly RallarBlackBoxTestCommand[] {
     return step.index === 2 && isAlmToldSkipRecorded(step)
-        ? toHeldHandleOutcomeCommands(step)
+        ? [toHeldHandleObserveCommand(step)]
         : toReachedCommands(step);
+}
+
+/**
+ * The origin judges its held send's handle last: a receipt that ran out holds only once a receiver said it was told
+ * the `gave-up` skip of the send. Each receiver says so once it heard the track out, which an origin receiving the
+ * other track does only after reading its own handles, so a judgement made with the handle's read would wait on an
+ * origin that waits on it.
+ */
+function toHeldHandleClaims(
+    origin: AlmConformanceStepInput,
+    statement: RelayedGapRenewalStatement
+): readonly RallarBlackBoxTestCommand[] {
+    return statement.judgesHeldHandle && isAlmToldSkipRecorded(origin)
+        ? toHeldHandleOutcomeCommands(
+            { ...origin, index: 2 },
+            toCueWait(toCueStep(origin), toGaveUpCue(origin.role))
+        )
+        : [];
+}
+
+/**
+ * Once the page heard `origin`'s track out, it says on the cue channel whether it was told the `gave-up` skip of the
+ * held send, which the origin's judgement of its handle waits for.
+ */
+function toGaveUpCueCommands(
+    step: AlmConformanceStepInput,
+    origin: AlmConformanceRole,
+    statement: RelayedGapRenewalStatement
+): readonly RallarBlackBoxTestCommand[] {
+    return statement.judgesHeldHandle && isAlmToldSkipRecorded(step)
+        ? [
+            toHeldSendGaveUpCueCommands(step, {
+                name: `gave-up-cue-${origin}`,
+                orderingKey: toOriginOrderingKey(step, origin),
+                cueCommands: toCueSendCommands(toCueStep(step), toGaveUpCue(origin))
+            })
+        ]
+        : [];
 }
 
 /**
@@ -261,7 +313,10 @@ function toMemberCommands(
         ...toHereWaits(member),
         toReceivedCommand({ ...member, index: 2, count: 2, absent: false }),
         ...ORIGINS.flatMap((origin) => toEnteredCommands(member, origin)),
-        ...ORIGINS.flatMap((origin) => toTrackOrderWaits(member, origin, statement)),
+        ...ORIGINS.flatMap((origin) => [
+            ...toTrackOrderWaits(member, origin, statement),
+            ...toGaveUpCueCommands(member, origin, statement)
+        ]),
         ...toHeldOutcomeCommands(member, ORIGINS)
     ];
 }
@@ -282,7 +337,9 @@ function toOriginCommands(
         ...toOriginTrackCommands(origin, statement),
         ...toCueSendCommands(toCueStep(origin), toReadCue(origin.role)),
         ...toTrackOrderWaits(origin, other, statement),
-        ...toHeldOutcomeCommands(origin, [other])
+        ...toGaveUpCueCommands(origin, other, statement),
+        ...toHeldOutcomeCommands(origin, [other]),
+        ...toHeldHandleClaims(origin, statement)
     ];
 }
 
@@ -572,4 +629,8 @@ function toEnteredCue(receiver: AlmConformanceRole, origin: AlmConformanceRole):
 
 function toReadCue(origin: AlmConformanceRole): string {
     return `${origin}-read`;
+}
+
+function toGaveUpCue(origin: AlmConformanceRole): string {
+    return `${origin}-held-send-given-up`;
 }
