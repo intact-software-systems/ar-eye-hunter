@@ -19,3 +19,18 @@ This was an independent check of the [Lost player route](challenge.md#lost-playe
 | Become fish | [Dive and Rise appeared in Archipelago](lost/swim.png). |
 
 No one added another fish or placed a library copy during recovery. This verifies one same-tab reload with an unfinished drawing and one placed fish. It leaves browser restart, interrupted writes and the separate On paper · Fjordfall card untested.
+
+## After separating Play from Continue
+
+A new regression check repeated the essential choice with Swim now, a fresh sheet and an unfinished stroke. On both layouts the baseline reopened paper from both cards. The current project now offers Play when paper is active and the world has a placement. Continue keeps the unfinished stroke. The saved objects and paper matched the original export after visiting the trout.
+
+| Question | 390 × 844 WebKit | 820 × 1180 WebKit |
+| --- | --- | --- |
+| Which button opens my paper? | [Continue shows the stroke](cards/phone-paper-and-placed.png) | [Continue shows the stroke](cards/ipad-paper-and-placed.png) |
+| Which creation does the bird picture open? | [Flight controls](cards/phone-visit-flyer.png) | [Flight controls](cards/ipad-visit-flyer.png) |
+
+A reviewer found that entering ordinary Play could face an empty bridge or the wrong animal. The card now uses the existing Visit action for the pictured creation. A chosen landscape or portrait keeps ordinary world entry. While saving, the visit stays disabled with the same wording and Continue stays available. Other worlds keep their existing open behaviour.
+
+At 320 × 568, [three placements](cards/three-placed.png) and [a friend's home](cards/friend-visit.png) keep a readable label. A count cannot identify every drawing. The next check is whether My library can take a player to a particular earlier placement.
+
+[Visible controls and exported worlds](../../../../tests/playwright/fjordfall/draw-play-repeat.spec.ts) · [How a preview is selected](../../src/terrain/save-identity.ts)

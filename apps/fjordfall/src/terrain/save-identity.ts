@@ -33,7 +33,7 @@ export function resolveSaveIdentity(
     }
     const last = world.objects.at(-1);
     if (last) {
-        return { item: last, label: 'Placed' };
+        return { item: last, label: world.objects.length === 1 ? 'Placed' : world.objects.length + ' placed' };
     }
     if (world.sketch.grid.some(Boolean) || Object.keys(world.sketch.overrides).length) {
         return { item: createObject(world, 'preview', { x: 0, z: 0 }), label: 'On paper' };

@@ -6,9 +6,17 @@ import { Thumbnail } from '../rules/target-picker.tsx';
 import { savedWorldName } from '../terrain/favourites/world-favourites.ts';
 import { LandscapePreview } from '../terrain/landscape-preview.tsx';
 import { resolveSaveIdentity, useSaveRoster } from '../terrain/save-identity.ts';
-import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
+import {
+    createObject,
+    type FjordWorld,
+    type WorldObject
+} from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { HomeViewButton, Portrait, type useHomeViews } from './home-view.tsx';
+import {
+    HomeViewButton,
+    Portrait,
+    type useHomeViews
+} from './home-view.tsx';
 
 interface PreviewProps {
     readonly card?: Postcard;
@@ -80,7 +88,7 @@ interface RecentProjectsProps {
 }
 
 export function RecentProjects({ home, studio, locked, open }: RecentProjectsProps) {
-    const { worlds, world, draftSaveFailed, draftSaving, status } = studio.snapshot();
+    const { worlds, world, mode, draftSaveFailed, draftSaving, status } = studio.snapshot();
     const roster = useSaveRoster(studio);
     if (draftSaveFailed && status === 'Saved') {
         return (
@@ -103,19 +111,32 @@ export function RecentProjects({ home, studio, locked, open }: RecentProjectsPro
             {worlds.slice(0, 3).map((slot) => {
                 const name = savedWorldName(worlds, slot);
                 const choice = home.views?.get(slot.id);
-                const identity = choice?.landmark || choice?.portrait ? undefined : resolveSaveIdentity(slot, roster);
+                const current = slot.id === world.id;
+                const identity = choice?.landmark || choice?.portrait
+                    ? undefined
+                    : resolveSaveIdentity(current ? world : slot, roster);
                 const item = choice?.landmark ?? identity?.item;
+                const visit = current && mode === 'Draw' && world.objects.length > 0;
+                const badge = visit ? visitLabel(identity?.label) : identity?.label;
                 return (
                     <button
                         key={slot.id}
-                        disabled={locked && slot.id !== world.id}
+                        disabled={locked && (!current || visit)}
                         aria-label={'Open ' + name}
-                        aria-description={identity?.label}
-                        onClick={() => open(slot.id)}
+                        aria-description={badge}
+                        onClick={() => {
+                            if (visit) {
+                                studio.mode(
+                                    'Play',
+                                    identity ? { visit: identity.item.id, action: 'Visit' } : undefined
+                                );
+                            }
+                            open(slot.id);
+                        }}
                     >
                         <Preview card={choice?.portrait} item={item} world={slot} fallback={<Image />} />
                         <span>
-                            {identity && <small className="save-badge">{identity.label}</small>}
+                            {badge && <small className="save-badge">{badge}</small>}
                             <bdi>{name}</bdi>
                         </span>
                     </button>
@@ -123,4 +144,8 @@ export function RecentProjects({ home, studio, locked, open }: RecentProjectsPro
             })}
         </section>
     );
+}
+
+function visitLabel(label: string | undefined) {
+    return label && label !== 'Placed' ? 'Play · ' + label : 'Play here';
 }

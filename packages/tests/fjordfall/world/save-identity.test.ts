@@ -12,7 +12,7 @@ const bond = { world: 'cove', object: 'bird', travelling: false };
 it('recognises a resting friend even with a different active companion and a later vehicle', () => {
     const active = { ...bond, world: 'another', travelling: true };
     expect(resolveSaveIdentity(world, { bond: active, friends: [bond] })).toMatchObject({ item: bird, label: 'Friend’s home' });
-    expect(resolveSaveIdentity(world, { bond: active, friends: [] })).toMatchObject({ item: car, label: 'Placed' });
+    expect(resolveSaveIdentity(world, { bond: active, friends: [] })).toMatchObject({ item: car, label: '2 placed' });
     expect(resolveSaveIdentity({ ...world, objects: [car] }, { bond, friends: [] })).toMatchObject({ item: car, label: 'Placed' });
 });
 
