@@ -414,6 +414,24 @@ export class InboundTestReceiptSignatures {
 }
 
 /**
+ * Moves the fake clock on by `milliseconds` in steps of at most `stepMs`, and after each step waits for every signature
+ * `signatures` holds, running the timers each settlement left due. WebCrypto signs on no turn of the event loop: one long
+ * advance passes the times a control signed late would have armed, before it is written.
+ */
+export async function advanceSettlingReceiptSignatures(
+    signatures: InboundTestReceiptSignatures,
+    milliseconds: number,
+    stepMs: number
+): Promise<void> {
+    for (let advanced = 0; advanced < milliseconds; advanced += stepMs) {
+        await vi.advanceTimersByTimeAsync(Math.min(stepMs, milliseconds - advanced));
+        while (await signatures.settle()) {
+            await vi.advanceTimersByTimeAsync(0);
+        }
+    }
+}
+
+/**
  * Runs the runtime's engine rounds until, two rounds in a row, the engine claimed nothing or its work queue held no row
  * due now, and its store no session record due a look but as the round before left it: what the engine's own wakes
  * would leave once the lane advertises nothing it can claim. A row due now that the engine does not claim does not keep

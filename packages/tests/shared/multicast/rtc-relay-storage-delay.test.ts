@@ -14,7 +14,13 @@ import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { drainUntil } from '../advance-until.ts';
-import { createInboundTestRuntime, createInboundTestStores } from '../alm/inbound-runtime-test-fixture.ts';
+import {
+    advanceSettlingReceiptSignatures,
+    createInboundTestRuntime,
+    createInboundTestStores,
+    InboundTestReceiptSignatures
+} from '../alm/inbound-runtime-test-fixture.ts';
+import { toSlowlySigningPublicationCrypto } from '../signature/publication-crypto-fixtures.ts';
 import { createRtcGrantedTopicsFixture } from './rtc-granted-topic-reader-fixtures.ts';
 import { createRtcOriginOverlayFixture, ORIGIN_ROOM, useFakeClock, type RtcOriginOverlayFixture } from './rtc-origin-overlay-fixture.ts';
 import { PUBLICATION_TOPIC_ID } from './rtc-publication-proof-fixtures.ts';
@@ -30,6 +36,8 @@ interface RelayPath {
     readonly leaf: RtcRelayOverlayFixture;
     readonly registry: BrowserRallarDeliveryRegistry;
     readonly backend: InMemoryAdmissionBackend;
+    /** Every signature the relay's and the leaf's pages started. */
+    readonly receiptSignatures: InboundTestReceiptSignatures;
 }
 
 const ACK_WAIT_MS = 10_000;
@@ -37,6 +45,10 @@ const RELEASE_WAIT_MS = 30_000;
 /** A session waits for a missing copy 7 to 10.5 s after the gap opens, then gives it up (ruled 2026-12-17). */
 const GAP_WAIT_LEAST_MS = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs.reduce((sum, intervalMs) => sum + intervalMs, 0);
 const GAP_WAIT_MOST_MS = GAP_WAIT_LEAST_MS * AL_MESSAGE_RESOURCE_LIMITS.gapRenewalMaxStretch;
+/** Longer than a fake advance gives real turns: WebCrypto signs on no turn of the event loop, late on a loaded machine. */
+const SLOW_SIGN_MS = 20;
+/** The stall's clock steps, each followed by the signatures it started: far shorter than any of the leaf's waits. */
+const STALL_STEP_MS = 250;
 
 describe('RTC relay storage latency at the origin', () => {
     useFakeClock();
@@ -126,8 +138,12 @@ describe('RTC relay storage latency at the origin', () => {
         expect(handle.lifecycle().state).toBe(readFails ? 'transport-accepted' : 'acknowledged');
     });
 
-    it.each([64, 30_001])('releases message 2 with origin queue reservations paused for %i ms', async (delayMs) => {
-        const { origin, relay, leaf, registry, backend } = await createRelayPath();
+    it.each([
+        { delayMs: 64, signing: 'at once' as const },
+        { delayMs: 30_001, signing: 'at once' as const },
+        { delayMs: 30_001, signing: 'slowly' as const }
+    ])('releases message 2 with origin queue reservations paused for $delayMs ms, the leaf signing $signing', async ({ delayMs, signing }) => {
+        const { origin, relay, leaf, registry, backend, receiptSignatures } = await createRelayPath(signing);
         const second = toTrackMessage(2, 'none');
         const handle = registry.open({ message: second, carrier: 'rtc', readDeadlineEpochMs: Date.now });
         const { channel, sent } = origin.channels.r!;
@@ -172,12 +188,12 @@ describe('RTC relay storage latency at the origin', () => {
         try {
             if (outlastsLeafWait) {
                 const heldMs = gapOpenedAtMs + GAP_WAIT_LEAST_MS - 1 - Date.now();
-                await vi.advanceTimersByTimeAsync(heldMs);
+                await advanceSettlingReceiptSignatures(receiptSignatures, heldMs, STALL_STEP_MS);
                 expect(leaf.heard).toEqual(['1']);
-                await vi.advanceTimersByTimeAsync(delayMs - heldMs);
+                await advanceSettlingReceiptSignatures(receiptSignatures, delayMs - heldMs, STALL_STEP_MS);
             }
             else {
-                await vi.advanceTimersByTimeAsync(delayMs);
+                await advanceSettlingReceiptSignatures(receiptSignatures, delayMs, STALL_STEP_MS);
             }
             expect(blocked()).toBe(true);
             expect(sent.map((message) => message.ordering?.seq)).toEqual([1, 3]);
@@ -232,7 +248,8 @@ function pauseClaimsUntil(backend: InMemoryAdmissionBackend, release: Promise<vo
     return () => blocked;
 }
 
-async function createRelayPath(): Promise<RelayPath> {
+/** `slowly`: each of the leaf's signatures settles `SLOW_SIGN_MS` of real time late; `at once`: as WebCrypto signs. */
+async function createRelayPath(leafSigning: 'at once' | 'slowly' = 'at once'): Promise<RelayPath> {
     const chain = await createRelayChain(['a', 'r', 'c'], GRANTS);
     const { backend } = createVolatileALOutboundMemory({ nowMs: Date.now, workNowMs: Date.now }, undefined);
     const registry = new BrowserRallarDeliveryRegistry({
@@ -252,13 +269,20 @@ async function createRelayPath(): Promise<RelayPath> {
         stores: createDefaultInMemoryALOutboundRuntimeStores({ nowMs: Date.now, decodePrepared: decodeALOutboundTransportMessage, outboundBackend: backend }),
         onSettlement: (settlement) => registry.record(settlement)
     });
-    const relay = createChainHop(chain, { selfPeerId: 'r', neighbourPeerIds: ['a', 'c'] });
+    const receiptSignatures = new InboundTestReceiptSignatures();
+    const relay = createChainHop(chain, {
+        selfPeerId: 'r',
+        neighbourPeerIds: ['a', 'c'],
+        publicationCrypto: receiptSignatures.toObservedPublicationCrypto(chain.keys.r!)
+    });
+    const leafCrypto = leafSigning === 'slowly' ? toSlowlySigningPublicationCrypto(chain.keys.c!, SLOW_SIGN_MS) : chain.keys.c!;
     const leaf = createChainHop(chain, {
         selfPeerId: 'c',
+        publicationCrypto: receiptSignatures.toObservedPublicationCrypto(leafCrypto),
         neighbourPeerIds: ['r'],
         topicSubscriptions: createRtcTopicSubscriptionsFixture([PUBLICATION_TOPIC_ID])
     });
-    return { origin, relay, leaf, registry, backend };
+    return { origin, relay, leaf, registry, backend, receiptSignatures };
 }
 
 function toTrackMessage(seq: number, ack: 'none' | 'all-logical-recipients'): ALMessage {
