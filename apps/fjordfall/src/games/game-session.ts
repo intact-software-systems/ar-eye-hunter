@@ -44,8 +44,9 @@ export class GameSession {
         if (definition.outcome) {
             this.adventure = new AdventureRun(definition);
         }
-        if (definition.rounds && definition.rounds > 1) {
-            this.series = new GameSeries(definition.rounds);
+        const { rounds = 1 } = definition;
+        if (rounds > 1) {
+            this.series = new GameSeries(rounds);
         }
         this.progress = new ObjectiveProgress(definition, objects);
     }
@@ -111,13 +112,13 @@ export class GameSession {
     }
     advance(frame: GameSession.Tick) {
         const { tick, players } = frame;
-        if (this.adventure) {
-            if (!this.winner && this.adventure.advance(frame)) {
-                this.winner = 'Together won';
-            }
+        if (this.winner) {
             return;
         }
-        if (this.winner) {
+        if (this.adventure) {
+            if (this.adventure.advance(frame)) {
+                this.winner = 'Together won';
+            }
             return;
         }
         if (this.definition.seconds && tick >= this.definition.seconds * 60) {

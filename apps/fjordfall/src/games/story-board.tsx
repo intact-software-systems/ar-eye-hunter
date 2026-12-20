@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { Thumbnail } from '../rules/target-picker.tsx';
 import type { Studio } from '../world/studio.ts';
-import { pictureStory, readStory, rehearseFrom, storyIdeas, storyStarter, type StoryCards } from './picture-story.ts';
+import { pictureStory, readStory, rehearseFrom, storyIdeas, type StoryCards } from './picture-story.ts';
+import { storyStarter } from './story-starter.ts';
 
 import './story-board.css';
 
@@ -20,13 +21,14 @@ export function StoryBoard({ studio, close }: Props) {
     const source = useMemo(() => blank ? storyStarter(world, theme) : world, [blank, world, theme]);
     const { objects } = source;
     const [chosen, pick] = useState<readonly string[] | undefined>(saved?.ids);
-    const ids = chosen ?? [0, 1, 2].map((i) => objects.filter((item) => !blank || item.id !== 'ride')[i]?.id ?? '');
+    const cast = blank ? objects.filter((item) => item.id !== 'ride') : objects;
+    const ids = chosen ?? [0, 1, 2].map((i) => cast[i]?.id ?? '');
     const [order, arrange] = useState(saved?.order ?? [0, 1, 2]);
     const roles = storyIdeas[theme];
     const selecting = target?.action.kind === 'Story' ? target.action.slot : undefined;
     useEffect(() => {
         if (selecting !== undefined && target?.candidate) {
-            pick(ids.map((id, i) => i === selecting ? target.candidate : id));
+            pick(ids.with(selecting, target.candidate));
             studio.pickTarget();
         }
     }, [studio, target, selecting]);
@@ -37,6 +39,7 @@ export function StoryBoard({ studio, close }: Props) {
     }, [studio]);
     const [start, practise] = useState(1);
     const story = pictureStory(source, { theme, ids, order, anyRoute });
+    const disabled = selecting !== undefined || busy || typeof story === 'string';
     function move(index: number) {
         const next = order.slice();
         [next[index - 1], next[index]] = [next[index], next[index - 1]];
@@ -93,17 +96,18 @@ export function StoryBoard({ studio, close }: Props) {
             {order.filter((slot) => !(theme === 'Delivery' && anyRoute && slot === 0)).map((slot, index) => {
                 const role = roles[slot];
                 const current = objects.find((item) => item.id === ids[slot]);
+                const thumbnail = current ? <Thumbnail item={current} fit /> : '?';
                 return (
                     <div className="story-card" key={slot}>
                         {blank && current
-                            ? <Thumbnail item={current} fit />
+                            ? thumbnail
                             : (
                                 <button
                                     aria-label={'Pick ' + role + ' on map'}
                                     aria-pressed={slot === selecting}
                                     onClick={() => studio.pickTarget({ kind: 'Story', slot, target: '' })}
                                 >
-                                    {current ? <Thumbnail item={current} fit /> : '?'}
+                                    {thumbnail}
                                 </button>
                             )}
                         <label>
@@ -111,7 +115,7 @@ export function StoryBoard({ studio, close }: Props) {
                             <select
                                 aria-label={role}
                                 value={current?.id ?? ''}
-                                onChange={(e) => pick(ids.map((id, i) => i === slot ? e.target.value : id))}
+                                onChange={(e) => pick(ids.with(slot, e.target.value))}
                             >
                                 <option value="">Choose drawing</option>
                                 {objects.map((item, i) => (
@@ -133,12 +137,12 @@ export function StoryBoard({ studio, close }: Props) {
             {typeof story === 'string' && <small role="alert">{story}</small>}
             <button
                 className="primary"
-                disabled={selecting !== undefined || busy || typeof story === 'string'}
+                disabled={disabled}
                 onClick={() => typeof story !== 'string' && studio.testGame(story)}
             >
                 Play my adventure
             </button>
-            <button disabled={selecting !== undefined || busy || typeof story === 'string'} onClick={keep}>
+            <button disabled={disabled} onClick={keep}>
                 Keep story
             </button>
             {typeof story !== 'string' && story.game && (
@@ -154,7 +158,7 @@ export function StoryBoard({ studio, close }: Props) {
                     </label>
                     <small>Start at spawn. Skip earlier goals except a required pickup.</small>
                     <button
-                        disabled={selecting !== undefined || busy}
+                        disabled={disabled}
                         onClick={() => studio.testGame(rehearseFrom(story, start))}
                     >
                         Practise scene

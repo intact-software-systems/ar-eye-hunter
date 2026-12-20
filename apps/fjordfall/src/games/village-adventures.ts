@@ -1,11 +1,11 @@
 import { defaults } from '../abilities/ability.ts';
 import { extrude } from '../library/village/village-drawing.ts';
-import type { Participant } from '../play/participant.ts';
-import type { PlayObject } from '../play/play-object.ts';
-import { groundLevel, terrainCell } from '../terrain/voxel-world.ts';
+import { type Participant } from '../play/participant.ts';
+import { type PlayObject } from '../play/play-object.ts';
 import { createObject, type FjordWorld, type GroundPoint, type WorldObject } from '../world/fjord-world.ts';
 import { GiantAwakening, sleepingFaceDrawing } from './creative/sleeping-giant.ts';
-
+import { OwlRescue } from './owl-rescue.ts';
+import { dry, follow } from './rescue-movement.ts';
 import { findWonder } from './village-invitations.ts';
 
 export function villageLandmarks(world: FjordWorld): WorldObject[] {
@@ -54,19 +54,6 @@ export function villageLandmarks(world: FjordWorld): WorldObject[] {
     ];
 }
 
-function dry(world: FjordWorld, point: GroundPoint, y: number) {
-    const terrain = world.terrain;
-    if (!terrain) {
-        return false;
-    }
-    const floor = groundLevel(terrain, point);
-    return floor > -256 && Math.abs(y - floor) < .1 &&
-        terrainCell(terrain, { x: Math.floor(point.x), y: floor - 1, z: Math.floor(point.z) }) !== 'Water';
-}
-function follow(actor: PlayObject, point: GroundPoint, y: number) {
-    actor.box = { ...actor.box, x: point.x, z: point.z };
-    actor.altitude = y - actor.floor - actor.placementHeight;
-}
 export class VillageAdventures {
     readonly music: GiantAwakening;
     private readonly discoveries = new Set<string>();
@@ -74,15 +61,14 @@ export class VillageAdventures {
     private crossed = false;
     private bank = false;
     private approached = false;
-    private seenTree = false;
-    private rescued = false;
-    private carrying = false;
+    private readonly owl: OwlRescue;
     private found = false;
     private returned = false;
     private readonly world: FjordWorld;
     private readonly objects: ReadonlyMap<string, PlayObject>;
     constructor(world: FjordWorld, objects: ReadonlyMap<string, PlayObject>) {
         this.world = world;
+        this.owl = new OwlRescue(world);
         this.objects = objects;
         this.music = new GiantAwakening(objects);
     }
@@ -99,7 +85,8 @@ export class VillageAdventures {
         if (swimmer && swimmer.item.swim && !swimmer.broken) {
             return this.discover(swimmer.box, swimmer.elevation);
         }
-        return this.visitOwl(point, y, near) ?? this.visitHare(point, y, near) ?? this.visitMarket(point, y, near) ??
+        return this.owl.visit(this.objects.get('tree-owl'), point, y, near) ?? this.visitHare(point, y, near) ??
+            this.visitMarket(point, y, near) ??
             this.discover(point, y);
     }
     private discover(point: GroundPoint, y: number) {
@@ -109,35 +96,6 @@ export class VillageAdventures {
                 this.discoveries.add(id);
                 goal.lit = true;
                 return id === 'cliff-star' ? 'You found the cliff glint!' : 'You found the tide garden!';
-            }
-        }
-    }
-    private visitOwl(point: GroundPoint, y: number, near: (goal: GroundPoint, radius: number) => boolean) {
-        const owl = this.objects.get('tree-owl');
-        if (!this.rescued && owl && !owl.broken && !owl.heldBy && !owl.carrier) {
-            if (!this.carrying && near(owl.box, 1.45) && Math.abs(y - owl.elevation) < 1) {
-                if (dry(this.world, owl.box, owl.elevation)) {
-                    this.rescued = true;
-                    owl.lit = true;
-                    return 'Owl safe on the ground!';
-                }
-                if (!owl.item.solid) {
-                    this.carrying = true;
-                    return 'Owl aboard · land on dry ground';
-                }
-            }
-            if (this.carrying) {
-                const landed = dry(this.world, point, y);
-                follow(owl, point, y + (landed ? .2 : 1.6));
-                if (landed) {
-                    this.rescued = true;
-                    owl.lit = true;
-                    return 'Owl safe on the ground!';
-                }
-            }
-            else if (!this.seenTree && near(owl.box, 3.5)) {
-                this.seenTree = true;
-                return 'A friend is stuck up the tree!';
             }
         }
     }

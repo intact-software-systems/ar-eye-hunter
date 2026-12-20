@@ -1,54 +1,11 @@
-import type { Sketch } from '../../drawing/extrusion.ts';
+import { type Sketch } from '../../drawing/extrusion.ts';
 import { extrude } from '../../library/village/village-drawing.ts';
 import { wholeCreation } from '../../parts/animation-track.ts';
 import { createClip, restPose, type AnimationClip } from '../../parts/animation.ts';
 import { SELF } from '../../rules/object-rule.ts';
-import { createTerrain, type TerrainMaterial } from '../../terrain/landscapes.ts';
 import { createObject, createWorld, type FjordWorld, type WorldObject } from '../../world/fjord-world.ts';
+import { lagoon } from './lagoon.ts';
 
-function reefWalls(edits: Record<string, TerrainMaterial>) {
-    // Leave the central swim lanes clear at all depths, including the
-    // turning circle of a 64-block drawing.
-    for (const x of [-5, 4]) {
-        for (const z of [-5, -3, 0, 2, 4]) {
-            const tip = z % 2 === 0 ? -3 : -2;
-            for (let y = -6; y <= tip; y++) {
-                edits[[x, y, z].join(',')] = y === tip ? 'Sand' : y < -4 ? 'Rock' : 'Leaves';
-            }
-            edits[[x, tip - 1, z + 1].join(',')] = 'Leaves';
-            edits[[x, tip, z + 1].join(',')] = 'Snow';
-        }
-    }
-}
-
-function lagoon(deep = false) {
-    const edits: Record<string, TerrainMaterial> = {};
-    for (let z = -7; z < 7; z++) {
-        for (let x = -6; x < 6; x++) {
-            const edge = Math.min(z + 8, 7 - z, 6 - x, x + 7);
-            const depth = deep ? Math.min(8, edge * 3) : Math.min(3, edge);
-            edits[[x, -depth - 1, z].join(',')] = (z % 3 === 0 && Math.abs(x) < 2) ? 'Snow' : 'Sand';
-            for (let y = -depth; y < 0; y++) {
-                edits[[x, y, z].join(',')] = 'Water';
-            }
-        }
-    }
-    for (let z = -11; z <= -8; z++) {
-        for (let x = -6; x < 6; x++) {
-            edits[[x, -1, z].join(',')] = 'Sand';
-            const height = Math.abs(x + .5);
-            if (height > 1 && z < -8) {
-                for (let y = 0; y < height + (z === -10 ? 2 : 0); y++) {
-                    edits[[x, y, z].join(',')] = y + 1 >= height ? 'Leaves' : 'Rock';
-                }
-            }
-        }
-    }
-    if (deep) {
-        reefWalls(edits);
-    }
-    return { ...createTerrain('Highlands', 256, 77), edits };
-}
 function crossing(item: WorldObject) {
     const clip: AnimationClip = {
         ...createClip('Bob', 'z', 1),
@@ -62,6 +19,7 @@ function crossing(item: WorldObject) {
     };
     return { ...wholeCreation(item), id: 'cross', clip };
 }
+
 function anemones(world: FjordWorld) {
     const coral = extrude([
         ' 2     1  ',
@@ -83,6 +41,7 @@ function anemones(world: FjordWorld) {
         }))
     );
 }
+
 export function reefTrail(id: string, sketch: Sketch | undefined, shelter: boolean): FjordWorld {
     const world = createWorld(id);
     const fish = extrude(['   2   ', ' 67776 ', '6671716', ' 67776 ', '   2   '], 3);
