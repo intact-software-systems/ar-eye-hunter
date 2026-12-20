@@ -50,6 +50,7 @@ import {
 import { readInboundTestMessageOwner } from '../shared/alm/read-inbound-test-message-owner.ts';
 
 import { toTestALAckPayload } from '../al-control-test-payloads.ts';
+import { toTestALOutboundControlAdmission } from '../shared/alm/to-test-al-outbound-control-admission.ts';
 
 interface IndexedRecord {
     readonly index: number;
@@ -385,21 +386,23 @@ describe('PostgreSQL outbound admission', () => {
             durableEffects: []
         });
         const acceptance = await control.admit(
-            newALAckControlMessage(
-                { v: 4, msgId: 'ack-outbound-message', ts: 1, senderId: 'peer-1', traceId: 'trace-psql-admission-work' },
-                toTestALAckPayload({
-                    ackedMsgId: msg.id.msgId,
-                    originPeerId: 'self',
-                    logicalRecipientPeerId: 'peer-1',
-                    fromPeerId: 'peer-1',
-                    toPeerId: 'self',
-                    status: 'delivered',
-                    observedAtEpochMs: 1,
-                    carrier: 'ws'
-                })
-            ),
-            'peer',
-            undefined
+            toTestALOutboundControlAdmission(
+                newALAckControlMessage(
+                    { v: 4, msgId: 'ack-outbound-message', ts: 1, senderId: 'peer-1', traceId: 'trace-psql-admission-work' },
+                    toTestALAckPayload({
+                        ackedMsgId: msg.id.msgId,
+                        originPeerId: 'self',
+                        logicalRecipientPeerId: 'peer-1',
+                        fromPeerId: 'peer-1',
+                        toPeerId: 'self',
+                        status: 'delivered',
+                        observedAtEpochMs: 1,
+                        carrier: 'ws'
+                    })
+                ),
+                'peer',
+                undefined
+            )
         );
 
         expect(acceptance).toEqual({ kind: 'committed' });

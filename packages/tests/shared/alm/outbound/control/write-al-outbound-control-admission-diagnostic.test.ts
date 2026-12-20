@@ -9,7 +9,10 @@ import {
 } from '@shared/al-contracts/al-control.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundControlAdmissionResult } from '@shared/alm/outbound/control/read-al-outbound-recipient-proof.ts';
-import { writeALOutboundControlAdmissionDiagnostic } from '@shared/alm/outbound/control/write-al-outbound-control-admission-diagnostic.ts';
+import {
+    ALOutboundControlAdmissionPhases,
+    writeALOutboundControlAdmissionDiagnostic
+} from '@shared/alm/outbound/control/write-al-outbound-control-admission-diagnostic.ts';
 import type { ALWorkClaimRun } from '@shared/alm/work/al-work-loop.ts';
 
 import { toTestALAckPayload, toTestALNackPayload } from '../../../../al-control-test-payloads.ts';
@@ -39,7 +42,8 @@ function writeAdmitted(
         admitted,
         pass: claimRun === undefined ? { kind: 'arrival', arrivedAtMs: 1_000 } : { kind: 'replay', claimRun },
         startedAtMs: 1_004,
-        settledAtMs: 1_011
+        settledAtMs: 1_011,
+        phases: undefined
     });
     return events[0]!;
 }
@@ -202,6 +206,41 @@ describe('what a control admission cost', () => {
 
         expect(event).toMatchObject({ admission: 'direct', durationMs: 7, turnWaitMs: 4 });
         expect(Object.keys(event).slice(-2)).toEqual(['durationMs', 'turnWaitMs']);
+    });
+
+    it('splits the duration of a peer control\'s admission into its phases after the turn\'s wait', async () => {
+        const events: ALOutboundRuntimeDiagnosticsEvent[] = [];
+        let nowMs = 1_004;
+        const phases = new ALOutboundControlAdmissionPhases({ nowMs: () => nowMs, getReadOperationCount: () => 0 });
+        const spend = async (ms: number) => {
+            nowMs += ms;
+        };
+        await phases.withAuthorityRead(() => spend(1));
+        await phases.withDecisionRead(() => spend(2));
+        await phases.withCommit(() => spend(3));
+        writeALOutboundControlAdmissionDiagnostic((event) => events.push(event), {
+            control: FORGED_NACK,
+            parsed: parseALControlMessage(FORGED_NACK)!,
+            admitted: { kind: 'committed' },
+            pass: { kind: 'arrival', arrivedAtMs: 1_000 },
+            startedAtMs: 1_004,
+            settledAtMs: 1_011,
+            phases
+        });
+
+        // The phases spent six of the seven milliseconds; the one left is the admission's own.
+        expect(Object.entries(events[0]!).slice(-10)).toEqual([
+            ['durationMs', 7],
+            ['turnWaitMs', 4],
+            ['authorityReadDurationMs', 1],
+            ['decisionReadDurationMs', 2],
+            ['recipientProofDurationMs', 0],
+            ['commitDurationMs', 3],
+            ['retainDurationMs', 0],
+            ['otherDurationMs', 1],
+            ['readOperationCount', 0],
+            ['commitAttemptCount', 1]
+        ]);
     });
 
     it('states a replay\'s duration and no turn: a claim of the batch, not a turn, ran it', () => {

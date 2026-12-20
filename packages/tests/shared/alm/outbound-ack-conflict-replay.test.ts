@@ -42,6 +42,7 @@ import {
 import { decodeOutboundTestPayload, type OutboundTestPayload } from './outbound-test-payload.ts';
 
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
+import { toTestALOutboundControlAdmission } from './to-test-al-outbound-control-admission.ts';
 
 interface ReadRepairBundleInput {
     readonly attemptIdentity: string;
@@ -135,7 +136,7 @@ it.each(
                 carrier: 'rtc'
             })
         );
-        expect(await control.admit(ack, 'peer', undefined)).toEqual({ kind: 'pending-control' });
+        expect(await control.admit(toTestALOutboundControlAdmission(ack, 'peer', undefined))).toEqual({ kind: 'pending-control' });
         const page = await workQueue.readWorkPage({
             typeId: toALOutboundWorkType(admissionStore.namespace),
             status: EntityStatus.NEW,

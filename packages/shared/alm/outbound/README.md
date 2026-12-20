@@ -337,6 +337,13 @@ every server message keeps its one backend.
 - **Every lane-emitted diagnostic names its lane.** `commit-phases`, `effect-drain-started`, `effect-drain`
   and `readiness-probe` carry a required `lane` (`ALStoreDurability`: `durable`, `checkpoint` or
   `volatile`) (R-S3a-15), so a reader of the runner's storage speed can leave the memory lanes out.
+- **A repair hint's claim is attributable.** The `commit-phases` event of a repair dispatch a hint's run commits ends,
+  after its trace, with `repairHintEffectId` (the hint's work row, which the claim names in its `effect-drain` entry),
+  `repairHintReadDurationMs` (the run's store reads for that dispatch) and `repairHintPlanDurationMs` (the repair plan
+  it asked for that dispatch) ([`ALOutboundRepairHintPhases`](./al-outbound-commit-phases.ts)). With the event's
+  own `readDurationMs` and `commitDurationMs` they span the claim's `durationMs`; a commit no hint's run made has none
+  of them. A hint whose page names several sequences runs one dispatch for each, so its claim spans at least the sum
+  of those dispatches' hint and commit phases.
 
 ### The checkpoint lane
 
@@ -708,6 +715,26 @@ each replay the running batch gives it `admission: 'expedited'` with its `run` (
 batch's selection claims `admission: 'replay'` with `run` 1. Each replay reads the repair authority again, as an
 arrival does: one it refuses completes its row and is stated `not-handled` with its run. The parked row keeps the
 control's source, which says who spoke, never what they may do.
+
+A repair goes to the front of the running batch (D1125, `repair-expedite/al-outbound-repair-expedite.ts`). A gap NACK
+or `al.control.repair.v3` whose admission (on arrival, or a parked control's replay) commits and writes its request's
+`repair-hint` row names that row to `expedite()` for one run, and a gap or repair request's hint's run names the send
+rows of the repair dispatches it committed, so the hint and its sends run before the batch's next claim instead of one
+batch each later. Nothing else is named: an ack-timeout hint's retry and a relay forward's re-send wait for their place
+as any committed row does. A hint row is named only by the commit that wrote it: a request's second control (a
+receiver sends a gap NACK and an `al.control.repair.v3` per request, and both raise the same hint) runs its authority
+read and full admission, its recipient proof included, as every control does (D707), commits its own control history
+entry, finds the hint row its request already holds, and names nothing. Each ordinary claim, one the batch selected
+that runs alone, opens one place as it begins: a selected gap or repair hint fills it with its own sends; otherwise it
+takes the hint held back longest, or the first hint committed once it began. Every other hint waits for a later place,
+and the batch's selection drops what still waits, which the batch its commit owes then claims in its place. A
+selection's dequeued rows that admit as one group begin with the selection, so they wait behind no hint; once no
+ordinary claim of the batch is left to begin, a hint is named at once, at most a page of them. A paged request's
+follow-up hint is not named, and a send names nothing, so the bound is in rows, not messages: an ordinary claim waits
+behind the rows of at most one place, one hint row and every send row its run committed, or after a selected hint every
+send row that hint's run committed (one per prepared copy of each message of its page), beside the turns that already
+run first. A hint named after a batch started but before its selection ran is claimed ahead of that batch's first
+claim, which can then wait behind two hints.
 
 The parked row's key (`toALOutboundPendingControlId`: sender, control id and type) holds one control. A repeat of the
 parked control, compared without its per-copy transport fields, waits on it, `pending-control`, writing nothing; a
@@ -1545,7 +1572,12 @@ completes its timer in the commit that admits it.
 `targetMsgId`, whether it commits or is refused. Only a receipt's diagnostic carries a `phase`
 (`admitted`, `complete` or `timed-out`), straight after `reason`; every other control's has none. Every
 `control-admission` diagnostic ends with `admission` (and a replay's `run`), then the control's own `traceId` and
-its `corrId`, so on a receipt they follow `phase`.
+its `corrId`, so on a receipt they follow `phase`, then `durationMs` and a direct admission's `turnWaitMs`. A peer
+control's diagnostic (an ACK, NACK or repair) then splits `durationMs` by phase
+([`ALOutboundControlAdmissionPhases`](./control/write-al-outbound-control-admission-diagnostic.ts)):
+`authorityReadDurationMs`, `decisionReadDurationMs`, `recipientProofDurationMs`, `commitDurationMs`,
+`retainDurationMs` and the remainder `otherDurationMs`, which sum to it, then `readOperationCount` and
+`commitAttemptCount`; a server receipt's or ordering report's has none of them.
 
 Every receipt row states its `acknowledgement` settlement through `toALOutboundAcknowledgementFact`.
 Under `hop` and `subtree` the row counts next hops, so its peers are both the hop lists and the

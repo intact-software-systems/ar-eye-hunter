@@ -73,6 +73,7 @@ import {
     type ALOutboundControlAdmissionResult,
     type ALOutboundRecipientAuthentication
 } from './read-al-outbound-recipient-proof.ts';
+import type { ALOutboundControlAdmissionPhases } from './write-al-outbound-control-admission-diagnostic.ts';
 import { writeALOutboundWorkCompletions } from './write-al-outbound-work-completions.ts';
 
 export interface ALOutboundPendingControl {
@@ -120,6 +121,26 @@ export interface CreateALOutboundControlAdmissionInput<TPrepared> {
  */
 export const AL_OUTBOUND_COMMIT_ATTEMPTS = 3;
 
+export namespace ALOutboundControlAdmission {
+    /** One peer control to admit, as its repair admission read it. */
+    export interface Input {
+        readonly msg: ALMessage;
+        readonly source: ALOutboundControlSource;
+        /** The retry a not-yet-in-sync NACK owes, from the plan its authority read; undefined for none. */
+        readonly notYetInSyncRetryPolicy: ALOutboundNotYetInSyncRetryPolicy | undefined;
+        /** Where the admission's reads, proof, commits and retained row are timed for its caller to state. */
+        readonly phases: ALOutboundControlAdmissionPhases;
+    }
+
+    /**
+     * A control's verdict. A committed one names the repair-hint row its commit wrote; undefined when it wrote none: the
+     * control raises no hint, its message's sent row is gone or past its deadline, or the row already exists.
+     */
+    export type Result =
+        | Exclude<ALOutboundControlAdmissionResult, Readonly<{ kind: 'committed'; }>>
+        | Readonly<{ kind: 'committed'; writtenRepairHintEffectId: string | undefined; }>;
+}
+
 /** Up to three conditional control admissions per call; a control whose every one lost becomes retained work. */
 export class ALOutboundControlAdmission<TPrepared> {
     private readonly clock: ALOutboundMessageRuntime.Clock;
@@ -161,27 +182,32 @@ export class ALOutboundControlAdmission<TPrepared> {
      * recipient proof is read once, for the arrival. The control parks only once every attempt lost its commit. A
      * not-yet-in-sync NACK that owes a retry commits it with the NACK, so the two land or fail as one.
      */
-    async admit(
-        msg: ALMessage,
-        source: ALOutboundControlSource,
-        notYetInSyncRetryPolicy: ALOutboundNotYetInSyncRetryPolicy | undefined
-    ): Promise<ALOutboundControlAdmissionResult> {
+    async admit(input: ALOutboundControlAdmission.Input): Promise<ALOutboundControlAdmission.Result> {
+        const { msg, source, notYetInSyncRetryPolicy, phases } = input;
         const decoded = decodeALPeerControlMessage(msg);
         if (decoded.left) {
             return { kind: 'not-handled' };
         }
         const arrival: ALOutboundControlArrival = { parsed: decoded.right!, source, notYetInSyncRetryPolicy };
-        let surface = await this.readControlAdmission({ ...arrival, nowMs: this.clock.nowMs() });
-        const recipientProof = await this.readRecipientProof(surface);
+        let surface = await phases.withDecisionRead(() =>
+            this.readControlAdmission({ ...arrival, nowMs: this.clock.nowMs() })
+        );
+        const recipientProof = await phases.withRecipientProof(() => this.readRecipientProof(surface));
         for (let attempt = 1; attempt < AL_OUTBOUND_COMMIT_ATTEMPTS; attempt += 1) {
-            const admitted = await this.admitAttempt(msg, { ...surface, recipientProof });
+            const admitted = await this.admitAttempt(msg, { ...surface, recipientProof }, phases);
             if (admitted !== 'conflict') {
                 return admitted;
             }
-            surface = await this.readControlAdmission({ ...arrival, nowMs: this.clock.nowMs() });
+            surface = await phases.withDecisionRead(() =>
+                this.readControlAdmission({ ...arrival, nowMs: this.clock.nowMs() })
+            );
         }
-        const admitted = await this.admitAttempt(msg, { ...surface, recipientProof });
-        return admitted === 'conflict' ? await this.retainPendingControl(msg, source, surface.nowMs) : admitted;
+        const admitted = await this.admitAttempt(msg, { ...surface, recipientProof }, phases);
+        return admitted === 'conflict'
+            ? toALOutboundControlAdmissionWritingNoHint(
+                await phases.withRetain(() => this.retainPendingControl(msg, source, surface.nowMs))
+            )
+            : admitted;
     }
 
     /** Who spoke a recipient's control, read once for an arrival: its in-call attempts share that authorization. */
@@ -202,22 +228,27 @@ export class ALOutboundControlAdmission<TPrepared> {
     /** One read, compute, validate and conditional write; `conflict` when the commit lost and wrote nothing. */
     private async admitAttempt(
         msg: ALMessage,
-        read: ALControlAdmissionRead
-    ): Promise<ALOutboundControlAdmissionResult | 'conflict'> {
+        read: ALControlAdmissionRead,
+        phases: ALOutboundControlAdmissionPhases
+    ): Promise<ALOutboundControlAdmission.Result | 'conflict'> {
         const computed = computeALOutboundControlAdmission(read, this.retention);
         const issues = validateALOutboundControlAdmission(computed);
         if (issues.length > 0) {
-            return toALOutboundRefusedControlAdmission(issues, read.recipientProof);
+            return toALOutboundControlAdmissionWritingNoHint(
+                toALOutboundRefusedControlAdmission(issues, read.recipientProof)
+            );
         }
         const effects = this.effectStore.computeEffects(
-            await this.backend.readWithin((session) => this.effectStore.readEffects(session, toEffectWrites(computed))),
+            await phases.withDecisionRead(() =>
+                this.backend.readWithin((session) => this.effectStore.readEffects(session, toEffectWrites(computed)))
+            ),
             read.nowMs
         );
         const workIssues = this.effectStore.validateEffects(effects);
         if (workIssues.length > 0) {
             return { kind: 'rejected', reason: workIssues.map((issue) => issue.message).join('; ') };
         }
-        if (!await this.writeControlAdmission(computed, effects)) {
+        if (!await phases.withCommit(() => this.writeControlAdmission(computed, effects))) {
             return 'conflict';
         }
         for (
@@ -228,7 +259,9 @@ export class ALOutboundControlAdmission<TPrepared> {
         ) {
             this.settlements(settlement);
         }
-        return { kind: 'committed' };
+        const hintEffectId = computed.repairEffect?.effectId;
+        const writesHint = effects.some((effect) => effect.write && effect.read.effect.effectId === hintEffectId);
+        return { kind: 'committed', writtenRepairHintEffectId: writesHint ? hintEffectId : undefined };
     }
 
     /** The accepted control, the repair it forwards and the retry it owes commit together; a conflict writes nothing. */
@@ -466,6 +499,13 @@ export class ALOutboundControlAdmission<TPrepared> {
         }));
         return await readALOutboundParkedControlAnswer(this.effectStore, retained, pending);
     }
+}
+
+/** A verdict whose commit, if any, wrote no repair-hint row: a refusal, or a parked control's answer. */
+function toALOutboundControlAdmissionWritingNoHint(
+    result: ALOutboundControlAdmissionResult
+): ALOutboundControlAdmission.Result {
+    return result.kind === 'committed' ? { kind: 'committed', writtenRepairHintEffectId: undefined } : result;
 }
 
 /** The work the control's commit writes: the repair it forwards and the not-yet-in-sync retry it owes. */

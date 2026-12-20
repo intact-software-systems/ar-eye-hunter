@@ -42,6 +42,7 @@ import {
 import type { OutboundTestPayload } from '../outbound-test-payload.ts';
 
 import { toTestALAckPayload, toTestALNackPayload } from '../../../al-control-test-payloads.ts';
+import { toTestALOutboundControlAdmission } from '../to-test-al-outbound-control-admission.ts';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -51,7 +52,7 @@ describe('a second, differing control for a parked control\'s slot (gap 1)', () 
         const parkedRows = await readParkedRows(admissionStore, workQueue);
         loseNextAdmission();
 
-        expect(await control.admit(toAck(2), 'peer', undefined)).toEqual({
+        expect(await control.admit(toTestALOutboundControlAdmission(toAck(2), 'peer', undefined))).toEqual({
             kind: 'rejected',
             reason: 'Another control holds the identity of control ack from receiver',
             senderNack: 'identity-conflict'
@@ -65,7 +66,7 @@ describe('a second, differing control for a parked control\'s slot (gap 1)', () 
         const parkedRows = await readParkedRows(admissionStore, workQueue);
         loseNextAdmission();
 
-        expect(await control.admit(toAck(1), 'peer', undefined)).toEqual({ kind: 'pending-control' });
+        expect(await control.admit(toTestALOutboundControlAdmission(toAck(1), 'peer', undefined))).toEqual({ kind: 'pending-control' });
         expect(await readParkedRows(admissionStore, workQueue)).toEqual(parkedRows);
     });
 
@@ -74,7 +75,7 @@ describe('a second, differing control for a parked control\'s slot (gap 1)', () 
         const parkedRows = await readParkedRows(admissionStore, workQueue);
         loseNextAdmission();
 
-        expect(await control.admit(toRelayedCopy(toAck(1)), 'peer', undefined)).toEqual({ kind: 'pending-control' });
+        expect(await control.admit(toTestALOutboundControlAdmission(toRelayedCopy(toAck(1)), 'peer', undefined))).toEqual({ kind: 'pending-control' });
         expect(await readParkedRows(admissionStore, workQueue)).toEqual(parkedRows);
     });
 
@@ -84,7 +85,7 @@ describe('a second, differing control for a parked control\'s slot (gap 1)', () 
         await workQueue.enqueue({ ...parked!, resource: '{"namespace":"parked-control-gaps"}' });
         loseNextAdmission();
 
-        await expect(control.admit(toAck(2), 'peer', undefined)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        await expect(control.admit(toTestALOutboundControlAdmission(toAck(2), 'peer', undefined))).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
     });
 });
 
@@ -126,7 +127,8 @@ describe('a parked repair-authority control replayed after its authority is revo
         const { outcomes, repairPlans, waitingRows } = await replayParkedGapNack({ revokes: 'never' });
 
         expect(outcomes).toEqual(['pending-control', 'committed']);
-        expect(repairPlans).toEqual(['authorized', 'authorized']);
+        // The replay's authority read, then its hint's run in the batch after the replay's (D1125).
+        expect(repairPlans).toEqual(['authorized', 'authorized', 'authorized']);
         expect(waitingRows).toEqual([]);
     });
 
@@ -134,8 +136,9 @@ describe('a parked repair-authority control replayed after its authority is revo
         const { outcomes, repairPlans, waitingRows } = await replayParkedGapNack({ revokes: 'during-replay' });
 
         expect(outcomes).toEqual(['pending-control', 'committed']);
-        // One read for the arrival, one for the replay's run: that run's later attempts ask no authority again.
-        expect(repairPlans).toEqual(['authorized', 'authorized']);
+        // One read for the arrival, one for the replay's run: that run's later attempts ask no authority again. The
+        // hint the replay committed then runs in the next batch (D1125), and plans under the revoked authority.
+        expect(repairPlans).toEqual(['authorized', 'authorized', 'revoked']);
         expect(waitingRows).toEqual([]);
     });
 });
@@ -178,7 +181,7 @@ async function createParkedAckFixture(): Promise<ParkedAckFixture> {
         }
     };
     loseNextAdmission();
-    expect(await control.admit(toAck(1), 'peer', undefined)).toEqual({ kind: 'pending-control' });
+    expect(await control.admit(toTestALOutboundControlAdmission(toAck(1), 'peer', undefined))).toEqual({ kind: 'pending-control' });
     return { admissionStore, workQueue: state.workQueue, control, loseNextAdmission };
 }
 
@@ -343,6 +346,8 @@ async function replayParkedGapNack(input: Readonly<{ revokes: 'never' | 'while-p
             });
         }
     }
+    await runOutboundWorkTask(runtime);
+    // The replay is its batch's last claim, so the hint its commit wrote runs in the next batch (D1125 bound).
     await runOutboundWorkTask(runtime);
 
     const admissions = diagnostics.flatMap((event) => event.kind === 'control-admission' && event.msgId === nack.id.msgId ? [event] : []);

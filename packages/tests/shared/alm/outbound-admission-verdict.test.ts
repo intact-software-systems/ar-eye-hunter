@@ -359,7 +359,8 @@ describe('outbound admission verdict', () => {
             intent: 'enqueue' as const,
             phase: 'immediate' as const,
             origin: 'send' as const,
-            options: {}
+            options: {},
+            repairHint: undefined
         };
 
         const first = await admission.commit(commitInput);
@@ -391,7 +392,8 @@ describe('outbound admission verdict', () => {
             intent: 'enqueue',
             phase: 'immediate',
             origin: 'send',
-            options: {}
+            options: {},
+            repairHint: undefined
         });
         expect(first.committed).toBe(true);
         const second = await admission.commit({
@@ -401,7 +403,8 @@ describe('outbound admission verdict', () => {
             intent: 'enqueue',
             phase: 'immediate',
             origin: 'send',
-            options: {}
+            options: {},
+            repairHint: undefined
         });
 
         expect(second.computed.verdict).toEqual({
@@ -469,7 +472,8 @@ function toSupersedingCommit(
         intent,
         phase: intent === 'enqueue' ? 'immediate' : 'dequeue',
         origin: intent === 'enqueue' ? 'send' : 'drain',
-        options: {}
+        options: {},
+        repairHint: undefined
     };
 }
 

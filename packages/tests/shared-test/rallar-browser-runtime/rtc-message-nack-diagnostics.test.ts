@@ -19,6 +19,7 @@ import '../../setup-browser-indexeddb.ts';
 import { createOutboundWorkPort, readOutboundTestAdmission } from '../../shared/alm/outbound-runtime-test-fixture.ts';
 
 import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
+import { toTestALOutboundControlAdmission } from '../../shared/alm/to-test-al-outbound-control-admission.ts';
 
 const diagnosticsPorts = toRallarDiagnosticsPorts(undefined);
 
@@ -44,25 +45,27 @@ describe('RTC message diagnostic receipts', () => {
                 await admitAttemptedMessage(admissionStore, sessionId);
                 const sentBefore = await admissionStore.readSentMessage('attempted');
                 await controlAdmission.admit(
-                    newALNackControlMessage(
-                        {
-                            v: 4,
-                            msgId: `${sessionId}:nack-attempted`,
-                            ts: 1,
-                            senderId: 'receiver',
-                            traceId: 'trace-rtc-message-nack-diagnostics'
-                        },
-                        toTestALNackPayload({
-                            msgId: 'attempted',
-                            fromPeerId: 'receiver',
-                            logicalRecipientPeerId: 'receiver',
-                            toPeerId: sessionId,
-                            reason,
-                            observedAtEpochMs: 1
-                        })
-                    ),
-                    'peer',
-                    undefined
+                    toTestALOutboundControlAdmission(
+                        newALNackControlMessage(
+                            {
+                                v: 4,
+                                msgId: `${sessionId}:nack-attempted`,
+                                ts: 1,
+                                senderId: 'receiver',
+                                traceId: 'trace-rtc-message-nack-diagnostics'
+                            },
+                            toTestALNackPayload({
+                                msgId: 'attempted',
+                                fromPeerId: 'receiver',
+                                logicalRecipientPeerId: 'receiver',
+                                toPeerId: sessionId,
+                                reason,
+                                observedAtEpochMs: 1
+                            })
+                        ),
+                        'peer',
+                        undefined
+                    )
                 );
                 const receipt = await readBlackBoxRtcMessageNacks(sessionId, 'attempted');
                 expect(receipt).toEqual([expect.objectContaining({

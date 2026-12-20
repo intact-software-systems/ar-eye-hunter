@@ -73,6 +73,7 @@ describe('outbound admission observation order', () => {
             phase: 'immediate',
             origin: 'send',
             options: {},
+            repairHint: undefined,
             planner: (msg) => ({
                 msg,
                 dropReasonCode: undefined,
@@ -92,6 +93,7 @@ describe('outbound admission observation order', () => {
             phase: 'immediate',
             origin: 'send',
             options: {},
+            repairHint: undefined,
             planner: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [] })
         });
         const winningSnapshot = await store.readSentMessage(message.id.msgId);
@@ -154,6 +156,7 @@ describe('outbound admission observation order', () => {
             phase: 'immediate',
             origin: 'send',
             options: {},
+            repairHint: undefined,
             planner: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [] })
         });
         const captured = Promise.withResolvers<void>();
@@ -229,6 +232,7 @@ describe('outbound admission observation order', () => {
             phase: 'immediate',
             origin: 'send',
             options: {},
+            repairHint: undefined,
             planner: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [] })
         });
         const captured = Promise.withResolvers<void>();

@@ -27,6 +27,7 @@ import { decodeOutboundTestPayload, type OutboundTestPayload } from '../../../sh
 import { createResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
 
 import { toTestALAckPayload } from '../../../al-control-test-payloads.ts';
+import { toTestALOutboundControlAdmission } from '../../../shared/alm/to-test-al-outbound-control-admission.ts';
 
 const runsOnPostgres = process.env.RALLAR_POSTGRES_INTEGRATION === '1';
 const postgresIt = runsOnPostgres ? it : it.skip;
@@ -40,7 +41,7 @@ describe('Postgres: a second, differing control for a parked control\'s slot (ga
         await withParkedAck(async ({ store, control, message, loseNextAdmission }) => {
             loseNextAdmission();
 
-            expect(await control.admit(toDeliveredAck(message, 2), 'peer', undefined)).toMatchObject({
+            expect(await control.admit(toTestALOutboundControlAdmission(toDeliveredAck(message, 2), 'peer', undefined))).toMatchObject({
                 kind: 'rejected',
                 senderNack: 'identity-conflict'
             });
@@ -54,7 +55,7 @@ describe('Postgres: a second, differing control for a parked control\'s slot (ga
             const parked = await store.backend.workQueue.getItem(key);
             loseNextAdmission();
 
-            expect(await control.admit(toDeliveredAck(message, 1), 'peer', undefined)).toEqual({ kind: 'pending-control' });
+            expect(await control.admit(toTestALOutboundControlAdmission(toDeliveredAck(message, 1), 'peer', undefined))).toEqual({ kind: 'pending-control' });
             expect((await store.backend.workQueue.getItem(key))?.resource).toBe(parked?.resource);
         });
     }, 60_000);
@@ -115,7 +116,7 @@ async function withParkedAck(run: (parked: ParkedAck) => Promise<void>): Promise
             }
         };
         loseNextAdmission();
-        expect(await control.admit(toDeliveredAck(message, 1), 'peer', undefined)).toEqual({ kind: 'pending-control' });
+        expect(await control.admit(toTestALOutboundControlAdmission(toDeliveredAck(message, 1), 'peer', undefined))).toEqual({ kind: 'pending-control' });
         await run({ store, control, message, loseNextAdmission });
     }
     finally {

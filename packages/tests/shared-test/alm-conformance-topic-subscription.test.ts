@@ -12,7 +12,10 @@ import {
     parseALControlMessage
 } from '@shared/al-contracts/al-control.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import { writeALOutboundControlAdmissionDiagnostic } from '@shared/alm/outbound/control/write-al-outbound-control-admission-diagnostic.ts';
+import {
+    ALOutboundControlAdmissionPhases,
+    writeALOutboundControlAdmissionDiagnostic
+} from '@shared/alm/outbound/control/write-al-outbound-control-admission-diagnostic.ts';
 
 import { isAssertOperatorSatisfied } from '@shared-test/rallar-bb-test/assert/assert-value-operators.ts';
 import { ALM_CONFORMANCE_CARRIERS } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
@@ -555,7 +558,8 @@ function toAdmittedControlEvent(control: ALMessage) {
         admitted: { kind: 'committed' },
         pass: { kind: 'arrival', arrivedAtMs: 0 },
         startedAtMs: 0,
-        settledAtMs: 0
+        settledAtMs: 0,
+        phases: new ALOutboundControlAdmissionPhases({ nowMs: () => 0, getReadOperationCount: () => 0 })
     });
     return toOutboundDiagnosticEvent(JSON.parse(JSON.stringify(events[0])));
 }

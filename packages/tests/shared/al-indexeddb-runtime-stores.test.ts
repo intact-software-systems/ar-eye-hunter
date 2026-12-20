@@ -61,6 +61,7 @@ import { waitForALInboundWorkDueNowSettled, waitForSettledALInboundWork } from '
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { toTestALAckPayload, toTestALNackPayload } from '../al-control-test-payloads.ts';
 import { createOutboundTestDequeueDependencies } from './alm/create-outbound-test-dequeue-dependencies.ts';
+import { toTestALOutboundControlAdmission } from './alm/to-test-al-outbound-control-admission.ts';
 
 const SCOPED_PEER_1_SOURCE = {
     kind: 'ws-client' as const,
@@ -562,18 +563,20 @@ describe('IndexedDB AL runtime stores', () => {
         ).toBe('committed');
 
         await createTestALOutboundControlAdmission({ ...stores, nowMs: Date.now, carrier: 'ws', recipientAuthentication: { kind: 'carrier' } }).admit(
-            newALRepairControlMessage(
-                { v: 4, msgId: 'control-retransmit', ts: 1, senderId: 'peer-1', traceId: 'trace-al-indexeddb-runtime-stores' },
-                {
-                    msgId: msg.id.msgId,
-                    fromPeerId: 'peer-1',
-                    toPeerId: 'self',
-                    reason: 'retransmit',
-                    observedAtEpochMs: 1
-                }
-            ),
-            'peer',
-            undefined
+            toTestALOutboundControlAdmission(
+                newALRepairControlMessage(
+                    { v: 4, msgId: 'control-retransmit', ts: 1, senderId: 'peer-1', traceId: 'trace-al-indexeddb-runtime-stores' },
+                    {
+                        msgId: msg.id.msgId,
+                        fromPeerId: 'peer-1',
+                        toPeerId: 'self',
+                        reason: 'retransmit',
+                        observedAtEpochMs: 1
+                    }
+                ),
+                'peer',
+                undefined
+            )
         );
 
         const beforeExpiry = await admissionStore.readOutgoingMessage({
@@ -636,25 +639,27 @@ describe('IndexedDB AL runtime stores', () => {
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' }
         }).admit(
-            newALNackControlMessage(
-                { v: 4, msgId: 'control-gap', ts: 1, senderId: 'peer-1', traceId: 'trace-al-indexeddb-runtime-stores' },
-                toTestALNackPayload({
-                    msgId: revealing.id.msgId,
-                    fromPeerId: 'peer-1',
-                    logicalRecipientPeerId: 'peer-1',
-                    toPeerId: 'self',
-                    reason: 'gap',
-                    observedAtEpochMs: 1,
-                    orderingKey: toALOrderingTrackKey(revealing),
-                    expectedSeq: 1,
-                    missingRanges: [{ from: 1, to: 1 }]
-                })
-            ),
-            'peer',
-            undefined
+            toTestALOutboundControlAdmission(
+                newALNackControlMessage(
+                    { v: 4, msgId: 'control-gap', ts: 1, senderId: 'peer-1', traceId: 'trace-al-indexeddb-runtime-stores' },
+                    toTestALNackPayload({
+                        msgId: revealing.id.msgId,
+                        fromPeerId: 'peer-1',
+                        logicalRecipientPeerId: 'peer-1',
+                        toPeerId: 'self',
+                        reason: 'gap',
+                        observedAtEpochMs: 1,
+                        orderingKey: toALOrderingTrackKey(revealing),
+                        expectedSeq: 1,
+                        missingRanges: [{ from: 1, to: 1 }]
+                    })
+                ),
+                'peer',
+                undefined
+            )
         );
 
-        expect(admitted).toEqual({ kind: 'committed' });
+        expect(admitted).toMatchObject({ kind: 'committed', writtenRepairHintEffectId: expect.stringMatching(/^repair-hint:/) });
         expect((await admissionStore.readRepairMessage(revealing.id.msgId, planner)).nacks).toHaveLength(1);
 
         await vi.advanceTimersByTimeAsync(21);
@@ -841,21 +846,23 @@ describe('IndexedDB AL runtime stores', () => {
             if (!acceptedAckDuringTimeout && payloads.some((payload) => payload.kind === 'ack-timeout')) {
                 acceptedAckDuringTimeout = true;
                 await control.admit(
-                    newALAckControlMessage(
-                        { v: 4, msgId: 'control-timeout-ack', ts: 1, senderId: 'peer-1', traceId: 'trace-al-indexeddb-runtime-stores' },
-                        toTestALAckPayload({
-                            ackedMsgId: msg.id.msgId,
-                            originPeerId: 'self',
-                            logicalRecipientPeerId: 'peer-1',
-                            fromPeerId: 'peer-1',
-                            toPeerId: 'self',
-                            status: 'accepted',
-                            observedAtEpochMs: 1,
-                            carrier: 'ws'
-                        })
-                    ),
-                    'peer',
-                    undefined
+                    toTestALOutboundControlAdmission(
+                        newALAckControlMessage(
+                            { v: 4, msgId: 'control-timeout-ack', ts: 1, senderId: 'peer-1', traceId: 'trace-al-indexeddb-runtime-stores' },
+                            toTestALAckPayload({
+                                ackedMsgId: msg.id.msgId,
+                                originPeerId: 'self',
+                                logicalRecipientPeerId: 'peer-1',
+                                fromPeerId: 'peer-1',
+                                toPeerId: 'self',
+                                status: 'accepted',
+                                observedAtEpochMs: 1,
+                                carrier: 'ws'
+                            })
+                        ),
+                        'peer',
+                        undefined
+                    )
                 );
             }
 

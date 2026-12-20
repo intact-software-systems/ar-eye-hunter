@@ -383,7 +383,8 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
                         effect.attempts,
                         effect.entry.dequeueAudit.startTs?.toString() ?? null
                     ])
-                }
+                },
+                repairHint: undefined
             }
         };
     }

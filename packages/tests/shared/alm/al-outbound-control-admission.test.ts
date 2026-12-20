@@ -59,6 +59,7 @@ import {
 } from './outbound-runtime-test-fixture.ts';
 
 import { toTestALAckPayload, toTestALNackPayload } from '../../al-control-test-payloads.ts';
+import { toTestALOutboundControlAdmission } from './to-test-al-outbound-control-admission.ts';
 
 interface OutboundObligationInput {
     readonly targets: NonNullable<ALMessage['targets']>;
@@ -87,6 +88,8 @@ interface ResyncNackInput {
     readonly hints?: 'retained-track' | 'foreign-track' | 'none';
 }
 
+/** A committed control whose commit wrote its request's repair-hint row. */
+const COMMITTED_WRITING_HINT = { kind: 'committed', writtenRepairHintEffectId: expect.stringMatching(/^repair-hint:/) };
 const ROOM_REF = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 /** Where the receiptless room sends stand on their track, `stream:sender:0`, which a resync NACK names. */
 const RESYNC_TRACK_POSITION = { orderingKey: 'stream', epoch: 0, seq: 300 };
@@ -112,7 +115,7 @@ describe('outbound control admission identity', () => {
         const { admissionStore, workQueue, control, state } = createFixture();
         const untracked = controlMessage(type);
 
-        expect((await control.admit(untracked, 'peer', undefined)).kind).toBe('rejected');
+        expect((await control.admit(toTestALOutboundControlAdmission(untracked, 'peer', undefined))).kind).toBe('rejected');
         expect(state.data.size).toBe(0);
         expect(await readRetainedWork(admissionStore, workQueue)).toEqual([]);
     });
@@ -186,7 +189,7 @@ describe('outbound control admission identity', () => {
                 : newALRepairControlMessage(id, { ...common, ...ordering, msgId, reason: 'missing-seq', gapRequestNumber: 1 });
             const before = [...state.data];
             const wrongRoute = { ...accepted, route: { ...accepted.route, resourceId: 'another-locator' } };
-            expect((await control.admit(wrongRoute, 'peer', undefined)).kind).toBe('not-handled');
+            expect((await control.admit(toTestALOutboundControlAdmission(wrongRoute, 'peer', undefined))).kind).toBe('not-handled');
             const wrongIdentity = {
                 ...accepted,
                 payload: {
@@ -197,7 +200,7 @@ describe('outbound control admission identity', () => {
                     })
                 }
             };
-            expect((await control.admit(wrongIdentity, 'peer', undefined)).kind).toBe('not-handled');
+            expect((await control.admit(toTestALOutboundControlAdmission(wrongIdentity, 'peer', undefined))).kind).toBe('not-handled');
             const unknownIdentity = {
                 ...wrongIdentity,
                 route: toStrictAppInboxQueueKey({
@@ -206,7 +209,7 @@ describe('outbound control admission identity', () => {
                     contextId: 'sender'
                 })
             };
-            expect((await control.admit(unknownIdentity, 'peer', undefined)).kind).toBe('rejected');
+            expect((await control.admit(toTestALOutboundControlAdmission(unknownIdentity, 'peer', undefined))).kind).toBe('rejected');
             if (type !== 'ack') {
                 const wrongOrdering = {
                     ...accepted,
@@ -218,7 +221,7 @@ describe('outbound control admission identity', () => {
                         })
                     }
                 };
-                expect((await control.admit(wrongOrdering, 'peer', undefined)).kind).toBe('rejected');
+                expect((await control.admit(toTestALOutboundControlAdmission(wrongOrdering, 'peer', undefined))).kind).toBe('rejected');
             }
             const oversized = {
                 ...accepted,
@@ -230,10 +233,10 @@ describe('outbound control admission identity', () => {
                     })
                 }
             };
-            expect((await control.admit(oversized, 'peer', undefined)).kind).toBe('not-handled');
+            expect((await control.admit(toTestALOutboundControlAdmission(oversized, 'peer', undefined))).kind).toBe('not-handled');
             expect([...state.data]).toEqual(before);
 
-            expect(await control.admit(accepted, 'peer', undefined)).toEqual({ kind: 'committed' });
+            expect(await control.admit(toTestALOutboundControlAdmission(accepted, 'peer', undefined))).toMatchObject({ kind: 'committed' });
             if (type === 'ack') {
                 expect(await admissionStore.readPendingAck({ originPeerId: 'sender', msgId })).toBeUndefined();
             }
@@ -255,16 +258,16 @@ describe('outbound control admission identity', () => {
         const { admissionStore, control, state } = createFixture();
         await seedDirectObligation(admissionStore);
         const baseline = [...state.data];
-        expect((await control.admit(controlMessage('ack', 'intruder'), 'peer', undefined)).kind).toBe('rejected');
+        expect((await control.admit(toTestALOutboundControlAdmission(controlMessage('ack', 'intruder'), 'peer', undefined))).kind).toBe('rejected');
         expect([...state.data]).toEqual(baseline);
         const ack = controlMessage('ack');
         const candidate = JSON.stringify(ack);
 
-        expect(await control.admit(ack, 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(ack, 'peer', undefined))).toEqual({ kind: 'committed' });
         expect(await admissionStore.readPendingAck({ originPeerId: 'sender', msgId: 'message' })).toBeUndefined();
         expect(JSON.stringify(ack)).toBe(candidate);
         const acceptedState = [...state.data];
-        expect((await control.admit(ack, 'peer', undefined)).kind).toBe('duplicate');
+        expect((await control.admit(toTestALOutboundControlAdmission(ack, 'peer', undefined))).kind).toBe('duplicate');
         expect([...state.data]).toEqual(acceptedState);
     });
 
@@ -285,7 +288,7 @@ describe('outbound control admission identity', () => {
             })
         );
 
-        expect(await control.admit(ack, 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(ack, 'peer', undefined))).toEqual({ kind: 'committed' });
         const history = decodeALAdmissionControlValue(
             state.data.get('outbound-control:control:acks:message')?.value,
             'message',
@@ -299,7 +302,7 @@ describe('outbound control admission identity', () => {
         await seedOrderedObligation(admissionStore);
         const baseline = [...state.data];
 
-        expect((await control.admit(controlMessage(type, 'intruder'), 'peer', undefined)).kind).toBe('rejected');
+        expect((await control.admit(toTestALOutboundControlAdmission(controlMessage(type, 'intruder'), 'peer', undefined))).kind).toBe('rejected');
         expect([...state.data]).toEqual(baseline);
         expect(await readRetainedWork(admissionStore, workQueue)).toEqual([]);
     });
@@ -322,12 +325,12 @@ describe('outbound control admission identity', () => {
             })
         );
 
-        expect(await control.admit(forged, 'peer', undefined)).toEqual({
+        expect(await control.admit(toTestALOutboundControlAdmission(forged, 'peer', undefined))).toEqual({
             kind: 'rejected',
             reason: 'AL acknowledgement names another origin than this outbound message owner'
         });
         expect([...state.data]).toEqual(baseline);
-        expect(await control.admit(controlMessage('ack'), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(controlMessage('ack'), 'peer', undefined))).toEqual({ kind: 'committed' });
     });
 
     it('rejects a control addressed to another local message owner', async () => {
@@ -348,7 +351,7 @@ describe('outbound control admission identity', () => {
             })
         );
 
-        expect((await control.admit(ack, 'peer', undefined)).kind).toBe('rejected');
+        expect((await control.admit(toTestALOutboundControlAdmission(ack, 'peer', undefined))).kind).toBe('rejected');
         expect([...state.data]).toEqual(baseline);
     });
 
@@ -357,9 +360,9 @@ describe('outbound control admission identity', () => {
         await seedDirectObligation(admissionStore);
         const first = repairControl(1);
 
-        expect(await control.admit(first, 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(first, 'peer', undefined))).toEqual(COMMITTED_WRITING_HINT);
         const acceptedState = [...state.data];
-        expect((await control.admit(repairControl(2), 'peer', undefined)).kind).toBe('duplicate');
+        expect((await control.admit(toTestALOutboundControlAdmission(repairControl(2), 'peer', undefined))).kind).toBe('duplicate');
         expect([...state.data]).toEqual(acceptedState);
         expect(await readRetainedWork(admissionStore, workQueue)).toEqual([{
             kind: 'repair-hint',
@@ -396,7 +399,7 @@ describe('outbound control admission identity', () => {
                     serverSnapshotVersion
                 })
             );
-            expect(await control.admit(nack, 'peer', undefined)).toEqual({ kind: 'committed' });
+            expect(await control.admit(toTestALOutboundControlAdmission(nack, 'peer', undefined))).toEqual({ kind: 'committed' });
         }
 
         const stored = state.data.get('outbound-control:control:nacks:message');
@@ -410,9 +413,9 @@ describe('outbound control admission identity', () => {
         const { admissionStore, control, state } = createFixture();
         await seedMulticastObligation(admissionStore);
 
-        expect(await control.admit(controlMessage('repair'), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(controlMessage('repair'), 'peer', undefined))).toEqual(COMMITTED_WRITING_HINT);
         const acceptedState = [...state.data];
-        expect((await control.admit(controlMessage('repair', 'intruder'), 'peer', undefined)).kind).toBe('rejected');
+        expect((await control.admit(toTestALOutboundControlAdmission(controlMessage('repair', 'intruder'), 'peer', undefined))).kind).toBe('rejected');
         expect([...state.data]).toEqual(acceptedState);
     });
 
@@ -421,21 +424,25 @@ describe('outbound control admission identity', () => {
         await seedOrderedObligation(admissionStore);
         const baseline = [...state.data];
 
-        expect((await control.admit(orderedRepairControl('other-track', [{ from: 2, to: 2 }]), 'peer', undefined)).kind)
+        expect((await control.admit(toTestALOutboundControlAdmission(orderedRepairControl('other-track', [{ from: 2, to: 2 }]), 'peer', undefined))).kind)
             .toBe('rejected');
         expect([...state.data]).toEqual(baseline);
-        expect((await control.admit(orderedRepairControl('stream:sender:7', [{ from: 11, to: 11 }]), 'peer', undefined)).kind)
+        expect((await control.admit(toTestALOutboundControlAdmission(orderedRepairControl('stream:sender:7', [{ from: 11, to: 11 }]), 'peer', undefined))).kind)
             .toBe('rejected');
         expect([...state.data]).toEqual(baseline);
-        expect((await control.admit(orderedRepairControl('stream:sender:7', [{ from: 2, to: 10 }]), 'peer', undefined)).kind)
+        expect((await control.admit(toTestALOutboundControlAdmission(orderedRepairControl('stream:sender:7', [{ from: 2, to: 10 }]), 'peer', undefined))).kind)
             .toBe('rejected');
-        expect((await control.admit(orderedRepairControl('stream:sender:7', [{ from: 1, to: 2 }]), 'peer', undefined)).kind)
+        expect((await control.admit(toTestALOutboundControlAdmission(orderedRepairControl('stream:sender:7', [{ from: 1, to: 2 }]), 'peer', undefined))).kind)
             .toBe('rejected');
         expect([...state.data]).toEqual(baseline);
-        expect(await control.admit(orderedRepairControl('stream:sender:7', [{ from: 2, to: 3 }]), 'peer', undefined))
-            .toEqual({ kind: 'committed' });
-        expect(await control.admit(orderedRepairControl('stream:sender:7', [{ from: 2, to: 3 }, { from: 5, to: 9 }]), 'peer', undefined))
-            .toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(orderedRepairControl('stream:sender:7', [{ from: 2, to: 3 }]), 'peer', undefined)))
+            .toEqual(COMMITTED_WRITING_HINT);
+        expect(
+            await control.admit(
+                toTestALOutboundControlAdmission(orderedRepairControl('stream:sender:7', [{ from: 2, to: 3 }, { from: 5, to: 9 }]), 'peer', undefined)
+            )
+        )
+            .toEqual(COMMITTED_WRITING_HINT);
     });
 
     it('commits a gap NACK and a repair request naming the same gap as one repair hint', async () => {
@@ -443,8 +450,14 @@ describe('outbound control admission identity', () => {
         await seedOrderedObligation(admissionStore);
         const gap: readonly ALSeqRange[] = [{ from: 2, to: 3 }];
 
-        expect(await control.admit(orderedGapNack('stream:sender:7', gap), 'peer', undefined)).toEqual({ kind: 'committed' });
-        expect(await control.admit(orderedRepairControl('stream:sender:7', gap), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(orderedGapNack('stream:sender:7', gap), 'peer', undefined))).toEqual(
+            COMMITTED_WRITING_HINT
+        );
+        expect(await control.admit(toTestALOutboundControlAdmission(orderedRepairControl('stream:sender:7', gap), 'peer', undefined))).toStrictEqual({
+            kind: 'committed',
+            // The repair request finds the hint row the NACK wrote, so it names none.
+            writtenRepairHintEffectId: undefined
+        });
 
         expect(await readRetainedWork(admissionStore, workQueue)).toEqual([{
             kind: 'repair-hint',
@@ -499,7 +512,7 @@ describe('outbound control admission identity', () => {
             expireAtTimestamp: Date.now() + 60_000
         });
 
-        expect(await control.admit(controlMessage('ack', 'peer-255'), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(controlMessage('ack', 'peer-255'), 'peer', undefined))).toEqual({ kind: 'committed' });
         expect(await admissionStore.readPendingAck({ originPeerId: 'sender', msgId: 'message' })).toBeUndefined();
         expect(decodeALAdmissionControlValue(state.data.get(key)?.value, 'message', 'acks').values).toHaveLength(256);
     });
@@ -521,7 +534,9 @@ describe('outbound control admission identity', () => {
         state.data.set(key, row);
         const baseline = [...state.data];
 
-        await expect(control.admit(controlMessage('ack'), 'peer', undefined)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        await expect(control.admit(toTestALOutboundControlAdmission(controlMessage('ack'), 'peer', undefined))).rejects.toBeInstanceOf(
+            ALAdmissionCorruptionError
+        );
         expect(state.data.get(key)).toEqual(row);
         expect([...state.data]).toEqual(baseline);
     });
@@ -538,7 +553,7 @@ describe('outbound control admission identity', () => {
         });
 
         // The lost attempt's next one reads the new owner and refuses the control, so nothing parks.
-        expect(await control.admit(controlMessage('ack'), 'peer', undefined)).toEqual({
+        expect(await control.admit(toTestALOutboundControlAdmission(controlMessage('ack'), 'peer', undefined))).toEqual({
             kind: 'rejected',
             reason: 'AL control has no retained outbound message obligation'
         });
@@ -666,7 +681,7 @@ describe('outbound control admission identity', () => {
         await seedDirectObligation(admissionStore);
         const commits = recordALOutboundCommits(backend, admissionStore.namespace);
 
-        expect(await control.admit(repairControl(1), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(repairControl(1), 'peer', undefined))).toEqual(COMMITTED_WRITING_HINT);
 
         // One commit carries the accepted repair history and the hint it forwards; a split write fails here.
         expect(commits).toHaveLength(1);
@@ -681,7 +696,7 @@ describe('outbound control admission identity', () => {
         await seedDirectObligation(admissionStore);
         const outcomes = loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS - 1);
 
-        expect(await control.admit(controlMessage('ack'), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(controlMessage('ack'), 'peer', undefined))).toEqual({ kind: 'committed' });
 
         expect(outcomes).toEqual(['lost', 'lost', 'written']);
         expect(await readRetainedWork(admissionStore, workQueue)).toEqual([]);
@@ -692,7 +707,7 @@ describe('outbound control admission identity', () => {
         await seedDirectObligation(admissionStore);
         const outcomes = loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS);
 
-        expect(await control.admit(controlMessage('ack'), 'peer', undefined)).toEqual({ kind: 'pending-control' });
+        expect(await control.admit(toTestALOutboundControlAdmission(controlMessage('ack'), 'peer', undefined))).toEqual({ kind: 'pending-control' });
 
         expect(outcomes).toEqual(['lost', 'lost', 'lost']);
         expect((await readRetainedWork(admissionStore, workQueue)).map((payload) => payload.kind))
@@ -712,7 +727,7 @@ describe('outbound control admission identity', () => {
             return readRecipientProof.apply(this, input);
         });
 
-        expect(await control.admit(controlMessage('ack'), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(controlMessage('ack'), 'peer', undefined))).toEqual({ kind: 'committed' });
 
         expect(outcomes).toEqual(['lost', 'lost', 'written']);
         expect(proofReads).toEqual(['read']);
@@ -800,7 +815,7 @@ describe('outbound control admission identity', () => {
             observed.push(state.data.has('outbound-control:not-yet-in-sync-retry:message') ? 'retry' : 'none');
             if (observed.length === 1) {
                 // A repair of the same message commits between the NACK's read and its write: the message's version moved.
-                expect(await control.admit(repairControl(1), 'peer', undefined)).toEqual({ kind: 'committed' });
+                expect(await control.admit(toTestALOutboundControlAdmission(repairControl(1), 'peer', undefined))).toEqual(COMMITTED_WRITING_HINT);
             }
             return await write(operation, executionExpiresAtMs);
         });
@@ -919,7 +934,7 @@ describe('outbound control admission identity', () => {
             const { admissionStore, control } = createFixture(facts);
             await seedDirectObligation(admissionStore);
 
-            expect(await control.admit(terminalNack(reason), 'peer', undefined)).toEqual({ kind: 'committed' });
+            expect(await control.admit(toTestALOutboundControlAdmission(terminalNack(reason), 'peer', undefined))).toEqual({ kind: 'committed' });
 
             // The row stays as the final snapshot of the refusal; the message ended with it.
             expect(await admissionStore.readPendingAck({ originPeerId: 'sender', msgId: 'message' }))
@@ -953,7 +968,7 @@ describe('outbound control admission identity', () => {
             retryTracking: undefined
         });
 
-        expect(await control.admit(terminalNack('stale'), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(terminalNack('stale'), 'peer', undefined))).toEqual({ kind: 'committed' });
 
         expect(facts.map((fact) => fact.kind)).toEqual(['acknowledgement']);
     });
@@ -965,7 +980,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         const { admissionStore, control } = createFixture(settlements);
         await seedReceiptlessRoomObligation(admissionStore);
 
-        expect(await control.admit(resyncNack('ws-server-1'), 'trusted-server', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(resyncNack('ws-server-1'), 'trusted-server', undefined))).toEqual({ kind: 'committed' });
 
         expect(settlements).toEqual([{
             kind: 'relay-rejected',
@@ -982,7 +997,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         await seedReceiptlessRoomObligation(admissionStore);
         const seeded = [...state.data];
 
-        expect(await control.admit(resyncNack('other-session'), 'peer', undefined)).toEqual({
+        expect(await control.admit(toTestALOutboundControlAdmission(resyncNack('other-session'), 'peer', undefined))).toEqual({
             kind: 'rejected',
             reason: 'AL repair sender has no retained outbound obligation'
         });
@@ -994,9 +1009,11 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         const { admissionStore, control } = createFixture();
         await seedReceiptlessRoomObligation(admissionStore);
 
-        expect((await control.admit(resyncNack('ws-server-1', { toPeerId: 'someone-else' }), 'trusted-server', undefined)).kind)
+        expect(
+            (await control.admit(toTestALOutboundControlAdmission(resyncNack('ws-server-1', { toPeerId: 'someone-else' }), 'trusted-server', undefined))).kind
+        )
             .toBe('rejected');
-        expect((await control.admit(resyncNack('ws-server-1', { hints: 'foreign-track' }), 'trusted-server', undefined)).kind)
+        expect((await control.admit(toTestALOutboundControlAdmission(resyncNack('ws-server-1', { hints: 'foreign-track' }), 'trusted-server', undefined))).kind)
             .toBe('rejected');
     });
 
@@ -1005,7 +1022,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         const { admissionStore, control } = createFixture(settlements);
         await seedReceiptlessRoomObligation(admissionStore);
 
-        expect(await control.admit(refusalNack('ws-server-1', 'unauthorized'), 'trusted-server', undefined)).toEqual({
+        expect(await control.admit(toTestALOutboundControlAdmission(refusalNack('ws-server-1', 'unauthorized'), 'trusted-server', undefined))).toEqual({
             kind: 'committed'
         });
 
@@ -1023,7 +1040,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         const { admissionStore, control } = createFixture(settlements);
         await seedReceiptlessRoomObligation(admissionStore);
 
-        expect(await control.admit(refusalNack('ws-server-1', 'membership-fenced'), 'trusted-server', undefined)).toEqual({
+        expect(await control.admit(toTestALOutboundControlAdmission(refusalNack('ws-server-1', 'membership-fenced'), 'trusted-server', undefined))).toEqual({
             kind: 'committed'
         });
 
@@ -1041,7 +1058,9 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         const { admissionStore, control } = createFixture(settlements);
         await seedReceiptlessUnicastObligation(admissionStore);
 
-        expect(await control.admit(refusalNack('receiver', 'membership-fenced'), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(refusalNack('receiver', 'membership-fenced'), 'peer', undefined))).toEqual({
+            kind: 'committed'
+        });
 
         expect(settlements).toEqual([{
             kind: 'relay-rejected',
@@ -1058,7 +1077,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         await seedReceiptlessRoomObligation(admissionStore);
         const seeded = [...state.data];
 
-        expect(await control.admit(refusalNack('other-session', 'membership-fenced'), 'peer', undefined)).toEqual({
+        expect(await control.admit(toTestALOutboundControlAdmission(refusalNack('other-session', 'membership-fenced'), 'peer', undefined))).toEqual({
             kind: 'rejected',
             reason: 'AL repair sender has no retained outbound obligation'
         });
@@ -1078,18 +1097,18 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         );
         const seeded = [...state.data];
 
-        expect(await control.admit(refusalNack('receiver', 'membership-fenced'), 'peer', undefined)).toEqual({
+        expect(await control.admit(toTestALOutboundControlAdmission(refusalNack('receiver', 'membership-fenced'), 'peer', undefined))).toEqual({
             kind: 'rejected',
             reason: 'AL repair sender has no retained outbound obligation'
         });
         expect([...state.data]).toEqual(seeded);
         expect(settlements).toEqual([]);
         // The origin does know `receiver` as a recipient of this send: it takes a repair request from it, and from no peer outside the frozen audience.
-        expect(await control.admit(controlMessage('repair', 'other-session'), 'peer', undefined)).toEqual({
+        expect(await control.admit(toTestALOutboundControlAdmission(controlMessage('repair', 'other-session'), 'peer', undefined))).toEqual({
             kind: 'rejected',
             reason: 'AL repair sender has no retained outbound obligation'
         });
-        expect(await control.admit(controlMessage('repair', 'receiver'), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(controlMessage('repair', 'receiver'), 'peer', undefined))).toEqual(COMMITTED_WRITING_HINT);
     });
 
     it.each(
@@ -1109,7 +1128,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         await (seed === 'receiptless' ? seedReceiptlessRoomObligation(admissionStore) : seedMulticastObligation(admissionStore));
         const seeded = [...state.data];
 
-        expect(await control.admit(refusalNack('ws-server-1', reason), source, undefined)).toEqual({
+        expect(await control.admit(toTestALOutboundControlAdmission(refusalNack('ws-server-1', reason), source, undefined))).toEqual({
             kind: 'rejected',
             reason: 'AL repair sender has no retained outbound obligation'
         });
@@ -1122,7 +1141,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         const { admissionStore, control } = createFixture(settlements);
         await seedTrackedHopUnicastObligation(admissionStore);
 
-        expect(await control.admit(refusalNack('ws-server-1', 'unauthorized'), 'trusted-server', undefined)).toEqual({
+        expect(await control.admit(toTestALOutboundControlAdmission(refusalNack('ws-server-1', 'unauthorized'), 'trusted-server', undefined))).toEqual({
             kind: 'committed'
         });
 
@@ -1144,7 +1163,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         await seedTrackedHopUnicastObligation(admissionStore);
         const seeded = [...state.data];
 
-        expect(await control.admit(refusalNack('stranger', 'unauthorized'), 'peer', undefined)).toEqual({
+        expect(await control.admit(toTestALOutboundControlAdmission(refusalNack('stranger', 'unauthorized'), 'peer', undefined))).toEqual({
             kind: 'rejected',
             reason: 'AL repair sender has no retained outbound obligation'
         });
@@ -1156,7 +1175,9 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         const { admissionStore, control } = createFixture();
         await seedDirectObligation(admissionStore);
 
-        expect(await control.admit(resyncNack('receiver', { hints: 'none' }), 'peer', undefined)).toEqual({ kind: 'committed' });
+        expect(await control.admit(toTestALOutboundControlAdmission(resyncNack('receiver', { hints: 'none' }), 'peer', undefined))).toEqual({
+            kind: 'committed'
+        });
 
         expect(await admissionStore.readReceiptState({ originPeerId: 'sender', msgId: 'message' })).toBeUndefined();
     });

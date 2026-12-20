@@ -38,6 +38,7 @@ import {
 } from '../outbound-timeline-test-fixture.ts';
 
 import { toTestALNackPayload } from '../../../../al-control-test-payloads.ts';
+import { toTestALOutboundControlAdmission } from '../../to-test-al-outbound-control-admission.ts';
 
 const START_MS = Date.UTC(2026, 10, 20, 12);
 const NAMESPACE = 'outbound-receipt-first-attempt';
@@ -337,7 +338,7 @@ async function refuseForGoodFromAnotherRuntime(fixture: HeldSendFixture): Promis
         recipientAuthentication: { kind: 'carrier' },
         settlements: (fact) => fixture.settlements.push({ ...fact, carrier: 'rtc', atMs: Date.now() })
     });
-    return await otherRuntime.admit(toRefusalForGood(fixture), 'peer', undefined);
+    return await otherRuntime.admit(toTestALOutboundControlAdmission(toRefusalForGood(fixture), 'peer', undefined));
 }
 
 /** An `expired` NACK from the one expected receiver: a refusal for good, which ends the message. */
