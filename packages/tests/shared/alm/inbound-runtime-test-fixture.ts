@@ -379,30 +379,35 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
  * before the control it signed was written.
  */
 export class InboundTestReceiptSignatures {
-    private readonly pending = new Set<Promise<unknown>>();
+    /** Each pending signature's settlement, whichever way it settles. */
+    private readonly pending = new Set<Promise<void>>();
 
     toObservedReceiptProofs(receiptProofs: ALInboundReceiptProofs): ALInboundReceiptProofs {
         if (receiptProofs.kind !== 'signed') {
             return receiptProofs;
         }
         const { signer } = receiptProofs;
-        return { kind: 'signed', signer: { signReceiptProof: (control) => this.hold(signer.signReceiptProof(control)) } };
+        return {
+            kind: 'signed',
+            signer: {
+                signReceiptProof: (control) => {
+                    const signature = signer.signReceiptProof(control);
+                    const settled = signature.then(() => {}, () => {});
+                    this.pending.add(settled);
+                    void settled.then(() => this.pending.delete(settled));
+                    return signature;
+                }
+            }
+        };
     }
 
-    /** Waits for every signature started so far; false when none was pending. */
+    /** Waits for every signature started so far, with no bound; false when none was pending. */
     async settle(): Promise<boolean> {
         if (this.pending.size === 0) {
             return false;
         }
-        await Promise.allSettled([...this.pending]);
+        await Promise.all([...this.pending]);
         return true;
-    }
-
-    private hold<T>(signature: Promise<T>): Promise<T> {
-        this.pending.add(signature);
-        const release = () => this.pending.delete(signature);
-        signature.then(release, release);
-        return signature;
     }
 }
 

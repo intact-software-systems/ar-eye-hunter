@@ -32,8 +32,7 @@ import '../../../../setup-browser-indexeddb.ts';
 import { verifyTestALReceiptControl } from '../../../../al-control-test-payloads.ts';
 import {
     createAvailablePublicationCryptoFixture,
-    UNAVAILABLE_PUBLICATION_CRYPTO,
-    type AvailablePublicationCrypto
+    UNAVAILABLE_PUBLICATION_CRYPTO
 } from '../../../signature/publication-crypto-fixtures.ts';
 import { readInboundTestWorkDueAtMs } from '../../../wait-for-al-inbound-work.ts';
 import {
@@ -70,12 +69,18 @@ const RENEWAL_NAMESPACE = 'gap-renewal';
 const ROOM: GroupRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room' };
 const RTC_SOURCE: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID };
 const CRYPTO = await createAvailablePublicationCryptoFixture();
-const SIGNED: ALInboundReceiptProofs = { kind: 'signed', signer: new RtcReceiptProofSigner({ crypto: CRYPTO }) };
+const SIGNER = new RtcReceiptProofSigner({ crypto: CRYPTO });
+const SIGNED: ALInboundReceiptProofs = { kind: 'signed', signer: SIGNER };
 /** Longer than the store's turns of one round: WebCrypto signs on no turn of the event loop, late on a loaded machine. */
 const SLOW_SIGN_MS = 20;
 const SLOWLY_SIGNED: ALInboundReceiptProofs = {
     kind: 'signed',
-    signer: new RtcReceiptProofSigner({ crypto: toSlowlySigningCrypto(CRYPTO) })
+    signer: {
+        signReceiptProof: async (control) => {
+            await new Promise((resolve) => setTimeout(resolve, SLOW_SIGN_MS));
+            return await SIGNER.signReceiptProof(control);
+        }
+    }
 };
 /** A page whose WebCrypto holds no key: every signature it tries fails. */
 const UNSIGNABLE: ALInboundReceiptProofs = {
@@ -1240,22 +1245,4 @@ async function readFirstRenewalTimer(fixture: InboundTestRuntime) {
         throw new Error('The gap admission armed no timer');
     }
     return { ...timer, payload: timer.payload };
-}
-
-/** The page's WebCrypto, whose every signature settles `SLOW_SIGN_MS` of real time late. */
-function toSlowlySigningCrypto(crypto: AvailablePublicationCrypto): AvailablePublicationCrypto {
-    const { subtle } = crypto;
-    const slowSubtle = new Proxy(subtle, {
-        get: (target, key) => {
-            if (key !== 'sign') {
-                const value: unknown = Reflect.get(target, key);
-                return typeof value === 'function' ? value.bind(target) : value;
-            }
-            return async (...signInput: Parameters<SubtleCrypto['sign']>) => {
-                await new Promise((resolve) => setTimeout(resolve, SLOW_SIGN_MS));
-                return await target.sign(...signInput);
-            };
-        }
-    });
-    return { ...crypto, subtle: slowSubtle };
 }
