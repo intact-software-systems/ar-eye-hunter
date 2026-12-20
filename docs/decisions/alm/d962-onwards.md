@@ -7006,12 +7006,12 @@ option texts were the drafted options with their costs. The shortened wording sh
   CPU throttle, no track break and seq 2 first, release to last arrival 12.5 to 25.2 s, 66 delivered
   in 3 runs (failing only `promoted-release`) and 60 and 43 in 2 (failing the count, `received-1`).
   So the cell does not pass under the 6x throttle as built, for both reasons.
-- Conflict with the cell, pending a maintainer question (raised through the coordinator on
-  2026-12-20, not yet answered): over rtc the cell holds seq 2 with a submission-stage `not-ready`
-  fault, so seq 2's row stays pending and the gate holds seq 3 to 66 behind it. The receiver then
-  never buffers: 0 inbound drains with `promoted` above 0 in every gate run (gate-u-1: 0 of 78), so
-  the cell's `promoted-release` step fails even when all 66 arrive in order. The cell was ruled
-  "Leave the test as it is" and "keep 64"; it is not changed here. Over rtc neither `drop` nor
+- Conflict with the cell (raised through the coordinator on 2026-12-20; answered below): over rtc
+  the cell held seq 2 with a submission-stage `not-ready` fault, so seq 2's row stays pending and
+  the gate holds seq 3 to 66 behind it. The receiver then never buffers: 0 inbound drains with
+  `promoted` above 0 in every gate run (gate-u-1: 0 of 78), so the cell's `promoted-release` step
+  fails even when all 66 arrive in order. The cell was earlier ruled "Leave the test as it is" and
+  "keep 64"; the 64 stay. Over rtc neither `drop` nor
   `delayMs` loses a copy after its submission: an RTC `drop` settles the attempt `dropped` before
   submission, which the sender reads as `not-ready` (`qrtc-data-channel.ts`,
   `rtc-outbound-submission.ts`), and that is the cell's own hold; a `delay` is not supported for RTC
@@ -7031,7 +7031,59 @@ option texts were the drafted options with their costs. The shortened wording sh
   read is the seq 2 copies the receiver refused: 1 a run on both #1195 bases and 4 to 5 on `main`,
   whose rewrite stays on through the 64 sends. Every measured repair on the #1195 bases arrived
   inside the receiver's 7 s wait (2.6 s at most); at 6x on #1195's head none arrived before it gave
-  up.
+  up. That scratch cell was #1195's, whose type hold returns over seq 3 to 66 right after seq 2's
+  send (`hold-buffered`); its 250 ms pause let seq 2's copy leave before that hold dropped it again.
+  The one unthrottled run whose copy was not lost is that race lost: no rewrite acted, and seq 2
+  went out with the later sends at their release.
+- Answer to the conflict, the maintainer's, word for word: "Lose message 2 on the wire
+  (Recommended)".
+- Cell as built (`scenarios/fairness/buffered-track-drains.ts`): over `rtc` the type's hold covers
+  seq 2 until its message id is known (`drop`, attempts settle `not-ready`), then a `strip-proof`
+  rewrite matched by that id (`lose-message-2-rtc`, until cleared) loses every copy of seq 2 after
+  submission, its repairs too, until `release-message-2-rtc` ends it after the 64 sends. Seq 2's
+  first send completes, so the gate holds nothing behind it. `ws` is unchanged, and the 64 stay.
+  There is no pause: this branch's cell has no type hold over the later sends, and the measured runs
+  below have none (seq 2 refused before seq 3 arrived in every run).
+- Lane, as built (ab22615f95 on #1214's head c831cc02b6, local, one lane at a time), 5 runs each.
+  Times are from seq 3's arrival (the gap opening) over rtc; the loss ends at
+  `release-message-2-rtc`:
+
+  | Carrier | Throttle | Result                     | Delivered | Promoted       | Breaks | Loss ends     | Seq 2 arrived       |
+  | ------- | -------- | -------------------------- | --------- | -------------- | ------ | ------------- | ------------------- |
+  | rtc     | none     | 4 pass, 1 `connect` failed | 66        | 15, 15, 15, 15 | 0      | +5.6 to 5.9 s | +7.6 to 10.0 s      |
+  | rtc     | 6x       | 5 fail                     | 1         | none           | 0      | +42 to 65 s   | never               |
+  | ws      | none     | 5 pass                     | 66        | not read       | 0      | no loss       | first after release |
+  | ws      | 6x       | 5 fail at the count        | 25 to 36  | not read       | 0      | no loss       | 8.4 s after release |
+
+  The failed unthrottled rtc run failed at the receiver's `connect` (`RALLAR_BB_RTC_READY_TIMEOUT`)
+  before any send. At 6x over rtc four runs failed at the count (1 of 66) and one at
+  `assert-admitted-2`.
+- Why rtc fails at 6x: the receiver asks for a missing sequence four times and then never again. The
+  arrival that reveals the gap carries request 1, then three renewals follow 1, 2 and 4 s apart,
+  each stretched by up to 1.5 (`AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs`,
+  `computeALGapRenewalDelayMs` in `inbound/gap-renewal/compute-al-inbound-gap-renewal.ts`); a later
+  arrival renews only newly missing ranges. So seq 2 arrives only if the loss ends before request
+  4's repair leaves. Unthrottled the 64 sends took 5.6 to 5.9 s from the gap and request 4's repair
+  came at 7.5 to 10.0 s: it delivered seq 2 in every pass. At 6x the sends took 42 to 65 s and
+  request 4's repair left at 18.4 to 22.8 s, inside the loss: nothing asked for seq 2 after it.
+- D573's rider, measured on the same runs: in every run the receiver asked for seq 2 four times
+  (requests 1 to 4), the sender admitted each and committed one repair per request (4 a run;
+  `commit-phases` `origin: repair`), none twice, and none settled `repair-exhausted`. The receiver
+  refused seq 2's first copy and every repair inside the loss as `unauthorized`: 4 a run
+  unthrottled (the fourth repair was delivered), 5 at 6x. No refused copy is charged again: the
+  charge follows the request number, not the refusal.
+- Why ws fails at 6x, and the earlier 6x failure: over `ws` seq 2 is still held at submission, so
+  the gate holds seq 3 to 66 behind it; none leaves before the release (unthrottled seq 3 arrived
+  0.26 s after it), so the WS server buffers nothing either. After the release the drain is slow at
+  6x: of 11 sender durable drains in the count's window (ws-t6-2), 5 claimed 16 and completed none,
+  each taking 1.2 to 2.0 s, the rest completing 3 to 8; 29 of 66 had arrived when the 27 s count
+  closed. The one failure of the scratch rewrite variant at 6x ("4 pass, 1 fail at the count
+  (38)", b-merge-t6-5) is the same: #1195's `hold-buffered` released seq 3 to 66 together at
+  63.1 s, the first arrived 4.4 s later, and 12 of 19 durable drains in the window claimed 16 and
+  completed none (0.7 to 2.1 s each); 38 had arrived when the count closed at 90.4 s.
+- Open, for the maintainer: as built the cell passes unthrottled and fails at 6x on both carriers.
+  Over rtc the loss outlasts the receiver's four requests; over ws, and on #1195's cell over rtc,
+  the gated drain completes too few sends a batch. Neither is changed here.
 - Code and tests: `packages/shared/alm/outbound/track-order/al-outbound-predecessor-gate.ts`,
   `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`; tests
   `packages/tests/shared/alm/outbound/al-outbound-held-backlog-order.test.ts` and
