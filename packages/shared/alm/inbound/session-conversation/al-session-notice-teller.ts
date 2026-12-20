@@ -46,7 +46,7 @@ export namespace ALSessionNoticeTeller {
  */
 export class ALSessionNoticeTeller {
     private readonly dependencies: ALSessionNoticeTeller.Dependencies;
-    /** The notices this lane told and has not yet removed, by track and first sequence. */
+    /** The notices this lane told and has not seen removed, by track and first sequence. */
     private readonly told = new Set<string>();
 
     constructor(dependencies: ALSessionNoticeTeller.Dependencies) {
@@ -87,7 +87,9 @@ export class ALSessionNoticeTeller {
 
     private tellOnce(trackKey: string, conversation: ALSessionConversation, notice: ALSessionNotice): void {
         const key = `${trackKey}:${notice.fromSeq}`;
-        if (this.told.has(key)) {
+        // A lane claims each notice before it tells it, and a notice keeps a claim until it is removed: one read
+        // unclaimed is new, though another lane removed the one this lane told under its key.
+        if (this.told.has(key) && notice.telling !== null) {
             return;
         }
         this.told.add(key);
