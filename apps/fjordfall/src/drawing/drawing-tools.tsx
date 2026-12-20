@@ -1,6 +1,9 @@
 import {
     Box,
     Brush,
+    Check,
+    ChevronLeft,
+    ChevronRight,
     Circle,
     Eraser,
     Minus,
@@ -13,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
     useContext,
+    useLayoutEffect,
     useRef,
     useState,
     type ReactNode,
@@ -33,7 +37,6 @@ import { MaterialPicker } from '../materials/material-picker.tsx';
 import type { Studio } from '../world/studio.ts';
 import { DrawingBoard } from './board/drawing-board.tsx';
 import { tools } from './board/stroke.ts';
-import { ColourStrip } from './colour-strip.tsx';
 import { createTrout } from './create-trout.ts';
 import { DrawingIdeas } from './drawing-ideas.tsx';
 import { createSketch, type Sketch } from './extrusion.ts';
@@ -120,6 +123,83 @@ export function Swatches({ studio, children }: SwatchesProps) {
             <MaterialPicker studio={studio} />
         </div>
     );
+}
+
+interface ColourStripProps {
+    readonly studio: Studio;
+    readonly material: number;
+    readonly colour: number;
+}
+
+function ColourStrip({ studio, material, colour }: ColourStripProps) {
+    const { strip, previous, next, updateArrows, pageColours } = useColourScroll(colour);
+    return (
+        <div className="colour-strip">
+            <button aria-label="Previous colours" disabled={!previous} onClick={() => pageColours(-1)}>
+                <ChevronLeft />
+            </button>
+            <div className="colours" ref={strip} onScroll={updateArrows}>
+                {colours.map((value, index) => (
+                    <button
+                        key={value}
+                        aria-label={'Colour ' + value}
+                        aria-pressed={colour === index}
+                        style={{ backgroundColor: value }}
+                        onClick={() => studio.ink(material * colours.length + index + 1)}
+                    >
+                        {colour === index && <Check />}
+                    </button>
+                ))}
+            </div>
+            <button aria-label="Next colours" disabled={!next} onClick={() => pageColours(1)}>
+                <ChevronRight />
+            </button>
+        </div>
+    );
+}
+
+function useColourScroll(colour: number) {
+    const strip = useRef<HTMLDivElement>(null);
+    const [previous, setHasPrevious] = useState(false);
+    const [next, setHasNext] = useState(false);
+
+    function updateArrows() {
+        const row = strip.current;
+        if (row) {
+            setHasPrevious(row.scrollLeft > 0);
+            setHasNext(row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+        }
+    }
+
+    useLayoutEffect(() => {
+        const row = strip.current;
+        if (!row) {
+            return;
+        }
+        const revealSelection = () => {
+            if (!row.clientWidth) {
+                return;
+            }
+            const selected = row.children[colour].getBoundingClientRect();
+            const bounds = row.getBoundingClientRect();
+            row.scrollLeft += Math.min(0, selected.left - bounds.left) + Math.max(0, selected.right - bounds.right);
+            updateArrows();
+        };
+        revealSelection();
+        const observer = new ResizeObserver(revealSelection);
+        observer.observe(row);
+        return () => observer.disconnect();
+    }, [colour]);
+
+    function pageColours(direction: -1 | 1) {
+        const row = strip.current;
+        if (row) {
+            const width = row.children[0].getBoundingClientRect().width;
+            row.scrollLeft += direction * Math.floor(row.clientWidth / width) * width;
+            updateArrows();
+        }
+    }
+    return { strip, previous, next, updateArrows, pageColours };
 }
 
 function useDrawingTable(studio: Studio) {
@@ -215,23 +295,17 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
 }
 
 function DrawingPins({ studio, options, change, fit }: DrawingControls) {
-    const tool = studio.snapshot().drawTool;
+    const active = {
+        'Live 3D': options.live,
+        Grid: options.grid,
+        Mirror: ['Left and right', 'Both'].includes(options.symmetry),
+        [studio.snapshot().drawTool]: true
+    };
     return (
         <PinnedTools
             mode="Draw"
             disabled={() => !!studio.room?.signals.marking}
-            active={(pin) => {
-                if (pin === 'Live 3D') {
-                    return options.live;
-                }
-                if (pin === 'Grid') {
-                    return options.grid;
-                }
-                if (pin === 'Mirror') {
-                    return options.symmetry === 'Left and right' || options.symmetry === 'Both';
-                }
-                return pin === tool;
-            }}
+            active={(pin) => active[pin] === true}
             choose={(pin) => {
                 switch (pin) {
                     case 'Live 3D':

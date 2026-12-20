@@ -62,3 +62,19 @@ opens Moves. The ten swimming checks passed with their original assertions.
 
 These are targeted browser runs. They do not establish that every browser
 combination or the remote release gate passed.
+
+## Release follow-up
+
+The [release style check](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/50568426488/job/156036178648)
+reported 168 findings across PR #1181. After simplifying Back and launch,
+the device preference reader also rejects an unsupported paper preference.
+The comparison against the start of this initiative still found one new
+problem. A separate colour strip increased the drawing directory from 40
+to 41 files. Swatches is its only caller, so the strip and its scroll
+behaviour now live beside Swatches. The earlier directory size is restored.
+
+The rebuilt app passed all 2,662 unit tests and 16 focused browser checks
+covering paper, colour paging and Mirror. All ten first-visit and offline
+checks passed. Desktop Chromium and phone WebKit each measured 1,968,123
+gzip response bytes including offline installation, 31,877 below budget.
+The player trial remains open.
