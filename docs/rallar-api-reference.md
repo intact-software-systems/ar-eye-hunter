@@ -3071,10 +3071,13 @@ conversation by sender, key and epoch, not by room, so a key shared by two
 rooms is one conversation. Listeners belong to the tab and outlive its
 connects; one that throws is logged and changes nothing. Without a listener a
 skip is not heard, and a listener added after a skip was told never hears it:
-the tab keeps no told skip to replay. The tab tells each skip once while its
-connection lasts; a skip whose stored record could not be removed after it was
-told is told again by the lane of the next connect, once the first lane's claim
-on it ends, as after a reload.
+the tab keeps no told skip to replay, and a `local-inbox` reload does not tell
+again a skip told while no listener was subscribed. Subscribe before
+connecting (decided overnight, awaiting the maintainer; pinned by
+[`al-session-late-track-break-listener.test.ts`](../packages/tests/shared/alm/inbound/session-conversation/al-session-late-track-break-listener.test.ts)).
+The tab tells each skip once while its connection lasts; a skip whose stored
+record could not be removed after it was told is told again by the lane of the
+next connect, once the first lane's claim on it ends, as after a reload.
 
 What an app does depends on the reason (`ALInboundOrderingSkipReason`,
 [`al-inbound-ordering-skip.ts`](../packages/shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts)).
