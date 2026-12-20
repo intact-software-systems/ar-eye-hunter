@@ -286,20 +286,112 @@ const HANDLE_ENDS = {
 
 type HandleEnd = keyof typeof HANDLE_ENDS;
 
-/** The origin's commands from its observe of the held send's handle to the claim that exactly one end held. */
+/** The origin's observe of the held send's handle, then its branches on how the handle ended and the claim that one held. */
 function toHeldHandleCommands(recipe: RallarBlackBoxTestRecipe): readonly RallarBlackBoxTestCommand[] {
-    const first = recipe.commands.findIndex((command) => command.commandId === `${recipe.recipeId}-observe-acknowledged-2`);
-    const commands = recipe.commands.slice(first, first + 3);
-    expect(commands.map((command) => command.kind), recipe.recipeId).toEqual(['messages.observe', 'parallel', 'assert']);
-    return commands;
+    const observe = recipe.commands.find((command) => command.commandId === `${recipe.recipeId}-observe-acknowledged-2`);
+    const first = recipe.commands.findIndex((command) => command.commandId === `${recipe.recipeId}-held-handle-outcomes`);
+    const commands = [observe, ...recipe.commands.slice(first, first + 2)];
+    expect(commands.map((command) => command?.kind), recipe.recipeId).toEqual(['messages.observe', 'parallel', 'assert']);
+    return commands as readonly RallarBlackBoxTestCommand[];
 }
 
-async function runHeldHandle(recipe: RallarBlackBoxTestRecipe, end: HandleEnd): Promise<boolean> {
+/** Every wait reads what is recorded: the fixture records each event before the run, so none needs its budget. */
+function toRecordedReads(commands: readonly RallarBlackBoxTestCommand[]): readonly RallarBlackBoxTestCommand[] {
+    return commands.map((command): RallarBlackBoxTestCommand => {
+        switch (command.kind) {
+            case 'wait':
+                return { ...command, timeoutMs: 0 };
+            case 'loop':
+                return { ...command, commands: toRecordedReads(command.commands) };
+            case 'parallel':
+                return {
+                    ...command,
+                    groups: command.groups.map((group) => ({ ...group, commands: toRecordedReads(group.commands) }))
+                };
+            default:
+                return command;
+        }
+    });
+}
+
+/** The cue a receiver of `origin`'s track states once it was told the `gave-up` skip of the held send. */
+function toGaveUpCuePayload(origin: AlmConformanceRole): Readonly<Record<string, string>> {
+    return { marker: 'relayed-gap-renewal-cues', carrier: 'rtc', cue: `${origin}-held-send-given-up` };
+}
+
+/** Runs the origin's held-handle claims on a handle that ended `end`, with a receiver's gave-up cue recorded or not. */
+async function runHeldHandle(
+    recipe: RallarBlackBoxTestRecipe,
+    end: HandleEnd,
+    cue: { readonly from: AlmConformanceRole; readonly origin: AlmConformanceRole; } | undefined
+): Promise<boolean> {
     const runtime = createDefaultRallarBlackBoxTestRuntime({
         commandRunner: (command) =>
             command.kind === 'messages.observe' ? { status: 'ok', value: { handleId: command.handleId, ...HANDLE_ENDS[end] } } : undefined
     });
-    return (await runtime.run({ kind: 'recipe.run', recipe: { ...recipe, commands: toHeldHandleCommands(recipe) } })).ok;
+    const commands = toRecordedReads(toHeldHandleCommands(recipe));
+    const connection = requireHereWait(recipe, toOtherOrigin(recipe)).match.connection;
+    if (cue !== undefined) {
+        runtime.recordEvent({
+            kind: 'message',
+            topic: 'rallar.browser.messages.ws.message',
+            connection,
+            payload: { senderId: toPeerId(cue.from), data: { payload: toGaveUpCuePayload(cue.origin) } }
+        });
+    }
+    return (await runtime.run({ kind: 'recipe.run', recipe: { ...recipe, commands } })).ok;
+}
+
+function toOriginRole(recipe: RallarBlackBoxTestRecipe): AlmConformanceRole {
+    return recipe.recipeId.endsWith('-sender') ? 'sender' : 'receiver';
+}
+
+function toOtherOrigin(recipe: RallarBlackBoxTestRecipe): AlmConformanceRole {
+    return toOriginRole(recipe) === 'sender' ? 'receiver' : 'sender';
+}
+
+/**
+ * Runs a receiving page's statement for `origin`'s track: told a skip or not, the page states the gave-up cue only
+ * where it was told the `gave-up` skip of the held send. Returns the cues the page sent.
+ */
+async function runGaveUpCue(
+    page: ReceivingPage,
+    origin: AlmConformanceRole,
+    told: readonly ToldSkip[]
+): Promise<readonly unknown[]> {
+    const sent: unknown[] = [];
+    const runtime = createDefaultRallarBlackBoxTestRuntime({
+        commandRunner: (command) => {
+            if (command.kind === 'messages.send') {
+                sent.push(command.payload);
+                return { status: 'ok', value: { handleId: command.handleId } };
+            }
+            return command.kind === 'messages.observe'
+                ? { status: 'ok', value: { handleId: command.handleId, state: 'transport-accepted' } }
+                : undefined;
+        }
+    });
+    const statement = page.recipe.commands.find((command) => command.commandId === `${page.recipe.recipeId}-gave-up-cue-${origin}`);
+    expect(statement?.kind, `${page.recipe.recipeId} ${origin}`).toBe('parallel');
+    const commands = toRecordedReads([statement as RallarBlackBoxTestCommand]);
+    writeAlmCellStartEvents(runtime, commands);
+    for (const skip of told) {
+        runtime.recordEvent({
+            kind: 'diagnostic',
+            topic: ALM_TOLD_SKIP_TOPIC,
+            payload: {
+                data: {
+                    orderingKey: `${toOrderingKey(page.cell)}:${origin}`,
+                    senderId: toPeerId(origin),
+                    epoch: 0,
+                    ...skip,
+                    carrier: 'rtc'
+                }
+            }
+        });
+    }
+    expect((await runtime.run({ kind: 'recipe.run', recipe: { ...page.recipe, commands } })).ok).toBe(true);
+    return sent;
 }
 
 describe('the relayed gap renewal cell: each origin\'s held send ends acknowledged, or its receipt runs out', () => {
@@ -307,20 +399,60 @@ describe('the relayed gap renewal cell: each origin\'s held send ends acknowledg
     const origins = [scenario.sender, scenario.receiver];
 
     it.each(origins.map((recipe) => [recipe.recipeId, recipe] as const))(
-        '%s passes when the held send\'s handle ends acknowledged or failed with receipt-exhausted',
+        '%s passes when the held send\'s handle ends acknowledged, or receipt-exhausted once a receiver said it gave the send up',
         async (_, recipe) => {
-            expect(await runHeldHandle(recipe, 'acknowledged')).toBe(true);
-            expect(await runHeldHandle(recipe, 'receipt-exhausted')).toBe(true);
+            const origin = toOriginRole(recipe);
+            expect(await runHeldHandle(recipe, 'acknowledged', undefined)).toBe(true);
+            for (const from of ['recipient-b', toOtherOrigin(recipe)] as const) {
+                expect(await runHeldHandle(recipe, 'receipt-exhausted', { from, origin }), from).toBe(true);
+            }
+        }
+    );
+
+    it.each(origins.map((recipe) => [recipe.recipeId, recipe] as const))(
+        '%s fails a receipt-exhausted handle that no receiver said it gave up, or that a receiver of the other track did',
+        async (_, recipe) => {
+            expect(await runHeldHandle(recipe, 'receipt-exhausted', undefined)).toBe(false);
+            const otherTrack = { from: 'recipient-b', origin: toOtherOrigin(recipe) } as const;
+            expect(await runHeldHandle(recipe, 'receipt-exhausted', otherTrack)).toBe(false);
         }
     );
 
     it.each(origins.map((recipe) => [recipe.recipeId, recipe] as const))(
         '%s fails when the held send\'s handle fails for any other reason or expires',
         async (_, recipe) => {
-            expect(await runHeldHandle(recipe, 'attempt-failed')).toBe(false);
-            expect(await runHeldHandle(recipe, 'expired')).toBe(false);
+            const cue = { from: 'recipient-b', origin: toOriginRole(recipe) } as const;
+            expect(await runHeldHandle(recipe, 'attempt-failed', cue)).toBe(false);
+            expect(await runHeldHandle(recipe, 'expired', cue)).toBe(false);
         }
     );
+
+    it.each(toReceivingPages('relayed-gap-renewal').flatMap((page) => page.heard.map((origin) => [page.recipe.recipeId, origin, page] as const)))(
+        '%s says it gave up %s\'s held send only when it was told the gave-up skip of it',
+        async (_, origin, page) => {
+            expect(await runGaveUpCue(page, origin, [GAVE_UP_2])).toEqual([toGaveUpCuePayload(origin)]);
+            expect(await runGaveUpCue(page, origin, [])).toEqual([]);
+            expect(await runGaveUpCue(page, origin, [{ fromSeq: 2, throughSeq: 2, reason: 'held-message-expired' }]))
+                .toEqual([]);
+            expect(await runGaveUpCue(page, origin, [{ fromSeq: 3, throughSeq: 3, reason: 'gave-up' }])).toEqual([]);
+        }
+    );
+
+    it('judges each origin\'s held handle only after the origin said whether it gave the other track\'s up', () => {
+        for (const recipe of origins) {
+            const names = recipe.commands.map((command) => command.commandId?.replace(`${recipe.recipeId}-`, ''));
+            expect(names.indexOf(`gave-up-cue-${toOtherOrigin(recipe)}`), recipe.recipeId).toBeGreaterThan(-1);
+            expect(names.indexOf(`gave-up-cue-${toOtherOrigin(recipe)}`), recipe.recipeId)
+                .toBeLessThan(names.indexOf('held-handle-outcomes'));
+        }
+    });
+
+    it('states no gave-up cue in the unreceipted cell, whose handles no receipt ends', () => {
+        for (const { recipe } of toReceivingPages('relayed-unreceipted-gap-renewal')) {
+            expect(recipe.commands.some((command) => command.commandId?.includes('-gave-up-cue-')), recipe.recipeId)
+                .toBe(false);
+        }
+    });
 
     it('still claims the first and third handles acknowledged', () => {
         for (const recipe of origins) {
