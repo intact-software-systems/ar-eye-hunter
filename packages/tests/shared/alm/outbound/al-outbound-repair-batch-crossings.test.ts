@@ -1,3 +1,4 @@
+import { Temporal } from '@js-temporal/polyfill';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
@@ -9,7 +10,9 @@ import type {
     ALOutboundRuntimeDiagnosticsEvent
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
+import { createDefaultALOutboundDequeueResilience } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { toALOutboundRepairHintEffectId } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
+import { InMemoryQueueBox, QueueBoxUtilities } from '@shared/mod.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import { toTestALNackPayload } from '../../../al-control-test-payloads.ts';
@@ -22,6 +25,9 @@ import {
     waitForOutboundWorkDrained,
     waitUntil
 } from '../outbound-runtime-test-fixture.ts';
+
+/** The outbox type the runtime dequeues: a selection's rows of it admit as one group. */
+const OUTBOX_TYPE = 'WS_OUTBOX';
 
 /** What each ordinary send costs on the faked clock: the carrier's time to take one copy. */
 const SEND_MS = 1_000;
@@ -58,6 +64,10 @@ interface MeasureInput {
     readonly stream: boolean;
     /** The controls that arrive together during the batch's first send, admitted in this order. */
     readonly controls: (track: readonly ALMessage[]) => readonly ALMessage[];
+    /** Where the unrelated sends enter: admitted by the runtime (the default), or rows of the outbox it dequeues as one group. */
+    readonly unrelatedVia?: 'outbox';
+    /** How many send rows the planner prepares for each repaired message; one by default. */
+    readonly repairCopies?: number;
 }
 
 interface Measured {
@@ -178,7 +188,8 @@ async function measureRepairAfterMidBatchControls(input: MeasureInput): Promise<
     const admissions: ObservedAdmission[] = [];
     const repairSends: string[] = [];
     const gate = Promise.withResolvers<ALOutboundPreparedSendResult>();
-    const stores = createDefaultOutboundTestStores();
+    const outbox = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(Date.now()));
+    const stores = createDefaultOutboundTestStores(outbox);
     const track = [1, 2, 3].map(toOrderedMessage);
     const controls = input.controls(track);
     const storeCalls = { readSessions: 0, writes: 0 };
@@ -196,6 +207,8 @@ async function measureRepairAfterMidBatchControls(input: MeasureInput): Promise<
 
     const runtime = createDefaultOutboundTestRuntime({
         stores,
+        outbox,
+        dequeue: { types: new Set([OUTBOX_TYPE]), resilience: createDefaultALOutboundDequeueResilience() },
         planOutgoingMessage: (msg) => ({
             msg,
             dropReasonCode: undefined,
@@ -207,7 +220,10 @@ async function measureRepairAfterMidBatchControls(input: MeasureInput): Promise<
             msg,
             dropReasonCode: undefined,
             lane: 'durable',
-            preparedMessages: [{ kind: 'repair', label: msg.route.resourceId, seq: String(msg.ordering?.seq) }]
+            preparedMessages: Array.from(
+                { length: input.repairCopies ?? 1 },
+                () => ({ kind: 'repair', label: msg.route.resourceId, seq: String(msg.ordering?.seq) })
+            )
         }),
         diagnostics: (event: ALOutboundRuntimeDiagnosticsEvent) => {
             if (!measuring) {
@@ -231,6 +247,14 @@ async function measureRepairAfterMidBatchControls(input: MeasureInput): Promise<
                 batches.push({ startedAtMs: event.startedAtMs, claims: event.claims });
             }
         },
+        // A dequeued group's first row holds its authority read as an admitted send holds its carrier.
+        readDequeueAuthority: async (msg) => {
+            if (msg.route.resourceId === 'unrelated-0') {
+                await heldSends.hold(msg.route.resourceId);
+                vi.setSystemTime(Date.now() + SEND_MS);
+            }
+            return undefined;
+        },
         sendPreparedMessage: async (prepared) => {
             if (!measuring) {
                 return { status: 'sent', submissionAttempted: true };
@@ -248,7 +272,10 @@ async function measureRepairAfterMidBatchControls(input: MeasureInput): Promise<
             if (arrival.atMs !== undefined) {
                 ordinarySendsAfterArrival += 1;
             }
-            if (prepared.label!.startsWith('unrelated-') && (input.stream || heldCount === 0)) {
+            if (
+                input.unrelatedVia === undefined && prepared.label!.startsWith('unrelated-') &&
+                (input.stream || heldCount === 0)
+            ) {
                 heldCount += 1;
                 await heldSends.hold(prepared.label!);
             }
@@ -267,8 +294,15 @@ async function measureRepairAfterMidBatchControls(input: MeasureInput): Promise<
         .toMatchObject({ kind: 'admitted' });
     await waitUntil(() => gateSending);
     for (let index = 0; index < input.claimsInBatch; index += 1) {
-        expect((await runtime.enqueueIfAbsent(createOutboundMessage(`unrelated-${index}`, { ttlMs: 600_000 }))).verdict)
-            .toMatchObject({ kind: 'admitted' });
+        const unrelated = createOutboundMessage(`unrelated-${index}`, { ttlMs: 600_000 });
+        if (input.unrelatedVia === 'outbox') {
+            await outbox.enqueueIfAbsent(
+                QueueBoxUtilities.toResourceEntryFromMsg(unrelated, OUTBOX_TYPE, Temporal.Instant.fromEpochMilliseconds(Date.now()))
+            );
+        }
+        else {
+            expect((await runtime.enqueueIfAbsent(unrelated)).verdict).toMatchObject({ kind: 'admitted' });
+        }
     }
     gate.resolve({ status: 'sent', submissionAttempted: true });
     // The controls arrive during the batch's first send; on a stream, each of the batch's sends first admits one more.
@@ -328,6 +362,7 @@ async function measureRepairAfterMidBatchControls(input: MeasureInput): Promise<
 
 const SEND = 'send-prepared';
 const HINT = 'repair-hint';
+const DEQUEUE = 'dequeue-message';
 
 describe('a gap NACK that arrives during a durable batch (D1125: repairs to the front)', () => {
     it.each([4, 8])(
@@ -386,6 +421,57 @@ describe('a gap NACK that arrives during a durable batch (D1125: repairs to the 
             // The second hint waits until the next ordinary send began, then runs before the one after it.
             claims: [SEND, HINT, SEND, SEND, HINT, SEND, SEND, SEND]
         }]);
+        expect(repairSends).toEqual(['track-seq-2', 'track-seq-2']);
+    });
+});
+
+describe('repairs that outnumber the batch\'s ordinary claims (D1125 bound)', () => {
+    it('let each ordinary claim progress one hint at a time, and name the rest once no ordinary claim is left', async () => {
+        const { repair, repairSends } = await measureRepairAfterMidBatchControls({
+            claimsInBatch: 2,
+            stream: false,
+            controls: (track) => [1, 2, 3, 4].map((gapRequestNumber) => toGapNack(track, gapRequestNumber))
+        });
+
+        expect(repair.batches).toEqual([{
+            startedAtMs: 0,
+            // One hint before the batch's second send, the other three once that last send began.
+            claims: [SEND, HINT, SEND, SEND, HINT, HINT, HINT, SEND, SEND, SEND]
+        }]);
+        expect(repairSends).toEqual(['track-seq-2', 'track-seq-2', 'track-seq-2', 'track-seq-2']);
+    });
+
+    it('make an ordinary claim wait behind one hint and every send row its run committed: the bound is rows', async () => {
+        const { repair } = await measureRepairAfterMidBatchControls({
+            claimsInBatch: 4,
+            stream: false,
+            repairCopies: 3,
+            controls: (track) => [toGapNack(track, 1), toGapNack(track, 2)]
+        });
+
+        expect(repair.batches).toEqual([{
+            startedAtMs: 0,
+            // Each ordinary send waits behind at most one hint and its three send rows.
+            claims: [SEND, HINT, SEND, SEND, SEND, SEND, HINT, SEND, SEND, SEND, SEND, SEND]
+        }]);
+    });
+});
+
+describe('repairs that arrive during a batch of dequeued outbox rows', () => {
+    it('go to the front at once: the group\'s rows began with its selection, so no ordinary claim waits behind them', async () => {
+        const { repair, repairSends } = await measureRepairAfterMidBatchControls({
+            claimsInBatch: 4,
+            stream: false,
+            unrelatedVia: 'outbox',
+            controls: (track) => [toGapNack(track, 1), toGapNack(track, 2)]
+        });
+
+        expect(repair.batches).toEqual([
+            // Both repairs run in the group's batch: its rows' admissions began with the selection, so none waits.
+            { startedAtMs: 0, claims: [DEQUEUE, DEQUEUE, DEQUEUE, DEQUEUE, HINT, SEND, HINT, SEND] },
+            // The sends the group's admission committed.
+            { startedAtMs: SEND_MS, claims: [SEND, SEND, SEND, SEND] }
+        ]);
         expect(repairSends).toEqual(['track-seq-2', 'track-seq-2']);
     });
 });
