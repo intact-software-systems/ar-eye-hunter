@@ -22,7 +22,8 @@ async function checkTargets(page: Page) {
             const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
             const centre = document.elementFromPoint(left + width / 2, top + height / 2);
             const inside = left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight;
-            return { left, right, top, bottom, width, height, inside, reachable: element.contains(centre) };
+            const label = element.ariaLabel || element.textContent;
+            return { label, left, right, top, bottom, width, height, inside, reachable: element.contains(centre) };
         })
     );
     for (const [index, target] of targets.entries()) {
@@ -32,7 +33,8 @@ async function checkTargets(page: Page) {
         for (const other of targets.slice(index + 1)) {
             expect(
                 target.left >= other.right || other.left >= target.right ||
-                    target.top >= other.bottom || other.top >= target.bottom
+                    target.top >= other.bottom || other.top >= target.bottom,
+                target.label + ' overlaps ' + other.label
             ).toBe(true);
         }
     }
@@ -202,8 +204,8 @@ test('Smooth dive leaves Return to shore clear of Map and My companion', async (
     ) {
         await button(page, step).tap();
     }
-    for (const width of [480, 568, 844]) {
-        await page.setViewportSize({ width, height: width === 844 ? 390 : 320 });
+    for (const width of [480, 568, 740, 844]) {
+        await page.setViewportSize({ width, height: width >= 740 ? 390 : 320 });
         await expect(button(page, 'Steady')).toBeVisible();
         await expect(button(page, 'My companion')).toBeVisible();
         await expect(button(page, 'Map')).toBeVisible();

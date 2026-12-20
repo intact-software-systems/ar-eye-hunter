@@ -41,14 +41,6 @@
     overflow-wrap: anywhere;
 }
 
-@media (orientation: landscape) and (max-width: 700px) and (max-height: 480px) {
-    .play:has(.home-spot) .hud.swim-actions {
-        top: calc(max(8px, env(safe-area-inset-top)) + 48px);
-        left: auto;
-        right: max(8px, env(safe-area-inset-right));
-    }
-}
-
 @media (orientation: portrait), (min-height: 481px) {
     .play:has(.home-spot) .hud.swim-actions {
         top: auto;
@@ -73,6 +65,13 @@
 }
 
 @media (orientation: landscape) and (max-height: 480px) {
+    .play:has(.home-spot) .hud.swim-actions {
+        top: calc(max(8px, env(safe-area-inset-top)) + 48px);
+        left: auto;
+        right: max(8px, env(safe-area-inset-right));
+        transform: none;
+    }
+
     /* Keep the space between thumbs clear of the stick and the two pedal columns. */
     .play .home-spot {
         --stick-gap: calc(var(--stick-size) + 28px);

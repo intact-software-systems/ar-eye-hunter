@@ -142,3 +142,14 @@ The production build passed with the existing chunk-size warning. Ten first-visi
 The broad browser replays included 166 checks for placement, editing, travel, library, camera and recovery, then 144 including swimmer targeting, Home interruptions and Return to shore. All passed in those runs. One earlier intermediate build failed a newly strengthened hidden-placement check. The [card correction](#fresh-returning-artists-after-the-repair) and the new runs supersede it. Counts overlap and refer to the named scopes, not unique tests across the whole game.
 
 The final production preview passed 42 focused browser checks for library actions, swimmer identity and private trials across WebKit and Chromium.
+
+### Release replay with wider type and slower rendering
+
+The [first full browser run after the static repair](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/50652739704) exposed layout and timing cases outside the focused replay. Individual failed cases in interrupted jobs were investigated too. Cancelled jobs count as unknown.
+
+* Wider type squeezed the 320 × 568 workshop below 68% of the screen. The adjusted header and wrapped actions left 388 pixels for the scene. All 54 workshop checks passed, then 12 targeted checks passed after a final header adjustment. Opening Shape now proves the folded tray can be recovered.
+* Wake lost part of its last action. On narrow portrait screens the preview can give a wrapped heading and the primary action more space. Ten wider-font replays failed before repair and all ten passed afterwards. The final 15 regular Wake checks passed. At 740 × 390 the swim controls overlapped. Eight scene checks passed after moving the actions out of the way.
+* Five Back failures showed the prior document leaving during offline setup. Waiting for the opening controls gave 30 successful WebKit replays. In a separate ten-start interruption probe, one recovery took about ten seconds and used the online fallback. A fast offline restart after an interrupted first installation remains unproven.
+* Replays now enter editing explicitly after reopening a world in Play and wait for the visible result of a change before rotating or capturing a pose. Four delayed rendering and orientation probes failed before the corrections and passed after.
+* A near-quarter turn left a tiny residual angle. A separate slow replay put one swimmer over the other and the game correctly refused the save. The test now gives Minnow separate open water through the placement controls, checks both starting positions and compares the full saved direction by resident ID. It verifies the other resident is unchanged. All six desktop Chromium and phone WebKit cases passed.
+* Ten fresh first-visit and offline checks passed. The production response measured **1,982,601 compressed bytes** on both profiles, leaving 17,399 bytes. No new unaided score or physical-device claim follows from these scripted repairs.

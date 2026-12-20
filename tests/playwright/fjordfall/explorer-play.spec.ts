@@ -20,7 +20,15 @@ test('reduced motion shows a still walking pose only on request', async ({ page 
     const box = (await page.getByLabel('Explorer preview').boundingBox())!;
     // Exclude the overlaid Walk button so its pressed state cannot pass for a change of pose.
     const clip = { ...box, x: box.x + box.width / 4, width: box.width / 2 };
-    const pose = () => page.screenshot({ clip });
+    async function pose() {
+        // The selected design reaches WebGL on the next frame, after the editor updates.
+        await page.evaluate(() =>
+            new Promise<void>((resolve) => {
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+            })
+        );
+        return page.screenshot({ clip });
+    }
     const standing = await pose();
     const walk = button(page, 'Walk');
     await walk.click();

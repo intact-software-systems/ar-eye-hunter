@@ -52,8 +52,12 @@
 
 @media (max-width: 1300px), (max-height: 560px) {
     /* The drawing header can spend its flexible gap on enlarged labels. */
-    .draw .studio-bar > button.go-home { flex-basis: max(44px, 3.2em); }
-    .draw .studio-bar .save button { min-width: 3.65em; }
+    .draw .studio-bar > button:is(.go-home,.brand) {
+        flex-basis: max-content;
+        align-self: stretch;
+        height: auto;
+    }
+    .draw .studio-bar .save button[aria-label=Saved] { min-width: max-content; }
     .studio-bar > :is(.brand, .enter-world) {
         flex: 0 0 44px;
         height: 44px;

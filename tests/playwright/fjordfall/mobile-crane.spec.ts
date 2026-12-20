@@ -88,6 +88,8 @@ test.describe('Two thumbs', { tag: '@chromium-touch' }, () => {
         await fitFlyingCrane(page, name);
         await button(page, 'Enter world').tap();
         await button(page, 'Drive Creation 1').tap();
+        // Rotation cancels pending input. Wait for the pilot to take control first.
+        await expect(button(page, 'Ascend')).toBeVisible();
         await page.setViewportSize({ width: 480, height: 320 });
         const grip = button(page, 'Grip ' + name);
         await expect(grip).toBeVisible();

@@ -1,7 +1,7 @@
 .drawing > .swatches .paper-toggle {
-    flex: 0 0 max(44px, 3em);
+    flex: 0 0 max-content;
     min-height: 44px;
-    width: 44px;
+    min-width: 44px;
     padding: 0;
     font-size: 12px;
     background: #f6f0de;

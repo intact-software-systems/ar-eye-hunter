@@ -1,6 +1,20 @@
-import { expect, test } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
 import { button, picture } from './studio-controls.ts';
+
+async function reopenFoldedShape(page: Page) {
+    const shape = button(page, 'Shape');
+    await expect(shape).toHaveAttribute('aria-pressed', 'true');
+    await expect(shape).toHaveAttribute('aria-expanded', 'false');
+    const touch = button(page, 'Shape by touch');
+    await expect(touch).toBeHidden();
+    await shape.click();
+    await expect(touch).toBeVisible();
+}
 
 test('Continue restores the open Shape tray after cancelling a touch preview', async ({ page }) => {
     await page.goto('/');
@@ -21,7 +35,7 @@ test('Continue restores the open Shape tray after cancelling a touch preview', a
     await expect(touch).toBeHidden();
     await button(page, 'Home screen').click();
     await button(page, 'Continue').click();
-    await expect(button(page, 'More tools')).toBeVisible();
+    await reopenFoldedShape(page);
 });
 
 test('Continue keeps the selected panel and tray size only for the current workshop visit', async ({ page }) => {
@@ -33,8 +47,7 @@ test('Continue keeps the selected panel and tray size only for the current works
     await expect(button(page, 'Shrink tools')).toBeVisible();
     await button(page, 'Draw').click();
     await button(page, 'Make 3D').click();
-    await expect(button(page, 'More tools')).toBeVisible();
-    await expect(button(page, 'Shape')).toHaveAttribute('aria-pressed', 'true');
+    await reopenFoldedShape(page);
 });
 
 test('opening the recent project starts with a folded tray', async ({ page }) => {
@@ -42,6 +55,5 @@ test('opening the recent project starts with a folded tray', async ({ page }) =>
     for (const name of ['Try the trout', 'Make 3D', 'Shape', 'Home screen', 'Open Fjordfall']) {
         await button(page, name).click();
     }
-    await expect(button(page, 'More tools')).toBeVisible();
-    await expect(button(page, 'Shape by touch')).toBeHidden();
+    await reopenFoldedShape(page);
 });

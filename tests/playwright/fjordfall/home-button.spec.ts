@@ -4,6 +4,7 @@ import {
     type Page
 } from '@playwright/test';
 
+import { openPreviousDocument } from './open-previous-document.ts';
 import {
     button,
     loseGraphicsContext,
@@ -24,7 +25,7 @@ async function goHome(page: Page) {
 
 for (const entry of ['#studio', 'Start drawing']) {
     test('browser Back keeps Home reloadable after ' + entry + ' and can leave the app', async ({ page }) => {
-        await page.goto('/?prior');
+        await openPreviousDocument(page);
         const home = '/?trial=home';
         await page.goto(entry === '#studio' ? home + entry : home);
         if (entry === 'Start drawing') {
@@ -42,7 +43,7 @@ for (const entry of ['#studio', 'Start drawing']) {
 }
 
 test('repeated Home and Continue keep the drawing and allow Back to the previous document', async ({ page }) => {
-    await page.goto('/?prior');
+    await openPreviousDocument(page);
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await expect(button(page, 'Saved')).toBeVisible();
@@ -88,7 +89,7 @@ async function launchTrout(page: Page, movement: string) {
 }
 
 test('browser Back leaves a Play panel before steering, Home and the previous page', async ({ page }) => {
-    await page.goto('/?prior');
+    await openPreviousDocument(page);
     await launchTrout(page, 'Swim now');
     await button(page, 'Play menu').click();
     await expect(button(page, 'Reset')).toBeVisible();

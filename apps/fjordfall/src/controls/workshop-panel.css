@@ -359,9 +359,10 @@
     .workshop-panel .workshop-actions:has(.choose-destination) > button {
         flex:1 1 0;
         min-width:44px;
-        padding:2px;
+        padding:0 2px;
         font-size:13px;
-        line-height:1.1;
+        /* A wider font can wrap the movement cue onto a third line. */
+        line-height:1;
         overflow-wrap:anywhere;
     }
     .workshop-actions:has(.choose-destination) > button svg {display:none;}
@@ -371,7 +372,6 @@
     .workshop-panel .workshop-actions:has(.choose-destination) { width: min(45vw, 300px, calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - 244px)); }
     .workshop-panel .workshop-actions:has(.choose-destination) > button {
         padding: 0;
-        line-height: 1;
     }
     .workshop-panel .workshop-actions > button.choose-destination { flex-grow: .8; }
 }
@@ -392,7 +392,8 @@
         border-radius:var(--tool-radius);
     }
     .studio.workshop .studio-bar .history:has(button:disabled + button:disabled) { display:none; }
-    .studio.workshop .studio-bar { gap:4px; }
+    .studio.workshop .studio-bar { gap:2px; }
+    .studio.workshop .studio-bar .brand { flex-basis: max-content; }
 }
 @media (orientation: landscape) and (max-height: 440px) and (max-width: 640px) {
     .studio.workshop > header > nav:has(.try-draft) > button {

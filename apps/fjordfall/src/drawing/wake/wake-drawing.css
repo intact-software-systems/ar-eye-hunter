@@ -87,6 +87,13 @@ dialog.wake-drawing[open] {
 @media (max-width: 360px), (max-height: 460px) {
     .wake-controls button { font-size: 13px; }
 }
+@media (max-width: 360px) and (orientation: portrait) {
+    /* Reserve space for a wrapped heading and a full row for the last action. */
+    .wake-drawing .swim-window { min-height: min(40dvh, 78vw); }
+    .wake-controls { gap: 6px; }
+    .wake-controls button { padding: 4px; line-height: 1.2; }
+    .wake-controls > div > .primary { flex-basis: 100%; }
+}
 
 .wake-drawing .swim-window:has(.wake-paper) {
     display: grid;

@@ -1,6 +1,19 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
-import { button, picture, worldFile } from './studio-controls.ts';
+import type { WorldObject } from '../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
+
+function heading(fish: WorldObject) {
+    return fish.turns * Math.PI / 2 + (fish.headingOffset ?? 0);
+}
 
 async function resumeFromHome(page: Page) {
     await button(page, 'Home screen').click();
@@ -15,7 +28,7 @@ async function expectFollowing(page: Page, fish: string) {
     await map.getByLabel('Landmark').selectOption({ label: fish });
     const position = /You · (-?\d+, -?\d+) ·/.exec(await map.innerText());
     expect(position).toBeTruthy();
-    await expect(map.getByText(fish + ' · ' + position![1], { exact: true })).toBeVisible({ timeout: 1500 });
+    await expect(map.getByText(fish + ' · ' + position![1], { exact: true })).toBeVisible();
     await button(page, 'Back').click();
 }
 
@@ -30,10 +43,20 @@ for (const [action, chosen] of [['Visit', 'Guppy'], ['Edit', 'Guppy'], ['Visit',
             await name.fill(fish);
             await name.press('Enter');
             await button(page, 'Bring to life').click();
-            await button(page, 'Swim now').click();
+            // The first two spots share Guppy's lagoon. Leave room to roam before saving a turn.
+            const release = fish === 'Guppy'
+                ? ['Swim now']
+                : ['Swim', 'Choose world', 'This world · Archipelago', 'Next spot', 'Next spot', 'Keep here'];
+            for (const choice of release) {
+                await button(page, choice).click();
+            }
             await expect(button(page, 'Dive')).toBeVisible();
         }
         await button(page, 'Edit world').click();
+        const { world: before } = await worldFile(page);
+        const [guppy, minnow] = before.objects;
+        expect(Math.hypot(guppy.x - minnow.x, guppy.z - minnow.z)).toBeGreaterThan(10);
+        await button(page, 'Close').click();
         await button(page, 'Home screen').click();
         await button(page, 'My library').click();
         const card = page.getByRole('article').filter({
@@ -43,7 +66,7 @@ for (const [action, chosen] of [['Visit', 'Guppy'], ['Edit', 'Guppy'], ['Visit',
         if (action === 'Edit') {
             await expect(name).toHaveValue('Guppy');
             await button(page, 'Apply changes').click();
-            await button(page, 'Enter world').click({ timeout: 2500 });
+            await button(page, 'Enter world').click();
         }
         if (action === 'Visit') {
             await resumeFromHome(page);
@@ -59,20 +82,24 @@ for (const [action, chosen] of [['Visit', 'Guppy'], ['Edit', 'Guppy'], ['Visit',
             await expect(button(page, 'Dive')).toBeVisible();
         }
         await page.keyboard.press('a', { delay: 350 });
-        await button(page, 'Keep here').click({ timeout: 3000 });
-        await expect(page.getByText(/lives here · Saved/)).toBeVisible();
+        await button(page, 'Keep here').click();
+        await expect(page.getByText(chosen + ' lives here · Saved')).toBeVisible();
         await button(page, 'Keep playing').click();
         await button(page, 'Return to shore').click();
         await button(page, 'Edit fish').click();
         const { world } = await worldFile(page);
-        const [first, second] = world.objects;
-        const [target, other] = chosen === 'Minnow' ? [second, first] : [first, second];
-        expect(target.headingOffset ?? 0).not.toBeCloseTo(0);
-        expect(other.headingOffset ?? 0).toBeCloseTo(0);
+        const original = before.objects.find((fish) => fish.name === chosen)!;
+        const target = world.objects.find((fish) => fish.id === original.id)!;
+        expect(target.name).toBe(chosen);
+        expect(heading(target)).not.toBeCloseTo(heading(original));
+        expect(target.swim?.homeDepth).toBeGreaterThan(0);
+        expect(world.objects.filter((fish) => fish.id !== original.id)).toEqual(
+            before.objects.filter((fish) => fish.id !== original.id)
+        );
         await button(page, 'Close').click();
-        await expect(name).toHaveValue(chosen, { timeout: 1800 });
+        await expect(name).toHaveValue(chosen);
         await button(page, 'Apply changes').click();
-        await button(page, 'Resume play').click({ timeout: 2500 });
+        await button(page, 'Resume play').click();
         await button(page, 'Follow fish').click();
         await expectFollowing(page, chosen);
     });

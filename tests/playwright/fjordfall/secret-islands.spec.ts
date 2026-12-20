@@ -15,6 +15,8 @@ for (const quality of ['Low', 'High']) {
         await expect(button(page, 'Continue')).toBeVisible();
         await page.reload();
         await button(page, 'Open Secret islands').click();
+        await expect(button(page, 'Board cabin')).toBeVisible();
+        await button(page, 'Edit world').click();
         await openEditorSettings(page);
         await page.getByLabel('Graphics quality').selectOption(quality);
         await button(page, 'Close').click();

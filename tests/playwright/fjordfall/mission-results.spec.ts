@@ -8,8 +8,8 @@ test('read race results on short screens and return to the authored course', asy
         await button(page, step).click();
     }
     await page.getByLabel('Time limit').fill('120');
-    await button(page, 'Enter world').click();
     await page.setViewportSize({ width: 480, height: 320 });
+    await button(page, 'Enter world').click();
     await expect(page.getByText(/Pass the blue gates/)).toBeVisible();
     await page.keyboard.down('w');
     try {

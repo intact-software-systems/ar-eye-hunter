@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
 
+import { openPreviousDocument } from './open-previous-document.ts';
 import { button } from './studio-controls.ts';
 
 const home = '/?trial=panels';
 
 test('browser Back ends a trial at its caller and keeps the next Back available', async ({ page }) => {
-    await page.goto('/?prior');
+    await openPreviousDocument(page);
     await page.goto(home);
     for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Try it']) {
         await button(page, action).click();
@@ -33,7 +34,7 @@ test('browser Back ends a trial at its caller and keeps the next Back available'
 
 for (const name of ['My library', 'My explorer', 'Play together', 'Settings', 'Choose world']) {
     test('Back closes ' + name + ' before leaving Home', async ({ page }) => {
-        await page.goto('/?prior');
+        await openPreviousDocument(page);
         await page.goto(home);
         const launcher = button(page, name);
         await launcher.click();
@@ -47,7 +48,7 @@ for (const name of ['My library', 'My explorer', 'Play together', 'Settings', 'C
 }
 
 test('Back leaves the gallery before the library and reuses the editor entry', async ({ page }) => {
-    await page.goto('/?prior');
+    await openPreviousDocument(page);
     await page.goto(home);
     for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Home screen', 'My library', 'Keep as version']) {
         await button(page, name).click();
@@ -64,7 +65,7 @@ test('Back leaves the gallery before the library and reuses the editor entry', a
 });
 
 test('closing panels explicitly leaves no extra Back steps', async ({ page }) => {
-    await page.goto('/?prior');
+    await openPreviousDocument(page);
     await page.goto(home);
     for (const name of ['My library', 'Settings', 'My library']) {
         await button(page, name).click();
@@ -80,7 +81,7 @@ test('closing panels explicitly leaves no extra Back steps', async ({ page }) =>
 });
 
 test('Escape after reopening a Home panel leaves Back free to leave', async ({ page }) => {
-    await page.goto('/?prior');
+    await openPreviousDocument(page);
     await page.goto(home);
     const library = button(page, 'My library');
     for (const action of ['Close', 'Escape', 'Close', 'Escape']) {

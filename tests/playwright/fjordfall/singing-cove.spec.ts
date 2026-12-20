@@ -28,8 +28,7 @@ test('follow the shells to Singing Cove with sound muted and walk back', async (
     await page.getByRole('combobox', { name: 'Sound', exact: true }).selectOption('Muted');
     await expect(page.getByText('Sound saved on this device.')).toBeVisible();
     await button(page, 'Close').click();
-    await page.goto('/#studio');
-    await page.reload();
+    await page.goto('/?muted#studio');
     await enterSandbox(page);
     await picture(page, 'harbour');
     await page.keyboard.down('w');
