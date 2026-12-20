@@ -34,11 +34,7 @@ export function RegionThickness({ studio, preview, back, effects }: RegionThickn
         select(pixels);
     }
 
-    const selected = new Set(pixels);
-    const allInk = effects && !!pixels.length &&
-        !model.sketch.grid.some((ink, pixel) =>
-            ink && !selected.has(pixel) && choice.thickness?.[pixel]?.kind !== 'Paper only'
-        );
+    const allInk = effects && coversDrawing(preview, pixels);
 
     function undo() {
         if (previous.at(-1)?.profile !== 'Soft') {
@@ -53,6 +49,7 @@ export function RegionThickness({ studio, preview, back, effects }: RegionThickn
             aria-label="Region thickness"
             onKeyDown={(event) => {
                 if (event.key === 'Escape') {
+                    event.preventDefault();
                     back();
                 }
             }}
@@ -195,4 +192,12 @@ function computeSelectionGrid(sketch: Sketch, pixels: readonly number[], bounds:
         material: 'Paint'
     }];
     return { locations, view: { width, height, blocks, inks }, palette };
+}
+
+function coversDrawing({ model, choice }: OutlinePreview, pixels: readonly number[]) {
+    const selected = new Set(pixels);
+    return !!pixels.length &&
+        !model.sketch.grid.some((ink, pixel) =>
+            ink && !selected.has(pixel) && choice.thickness?.[pixel]?.kind !== 'Paper only'
+        );
 }

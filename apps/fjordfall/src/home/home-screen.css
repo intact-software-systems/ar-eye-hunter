@@ -6,7 +6,14 @@
     .play-status.lagoon-notice {
         top: calc(env(safe-area-inset-top) + 14px);
         /* Leave room for the three swim controls in Follow mode. */
-        left: min(50%, calc(100% - 370px));
+        left: calc(220px + env(safe-area-inset-left));
+        font-size: 13px;
+    }
+    .play:has(.lagoon-notice) .hud.swim-actions {
+        left: auto;
+        right: max(8px, env(safe-area-inset-right));
+        max-width: calc(100% - 284px);
+        transform: none;
     }
 }
 .home-screen {

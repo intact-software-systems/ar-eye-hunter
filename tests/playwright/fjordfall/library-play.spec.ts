@@ -163,7 +163,7 @@ test('a saved swimmer starts in water with steering and can restart without chan
 test('library Play preserves an unfinished rule and its target picker', async ({ page, hasTouch }) => {
     await page.setViewportSize({ width: 480, height: 320 });
     await page.goto('/#studio');
-    for (const action of ['Build', 'Games', 'Treasure', 'Done', 'Amber']) {
+    for (const action of ['More tools', 'Build', 'Games', 'Treasure', 'Done', 'Amber']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Saved')).toBeVisible();

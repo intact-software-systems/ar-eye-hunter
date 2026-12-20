@@ -13,6 +13,7 @@ import {
     cabinScale,
     createCompanionHouse
 } from '../../../../apps/fjordfall/src/scene/companions/homes/companion-house.ts';
+import { creationFit } from '../../../../apps/fjordfall/src/scene/creations/creation-fit.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -45,9 +46,11 @@ it('fits a lone block and a flying guest including mounted wings to the preview 
     guest.build();
     const visit = new CabinVisit(house, design, false);
     visit.present(owner, guest, 1);
+    const guestFit = creationFit(guest.root);
     const guestBounds = new THREE.Box3().setFromObject(guest.root, true);
     owner.root.position.set(0, 0, 0);
     visit.present(owner, guest, 1);
+    expect(creationFit(guest.root)).toBe(guestFit);
     expect(new THREE.Box3().setFromObject(guest.root, true)).toEqual(guestBounds);
     const seats = cabinFurniture(design);
     for (const [sitter, seat] of [[owner, seats.owner!], [guest, seats.guest!]] as const) {

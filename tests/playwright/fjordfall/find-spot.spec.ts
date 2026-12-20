@@ -40,6 +40,7 @@ test('compare nearby placement surfaces, recover a missing surface and place onc
     await button(page, 'Place').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(page, 'Undo').click();
+    await button(page, 'Show tools').click();
     await expect(page.getByText('Objects · 0')).toBeVisible();
     await button(page, 'Redo').click();
     const { world } = await worldFile(page);

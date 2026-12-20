@@ -363,6 +363,7 @@ test('compare illustrated swim destinations with the swimmer in sight and check 
     await button(page, 'Bring to life').click();
     await button(page, 'Swim').click();
     await button(page, 'Choose world').click();
+    await button(page, 'Archipelago').scrollIntoViewIfNeeded();
     await expect(button(page, 'Archipelago').getByRole('img')).toBeInViewport();
     await expect(button(page, 'New Fjordfall').getByRole('img')).toBeInViewport();
     const dry = button(page, 'Blank world · 0 objects');

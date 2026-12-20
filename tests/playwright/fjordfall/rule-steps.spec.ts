@@ -5,7 +5,9 @@ import { button, worldFile } from './studio-controls.ts';
 test('missing targets follow the numbered steps through reordering and repair', async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 320 });
     await page.goto('/#studio');
-    for (const name of ['Build', 'Games', 'Treasure', 'Done', 'Amber', 'Advanced rules · 0', 'Add rule']) {
+    for (
+        const name of ['More tools', 'Build', 'Games', 'Treasure', 'Done', 'Amber', 'Advanced rules · 0', 'Add rule']
+    ) {
         await button(page, name).click();
     }
     const fields = page.getByRole('group', { name: 'Rule fields' });
@@ -75,7 +77,9 @@ test('missing targets follow the numbered steps through reordering and repair', 
 test('long rule choices remain readable with larger text in a narrow tray', async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 320 });
     await page.goto('/#studio');
-    for (const name of ['Build', 'Games', 'Treasure', 'Done', 'Amber', 'Advanced rules · 0', 'Add rule']) {
+    for (
+        const name of ['More tools', 'Build', 'Games', 'Treasure', 'Done', 'Amber', 'Advanced rules · 0', 'Add rule']
+    ) {
         await button(page, name).click();
     }
     await page.getByRole('combobox', { name: 'When', exact: true }).selectOption('Creation arrives');

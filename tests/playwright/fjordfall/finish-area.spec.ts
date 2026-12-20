@@ -6,7 +6,8 @@ import { createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 import {
     button,
     picture,
-    worldFile
+    worldFile,
+    worldName
 } from './studio-controls.ts';
 
 test('sample a face, gloss its block and undo a whole layer in one step', async ({ page }, info) => {
@@ -114,7 +115,7 @@ test('recover from an oversized layer while scrolled to Reflection', async ({ pa
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(world))
     });
-    await expect(button(page, 'Worlds')).toHaveText('Coral reef');
+    await expect(worldName(page)).toHaveText('Coral reef');
     for (const name of ['Make 3D', 'Shape', 'Edit six views', 'Expand Front', 'Finish']) {
         await button(page, name).click();
     }

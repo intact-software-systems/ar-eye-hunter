@@ -153,7 +153,18 @@ test('removing proposed wheels in Parts restores painted legs and keeps wings', 
     }
     const original = (await worldFile(page)).world.objects[0].travelDesign;
     expect(original).toMatchObject({ gait: { kind: 'Crawl', tint: 0x41e3d1 }, wings: { tint: 0xff3399 } });
-    for (const name of ['Close', 'Edit creation', 'Parts', 'Wheels', 'Remove wheels', 'Keep Drive', 'Apply changes']) {
+    for (
+        const name of [
+            'Close',
+            'Edit tools',
+            'Edit creation',
+            'Parts',
+            'Wheels',
+            'Remove wheels',
+            'Keep Drive',
+            'Apply changes'
+        ]
+    ) {
         await button(page, name).click();
     }
     await expect(button(page, 'Saved')).toBeVisible();

@@ -13,6 +13,7 @@ import {
 
 async function drawButterfly(page: Page) {
     await button(page, 'Draw mine').click();
+    await button(page, 'More tools').click();
     const box = (await page.getByLabel('Drawing canvas').boundingBox())!;
     const cell = Math.min(box.width, box.height) / 64;
     const colours = { 5: '#ab74ce', 14: '#202737', 2: '#ffad3c' };

@@ -184,12 +184,11 @@ export function useMotionFocus(dialog: React.RefObject<HTMLDialogElement | null>
         if (!panel) {
             return;
         }
+        panel.scrollTop = !motion && previous.current ? scroll.current : 0;
         if (motion) {
             previous.current = motion;
-            panel.scrollTop = 0;
         }
         else if (previous.current) {
-            panel.scrollTop = scroll.current;
             panel.querySelector<HTMLButtonElement>('[data-motion="' + previous.current + '"]')?.focus();
             previous.current = undefined;
         }

@@ -193,6 +193,7 @@ test('Pip keeps a draft without replacing a pending Build placement', async ({ p
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
     await expect(button(page, 'Place')).toBeVisible();
+    await button(page, 'More tools').click();
     await draw.click();
     await button(page, 'Enter world').click();
     await approachResident(page, hasTouch, 'Pip');

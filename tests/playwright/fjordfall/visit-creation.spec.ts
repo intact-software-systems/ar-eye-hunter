@@ -12,6 +12,7 @@ async function launchTrout(page: Page, action: 'Step ashore' | 'Swim now') {
 
 async function expectWholeTrout(page: Page, label = 'Fjordfall landscape') {
     const canvas = page.getByLabel(label);
+    await expect(canvas).toBeInViewport();
     await expect.poll(async () =>
         page.evaluate(hasDrawingAndWater, {
             // The adjacent Back button's amber focus ring can enter a rounded screenshot crop.

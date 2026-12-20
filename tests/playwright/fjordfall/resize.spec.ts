@@ -33,6 +33,7 @@ test('resize and rotate two creations around their anchor, undo, redo and reload
     await picture(page, 'resize-group');
     await button(page, 'Place').click();
     await button(page, 'Undo').click();
+    await button(page, 'Show tools').click();
     await button(page, 'Move group').click();
     await button(page, 'More tools').click();
     await expect(size).toHaveValue('1');

@@ -15,7 +15,8 @@ import {
 import {
     button,
     picture,
-    worldFile
+    worldFile,
+    worldName
 } from './studio-controls.ts';
 
 const shortLoop = [{ x: 12.5, z: 27.5, depth: .12 }, { x: 12.5, z: 26.5, depth: .12 }];
@@ -43,7 +44,7 @@ async function openLagoon(page: Page, route = shortLoop) {
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify({ ...world, objects: [trout, obstacle] }))
     });
-    await expect(button(page, 'Worlds')).toHaveText('Trout bay');
+    await expect(worldName(page)).toHaveText('Trout bay');
     const before = (await worldFile(page)).world;
     await button(page, 'Close').click();
     await button(page, 'Enter world').click();

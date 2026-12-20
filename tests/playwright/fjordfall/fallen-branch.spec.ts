@@ -11,7 +11,8 @@ import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjo
 import {
     advanceFrames,
     button,
-    picture
+    picture,
+    worldName
 } from './studio-controls.ts';
 
 const start = new Date('2026-01-01T12:00:00Z');
@@ -86,7 +87,7 @@ async function enterMeadow(page: Page, action?: 'Drive' | 'Fly') {
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify({ ...world, objects: vehicle ? [vehicle] : [] }))
     });
-    await expect(button(page, 'Worlds')).toHaveText('Branch crossing');
+    await expect(worldName(page)).toHaveText('Branch crossing');
     await button(page, 'Enter world').click();
     await expect(button(page, 'Edit world')).toBeVisible();
     await page.clock.pauseAt(new Date(start.getTime() + 120000));

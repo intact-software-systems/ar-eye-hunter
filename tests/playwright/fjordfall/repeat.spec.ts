@@ -18,7 +18,7 @@ test('preview repeated creations, cancel, then place a row in one undo step', as
     await expect(button(page, 'Select visible')).toBeInViewport({ timeout: 1500 });
     await expect(page.getByText('3 selected', { exact: true })).toBeInViewport();
     await picture(page, 'repeat-result');
-    await button(page, 'Map').click();
+    await button(page, 'View').click();
     await button(page, 'Select visible').click();
     await expect(page.getByText('4 selected', { exact: true })).toBeInViewport();
     await expect(button(page, 'Group')).toBeEnabled();

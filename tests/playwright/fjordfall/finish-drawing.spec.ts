@@ -33,13 +33,19 @@ test('compare five finishes under the same light then place the toy with its own
     expect(item.sketch.grid.filter(Boolean)).toHaveLength(400);
 });
 
-test('wrap a scarf around a model from a single touch', async ({ page }) => {
+test('wrap a scarf around a model from a single touch', async ({ page, hasTouch }) => {
     await drawSquare(page);
     for (const step of ['Make 3D', 'Shape', 'Shape by touch']) {
         await button(page, step).click();
     }
     await page.getByLabel('Shape gesture').selectOption('Scarf', { timeout: 3000 });
-    await page.getByLabel('Touch model').tap();
+    const model = page.getByLabel('Touch model');
+    if (hasTouch) {
+        await model.tap();
+    }
+    else {
+        await model.click();
+    }
     await page.getByLabel('Touch model').press('ArrowDown');
     await expect(page.locator('.touch-view output')).toHaveText('1');
     await button(page, 'Keep edit').click();
@@ -100,7 +106,7 @@ test('hold to compare plain, release or cancel, keep just the red patch and resu
     await expect(page.getByLabel('My finish')).toBeVisible();
     await page.mouse.up();
     await button(page, 'Keep finish').click();
-    await expect(button(page, 'More tools')).toBeVisible();
+    await expect(page.getByLabel('My finish')).toBeHidden();
     await button(page, 'Paint').click();
     await expect(button(page, 'Try finishes')).toBeVisible();
     await button(page, 'Place in world').click();
