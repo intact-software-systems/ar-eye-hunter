@@ -187,7 +187,9 @@ export class ALOutboundRepairAdmission<TPrepared> {
         const repairHintEffectId = isALOutboundRepairHintControl(control)
             ? toALOutboundControlRepairHintEffectId(control)
             : undefined;
-        const admitted = await phases.withDecisionRead(() => this.isRepairHintHeld(repairHintEffectId))
+        const absorbed = repairHintEffectId !== undefined &&
+            await phases.withDecisionRead(() => this.isRepairHintHeld(repairHintEffectId));
+        const admitted = absorbed
             ? ALOutboundRepairAdmission.ABSORBED_REQUEST
             : await this.admitAuthorizedControl(arrival, control, phases);
         writeALOutboundControlAdmissionDiagnostic(this.dependencies.diagnostics, {
@@ -202,11 +204,10 @@ export class ALOutboundRepairAdmission<TPrepared> {
         return { result: admitted, repairHintEffectId: admitted.kind === 'committed' ? repairHintEffectId : undefined };
     }
 
-    private async isRepairHintHeld(effectId: string | undefined): Promise<boolean> {
-        const { namespace } = this.admissionStore;
-        return effectId !== undefined &&
-            await this.admissionStore.readWork(toALOutboundWorkKey(namespace, effectId)) !==
-                undefined;
+    /** Whether the hint row is held in any state: a full admission would find it there and write no other. */
+    private async isRepairHintHeld(effectId: string): Promise<boolean> {
+        const key = toALOutboundWorkKey(this.admissionStore.namespace, effectId);
+        return await this.admissionStore.readWork(key) !== undefined;
     }
 
     /**

@@ -29,8 +29,11 @@ export class ALOutboundRepairExpedite {
         this.input = input;
     }
 
-    /** After a peer control's commit raised the hint. */
-    nameHint(effectId: string): void {
+    /** After a peer control's admission settled: the hint its commit raised, or undefined when it raised none. */
+    nameHint(effectId: string | undefined): void {
+        if (effectId === undefined) {
+            return;
+        }
         if (!this.hintNamedSinceOrdinaryClaim) {
             this.hintNamedSinceOrdinaryClaim = true;
             this.input.expedite([effectId]);
@@ -47,8 +50,11 @@ export class ALOutboundRepairExpedite {
         }
     }
 
-    /** As a claim the batch selected, not one named to it, begins: the hint held back longest runs after it. */
-    startOrdinaryClaim(): void {
+    /** As a claim begins: after one the batch selected, not one named to it, the hint held back longest runs next. */
+    startClaim(expedited: boolean): void {
+        if (expedited) {
+            return;
+        }
         const next = this.waitingHintEffectIds.shift();
         this.hintNamedSinceOrdinaryClaim = next !== undefined;
         if (next !== undefined) {

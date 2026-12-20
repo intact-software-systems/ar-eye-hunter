@@ -24,6 +24,7 @@ import { toALOutboundReceiptClasses } from './control/to-al-outbound-receipt-cla
 import { isALOutboundOwnHopPeer } from './is-al-outbound-own-hop-peer.ts';
 import { toALOutboundReadCommitFences } from './message-end/to-al-outbound-message-end-bundle.ts';
 import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
+import { toALOutboundRepairSendEffectIds } from './repair-expedite/to-al-outbound-repair-send-effect-ids.ts';
 import {
     hasALOutboundAttemptSend,
     toALOutboundAttemptSends,
@@ -490,7 +491,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             options: { attemptIdentity: options.attemptIdentity },
             repairHint: options.repairHint
         });
-        return toALOutboundCommittedSendEffectIds(committed);
+        return toALOutboundRepairSendEffectIds(committed);
     }
 
     /** The origin's plan of a row this owner sends itself; a relay's forward row, which its relay forward plans, has none. */
@@ -525,7 +526,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         if (committed && computed.verdict.kind === 'skipped' && computed.verdict.reason === 'repair-exhausted') {
             this.settleRepairExhausted(repair.msg, computed.verdict.detail);
         }
-        return toALOutboundCommittedSendEffectIds(result);
+        return toALOutboundRepairSendEffectIds(result);
     }
 }
 
@@ -550,14 +551,6 @@ export function toALOutboundRepairDispatchInput<TPrepared>(
         },
         repairHint: repair.repairHint
     };
-}
-
-/** The send rows a repair dispatch's commit wrote; none for a commit that lost or wrote no send. */
-function toALOutboundCommittedSendEffectIds<TPrepared>(
-    result: ALOutboundDispatchAdmission.Result<TPrepared>
-): readonly string[] {
-    const effects = result.committed ? result.computed.bundle?.durableEffects ?? [] : [];
-    return effects.filter((effect) => effect.payload.kind === 'send-prepared').map((effect) => effect.effectId);
 }
 
 /** Whether the retry replays the sender's own hop: every peer the receipt still owes is one. */

@@ -738,7 +738,7 @@ batch's selection claims `admission: 'replay'` with `run` 1. Each replay reads t
 arrival does: one it refuses completes its row and is stated `not-handled` with its run. The parked row keeps the
 control's source, which says who spoke, never what they may do.
 
-A repair goes to the front of the running batch (D1125, `lane/al-outbound-repair-expedite.ts`). A gap NACK or repair
+A repair goes to the front of the running batch (D1125, `repair-expedite/al-outbound-repair-expedite.ts`). A gap NACK or repair
 request whose admission (on arrival, or a parked control's replay) commits names its request's `repair-hint` row to
 `expedite()` for one run, and the hint's run names the send rows of the repair dispatches it committed, so the hint and
 its sends run before the batch's next claim instead of one batch each later. At most one hint is named per claim the

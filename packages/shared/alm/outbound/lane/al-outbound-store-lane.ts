@@ -74,6 +74,7 @@ import type { ALOutboundResumedFallbackWatch } from '../fallback-carrier/al-outb
 import type { ALOutboundResumedFallbacks } from '../fallback-carrier/read-al-outbound-resumed-fallbacks.ts';
 import { ALOutboundFirstHopWait } from '../first-hop/al-outbound-first-hop-wait.ts';
 import { ALOutboundLaneMessageEnd } from '../message-end/al-outbound-lane-message-end.ts';
+import { ALOutboundRepairExpedite } from '../repair-expedite/al-outbound-repair-expedite.ts';
 import { ALOutboundOrderingReportAdmission } from '../server-control/al-outbound-ordering-report-admission.ts';
 import { ALOutboundServerControlAdmission } from '../server-control/al-outbound-server-control-admission.ts';
 import type { ALOutboundCanonicalHandoff } from './al-outbound-canonical-handoff.ts';
@@ -84,7 +85,6 @@ import {
     type ALOutboundHeldSendDeadlines
 } from './al-outbound-held-send-deadlines.ts';
 import type { ALOutboundReceiptWorkEvidence } from './al-outbound-receipt-observation.ts';
-import { ALOutboundRepairExpedite } from './al-outbound-repair-expedite.ts';
 import type { ALOutboundEndedReason, ALOutboundSendControls } from './al-outbound-send-controls.ts';
 import { computeALOutboundSettledCommittedRows } from './compute-al-outbound-settled-committed-rows.ts';
 import { recordALOutboundDequeueTiming } from './record-al-outbound-dequeue-timing.ts';
@@ -384,9 +384,7 @@ export class ALOutboundStoreLane<TPrepared> {
                 repairHintEffectId: undefined
             })
         );
-        if (repairHintEffectId !== undefined) {
-            this.repairExpedite.nameHint(repairHintEffectId);
-        }
+        this.repairExpedite.nameHint(repairHintEffectId);
         // A foreign control and a rejected one write nothing, so they owe no batch.
         if (admitted.kind === 'committed') {
             this.work.committed(AL_WORK_UNDESCRIBED_COMMIT);
@@ -534,9 +532,7 @@ export class ALOutboundStoreLane<TPrepared> {
             }
             observed.evidence = this.createClaimEvidence(work, batchStartedAtMs, deferObservation);
             recordALOutboundClaimWork(observed, work);
-            if (!this.work.getClaimRun(claim.entry.key).expedited) {
-                this.repairExpedite.startOrdinaryClaim();
-            }
+            this.repairExpedite.startClaim(this.work.getClaimRun(claim.entry.key).expedited);
             if (commitsALOutboundWorkOutsideLane(work.payload.kind)) {
                 this.work.claimCommitted();
             }
@@ -702,9 +698,7 @@ export class ALOutboundStoreLane<TPrepared> {
             return await this.serverControlAdmission.replay(payload, claimRun);
         }
         const { outcome, repairHintEffectId } = await this.repairAdmission.replayControlAdmission(payload, claimRun);
-        if (repairHintEffectId !== undefined) {
-            this.repairExpedite.nameHint(repairHintEffectId);
-        }
+        this.repairExpedite.nameHint(repairHintEffectId);
         return outcome;
     }
 
