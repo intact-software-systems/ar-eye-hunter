@@ -75,6 +75,7 @@ function PlacementActions({ actions, linked, locked, review }: PlacementActionsP
     const view = studio.snapshot();
     const { world, editing } = view;
     const visit = !world.game && linked.length === 1 && !editing && !view.pending && !view.testing;
+    const canVisit = canSwitchWorld(view);
     function showPlacement() {
         studio.mode('Play', { visit: linked[0].id, action: 'Visit' });
         if (studio.snapshot().mode === 'Play') {
@@ -84,10 +85,18 @@ function PlacementActions({ actions, linked, locked, review }: PlacementActionsP
     return (
         <>
             {visit
-                ? <button disabled={!canSwitchWorld(view)} onClick={showPlacement}>Visit in {world.name}</button>
+                ? (
+                    <button
+                        className={view.mode === 'Play' && canVisit ? 'primary' : undefined}
+                        disabled={!canVisit}
+                        onClick={showPlacement}
+                    >
+                        Visit in {world.name}
+                    </button>
+                )
                 : <small>{linked.length} placed in {world.name}</small>}
             {view.mode === 'Play'
-                ? <small>Choose Edit world to change placements.</small>
+                ? <small>Choose Edit world to place a copy or change placements.</small>
                 : <button disabled={locked || !!editing} onClick={review}>Review placements</button>}
         </>
     );

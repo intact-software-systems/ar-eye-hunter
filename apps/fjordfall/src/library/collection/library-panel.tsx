@@ -1,6 +1,5 @@
 import { BookOpen } from 'lucide-react';
 import {
-    useEffect,
     useRef,
     useState,
     type ReactNode
@@ -10,16 +9,15 @@ import { RecipeLibrary } from '../../abilities/recipes/recipe-library.tsx';
 import { LibraryPostcards } from '../../controls/album/photo-album.tsx';
 import { FinishLibrary, PatternLibrary } from '../../materials/patterns/pattern-library.tsx';
 import { Thumbnail } from '../../rules/target-picker.tsx';
-import type { FjordWorld } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
 import { LibraryBackupPanel } from '../backup/library-backup-panel.tsx';
 import { LivingGallery } from '../gallery/living-gallery.tsx';
 import { LibraryAccount } from '../library-account.tsx';
 import { versionHeads, type LibraryVersion } from '../library-version.ts';
 import { SaveVersionControls } from '../save-version-controls.tsx';
-import type { WorkingDraft, WorkingDraftList } from '../working-drafts.ts';
+import type { WorkingDraft } from '../working-drafts.ts';
 import { LibraryCard } from './library-card.tsx';
-import { WorkingDraftCard } from './working-draft-card.tsx';
+import { useWorkingDrafts, WorkingDrafts } from './working-draft-card.tsx';
 
 import './library.css';
 import { useVersions } from './use-versions.ts';
@@ -144,6 +142,17 @@ export function LibraryPanel(props: LibraryProps) {
     );
 }
 
+function libraryCount(saved: number, autosaves: number) {
+    const labels = [];
+    if (saved) {
+        labels.push(saved + '\u00a0saved');
+    }
+    if (autosaves) {
+        labels.push(autosaves === 1 ? '1\u00a0autosave' : autosaves + '\u00a0autosaves');
+    }
+    return labels.join(' · ');
+}
+
 function useCollection({ versions, actions, ready, children }: CollectionProps) {
     const saveHeading = useRef<HTMLHeadingElement>(null);
     const { result, retry } = useWorkingDrafts(actions.studio, versions, ready);
@@ -152,12 +161,12 @@ function useCollection({ versions, actions, ready, children }: CollectionProps) 
     const { world, mode, editing, busy, pending } = studio.snapshot();
     const families = Map.groupBy(studio.room ? [] : world.objects, (item) => item.variationFamily);
     families.delete(undefined);
-    const count = heads.length + (result?.drafts.length ?? 0);
+    const autosaves = result?.drafts.length ?? 0;
     return {
         children,
         ready,
         heads,
-        count,
+        autosaves,
         saveHeading,
         result,
         families,
@@ -175,15 +184,16 @@ function useCollection({ versions, actions, ready, children }: CollectionProps) 
 
 function Collection(props: CollectionProps) {
     const model = useCollection(props);
-    const { children, ready, heads, count, saveHeading, result, families, actions, versions, retry } = model;
+    const { children, ready, heads, autosaves, saveHeading, result, families, actions, versions, retry } = model;
+    const hasItems = heads.length + autosaves > 0;
     return (
         <>
             <div className="library-tools">
                 {children}
                 {ready && <LivingGallery heads={heads} />}
-                {count > 0 && (
+                {hasItems && (
                     <div className="library-heading">
-                        <strong>{count === 1 ? '1 item' : count + ' items'}</strong>
+                        <strong>{libraryCount(heads.length, autosaves)}</strong>
                         <button
                             onClick={() => {
                                 saveHeading.current?.focus();
@@ -197,7 +207,7 @@ function Collection(props: CollectionProps) {
             </div>
             <VersionChanges {...model} />
 
-            {result && !result.incomplete && !count && !families.size && (
+            {result && !result.incomplete && !hasItems && !families.size && (
                 <>
                     <button
                         className="primary"
@@ -288,75 +298,5 @@ function Folders({ heads, versions, actions }: FolderProps) {
                 </section>
             ))}
         </>
-    );
-}
-
-interface WorkingDraftState {
-    readonly result: WorkingDraftList | undefined;
-    readonly retry: () => void;
-}
-
-interface LoadedDrafts {
-    readonly studio: Studio;
-    readonly versions: LibraryVersion[];
-    readonly worlds: readonly FjordWorld[];
-    readonly result: WorkingDraftList;
-}
-
-function useWorkingDrafts(studio: Studio, versions: LibraryVersion[], ready: boolean): WorkingDraftState {
-    const [loaded, setLoaded] = useState<LoadedDrafts>();
-    const [attempt, retry] = useState(0);
-    const { worlds, busy, status, draftSaving } = studio.snapshot();
-    const active = ready && !busy && status === 'Saved' && !draftSaving;
-    useEffect(() => {
-        if (!active) {
-            setLoaded(undefined);
-            return;
-        }
-        let current = true;
-        void studio.files.readWorkingDrafts(versions).then((result) => {
-            if (current) {
-                setLoaded({ studio, worlds, versions, result });
-            }
-        });
-        return () => {
-            current = false;
-        };
-    }, [studio, versions, worlds, active, attempt]);
-    // Reopening Home after trying a copy refreshes the same cards without dropping focus or expansion.
-    const current = active && loaded?.studio === studio && loaded.worlds === worlds && loaded.versions === versions;
-    return { result: current ? loaded.result : undefined, retry: () => retry(attempt + 1) };
-}
-
-interface WorkingDraftProps {
-    readonly result: WorkingDraftList;
-    readonly actions: LibraryActions;
-    readonly retry: () => void;
-}
-
-function WorkingDrafts({ result, actions, retry }: WorkingDraftProps) {
-    return (
-        <section className="library-grid">
-            <h3>Working drafts</h3>
-            {result.drafts.map((entry) => (
-                <WorkingDraftCard
-                    key={entry.world.id}
-                    entry={entry}
-                    actions={actions}
-                    compact={result.drafts.length > 2}
-                />
-            ))}
-            {result.drafts.length > 0 && (
-                <small>Autosaved on this device. Keep a version to back it up or share it.</small>
-            )}
-            {result.incomplete && (
-                <>
-                    <small>
-                        Some drafts could not open. Check their saved worlds or reload after saving your work.
-                    </small>
-                    <button onClick={retry}>Retry drafts</button>
-                </>
-            )}
-        </section>
     );
 }

@@ -6,6 +6,7 @@ import {
 } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
+import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
 import {
     button,
     hasDrawingAndWater,
@@ -267,6 +268,49 @@ test('library Play keeps a Create rule before choosing any target', async ({ pag
     await draft.getByRole('button', { name: 'Try a copy', exact: true }).click();
     await button(page, 'Back').click();
     await expect(page.getByLabel('When')).toHaveValue('Touch begins', { timeout: 3000 });
+});
+
+test('Home library separates two saved creatures from the autosave and highlights visiting in Play', async ({ page }) => {
+    await page.goto('/');
+    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim now']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Dive')).toBeVisible();
+    await button(page, 'Draw').click();
+    await button(page, 'Draw mine').click();
+    await drawRecipe(page, 'bird', [[5, 'Brush', [27, 30, 32, 30, 32, 35, 39, 35]]]);
+    for (const action of ['Make 3D', 'Bring to life', 'Fly now']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Ascend')).toBeVisible();
+    await button(page, 'Home screen').click();
+    await button(page, 'My library').click();
+    const cards = page.getByRole('article');
+    await expect(cards.filter({ hasText: 'Draft · 1 object' })).toHaveCount(2);
+    await expect(cards.filter({ hasText: 'Autosaved · Archipelago' })).toHaveCount(1);
+    await picture(page, 'library-saved-and-autosaved');
+    const count = page.getByText('2 saved · 1 autosave', { exact: true });
+    await expect(count).toBeInViewport();
+    const visit = button(page, 'Visit in Archipelago');
+    await expect(visit).toHaveCount(2);
+    await expect(visit.first()).toHaveCSS('background-color', 'rgb(96, 237, 195)');
+    await expect(page.getByText(/Choose Edit world to place a copy/)).toHaveCount(2);
+    const place = button(page, 'Place draft copy').first();
+    await expect(place).toBeDisabled();
+    await expect(place).not.toHaveCSS('background-color', 'rgb(96, 237, 195)');
+
+    const save = button(page, 'Go to save options');
+    const library = page.getByRole('dialog', { name: 'My library' });
+    for (const [width, height] of [[844, 390], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        await picture(page, 'library-landscape-' + width);
+        await expect.soft(count).toBeInViewport({ ratio: .98, timeout: 2000 });
+        await expect(save).toBeInViewport({ ratio: .98 });
+        await expect(cards.first()).toBeInViewport();
+        expect(await library.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    }
+    await save.click();
+    await expect(library.getByRole('heading', { name: 'Save a version' })).toBeFocused();
 });
 
 test('Home library distinguishes visiting the placed fish from trying a copy', async ({ page }) => {

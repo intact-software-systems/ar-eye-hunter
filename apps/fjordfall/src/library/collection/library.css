@@ -278,8 +278,12 @@ dialog:has(.worlds-heading) {
 .library-tools > .library-heading { flex: 1 0 100%; }
 @media (max-height: 420px) {
     .library-tools { flex-wrap: nowrap; }
-    .library-tools > .library-heading { flex: 1; }
-    .library-tools .library-heading strong, .library-tools > section > button svg { display: none; }
+    .library-tools > .library-heading {
+        flex: 2;
+        font-size: 13px;
+        text-wrap: balance;
+    }
+    .library-tools > section > button svg { display: none; }
     .library-tools > button, .library-tools > :is(section, .library-heading) > button {
         font-size: 13px;
         white-space: normal;

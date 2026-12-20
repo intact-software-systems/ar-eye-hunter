@@ -95,7 +95,7 @@ function CopyActions({ entry, actions, locked, draftLabel, links }: UseCopyProps
             )}
             {entry.kind !== 'Autosave' && (
                 <button
-                    className={privateCopy ? undefined : 'primary'}
+                    className={privateCopy || disabled ? undefined : 'primary'}
                     disabled={disabled}
                     onClick={() => placeCopy(entry, actions, links)}
                 >
