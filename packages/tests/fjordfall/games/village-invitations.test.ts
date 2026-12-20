@@ -1,8 +1,11 @@
 import { expect, it } from 'vitest';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { littleFjordVillage, villagePlank } from '../../../../apps/fjordfall/src/games/little-fjord-village.ts';
 import { addTrail, findWonder, workshopWheel } from '../../../../apps/fjordfall/src/games/village-invitations.ts';
 import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
 import { SimulationState } from '../../../../apps/fjordfall/src/play/session/simulation-state.ts';
+import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { createObject, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 it('requires height as well as reach at the glint and the sunken garden', () => {
@@ -43,4 +46,20 @@ it('fits a motor to the unfinished wheel and can reset just that trial', () => {
     expect(workshopWheel(faster, 'Reset')).toBe(faster);
     const reset = workshopWheel(fitted, 'Reset');
     expect(reset).toEqual({ ...trial, objects: [...trial.objects, plank] });
+});
+
+it('discovers the garden as a fish while the walker stays on shore', () => {
+    const world = addTrail(littleFjordVillage('swim'));
+    const fish: WorldObject = {
+        ...createObject(world, 'trout', { x: 4, z: 1 }),
+        solid: false,
+        scale: .5,
+        sketch: createTrout(),
+        speed: 3,
+        swim: { personality: 'Curious', mode: 'Follow path', radius: 6, route: [{ x: 4, z: 1, depth: .15 }] }
+    };
+    const project = { ...world, objects: [...world.objects, fish] };
+    expect(validateWorld(project)).toEqual([]);
+    const play = new SoloPlay(project);
+    expect(play.advance(.05, idleInput, { id: fish.id, mode: 'Become' }).message).toContain('garden');
 });

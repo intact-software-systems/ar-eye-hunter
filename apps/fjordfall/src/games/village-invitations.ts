@@ -75,7 +75,7 @@ export function wheelAction(world: FjordWorld) {
     }
 }
 
-export function workshopWheel(world: FjordWorld, action: 'Set out' | 'Fit motor' | 'Reset') {
+export function workshopWheel(world: FjordWorld, action: 'Set out' | 'Fit motor' | 'Reset'): FjordWorld {
     if (action !== wheelAction(world)) {
         return world;
     }

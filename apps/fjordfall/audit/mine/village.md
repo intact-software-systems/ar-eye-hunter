@@ -52,3 +52,16 @@ fitted and reset the wheel, reloaded offline in quiet mode, restored
 residents and exported the original Manual paddles with both sites intact.
 The first script used Edit for the existing Edit world button. Correcting
 its accessible name fixed the return step in both engines.
+
+## A swimmer at the garden
+
+The placement-only test missed a real failure. A participant at the right
+depth found the garden but a player controlling a trout still got no
+message. The walker was on the bank. A half-size trout fits this stream
+where the full-size trout failed the deep-water check. The new solo test
+validates that world, takes control of the trout next to the garden and
+advances the simulation. Become now checks the steered body's position
+and elevation. Follow keeps the walker in control. All three invitation
+tests passed, including an independent rerun. The separate type check
+found the unfinished wheel inferred too narrow a type for the tests.
+The workshop now declares the same world return type for all three actions.

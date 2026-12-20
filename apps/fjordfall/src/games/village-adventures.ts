@@ -86,7 +86,7 @@ export class VillageAdventures {
         this.objects = objects;
         this.music = new GiantAwakening(objects);
     }
-    advance(player: Participant, tick: number) {
+    advance(player: Participant, tick: number, swimmerId?: string) {
         const point = player.driver?.box ?? player.pedestrian;
         const y = player.driver?.elevation ?? player.floor + player.altitude;
         const near = (goal: GroundPoint, radius: number) => Math.hypot(point.x - goal.x, point.z - goal.z) <= radius;
@@ -94,6 +94,10 @@ export class VillageAdventures {
         if (!this.awake && this.music.awake) {
             this.awake = true;
             return 'The giant is awake!';
+        }
+        const swimmer = swimmerId && this.objects.get(swimmerId);
+        if (swimmer && swimmer.item.swim && !swimmer.broken) {
+            return this.discover(swimmer.box, swimmer.elevation);
         }
         return this.visitOwl(point, y, near) ?? this.visitHare(point, y, near) ?? this.visitMarket(point, y, near) ??
             this.discover(point, y);
