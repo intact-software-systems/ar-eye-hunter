@@ -220,6 +220,7 @@ test('deleting a portal destination explains the linked rule and undo restores i
         confirmation = dialog.message();
         await dialog.accept();
     });
+    await page.getByText('More actions', { exact: true }).click();
     await button(page, 'Delete').click();
     expect(confirmation).toContain('Creation 1 · Interact');
     await expect(button(page, 'Creation 2')).toHaveCount(0);
@@ -311,6 +312,7 @@ test('a private workshop link is protected when deleting its destination', async
     await button(page, 'Build').click();
     await button(page, 'Creation 1').click();
     await button(page, 'Shape').click();
+    await page.getByText('More actions', { exact: true }).click();
     await button(page, 'Delete').click();
     await expect(page.getByRole('alert')).toContainText(/draft/i);
     await expect(button(page, 'Creation 1')).toBeVisible();

@@ -15,6 +15,7 @@
     border: 1px solid var(--line);
 }
 .context-actions::backdrop { background: #070e1733; }
+.context-actions strong small { display: block; }
 .context-actions strong { overflow-wrap: anywhere; }
 .hud .context-actions button {
     overflow-wrap: anywhere;
@@ -23,7 +24,7 @@
     font-size: 14px;
     justify-content: center;
 }
-.context-actions > :is(.primary, form, [role=alert]) { grid-column: 1 / -1; }
+.context-actions > :is(.creation-option, form, [role=alert]) { grid-column: 1 / -1; }
 .hud .context-actions button.primary {
     background: var(--ui-primary, var(--mint));
     color: #102532;

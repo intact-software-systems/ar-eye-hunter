@@ -58,6 +58,12 @@ export class PlayerInput {
     private stickY = 0;
     // A brief steering gesture can finish between home indicator updates.
     steeringSamples = 0;
+    get steering() {
+        const pad = this.controller;
+        return !!(this.stickX || this.stickY || pad.forward || pad.sideways || pad.lift || pad.lookX || pad.lookY ||
+            this.keys.has(binding.forward) || this.keys.has(binding.backward) || this.keys.has(binding.left) ||
+            this.keys.has(binding.right) || this.keys.has(binding.rise) || this.keys.has(binding.descend));
+    }
     press(code: string, source: number | 'keyboard' = 'keyboard') {
         const held = this.keys.get(code) ?? new Set<number | 'keyboard'>();
         held.add(source);

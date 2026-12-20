@@ -32,6 +32,7 @@ export function PowerPicker(props: PowerPickerProps) {
 export function MovementOptions({ world, item, apply, onEditSwim }: PowerPickerProps) {
     const current = currentMovements(item);
     const [choice, confirm] = useState<SwitchChoice>();
+    const [returnFocus, focus] = useState<MovementPower>();
     const [issue, explain] = useState('');
     function choose(power: MovementPower) {
         if (power === 'Swim' && item.swim) {
@@ -47,13 +48,23 @@ export function MovementOptions({ world, item, apply, onEditSwim }: PowerPickerP
             apply(candidate);
             return;
         }
+        focus(undefined);
         confirm({ source: item, power, candidate });
     }
     if (choice?.source === item) {
         return (
             <div className="power-change" role="group" aria-label="Change movement">
                 <span>{switchQuestion(choice, current)}</span>
-                <button onClick={() => confirm(undefined)}>Back</button>
+                <button
+                    data-creation-back="step"
+                    autoFocus
+                    onClick={() => {
+                        focus(choice.power);
+                        confirm(undefined);
+                    }}
+                >
+                    Back
+                </button>
                 <button
                     className="primary"
                     onClick={() => {
@@ -74,6 +85,7 @@ export function MovementOptions({ world, item, apply, onEditSwim }: PowerPickerP
             {movementPowers.map((power) => (
                 <button
                     key={power}
+                    autoFocus={returnFocus === power}
                     aria-pressed={current.includes(power)}
                     onClick={() => choose(power)}
                 >

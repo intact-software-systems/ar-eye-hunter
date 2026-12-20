@@ -34,7 +34,7 @@ export function requiredResidentSurface(original: WorldObject | undefined, item:
 }
 
 export function placementSurface(world: FjordWorld, { pending: item, shared, companions }: PlacementProposal) {
-    if (shared || world.game || item.group || companions?.length) {
+    if (shared || world.game || companions?.length) {
         return;
     }
     const original = world.objects.find((resident) => resident.id === item.id);

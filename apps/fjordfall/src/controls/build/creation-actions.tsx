@@ -55,7 +55,7 @@ export function CreationActions({ studio, scene, item, dismiss }: Props) {
                     </button>
                     <div className="row">
                         <button disabled={leased} onClick={() => studio.beginPlacement('move')}>Move</button>
-                        <button onClick={() => studio.beginPlacement('copy')}>Duplicate</button>
+                        <button onClick={() => studio.beginPlacement('copy')}>Make a copy</button>
                     </div>
                 </>
             )}

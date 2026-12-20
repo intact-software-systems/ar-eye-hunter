@@ -1,71 +1,35 @@
 import {
     useEffect,
+    useLayoutEffect,
     useRef,
     useState,
     type ReactNode
 } from 'react';
+import { currentMovements } from '../../abilities/movement-power.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { ActionLabelEditor, useActionLabel } from '../build/action-label-editor.tsx';
 import type { PlayerInput } from '../input/player-input.ts';
-import type { SessionProps } from '../use-play-session.ts';
+import { CreationChoice, type CreationChoiceProps } from './creation-choice.tsx';
 import './context-actions.css';
 
-export interface QuickShape extends Pick<SessionProps, 'canvas' | 'scene'> {
-    readonly open: () => void;
-    readonly place: (kind: 'move' | 'copy') => void;
-}
-
-interface Props {
+export interface CreationContext {
     readonly item: WorldObject;
+    readonly worldId: string;
+    readonly parked: boolean;
+    readonly play?: () => void;
+    readonly powers?: () => void;
+    readonly place?: (kind: 'move' | 'copy') => void;
+    readonly selection?: CreationChoiceProps;
+    readonly shape?: () => void;
+    readonly edit: () => void;
+}
+interface Props extends CreationContext {
     readonly input: PlayerInput;
     readonly prompt: string;
     readonly storageKey: string;
     readonly primary: (label: string) => ReactNode;
-    readonly edit: () => void;
-    readonly shape?: QuickShape;
 }
-function useActionsTrigger(
-    { shape, trigger, input, item }: Pick<Props, 'shape' | 'input' | 'item'> & {
-        trigger: React.RefObject<HTMLButtonElement | null>;
-    }
-) {
-    const canvas = shape?.canvas;
-    const scene = shape?.scene;
-    useEffect(() => {
-        if (!canvas || !scene) {
-            return;
-        }
-        let start: PointerEvent | undefined;
-        function begin(event: PointerEvent) {
-            start = event.isPrimary && event.button === 0 && !document.pointerLockElement ? event : undefined;
-        }
-        function move(event: PointerEvent) {
-            if (start && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > 6) {
-                start = undefined;
-            }
-        }
-        function end(event: PointerEvent) {
-            const first = start;
-            start = undefined;
-            if (
-                !first || event.timeStamp - first.timeStamp > 700 || first.pointerId !== event.pointerId ||
-                Math.hypot(event.clientX - first.clientX, event.clientY - first.clientY) > 6 || input.previewing
-            ) {
-                return;
-            }
-            if (scene?.pick({ x: event.clientX, z: event.clientY })?.id === item.id) {
-                trigger.current?.click();
-            }
-        }
-        canvas.addEventListener('pointerdown', begin);
-        canvas.addEventListener('pointermove', move);
-        canvas.addEventListener('pointerup', end);
-        return () => {
-            canvas.removeEventListener('pointerdown', begin);
-            canvas.removeEventListener('pointermove', move);
-            canvas.removeEventListener('pointerup', end);
-        };
-    }, [canvas, scene, item.id, input]);
+function useActionsTrigger(trigger: React.RefObject<HTMLButtonElement | null>) {
     useEffect(() => {
         function shortcut(event: KeyboardEvent) {
             if (
@@ -82,13 +46,24 @@ function useActionsTrigger(
     }, []);
 }
 
-function useActionDialog({ item, input, prompt, edit, shape, storageKey }: Props) {
+function useActionDialog({ item, input, prompt, edit, shape, play, place, powers, selection, storageKey }: Props) {
     const { label, loading, setLabel, error } = useActionLabel(prompt ? storageKey : '');
     const [panel, show] = useState<'menu' | 'editor' | 'return'>('menu');
     const title = label ? label.icon + ' ' + label.name : prompt;
     const trigger = useRef<HTMLButtonElement>(null);
     const dialog = useRef<HTMLDialogElement>(null);
-    useActionsTrigger({ shape, trigger, input, item });
+    useActionsTrigger(trigger);
+    const items = selection?.items;
+    useLayoutEffect(() => {
+        if (items && !dialog.current?.open) {
+            trigger.current?.click();
+        }
+    }, [items]);
+    useLayoutEffect(() => () => {
+        if (dialog.current?.open) {
+            input.previewing = false;
+        }
+    }, [input]);
     function open() {
         input.clear();
         input.previewing = true;
@@ -101,6 +76,7 @@ function useActionDialog({ item, input, prompt, edit, shape, storageKey }: Props
     function finish(action: string) {
         input.clear();
         show('menu');
+        selection?.close();
         input.previewing = false;
         trigger.current?.focus();
         if (action === 'primary') {
@@ -111,10 +87,16 @@ function useActionDialog({ item, input, prompt, edit, shape, storageKey }: Props
             input.navigation.target = { object: item.id, name: item.name, x: item.x, z: item.z };
         }
         else if (action === 'shape') {
-            shape?.open();
+            shape?.();
         }
         else if (action === 'move' || action === 'copy') {
-            shape?.place(action);
+            place?.(action);
+        }
+        else if (action === 'play') {
+            play?.();
+        }
+        else if (action === 'powers') {
+            powers?.();
         }
         else if (action === 'edit') {
             edit();
@@ -123,28 +105,28 @@ function useActionDialog({ item, input, prompt, edit, shape, storageKey }: Props
     return { label, loading, setLabel, error, panel, show, title, trigger, dialog, open, finish };
 }
 
-interface CreationActionsProps {
-    readonly name: string;
+interface CreationActionsProps extends CreationContext {
     readonly prompt: string;
     readonly title: string;
-    readonly shape: QuickShape | undefined;
     readonly close: (action: string) => void;
 }
-function CreationActions({ name, prompt, title, shape, close }: CreationActionsProps) {
+function CreationActions({ item, prompt, title, shape, play, powers, place, parked, close }: CreationActionsProps) {
     return (
         <>
-            <strong>{name}</strong>
+            <strong>
+                {item.name}
+                <small>{currentMovements(item).join(' and ')}</small>
+            </strong>
             <button onClick={() => close('')}>Close</button>
-            {prompt && <button className="primary" onClick={() => close('primary')}>{title}</button>}
+            {prompt
+                ? <button className="primary" onClick={() => close('primary')}>{title}</button>
+                : play && <button className="primary" onClick={() => close('play')}>Play</button>}
+            {powers && <button onClick={() => close('powers')}>Powers</button>}
+            <button onClick={() => close('edit')}>{parked ? 'Back to placement' : 'Edit creation'}</button>
+            {place && <button onClick={() => close('move')}>Move</button>}
             <button onClick={() => close('guide')}>Guide to creation</button>
-            <button onClick={() => close('edit')}>Edit creation</button>
-            {shape && (
-                <>
-                    <button onClick={() => close('move')}>Move</button>
-                    <button onClick={() => close('copy')}>Make another</button>
-                    <button onClick={() => close('shape')}>Shape</button>
-                </>
-            )}
+            {place && <button onClick={() => close('copy')}>Make another</button>}
+            {shape && <button onClick={() => close('shape')}>Shape</button>}
         </>
     );
 }
@@ -153,7 +135,8 @@ export function ContextActions(props: Props) {
     const { label, loading, setLabel, error, panel, show, title, trigger, dialog, open, finish } = useActionDialog(
         props
     );
-    const { item, prompt, shape, primary, storageKey } = props;
+    const { item, prompt, selection, primary, storageKey } = props;
+    const choices = selection && selection.items.length > 1;
     return (
         <>
             <button aria-label={'Actions for ' + item.name} aria-keyshortcuts="X" ref={trigger} onClick={open}>
@@ -162,10 +145,12 @@ export function ContextActions(props: Props) {
             <dialog
                 className="context-actions"
                 ref={dialog}
-                aria-label={item.name + ' actions'}
+                aria-label={choices ? 'Which creation?' : item.name + ' actions'}
                 onClose={(event) => finish(event.currentTarget.returnValue)}
             >
-                {panel === 'editor'
+                {choices
+                    ? <CreationChoice {...selection} close={() => dialog.current?.close('')} />
+                    : panel === 'editor'
                     ? (
                         <ActionLabelEditor
                             original={prompt}
@@ -181,10 +166,8 @@ export function ContextActions(props: Props) {
                     : (
                         <>
                             <CreationActions
-                                name={item.name}
-                                prompt={prompt}
+                                {...props}
                                 title={title}
-                                shape={shape}
                                 close={(action) => dialog.current?.close(action)}
                             />
                             {error

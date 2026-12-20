@@ -548,7 +548,8 @@ test('hold completion until durable and never count an unrelated duplicate', asy
     await button(page, 'Build').click();
     await button(page, 'Creation 1').click();
     await button(page, 'Shape').click();
-    await button(page, 'Duplicate').click();
+    await page.getByText('More actions', { exact: true }).click();
+    await button(page, 'Make a copy').click();
     await placementPrecision(page);
     await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('8');
     await button(page, 'Place').click();

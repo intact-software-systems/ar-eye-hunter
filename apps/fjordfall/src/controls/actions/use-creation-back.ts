@@ -62,7 +62,7 @@ export function useCreationBack(studio: Studio, home: () => void) {
 
 function dismissTools() {
     const control = document.querySelector<HTMLElement>(
-        '.inspector .spot-tools .power-change button'
+        '.inspector .power-change [data-creation-back]'
     ) ?? document.querySelector<HTMLElement>(
         '.inspector .placement-back'
     ) ?? document.querySelector<HTMLElement>(

@@ -23,6 +23,7 @@ test('pick up the first whale from three variations after deleting one branch of
     });
     await button(page, 'Red whale').click();
     await button(page, 'Shape').click();
+    await page.getByText('More actions', { exact: true }).click();
     await button(page, 'Delete').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.evaluate(async () => {

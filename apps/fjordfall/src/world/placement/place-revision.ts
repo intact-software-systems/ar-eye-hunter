@@ -21,6 +21,10 @@ export function placeRevision(session: StudioSession, item: WorldObject, placeme
     const surface = editing && !session.room && placement === 'move' && home.invalid
         ? requiredResidentSurface(editing, item)
         : undefined;
+    if (surface && item.group) {
+        session.message('Ungroup before moving this creation to ' + surface.toLowerCase() + '.');
+        return;
+    }
     const spot = surface && findSpot(world, { pending: { ...item, height: 0 } }, surface);
     const preview = spot && typeof spot !== 'string'
         ? computePlacementPreview(world, placement, { pending: withPlacement(item, spot) })

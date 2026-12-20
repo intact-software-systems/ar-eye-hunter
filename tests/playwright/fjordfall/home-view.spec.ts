@@ -104,6 +104,7 @@ test('a missing landmark falls back to the world and a fresh choice', async ({ p
     await resume.click();
     await button(page, 'Edit tools').click();
     await button(page, 'Shape').click();
+    await page.getByText('More actions', { exact: true }).click();
     await button(page, 'Delete').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(page, 'Worlds').click();

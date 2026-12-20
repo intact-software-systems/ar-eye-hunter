@@ -148,3 +148,32 @@ it('leaves shared Float previews independent of local home suggestions after a p
     expect(preview.pending).toEqual(pending);
     expect(preview.invalid).toBe('');
 });
+
+it.each(['Walk', 'Swim', 'Float'] as const)('keeps a group together if %s would require a new home', async (power) => {
+    const world = power === 'Walk' ? original : {
+        ...createWorld('dry'),
+        objects: [{ ...rock, x: 9, z: -1 }, { ...rock, id: fish.id, x: -9, z: -1 }]
+    };
+    const grouped = { ...world, objects: world.objects.map((item) => ({ ...item, group: rock.id })) };
+    const { studio, disk } = await openEditor(grouped, power);
+    const destination = power === 'Walk' ? 'land' : 'water';
+    expect(studio.snapshot().notice).toBe('Ungroup before moving this creation to ' + destination + '.');
+    expect(studio.snapshot()).toMatchObject({ mode: 'Create', editing: { id: fish.id }, world: grouped });
+    expect(studio.snapshot().pending).toBeUndefined();
+    expect(disk.slot.world).toEqual(grouped);
+    await studio.dispose();
+});
+
+it('allows compatible Powers on one group member without detaching it', async () => {
+    const grouped = { ...original, objects: original.objects.map((item) => ({ ...item, group: rock.id })) };
+    const { studio, disk } = await openEditor(grouped, 'Float');
+    await studio.dispose();
+    expect(disk.slot.world.objects[0]).toEqual(grouped.objects[0]);
+    expect(disk.slot.world.objects[1]).toMatchObject({
+        id: fish.id,
+        group: rock.id,
+        abilities: { enabled: ['Float'] },
+        x: fish.x,
+        z: fish.z
+    });
+});

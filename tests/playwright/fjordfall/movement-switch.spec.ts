@@ -22,17 +22,42 @@ test('Powers names a moving platform and explains what switching removes before 
     await expect(page.getByLabel('Allow a rider')).toBeChecked();
 });
 
-test('leaving Powers discards the proposed switch without changing the driver', async ({ page }) => {
-    await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Powers', 'Drive', 'Swim']) {
-        await button(page, name).click();
-    }
-    await expect(button(page, 'Switch to Swim')).toBeVisible();
-    await button(page, 'Back one stage').click();
-    await button(page, 'Powers').click();
-    await expect(button(page, 'Drive')).toHaveAttribute('aria-pressed', 'true');
-    await expect(button(page, 'Switch to Swim')).toBeHidden();
-});
+for (const stage of ['Create', 'Placement']) {
+    test(stage + ' cancels a proposed switch before leaving Powers and restores keyboard focus', async ({ page }) => {
+        await page.goto('/#studio');
+        for (const name of ['Try the trout', 'Make 3D', 'Powers', 'Drive']) {
+            await button(page, name).click();
+        }
+        if (stage === 'Placement') {
+            await button(page, 'Bring into my world').click();
+            await button(page, 'Powers').click();
+        }
+        const swim = button(page, 'Swim');
+        const question = page.getByRole('group', { name: 'Change movement' });
+        for (const exit of ['Back one stage', 'Browser Back', 'Escape', 'Back']) {
+            await swim.press('Enter');
+            await expect(button(page, 'Switch to Swim')).toBeVisible();
+            await expect(question.getByRole('button', { name: 'Back' })).toBeFocused();
+            if (exit === 'Browser Back') {
+                await page.goBack();
+            }
+            else if (exit === 'Escape') {
+                await page.keyboard.press('Escape');
+            }
+            else {
+                await button(page, exit).click();
+            }
+            await expect(question).toBeHidden();
+            await expect(button(page, 'Drive')).toHaveAttribute('aria-pressed', 'true', { timeout: 2000 });
+            await expect(swim).toBeFocused({ timeout: 2000 });
+        }
+        await button(page, 'Back one stage').click();
+        await expect(swim).toBeHidden();
+        await button(page, 'Powers').click();
+        await expect(button(page, 'Drive')).toHaveAttribute('aria-pressed', 'true');
+        await expect(button(page, 'Switch to Swim')).toBeHidden();
+    });
+}
 
 test('switching a custom swimmer warns about its path, personality and rests before Back', async ({ page }) => {
     await page.goto('/#studio');

@@ -21,12 +21,15 @@ test('a resident swims, then walks ashore without losing its identity or its nei
             'Place here',
             'Edit tools',
             'Shape',
-            'Duplicate',
+            'Make a copy',
             'Land',
             'Place here',
             'Edit tools'
         ]
     ) {
+        if (name === 'Make a copy') {
+            await page.getByText('More actions', { exact: true }).click();
+        }
         await button(page, name).click();
     }
     const [neighbour, original] = (await worldFile(page)).world.objects;

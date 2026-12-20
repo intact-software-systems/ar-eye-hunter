@@ -90,7 +90,7 @@ test('choose a Build intent and return to that list from the editor', async ({ p
     }
 });
 
-for (const [intent, action] of [['Machines', 'Edit creation'], ['Rules', 'Duplicate']]) {
+for (const [intent, action] of [['Machines', 'Edit creation'], ['Rules', 'Make a copy']]) {
     test('return to ' + intent + ' after cancelling ' + action, async ({ page }) => {
         await page.goto('/#studio');
         await button(page, 'Try the trout').click();
@@ -99,8 +99,9 @@ for (const [intent, action] of [['Machines', 'Edit creation'], ['Rules', 'Duplic
         await button(page, intent).click();
         const creation = button(page, 'Creation 1');
         await creation.click();
-        if (action === 'Duplicate') {
+        if (action === 'Make a copy') {
             await button(page, 'Shape').click();
+            await page.getByText('More actions', { exact: true }).click();
         }
         await button(page, action).click();
         await button(page, 'Cancel').click();

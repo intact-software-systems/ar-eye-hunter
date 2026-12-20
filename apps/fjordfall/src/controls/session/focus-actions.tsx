@@ -3,20 +3,25 @@ import { useEffect, useState } from 'react';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { ActionButtons } from '../actions/action-buttons.tsx';
 import type { PlayControls } from '../play-session.tsx';
+import { usePlaySelection } from './use-play-selection.ts';
 
 export interface Actions extends PlayControls {
     readonly occupied: WorldObject | undefined;
 }
 export function useCreationActions(controls: Actions) {
-    const { props, session, canAdjust, mode } = controls;
+    const { props, session, canAdjust } = controls;
     const { studio } = props;
     const { hud, remember } = session;
     const { world } = props.demo ?? studio.snapshot();
-    const { occupied } = controls;
 
-    const focus = hud.focus && world.objects.find((item) => item.id === hud.focus);
+    const available = canAdjust && !world.game && session.onFoot && !hud.loose?.mode && !controls.quiet;
+    const { items, select } = usePlaySelection(controls, available);
+    const nearby = world.objects.find((item) => item.id === hud.focus);
+    const focus = items[0] ?? nearby;
     const [shaping, shape] = useState<WorldObject>();
-    const quick = canAdjust && !world.game && !hud.driving && !mode && !occupied && focus && !focus.swim;
+    const parked = canAdjust && studio.unfinishedWork === 'Build';
+    const editable = available && !parked;
+    const quick = editable && focus && nearby === focus && !focus.swim;
     const [reaction, respond] = useState('');
     useEffect(() => {
         if (reaction) {
@@ -38,18 +43,24 @@ export function useCreationActions(controls: Actions) {
         }
         return issue;
     }
-    function edit(id: string, kind?: 'move' | 'copy') {
+    function edit(id: string, kind?: 'move' | 'copy' | 'powers') {
         remember(id);
         studio.mode('Build');
+        if (studio.snapshot().pending) {
+            return;
+        }
         studio.select(id);
-        if (kind) {
+        if (kind === 'powers') {
+            void studio.editPowers();
+        }
+        else if (kind) {
             studio.beginPlacement(kind);
         }
         else {
             void studio.editCreation();
         }
     }
-    return { focus, quick, editing: shaping, shape, keep, edit, reaction };
+    return { focus, items, select, available, editable, parked, quick, editing: shaping, shape, keep, edit, reaction };
 }
 export function FocusActions(
     { controls, actions }: { controls: Actions; actions: ReturnType<typeof useCreationActions>; }
@@ -57,7 +68,7 @@ export function FocusActions(
     const { props, session, occupied, canAdjust, mode, watch } = controls;
     const { input, hud } = session;
     const { world } = props.demo ?? props.studio.snapshot();
-    const { focus, quick, shape, edit } = actions;
+    const { focus, items, select, available, editable, parked, quick, shape, edit } = actions;
     return (
         <ActionButtons
             input={input}
@@ -70,12 +81,17 @@ export function FocusActions(
                 ? {
                     item: focus,
                     worldId: world.id,
-                    shape: quick
-                        ? {
-                            canvas: props.canvas,
-                            scene: props.scene,
-                            open: () => shape(focus),
-                            place: (kind) => edit(focus.id, kind)
+                    shape: quick ? () => shape(focus) : undefined,
+                    selection: items.length
+                        ? { items, choose: (item) => select([item]), close: () => select([]) }
+                        : undefined,
+                    place: editable ? (kind) => edit(focus.id, kind) : undefined,
+                    powers: editable ? () => edit(focus.id, 'powers') : undefined,
+                    parked,
+                    play: available && props.studio.snapshot().status === 'Saved'
+                        ? () => {
+                            props.studio.playResident(focus);
+                            session.restart();
                         }
                         : undefined,
                     edit: () => edit(focus.id)

@@ -49,18 +49,19 @@ export function ObjectCommands({ studio, item }: RuleFocus) {
                 }}
             />
             {studio.snapshot().mode !== 'Create' && (
-                <div className="row">
+                <><div className="row">
                     <button onClick={() => studio.beginPlacement('move')}>Move object</button>
                     <button aria-label="Rotate" onClick={() => studio.update({ ...item, turns: (item.turns + 1) % 4 })}>
                         <RotateCw />
                     </button>
-                    <button aria-label="Duplicate" onClick={() => studio.beginPlacement('copy')}>
-                        <Copy />
+                    </div><details className="object-more"><summary>More actions</summary><div className="row">
+                    <button onClick={() => studio.beginPlacement('copy')}>
+                        <Copy />Make a copy
                     </button>
                     <button aria-label="Delete" onClick={remove}>
-                        <Trash2 />
+                        <Trash2 />Delete
                     </button>
-                </div>
+                </div></details></>
             )}
         </>
     );
