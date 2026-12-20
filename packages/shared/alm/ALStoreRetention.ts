@@ -49,6 +49,14 @@ export function normalizeALRuntimeStoreRetention(
     };
 }
 
+/**
+ * How long an outbound track outlives its last send in the stores: the longer of its message rows' hold and its
+ * control history's, so a page that holds a track this long holds it as long as its rows.
+ */
+export function computeALOutboundTrackHoldMs(retention: NormalizedALRuntimeStoreRetentionConfig): number {
+    return Math.max(retention.repositoryTtlMs, retention.controlHistoryTtlMs);
+}
+
 export function toExpireAtTimestampFromNow(
     ttlMs: number,
     nowMs = Date.now()

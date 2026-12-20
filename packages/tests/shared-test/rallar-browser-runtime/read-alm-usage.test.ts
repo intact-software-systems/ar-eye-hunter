@@ -32,7 +32,7 @@ const REPORT: RallarMessagesUsage = {
         sendStreams: 1,
         openSends: 3
     },
-    orderedTrackRate: AL_ORDERED_TRACK_RATE_LIMITS
+    orderedTrackRate: { ...AL_ORDERED_TRACK_RATE_LIMITS, roomTracksHeld: 0 }
 };
 
 const CONNECTION = {

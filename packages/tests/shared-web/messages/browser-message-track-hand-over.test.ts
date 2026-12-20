@@ -39,6 +39,7 @@ import {
 import { createManualTimers, type ManualTimers } from '../../shared/resilience/manual-timers.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
+import { createOrderedTrackRateAt } from '../default-ordered-track-rate.ts';
 
 /** The browser session both carriers send for. */
 const SESSION_ID = 'a';
@@ -95,7 +96,10 @@ interface TrackSession {
  * The production dispatch and registry over the real RTC origin and WS pair of one session, minting on one head per
  * track: RTC admits a room send unless the test names it refused, which mints nothing.
  */
-function createTrackSession(): TrackSession {
+function createTrackSession(
+    // These cases exercise the ordering of up to four admitted sends on one track.
+    orderedTrackRate: ALOrderedTrackRate = createOrderedTrackRateAt(UNREACHED_ORDERED_TRACK_RATE)
+): TrackSession {
     const backend = new InMemoryAdmissionBackend(createInMemoryALAdmissionState(new InMemoryQueueBox(new Map())), Date.now);
     const stores = createSharedHeadCarrierStores(SESSION_ID, backend);
     const origin = createRtcOriginOverlayFixture({
@@ -135,8 +139,7 @@ function createTrackSession(): TrackSession {
         session: { sessionId: SESSION_ID, clientId: SESSION_ID },
         serverTime,
         middleware: {
-            // These cases exercise the ordering of up to four admitted sends on one track.
-            orderedTrackRate: new ALOrderedTrackRate(UNREACHED_ORDERED_TRACK_RATE),
+            orderedTrackRate,
             wsTopicPolicy: { topics: [{ topicId: 'room.chat', participation: 'granted', fanout: 'outbox' }] },
             rtcRxStreamer: {
                 enqueueOutboxIfAbsent: async (message, carrierGap) => {
@@ -675,3 +678,33 @@ describe('a track\'s sequences reach the WS pair in ascending order (ruling 9)',
 async function settleTurns(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 0));
 }
+
+describe('the page\'s bound on its room tracks never judges a hand-over', () => {
+    it('hands over a leg whose track lapsed while another track holds the one place, and refuses a fresh send there', async () => {
+        const roomTrackHoldMs = 20;
+        const ledger = new ALOrderedTrackRate({ limits: { ...UNREACHED_ORDERED_TRACK_RATE, roomTracks: 1 }, roomTrackHoldMs });
+        const session = createTrackSession(ledger);
+        const first = session.send('rtc-1', { withDeadline: false });
+        await waitForLeg(first);
+        await new Promise((resolve) => setTimeout(resolve, 2 * roomTrackHoldMs));
+        const nowMs = Date.now();
+        expect(
+            ledger.charge({
+                msgId: 'other-track',
+                trackKey: 'rate:other',
+                nowMs,
+                roomTrack: { trackKey: 'other:a:0', expiresAtMs: nowMs + 60 * 60_000 }
+            }).right
+        ).toBe('spent');
+
+        session.settle(toNotYetInSyncExhausted(first));
+        await vi.waitFor(() => expect(session.wsAdmissions).toHaveLength(1));
+        const fresh = session.send('rtc-2', { withDeadline: false });
+
+        expect(toAdmittedSeqs(session)).toEqual(['hand-over:1']);
+        expect((await fresh.wait()).lifecycle).toMatchObject({
+            state: 'rejected',
+            evidence: { failure: { kind: 'refused', reason: 'capacity', limit: 'room-tracks' }, attempts: [] }
+        });
+    });
+});

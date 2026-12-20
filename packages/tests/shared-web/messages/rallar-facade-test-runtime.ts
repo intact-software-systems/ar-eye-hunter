@@ -3,6 +3,7 @@ import { onTestFinished, vi } from 'vitest';
 import { createRallarFacade } from '@shared-web/browser/composition/create-rallar-facade.ts';
 import type { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
 import type * as MiddlewareModule from '@shared-web/browser/connection/initialise-browser-middleware.ts';
+import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import type * as AuthModule from '@shared/api/auth.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
@@ -21,6 +22,8 @@ const rallarFacadeMocks = await vi.hoisted(async () => {
         findFirstGroupStateSnapshotRefSessionIdIsIn: vi.fn<typeof GroupStateSnapshotsRepositoryModule.findFirstGroupStateSnapshotRefSessionIdIsIn>(),
         findGroupStateSnapshotByRef: vi.fn<typeof GroupStateSnapshotsRepositoryModule.findGroupStateSnapshotByRef>(),
         getAllGroupStateSnapshots: vi.fn<typeof GroupStateSnapshotsRepositoryModule.getAllGroupStateSnapshots>(),
+        /** The clock the facade's next connect reads; undefined, one on the test's own clock. */
+        serverClock: undefined as BrowserServerClockSession.Port | undefined,
         /** The carriers' settlement sinks of the facade's current connect; undefined before it connects. */
         deliverySettlements: undefined as BrowserDeliverySettlements.Carriers | undefined
     };
@@ -33,7 +36,7 @@ vi.mock(import('@shared-web/browser/connection/initialise-browser-middleware.ts'
         return {
             middleware: rallarFacadeMocks.apiMiddleware.middleware,
             rtcCaptureReceipt: rallarFacadeMocks.rtcCaptureReceipt,
-            serverClock: createDefaultBrowserServerClockFixture(),
+            serverClock: rallarFacadeMocks.serverClock ?? createDefaultBrowserServerClockFixture(),
             checkpoints: []
         };
     })
@@ -61,6 +64,7 @@ export function getRallarFacadeMocks(): typeof rallarFacadeMocks {
 export function resetRallarFacadeTestRuntime(): void {
     configureTestCacheRepositories();
     rallarFacadeMocks.apiMiddleware = createDefaultApiMiddlewareTestDouble();
+    rallarFacadeMocks.serverClock = undefined;
     rallarFacadeMocks.deliverySettlements = undefined;
     setRallarFacadeRoomSnapshots([]);
 }

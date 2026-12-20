@@ -79,7 +79,7 @@ export interface RallarBrowserMiddleware {
     /** What the connect's publication stage holds at once (D477), read once when the connect began. */
     readonly publicationStageLimits: ALPublicationStageLimits;
     /** The sender reserves ordered sends against the same session ledger as the carriers. */
-    readonly orderedTrackRate: Pick<ALOrderedTrackRate, 'beginOffer' | 'endOffer' | 'limits'>;
+    readonly orderedTrackRate: Pick<ALOrderedTrackRate, 'beginOffer' | 'endOffer' | 'readReport'>;
     /** The WS server's topic policy as `/api/config` advertised it when the connect began (A7). */
     readonly wsTopicPolicy: RallarServerWsTopicPolicy;
     /**

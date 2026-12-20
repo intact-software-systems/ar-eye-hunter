@@ -301,17 +301,18 @@ describe('browser Rallar runtime bridge', () => {
         });
         const bridge = createSpaBrowserRallarRuntime();
         const input = { connection: 'alice', rallar: { apiBaseUrl: 'https://api.example.test' } };
-        const raised = { sendsPerSecond: 1_000, burst: 1_000 };
+        const raised = { sendsPerSecond: 1_000, burst: 1_000, roomTracks: 512 };
 
         await bridge.connect(input);
         await bridge.connect({ ...input, rallar: { ...input.rallar, almOrderedTrackRate: raised } });
         await expect(bridge.connect({ ...input, rallar: { ...input.rallar, almOrderedTrackRate: { ...raised, maxTracks: 1 } } }))
-            .rejects.toThrow(new TypeError('$.almOrderedTrackRate.maxTracks: Expected only sendsPerSecond and burst.'));
+            .rejects.toThrow(new TypeError('$.almOrderedTrackRate.maxTracks: Expected only sendsPerSecond, burst and roomTracks.'));
         await expect(bridge.connect({ ...input, rallar: { ...input.rallar, almOrderedTrackRate: { sendsPerSecond: 0 } } }))
             .rejects.toThrow(
                 new TypeError(
                     '$.almOrderedTrackRate.sendsPerSecond: Expected a positive safe integer. ' +
-                        '$.almOrderedTrackRate.burst: Expected a positive safe integer.'
+                        '$.almOrderedTrackRate.burst: Expected a positive safe integer. ' +
+                        '$.almOrderedTrackRate.roomTracks: Expected a positive safe integer.'
                 )
             );
         await expect(bridge.connect({ ...input, rallar: { ...input.rallar, almOrderedTrackRate: 'fast' } }))

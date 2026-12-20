@@ -4,8 +4,7 @@ import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-c
 import { normalizeALQosPolicy } from '@shared/al-contracts/al-policy.ts';
 import {
     AL_ORDERED_TRACK_RATE_LIMITS,
-    ALOrderedTrackRate,
-    toALOrderedTrackRateTrackId
+    toALOrderedTrackRateCharge
 } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import {
@@ -21,6 +20,8 @@ import {
     readOwner,
     toMessage
 } from './socket-ingress-capacity-fixture.ts';
+
+import { createDefaultOrderedTrackRate } from '../../../shared-web/default-ordered-track-rate.ts';
 
 const T0 = 1_791_883_286_000;
 const ORDERING_TTL_MS = 60 * 60_000;
@@ -50,6 +51,11 @@ describe('the WS server sender gate enforcing the ordered track rate', () => {
         expect(DEFAULTS.sender.trackSendRate).toEqual({ perSecond: 2, burst: 4 });
         expect(DEFAULTS.sender.trackSendRate.perSecond).toBe(AL_ORDERED_TRACK_RATE_LIMITS.sendsPerSecond);
         expect(BUNCHING_ABSORBED_MS).toBe(1_000);
+    });
+
+    it('counts the tracks of one sender to the figure the browser holds its room tracks to, 256', () => {
+        expect(DEFAULTS.sender.tracks).toBe(256);
+        expect(AL_ORDERED_TRACK_RATE_LIMITS.roomTracks).toBe(DEFAULTS.sender.tracks);
     });
 
     it('refuses the third send of each second of a track sent 3 a second once its burst is spent, and charges the refusal nothing', () => {
@@ -114,7 +120,7 @@ describe('the WS server sender gate enforcing the ordered track rate', () => {
 
     it('refuses no send of an honest client sending one ordering key 2 a second in each of two rooms', () => {
         const { gate, counts } = createGate();
-        const browser = new ALOrderedTrackRate(AL_ORDERED_TRACK_RATE_LIMITS);
+        const browser = createDefaultOrderedTrackRate();
         const sends = Array.from({ length: 20 }, (_, index) => ({
             msgId: `${index % 2 === 0 ? 'a' : 'b'}-${index}`,
             orderingKey: 'cursor',
@@ -126,9 +132,8 @@ describe('the WS server sender gate enforcing the ordered track rate', () => {
 
         for (const send of sends) {
             const message = toOrderedSend(send);
-            const trackKey = toALOrderedTrackRateTrackId(message) ?? '';
             // The browser's own check admits each send first: this client is honest.
-            expect(browser.charge({ msgId: send.msgId, trackKey, nowMs: send.atMs }).left).toBeUndefined();
+            expect(browser.charge(toALOrderedTrackRateCharge(message, send.atMs)!).left).toBeUndefined();
             expect(admit(gate, send).left).toBeUndefined();
         }
 
@@ -298,11 +303,10 @@ function sendHonestly(
     sends: readonly (readonly [chargeAtMs: number, arriveAtMs: number])[]
 ): readonly (string | undefined)[] {
     const { gate } = createGate();
-    const browser = new ALOrderedTrackRate(AL_ORDERED_TRACK_RATE_LIMITS);
+    const browser = createDefaultOrderedTrackRate();
     return sends.map(([chargeAtMs, arriveAtMs], index) => {
         const send = { msgId: `m-${index}`, orderingKey: 'cursor', seq: index + 1, atMs: T0 + arriveAtMs };
-        const trackKey = toALOrderedTrackRateTrackId(toOrderedSend(send)) ?? '';
-        expect(browser.charge({ msgId: send.msgId, trackKey, nowMs: T0 + chargeAtMs }).left).toBeUndefined();
+        expect(browser.charge(toALOrderedTrackRateCharge(toOrderedSend(send), T0 + chargeAtMs)!).left).toBeUndefined();
         return admit(gate, send).left?.limit;
     });
 }

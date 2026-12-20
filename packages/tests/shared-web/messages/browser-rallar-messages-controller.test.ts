@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserInboundOrderingCountersSink } from '@shared-web/browser/connection/browser-inbound-ordering-counters-sink.ts';
 import { BrowserOutboundCongestionEpisodesSink } from '@shared-web/browser/connection/browser-outbound-congestion-episodes-sink.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
-import { ALOrderedTrackRate, type ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { toIdleALOutboundPublicationFigures } from '@shared/alm/outbound/publication/al-outbound-publication-figures.ts';
 import {
     ALVolatileSessionBudget,
@@ -12,7 +12,9 @@ import {
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
+import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
+import { createOrderedTrackRateAt, DEFAULT_ROOM_TRACK_HOLD_MS } from '../default-ordered-track-rate.ts';
 import {
     createRallarTestFacade,
     getRallarFacadeMocks,
@@ -21,7 +23,7 @@ import {
 
 const LIMITS: ALVolatileSessionLimits = { maxAdmissions: 2, maxBytes: 1_024, maxAgeMs: 300_000, maxTracks: 4 };
 const STAGE_LIMITS: ALPublicationStageLimits = { maxStreams: 4, maxStagedValues: 8, maxStagedBytes: 65_536 };
-const TRACK_RATE_LIMITS: ALOrderedTrackRateLimits = { sendsPerSecond: 1, burst: 3 };
+const TRACK_RATE_LIMITS: ALOrderedTrackRateLimits = { sendsPerSecond: 1, burst: 3, roomTracks: 5 };
 const NO_PUBLICATION_COUNTERS = { staged: 0, superseded: 0, expired: 0, refused: 0, cancelled: 0, admitted: 0, deferred: 0 };
 const NO_ORDERING_COUNTERS = { entered: 0, omitted: 0, witnessed: 0, beforeEntry: 0 };
 const NO_CONGESTION_EPISODES = {
@@ -67,7 +69,7 @@ describe('rallar.messages.readUsage', () => {
                 orderingCounters,
                 congestionEpisodes,
                 publicationStageLimits: STAGE_LIMITS,
-                orderedTrackRate: new ALOrderedTrackRate(TRACK_RATE_LIMITS),
+                orderedTrackRate: createOrderedTrackRateAt(TRACK_RATE_LIMITS),
                 // Never started: a staged value waits for an engine pass the test runs itself.
                 qboxEngine
             }
@@ -105,10 +107,30 @@ describe('rallar.messages.readUsage', () => {
             ordering: NO_ORDERING_COUNTERS,
             congestionEpisodes: NO_CONGESTION_EPISODES,
             edgeOrder: NO_EDGE_ORDER_USAGE,
-            orderedTrackRate: TRACK_RATE_LIMITS
+            orderedTrackRate: { ...TRACK_RATE_LIMITS, roomTracksHeld: 0 }
         });
         expect(report.usage.oldestAgeMs).toBeGreaterThanOrEqual(1_000);
         expect(report.usage.oldestAgeMs).toBeLessThan(31_000);
+    });
+
+    it('reads the room tracks the ledger holds at the work clock its charges read', async () => {
+        // Two hours behind the page's own clock: a track held from it has lapsed by the page clock, not the work clock.
+        const workNowMs = Date.now() - 2 * DEFAULT_ROOM_TRACK_HOLD_MS;
+        const orderedTrackRate = createOrderedTrackRateAt(TRACK_RATE_LIMITS);
+        mocks.serverClock = createDefaultBrowserServerClockFixture(() => workNowMs);
+        mocks.apiMiddleware = createDefaultApiMiddlewareTestDouble({
+            middleware: { volatileBudget: budget, orderedTrackRate, qboxEngine }
+        });
+        const facade = createRallarTestFacade();
+        await facade.connect();
+        orderedTrackRate.charge({
+            msgId: 'room-1',
+            trackKey: 'rate:chat',
+            nowMs: workNowMs,
+            roomTrack: { trackKey: 'chat:a:0', expiresAtMs: undefined }
+        });
+
+        expect(facade.messages.readUsage().orderedTrackRate).toEqual({ ...TRACK_RATE_LIMITS, roomTracksHeld: 1 });
     });
 
     it('reads overloaded once the session holds its admission bound', async () => {
@@ -160,7 +182,7 @@ describe('rallar.messages.readUsage', () => {
             ordering: NO_ORDERING_COUNTERS,
             congestionEpisodes: NO_CONGESTION_EPISODES,
             edgeOrder: NO_EDGE_ORDER_USAGE,
-            orderedTrackRate: TRACK_RATE_LIMITS
+            orderedTrackRate: { ...TRACK_RATE_LIMITS, roomTracksHeld: 0 }
         });
     });
 

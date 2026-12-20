@@ -24,10 +24,7 @@ import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-
 import { createBrowserWebSocketQueueBox } from '@shared-web/browser/websocket/create-browser-web-socket-queue-box.ts';
 import { newALBroadcastMessage, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
-import {
-    AL_ORDERED_TRACK_RATE_LIMITS,
-    ALOrderedTrackRate
-} from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALCheckpointOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { ALRuntimeStorage } from '@shared/alm/storage/al-runtime-storage.ts';
@@ -504,7 +501,7 @@ describe('the session volatile bound on the WS client (C3)', () => {
 
 describe('the ordered track rate on the WS client (R1)', () => {
     it('charges its own ordered sends to the ledger it is handed, refusing the third of one burst', async () => {
-        const orderedTrackRate = new ALOrderedTrackRate(AL_ORDERED_TRACK_RATE_LIMITS);
+        const orderedTrackRate = createDefaultOrderedTrackRate();
         const service = await openWsClient({
             budget: createDefaultVolatileSessionBudget(),
             checkpointStores: resolveWsClientCheckpointStores(),

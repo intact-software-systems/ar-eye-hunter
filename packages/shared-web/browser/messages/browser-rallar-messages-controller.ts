@@ -138,7 +138,9 @@ export class BrowserRallarMessagesController {
                     ordering: context.middleware.orderingCounters.readReport(),
                     congestionEpisodes: context.middleware.congestionEpisodes.readReport(),
                     edgeOrder: { ...this.subscriptions.getEdgeOrderUsage(), ...edgeOrderStreams.getUsage() },
-                    orderedTrackRate: context.middleware.orderedTrackRate.limits
+                    orderedTrackRate: context.middleware.orderedTrackRate.readReport(
+                        context.serverTime.readWorkEpochMs()
+                    )
                 };
             }
         );

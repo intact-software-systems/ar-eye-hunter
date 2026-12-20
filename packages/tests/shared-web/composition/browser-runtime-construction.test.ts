@@ -118,7 +118,7 @@ describe('browser runtime construction', () => {
         const qosProvider: ALQosInputProvider = {};
         const volatileLimits: ALVolatileSessionLimits = { ...AL_VOLATILE_SESSION_LIMITS, maxAdmissions: 3 };
         const stageLimits: ALPublicationStageLimits = { ...AL_PUBLICATION_STAGE_LIMITS, maxStagedValues: 2 };
-        const trackRateLimits: ALOrderedTrackRateLimits = { sendsPerSecond: 1, burst: 1 };
+        const trackRateLimits: ALOrderedTrackRateLimits = { sendsPerSecond: 1, burst: 1, roomTracks: 1 };
         let composed = false;
         const recorded: [ALQosInputProvider, ALVolatileSessionLimits, ALPublicationStageLimits, ALOrderedTrackRateLimits, string][] = [];
         runtime.readSession.mockImplementation(() => {
@@ -267,7 +267,7 @@ describe('browser runtime construction', () => {
             readOrderedTrackRateLimits: orderedTrackRate.get
         });
         const config = { connection: 'sender', rallar: { apiBaseUrl: 'https://api.example.test' } };
-        const raised = { sendsPerSecond: 1_000, burst: 1_000 };
+        const raised = { sendsPerSecond: 1_000, burst: 1_000, roomTracks: 512 };
 
         orderedTrackRate.set({ ...config, rallar: { ...config.rallar, almOrderedTrackRate: raised } });
         await blackBox.connect();

@@ -14,7 +14,7 @@ import { createBrowserWebSocketQueueBox } from '@shared-web/browser/websocket/cr
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+import { AL_ORDERED_TRACK_RATE_LIMITS } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { createPassThroughALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
 import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-ownership.ts';
 import * as auth from '@shared/api/auth.ts';
@@ -27,6 +27,7 @@ import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts
 import '../../setup-browser-indexeddb.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
+import { createOrderedTrackRateAt } from '../default-ordered-track-rate.ts';
 import { createDefaultVolatileSessionBudget } from '../default-volatile-session-budget.ts';
 
 const TYPE_ID = 'alm.conformance.ws.buffered-track-drains';
@@ -125,7 +126,7 @@ async function openOrderedSender(leaseMs: number): Promise<OrderedSender> {
         ),
         outboundVolatileStores: createBrowserALVolatileOutboundStores(sessionId, budget, { nowMs: Date.now, workNowMs: Date.now }).wsClient,
         // The track's 66 sends go at once, which the shipped rate (R1) refuses past its burst; this test reads order.
-        orderedTrackRate: new ALOrderedTrackRate({ sendsPerSecond: SEQS.length, burst: SEQS.length }),
+        orderedTrackRate: createOrderedTrackRateAt({ ...AL_ORDERED_TRACK_RATE_LIMITS, sendsPerSecond: SEQS.length, burst: SEQS.length }),
         checkpointStores: resolveBrowserALCheckpointStores(sessionId, ALWAYS_OWNED_AL_DURABLE_WORK).wsClient,
         connectTimeoutMs: 0
     });

@@ -1030,7 +1030,7 @@ describe('the session limit seams', () => {
         onTestFinished(() => transportRuntime.shutdown());
         const readVolatileSessionLimits = () => ({ ...AL_VOLATILE_SESSION_LIMITS, maxAdmissions: 3, maxBytes: 4_096 });
         const readPublicationStageLimits = () => ({ ...AL_PUBLICATION_STAGE_LIMITS, maxStagedValues: 2 });
-        const readOrderedTrackRateLimits = () => ({ sendsPerSecond: 1, burst: 1 });
+        const readOrderedTrackRateLimits = () => ({ sendsPerSecond: 1, burst: 1, roomTracks: 1 });
         const connection = new BrowserSessionConnectionLifecycle({
             qosProvider: {},
             readVolatileSessionLimits,

@@ -20,11 +20,12 @@ import { toPauseCommand } from './to-pause-command.ts';
 /**
  * A figure no lane cell's sends on one ordering key reach: the most is `buffered-track-drains`'s 66, at about 13 a
  * second. A cell whose subject is ordering under a burst connects its producers at it (ruling 6, 2026-12-02), so the
- * rate refuses nothing it sends.
+ * rate refuses nothing it sends. Its room tracks stay at the shipped bound, which no cell's few keys come near.
  */
 export const UNREACHED_ORDERED_TRACK_RATE: ALOrderedTrackRateLimits = Object.freeze({
     sendsPerSecond: 1_000,
-    burst: 1_000
+    burst: 1_000,
+    roomTracks: AL_ORDERED_TRACK_RATE_LIMITS.roomTracks
 });
 
 /** A cell whose sender alone sends past the shipped ordered track rate on one key, by design. */

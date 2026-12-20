@@ -1,11 +1,15 @@
+import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
+import { AL_ORDERED_TRACK_RATE_LIMITS } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import {
     describe,
     expect,
     it,
     vi
 } from 'vitest';
+import { createOrderedTrackRateAt } from '../default-ordered-track-rate.ts';
 import {
     createResumedFixture,
+    createRoomCommand,
     settleNotReadyThrice,
     toCompleteReceipt,
     toNotReady,
@@ -95,5 +99,35 @@ describe('an RTC send a reload resumed with a WS fallback (P4)', () => {
         expect(reported).toHaveBeenCalledWith(expect.stringContaining('resumed RTC sends'), failure);
         expect(fixture.deliveries.size()).toBe(0);
         reported.mockRestore();
+    });
+});
+
+describe('the page\'s bound on its room tracks and a resumed send', () => {
+    it('hands over a resumed ordered room send while another track holds the one place, judging it nowhere', async () => {
+        const orderedTrackRate = createOrderedTrackRateAt({ ...AL_ORDERED_TRACK_RATE_LIMITS, roomTracks: 1 });
+        const nowMs = Date.now();
+        expect(
+            orderedTrackRate.charge({
+                msgId: 'other-track',
+                trackKey: 'rate:other',
+                nowMs,
+                roomTrack: { trackKey: 'other:a:0', expiresAtMs: undefined }
+            }).right
+        ).toBe('spent');
+        const offers = vi.spyOn(orderedTrackRate, 'beginOffer');
+        const charges = vi.spyOn(orderedTrackRate, 'charge');
+        const envelope = toALFrozenMulticastMessage({ ...createRoomCommand(), ordering: { orderingKey: 'chat', seq: 1 } }, {
+            recipientPeerIds: ['peer-1'],
+            snapshotVersion: 4
+        });
+        const fixture = createResumedFixture({ envelope, orderedTrackRate });
+        await fixture.dispatch.watchResumedLegs(fixture.context);
+
+        await settleNotReadyThrice(fixture);
+
+        expect(fixture.wsAdmissions).toEqual([{ entry: 'hand-over', message: envelope }]);
+        expect(offers).not.toHaveBeenCalled();
+        expect(charges).not.toHaveBeenCalled();
+        expect(orderedTrackRate.readReport(Date.now()).roomTracksHeld).toBe(1);
     });
 });

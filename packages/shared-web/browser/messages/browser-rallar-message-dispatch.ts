@@ -22,7 +22,7 @@ import {
     isALDeliveryFallbackPastDeadline
 } from '@shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts';
 import { describeOrderedTrackRateRefusal } from '@shared/alm/outbound/admission/sequencing/admit-al-outbound-ordered-track-rate.ts';
-import { toALOrderedTrackRateTrackId } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+import { toALOrderedTrackRateCharge } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import {
     writeALOutboundRuntimeDiagnostic,
     type ALOutboundEnqueueResult
@@ -238,15 +238,17 @@ export class BrowserRallarMessageDispatch {
         const { message, context } = delivery;
         const canAdmit = refusal === undefined ||
             (delivery.canFallback && isALDeliveryAdmissionFallbackVerdict(refusal.verdict));
-        const trackKey = canAdmit ? toALOrderedTrackRateTrackId(message) : undefined;
-        if (trackKey === undefined) {
+        // A send that names no ordering key reads no clock.
+        const charge = canAdmit && message.ordering?.orderingKey !== undefined
+            ? toALOrderedTrackRateCharge(message, context.serverTime.readWorkEpochMs())
+            : undefined;
+        if (charge === undefined) {
             await this.writeOrderedLeg(delivery, lifetime, refusal);
             return;
         }
 
         const ledger = context.middleware.orderedTrackRate;
         const msgId = message.id.msgId;
-        const nowMs = context.serverTime.readWorkEpochMs();
         // A mix the offer already sees is refused before it spends the track's rate; the copy decides (`writeChannelAdmission`).
         const mixed = this.trackStorage.readRefusal(message, resolveStorageDowngrade(delivery));
         if (mixed !== undefined) {
@@ -254,7 +256,7 @@ export class BrowserRallarMessageDispatch {
             await this.writeOrderedLeg({ ...delivery, canFallback: false }, lifetime, rejected);
             return;
         }
-        const denied = ledger.beginOffer({ msgId, trackKey, nowMs });
+        const denied = ledger.beginOffer(charge);
         if (denied !== undefined) {
             const rejected = toUnadmittedAdmission(message, {
                 kind: 'refused',

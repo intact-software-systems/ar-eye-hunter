@@ -505,7 +505,7 @@ describe('the one ordered-track ledger a browser session hands its carriers (R1)
         configureBrowserALRuntimeStores(SESSION.sessionId, { scope: defaultStateScope(), diagnosticsPorts: OPTIONS.diagnosticsPorts });
         const qboxEngine = new InboxOutboxEngine();
         onTestFinished(() => qboxEngine.stop());
-        const limits = { sendsPerSecond: 1, burst: 1 };
+        const limits = { sendsPerSecond: 1, burst: 1, roomTracks: 1 };
         const input = createBrowserTransportInput(
             SESSION,
             { ...OPTIONS, readOrderedTrackRateLimits: () => limits },
@@ -526,8 +526,22 @@ describe('the one ordered-track ledger a browser session hands its carriers (R1)
         expect(ws.orderedTrackRate).toBe(input.orderedTrackRate);
         expect(rtc.orderedTrackRate).toBe(input.orderedTrackRate);
         expect(input.orderedTrackRate.limits).toBe(limits);
-        expect(toBrowserMiddleware(input, createDefaultApiMiddlewareTestDouble().middleware).orderedTrackRate.limits)
-            .toBe(limits);
+        expect(toBrowserMiddleware(input, createDefaultApiMiddlewareTestDouble().middleware).orderedTrackRate)
+            .toBe(input.orderedTrackRate);
+    });
+
+    it('holds a room track in the session ledger as long as the page\'s stores hold its rows: an hour', () => {
+        const { orderedTrackRate } = createBrowserTransportInput(SESSION, OPTIONS, TRANSPORT_DEPENDENCIES);
+        const nowMs = 1_700_000_000_000;
+        orderedTrackRate.charge({
+            msgId: 'room-send',
+            trackKey: 'rate:chat',
+            nowMs,
+            roomTrack: { trackKey: 'chat:a:0', expiresAtMs: undefined }
+        });
+
+        expect(orderedTrackRate.readReport(nowMs + 60 * 60_000 - 1).roomTracksHeld).toBe(1);
+        expect(orderedTrackRate.readReport(nowMs + 60 * 60_000).roomTracksHeld).toBe(0);
     });
 });
 

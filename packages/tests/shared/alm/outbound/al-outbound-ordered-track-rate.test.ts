@@ -5,11 +5,13 @@ import { newALMulticastMessage, newALRoute, type ALMessage } from '@shared/al-co
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/al-policy.ts';
+import { computeALOutboundTrackHoldMs, normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import type { ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import {
     AL_ORDERED_TRACK_RATE_LIMITS,
     ALOrderedTrackRate,
-    toALOrderedTrackRateTrackId
+    toALOrderedTrackRateCharge,
+    type ALOrderedTrackRateLimits
 } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { toALOutboundMintingPlan } from '@shared/alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
 import { toALOutboundCanonicalKey } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
@@ -79,8 +81,11 @@ function createSessionCarrier(input: SessionCarrierInput): SessionCarrier {
     return { runtime, stores, volatileStores };
 }
 
-function createLedger(): ALOrderedTrackRate {
-    return new ALOrderedTrackRate(AL_ORDERED_TRACK_RATE_LIMITS);
+function createLedger(limits: ALOrderedTrackRateLimits = AL_ORDERED_TRACK_RATE_LIMITS): ALOrderedTrackRate {
+    return new ALOrderedTrackRate({
+        limits,
+        roomTrackHoldMs: computeALOutboundTrackHoldMs(normalizeALRuntimeStoreRetention())
+    });
 }
 
 function createClock(): { nowMs: number; } {
@@ -314,10 +319,134 @@ describe('the ordered track rate at a browser carrier\'s first admission (R1)', 
     });
 });
 
+describe('the bound on the room tracks a page holds, at a browser carrier\'s first admission', () => {
+    const TWO_ROOM_TRACKS: ALOrderedTrackRateLimits = { ...AL_ORDERED_TRACK_RATE_LIMITS, roomTracks: 2 };
+
+    it('refuses the 257th room track at the shipped bound as the capacity drop, writing nothing', async () => {
+        const clock = createClock();
+        const { runtime, stores, volatileStores } = createSessionCarrier({ orderedTrackRate: createLedger(), clock });
+        const opened = await runtime.enqueueAllIfAbsent(
+            Array.from({ length: 256 }, (_, track) => createRoomSend(`open-${track}`, { orderingKey: `track-${track}` })),
+            null
+        );
+        const refusedSend = createRoomSend('m-257', { orderingKey: 'track-256' });
+
+        const refused = await runtime.enqueueIfAbsent(refusedSend);
+
+        expect(opened.every(({ verdict }) => verdict.kind === 'admitted')).toBe(true);
+        expect(refused.verdict).toEqual({
+            kind: 'refused',
+            reason: 'capacity',
+            limit: 'room-tracks',
+            detail: expect.stringContaining('256 held of 256')
+        });
+        expect(refused.entries).toEqual([]);
+        expect(refused.message.ordering?.seq).toBeUndefined();
+        for (const pair of [stores, volatileStores]) {
+            expect(await pair.admissionStore.readSentMessage(refusedSend.id.msgId)).toBeUndefined();
+            expect(await pair.workQueue.getItem(toALOutboundCanonicalKey(pair.admissionStore.canonicalScope, refusedSend)))
+                .toBeUndefined();
+        }
+    });
+
+    it('takes no sequence for a refused track, and admits a held track at the bound at its next sequence', async () => {
+        const clock = createClock();
+        const { runtime } = createSessionCarrier({ orderedTrackRate: createLedger(TWO_ROOM_TRACKS), clock });
+        await runtime.enqueueIfAbsent(createRoomSend('chat-1', { orderingKey: 'chat' }));
+        await runtime.enqueueIfAbsent(createRoomSend('moves-1', { orderingKey: 'moves' }));
+
+        const refused = await runtime.enqueueIfAbsent(createRoomSend('cursor-1', { orderingKey: 'cursor' }));
+        const held = await runtime.enqueueIfAbsent(createRoomSend('chat-2', { orderingKey: 'chat' }));
+
+        expect(refused.verdict).toMatchObject({ kind: 'refused', reason: 'capacity', limit: 'room-tracks' });
+        expect(held.verdict).toMatchObject({ kind: 'admitted' });
+        expect(held.message.ordering?.seq).toBe(2);
+    });
+
+    it('counts one room track across both carriers of the session', async () => {
+        const clock = createClock();
+        const ledger = createLedger(TWO_ROOM_TRACKS);
+        const rtc = createSessionCarrier({ orderedTrackRate: ledger, clock, carrier: 'rtc' });
+        const ws = createSessionCarrier({ orderedTrackRate: ledger, clock, carrier: 'ws' });
+        await rtc.runtime.enqueueIfAbsent(createRoomSend('chat-1', { orderingKey: 'chat' }));
+        await ws.runtime.enqueueIfAbsent(createRoomSend('moves-1', { orderingKey: 'moves' }));
+
+        const refused = await rtc.runtime.enqueueIfAbsent(createRoomSend('cursor-1', { orderingKey: 'cursor' }));
+
+        expect(refused.verdict).toMatchObject({ kind: 'refused', reason: 'capacity', limit: 'room-tracks' });
+        expect(ledger.readReport(clock.nowMs).roomTracksHeld).toBe(2);
+    });
+
+    it('charges the ledger what the facade charges for the same send', async () => {
+        const clock = createClock();
+        const ledger = createLedger();
+        const charged: ALOrderedTrackRate.Charge[] = [];
+        const charge = ledger.charge.bind(ledger);
+        const recording = Object.assign(ledger, {
+            charge: (input: ALOrderedTrackRate.Charge) => {
+                charged.push(input);
+                return charge(input);
+            }
+        });
+        const { runtime } = createSessionCarrier({ orderedTrackRate: recording, clock });
+        const send = createRoomSend('m-1', { orderingKey: 'chat' });
+
+        await runtime.enqueueIfAbsent(send);
+
+        expect(charged).toEqual([toALOrderedTrackRateCharge(send, clock.nowMs)]);
+        expect(charged[0]?.roomTrack).toBeDefined();
+    });
+
+    it('never counts a control on a room track, which is minted but never charged', async () => {
+        const clock = createClock();
+        const ledger = createLedger({ ...AL_ORDERED_TRACK_RATE_LIMITS, roomTracks: 1 });
+        const enveloping: ALOutboundPlanner<OutboundTestPayload> = (msg, authority) =>
+            VOLATILE_PLANNER(toALOutboundMessage(msg, normalizeALQosPolicy(msg, {}).effective), authority);
+        const { runtime } = createSessionCarrier({ orderedTrackRate: ledger, clock, carrierPlanner: enveloping });
+        const roomSend = createRoomSend('room', { orderingKey: 'chat' });
+        const control = { ...createAck(), targets: roomSend.targets, ordering: { orderingKey: 'controls' } };
+
+        const result = await runtime.enqueueIfAbsent(control);
+
+        expect(result.verdict.kind).toBe('admitted');
+        expect(ledger.readReport(clock.nowMs).roomTracksHeld).toBe(0);
+        expect((await runtime.enqueueIfAbsent(roomSend)).verdict).toMatchObject({ kind: 'admitted' });
+    });
+
+    it('never counts an unordered room send', async () => {
+        const clock = createClock();
+        const ledger = createLedger({ ...AL_ORDERED_TRACK_RATE_LIMITS, roomTracks: 1 });
+        const { runtime } = createSessionCarrier({ orderedTrackRate: ledger, clock });
+
+        const results = await runtime.enqueueAllIfAbsent(['u-1', 'u-2'].map((name) => createRoomSend(name, {})), null);
+
+        expect(results.map(({ verdict }) => verdict.kind)).toEqual(['admitted', 'admitted']);
+        expect(ledger.readReport(clock.nowMs).roomTracksHeld).toBe(0);
+    });
+
+    it('judges no hand-over, even at the bound', async () => {
+        const clock = createClock();
+        const ledger = createLedger({ ...AL_ORDERED_TRACK_RATE_LIMITS, roomTracks: 1 });
+        const handedOver = createRoomSend('handed-over', { orderingKey: 'cursor', seq: 1 });
+        const ws = createSessionCarrier({
+            orderedTrackRate: ledger,
+            clock,
+            carrier: 'ws',
+            handedOverMsgIds: new Set([handedOver.id.msgId])
+        });
+        await ws.runtime.enqueueIfAbsent(createRoomSend('chat-1', { orderingKey: 'chat' }));
+
+        const handOver = await ws.runtime.enqueueIfAbsent(handedOver);
+
+        expect(handOver.verdict).toMatchObject({ kind: 'admitted' });
+        expect(ledger.readReport(clock.nowMs).roomTracksHeld).toBe(1);
+    });
+});
+
 /** Spends the track's whole burst directly: two `spent` mean the runtime charged it nothing. */
 function chargeProbes(ledger: ALOrderedTrackRate, msg: ALMessage, nowMs: number): readonly string[] {
-    const trackKey = toALOrderedTrackRateTrackId(msg)!;
-    return ['probe-1', 'probe-2'].map((msgId) => ledger.charge({ msgId, trackKey, nowMs }).right ?? 'refused');
+    const charge = toALOrderedTrackRateCharge(msg, nowMs)!;
+    return ['probe-1', 'probe-2'].map((msgId) => ledger.charge({ ...charge, msgId }).right ?? 'refused');
 }
 
 function createRoomSend(

@@ -6,11 +6,13 @@ import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts
 import type { RallarRoomMessageChannelDefinition } from '@shared-web/browser/rallar-messages.ts';
 import { toALGroupTargetKey, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
+import { computeALOutboundTrackHoldMs, normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { AL_DELIVERY_ADMITTED_STATES, type ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { resolveALInboundStoreDurability } from '@shared/alm/inbound/lane/resolve-al-inbound-store-durability.ts';
 import {
     AL_ORDERED_TRACK_RATE_LIMITS,
-    ALOrderedTrackRate
+    ALOrderedTrackRate,
+    type ALOrderedTrackRateLimits
 } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { ALStorageUnavailableError } from '@shared/alm/storage/al-storage-unavailable.ts';
@@ -91,6 +93,11 @@ const WORLD_CHAT_DEFINITION: RallarRoomMessageChannelDefinition = { ...CHAT_DEFI
 
 const ORDERED_TRACK_RATE_FAILURE = { kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' } as const;
 
+const ROOM_TRACKS_FAILURE = { kind: 'refused', reason: 'capacity', limit: 'room-tracks' } as const;
+
+/** The strategies whose first leg reaches a carrier; each judges its room tracks in the one ledger. */
+const CARRIER_STRATEGIES: readonly OrderedStrategy[] = ['ws', 'rtc', 'rtc-with-ws-fallback'];
+
 const mocks = getRallarFacadeMocks();
 
 installFakeBroadcastChannelPerTest();
@@ -125,9 +132,13 @@ async function openOrderedTrackWsClient(orderedTrackRate: ALOrderedTrackRate) {
 /** Both carriers charge the one ledger, as a connect's WS client and RTC overlay do, and log each admission. */
 async function openOrderedTrackFixture(
     allowImplicitUserTopics = true,
-    storageAvailability?: BrowserALStorageAvailability
+    storageAvailability?: BrowserALStorageAvailability,
+    limits: ALOrderedTrackRateLimits = AL_ORDERED_TRACK_RATE_LIMITS
 ): Promise<OrderedTrackFixture> {
-    const orderedTrackRate = new ALOrderedTrackRate(AL_ORDERED_TRACK_RATE_LIMITS);
+    const orderedTrackRate = new ALOrderedTrackRate({
+        limits,
+        roomTrackHoldMs: computeALOutboundTrackHoldMs(normalizeALRuntimeStoreRetention())
+    });
     const snapshot = createOriginSnapshot([SESSION_ID, 'b', 'c'], 4);
     setRallarFacadeRoomSnapshots([snapshot]);
     const rtc = createRtcOriginOverlayFixture({ snapshot, nextHopPeerIds: ['b', 'c'], orderedTrackRate });
@@ -326,7 +337,107 @@ describe('a hop-ordered room send past its track\'s rate, through the facade ove
         const { facade } = await openOrderedTrackFixture();
         await facade.connect();
 
-        expect(facade.messages.readUsage().orderedTrackRate).toEqual({ sendsPerSecond: 2, burst: 2 });
+        expect(facade.messages.readUsage().orderedTrackRate).toEqual({
+            sendsPerSecond: 2,
+            burst: 2,
+            roomTracks: 256,
+            roomTracksHeld: 0
+        });
+    });
+});
+
+describe('the page\'s bound on its ordered room conversations, through the facade over the real carriers', () => {
+    const TWO_ROOM_TRACKS: ALOrderedTrackRateLimits = { ...AL_ORDERED_TRACK_RATE_LIMITS, roomTracks: 2 };
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+        vi.clearAllMocks();
+        resetRallarFacadeTestRuntime();
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    it.each(CARRIER_STRATEGIES)(
+        'ends the send that opens a third room track at a bound of two rejected on %s, with no carrier attempt',
+        async (strategy) => {
+            const carriers = await openOrderedTrackFixture(true, undefined, TWO_ROOM_TRACKS);
+            for (const orderingKey of ['chat', 'moves']) {
+                await (await carriers.send(strategy, orderingKey, { orderingKey })).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+            }
+
+            const refused = await carriers.send(strategy, 'cursor', { orderingKey: 'cursor' });
+            const { lifecycle } = await refused.wait();
+            const held = await carriers.send(strategy, 'chat again', { orderingKey: 'chat' });
+
+            expect(lifecycle).toMatchObject({
+                state: 'rejected',
+                evidence: { failure: ROOM_TRACKS_FAILURE, carrierFallback: undefined, attempts: [] }
+            });
+            expect(lifecycle.evidence.reason).toContain('(room-tracks): 2 held of 2');
+            expect((await held.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+            expect(carriers.admissions.map(({ message }) => message.id.msgId)).not.toContain(refused.msgId);
+            expect(readWrittenMsgIds(carriers)).not.toContain(refused.msgId);
+        }
+    );
+
+    it('counts one bound across the WS and RTC sends of the page', async () => {
+        const carriers = await openOrderedTrackFixture(true, undefined, TWO_ROOM_TRACKS);
+        await (await carriers.send('ws', 'chat', { orderingKey: 'chat' })).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+        await (await carriers.send('rtc', 'moves', { orderingKey: 'moves' })).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+
+        const refused = await carriers.send('rtc-with-ws-fallback', 'cursor', { orderingKey: 'cursor' });
+
+        expect((await refused.wait()).lifecycle).toMatchObject({ state: 'rejected', evidence: { failure: ROOM_TRACKS_FAILURE } });
+        expect(carriers.admissions.map(({ carrier }) => carrier)).toEqual(['ws', 'rtc']);
+    });
+
+    it('refuses the 257th ordered room conversation at the shipped bound, and reports the 256 it holds', async () => {
+        const carriers = await openOrderedTrackFixture();
+        await carriers.facade.connect();
+        for (let track = 0; track < 256; track += 1) {
+            const opened = await carriers.send('ws', `open-${track}`, { orderingKey: `track-${track}` });
+            expect((await opened.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+        }
+
+        const refused = await carriers.send('ws', 'm-257', { orderingKey: 'track-256' });
+
+        expect((await refused.wait()).lifecycle).toMatchObject({
+            state: 'rejected',
+            evidence: { failure: ROOM_TRACKS_FAILURE, attempts: [] }
+        });
+        expect(carriers.facade.messages.readUsage().orderedTrackRate).toEqual({
+            sendsPerSecond: 2,
+            burst: 2,
+            roomTracks: 256,
+            roomTracksHeld: 256
+        });
+    });
+
+    it('lets a room track go an hour after its last send', async () => {
+        const carriers = await openOrderedTrackFixture(true, undefined, TWO_ROOM_TRACKS);
+        for (const orderingKey of ['chat', 'moves']) {
+            await (await carriers.send('ws', orderingKey, { orderingKey })).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+        }
+
+        await vi.advanceTimersByTimeAsync(60 * 60_000);
+        const opened = await carriers.send('ws', 'cursor', { orderingKey: 'cursor' });
+
+        expect((await opened.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+    });
+
+    it('never counts an ordered world broadcast', async () => {
+        const carriers = await openOrderedTrackFixture(true, undefined, { ...AL_ORDERED_TRACK_RATE_LIMITS, roomTracks: 1 });
+        await carriers.facade.connect();
+        await (await carriers.sendWorld('world', 7)).wait({ until: AL_DELIVERY_ADMITTED_STATES });
+
+        const roomSend = await carriers.send('ws', 'room');
+
+        expect((await roomSend.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
+        expect(carriers.facade.messages.readUsage().orderedTrackRate.roomTracksHeld).toBe(1);
     });
 });
 
@@ -453,7 +564,8 @@ describe('two room channels of one room whose receivers store one and not the ot
         expect((await unstored.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('queued');
     });
     it('forgets the track sent on least recently past 256 tracks, so a busy track still refuses', async () => {
-        const carriers = await openOrderedTrackFixture();
+        // The case passes the table's 256 tracks within one hold, which the page's room-track bound would refuse.
+        const carriers = await openOrderedTrackFixture(true, undefined, { ...AL_ORDERED_TRACK_RATE_LIMITS, roomTracks: 512 });
         await (await carriers.sendStored('ws', 'busy-1')).wait({ until: AL_DELIVERY_ADMITTED_STATES });
         for (let track = 0; track < 256; track += 1) {
             if (track === 128) {

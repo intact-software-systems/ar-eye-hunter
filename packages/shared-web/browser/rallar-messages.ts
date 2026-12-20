@@ -75,7 +75,10 @@ export type {
     ALInboundOrderingSkip,
     ALInboundOrderingSkipReason
 } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
-export type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+export type {
+    ALOrderedTrackRateLimits,
+    ALOrderedTrackRateReport
+} from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 export type { ALOutboundCongestionEpisodes } from '@shared/alm/outbound/congestion/al-outbound-congestion-episodes.ts';
 export type { ALOutboundPublicationFigures } from '@shared/alm/outbound/publication/al-outbound-publication-figures.ts';
 export type { ALOutboundPublicationCounters } from '@shared/alm/outbound/publication/al-outbound-publication-ledger.ts';

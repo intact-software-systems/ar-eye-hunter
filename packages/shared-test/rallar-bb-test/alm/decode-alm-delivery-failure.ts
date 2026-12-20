@@ -47,7 +47,8 @@ const ALM_CAPACITY_LIMIT_NAMES: Readonly<
     streams: true,
     'staged-values': true,
     'staged-bytes': true,
-    'ordered-track-rate': true
+    'ordered-track-rate': true,
+    'room-tracks': true
 };
 
 const ALM_SKIPPED_REASONS: Readonly<Record<ALDeliverySkippedReason, true>> = {

@@ -269,7 +269,7 @@ it('holds a connect\'s ordered track rate for the session the facade initialises
         actor: 'alice',
         rallar: { apiBaseUrl: 'https://api.example.test', username: 'alice', password: 'secret' }
     };
-    const raised = { sendsPerSecond: 1_000, burst: 1_000 };
+    const raised = { sendsPerSecond: 1_000, burst: 1_000, roomTracks: 512 };
 
     await runtime.connect({ ...config, rallar: { ...config.rallar, almOrderedTrackRate: raised } });
     await runtime.close();

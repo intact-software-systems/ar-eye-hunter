@@ -52,6 +52,7 @@ import {
 } from '@shared/al-contracts/al-contract.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
+import { computeALOutboundTrackHoldMs, normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import type { ALCheckpointPort } from '@shared/alm/checkpoint/al-checkpoint.ts';
 import type {
     ALInboundRuntimeStores,
@@ -181,6 +182,12 @@ export interface BrowserConnectedMiddleware {
 }
 
 export const BROWSER_RTT_HEARTBEAT_TTL_MS = 15_000;
+
+/**
+ * The page's AL store retention, taken once: its stores keep rows by it, and its ordered-track ledger holds a room
+ * track by the same figures, so the ledger's hold is its rows' hold.
+ */
+const BROWSER_AL_RUNTIME_STORE_RETENTION = normalizeALRuntimeStoreRetention();
 
 export type BrowserWebSocketCarrier = Pick<
     CreateBrowserWebSocketQueueBox.Input,
@@ -451,7 +458,10 @@ export function createBrowserTransportInput(
             nowMs: dependencies.nowEpochMs,
             workNowMs: dependencies.workNowEpochMs
         }),
-        orderedTrackRate: new ALOrderedTrackRate(options.readOrderedTrackRateLimits()),
+        orderedTrackRate: new ALOrderedTrackRate({
+            limits: options.readOrderedTrackRateLimits(),
+            roomTrackHoldMs: computeALOutboundTrackHoldMs(BROWSER_AL_RUNTIME_STORE_RETENTION)
+        }),
         inboundOrderingCounters: new BrowserInboundOrderingCountersSink(options.diagnosticsPorts.inboundDiagnostics),
         congestionEpisodes: new BrowserOutboundCongestionEpisodesSink({
             diagnostics: options.diagnosticsPorts.outboundDiagnostics,
@@ -642,6 +652,7 @@ function initialiseBrowserRuntimeStores(
         scope,
         diagnosticsPorts,
         runtimeStorage,
+        retention: BROWSER_AL_RUNTIME_STORE_RETENTION,
         nowMs: () => readBrowserServerExpiryEpochMs(serverClock),
         workNowMs: () => serverClock.readWorkEpochMs()
     });

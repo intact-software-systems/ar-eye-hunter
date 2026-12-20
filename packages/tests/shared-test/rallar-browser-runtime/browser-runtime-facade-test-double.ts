@@ -181,7 +181,7 @@ const IDLE_SESSION_REPORT: RallarMessagesUsage = {
     ordering: createALInboundOrderingCounters(),
     congestionEpisodes: toIdleALOutboundCongestionEpisodeFigures(),
     edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE,
-    orderedTrackRate: AL_ORDERED_TRACK_RATE_LIMITS
+    orderedTrackRate: { ...AL_ORDERED_TRACK_RATE_LIMITS, roomTracksHeld: 0 }
 };
 
 export const facadeSession: AuthSession = {

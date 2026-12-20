@@ -8,6 +8,7 @@ import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-co
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
+import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type {
     ALOutboundEnqueueResult,
     ALOutboundRuntimeDiagnosticsEvent
@@ -48,6 +49,8 @@ export interface ResumedFixtureInput {
     readonly watchResumedFallbacks?: ResumedFallbackWatch;
     /** Runs after the fixture records each hand-over; by default nothing. */
     readonly handOverOutbox?: (msgId: string) => Promise<void>;
+    /** The session's ordered-track ledger; by default one at the shipped figures. */
+    readonly orderedTrackRate?: ALOrderedTrackRate;
 }
 
 /**
@@ -74,6 +77,7 @@ export function createResumedFixture(input: ResumedFixtureInput = {}): ResumedFi
     const context = createDefaultApiMiddlewareTestDouble({
         middleware: {
             outboundDiagnostics: (event) => diagnostics.push(event),
+            ...(input.orderedTrackRate === undefined ? {} : { orderedTrackRate: input.orderedTrackRate }),
             rtcRxStreamer: {
                 watchResumedFallbacks: input.watchResumedFallbacks ?? (async (watch) => watch([envelope])),
                 handOverOutbox: async (msgId) => {

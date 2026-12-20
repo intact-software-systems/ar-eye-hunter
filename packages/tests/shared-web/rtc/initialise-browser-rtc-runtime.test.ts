@@ -37,10 +37,6 @@ import {
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import {
-    AL_ORDERED_TRACK_RATE_LIMITS,
-    ALOrderedTrackRate
-} from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
-import {
     AL_VOLATILE_SESSION_LIMITS,
     ALVolatileSessionBudget
 } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
@@ -682,7 +678,7 @@ describe('browser RTC runtime composition', () => {
             qosProvider: {},
             volatileStores:
                 createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
-            orderedTrackRate: new ALOrderedTrackRate(AL_ORDERED_TRACK_RATE_LIMITS),
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: () => {},
             webRtcConnectionService: fixture.service,
