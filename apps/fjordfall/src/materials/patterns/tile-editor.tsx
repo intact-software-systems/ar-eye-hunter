@@ -24,7 +24,7 @@ interface EditorProps {
     readonly initial: number;
     readonly loaded: boolean;
 }
-export function TileEditor({ pattern, change, initial, loaded }: EditorProps) {
+function useTileEditor({ pattern, change, initial, loaded }: EditorProps) {
     const [ink, pick] = useState(loaded ? pattern.tile.find(Boolean) ?? initial : initial);
     const [preset, setPreset] = useState<keyof typeof motifs | 'Custom'>(loaded ? 'Custom' : 'Checks');
     const [editing, open] = useState(false);
@@ -38,33 +38,16 @@ export function TileEditor({ pattern, change, initial, loaded }: EditorProps) {
             change({ ...pattern, tile: patternPreset(preset, next) });
         }
     }
+    return { colour, choose, surface, pattern, change, editing, open, preset, setPreset, erase, ink, keep };
+}
+
+export function TileEditor(props: EditorProps) {
+    const model = useTileEditor(props);
+    const { colour, choose, surface, pattern, change, editing, open } = model;
     return (
         <>
-            <label className="preset-setting">
-                Pattern preset<select
-                    value={preset}
-                    onChange={(event) => {
-                        const name = event.target.value as keyof typeof motifs;
-                        setPreset(name);
-                        open(false);
-                        erase(false);
-                        change({ ...pattern, tile: patternPreset(name, ink) });
-                    }}
-                >
-                    {preset === 'Custom' && <option disabled>Custom</option>}
-                    {Object.keys(motifs).map((name) => <option key={name}>{name}</option>)}
-                </select>
-            </label>
-            <label className="preset-setting">
-                Change material<select
-                    value={pattern.channel}
-                    onChange={(e) => change({ ...pattern, channel: e.target.value as PixelPattern['channel'] })}
-                >
-                    <option value="Both">Colour and surface</option>
-                    <option>Colour</option>
-                    <option>Surface</option>
-                </select>
-            </label>
+            <PresetTools {...model} />
+
             <label>
                 Tile colour<select
                     value={colour}
@@ -100,6 +83,45 @@ export function TileEditor({ pattern, change, initial, loaded }: EditorProps) {
                     {editing ? 'Hide tile' : 'Edit tile'}
                 </button>
             </div>
+            <PatternGrid {...model} />
+        </>
+    );
+}
+function PresetTools({ preset, setPreset, open, erase, change, pattern, ink }: ReturnType<typeof useTileEditor>) {
+    return (
+        <>
+            <label className="preset-setting">
+                Pattern preset<select
+                    value={preset}
+                    onChange={(event) => {
+                        const name = event.target.value as keyof typeof motifs;
+                        setPreset(name);
+                        open(false);
+                        erase(false);
+                        change({ ...pattern, tile: patternPreset(name, ink) });
+                    }}
+                >
+                    {preset === 'Custom' && <option disabled>Custom</option>}
+                    {Object.keys(motifs).map((name) => <option key={name}>{name}</option>)}
+                </select>
+            </label>
+            <label className="preset-setting">
+                Change material<select
+                    value={pattern.channel}
+                    onChange={(e) => change({ ...pattern, channel: e.target.value as PixelPattern['channel'] })}
+                >
+                    <option value="Both">Colour and surface</option>
+                    <option>Colour</option>
+                    <option>Surface</option>
+                </select>
+            </label>
+        </>
+    );
+}
+
+function PatternGrid({ editing, keep, erase, pattern, ink, setPreset, change }: ReturnType<typeof useTileEditor>) {
+    return (
+        <>
             {editing && (
                 <>
                     <small>Pick a colour and surface, then tap a square. A dash keeps the original paint.</small>

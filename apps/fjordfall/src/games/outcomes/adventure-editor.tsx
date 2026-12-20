@@ -21,7 +21,7 @@ interface Props {
     readonly studio: Studio;
     readonly close: () => void;
 }
-export function AdventureEditor({ studio, close }: Props) {
+function useAdventureDraft({ studio, close }: Props) {
     const { world, busy, mode } = studio.snapshot();
     const [theme, choose] = useState<AdventureGoal>(world.game?.outcome ?? outcomes[0]);
     const village = isLittleFjordVillage(world);
@@ -63,13 +63,7 @@ export function AdventureEditor({ studio, close }: Props) {
         if (disabled || studio.room || view.world !== world || !canSwitchWorld(view)) {
             return;
         }
-        const copy = { ...draft, id: studio.nextId(), name: projectName('Village challenge', view.worlds) };
-        const error = validateWorld(copy)[0];
-        if (error) {
-            studio.message(error);
-            return;
-        }
-        void studio.files.switchWorld(copy);
+        saveVillageChallenge(studio, draft);
     }
     function keep() {
         if (world.game && !window.confirm('Replace these objectives? Your drawings stay.')) {
@@ -79,6 +73,22 @@ export function AdventureEditor({ studio, close }: Props) {
             close();
         }
     }
+    return {
+        villageEvent: { village, repaired, celebrate },
+        casting: { theme, choose, blank, cast, source, assign },
+        ending: { mountain, song, writeSong, sun, writeSun },
+        challenge: { close, issue, disabled, studio, draft, saveChallenge, keep }
+    };
+}
+
+export function AdventureEditor(props: Props) {
+    const model = useAdventureDraft(props);
+    const {
+        villageEvent: { village, repaired, celebrate },
+        casting: { theme, choose, blank, cast, source, assign },
+        ending: { mountain, song, writeSong, sun, writeSun },
+        challenge: { close, issue, disabled, studio, draft, saveChallenge, keep }
+    } = model;
     return (
         <section className="story-board" aria-label="Open adventures">
             <button onClick={close}>Back to games</button>
@@ -163,4 +173,14 @@ function Cast({ themes, cast, source, assign }: CastProps) {
             })}
         </>
     );
+}
+
+function saveVillageChallenge(studio: Studio, draft: FjordWorld) {
+    const copy = { ...draft, id: studio.nextId(), name: projectName('Village challenge', studio.snapshot().worlds) };
+    const error = validateWorld(copy)[0];
+    if (error) {
+        studio.message(error);
+        return;
+    }
+    void studio.files.switchWorld(copy);
 }

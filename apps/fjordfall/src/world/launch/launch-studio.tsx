@@ -70,7 +70,7 @@ function launchHint(kind: LaunchKind | undefined, model: WorldObject, companion:
     return kind ? launches[kind].hint : 'Choose how to enter the world with a copy.';
 }
 
-export function LaunchStudio({ studio, source, back, cancel, travel, here }: LaunchStudioProps) {
+function useLaunchStudio({ studio, source, back, cancel, travel, here }: LaunchStudioProps) {
     const details = useRef<HTMLDivElement>(null);
     const [movement, setMovement] = useState(() => suggestedMovement(source));
     const companion = travel?.kind === 'Companion' ? movement : undefined;
@@ -117,6 +117,19 @@ export function LaunchStudio({ studio, source, back, cancel, travel, here }: Lau
         choose(undefined);
     }
 
+    return {
+        navigation: { choice, studio, here, back, cancelPlacement, cancel, select, kind, view, previous, companion },
+        creation: { details, selection, name, rename, error, travel },
+        motion: { movement, setMovement, clearError, extraWings, addWings },
+        destination: { showWorlds, changing, local, friendLocked, another, worlds, choose }
+    };
+}
+
+export function LaunchStudio(props: LaunchStudioProps) {
+    const model = useLaunchStudio(props);
+    const {
+        navigation: { choice, studio, here, back, cancelPlacement, cancel, select, kind, view, previous, companion }
+    } = model;
     return (
         <>
             {choice && (
@@ -137,66 +150,62 @@ export function LaunchStudio({ studio, source, back, cancel, travel, here }: Lau
                     title={companion ? 'Choose home' : kind ? 'Choose world' : 'Launch as…'}
                     cancel={cancel}
                 />
-                <div className="launch-details" ref={details}>
-                    <LaunchSource {...selection} name={name} rename={rename} />
-                    {companion && (
-                        <MovementPicker
-                            movement={movement}
-                            choose={(next) => {
-                                setMovement(next);
-                                showWorlds(false);
-                                clearError();
-                            }}
-                            disabled={view.busy}
-                        />
-                    )}
-                    {error && <small role="alert" className="warning">{error}</small>}
-
-                    {travel && (companion === 'Fly' || companion === 'Swim') && !choice && !changing && (
-                        <CompanionPreview
-                            studio={studio}
-                            model={travel.model}
-                            movement={companion}
-                            extraWings={extraWings}
-                            addWings={addWings}
-                            tryWater={() => select('Archipelago', 'water')}
-                            disabled={view.busy}
-                        />
-                    )}
-                    {local && !changing && (
-                        <>
-                            <div className="friend-world">
-                                <button
-                                    className="primary"
-                                    disabled={friendLocked}
-                                    onClick={() => select(view.world, 'meet')}
-                                >
-                                    Here · {view.world.name}
-                                </button>
-                                <button onClick={() => showWorlds(true)}>Change world</button>
-                            </div>
-                            <small>
-                                Here starts play now. Change world to choose a spot. {another && friendNotice}
-                            </small>
-                        </>
-                    )}
-                    {kind && (!local || changing) && (
-                        <WorldChoices
-                            studio={studio}
-                            worlds={worlds}
-                            locked={view.busy}
-                            open={select}
-                            create={select}
-                        />
-                    )}
-                    {!travel && (
-                        <LaunchOptions hidden={!!kind}>
-                            <LaunchTypes choose={choose} />
-                        </LaunchOptions>
-                    )}
-                </div>
+                <LaunchDetails {...model} />
             </LaunchOptions>
         </>
+    );
+}
+function LaunchDetails(
+    {
+        navigation: { choice, studio, select, kind, view, companion },
+        creation: { details, selection, name, rename, error, travel },
+        motion: { movement, setMovement, clearError, extraWings, addWings },
+        destination: { showWorlds, changing, local, friendLocked, another, worlds, choose }
+    }: ReturnType<typeof useLaunchStudio>
+) {
+    return (
+        <div className="launch-details" ref={details}>
+            <LaunchSource {...selection} name={name} rename={rename} />
+            {companion && (
+                <MovementPicker
+                    movement={movement}
+                    choose={(next) => {
+                        setMovement(next);
+                        showWorlds(false);
+                        clearError();
+                    }}
+                    disabled={view.busy}
+                />
+            )}
+            {error && <small role="alert" className="warning">{error}</small>}
+
+            {travel && (companion === 'Fly' || companion === 'Swim') && !choice && !changing && (
+                <CompanionPreview
+                    studio={studio}
+                    model={travel.model}
+                    movement={companion}
+                    extraWings={extraWings}
+                    addWings={addWings}
+                    tryWater={() => select('Archipelago', 'water')}
+                    disabled={view.busy}
+                />
+            )}
+            {local && !changing && <LocalHome {...{ view, friendLocked, select, showWorlds, another }} />}
+            {kind && (!local || changing) && (
+                <WorldChoices
+                    studio={studio}
+                    worlds={worlds}
+                    locked={view.busy}
+                    open={select}
+                    create={select}
+                />
+            )}
+            {!travel && (
+                <LaunchOptions hidden={!!kind}>
+                    <LaunchTypes choose={choose} />
+                </LaunchOptions>
+            )}
+        </div>
     );
 }
 
@@ -258,5 +267,29 @@ function LaunchTypes({ choose }: { choose: (kind: LaunchKind) => void; }) {
                 </button>
             ))}
         </div>
+    );
+}
+
+interface LocalHomeProps
+    extends
+        Pick<ReturnType<typeof useLaunchStudio>['navigation'], 'view' | 'select'>,
+        Pick<ReturnType<typeof useLaunchStudio>['destination'], 'showWorlds' | 'friendLocked' | 'another'> {}
+function LocalHome({ view, friendLocked, select, showWorlds, another }: LocalHomeProps) {
+    return (
+        <>
+            <div className="friend-world">
+                <button
+                    className="primary"
+                    disabled={friendLocked}
+                    onClick={() => select(view.world, 'meet')}
+                >
+                    Here · {view.world.name}
+                </button>
+                <button onClick={() => showWorlds(true)}>Change world</button>
+            </div>
+            <small>
+                Here starts play now. Change world to choose a spot. {another && friendNotice}
+            </small>
+        </>
     );
 }

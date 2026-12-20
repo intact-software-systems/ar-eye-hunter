@@ -14,7 +14,7 @@ interface Props {
     readonly update: (next: readonly Objective[]) => void;
 }
 
-export function ObjectiveEditor({ item, objects, goals, quest, update }: Props) {
+function useObjective({ item, objects, goals, quest, update }: Props) {
     const goal = goals.find((entry) => entry.object === item.id);
     const available = ingredientChoices(objects, goals, item.id);
     function save(next: Objective) {
@@ -40,6 +40,12 @@ export function ObjectiveEditor({ item, objects, goals, quest, update }: Props) 
         }
         save({ ...fields, kind });
     }
+    return { item, goal, choose, available, quest, save };
+}
+
+export function ObjectiveEditor(props: Props) {
+    const model = useObjective(props);
+    const { item, goal, choose, available, quest, save } = model;
     return (
         <fieldset className="game-objective">
             <legend>{item.name}</legend>
@@ -81,6 +87,13 @@ export function ObjectiveEditor({ item, objects, goals, quest, update }: Props) 
                     </label>
                 </>
             )}
+            <CraftIngredients {...model} />
+        </fieldset>
+    );
+}
+function CraftIngredients({ goal, available, save, item }: ReturnType<typeof useObjective>) {
+    return (
+        <>
             {goal?.kind === 'Craft' && (
                 <>
                     {goal.ingredients.map((ingredient, index) => {
@@ -113,6 +126,6 @@ export function ObjectiveEditor({ item, objects, goals, quest, update }: Props) 
                     <p>Touch this creation with both ingredients to trade them for the crafted item.</p>
                 </>
             )}
-        </fieldset>
+        </>
     );
 }

@@ -57,7 +57,7 @@ export function LibraryMenu({ studio, menu, home }: LibraryMenuProps) {
     );
 }
 
-function WorldsDialog({ studio, menu, home }: LibraryMenuProps) {
+function useWorldMenu({ studio, menu, home }: LibraryMenuProps) {
     const [visible, setVisible] = useState(false);
     const [filtered, filter] = useState(false);
     const settings = usePanelStep();
@@ -69,6 +69,18 @@ function WorldsDialog({ studio, menu, home }: LibraryMenuProps) {
     const files = !room && <WorldFiles key="files" studio={studio} visible={visible} failed={failed} />;
     const title = room ? 'Shared world' : 'Local worlds';
 
+    return {
+        navigation: { setVisible, back, settings, filter, menu, title, close },
+        worlds: { room, home, failed, files, visible, studio, filtered }
+    };
+}
+
+function WorldsDialog(props: LibraryMenuProps) {
+    const model = useWorldMenu(props);
+    const {
+        navigation: { setVisible, back, settings, filter, menu, title, close },
+        worlds: { room, home, failed, files, visible, studio, filtered }
+    } = model;
     return (
         <dialog
             data-steps

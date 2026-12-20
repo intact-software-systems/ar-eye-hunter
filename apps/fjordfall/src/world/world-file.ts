@@ -80,6 +80,9 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
     if (groupError) {
         issues.push(groupError);
     }
+    return inspectPlacements(world, issues);
+}
+function inspectPlacements(world: FjordWorld, issues: string[]) {
     const bounds: PlacementBounds[] = [];
     let blocks = 0, faces = 0;
     for (const item of [...world.objects, undefined]) {

@@ -133,6 +133,9 @@ export function outline(session: StudioSession, action: PreviewAction) {
         session.publish({ outline: next, notice: '' });
         return;
     }
+    acceptOutline(session, preview, draft);
+}
+function acceptOutline(session: StudioSession, preview: OutlinePreview, draft: WorldObject) {
     if (preview.blocked) {
         session.message(preview.blocked);
         return;

@@ -7,7 +7,7 @@ import {
 
 import { AdventureEditor } from '../outcomes/adventure-editor.tsx';
 
-import type { WorldObject } from '../../world/fjord-world.ts';
+import type { FjordWorld, WorldObject } from '../../world/fjord-world.ts';
 import type { StudioMode } from '../../world/studio-view.ts';
 import type { Studio } from '../../world/studio.ts';
 import { Adventures } from '../adventures.tsx';
@@ -84,31 +84,7 @@ export function GameEditor(
                 <Adventures studio={studio} />
                 <button onClick={close}>Done</button>
             </div>
-            {race && (
-                <>
-                    <button ref={raceButton} className="primary" onClick={() => studio.commit(race)}>
-                        Make shell race
-                    </button>
-                    <small>Race on this island with your drawings. Free play removes the race.</small>
-                </>
-            )}
-            <p>
-                {world.game
-                    ? 'Choose a template to replace this course.'
-                    : 'Pick an editable course, or give your own creations objectives.'}
-            </p>
-            <div className="game-grid">
-                {templates.map((name) => (
-                    <button
-                        ref={name === templates[0] ? templatesStart : undefined}
-                        key={name}
-                        onClick={() => choose(name)}
-                    >
-                        {name}
-                    </button>
-                ))}
-            </div>
-            {!world.game && <NewGame studio={studio} />}
+            <CourseTemplates {...{ race, raceButton, studio, world, templatesStart, choose }} />
         </>
     );
 }
@@ -305,6 +281,46 @@ function Spawn({ terrain, game, patch }: GameSettingsProps & { readonly terrain:
                     />
                 </label>
             ))}
+        </>
+    );
+}
+
+interface CourseTemplatesProps {
+    readonly race: ReturnType<typeof makeShellRace>;
+    readonly raceButton: React.RefObject<HTMLButtonElement | null>;
+    readonly templatesStart: React.RefObject<HTMLButtonElement | null>;
+    readonly studio: Studio;
+    readonly world: FjordWorld;
+    readonly choose: (name: typeof templates[number]) => void;
+}
+function CourseTemplates({ race, raceButton, studio, world, templatesStart, choose }: CourseTemplatesProps) {
+    return (
+        <>
+            {race && (
+                <>
+                    <button ref={raceButton} className="primary" onClick={() => studio.commit(race)}>
+                        Make shell race
+                    </button>
+                    <small>Race on this island with your drawings. Free play removes the race.</small>
+                </>
+            )}
+            <p>
+                {world.game
+                    ? 'Choose a template to replace this course.'
+                    : 'Pick an editable course, or give your own creations objectives.'}
+            </p>
+            <div className="game-grid">
+                {templates.map((name) => (
+                    <button
+                        ref={name === templates[0] ? templatesStart : undefined}
+                        key={name}
+                        onClick={() => choose(name)}
+                    >
+                        {name}
+                    </button>
+                ))}
+            </div>
+            {!world.game && <NewGame studio={studio} />}
         </>
     );
 }

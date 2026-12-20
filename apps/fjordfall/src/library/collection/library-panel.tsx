@@ -51,7 +51,7 @@ interface CollectionProps {
     readonly actions: LibraryActions;
 }
 
-export function LibraryPanel({ studio, close, children, expanded, visible }: LibraryProps) {
+function useLibraryPanel({ studio, close, children, expanded, visible }: LibraryProps) {
     const [open, setOpen] = useState(expanded ?? false);
     const [showFiles, setShowFiles] = useState(false);
     const active = open && (visible ?? true);
@@ -78,6 +78,20 @@ export function LibraryPanel({ studio, close, children, expanded, visible }: Lib
             }
         }
     };
+    return {
+        panel: { account, children, open, setOpen, expanded, setAccount },
+        collection: { busy, notice, versions, actions, active, view, studio, play },
+        backup: { showFiles, setShowFiles, fileSession, message, change }
+    };
+}
+
+export function LibraryPanel(props: LibraryProps) {
+    const model = useLibraryPanel(props);
+    const {
+        panel: { account, children, open, setOpen, expanded, setAccount },
+        collection: { busy, notice, versions, actions, active, view, studio, play },
+        backup: { showFiles, setShowFiles, fileSession, message, change }
+    } = model;
     return (
         <>
             {!account && children}
@@ -129,7 +143,7 @@ export function LibraryPanel({ studio, close, children, expanded, visible }: Lib
     );
 }
 
-function Collection({ versions, actions, ready, children }: CollectionProps) {
+function useCollection({ versions, actions, ready, children }: CollectionProps) {
     const saveHeading = useRef<HTMLHeadingElement>(null);
     const { result, retry } = useWorkingDrafts(actions.studio, versions, ready);
     const heads = versionHeads(versions);
@@ -138,6 +152,29 @@ function Collection({ versions, actions, ready, children }: CollectionProps) {
     const families = Map.groupBy(studio.room ? [] : world.objects, (item) => item.variationFamily);
     families.delete(undefined);
     const count = heads.length + (result?.drafts.length ?? 0);
+    return {
+        children,
+        ready,
+        heads,
+        count,
+        saveHeading,
+        result,
+        families,
+        actions,
+        versions,
+        retry,
+        world,
+        busy,
+        editing,
+        pending,
+        mode,
+        studio
+    };
+}
+
+function Collection(props: CollectionProps) {
+    const model = useCollection(props);
+    const { children, ready, heads, count, saveHeading, result, families, actions, versions, retry } = model;
     return (
         <>
             <div className="library-tools">
@@ -157,6 +194,39 @@ function Collection({ versions, actions, ready, children }: CollectionProps) {
                     </div>
                 )}
             </div>
+            <VersionChanges {...model} />
+
+            {result && !result.incomplete && !count && !families.size && (
+                <>
+                    <button
+                        className="primary"
+                        onClick={() => {
+                            actions.studio.mode('Draw');
+                            actions.close();
+                        }}
+                    >
+                        Draw
+                    </button>
+                    <p>Make a drawing, tap Make 3D, then open Worlds → My library → Save draft.</p>
+                    <small>For saved places, open Play → My worlds from Home.</small>
+                </>
+            )}
+            <Folders heads={heads} versions={versions} actions={actions} />
+            {result && (result.drafts.length > 0 || result.incomplete) && (
+                <WorkingDrafts result={result} actions={actions} retry={retry} />
+            )}
+            <h3 ref={saveHeading} tabIndex={-1}>Save a version</h3>
+            <small>Versions stay in this browser. Open a copy to try changes.</small>
+            <small>Draft keeps the drawing. Creation saves the selected object. World saves the whole scene.</small>
+            <SaveVersionControls actions={actions} versions={versions} />
+        </>
+    );
+}
+function VersionChanges(
+    { families, world, busy, editing, pending, mode, studio, actions }: ReturnType<typeof useCollection>
+) {
+    return (
+        <>
             {families.size > 0 && (
                 <>
                     <h3>Look how it grew · {world.name}</h3>
@@ -187,29 +257,6 @@ function Collection({ versions, actions, ready, children }: CollectionProps) {
                     ))}
                 </>
             )}
-            {result && !result.incomplete && !count && !families.size && (
-                <>
-                    <button
-                        className="primary"
-                        onClick={() => {
-                            actions.studio.mode('Draw');
-                            actions.close();
-                        }}
-                    >
-                        Draw
-                    </button>
-                    <p>Make a drawing, tap Make 3D, then open Worlds → My library → Save draft.</p>
-                    <small>For saved places, open Play → My worlds from Home.</small>
-                </>
-            )}
-            <Folders heads={heads} versions={versions} actions={actions} />
-            {result && (result.drafts.length > 0 || result.incomplete) && (
-                <WorkingDrafts result={result} actions={actions} retry={retry} />
-            )}
-            <h3 ref={saveHeading} tabIndex={-1}>Save a version</h3>
-            <small>Versions stay in this browser. Open a copy to try changes.</small>
-            <small>Draft keeps the drawing. Creation saves the selected object. World saves the whole scene.</small>
-            <SaveVersionControls actions={actions} versions={versions} />
         </>
     );
 }

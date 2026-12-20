@@ -22,7 +22,7 @@ interface Props {
     readonly close: () => void;
 }
 
-export function StoryBoard({ studio, close }: Props) {
+function useStoryDraft({ studio, close }: Props) {
     const { world, mode, busy, target } = studio.snapshot();
     const blank = !world.objects.length && !world.terrain && !world.game;
     const [saved] = useState(() => readStory(world));
@@ -66,6 +66,16 @@ export function StoryBoard({ studio, close }: Props) {
             close();
         }
     }
+    return {
+        idea: { close, blank, theme, allow, choose, anyRoute },
+        cast: { selecting, studio, roles, objects, ids, order, move, pick, arrange },
+        rehearsal: { practise, story, disabled, keep, start }
+    };
+}
+
+export function StoryBoard(props: Props) {
+    const model = useStoryDraft(props);
+    const { idea: { close, blank } } = model;
     return (
         <section className="story-board" aria-label="Picture story">
             <div className="row">
@@ -73,6 +83,21 @@ export function StoryBoard({ studio, close }: Props) {
                 <button onClick={close}>Back to games</button>
             </div>
             {blank && <small>Try three sample drawings. Keep story adds them to this empty world.</small>}
+            <StoryTheme {...model} />
+
+            <StoryCast {...model} />
+
+            <Rehearsal {...model} />
+        </section>
+    );
+}
+function StoryTheme(
+    { idea: { blank, theme, allow, choose, anyRoute }, cast: { pick, arrange }, rehearsal: { practise } }: ReturnType<
+        typeof useStoryDraft
+    >
+) {
+    return (
+        <>
             <label>
                 Story idea<select
                     value={theme}
@@ -102,6 +127,16 @@ export function StoryBoard({ studio, close }: Props) {
                     />Any route · skip the helper and deliver the parcel
                 </label>
             )}
+        </>
+    );
+}
+
+function StoryCast(
+    { idea: { theme, anyRoute, blank }, cast: { selecting, studio, order, roles, objects, ids, pick, move } }:
+        ReturnType<typeof useStoryDraft>
+) {
+    return (
+        <>
             {selecting !== undefined && <button onClick={() => studio.pickTarget()}>Cancel pick</button>}
             {order.filter((slot) => !(theme === 'Delivery' && anyRoute && slot === 0)).map((slot, index) => {
                 const role = roles[slot];
@@ -143,6 +178,16 @@ export function StoryBoard({ studio, close }: Props) {
                     </div>
                 );
             })}
+        </>
+    );
+}
+
+function Rehearsal(
+    { idea: { anyRoute }, cast: { studio, objects }, rehearsal: { practise, story, disabled, keep, start } }:
+        ReturnType<typeof useStoryDraft>
+) {
+    return (
+        <>
             {objects.length < (anyRoute ? 2 : 3) && <small>Place enough drawings in Build to tell your story.</small>}
             {typeof story === 'string' && <small role="alert">{story}</small>}
             <button
@@ -175,6 +220,6 @@ export function StoryBoard({ studio, close }: Props) {
                     </button>
                 </>
             )}
-        </section>
+        </>
     );
 }

@@ -2,6 +2,12 @@ import type { PlayObject } from '../../play/play-object.ts';
 import type { FjordWorld, GroundPoint } from '../../world/fjord-world.ts';
 import { dry, follow } from './rescue-movement.ts';
 
+interface OwlVisit {
+    readonly owl: PlayObject | undefined;
+    readonly point: GroundPoint;
+    readonly y: number;
+    readonly near: (goal: GroundPoint, radius: number) => boolean;
+}
 export class OwlRescue {
     private seenTree = false;
     private rescued = false;
@@ -10,12 +16,7 @@ export class OwlRescue {
     constructor(world: FjordWorld) {
         this.world = world;
     }
-    visit(
-        owl: PlayObject | undefined,
-        point: GroundPoint,
-        y: number,
-        near: (goal: GroundPoint, radius: number) => boolean
-    ) {
+    visit({ owl, point, y, near }: OwlVisit) {
         if (!this.rescued && owl && !owl.broken && !owl.heldBy && !owl.carrier) {
             if (!this.carrying && near(owl.box, 1.45) && Math.abs(y - owl.elevation) < 1) {
                 if (dry(this.world, owl.box, owl.elevation)) {

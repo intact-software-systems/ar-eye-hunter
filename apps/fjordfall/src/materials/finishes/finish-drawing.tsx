@@ -64,7 +64,7 @@ export function FinishDrawing({ studio, item, kept }: FinishProps) {
 
 const names = Object.keys(finishes) as (keyof typeof finishes)[];
 
-function FinishDialog(props: ShapeDialogProps & FinishProps) {
+function useFinishPreview(props: ShapeDialogProps & FinishProps) {
     const { item, studio, close, kept } = props;
     const dialog = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => dialog.current?.showModal(), []);
@@ -84,16 +84,7 @@ function FinishDialog(props: ShapeDialogProps & FinishProps) {
     const colours = useMemo(() => effectTargets(item, source).filter((t) => t.count), [item, source]);
     const unlocked = useMemo(() => colours.filter((t) => !t.protectedBy && (!ink || ink === t.ink)), [ink, colours]);
     const targets = useMemo(() => {
-        // Broad reflections hide small marks. Start on the largest unlocked colour.
-        if (!ink && (choice === 'Glass' || choice === 'Metal' || choice === 'Jelly')) {
-            return unlocked.slice(0, 1);
-        }
-        if (ink || choice !== 'Magical') {
-            return unlocked;
-        }
-        // Relative to the largest unlocked patch, so even a tiny drawing gets some stardust.
-        const largest = Math.max(0, ...unlocked.map((t) => t.count));
-        return unlocked.filter((t) => t.count >= largest / 10);
+        return finishTargets(unlocked, ink, choice);
     }, [ink, choice, unlocked]);
     const styles = new Set(targets.map((t) => item.paintProperties?.[t.ink]?.style));
     const current = styles.size === 1 ? names.find((name) => styles.has(finishes[name])) : undefined;
@@ -126,6 +117,19 @@ function FinishDialog(props: ShapeDialogProps & FinishProps) {
         const label = current ?? style;
         status = styles.size === 1 && label ? 'Already ' + label.toLowerCase() : 'Mixed finishes';
     }
+    return {
+        panel: { dialog, close, turn, angle, unchanged, held, apply, preview, studio },
+        lighting: { dusk, notice, status, ink, select, pick, colours, item, compare, dim },
+        material: { targets, choice, current, soften, smooth, selected }
+    };
+}
+
+function FinishDialog(props: ShapeDialogProps & FinishProps) {
+    const model = useFinishPreview(props);
+    const {
+        panel: { dialog, close, turn, angle, unchanged, held, apply, preview, studio },
+        lighting: { dusk, notice, status, ink, select, pick, colours, item, compare, dim }
+    } = model;
     return (
         <dialog ref={dialog} className="finish-drawing" aria-label="Try finishes" onCancel={close}>
             <div>
@@ -166,6 +170,19 @@ function FinishDialog(props: ShapeDialogProps & FinishProps) {
                 <ComparePlain compare={compare} />
                 <button onClick={() => dim(!dusk)}>{dusk ? 'Daylight' : 'Dusk'}</button>
             </div>
+            <FinishStyles {...model} />
+        </dialog>
+    );
+}
+function FinishStyles(
+    {
+        panel: { unchanged },
+        lighting: { pick, item },
+        material: { targets, choice, current, soften, smooth, selected }
+    }: ReturnType<typeof useFinishPreview>
+) {
+    return (
+        <>
             <div>
                 {names.filter((name) => !(name in materials)).map((name) => (
                     <button
@@ -211,6 +228,23 @@ function FinishDialog(props: ShapeDialogProps & FinishProps) {
                     {Object.keys(materials).map((name) => <option key={name}>{name}</option>)}
                 </select>
             </div>
-        </dialog>
+        </>
     );
+}
+
+function finishTargets(
+    unlocked: ReturnType<typeof effectTargets>,
+    ink: number,
+    choice: keyof typeof finishes | undefined
+) {
+    // Broad reflections hide small marks. Start on the largest unlocked colour.
+    if (!ink && (choice === 'Glass' || choice === 'Metal' || choice === 'Jelly')) {
+        return unlocked.slice(0, 1);
+    }
+    if (ink || choice !== 'Magical') {
+        return unlocked;
+    }
+    // Relative to the largest unlocked patch, so even a tiny drawing gets some stardust.
+    const largest = Math.max(0, ...unlocked.map((t) => t.count));
+    return unlocked.filter((t) => t.count >= largest / 10);
 }

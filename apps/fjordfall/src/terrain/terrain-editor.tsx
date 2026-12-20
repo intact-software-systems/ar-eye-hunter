@@ -240,35 +240,7 @@ function BrushControls({ studio, tool, terrain, save }: BrushProps) {
                 Tap a spot on the map, then apply the brush. Paint a continuous Road under both ends of a walk to guide
                 friends around bends.
             </small>
-            <details
-                onToggle={({ currentTarget }) => {
-                    if (currentTarget.open) {
-                        currentTarget.scrollIntoView({ block: 'nearest' });
-                    }
-                }}
-            >
-                <summary>Coordinates</summary>
-                <small>Adjust Y to dig or place a block underground.</small>
-                <div className="row">
-                    {(['x', 'y', 'z'] as const).map((axis) => (
-                        <label key={axis}>
-                            {axis}
-                            <input
-                                aria-label={'Terrain ' + axis.toUpperCase()}
-                                type="number"
-                                value={tool.center[axis]}
-                                onChange={(e) => {
-                                    const coordinate = Math.max(
-                                        -1000,
-                                        Math.min(1000, Math.floor(Number(e.target.value)))
-                                    );
-                                    studio.terrainTool({ ...tool, center: { ...tool.center, [axis]: coordinate } });
-                                }}
-                            />
-                        </label>
-                    ))}
-                </div>
-            </details>
+            <BrushCoordinates tool={tool} studio={studio} />
         </section>
     );
 }
@@ -301,6 +273,42 @@ function EnvironmentControls({ terrain, save }: EnvironmentProps) {
                     onChange={(e) => save({ ...terrain, fog: Number(e.target.value) })}
                 />
             </label>
+        </>
+    );
+}
+
+function BrushCoordinates({ tool, studio }: Pick<BrushProps, 'tool' | 'studio'>) {
+    return (
+        <>
+            <details
+                onToggle={({ currentTarget }) => {
+                    if (currentTarget.open) {
+                        currentTarget.scrollIntoView({ block: 'nearest' });
+                    }
+                }}
+            >
+                <summary>Coordinates</summary>
+                <small>Adjust Y to dig or place a block underground.</small>
+                <div className="row">
+                    {(['x', 'y', 'z'] as const).map((axis) => (
+                        <label key={axis}>
+                            {axis}
+                            <input
+                                aria-label={'Terrain ' + axis.toUpperCase()}
+                                type="number"
+                                value={tool.center[axis]}
+                                onChange={(e) => {
+                                    const coordinate = Math.max(
+                                        -1000,
+                                        Math.min(1000, Math.floor(Number(e.target.value)))
+                                    );
+                                    studio.terrainTool({ ...tool, center: { ...tool.center, [axis]: coordinate } });
+                                }}
+                            />
+                        </label>
+                    ))}
+                </div>
+            </details>
         </>
     );
 }

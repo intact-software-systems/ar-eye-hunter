@@ -74,7 +74,7 @@ export function KeepCrossing({ studio }: { studio: Studio; }) {
         );
     }
     const homes = view.worlds.filter((world) => world.terrain && !world.game && !challengeName(world));
-    const span = choice?.span;
+
     return (
         <>
             <button onClick={() => dialog.current?.showModal()}>Keep crossing</button>
@@ -93,39 +93,55 @@ export function KeepCrossing({ studio }: { studio: Studio; }) {
                     Create Story Harbour
                 </button>
                 <p>Light the lighthouse to send the mail boat. Use the gold lever to lift the bridge.</p>
-                {homes.length > 0 && (
-                    <>
-                        <p>Or pick a landscape to look for a gap near the centre.</p>
-                        {homes.map((home) => (
-                            <button
-                                key={home.id}
-                                aria-pressed={home === choice?.home}
-                                onClick={() => choose({ home, span: proposedCrossing(home) })}
-                            >
-                                {portalLabel(home, view.worlds)}
-                            </button>
-                        ))}
-                        {choice && (span
-                            ? (
-                                <>
-                                    <p>
-                                        Wooden deck from ({Math.floor(span.start.x)},{' '}
-                                        {Math.floor(span.start.z)}) to ({Math.floor(span.end.x)},{' '}
-                                        {Math.floor(span.end.z)}). You can Undo in Build.
-                                    </p>
-                                    <button
-                                        className="primary"
-                                        disabled={!canSwitchWorld(view)}
-                                        onClick={() => void keepCrossing(studio, choice)}
-                                    >
-                                        Build in {choice.home.name}
-                                    </button>
-                                </>
-                            )
-                            : <p role="status">No clear gap nearby. Try another landscape.</p>)}
-                    </>
-                )}
+                <CrossingDestination {...{ studio, homes, choice, choose, view }} />
             </dialog>
+        </>
+    );
+}
+
+interface DestinationProps {
+    readonly studio: Studio;
+    readonly homes: FjordWorld[];
+    readonly choice: Proposal | undefined;
+    readonly choose: (choice: Proposal) => void;
+    readonly view: ReturnType<Studio['snapshot']>;
+}
+function CrossingDestination({ view, studio, homes, choice, choose }: DestinationProps) {
+    const span = choice?.span;
+    return (
+        <>
+            {homes.length > 0 && (
+                <>
+                    <p>Or pick a landscape to look for a gap near the centre.</p>
+                    {homes.map((home) => (
+                        <button
+                            key={home.id}
+                            aria-pressed={home === choice?.home}
+                            onClick={() => choose({ home, span: proposedCrossing(home) })}
+                        >
+                            {portalLabel(home, view.worlds)}
+                        </button>
+                    ))}
+                    {choice && (span
+                        ? (
+                            <>
+                                <p>
+                                    Wooden deck from ({Math.floor(span.start.x)},{' '}
+                                    {Math.floor(span.start.z)}) to ({Math.floor(span.end.x)},{' '}
+                                    {Math.floor(span.end.z)}). You can Undo in Build.
+                                </p>
+                                <button
+                                    className="primary"
+                                    disabled={!canSwitchWorld(view)}
+                                    onClick={() => void keepCrossing(studio, choice)}
+                                >
+                                    Build in {choice.home.name}
+                                </button>
+                            </>
+                        )
+                        : <p role="status">No clear gap nearby. Try another landscape.</p>)}
+                </>
+            )}
         </>
     );
 }

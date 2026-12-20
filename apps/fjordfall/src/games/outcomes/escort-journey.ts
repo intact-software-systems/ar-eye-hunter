@@ -4,6 +4,12 @@ import type { GameDefinition } from '../game-definition.ts';
 import type { GameSession } from '../session/game-session.ts';
 import { move, near } from './adventure-movement.ts';
 
+interface EscortRoute {
+    readonly frame: GameSession.Tick;
+    readonly home: PlayObject;
+    readonly lift: PlayObject | undefined;
+    readonly village: boolean;
+}
 export class EscortJourney {
     private readonly arrived = new Set<string>();
     instruction = '';
@@ -38,12 +44,17 @@ export class EscortJourney {
             }
         }
         if (this.escort && this.passenger) {
-            this.travel(frame, home, migration ? undefined : second, outcome === 'The Floating Village');
+            this.travel({
+                frame,
+                home,
+                lift: migration ? undefined : second,
+                village: outcome === 'The Floating Village'
+            });
         }
         this.progress = 'Home ' + this.arrived.size + ' / ' + group.length;
         return this.arrived.size === group.length;
     }
-    private travel(frame: GameSession.Tick, home: PlayObject, lift: PlayObject | undefined, village: boolean) {
+    private travel({ frame, home, lift, village }: EscortRoute) {
         const player = this.escort!;
         const actor = this.passenger!;
         if (!frame.players.includes(player) || actor.heldBy || actor.carrier) {

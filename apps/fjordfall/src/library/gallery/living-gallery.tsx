@@ -51,7 +51,7 @@ interface ExhibitProps {
     readonly close: () => void;
 }
 
-function Exhibit({ item, children, close }: ExhibitProps) {
+function useExhibit({ item, children, close }: ExhibitProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     useEffect(() => dialog.current?.showModal(), []);
     const [playing, play] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -91,6 +91,12 @@ function Exhibit({ item, children, close }: ExhibitProps) {
         view.atlas.animate(tick / 60, false);
         view.draw({ lift: .32, yaw: angle * Math.PI / 180, roll: 0 }, 'Day');
     }, [stage, item, angle, tick]);
+    return { dialog, close, failed, canvas, children, play, playing, angle, turn, tick };
+}
+
+function Exhibit(props: ExhibitProps) {
+    const model = useExhibit(props);
+    const { dialog, close, failed, canvas, children, play, playing, angle, turn, tick } = model;
     return (
         <dialog
             ref={dialog}

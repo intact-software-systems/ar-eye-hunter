@@ -90,7 +90,8 @@ export class VillageAdventures {
         if (swimmer && swimmer.item.swim && !swimmer.broken) {
             return this.discover(swimmer.box, swimmer.elevation);
         }
-        return this.owl.visit(this.objects.get('tree-owl'), point, y, near) ?? this.visitHare(point, y, near) ??
+        return this.owl.visit({ owl: this.objects.get('tree-owl'), point, y, near }) ??
+            this.visitHare(point, y, near) ??
             this.visitMarket(point, y, near) ??
             this.discover(point, y);
     }
