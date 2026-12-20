@@ -34,7 +34,7 @@ export class VillageGathering extends THREE.Group {
         super();
         for (const item of world.objects) {
             const role = item.villageUse;
-            if (role !== 'Garden' && role !== 'Playground' && role !== 'Fountain') {
+            if (role !== 'Garden' && role !== 'Playground' && role !== 'Fountain' && role !== 'Shelter') {
                 continue;
             }
             const guest = role === 'Garden' ? new Butterfly() : rabbit();
@@ -45,7 +45,7 @@ export class VillageGathering extends THREE.Group {
             this.visits.push({
                 id: item.id,
                 base: bounds.bottom,
-                top: bounds.top - bounds.bottom,
+                top: role === 'Shelter' ? 0 : bounds.top - bounds.bottom,
                 guest,
                 play: role === 'Playground'
             });
@@ -73,9 +73,14 @@ export class VillageGathering extends THREE.Group {
             }
             const phase = reduced ? 0 : frame.tick * .06;
             const wing = guest instanceof Butterfly;
-            const lift = wing ? .46 + .18 * Math.sin(phase) : play ? .52 * Math.abs(Math.sin(phase)) : 0;
-            guest.position.set(pose.x + (wing ? .45 * Math.cos(phase) : 0), pose.y + top + lift, pose.z);
-            guest.rotation.z = wing ? .32 * Math.sin(phase * 3) : 0;
+            const flight = Math.max(0, Math.min(1, .5 - 1.2 * Math.cos(phase * .64)));
+            const lift = wing
+                ? .12 + flight * (.46 + .18 * Math.sin(phase))
+                : play
+                ? .52 * Math.abs(Math.sin(phase))
+                : 0;
+            guest.position.set(pose.x + (wing ? .45 * flight * Math.cos(phase) : 0), pose.y + top + lift, pose.z);
+            guest.rotation.z = wing ? .32 * flight * Math.sin(phase * 3) : 0;
             guest.rotation.x = !wing && !play ? .2 + .16 * Math.sin(phase) : 0;
         }
     }

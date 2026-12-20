@@ -6,6 +6,8 @@ import { groundLevel, terrainCell } from '../terrain/voxel-world.ts';
 import { createObject, type FjordWorld, type GroundPoint, type WorldObject } from '../world/fjord-world.ts';
 import { GiantAwakening, sleepingFaceDrawing } from './creative/sleeping-giant.ts';
 
+import { findWonder } from './village-invitations.ts';
+
 export function villageLandmarks(world: FjordWorld): WorldObject[] {
     function drawing(
         id: string,
@@ -67,6 +69,7 @@ function follow(actor: PlayObject, point: GroundPoint, y: number) {
 }
 export class VillageAdventures {
     readonly music: GiantAwakening;
+    private readonly discoveries = new Set<string>();
     private awake = false;
     private crossed = false;
     private bank = false;
@@ -92,6 +95,20 @@ export class VillageAdventures {
             this.awake = true;
             return 'The giant is awake!';
         }
+        return this.visitOwl(point, y, near) ?? this.visitHare(point, y, near) ?? this.visitMarket(point, y, near) ??
+            this.discover(point, y);
+    }
+    private discover(point: GroundPoint, y: number) {
+        for (const id of ['cliff-star', 'tide-garden']) {
+            const goal = this.objects.get(id);
+            if (goal && !this.discoveries.has(id) && findWonder(goal, point, y)) {
+                this.discoveries.add(id);
+                goal.lit = true;
+                return id === 'cliff-star' ? 'You found the cliff glint!' : 'You found the tide garden!';
+            }
+        }
+    }
+    private visitOwl(point: GroundPoint, y: number, near: (goal: GroundPoint, radius: number) => boolean) {
         const owl = this.objects.get('tree-owl');
         if (!this.rescued && owl && !owl.broken && !owl.heldBy && !owl.carrier) {
             if (!this.carrying && near(owl.box, 1.45) && Math.abs(y - owl.elevation) < 1) {
@@ -119,6 +136,8 @@ export class VillageAdventures {
                 return 'A friend is stuck up the tree!';
             }
         }
+    }
+    private visitHare(point: GroundPoint, y: number, near: (goal: GroundPoint, radius: number) => boolean) {
         const hare = this.objects.get('lost-hare');
         const home = this.objects.get('workshop');
         if (
@@ -138,6 +157,8 @@ export class VillageAdventures {
                 }
             }
         }
+    }
+    private visitMarket(point: GroundPoint, y: number, near: (goal: GroundPoint, radius: number) => boolean) {
         const market = this.objects.get('market');
         if (!this.crossed && market && !market.broken) {
             if (!this.bank && point.z >= 4 && dry(this.world, point, y)) {

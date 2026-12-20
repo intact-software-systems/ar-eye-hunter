@@ -45,3 +45,38 @@ test('keep a picnic after Pip crosses and revisit the blanket offline', async ({
     const { world } = await worldFile(page);
     expect(world.objects.filter((item) => item.name === 'Picnic blanket')).toHaveLength(1);
 });
+
+test('try a motor, remove only the motor and take a quiet break offline', async ({ page, context }) => {
+    await page.goto('/');
+    async function open() {
+        await button(page, 'Quick build').click();
+        await page.getByText('Village', { exact: true }).click();
+    }
+    await button(page, 'Choose world').click();
+    await button(page, 'Little Fjord Village').click();
+    for (const label of ['Add glint and garden', 'Set out workshop wheel', 'Fit wheel motor', 'Reset wheel motor']) {
+        await open();
+        await button(page, label).click({ timeout: 4500 });
+        await expect(button(page, 'Saved')).toBeVisible();
+        await button(page, 'Resume play').click();
+    }
+    await open();
+    await button(page, 'Quiet village').click();
+    await expect(button(page, 'Show residents')).toBeEnabled();
+    await expect(button(page, 'Fit wheel motor')).toHaveCount(0);
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await context.setOffline(true);
+    await page.reload();
+    await button(page, 'Enter world').click();
+    await open();
+    await button(page, 'Show residents').click();
+    await expect(button(page, 'Fit wheel motor')).toBeVisible();
+    await button(page, 'Back').click();
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    expect(world.objects.some((item) => item.id === 'cliff-star')).toBe(true);
+    expect(world.objects.some((item) => item.id === 'tide-garden')).toBe(true);
+    expect(world.objects.find((item) => item.id === 'practice-wheel')?.parts?.[0].ability).toBe('Manual');
+});

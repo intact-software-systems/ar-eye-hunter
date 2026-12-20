@@ -35,3 +35,27 @@ it('caps the gathering and tracks a moved garden, even without animation', () =>
         visitors.dispose();
     }
 });
+
+it('rests on the garden, shelters at ground level and leaves when the drawings disappear', () => {
+    const world = littleFjordVillage('rest');
+    const base = villagePlank(world);
+    const objects = (['Garden', 'Shelter'] as const).map((villageUse, i) => ({ ...base, villageUse, id: String(i), x: i * 4, z: 6 }));
+    const project = { ...world, objects };
+    const visitors = new VillageGathering(project);
+    new Group().add(visitors);
+    const frame = new SoloPlay(project).advance(0, idleInput);
+    try {
+        visitors.update(frame, true);
+        expect(visitors.children).toHaveLength(2);
+        const [wing, rabbit] = visitors.children;
+        expect(rabbit.position.y).toBeCloseTo(frame.poses[1].y);
+        const resting = wing.position.y;
+        visitors.update({ ...frame, tick: 60 }, false);
+        expect(wing.position.y).toBeGreaterThan(resting);
+        visitors.update({ ...frame, poses: [] }, true);
+        expect(visitors.children.some((child) => child.visible)).toBe(false);
+    }
+    finally {
+        visitors.dispose();
+    }
+});

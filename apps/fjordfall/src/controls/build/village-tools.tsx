@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 
 import { isLittleFjordVillage, villagePlank } from '../../games/little-fjord-village.ts';
-import { packBasket, spreadBlanket } from '../../games/picnic.ts';
 import { openForBusiness } from '../../games/village-business.ts';
 import { villageUses } from '../../library/village/village-part.ts';
 import { assignUse, seatFits } from '../../play/village-use.ts';
 import { villageCrossing } from '../../play/village-walk.ts';
-import { useResidentChoice } from '../../terrain/resident-choice.tsx';
+import { VillageInvitations } from './village-invitations.tsx';
+
 import { replaceObject } from '../../world/fjord-world.ts';
 import type { FjordWorld, GroundPoint, WorldObject } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
@@ -41,7 +41,7 @@ export function VillageTools({ studio, remember, close, ready }: Tools) {
     if (studio.room || !crossing) {
         return null;
     }
-    function keep(next: FjordWorld | undefined) {
+    function keep(next: FjordWorld | undefined, hint = 'Resume play to visit the market. Undo returns your drawing.') {
         if (!next) {
             message('Leave both ends clear. Use a solid, flat drawing at least ten blocks long and four wide.');
             return;
@@ -58,76 +58,41 @@ export function VillageTools({ studio, remember, close, ready }: Tools) {
         close();
         studio.mode('Build');
         if (studio.snapshot().world === world && studio.commit(next)) {
-            studio.message('Resume play to visit the market. Undo returns your drawing.');
+            studio.message(hint);
         }
     }
 
     return (
         <details>
             <summary>Village</summary>
-            <VillageResidents id={world.id} />
+
             <p role="status">{notice || crossing.hint}</p>
-            <Picnic world={world} keep={keep} ready={ready} />
+            <VillageInvitations world={world} keep={keep} ready={ready} />
             <MarketVisit world={world} ready={ready} keep={keep} />
-            {crossing.route && !world.objects.some((item) => item.id === 'port-lever') && (
-                <button
-                    onClick={() => {
-                        const next = openForBusiness(world);
-                        if (next) {
-                            keep(next);
-                        }
-                        else {
-                            message('Clear the workshop road and check the harbour light.');
-                        }
-                    }}
-                >
-                    Add café, cart and harbour switch
-                </button>
-            )}
-            {!crossing.route && (
-                <>
-                    <button onClick={() => keep(tryDeck(world, { ...villagePlank(world), id: studio.nextId() }))}>
-                        Lay a pine plank
+            {crossing.route && !world.objects.some((item) => item.id === 'port-lever') &&
+                (
+                    <button
+                        onClick={() => {
+                            const next = openForBusiness(world);
+                            if (next) {
+                                keep(next);
+                            }
+                            else {
+                                message('Clear the workshop road and check the harbour light.');
+                            }
+                        }}
+                    >
+                        Add café, cart and harbour switch
                     </button>
-                </>
+                )}
+            {!crossing.route && (
+                <button onClick={() => keep(tryDeck(world, { ...villagePlank(world), id: studio.nextId() }))}>
+                    Lay a pine plank
+                </button>
             )}
             <VillageJobs world={world} keep={keep} message={message} />
         </details>
     );
-}
-
-function Picnic(
-    { world, keep, ready }: {
-        readonly world: FjordWorld;
-        readonly keep: (next: FjordWorld) => void;
-        readonly ready: boolean;
-    }
-) {
-    const residents = useResidentChoice();
-    if (!residents.visible || world.objects.some((item) => item.id === 'picnic-blanket')) {
-        return null;
-    }
-    const packed = world.objects.some((item) => item.id === 'picnic-basket');
-    if (ready) {
-        return <button onClick={() => keep(spreadBlanket(world))}>Keep the picnic at the market</button>;
-    }
-    if (packed) {
-        return (
-            <p>
-                Carry the basket by the workshop or lift it with a machine. Set it down within two metres of the market,
-                then open Village.
-            </p>
-        );
-    }
-    return <button onClick={() => keep(packBasket(world))}>Pack a picnic basket</button>;
-}
-
-function VillageResidents({ id }: { readonly id: string; }) {
-    const residents = useResidentChoice();
-    if (residents.visible) {
-        return null;
-    }
-    return <button disabled={residents.busy} onClick={() => residents.setWorld(id, true)}>Show residents</button>;
 }
 
 interface Jobs {
