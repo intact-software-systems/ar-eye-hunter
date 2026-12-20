@@ -49,7 +49,7 @@ export function Inspector(props: InspectorProps) {
         );
     }
     return (
-        <BuildTray key={pending ? 'placing' : 'editing'} studio={studio}>
+        <BuildTray audio={props.audio} key={pending ? 'placing' : 'editing'} studio={studio}>
             {pending
                 ? <Placement studio={studio} item={pending} />
                 : <WorkspaceTools {...props} focusSelection={!!arrival} list={list} chooseList={chooseList} />}

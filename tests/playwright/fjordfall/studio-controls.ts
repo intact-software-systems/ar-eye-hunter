@@ -25,7 +25,7 @@ export function button(page: Page, name: string) {
         return control.or(page.getByRole('button', { name: 'Bring into my world', exact: true }));
     }
     if (name === 'Place') {
-        return control.or(page.locator('.placement-actions').getByRole('button', { name: 'Keep here', exact: true }));
+        return control.or(page.locator('.placement-actions').getByRole('button', { name: /^(Place|Move) here$/ }));
     }
     if (
         ['Take flight', 'Start driving', 'Start walking', 'Start crawling', 'Visit building', 'Set sail'].includes(name)

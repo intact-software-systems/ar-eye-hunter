@@ -6,7 +6,9 @@ import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { WorkspaceTabs } from '../../../../apps/fjordfall/src/world/history/workspace-tabs.ts';
+import { findSpot } from '../../../../apps/fjordfall/src/world/release/find-spot.ts';
 import { computePlacementPreview, openStudioView } from '../../../../apps/fjordfall/src/world/studio-view.ts';
+import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const island = { ...createWorld('bay'), terrain: starterTerrain('Archipelago'), sketch: createTrout() };
 const bank = { x: 0, z: 6 };
@@ -85,4 +87,21 @@ it('rechecks the waterline when turning a boat at the same coordinates', () => {
     expect(computePlacementPreview(island, 'new', { pending: boat }).invalid).toBe('');
     const turned = { ...boat, turns: 1 };
     expect(computePlacementPreview(world, 'move', { pending: turned }).invalid).toMatch(/water/i);
+});
+
+it.each(['Drive', 'Float'] as const)('allows Fly with %s at an Air spot until flight is removed', (power) => {
+    const hybrid = setAbility(setAbility(resident, power, true), 'Fly', true);
+    const pending = findSpot(island, { pending: hybrid }, 'Air');
+    if (typeof pending === 'string') {
+        throw Error(pending);
+    }
+    const world = { ...island, objects: [pending] };
+    expect(pending.height).toBe(4);
+    expect(validateWorld(world)).toEqual([]);
+    expect.soft(computePlacementPreview(island, 'new', { pending }).invalid).toBe('');
+    expect.soft(computePlacementPreview({ ...island, objects: [hybrid] }, 'move', { pending }).invalid).toBe('');
+    const grounded = setAbility(pending, 'Fly', false);
+    expect(computePlacementPreview(world, 'move', { pending: grounded }).invalid).toMatch(power === 'Drive' ? /land/i : /water/i);
+    const wrongSurface = { ...hybrid, ...(power === 'Drive' ? water : bank), height: 0 };
+    expect(computePlacementPreview(island, 'new', { pending: wrongSurface }).invalid).toMatch(power === 'Drive' ? /land/i : /water/i);
 });

@@ -6,7 +6,14 @@ for (const choice of ['Come with me', 'Stay here']) {
     test(choice + ' remembers one lagoon friend and lets me change my mind offline', async ({ page }) => {
         await page.goto('/');
         for (
-            const name of ['Start drawing', 'Try the trout', 'Wake up', 'Keep movement', 'Bring to life', 'Step ashore']
+            const name of [
+                'Start drawing',
+                'Try the trout',
+                'Wake up',
+                'Keep movement',
+                'Bring to life',
+                'Step ashore in new Archipelago'
+            ]
         ) {
             await button(page, name).click();
         }

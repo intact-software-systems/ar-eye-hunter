@@ -113,7 +113,7 @@ test('show face and companion alongside the six quick starts in short landscape'
             'Walk now',
             'Crawl now',
             'Swim now',
-            'Step ashore',
+            'Step ashore in new Archipelago',
             'Face',
             'Make a friend'
         ]

@@ -344,11 +344,11 @@ test('Home library separates two saved creatures from the autosave and highlight
     await button(page, 'My library').click();
     const cards = page.getByRole('article');
     await expect(cards.filter({ hasText: 'Draft · 1 object' })).toHaveCount(2);
-    await expect(cards.filter({ hasText: 'Autosaved · Archipelago' })).toHaveCount(1);
+    await expect(cards.filter({ hasText: 'Autosaved · Fjordfall' })).toHaveCount(1);
     await picture(page, 'library-saved-and-autosaved');
     const count = page.getByText('2 saved · 1 autosave', { exact: true });
     await expect(count).toBeInViewport();
-    const visit = button(page, 'Visit in Archipelago');
+    const visit = button(page, 'Visit in Fjordfall');
     await expect(visit).toHaveCount(2);
     await expect(visit.first()).toHaveCSS('background-color', 'rgb(96, 237, 195)');
     await expect(page.getByText(/Choose Edit world to place a copy/)).toHaveCount(2);
@@ -378,7 +378,7 @@ test('Home library distinguishes visiting the placed fish from trying a copy', a
     await expect(button(page, 'Dive')).toBeVisible();
     await button(page, 'Home screen').click();
     await button(page, 'My library').click();
-    const visit = button(page, 'Visit in Archipelago');
+    const visit = button(page, 'Visit in Fjordfall');
     await expect(visit).toBeEnabled({ timeout: 3000 });
     await visit.click();
     await expect(button(page, 'Follow fish')).toBeVisible();
@@ -431,7 +431,7 @@ test('edit a resident from Home without placing a third fish or losing unfinishe
     await button(page, 'My library').click();
     const card = page.getByRole('article').filter({ has: page.getByText('Guppy', { exact: true }) });
     await expect(card.getByRole('button', { name: 'Edit a copy' })).toBeEnabled();
-    await card.getByRole('button', { name: 'Edit in Archipelago' }).click({ timeout: 3000 });
+    await card.getByRole('button', { name: 'Edit in Fjordfall' }).click({ timeout: 3000 });
     await expect(name).toHaveValue('Guppy');
     await name.fill('Sunrise');
     await name.press('Enter');
@@ -601,7 +601,7 @@ test('distinguish two Ripple drawings, try one and visit the other', async ({ pa
     for (const index of [0, 1]) {
         const card = cards.nth(index);
         await expect(card.getByRole('img', { name: 'Ripple' })).toBeInViewport({ ratio: .98 });
-        await expect(card.getByText('Lives in Archipelago')).toBeVisible();
+        await expect(card.getByText('Lives in Fjordfall')).toBeVisible();
         await expect(card.getByText('Gallery ' + (index + 1))).toBeVisible();
     }
     await button(page, 'Living gallery').click();
@@ -634,7 +634,7 @@ test('distinguish two Ripple drawings, try one and visit the other', async ({ pa
     await expect(trial).toBeFocused();
     expect(await readVersion(page, cards.first())).toEqual(first);
     expect(await readVersion(page, cards.last())).toEqual(second);
-    await cards.nth(plain).getByRole('button', { name: 'Visit in Archipelago' }).click();
+    await cards.nth(plain).getByRole('button', { name: 'Visit in Fjordfall' }).click();
     await expect(button(page, 'Follow fish')).toBeVisible();
     await expectResidentArrival(page, 'Ripple', 0);
     const { world } = await worldFile(page);

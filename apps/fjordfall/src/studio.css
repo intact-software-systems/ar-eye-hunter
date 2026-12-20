@@ -1191,3 +1191,17 @@ dialog.field-guide[open] > .row:first-child {
     dialog[open]:is(.exploration-map, .field-guide) { padding-block: 6px; gap: var(--tool-gap); }
     dialog.field-guide[open] > .row:first-child { top:-6px; }
 }
+
+.selection-actions[data-powers=true] {
+    grid-template-columns:repeat(5,minmax(44px,1fr));
+}
+.selection-actions[data-powers=true] > button,
+.selection-actions[data-powers=true] > .sheet button {
+    min-width:44px;
+    min-height:44px;
+    font-size:13px;
+    overflow-wrap:anywhere;
+}
+.collapsed .selection-actions[data-powers=true] { grid-template-columns:repeat(2,minmax(44px,1fr)); }
+.collapsed .selection-actions[data-powers=true] > button:only-of-type { grid-column:1; }
+.collapsed .selection-actions[data-powers=true] > .sheet { grid-column:2; }

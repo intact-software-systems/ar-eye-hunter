@@ -50,6 +50,7 @@ function surface(studio: Studio) {
         showSculptFootprint() {},
         ground: vi.fn(),
         placement: vi.fn(),
+        pickCreations: ({ x }: { x: number; }) => x < 0 ? [] : [fish.id],
         pick: ({ x }: { x: number; }) => x < 0 ? undefined : { id: 'fish', block: (studio.snapshot().tool === 'Add' ? 4096 : 0) + x / 10, face: 4 },
         inRectangle: () => [],
         yaw: 0,

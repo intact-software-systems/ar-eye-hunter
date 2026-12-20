@@ -16,7 +16,7 @@ export function updateFloor(player: Participant, space: PlaySpace, box: Footprin
         return;
     }
     const driver = player.driver;
-    if (!space.terrain && driver?.item.abilities?.enabled.includes('Float')) {
+    if (!space.terrain && driver && (driver.material === 'Wood' || driver.item.abilities?.enabled.includes('Float'))) {
         const floor = coveFloor(driver.item, box);
         if (driver.flying) {
             driver.altitude += driver.floor - floor;

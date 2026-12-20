@@ -1,3 +1,4 @@
+import { CreationChoice } from '../actions/creation-choice.tsx';
 import { useEffect, useRef } from 'react';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
@@ -43,6 +44,12 @@ export function CreationActions({ studio, scene, item, dismiss }: Props) {
             </div>
             {mode === 'Build' && !partTool && !editing && (
                 <>
+                    {!studio.room && !studio.snapshot().world.game && (
+                        <div className="row">
+                            <button onClick={() => studio.playResident(item)}>Play</button>
+                            <button onClick={() => void studio.editPowers()}>Powers</button>
+                        </div>
+                    )}
                     <button className="primary" disabled={leased} onClick={() => void studio.editCreation()}>
                         Edit creation
                     </button>
@@ -65,6 +72,29 @@ export function CreationActions({ studio, scene, item, dismiss }: Props) {
                 </div>
             )}
             <button onClick={dismiss}>Close</button>
+        </dialog>
+    );
+}
+
+export function ChooseCreation({ studio, ids, dismiss }: {
+    readonly studio: Studio;
+    readonly ids: string[];
+    readonly dismiss: () => void;
+}) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const { world } = studio.snapshot();
+    const items = ids.flatMap((id) => world.objects.filter((item) => item.id === id));
+    useEffect(() => {
+        const modal = dialog.current!;
+        modal.showModal();
+        return () => modal.close();
+    }, []);
+    return (
+        <dialog ref={dialog} aria-label="Which creation?" onCancel={dismiss}>
+            <CreationChoice items={items} close={dismiss} choose={(item) => {
+                studio.select(item.id);
+                dismiss();
+            }} />
         </dialog>
     );
 }

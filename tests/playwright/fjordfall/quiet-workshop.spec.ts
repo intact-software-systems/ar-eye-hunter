@@ -26,5 +26,5 @@ test('the sculpture gets a stable way back and a single primary placement action
     await expect(page.getByRole('button', { name: /Fly copy/ })).toBeVisible();
     await button(page, 'Hide tools').click();
     await button(page, 'Bring into my world').click();
-    await expect(button(page, 'Keep here')).toBeVisible();
+    await expect(button(page, 'Place here')).toBeVisible();
 });

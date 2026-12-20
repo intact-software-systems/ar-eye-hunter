@@ -29,7 +29,7 @@ export function PowerPicker(props: PowerPickerProps) {
     return useContext(TrayVisible) ? <MovementOptions {...props} /> : null;
 }
 
-function MovementOptions({ world, item, apply, onEditSwim }: PowerPickerProps) {
+export function MovementOptions({ world, item, apply, onEditSwim }: PowerPickerProps) {
     const current = currentMovements(item);
     const [choice, confirm] = useState<SwitchChoice>();
     const [issue, explain] = useState('');

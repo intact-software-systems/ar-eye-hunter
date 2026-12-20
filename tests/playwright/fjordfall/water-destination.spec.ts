@@ -12,7 +12,7 @@ import {
 test('choose an island preview from dry ground and keep the drawing on water without adding movement', async ({ page, context }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Water']) {
+    for (const name of ['Choose world', 'Blank world', 'Try the trout', 'Make 3D', 'Bring into my world', 'Water']) {
         await button(page, name).click();
     }
     const visit = button(page, 'Visit Archipelago');
@@ -23,7 +23,7 @@ test('choose an island preview from dry ground and keep the drawing on water wit
     await picture(page, 'island');
     await page.keyboard.press('Escape');
     await expect(preview).toBeHidden();
-    await expect(button(page, 'Keep here')).toBeDisabled();
+    await expect(button(page, 'Place here')).toBeDisabled();
     const original = (await worldFile(page)).world;
     expect(original.objects).toHaveLength(0);
     await button(page, 'Close').click();
@@ -66,7 +66,8 @@ test('keep Float through an island preview, a failed library save and an offline
     await page.goto('/');
     for (
         const name of [
-            'Start drawing',
+            'Choose world',
+            'Blank world',
             'Try the trout',
             'Make 3D',
             'Powers',
@@ -112,7 +113,14 @@ test('keep Float through an island preview, a failed library save and an offline
 for (const destination of ['Archipelago', 'Fjordfall']) {
     test('Play reaches the saved creation in ' + destination, async ({ page }) => {
         await page.goto('/');
-        for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world']) {
+        for (
+            const name of [
+                ...destination === 'Archipelago' ? ['Choose world', 'Blank world'] : ['Start drawing'],
+                'Try the trout',
+                'Make 3D',
+                'Bring into my world'
+            ]
+        ) {
             await button(page, name).click();
         }
         if (destination === 'Archipelago') {
@@ -123,7 +131,7 @@ for (const destination of ['Archipelago', 'Fjordfall']) {
         else {
             await placementPrecision(page);
             await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('7');
-            await button(page, 'Keep here').click();
+            await button(page, 'Place here').click();
         }
         await expect(button(page, 'Saved')).toBeVisible();
         await button(page, 'Enter world').click();

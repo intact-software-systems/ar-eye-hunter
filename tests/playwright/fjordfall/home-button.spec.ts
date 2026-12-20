@@ -129,7 +129,7 @@ test('choosing the saved world for a fresh visit starts on shore', async ({ page
         await button(page, action).click();
     }
     // Software rendering can hold the click through the first frame of the loaded world.
-    await button(page, 'Archipelago · 1 object').click({ timeout: 45000 });
+    await button(page, 'Fjordfall · 1 object').click({ timeout: 45000 });
     await expect(button(page, 'Become fish')).toBeVisible();
     await expect(button(page, 'Dive')).toBeHidden();
 });

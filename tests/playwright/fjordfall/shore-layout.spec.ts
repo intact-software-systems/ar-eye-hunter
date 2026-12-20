@@ -9,7 +9,7 @@ test('the shore invitation stays clear of the drawing and play controls after a 
         await button(page, action).click();
     }
     await page.setViewportSize({ width: 568, height: 320 });
-    for (const action of ['Make 3D', 'Bring to life', 'Step ashore', 'Make it hop']) {
+    for (const action of ['Make 3D', 'Bring to life', 'Step ashore in new Archipelago', 'Make it hop']) {
         await button(page, action).click();
     }
     await expect(page.getByText('Hop! 1')).toBeVisible();

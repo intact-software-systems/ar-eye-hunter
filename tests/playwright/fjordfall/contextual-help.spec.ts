@@ -77,7 +77,7 @@ for (const size of ['default', 'short landscape']) {
                 'Float',
                 'Keep ability',
                 'Bring into my world',
-                'Keep here'
+                'Place here'
             ]
         ) {
             await expect(next).toHaveAccessibleName(action);

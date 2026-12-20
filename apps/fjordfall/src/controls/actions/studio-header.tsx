@@ -32,7 +32,7 @@ interface StudioHeaderProps {
 
 export function StudioHeader({ studio, audio, challengeState, home, resume }: StudioHeaderProps) {
     const menu = useRef<HTMLDialogElement>(null);
-    const { mode, draft, pending, world } = studio.snapshot();
+    const { mode, draft, pending, placement, world } = studio.snapshot();
     const workshop = mode === 'Create' && draft;
     const back = useCreationBack(studio, home);
     const placing = mode === 'Build' && pending;
@@ -55,7 +55,7 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
                 {placing
                     ? (
                         <div className="placement-world">
-                            <strong>Place {placing.name}</strong>
+                            <strong>{!studio.room && placement === 'move' ? 'Move' : 'Place'} {placing.name}</strong>
                             <small>{world.name}</small>
                         </div>
                     )
@@ -118,7 +118,7 @@ function showWorlds(dialog: HTMLDialogElement | null, studio: Studio) {
     review?.scrollIntoView({ block: 'center' });
 }
 
-function PaperSwitch({ studio }: { readonly studio: Studio; }) {
+export function PaperSwitch({ studio }: { readonly studio: Studio; }) {
     const view = studio.snapshot();
     if (studio.room || view.world.game) {
         return null;

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { button, worldFile } from './studio-controls.ts';
 
-test('Powers points to swimming and the trout highlights Swim now even on dry land', async ({ page }) => {
+test('Powers points to swimming and the trout highlights Swim now in the starting fjord', async ({ page }) => {
     await page.goto('/');
     for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Powers']) {
         await button(page, name).click();
@@ -42,7 +42,7 @@ for (const move of ['Drive', 'Walk', 'Crawl', 'Swim']) {
                     await expect(button(page, action)).toBeInViewport({ ratio: 1 });
                 }
                 await expect(control).toHaveAccessibleDescription(
-                    move === 'Swim' ? /water.*editable copy.*new.*Archipelago/i : /editable copy.*Fjordfall/i
+                    /editable copy.*Fjordfall/i
                 );
             }
             if (hasTouch) {
@@ -82,9 +82,9 @@ test('dry land explains why Swim now needs a new Archipelago', async ({ page }) 
     for (const name of ['Choose world', 'Blank world', 'Try the trout', 'Make 3D', 'Bring to life']) {
         await button(page, name).click();
     }
-    const swim = button(page, 'Swim now');
+    const swim = button(page, 'Swim in new Archipelago');
     await expect(swim).toHaveAccessibleDescription(/water.*editable copy.*new.*Archipelago/i);
-    await expect(button(page, 'Step ashore')).toHaveAccessibleDescription(
+    await expect(button(page, 'Step ashore in new Archipelago')).toHaveAccessibleDescription(
         /^Editable copy in a new world · Archipelago$/,
         { timeout: 2500 }
     );

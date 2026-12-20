@@ -11,7 +11,7 @@ import { computeVolume, type SceneHit, type Sketch } from '../../../../apps/fjor
 import { sculptFootprint } from '../../../../apps/fjordfall/src/drawing/sculpt/block-stroke.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import type { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
-import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { createObject, createWorld, type GroundPoint } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { openStudioView, type StudioView } from '../../../../apps/fjordfall/src/world/studio-view.ts';
 
 const world = { ...createWorld('fjord'), sketch: createTrout() };
@@ -32,6 +32,7 @@ function workshopScene() {
         ground: vi.fn(),
         placement: vi.fn(),
         pick: ({ x }: { x: number; }) => x < 0 ? undefined : { id: item.id, block: x > 10 ? 1568 : 1567, face: 4 },
+        pickCreations: () => [item.id],
         inRectangle: () => [item.id],
         yaw: 0,
         zoom: 1,
@@ -69,8 +70,9 @@ function workshop(change: Partial<StudioView> = {}) {
     });
     const scene = workshopScene();
     const studio = workshopStudio(change);
-    const menu = { target: '' };
-    const actions = (id: string) => {
+    const menu = { target: '', choices: Array<string>() };
+    const actions = (id: string, choices: string[] = []) => {
+        menu.choices = choices;
         menu.target = id;
     };
     const stop = bindBuildGestures({ canvas, scene, studio, actions }, false);
@@ -100,8 +102,10 @@ function workshopStudio(change: Partial<StudioView>) {
         room: undefined,
         gridSnap: false,
         terrainTool: vi.fn(),
-        preview(pending: typeof item) {
-            view = { ...view, pending };
+        placeAt(point: GroundPoint) {
+            if (view.pending) {
+                view = { ...view, pending: { ...view.pending, ...point } };
+            }
         },
         pickTarget: vi.fn(),
         reshape(next: typeof item) {
@@ -459,4 +463,28 @@ it('holds still on a preview tap and pans at the edge only when dragging the pre
     pointer('pointerup', 98);
     expect(studio.snapshot().pending).toEqual(parked);
     expect(scene.pinch.mock.calls[0][0]).toBeLessThan(0);
+});
+
+it('asks which overlapping creation before changing a build selection', () => {
+    const { scene, menu, pointer, studio, stop } = workshop({ mode: 'Build', tool: 'Orbit', selected: '', draft: undefined });
+    scene.pickCreations = () => ['fish', 'whale'];
+    pointer('pointerdown');
+    pointer('pointerup');
+    expect(menu.choices).toEqual(['fish', 'whale']);
+    expect(studio.select).not.toHaveBeenCalled();
+    stop();
+});
+
+it.each([
+    { reason: 'opaque terrain hides the raw hit', x: 5, visible: [], selected: '' },
+    { reason: 'only a different creation is visible', x: 5, visible: ['whale'], selected: 'whale' },
+    { reason: 'only an attachment is hit', x: -1, visible: [item.id], selected: item.id }
+])('uses the visible Build selection when $reason', ({ x, visible, selected }) => {
+    const { scene, menu, pointer, studio, stop } = workshop({ mode: 'Build', tool: 'Orbit', draft: undefined });
+    scene.pickCreations = () => visible;
+    pointer('pointerdown', x);
+    pointer('pointerup', x);
+    expect(studio.select).toHaveBeenCalledExactlyOnceWith(selected);
+    expect(menu.choices).toEqual([]);
+    stop();
 });

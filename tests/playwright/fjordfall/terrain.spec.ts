@@ -100,7 +100,16 @@ test('Cancel map preserves the designer settings and discards paint', async ({ p
 
 test('explain a stranded swimmer in the terrain preview and allow cancellation', async ({ page }) => {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim now']) {
+    for (
+        const action of [
+            'Choose world',
+            'Blank world',
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim in new Archipelago'
+        ]
+    ) {
         await button(page, action).click();
     }
     await expect(button(page, 'Dive')).toBeVisible();

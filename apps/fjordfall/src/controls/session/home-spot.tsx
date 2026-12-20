@@ -84,7 +84,7 @@ function HomeActions({ controls, item }: { readonly controls: PlayControls; read
     const hint = saved ? issue || location : saveMessages[status];
     return (
         <div className="home-spot">
-            <small role="status">{hint} · {world.name}</small>
+            <small role="status" aria-label={item.name}>{hint} · {world.name}</small>
             {accepted && saved
                 ? (
                     <>

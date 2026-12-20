@@ -52,7 +52,7 @@ async function draw(page: Page, name: 'fish' | 'bird' | 'house') {
 
 async function undoPlacement(page: Page) {
     await page.goto('/');
-    await tap(page, 'Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Keep here');
+    await tap(page, 'Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Place here');
     await expect(button(page, 'Draw another')).toBeVisible();
     await tap(page, 'Undo');
     await expect(button(page, 'Saved')).toBeVisible();
@@ -148,7 +148,7 @@ for (const compact of [false, true]) {
             await draw(page, 'house');
             await tap(page, 'Bring into my world', 'Bank near swimmer', 'Rotate', 'Rotate');
             await picture(page, 'bank');
-            await tap(page, 'Keep here');
+            await tap(page, 'Place here');
             await expect(button(page, 'Draw another')).toBeVisible();
             const { world } = await worldFile(page);
             expect(world.objects).toHaveLength(3);
@@ -170,7 +170,7 @@ for (const compact of [false, true]) {
             await height.fill('0.1');
             await tap(page, 'Hide tools');
             await expect(height).toBeHidden();
-            await tap(page, 'Keep here');
+            await tap(page, 'Move here');
             await expect(page.getByText(/lives here · Saved/)).toBeVisible();
             const { world: changed } = await worldFile(page);
             expect(changed.id).toBe(lake.id);
@@ -216,14 +216,14 @@ test('a preview is distinct from a saved home and retrying the same spot leaves 
     await expect(button(page, 'Preview')).toBeVisible();
     await expect(button(page, 'Saved')).toHaveCount(0);
     await expect(page.locator('.placement-world').getByText('Fjordfall')).toBeVisible();
-    await expect(button(page, 'Keep here')).toBeInViewport({ ratio: .98 });
+    await expect(button(page, 'Place here')).toBeInViewport({ ratio: .98 });
     await picture(page, 'before');
-    await button(page, 'Keep here').dblclick();
+    await button(page, 'Place here').dblclick();
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();
     await picture(page, 'after');
     const { world } = await worldFile(page);
     expect(world.objects).toHaveLength(1);
-    await tap(page, 'Close', 'Move again', 'Rotate', 'Keep here');
+    await tap(page, 'Close', 'Move again', 'Rotate', 'Move here');
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();
     const { world: rotated } = await worldFile(page);
     expect(rotated.objects).toHaveLength(1);
@@ -240,9 +240,9 @@ test('a failed archive keeps the intended pose through an offline interruption',
     const z = page.getByRole('spinbutton', { name: 'Z', exact: true });
     const position = { x: Number(await x.inputValue()), z: Number(await z.inputValue()) };
     await failDatabaseOpen(page, 'fjordfall-library', 'once');
-    await tap(page, 'Keep here');
+    await tap(page, 'Place here');
     await expect(page.getByText(/Your draft is still here/).first()).toBeVisible();
-    await expect(button(page, 'Keep here')).toBeEnabled();
+    await expect(button(page, 'Place here')).toBeEnabled();
     await page.evaluate(async () => {
         await navigator.serviceWorker.ready;
     });
@@ -252,7 +252,7 @@ test('a failed archive keeps the intended pose through an offline interruption',
     await placementPrecision(page);
     await expect(x).toHaveValue(String(position.x));
     await expect(z).toHaveValue(String(position.z));
-    await tap(page, 'Keep here');
+    await tap(page, 'Place here');
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();
     await page.reload();
     const { world } = await worldFile(page);
@@ -273,7 +273,7 @@ test('the placed world card visits the fish while Continue keeps the unfinished 
     await tap(page, 'Continue');
     await expect(button(page, 'Make 3D')).toBeVisible();
     await tap(page, 'Home screen');
-    const recent = button(page, 'Open Archipelago');
+    const recent = button(page, 'Open Fjordfall');
     await expect(recent).toHaveAccessibleDescription('Play here');
     await picture(page, 'paper-and-placed');
     await recent.click();
@@ -286,7 +286,17 @@ test('the placed world card visits the fish while Continue keeps the unfinished 
 
 test('the visit stays disabled during a save while Continue remains available for drawing', async ({ page }) => {
     await page.goto('/');
-    await tap(page, 'Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim now');
+    await tap(
+        page,
+        'Start drawing',
+        'Try the trout',
+        'Make 3D',
+        'Bring to life',
+        'Swim',
+        'Choose world',
+        'Archipelago',
+        'Keep here'
+    );
     await expect(button(page, 'Dive')).toBeVisible();
     await tap(page, 'Home screen', 'Draw new', 'Draw mine');
     await page.evaluate(holdWorldSave, false);
@@ -327,7 +337,7 @@ test('the current card visits the pictured flyer alongside the swimmer without p
     await draw(page, 'bird');
     await tap(page, 'Bring to life', 'Fly now');
     await expect(button(page, 'Ascend')).toBeVisible();
-    await tap(page, 'Home screen', 'Draw new', 'Home screen', 'Open Archipelago');
+    await tap(page, 'Home screen', 'Draw new', 'Home screen', 'Open Fjordfall');
     await expect(button(page, 'Ascend')).toBeVisible();
     await picture(page, 'visit-flyer');
     await tap(page, 'Edit world');

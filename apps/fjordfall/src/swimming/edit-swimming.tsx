@@ -115,15 +115,23 @@ function useSwimEdit({ studio, item, close }: SessionProps): SwimEdit {
     }
     function done() {
         const view = studio.snapshot();
+        const placing = view.mode === 'Build' && view.pending === item;
+        const creating = view.mode === 'Create' && view.draft === item;
         if (
-            studio.room || view.world !== source || view.mode !== 'Create' || view.draft !== item ||
+            studio.room || view.world !== source || (!placing && !creating) || studio.savingPlacement ||
             (view.editing && view.editing.id !== item.id)
         ) {
             report('This draft changed. Cancel and reopen swimming.');
             return;
         }
         const unchanged = speed === item.speed && jsonEquals(item.swim, fish.swim);
-        if (!issue && (unchanged || studio.update(fish))) {
+        if (issue) {
+            return;
+        }
+        if (!unchanged && placing) {
+            studio.preview(fish, { missingSurface: undefined, power: true });
+        }
+        if (unchanged || (placing ? studio.snapshot().pending !== item : studio.update(fish))) {
             close();
         }
         else {

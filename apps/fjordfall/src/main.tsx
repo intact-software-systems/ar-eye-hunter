@@ -61,7 +61,11 @@ function useHomeNavigation(studio: Studio, view: ReturnType<Studio['snapshot']>)
         }
     }, [studio, view.mode, view.busy, view.testing, studio.room]);
     useEffect(() => {
-        if (view.busy || studio.room || (view.mode === 'Draw' && !returnToPlay.buildSpot(view.world))) {
+        // Draw from Play parks the previous paper while busy. Check the remembered world when Draw opens.
+        if (
+            (view.busy && view.mode !== 'Play') || studio.room ||
+            (view.mode === 'Draw' && !returnToPlay.buildSpot(view.world))
+        ) {
             returnToPlay.clear();
         }
     }, [returnToPlay, view.busy, studio.room, view.mode, view.world]);

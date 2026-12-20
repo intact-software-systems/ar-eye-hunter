@@ -2,7 +2,8 @@ import type { Studio } from '../../world/studio.ts';
 
 export function SaveState({ studio, showWorlds }: { studio: Studio; showWorlds: () => void; }) {
     const room = studio.room;
-    const { pending, status, draftSaving, draftSaveFailed, mode, draftNotice, noticeKind } = studio.snapshot();
+    const { pending, placement, status, draftSaving, draftSaveFailed, mode, draftNotice, noticeKind } = studio
+        .snapshot();
     if (room) {
         return (
             <button className="save" onClick={showWorlds}>
@@ -22,7 +23,7 @@ export function SaveState({ studio, showWorlds }: { studio: Studio; showWorlds: 
     const label = checking ? 'Check draft' : saving ? 'Saving' : preview ? 'Preview' : status;
     let detail: string = label;
     if (studio.savingPlacement) {
-        detail = 'Saving copy';
+        detail = pending && placement === 'move' ? 'Moving' : 'Saving copy';
     }
     else if (creating && status === 'Saved' && !checking) {
         detail = draftSaving ? 'Saving draft' : 'Draft saved';

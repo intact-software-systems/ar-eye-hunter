@@ -34,7 +34,7 @@ export function useCreationBack(studio: Studio, home: () => void) {
         // A resumed placement has no earlier visit. Leave it behind before opening the fallback.
         const stages = path.current.stages;
         stages.pop();
-        // Keep here consumes the draft. Going back must not create another one.
+        // Committing consumes the draft. Going back must not create another one.
         if (!current.draft && stages.at(-1) === 'Create') {
             stages.pop();
         }
@@ -62,6 +62,10 @@ export function useCreationBack(studio: Studio, home: () => void) {
 
 function dismissTools() {
     const control = document.querySelector<HTMLElement>(
+        '.inspector .spot-tools .power-change button'
+    ) ?? document.querySelector<HTMLElement>(
+        '.inspector .placement-back'
+    ) ?? document.querySelector<HTMLElement>(
         '.inspector .advanced-tools[open] > summary'
     ) ?? document.querySelector<HTMLButtonElement>(
         '.inspector:has(.placement-tools) .sheet > button[aria-expanded=true],.fold-tools[aria-expanded=true]'

@@ -11,7 +11,7 @@ interface EnterWorldProps {
 
 export function EnterWorld({ studio, audio, resume }: EnterWorldProps) {
     const room = studio.room;
-    const { pending, mode, editing, world } = studio.snapshot();
+    const { pending, mode, editing, world, status } = studio.snapshot();
     const [label, shortLabel, action = label] = room && !room.host
         ? ['Host starts', 'Host']
         : resume
@@ -19,10 +19,12 @@ export function EnterWorld({ studio, audio, resume }: EnterWorldProps) {
         : ['Enter world', 'Play', 'Play · Enter world'];
     return (
         <button
-            className={mode === 'Build' && !pending ? 'enter-world primary' : 'enter-world'}
+            className={'enter-world' + (mode === 'Build' && !pending ? ' primary' : '') +
+                (resume ? ' resume-play' : '')}
             aria-label={action}
             title={label}
-            disabled={!!pending || room && (!room.host || room.offline || room.edits.saving)}
+            disabled={!!pending || !!studio.arrival && status !== 'Saved' ||
+                room && (!room.host || room.offline || room.edits.saving)}
             onClick={() => {
                 audio.unlock();
                 if (!resume && !room && !world.game && mode === 'Create' && editing?.swim) {
@@ -30,7 +32,12 @@ export function EnterWorld({ studio, audio, resume }: EnterWorldProps) {
                     return;
                 }
                 const arrival = !resume && studio.arrival;
-                studio.mode('Play', arrival ? { visit: arrival.id, action: 'Nearby' } : undefined);
+                if (!arrival) {
+                    studio.mode('Play');
+                }
+                else {
+                    studio.playResident(arrival);
+                }
             }}
         >
             <Play fill="currentColor" />

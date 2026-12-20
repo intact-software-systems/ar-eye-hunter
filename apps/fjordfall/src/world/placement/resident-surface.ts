@@ -17,7 +17,7 @@ export function requiredResidentSurface(original: WorldObject | undefined, item:
     const enabled = item.abilities?.enabled ?? [];
     const floats = enabled.includes('Float');
     const drives = enabled.includes('Drive');
-    if (floats === drives) {
+    if (floats === drives || (enabled.includes('Fly') && (item.height ?? 0) > 0)) {
         return;
     }
     const before = original?.abilities?.enabled ?? [];

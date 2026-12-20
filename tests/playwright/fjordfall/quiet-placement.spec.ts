@@ -12,7 +12,7 @@ async function openPlacement(page: Page) {
     for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world']) {
         await button(page, name).click();
     }
-    await expect(button(page, 'Keep here')).toBeVisible();
+    await expect(button(page, 'Place here')).toBeVisible();
 }
 
 async function navigation(page: Page) {
@@ -64,10 +64,10 @@ test('a clear placement view keeps navigation still as tools open and close', as
     await openPlacement(page);
     for (const [width, height, minimum] of [[320, 568, .70], [390, 780, .80], [568, 320, .55], [1366, 768, .80]]) {
         await page.setViewportSize({ width, height });
-        await expect(button(page, 'Keep here')).toBeInViewport({ ratio: .98 });
+        await expect(button(page, 'Place here')).toBeInViewport({ ratio: .98 });
         await checkStage(page, minimum);
         const before = await navigation(page);
-        for (const name of ['Land', 'Road', 'Water', 'Air', 'Rotate', 'More tools', 'Cancel', 'Keep here']) {
+        for (const name of ['Land', 'Road', 'Water', 'Air', 'Rotate', 'More tools', 'Cancel', 'Place here']) {
             await checkTarget(button(page, name), name);
         }
         await button(page, 'More tools').click();
@@ -119,7 +119,7 @@ test('precision stays optional until requested and saves the chosen turn and pos
     await expect(x).toHaveValue('6');
     await remember.uncheck();
     await hide.click();
-    await button(page, 'Keep here').click();
+    await button(page, 'Place here').click();
     await expect(button(page, 'Saved')).toBeVisible();
     expect((await worldFile(page)).world.objects).toMatchObject([{ x: 6, height: 4, turns: 1 }]);
 });

@@ -19,7 +19,7 @@ test('step ashore with a moving boot and keep both drawing tables independent', 
     await button(page, 'Wake up').click();
     await button(page, 'Keep movement').click();
     await button(page, 'Bring to life').click();
-    const ashore = button(page, 'Step ashore');
+    const ashore = button(page, 'Step ashore in new Archipelago');
     await expect(ashore).toBeVisible({ timeout: 3000 });
     await ashore.click();
     await expect(button(page, 'Edit world')).toBeVisible();

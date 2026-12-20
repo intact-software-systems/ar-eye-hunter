@@ -1,3 +1,4 @@
+import { proposePower } from '../../abilities/movement-power.ts';
 import { motionConflict } from '../../abilities/recipes/motion-conflict.ts';
 import { createRecipe } from '../../abilities/recipes/motion-recipe.ts';
 import { paintMotion } from '../../abilities/travel/painted-motion.ts';
@@ -14,7 +15,7 @@ import { PlayObject } from '../../play/play-object.ts';
 import type { FjordWorld, WorldObject } from '../../world/fjord-world.ts';
 import { createLaunchWorld } from '../../world/launch/use-launch-placement.ts';
 import type { Destination } from '../../world/release-creation.ts';
-import { prepareLaunch } from '../../world/release/launch.ts';
+import { prepareLaunch, prepareWaterPlacement } from '../../world/release/launch.ts';
 import type { Studio } from '../../world/studio.ts';
 import { prepareIsland, swimTrial } from '../prepare-island.ts';
 
@@ -130,6 +131,30 @@ function proposeSwim(studio: Studio, source: WorldObject, origin: FjordWorld): M
     if (recipe.kind !== 'Swim' || new PlayObject(source).broken) {
         return 'Check your creation before swimming.';
     }
+    const conflict = motionConflict(source, recipe);
+    if (conflict) {
+        return conflict;
+    }
+    const swimmer = proposePower(origin, source, 'Swim');
+    if (!origin.terrain && !origin.game && typeof swimmer !== 'string') {
+        const local = prepareWaterPlacement({
+            source: { ...swimmer, x: 11, z: -14 },
+            origin,
+            destination: origin,
+            nextId: studio.nextId,
+            gridSnap: studio.gridSnap
+        });
+        if (typeof local !== 'string') {
+            return {
+                move: 'Swim',
+                model: source,
+                destination: origin,
+                world: local.world,
+                item: local.item,
+                reason: ''
+            };
+        }
+    }
     let issue = 'Choose Swim to check water and placement.';
     for (const destination of [origin, 'Archipelago'] as const) {
         if (typeof destination !== 'string' && destination.game) {
@@ -143,7 +168,7 @@ function proposeSwim(studio: Studio, source: WorldObject, origin: FjordWorld): M
         }
         issue = trial?.issue ?? prepared.error ?? issue;
     }
-    return motionConflict(source, recipe) ?? issue;
+    return issue;
 }
 
 function resolveDestinationReason(origin: FjordWorld, destination: Destination, unavailable: string) {

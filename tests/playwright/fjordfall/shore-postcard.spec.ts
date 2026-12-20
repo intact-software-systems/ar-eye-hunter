@@ -5,7 +5,16 @@ import { button, hasDrawingAndWater, picture } from './studio-controls.ts';
 
 test('take a private postcard from play and find the same picture offline', async ({ page, context }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Step ashore', 'Play menu']) {
+    for (
+        const name of [
+            'Start drawing',
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Step ashore in new Archipelago',
+            'Play menu'
+        ]
+    ) {
         await button(page, name).click();
     }
     const postcard = button(page, 'Photo mode');

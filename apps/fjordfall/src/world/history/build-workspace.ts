@@ -6,6 +6,8 @@ import {
     transformCollection
 } from '../collection.ts';
 import type { WorldObject } from '../fjord-world.ts';
+import { requiredResidentSurface } from '../placement/resident-surface.ts';
+import { findSpot } from '../release/find-spot.ts';
 import {
     computePlacementPreview,
     type StudioMode,
@@ -41,7 +43,7 @@ export function beginCollection(
         return { notice: 'Choose a collection with unique creation IDs.' };
     }
     const proposal = items.length === 1 ? { pending: items[0] } : collectionPlacement(items);
-    const preview = computePlacementPreview(view.world, 'copy', proposal);
+    const preview = computePlacementPreview(view.world, 'copy', { ...proposal, shared: tabs.shared });
     if (!preview.pending) {
         return preview;
     }
@@ -54,8 +56,15 @@ export function beginPlacement(tabs: WorkspaceTabs, view: StudioView): Partial<S
         return { notice: 'The drawing changed. Open Draw and try Make 3D again.' };
     }
     const build = open(tabs, 'Build', view);
-    const item = build.pending?.id === draft.id ? build.pending : draft;
-    const preview = computePlacementPreview(world, 'new', { pending: item });
+    const returning = build.pending?.id === draft.id;
+    let item = returning ? build.pending! : draft;
+    if (!returning && !tabs.shared && requiredResidentSurface(undefined, draft) === 'Water') {
+        const water = findSpot(world, { pending: item }, 'Water');
+        if (typeof water !== 'string') {
+            item = withPlacement(item, water);
+        }
+    }
+    const preview = computePlacementPreview(world, 'new', { pending: item, shared: tabs.shared });
     if (!preview.pending) {
         return { notice: preview.notice ?? 'Cannot place this creation.' };
     }
@@ -102,7 +111,11 @@ export function open(tabs: WorkspaceTabs, mode: StudioMode, view: StudioView): P
     const item = draft?.id === pending.id
         ? withPlacement(draft, pending)
         : pending;
-    const preview = computePlacementPreview(world, placement, { pending: item, companions: tabs.build.companions });
+    const preview = computePlacementPreview(world, placement, {
+        pending: item,
+        companions: tabs.build.companions,
+        shared: tabs.shared
+    });
     return {
         ...build,
         pending: undefined,

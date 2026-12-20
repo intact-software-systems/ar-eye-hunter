@@ -152,8 +152,8 @@ it.each([-3, -14])('can reverse a Drive + Float drawing away from the cliff from
     expect(play.advance(0, idleInput).poses[0].z).toBeGreaterThan(stopped.z + 1);
 });
 
-it('brings a Float drawing saved beside the ledge down to the channel when it enters open water', () => {
-    const boat = setAbility({ ...drawing, z: -7 }, 'Float', true);
+it.each(['Drive', 'Float'] as const)('settles a %s drawing from an old ledge home onto the water', (power) => {
+    const boat = setAbility({ ...drawing, z: -7, material: power === 'Drive' ? 'Wood' : undefined }, power, true);
     const world = { ...cove, objects: [boat] };
     expect(validateWorld(world)).toEqual([]);
     const play = new SoloPlay(world);

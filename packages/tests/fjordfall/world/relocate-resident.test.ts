@@ -1,0 +1,150 @@
+import { expect, it } from 'vitest';
+
+import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
+import { proposePower, type MovementPower } from '../../../../apps/fjordfall/src/abilities/movement-power.ts';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
+import {
+    createObject,
+    createWorld,
+    type FjordWorld
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { openStudioView } from '../../../../apps/fjordfall/src/world/studio-view.ts';
+import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
+import { receiveRoomView } from '../../../../apps/fjordfall/src/world/studio/receive-room-view.ts';
+import { WorldLibrary, type WorldSlot } from '../../../../apps/fjordfall/src/world/world-library.ts';
+
+const bay = { ...createWorld('bay'), terrain: starterTerrain('Archipelago') };
+const fish = {
+    ...createObject(bay, 'fish', { x: 13.5, z: 27.5 }),
+    sketch: createTrout(),
+    libraryVersion: 'pin',
+    solid: false,
+    swim: { mode: 'Free swim', radius: 5, personality: 'Lazy', route: [] }
+} as const;
+const rock = { ...createObject(bay, 'rock', { x: 19, z: 27.5 }), sketch: createTrout() };
+const original = { ...bay, objects: [rock, fish] };
+
+async function openEditor(world: FjordWorld, power: MovementPower) {
+    const slot: WorldSlot = { world, savedAt: 1 };
+    const disk = { slot, full: false };
+    const nextId = () => 'initial';
+    const library = new WorldLibrary({
+        nextId,
+        now: () => 2,
+        exclusive: (operation) => operation(),
+        open: async () => ({
+            get: async () => disk.slot,
+            getAll: async () => [disk.slot],
+            set: async (_, slot) => {
+                if (disk.full) {
+                    throw new Error('Disk full');
+                }
+                disk.slot = slot;
+            },
+            close: async () => true
+        })
+    });
+    const studio = new Studio({ library, nextId });
+    await studio.files.start();
+    studio.select('fish');
+    await studio.editCreation();
+    const candidate = proposePower(world, studio.selection!, power);
+    if (typeof candidate === 'string') {
+        throw new Error(candidate);
+    }
+    expect(studio.update(candidate)).toBe(true);
+    studio.applyChanges();
+    return { studio, disk };
+}
+
+it('offers a bank before replacing swimming, cancels back to the draft and restores swimming on Undo', async () => {
+    const { studio } = await openEditor(original, 'Walk');
+    expect(studio.snapshot()).toMatchObject({ placement: 'move', pending: { id: fish.id }, invalid: '', world: original });
+    studio.placeAt({ x: fish.x, z: fish.z });
+    expect(studio.snapshot().invalid).toMatch(/land/i);
+    await studio.confirmPlacement();
+    expect(studio.snapshot().world).toEqual(original);
+    studio.cancelPlacement();
+    expect(studio.snapshot()).toMatchObject({ mode: 'Create', editing: fish, world: original });
+    studio.history(false);
+    expect(studio.selection).toEqual(fish);
+    await studio.dispose();
+});
+
+it('keeps the old home until a retry succeeds, then undoes movement and location together', async () => {
+    const { studio, disk } = await openEditor(original, 'Walk');
+    disk.full = true;
+    await studio.confirmPlacement();
+    expect(studio.snapshot()).toMatchObject({ pending: { id: fish.id }, world: original });
+    expect(disk.slot.world).toEqual(original);
+    expect(studio.snapshot().notice).toMatch(/try Move here again/i);
+    disk.full = false;
+    await Promise.all([studio.confirmPlacement(), studio.confirmPlacement()]);
+    const [neighbour, walker] = disk.slot.world.objects;
+    expect(neighbour).toEqual(rock);
+    expect(walker).toMatchObject({ id: fish.id, libraryVersion: 'pin', sketch: fish.sketch, travelDesign: { gait: { kind: 'Walk' } } });
+    expect(walker.swim).toBeUndefined();
+    expect(studio.snapshot().world.objects).toEqual([rock, walker]);
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(original);
+    await studio.dispose();
+});
+
+it('rejects a changed save while choosing the bank', async () => {
+    const { studio, disk } = await openEditor(original, 'Walk');
+    const newer = { world: { ...original, name: 'Other tab' }, savedAt: 42 };
+    disk.slot = newer;
+    await studio.confirmPlacement();
+    expect(disk.slot).toEqual(newer);
+    expect(studio.snapshot().notice).toMatch(/another tab/i);
+    expect(studio.snapshot().world).toEqual(original);
+    await studio.dispose();
+});
+
+it.each(['Swim', 'Float'] as const)('suggests water for %s without changing a compatible link or replacing the resident', async (power) => {
+    const { studio, disk } = await openEditor(original, 'Crawl');
+    await studio.confirmPlacement();
+    await studio.dispose();
+    const [neighbour, crawler] = disk.slot.world.objects;
+    const { studio: editor } = await openEditor(disk.slot.world, power);
+    expect(editor.snapshot().invalid).toBe('');
+    expect(editor.snapshot().pending?.id).toBe(crawler.id);
+    expect(editor.snapshot().world.objects).toEqual([neighbour, crawler]);
+    await editor.confirmPlacement();
+    const objects = editor.snapshot().world.objects;
+    expect(objects).toHaveLength(2);
+    expect(objects[0]).toEqual(neighbour);
+    expect(objects[1]).toMatchObject({ id: crawler.id, libraryVersion: 'pin', sketch: crawler.sketch });
+    expect([objects[1].x, objects[1].z]).not.toEqual([crawler.x, crawler.z]);
+    await editor.dispose();
+});
+
+it('keeps a moving resident out of room admission until its home is saved', async () => {
+    const { studio } = await openEditor(original, 'Walk');
+    const moving = studio.confirmPlacement();
+    const status = studio.snapshot().status;
+    await studio.join(async () => {
+        throw new Error('Room admission must wait for the resident');
+    });
+    const notice = studio.snapshot().notice;
+    await moving;
+    expect(status).toBe('Saving');
+    expect(notice).toBe('');
+    expect(studio.snapshot().status).toBe('Saved');
+    await studio.dispose();
+});
+
+it('leaves shared Float previews independent of local home suggestions after a peer edit', () => {
+    const world = { ...bay, objects: [{ ...rock, height: 4 }] };
+    const pending = setAbility(world.objects[0], 'Float', true);
+    const preview = receiveRoomView({
+        ...openStudioView(world),
+        selected: rock.id,
+        editing: world.objects[0],
+        placement: 'move',
+        pending
+    }, { world: { ...world, name: 'Renamed' } });
+    expect(preview.pending).toEqual(pending);
+    expect(preview.invalid).toBe('');
+});

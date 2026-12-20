@@ -33,10 +33,10 @@ test('keyboard and larger text leave room to back out and place a drawing', asyn
     const recover = button(page, 'Try nearby air');
     await expect(recover).toBeInViewport({ ratio: .98 });
     await recover.press('Enter');
-    const keep = button(page, 'Keep here');
-    await expect(keep).toBeInViewport({ ratio: .98 });
-    await expect(keep).toBeEnabled();
-    await keep.press('Enter');
+    const confirm = button(page, 'Place here');
+    await expect(confirm).toBeInViewport({ ratio: .98 });
+    await expect(confirm).toBeEnabled();
+    await confirm.press('Enter');
     await button(page, 'Edit tools').press('Enter');
     await button(page, 'Shape').press('Enter');
     const remember = page.getByRole('checkbox', { name: 'Remember Advanced' });

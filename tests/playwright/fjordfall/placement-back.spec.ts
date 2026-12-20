@@ -14,14 +14,14 @@ async function back(page: Page, route: string) {
 }
 
 for (const route of ['Escape', 'Browser Back', 'Back one stage']) {
-    test(route + ' waits for the copy and skips the finished draft after Keep here', async ({ page }) => {
+    test(route + ' waits for the copy and skips the finished draft after Place here', async ({ page }) => {
         await page.goto('/#studio');
         for (const name of ['Try the trout', 'Make 3D', 'Bring into my world']) {
             await button(page, name).click();
         }
         await expect(button(page, 'Preview')).toBeVisible();
         await page.evaluate(holdWorldSave, false);
-        await button(page, 'Keep here').click();
+        await button(page, 'Place here').click();
         await expect(button(page, 'Saving')).toBeVisible();
         await back(page, route);
         await expect(button(page, 'Saving…')).toBeDisabled();
@@ -46,13 +46,13 @@ for (const route of ['Escape', 'Browser Back', 'Back one stage']) {
                 await button(page, 'Home screen').click();
                 await button(page, 'Continue').click();
             }
-            await expect(button(page, 'Keep here')).toBeVisible();
+            await expect(button(page, 'Place here')).toBeVisible();
             await back(page, route);
             await expect(button(page, 'Bring into my world')).toBeVisible();
             await back(page, route);
             await expect(button(page, 'Make 3D')).toBeVisible({ timeout: 2000 });
             await button(page, 'Build').click();
-            await expect(button(page, 'Keep here')).toBeVisible();
+            await expect(button(page, 'Place here')).toBeVisible();
             await back(page, route);
             await expect(button(page, 'Make 3D')).toBeVisible();
         });
@@ -72,20 +72,20 @@ for (const route of ['Escape', 'Browser Back', 'Back one stage']) {
         await expect(height).toBeHidden();
         await back(page, route);
         await expect(button(page, 'More tools')).toBeFocused();
-        await expect(button(page, 'Keep here')).toBeVisible();
+        await expect(button(page, 'Place here')).toBeVisible();
         await back(page, route);
         await expect(button(page, 'Bring into my world')).toBeVisible();
     });
 }
 
-test('Home protects Keep here until the creation is saved', async ({ page }) => {
+test('Home protects Place here until the creation is saved', async ({ page }) => {
     await page.goto('/');
     for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Preview')).toBeVisible();
     await page.evaluate(holdWorldSave, false);
-    await button(page, 'Keep here').click();
+    await button(page, 'Place here').click();
     await expect(button(page, 'Saving')).toBeVisible();
     await expect(button(page, 'Worlds')).toBeDisabled({ timeout: 2000 });
     const cue = page.getByText('Draw another when saved.', { exact: true });
@@ -113,13 +113,13 @@ test('Home protects Keep here until the creation is saved', async ({ page }) => 
     expect((await worldFile(page)).world.objects).toMatchObject([{ name: 'Creation 1' }]);
 });
 
-test('More tools keeps placement tabs locked until Keep here finishes', async ({ page }) => {
+test('More tools keeps placement tabs locked until Place here finishes', async ({ page }) => {
     await page.goto('/');
     for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'More tools']) {
         await button(page, action).click();
     }
     await page.evaluate(holdWorldSave, false);
-    await button(page, 'Keep here').click();
+    await button(page, 'Place here').click();
     await expect(button(page, 'Saving')).toBeVisible();
     for (const name of ['Draw', 'Create 3D', 'Build']) {
         await expect(button(page, name)).toBeDisabled({ timeout: 2000 });
@@ -131,3 +131,25 @@ test('More tools keeps placement tabs locked until Keep here finishes', async ({
     await expect(page.getByLabel('Drawing canvas')).toBeVisible();
     expect((await worldFile(page)).world.objects).toMatchObject([{ name: 'Creation 1' }]);
 });
+
+for (const route of ['Escape', 'Browser Back', 'Back one stage']) {
+    test(
+        route + ' leaves the switch then Powers without moving the swimmer or replaying the save',
+        async ({ page }) => {
+            await page.goto('/#studio');
+            for (const action of ['Try the trout', 'Make 3D', 'Powers', 'Swim', 'Place in world', 'Powers', 'Walk']) {
+                await button(page, action).click();
+            }
+            await expect(button(page, 'Switch to Walk')).toBeVisible();
+            await back(page, route);
+            await expect(button(page, 'Swim')).toHaveAttribute('aria-pressed', 'true');
+            await back(page, route);
+            await expect(button(page, 'Water')).toHaveAttribute('aria-pressed', 'true');
+            await button(page, 'Place here').click();
+            await expect(page.getByText(/lives here · Saved/)).toBeVisible();
+            await back(page, route);
+            await expect(button(page, 'Place here')).toHaveCount(0);
+            expect((await worldFile(page)).world.objects).toMatchObject([{ swim: { mode: 'Free swim' } }]);
+        }
+    );
+}

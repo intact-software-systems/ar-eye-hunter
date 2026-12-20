@@ -24,12 +24,12 @@ async function readPlayerCoordinates(page: Page) {
     return coordinates[1];
 }
 
-async function launchTrout(page: Page, action: 'Step ashore' | 'Swim now') {
+async function launchTrout(page: Page, action: 'Step ashore in new Archipelago' | 'Swim now') {
     await page.goto('/');
     for (const choice of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', action]) {
         await button(page, choice).click();
     }
-    await expect(button(page, action === 'Step ashore' ? 'Make it hop' : 'Dive')).toBeVisible();
+    await expect(button(page, action === 'Step ashore in new Archipelago' ? 'Make it hop' : 'Dive')).toBeVisible();
 }
 
 async function expectWholeTrout(page: Page, label = 'Fjordfall landscape') {
@@ -110,7 +110,7 @@ test('a reduced-motion visit frames the whole swimmer on a postcard', async ({ p
 
 test('the shore drawing stays in view when turning an idle phone upright', async ({ page }) => {
     await page.setViewportSize({ width: 568, height: 320 });
-    await launchTrout(page, 'Step ashore');
+    await launchTrout(page, 'Step ashore in new Archipelago');
     await picture(page, 'shore-before-turn');
     await expectWholeTrout(page);
     await page.setViewportSize({ width: 320, height: 568 });
@@ -119,7 +119,7 @@ test('the shore drawing stays in view when turning an idle phone upright', async
 });
 
 test('continue offline and visit the selected shore drawing without another release', async ({ page, context }) => {
-    await launchTrout(page, 'Step ashore');
+    await launchTrout(page, 'Step ashore in new Archipelago');
     await page.evaluate(async () => {
         await navigator.serviceWorker.ready;
     });
@@ -167,7 +167,7 @@ test('Resume offers the camera to find a moved trout without taking control', as
     for (let spot = 0; spot < 4; spot++) {
         await button(page, 'Next water spot').click();
     }
-    await button(page, 'Keep here').click();
+    await button(page, 'Move here').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const moved = (await worldFile(page)).world;
     await button(page, 'Close').click();

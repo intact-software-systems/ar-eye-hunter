@@ -8,7 +8,7 @@ import { HomeButton } from '../controls/actions/home-button.tsx';
 import { PlayControls } from '../controls/actions/session-bar.tsx';
 import { bindBuildGestures } from '../controls/build/bind-build-gestures.ts';
 import { localSculpt } from '../controls/build/build-selection.ts';
-import { CreationActions } from '../controls/build/creation-actions.tsx';
+import { ChooseCreation, CreationActions } from '../controls/build/creation-actions.tsx';
 import { PlaySession } from '../controls/play-session.tsx';
 import type { ReturnToPlay } from '../controls/return-to-play.ts';
 import type { SoundBank } from '../controls/sound-bank.ts';
@@ -71,7 +71,9 @@ export function Stage({ studio, view, audio, home, backHome, returnToPlay, onLan
                 </svg>
             )}
             {issue && mode === 'Play' && home && (
-                <div className="hud top"><HomeButton studio={studio} home={home} /></div>
+                <div className="hud top">
+                    <HomeButton studio={studio} home={home} />
+                </div>
             )}
             {issue && <GraphicsFailure studio={studio} issue={issue} retry={retry} backHome={backHome} />}
             {scene && mode === 'Play' && canvas.current && (
@@ -106,10 +108,19 @@ function BuildActions({ studio, scene, canvas, view, cameraOnly }: BuildActionsP
     const { mode } = view;
     const brush = localSculpt(view) ? view.brush : undefined;
     const [actions, setActions] = useState('');
+    const [choices, choose] = useState<string[]>();
     useEffect(() => {
         setActions('');
         if (canvas.current) {
-            return bindBuildGestures({ canvas: canvas.current, scene, studio, actions: setActions }, cameraOnly);
+            return bindBuildGestures({
+                canvas: canvas.current,
+                scene,
+                studio,
+                actions: (id, ids) => {
+                    setActions(id);
+                    choose(ids);
+                }
+            }, cameraOnly);
         }
     }, [scene, mode, studio, canvas, cameraOnly, brush]);
 
@@ -121,6 +132,9 @@ function BuildActions({ studio, scene, canvas, view, cameraOnly }: BuildActionsP
     useEffect(() => {
         scene.showMirror(mirror);
     }, [scene, mirror, item]);
+    if (choices && mode === 'Build') {
+        return <ChooseCreation studio={studio} ids={choices} dismiss={() => choose(undefined)} />;
+    }
     return actions && item?.id === actions
         ? <CreationActions scene={scene} studio={studio} item={item} dismiss={() => setActions('')} />
         : null;

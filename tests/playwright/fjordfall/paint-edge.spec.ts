@@ -112,7 +112,9 @@ test('navy tyres stay darker than grass on low graphics', async ({ page }) => {
 
 test('violet jellyfish strands stand out against the sea on low graphics', async ({ page }) => {
     await importDrawing(page, jellyfish());
-    await button(page, 'Swim now').click();
+    for (const action of ['Swim', 'Choose world', 'Archipelago', 'Keep here · 50%']) {
+        await button(page, action).click();
+    }
     await expect(button(page, 'Dive')).toBeVisible();
     for (const name of ['Edit world', 'Deselect', 'Nature', 'Details']) {
         await button(page, name).click();

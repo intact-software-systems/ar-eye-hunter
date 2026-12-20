@@ -50,6 +50,6 @@ export function receiveRoomView(view: StudioView, change: RoomChange): Partial<S
             notice: change.notice || 'The shared drawing changed. Open Draw and try Make 3D again.'
         };
     }
-    const preview = computePlacementPreview(world, placement, { pending, companions: view.companions });
+    const preview = computePlacementPreview(world, placement, { pending, companions: view.companions, shared: true });
     return { ...next, ...preview, tool: preview.pending ? 'Move' : 'Orbit', notice: change.notice || preview.notice };
 }

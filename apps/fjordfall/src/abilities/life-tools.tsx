@@ -33,7 +33,11 @@ export function LifeTools({ studio, item, audio, choose }: LifeToolsProps) {
                 </EditSwimming>
             )}
             <div className="more-powers" role="group" aria-label="More powers">
-                <button aria-current={current} onClick={() => choose('Abilities')}>
+                <button
+                    aria-current={current}
+                    ref={current ? revealAbilities : undefined}
+                    onClick={() => choose('Abilities')}
+                >
                     Abilities
                 </button>
                 <button onClick={() => choose('Animate')}>Animate</button>
@@ -63,4 +67,8 @@ function SwimmerTools({ studio, item }: Pick<LifeToolsProps, 'studio' | 'item'>)
             />
         </>
     );
+}
+
+function revealAbilities(button: HTMLButtonElement | null) {
+    button?.scrollIntoView({ block: 'nearest' });
 }

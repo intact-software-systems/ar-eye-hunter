@@ -2,6 +2,7 @@ import { SELF } from '../../rules/object-rule.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
 import { localSculptName } from '../../world/build/brush-tools.tsx';
 import { toggleMember } from '../../world/build/group-tools.tsx';
+import type { GroundPoint } from '../../world/fjord-world.ts';
 import type { StudioView } from '../../world/studio-view.ts';
 import type { Studio } from '../../world/studio.ts';
 
@@ -39,33 +40,6 @@ interface SelectionTap {
 export function tapSelection({ event, lastTap, pressedId }: SelectionTap, gestures: GestureOptions) {
     const { studio, scene } = gestures;
     const view = studio.snapshot();
-    const orbit = view.tool === 'Orbit' && !view.multi && !view.target && !view.terrainTool && !view.partTool;
-    if (
-        orbit && lastTap && event.timeStamp - lastTap.timeStamp < 360 &&
-        Math.hypot(lastTap.clientX - event.clientX, lastTap.clientY - event.clientY) < 16 &&
-        studio.selection
-    ) {
-        scene.focus(studio.selection);
-        return;
-    }
-    selectAtPointer(event, gestures, pressedId);
-    return orbit ? event : undefined;
-}
-
-export function previewPlacement(
-    event: PointerEvent,
-    { scene, studio }: GestureOptions,
-    pending: NonNullable<StudioView['pending']>
-) {
-    const ground = scene.placement({ x: event.clientX, z: event.clientY }, pending, studio.gridSnap);
-    if (ground) {
-        studio.preview(ground);
-    }
-}
-
-function selectAtPointer(event: PointerEvent, gestures: GestureOptions, pressedId: string | undefined) {
-    const { scene, studio } = gestures;
-    const view = studio.snapshot();
     const point = { x: event.clientX, z: event.clientY };
     if (view.terrainTool && view.world.terrain) {
         const ground = scene.ground(point);
@@ -81,14 +55,15 @@ function selectAtPointer(event: PointerEvent, gestures: GestureOptions, pressedI
         previewPlacement(event, gestures, view.pending);
         return;
     }
-    const hit = scene.pick(point);
     if (view.multi) {
+        const hit = scene.pick(point);
         if (hit) {
             studio.multi(toggleMember(view.multi, hit.id));
         }
         return;
     }
     if (view.target) {
+        const hit = scene.pick(point);
         if (hit) {
             const self = view.target.action.kind !== 'Story' && hit.id === view.selected;
             studio.pickTarget(view.target.action, self ? SELF : hit.id);
@@ -98,14 +73,53 @@ function selectAtPointer(event: PointerEvent, gestures: GestureOptions, pressedI
     if (view.partTool || view.tool === 'Pan') {
         return;
     }
-    if (view.tool === 'Orbit' || hit?.id !== view.selected) {
-        if (view.mode !== 'Create') {
-            studio.select(hit?.id ?? '');
+    const orbit = view.tool === 'Orbit' && !view.terrainTool;
+    if (
+        orbit && lastTap && event.timeStamp - lastTap.timeStamp < 360 &&
+        Math.hypot(lastTap.clientX - event.clientX, lastTap.clientY - event.clientY) < 16 &&
+        studio.selection
+    ) {
+        scene.focus(studio.selection);
+        return;
+    }
+    selectAtPointer(point, gestures, view, pressedId);
+    return orbit ? event : undefined;
+}
+
+export function previewPlacement(
+    event: PointerEvent,
+    { scene, studio }: GestureOptions,
+    pending: NonNullable<StudioView['pending']>
+) {
+    const ground = scene.placement({ x: event.clientX, z: event.clientY }, pending, studio.gridSnap);
+    if (ground) {
+        studio.placeAt(ground);
+    }
+}
+
+function selectAtPointer(point: GroundPoint, gestures: GestureOptions, view: StudioView, pressedId: string | undefined) {
+    const { scene, studio } = gestures;
+    const useFaces = view.editing || studio.room || view.world.game;
+    const hit = useFaces || view.tool !== 'Orbit' ? scene.pick(point) : undefined;
+    if (view.tool !== 'Orbit' && hit?.id === view.selected) {
+        if (hit && pressedId === hit.id) {
+            studio.sculpt(hit);
         }
+        return;
     }
-    else if (hit && pressedId === hit.id) {
-        studio.sculpt(hit);
+    if (view.mode !== 'Build') {
+        return;
     }
+    if (useFaces) {
+        studio.select(hit?.id ?? '');
+        return;
+    }
+    const choices = scene.pickCreations(point);
+    if (choices.length > 1) {
+        gestures.actions('', choices);
+        return;
+    }
+    studio.select(choices[0] ?? '');
 }
 export function orbitGesture(previous: PointerEvent, event: PointerEvent, other: PointerEvent | undefined) {
     const dx = event.clientX - previous.clientX, dy = event.clientY - previous.clientY;
@@ -122,6 +136,7 @@ export interface GestureOptions {
         | 'showSculptFootprint'
         | 'finishMotion'
         | 'pick'
+        | 'pickCreations'
         | 'placement'
         | 'inRectangle'
         | 'ground'
@@ -142,11 +157,11 @@ export interface GestureOptions {
         | 'partTool'
         | 'reshape'
         | 'terrainTool'
-        | 'preview'
+        | 'placeAt'
         | 'gridSnap'
         | 'pickTarget'
     >;
-    actions(id: string): void;
+    actions(id: string, choices?: string[]): void;
 }
 
 export function selectForActions(studio: GestureOptions['studio'], id: string) {

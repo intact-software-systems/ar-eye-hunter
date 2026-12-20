@@ -1,3 +1,4 @@
+import { controlsMotion } from '../abilities/ability.ts';
 import type { LibraryVersion } from '../library/library-version.ts';
 import type { WorkingDraft } from '../library/working-drafts.ts';
 import type { FjordWorld, WorldObject } from './fjord-world.ts';
@@ -247,6 +248,27 @@ export class Studio {
     }
     get selection() {
         return this.session.selection;
+    }
+    playResident(item: WorldObject) {
+        const { world, status, pending, editing } = this.snapshot();
+        if (this.room || world.game || status !== 'Saved' || pending || editing || !world.objects.includes(item)) {
+            return;
+        }
+        this.mode(
+            'Play',
+            item.abilities?.enabled.some(controlsMotion)
+                ? item.id
+                : { visit: item.id, action: item.swim ? 'Become' : 'Nearby' }
+        );
+    }
+    editPowers() {
+        const resident = this.selection;
+        const { world, mode, editing, pending } = this.snapshot();
+        if (!resident || this.room || world.game || mode !== 'Build' || editing || pending) {
+            return;
+        }
+        this.workshopTray = { draft: resident, panel: 'Powers', open: true, expanded: false };
+        return this.editCreation();
     }
     get arrival() {
         const { arrival, mode, world, testing } = this.snapshot();

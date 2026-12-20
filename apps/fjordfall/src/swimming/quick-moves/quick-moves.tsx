@@ -90,7 +90,7 @@ function DestinationMoves({ moves, suggested, locked, launch }: DestinationMoves
                     onClick={() => launch(offer)}
                 >
                     <MoveIcon move={offer.move} />
-                    {offer.move === 'Step ashore' ? offer.move : offer.move + ' now'}
+                    {typeof destination === 'string' ? offer.move + ' in new ' + world.name : offer.move + ' now'}
                 </button>
             ))}
         </div>

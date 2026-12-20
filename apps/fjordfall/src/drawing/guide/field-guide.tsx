@@ -29,7 +29,7 @@ const tips = [
     ],
     [
         'Build',
-        'Choose Bring into my world. Drag to a spot, then Keep here. Wait for Saved. In shared worlds use Place.'
+        'Choose Bring into my world. Drag to a spot, then choose Place here. Use Move here to change its home. Wait for Saved. In shared worlds use Place.'
     ],
     [
         'Context menu',

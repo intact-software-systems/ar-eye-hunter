@@ -60,7 +60,10 @@ export function placementLabel(studio: Studio, action: 'Place' | 'Place in world
     if (studio.room) {
         return action;
     }
-    return action === 'Place' ? 'Keep here' : 'Bring into my world';
+    if (action === 'Place in world') {
+        return 'Bring into my world';
+    }
+    return studio.snapshot().placement === 'move' ? 'Move here' : 'Place here';
 }
 
 export function ChallengeHints(

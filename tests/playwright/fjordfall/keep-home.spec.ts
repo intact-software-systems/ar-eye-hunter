@@ -13,11 +13,13 @@ async function turnFish(page: Page) {
     await expect(page.getByText(/Away from home/)).toBeVisible({ timeout: 1800 });
 }
 
-for (const [scenario, database] of [
-    ['pending world save', ''],
-    ['failed world save', 'fjordfall'],
-    ['failed workspace save', 'fjordfall-workspaces']
-]) {
+for (
+    const [scenario, database] of [
+        ['pending world save', ''],
+        ['failed world save', 'fjordfall'],
+        ['failed workspace save', 'fjordfall-workspaces']
+    ]
+) {
     test('Play toolbar Draw waits for Keep here · ' + scenario, async ({ page }) => {
         await page.goto('/');
         for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim now']) {
@@ -35,7 +37,7 @@ for (const [scenario, database] of [
         }
         await button(page, 'Keep here').click();
         if (!database) {
-            await expect(page.getByText(/Saving… · Archipelago/)).toBeVisible();
+            await expect(page.getByText(/Saving… · Fjordfall/)).toBeVisible();
             await expect(draw).toBeDisabled();
             await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
         }

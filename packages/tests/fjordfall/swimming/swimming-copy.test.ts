@@ -41,6 +41,17 @@ const painted = { ...drawing, sketch: { ...createSketch(), grid } };
 const boot = { ...painted, parts: [{ ...motionPreview(painted, 'Bob').motion, id: 'bounce' }] };
 const canvas = { ...drawing, sketch: { ...createSketch(), grid: Array<number>(AREA).fill(2) } };
 
+it('quick swim uses the open water in this fjord without resizing the drawing', () => {
+    const studio = workshop();
+    const { offers, origin } = proposeMoves({ studio, source: boot });
+    const launch = offers.find((offer) => offer.move === 'Swim')!;
+    expect(launch.destination).toBe(origin);
+    expect(launch.item.scale).toBe(boot.scale);
+    expect(launch.item.swim).toBeDefined();
+    expect(launch.item.z).toBeLessThan(-6);
+    expect(origin.objects).toHaveLength(0);
+});
+
 it('keeps the view from the landing spot to a moving boot clear of the lagoon cabin', () => {
     const { offers } = proposeMoves({ studio: workshop(), source: boot });
     const { world, item } = offers.find((offer) => offer.move === 'Step ashore')!;

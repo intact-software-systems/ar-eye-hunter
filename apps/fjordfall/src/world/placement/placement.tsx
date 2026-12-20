@@ -19,9 +19,9 @@ import { SnapTools, type Attachment } from './snap-tools.tsx';
 import {
     Recovery,
     SpotTools,
-    useSpotSearch,
     type SpotToolsProps
 } from './spot-tools.tsx';
+import { useSpotSearch } from './use-spot-search.ts';
 import './placement.css';
 
 interface PlacementProps {
@@ -40,7 +40,7 @@ export function Placement({ studio, item }: PlacementProps) {
                 <PlacementAdjustments studio={studio} item={item} />
                 <SnapTools studio={studio} item={item} onPreview={attach} />
                 <small>Tap a spot or drag your creation. Drag empty space to pan. Tap another creation to stack.</small>
-                {!studio.room && placement === 'new' && <small>Keep here also saves a copy in My library.</small>}
+                {!studio.room && placement === 'new' && <small>Place here also saves a copy in My library.</small>}
             </div>
 
             <PlacementActions studio={studio} item={item} aligned={aligned} spots={spots} />
@@ -89,7 +89,9 @@ function PlacementActions({ studio, item, aligned, spots }: SpotToolsProps) {
                 </small>
             )}
             <div className="row">
-                <button onClick={() => studio.cancelPlacement()}>Cancel</button>
+                <button disabled={saving && placement === 'move'} onClick={() => studio.cancelPlacement()}>
+                    Cancel
+                </button>
                 <button
                     aria-current={goal === 'Place' ? 'step' : undefined}
                     className="primary"

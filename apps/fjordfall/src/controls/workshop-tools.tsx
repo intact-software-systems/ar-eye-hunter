@@ -180,7 +180,10 @@ function NewCreationActions(
     const goal = useContext(ChallengeGoalContext);
     function place() {
         studio.beginPlacement('new');
-        if (buildSpot && studio.snapshot().pending?.id === item.id) {
+        if (
+            buildSpot && !item.swim && !item.abilities?.enabled.includes('Float') &&
+            studio.snapshot().pending?.id === item.id
+        ) {
             studio.placeAt(buildSpot);
             // The first spot ahead of the workshop can overlap the doorstep.
             // Once the maker starts adjusting, leave the position entirely to them.

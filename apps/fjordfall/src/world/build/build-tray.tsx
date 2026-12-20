@@ -1,3 +1,6 @@
+import { EnterWorld } from '../../controls/actions/enter-world.tsx';
+import { PaperSwitch } from '../../controls/actions/studio-header.tsx';
+import type { SoundBank } from '../../controls/sound-bank.ts';
 import {
     useContext,
     useLayoutEffect,
@@ -18,7 +21,7 @@ import type { Studio } from '../studio.ts';
 import { MachineTrace } from './machine-connections.tsx';
 import './arrival.css';
 
-export function BuildTray({ studio, children }: { readonly studio: Studio; readonly children: ReactNode; }) {
+export function BuildTray({ studio, audio, children }: { readonly audio: SoundBank; readonly studio: Studio; readonly children: ReactNode; }) {
     const { pending, editing, multi } = studio.snapshot();
     const arrival = studio.arrival;
     const [inspected, inspect] = useState<WorldObject>();
@@ -40,6 +43,7 @@ export function BuildTray({ studio, children }: { readonly studio: Studio; reado
     if (arrival && inspected !== arrival) {
         return (
             <Arrival
+                audio={audio}
                 studio={studio}
                 item={arrival}
                 edit={() => {
@@ -57,8 +61,11 @@ export function BuildTray({ studio, children }: { readonly studio: Studio; reado
         >
             {item
                 ? (
-                    <div className="selection-actions">
+                    <div className="selection-actions" data-powers={!studio.room && !editing && !studio.snapshot().world.game}>
                         {tray.open && !editing && <RepeatButton studio={studio} item={item} />}
+                        {!studio.room && !editing && !studio.snapshot().world.game && (
+                            <button onClick={() => void studio.editPowers()}>Powers</button>
+                        )}
                         {tray.open && <EditCreation studio={studio} id={item.id} />}
                         <ToolTrayHeader tray={tray} />
                     </div>
@@ -70,15 +77,16 @@ export function BuildTray({ studio, children }: { readonly studio: Studio; reado
 }
 
 interface ArrivalProps {
+    readonly audio: SoundBank;
     readonly studio: Studio;
     readonly item: WorldObject;
     readonly edit: () => void;
 }
 
-function Arrival({ studio, item, edit }: ArrivalProps) {
+function Arrival({ studio, item, edit, audio }: ArrivalProps) {
     const { world, status } = studio.snapshot();
     return (
-        <aside className="placement-arrival">
+        <aside className="placement-arrival" aria-label="Placed creation">
             <small role={status === 'Saved' || status === 'Saving' ? 'status' : 'alert'}>
                 {status === 'Saved'
                     ? item.name + ' lives here · Saved ✓'
@@ -88,7 +96,10 @@ function Arrival({ studio, item, edit }: ArrivalProps) {
                     ? 'World changed · Check save'
                     : 'Couldn\'t save · Retry above'}
             </small>
+            <EnterWorld studio={studio} audio={audio} resume={false} />
+            <button disabled={status !== 'Saved'} onClick={() => void studio.editCreation()}>Edit creation</button>
             <button disabled={status !== 'Saved'} onClick={() => studio.beginPlacement('move')}>Move again</button>
+            <PaperSwitch studio={studio} />
             {studio.canUndo && (
                 <button
                     onClick={(event) => {

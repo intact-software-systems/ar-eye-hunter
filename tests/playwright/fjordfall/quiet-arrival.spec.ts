@@ -4,7 +4,7 @@ import { button, worldFile } from './studio-controls.ts';
 
 test('keeping a drawing leaves room to see it until I ask to edit', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Keep here']) {
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Place here']) {
         await button(page, name).click();
     }
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();
@@ -18,7 +18,17 @@ test('keeping a drawing leaves room to see it until I ask to edit', async ({ pag
     const landscape = page.getByLabel('Fjordfall landscape', { exact: true });
     for (const [width, height] of [[320, 568], [390, 780], [568, 320], [1366, 768]]) {
         await page.setViewportSize({ width, height });
-        for (const name of ['Enter world', 'Draw another', 'Undo placement', 'Move again', 'Edit tools']) {
+        for (
+            const name of [
+                'Enter world',
+                'Draw another',
+                'Undo placement',
+                'Move again',
+                'Edit tools',
+                'Guide',
+                'Back one stage'
+            ]
+        ) {
             await expect(button(page, name)).toBeInViewport({ ratio: .98, timeout: 1800 });
         }
         await expect.poll(async () =>
@@ -51,10 +61,10 @@ test('undo and redo leave a quiet move quiet until tools are opened', async ({ p
             'Try the trout',
             'Make 3D',
             'Bring into my world',
-            'Keep here',
+            'Place here',
             'Move again',
             'Air',
-            'Keep here'
+            'Move here'
         ]
     ) {
         await button(page, name).click();
@@ -82,9 +92,43 @@ test('undo and redo leave a quiet move quiet until tools are opened', async ({ p
 
 test('Undo placement gives keyboard focus to Show tools when the confirmation closes', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Keep here']) {
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Place here']) {
         await button(page, name).click();
     }
     await button(page, 'Undo placement').press('Enter');
     await expect(button(page, 'Show tools')).toBeFocused({ timeout: 1500 });
+});
+
+test('returning from Quick build keeps Resume legible alongside Play and the Guide', async ({ page }) => {
+    await page.goto('/#studio');
+    for (
+        const name of [
+            'Enter world',
+            'Quick build',
+            'Draw a creation',
+            'Try the trout',
+            'Make 3D',
+            'Place in world',
+            'Place here'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Move again')).toBeEnabled();
+    for (const [width, height] of [[320, 568], [390, 780], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        for (const name of ['Enter world', 'Resume play', 'Guide', 'Back one stage']) {
+            await expect(button(page, name)).toBeInViewport({ ratio: .98 });
+        }
+        await expect(button(page, 'Resume play').getByText('Resume', { exact: true })).toBeInViewport({
+            ratio: .98,
+            timeout: 1800
+        });
+        if (width > height) {
+            const frame = (await page.getByLabel('Fjordfall landscape', { exact: true }).boundingBox())!;
+            expect(frame.width * frame.height / (width * height)).toBeGreaterThan(.55);
+        }
+    }
+    await button(page, 'Resume play').click();
+    await expect(button(page, 'Quick build')).toBeVisible();
 });

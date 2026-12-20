@@ -3,7 +3,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { button, picture } from './studio-controls.ts';
 
 async function arrive(page: Page) {
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Step ashore']) {
+    for (
+        const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Step ashore in new Archipelago']
+    ) {
         await button(page, name).click();
     }
     await button(page, 'Play menu').click();

@@ -1,20 +1,34 @@
-import { type WorldObject } from '../fjord-world.ts';
+import type { WorldObject } from '../fjord-world.ts';
+import { withPlacement } from '../history/build-workspace.ts';
+import { findSpot } from '../release/find-spot.ts';
 import { fitsRevisionPreview } from '../storage/workspace-size.ts';
 import { computePlacementPreview } from '../studio-view.ts';
 import type { StudioSession } from '../studio/studio-session.ts';
 import { place } from './confirm-placement.ts';
+import { requiredResidentSurface } from './resident-surface.ts';
 
 export function placeRevision(session: StudioSession, item: WorldObject, placement: 'copy' | 'move') {
     if (session.room?.offline || session.view.busy || session.tabs.submittedDraft) {
         session.message('Wait for the connection before placing your changes.');
         return;
     }
-    const preview = computePlacementPreview(session.view.world, placement, { pending: item });
+    const { world, editing } = session.view;
+    const home = computePlacementPreview(world, placement, {
+        pending: item,
+        shared: !!session.room
+    });
+    const inPlace = placement === 'move' && !home.invalid;
+    const surface = editing && !session.room && placement === 'move' && home.invalid
+        ? requiredResidentSurface(editing, item)
+        : undefined;
+    const spot = surface && findSpot(world, { pending: { ...item, height: 0 } }, surface);
+    const preview = spot && typeof spot !== 'string'
+        ? computePlacementPreview(world, placement, { pending: withPlacement(item, spot) })
+        : home;
     if (!preview.pending) {
         session.publish(preview);
         return;
     }
-    const inPlace = placement === 'move' && !preview.invalid;
     const revision = { placement, selected: placement === 'move' ? item.id : '', pending: preview.pending };
     if (
         !session.room && !inPlace &&
