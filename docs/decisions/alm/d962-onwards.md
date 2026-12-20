@@ -7059,7 +7059,12 @@ option texts were the drafted options with their costs. The shortened wording sh
   before `release-message-2-rtc` ends the loss, so it may be delivered first and the receiver then
   buffers nothing. Observing seq 2 sent before `hold-buffered` closes the race but lengthens the rtc
   two-agent family's worst case from 2,490 s to 2,514 s, past `ALM_LANE_FAMILY_TIMEOUT_MS`, a time
-  limit only the maintainer may raise: open, not changed here. Not measured on this base.
+  limit only the maintainer may raise. Closed later (155ae7eb9b) with no command added: the page's
+  faults are a `Map` in insertion order and the first live match wins
+  (`transport-faults/transport-fault-port.ts`), so `hold-buffered` over `rtc` is now a `drop` of its
+  own fault id injected after `lose-message-2-rtc`, and seq 2's copies meet the loss first (a
+  scripted fault-port replay shows seq 2 `rewrite`, seq 3 `drop`); the worst case is unchanged.
+  Not lane-run.
 - Lane, as built (ab22615f95 on #1214's head c831cc02b6, local, one lane at a time), 5 runs each.
   Times are from seq 3's arrival (the gap opening) over rtc; the loss ends at
   `release-message-2-rtc`:
@@ -7110,6 +7115,31 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Open, for the maintainer: as built the cell passes unthrottled and fails at 6x on both carriers.
   Over rtc the loss outlasts the receiver's four requests; over ws, and on #1195's cell over rtc,
   the gated drain completes too few sends a batch. Neither is changed here.
+- Modelled clock (2026-12-20, unit level, fixture runtime with memory stores; charges 10 ms a
+  store read, 80 ms a claimed row, 1 ms a carrier attempt, 50 ms an idle batch; 64 first sends on
+  one track, carrier `not-ready` for 1 s then ready). Release to last send, claims:
+
+  | Code                                             | Claims | Reads | Pages sending none | Release to last | Order              |
+  | ------------------------------------------------ | ------ | ----- | ------------------ | --------------- | ------------------ |
+  | `main` e8f7246718                                | 64     | 128   | 0                  | 6.5 s           | broken (34 breaks) |
+  | #1215 6ecb2b6b76                                 | 64     | 128   | 0                  | 6.5 s           | broken (26 breaks) |
+  | the hold, before 1ecaaafe7b                      | 219    | 1346  | 3                  | 31.0 s          | kept               |
+  | held due at predecessor's stored retry           | 219    | 1346  | 3                  | 31.0 s          | kept               |
+  | the hold names the root pending send             | 368    | 18052 | 0                  | 210 s           | kept               |
+  | held due 1 ms after its holder, capped at +50 ms | 70     | 601   | 0                  | 11.7 s          | kept               |
+
+  So on the model the slow drain is the hold's: the queue claims by due time, not sequence, and a
+  selected row that runs before its predecessor is held and stays reserved for the batch. The last
+  row is built (1ecaaafe7b): 1.09 claims a send, still 1.8 times `main`'s time, and no help while a
+  stuck root's retry is longer than 50 ms (485 claims). A first send stuck `not-ready`: `main` lets
+  the later sends out within 0.3 to 1.6 s and the receiver skips within its 7 to 10.5 s wait; the
+  hold keeps them until the stuck send's end (in the fixture its index row vanished after 2 to 4 s,
+  cause not found, so the TTL case is not measured). Releasing after a bound (1 s or 7 s, derived)
+  and charging the stuck send attempts are derived, not measured. Where `main` reorders: each
+  not-ready row stamps its own due time, settle time plus the retry delay
+  (`al-outbound-message-effects.ts:372`), and claims are taken in due order; a narrower change there
+  without a hold (track-monotone due times) is not measured. Only a lane shows IndexedDB tie order and
+  read cost, real 6x CPU, the receiver's requests and skips, and whether the ws 6x count failure goes.
 - Code and tests: `packages/shared/alm/outbound/track-order/al-outbound-predecessor-gate.ts`,
   `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`; tests
   `packages/tests/shared/alm/outbound/al-outbound-held-backlog-order.test.ts` and
