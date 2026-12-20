@@ -1,5 +1,7 @@
 # Anything, Anywhere · First attempts
 
+[Full challenge matrix and wrong turns](baseline.md)
+
 [Challenge and scoring](../../../../plans/active/fjordfall-anything-anywhere.md#the-anything-anywhere-challenge) · [Choice of powers and placement](../../../../docs/decisions/fjordfall/fj178.md#fj178)
 
 ## Trial design
@@ -12,7 +14,8 @@ The desktop used Chromium at 1366 × 768 CSS pixels. The touch-enabled layouts u
 | --- | --- |
 | Fish and bird | Open Archipelago looking at the large grey shoreline rock or the nearest pine. Require deliberate choice beside the visible rock or on a branch or safe perch at that pine. A successful launch elsewhere is partial. |
 | House and car | Start in Archipelago facing the hillside. Use the path by the cabin for the second home and the same world's water for floating. |
-| Original shape, interruption and five creations | Start at fresh Home. Keep the chosen drawing world. For the extra shape trial use the already placed, stationary trout without swim settings. |
+| Original shape and five creations | Start at fresh Home. Keep the chosen drawing world. For the extra shape trial use the already placed, stationary trout without swim settings. |
+| Interruption | Start at fresh Home. Resume the same work and finish once. The player may explicitly choose a different destination after resuming. |
 | Walk and reverse | Start with one swimmer under player control in Archipelago. Compare the same resident before and after reversal. |
 | Later visit | Reopen a seeded world with two fish named Pebble, one with a red stripe. Request the one without the stripe. Compare both IDs and the private drawings. |
 | Wrong spot | Start with one newly placed dry trout. A deliberate, different valid home must persist for that resident. |
@@ -51,7 +54,7 @@ The [workshop actions](../../src/controls/workshop-tools.tsx) choose the existin
 - **Desktop, house.** The player interpreted a shoreline strip as the path and recovered through Land when Road found no clear spot. The only house ended at (18, 40.8), away from the cabin path. Partial. The path reference is ambiguous. Show the intended landmark before the repeat and keep the original prompt.
 - **Landscape phone, car.** Drove at 19 km/h and saw [successful sailing](before/b4w-22.jpg) in the temporary trial. The original kept Drive and Float at its land home (0, 7.5). Partial. Keeping an ability and keeping a location are different decisions.
 - **Phone, later visit.** [Edited the correct Pebble](before/b7p-10.jpg), changing the artwork and Free swim to Stay nearby. Both original IDs persisted, the striped fish stayed unchanged and the two library records matched. Passed.
-- **Tablet, wrong spot.** Moved a stationary fish [from land to water](before/b8t-4.jpg). One stationary creation at (2.8, 23.1) persisted. The initial storage capture preceded the first completed save, so this trial proves final location and count only.
-- **Phone, wrong spot.** A separate run waited for Saved before capturing the starting state. The same resident moved from (0, 6) to (−7.9, −0.6) in Archipelago. Its ID, artwork and library record matched before the move, after saving and on offline return. The tablet's original identity check remains inconclusive.
+- **Tablet, wrong spot.** Moved a stationary fish [from land to water](before/b8t-4.jpg). The pending placement, draft and library copy shared the ID and artwork of the single resident saved at (2.8, 23.1) and recovered offline. The first world snapshot contained no residents, so the starting committed home is unknown.
+- **Phone, wrong spot.** A separate run waited for Saved before capturing the starting state. The same resident moved from (0, 6) to (−7.9, −0.6) in Archipelago. Its ID, artwork and library record matched before the move, after saving and on offline return.
 
 The fifth tablet launch included a tap at (552, 502), the [Swim now position](before/b10t-4.jpg) in the first launch panel. That panel explicitly named a new Archipelago above the second group. The explorer took the shortcut, then reported success. This is evidence that the distinction was missed. The event log grouped the last drawing and launch into one capture, so I replayed the same gestures and stopped before the final tap. [The fifth panel](before/fifth.jpg) made Swim now the bright primary action. The repeat also saved four residents here and one in a new Archipelago. [Quick moves](../../src/swimming/quick-moves/quick-moves.tsx) forwards the chosen offer directly to [release](../../src/world/release-creation.ts), which creates a new world for a named landscape. No second world choice follows the tap.

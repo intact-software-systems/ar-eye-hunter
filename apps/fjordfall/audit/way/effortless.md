@@ -1,5 +1,7 @@
 # Effortless Play · First encounters and wrong turns
 
+[Anything, Anywhere baseline](../anywhere/baseline.md) extends these observations to movement changes, precise placement and later edits.
+
 [Fresh repeat attempts, including misses and recoveries](repeat-play.md)
 
 [Plan and scoring rules](../../../../plans/active/fjordfall-find-your-way-effortless-play.md) · [Navigation Atlas](README.md#navigation-atlas) · [Draft PR](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181)
