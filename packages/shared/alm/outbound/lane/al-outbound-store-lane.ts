@@ -62,6 +62,7 @@ import {
     type ALOutboundDequeueDeferral,
     type ALOutboundWorkDeferral
 } from '../al-outbound-work-entry.ts';
+import { ALOutboundBatchExpedite } from '../batch-expedite/al-outbound-batch-expedite.ts';
 import type { ALOutboundControlSource } from '../compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from '../compute-al-outbound-dispatch.ts';
 import {
@@ -76,7 +77,6 @@ import { ALOutboundFirstHopWait } from '../first-hop/al-outbound-first-hop-wait.
 import { ALOutboundLaneMessageEnd } from '../message-end/al-outbound-lane-message-end.ts';
 import { ALOutboundOrderingReportAdmission } from '../server-control/al-outbound-ordering-report-admission.ts';
 import { ALOutboundServerControlAdmission } from '../server-control/al-outbound-server-control-admission.ts';
-import { ALOutboundBatchExpedite } from './al-outbound-batch-expedite.ts';
 import type { ALOutboundCanonicalHandoff } from './al-outbound-canonical-handoff.ts';
 import { ALOutboundDequeuedAdmission } from './al-outbound-dequeued-admission.ts';
 import {

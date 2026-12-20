@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ALOutboundBatchExpedite } from '@shared/alm/outbound/lane/al-outbound-batch-expedite.ts';
+import { ALOutboundBatchExpedite } from '@shared/alm/outbound/batch-expedite/al-outbound-batch-expedite.ts';
 
 interface NamedRow {
     readonly effectId: string;
