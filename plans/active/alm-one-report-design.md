@@ -230,7 +230,8 @@ revealed a gap asks for it, and either carrier's lane may skip it (`compute-al-s
 - A copy that arrived over WS is ACKed over WS, as today. A gap revealed by a WS copy is asked of the server with the
   pair, as today, by the WS lane, which has no way over RTC (`ws-queue-box-client-service.ts:323`).
 - The report is sent by the RTC lane. Its "missing" lists only gaps an RTC copy revealed, so a gap is never asked of
-  the origin and of the server at once. Its "holding" lists every held message, whichever carrier brought it.
+  the origin and of the server at once. Its "holding" lists every held message that may be listed (section 6), whichever
+  carrier brought it.
 - In step B2 the origin counts a receiver confirmed for a message when either the server's receipt or the receiver's
   own report says so; the confirmed set is a set, so two words count once.
 - A receiver with no RTC way to the origin sends no report.
@@ -238,8 +239,9 @@ revealed a gap asks for it, and either carrier's lane may skip it (`compute-al-s
 ### 5.3 `hop` and `subtree` receipts
 
 **Today.** They are a preview, out of reach of the browser's send option (`al-contract.ts:141`;
-`packages/shared/al-contracts/normalize-al-qos-policy.ts:480-490`), and no application code asks for them; `hop` is only the policy's default for a message that states no delivery
-(`normalize-al-qos-policy.ts:324`), which a browser send always does. Under
+`packages/shared/al-contracts/normalize-al-qos-policy.ts:480-490`), and no application code asks for them; `hop` is only the policy's fallback ack for an at-least-once message
+(`normalize-al-qos-policy.ts:324`); a message is at-least-once only by stating a delivery, which then states its ack
+(`:241-252`). Under
 them a receiver behind a relay gets no gap repair, by D706 and the ruling of D1126, F1h: "Keep D706 and state the
 limit (Recommended)" (`docs/decisions/alm/d962-onwards.md:6424-6430`). Three gates hold that closed
 (`packages/shared/alm/inbound/control/al-inbound-control-admission.ts:446-450`,
@@ -274,7 +276,7 @@ nothing at the origin orders two controls of one receiver.
   adds no write. A report drawn by a repeated copy carries the current number and writes nothing.
 - The origin keeps, per conversation and receiver, the newest report: it replaces what it holds only on a
   higher number of the same life, or on a life made later. A report with the same number is a repeat and changes
-  nothing. Step B2's delivery bounds, which come from the delivery-progress row and not from the record, are merged by
+  nothing in what the origin holds from the record. Step B2's delivery bounds, which come from the delivery-progress row and not from the record, are merged by
   taking the highest, never replaced. A new life voids the old life's
   "holding": those copies are gone, so the origin may resend them.
 - A message the new life entered above is one it was never owed. The report shows it below the position and outside
@@ -302,7 +304,10 @@ for a child placed late (`:137-157`), the fix ruled in D1126, F1r and F2: "Fix a
 #1200's retry schedule are untouched. A relay passes a report toward the origin as it passes a gap NACK today,
 by the message the report's first missing range names, rewriting only who it is from and to and lowering the hop
 count, which lie outside the signature. A report with no missing range, one that only says "holding" or "skipped",
-is routed by the room's layout alone, as an unheld gap NACK is today (`resolve-rtc-upstream-peer-id.ts:172-183`).
+is passed up the way an unheld gap NACK is today: to the one upstream peer toward the origin over the accepted
+layouts in which the sender is this relay's child, and to none when they disagree
+(`resolve-rtc-upstream-peer-id.ts:117-138`, reached through `:172-183`). No message is read on that path, so no
+receipt-kind check applies there; the ranges it carries already leave out `hop` and `subtree` messages (section 6).
 
 **Design, step B2. The row would live on nothing, and the design does not choose that without the maintainer.** If
 the ACK of a hop-ordered message goes, a relay's rows for it never complete: each forward row would run its three
@@ -343,10 +348,10 @@ Rules:
 - **Computed, not kept.** One pure function turns the record into the report's content. The record gains the room,
   the life, the report number and the short list of skipped ranges, each written by a commit that already writes the
   record. No timer and no row is added at the receiver.
-- **Signed by the receiver, checked against the room's current key** for it (5.1). When the signature cannot be made,
-  today's rule stays: an unreceipted conversation's report goes unsigned, since the carrier authenticates a direct
-  request, and a receipted one is left out (`is-al-inbound-recipient-receipt.ts:56-63`). An unsigned report is taken
-  as an ask only, from the direct neighbour it speaks for.
+- **Signed by the receiver, checked against the room's current key** for it (5.1). A report is signed whenever the
+  receiver's key for the room signs. When the signature cannot be made, today's rule stays
+  (`is-al-inbound-recipient-receipt.ts:56-63`): the report is left out, unless every listed range is of unreceipted
+  messages and it goes to a direct neighbour, which takes it unsigned, as an ask only.
 - **The origin answers a report as it answers a gap NACK today**, per missing sequence and never outside the audience
   it froze for that sequence (D1118; `packages/shared/multicast/publication/compute-rtc-repair-target-admission.ts:43-46`).
   The request budget and the hop limit carry over unchanged.
@@ -357,10 +362,10 @@ Rules:
   (M4), paused. In step B1 the confirmation is still the ACK.
 - **Each missing range names the message that revealed it**, which the gap already stores
   (`al-session-conversation.ts:23-34`). Every check and route a gap NACK passes today reads one named message, at
-  the relay (`al-inbound-control-admission.ts:260-321`) and at the origin (`al-outbound-repair-admission.ts:169-180`);
+  the relay (`al-inbound-control-admission.ts:260-321`) and at the origin (`al-outbound-repair-admission.ts:169-180`; `al-outbound-control-admission.ts:329-341`);
   a report is routed, gated and answered by those messages in the same places. Receipt kinds are set per message, so
-  a range revealed under `hop` or `subtree` is not listed (5.3). The report is signed when any listed range's terms
-  sign; a receipted range whose signature fails is left out of the report.
+  every range, missing, holding or skipped, is listed only for messages whose receipt is not `hop` or `subtree`
+  (5.3); the receiver knows the kind from the stored copy, or for a gap from the copy that revealed it.
 - **Step B2 only, never a false confirmation.** Only "delivered from … through" confirms. When the list of skipped
   ranges is full, "delivered from" moves up past the range that is dropped, so the report says nothing about it; that
   message's receipt then runs out at the sender. A receipted message froze the receiver's key when it was sent
@@ -401,9 +406,12 @@ There is no migration, no window in which both are spoken, and no legacy kept.
   sender of a refused frame is told nothing (`packages/shared/services/web-rtc-rx-streamer-service.ts:250-251`).
 - **The old controls keep their ids**, because WS and unordered RTC traffic still use them. So a new page refuses
   them by content, over RTC, for a hop-ordered message: a gap NACK and a `missing-seq` repair request, which name
-  their ordering key; and a `before-entry` NACK, which names no ordering and for which the origin reads no message today
-  (`al-outbound-repair-admission.ts:169-180`), so that refusal needs a read that is not there now. In step B2 the ACK
-  too, with the same missing read.
+  their ordering key; and a `before-entry` NACK, which names no ordering. The origin reads the named message's stored row for every
+  control (`packages/shared/alm/outbound/control/al-outbound-control-admission.ts:335-336`), and that row keeps its
+  track key (`packages/shared/alm/outbound/admission/al-outbound-admission-validation.ts:42`) but not whether the
+  order is hop or edge. So the refusal needs that fact added to the row, or the fuller read that today only a relayed
+  gap NACK or an unreceipted send pays (`al-outbound-control-admission.ts:337-339`). In step B2 the ACK too, the same
+  way.
 - **What a mixed room sees, for hop order over RTC only:** between an old and a new page, and between two new pages
   with an old relay on the way, no gap is repaired; a gap ends in the receiver's give-up and the app is told the
   skip. In step B2 no ordered receipt completes between them either, and such a send ends `receipt-exhausted`.
@@ -554,7 +562,8 @@ chain, then browsers. Nothing here has been run beyond section 3.
   way, an old relay between two new pages included. The upgrade's `conversation-broken` gets a test on a record of
   the previous shape. The full-scope lane over `rtc` and `rtc-with-ws-fallback` is asked for before it is run.
 - **Slice 3's traffic limit**, for the plan's section 8: per conversation and receiver, one report per gap opening,
-  scheduled ask, skip and repeated copy, and none otherwise; checked by M-1's counts as a committed test.
+  scheduled ask, skip and repeated copy, and none otherwise (step B2: and one per delivery commit that leaves nothing
+  waiting); checked by M-1's counts as a committed test.
 - **Not proof:** the sizes and counts of section 3 say nothing about a browser, a real link or a loaded machine.
 
 ## 11. Risks and what is open
