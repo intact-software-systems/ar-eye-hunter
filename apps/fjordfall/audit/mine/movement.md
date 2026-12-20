@@ -92,3 +92,40 @@ Ten WebKit journeys passed, including reduced motion, transformations,
 offline restart and the swimmer's side trip ashore. Review found no
 blocker. These checks cover landing on supported ground. They do not
 demonstrate flower contact or a whale crossing a particular canopy.
+
+## Watch the twelve trials
+
+The clips start with the [same strokes](drawings.ts). In the second column,
+skip to Bring to life. For land and air, take control, move or climb,
+turn left, then stop. Swimmers follow their autonomous preview. These
+WebKit runs use 390 × 844 emulation with full motion, captured at
+320 × 692. A second pass on touch Chromium completed all twelve trials.
+The videos are research material outside the game bundle.
+
+| First build | Movement trial | What to look for |
+| --- | --- | --- |
+| [Dragon](dragon.webm) | [Silly](dragon-motion.webm) | The flight controls wrap onto two readable rows. |
+| [Octopus](octopus.webm) | [Rippling](octopus-motion.webm) | The spotted head holds while the lower strokes curl. |
+| [Butterfly](butterfly.webm) | [Graceful](butterfly-motion.webm) | The spare feathers still compete with the drawing. Try painted wings. |
+| [Dinosaur](dinosaur.webm) | [Heavy](dinosaur-motion.webm) | The body settles over small feet at the base of the ramp. |
+| [Fish](fish.webm) | [Curious](fish-motion.webm) | Control case for the conventional swimmer. |
+| [Cat](cat.webm) | [Sneaky](cat-motion.webm) | The gentle sideways shift is subtle in the small preview. |
+| [Truck](truck.webm) | [Bouncy](truck-motion.webm) | Extra wheels remain visible beside the painted tyres. Compare Painted wheels. |
+| [Castle](castle.webm) | [Heavy](castle-motion.webm) | The opening remains visible between the supports. |
+| [Spaceship](spaceship.webm) | [Gentle](spaceship-motion.webm) | Remove wings, climb, go forward and turn with the nose still clear. |
+| [Jellyfish](jellyfish.webm) | [Pulsing](jellyfish-motion.webm) | The bell narrows to a sliver as it turns away. |
+| [Robot](robot.webm) | [Bouncy](robot-motion.webm) | Watch the antenna. This run uses Round. |
+| [Whale](whale.webm) | [Graceful](whale-motion.webm) | Remove wings. The rider sits beside the spray. |
+
+The first wingless whale run [seated the rider on its spout](spout.jpg).
+Checking the full width of a rider fixed that case, then hid the rocket's
+pilot behind a fin. Drawings at least as wide as they are tall get the full
+width check. Replaying both drawings confirmed the improvement. These last two
+clips include the seat fix. The other ten capture the earlier movement
+slice. Seat, explorer and gait checks passed in 92 cases.
+
+This records an operator's choices. The clips contain labels, timings vary
+and the movement trials end before placement. They cannot establish that
+someone can identify each style blind. Physical phone performance, silent
+observer recognition, a rock-relative dive and a slope traversal by all
+three walkers remain unverified.

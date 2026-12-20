@@ -56,3 +56,31 @@ it('prefers the fixed roof to a moving rotor above it', () => {
     expect(Math.abs(seat.position.x)).toBeGreaterThan(.1);
     mesh.dispose();
 });
+
+it('sits on a whale’s back beside a narrow spray of water', () => {
+    const grid = boot.sketch.grid.map((_, i) => {
+        const x = i % GRID_SIZE, y = Math.floor(i / GRID_SIZE);
+        const spray = x >= 25 && x <= 35 && y === 7 + Math.abs(x - 30);
+        return Number(spray || (x >= 4 && x <= 56 && y >= 21 && y <= 38));
+    });
+    const mesh = new CreationMesh({ ...boot, sketch: { ...boot.sketch, grid } }, paint);
+    mesh.build();
+    const seat = pilotSeat(mesh)!;
+    const point = seat.parent.localToWorld(seat.position.clone());
+    expect(mesh.drawingBounds().max.y - point.y).toBeCloseTo(2.1);
+    expect(Math.abs(point.x)).toBeLessThan(2);
+    mesh.dispose();
+});
+
+it('keeps the pilot visible on a pointed rocket with broad lower fins', () => {
+    const grid = boot.sketch.grid.map((_, i) => {
+        const x = Math.abs(i % GRID_SIZE - 30), y = Math.floor(i / GRID_SIZE);
+        return Number(y <= 53 && (x <= Math.min(y * .72, 10) || (x <= 20 && y >= 30)));
+    });
+    const mesh = new CreationMesh({ ...boot, sketch: { ...boot.sketch, grid } }, paint);
+    mesh.build();
+    const seat = pilotSeat(mesh)!;
+    const point = seat.parent.localToWorld(seat.position.clone());
+    expect(mesh.drawingBounds().max.y - point.y).toBeLessThan(1);
+    mesh.dispose();
+});
