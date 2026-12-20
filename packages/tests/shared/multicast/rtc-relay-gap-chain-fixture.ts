@@ -11,7 +11,7 @@ import { importEcdsaP256PublicKey } from '@shared/signature/ecdsa-p256-signature
 
 import { drainUntil } from '../advance-until.ts';
 import { InboundTestReceiptSignatures } from '../alm/inbound-runtime-test-fixture.ts';
-import { toSlowlySigningPublicationCrypto, type AvailablePublicationCrypto } from '../signature/publication-crypto-fixtures.ts';
+import { SLOW_SIGN_MS, toSlowlySigningPublicationCrypto, type AvailablePublicationCrypto } from '../signature/publication-crypto-fixtures.ts';
 import type { SessionNextHops } from './rtc-layout-mesh-fixture.ts';
 import {
     PUBLICATION_TOPIC_ID,
@@ -97,9 +97,6 @@ export const GRANTS: ChainGrants = { a: PUBLISH_AND_SUBSCRIBE, r: PUBLISH_ONLY, 
 export const RELAY_NAMESPACE = 'relay-gap-repair';
 
 const CHAIN_STEP_MS = 250;
-
-/** Longer than a drain's quiet turns: WebCrypto signs on no turn of the event loop, late on a loaded machine. */
-const SLOW_SIGN_MS = 20;
 
 /** Real event-loop turns in a row that change nothing before a drain calls the chain quiet. */
 const QUIET_TURNS = 5;

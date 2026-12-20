@@ -47,6 +47,12 @@ export function toPublicationCryptoSigningWith(
     return { ...crypto, subtle };
 }
 
+/**
+ * How late a slow signer's signatures settle, in real time: longer than the event-loop turns any fixture's drain or
+ * advance gives, as WebCrypto signs on no turn of the event loop, late on a loaded machine.
+ */
+export const SLOW_SIGN_MS = 20;
+
 /** `crypto` whose every signature settles `milliseconds` of real time late, as WebCrypto does on a loaded machine. */
 export function toSlowlySigningPublicationCrypto(crypto: AvailablePublicationCrypto, milliseconds: number): AvailablePublicationCrypto {
     return toPublicationCryptoSigningWith(crypto, async (algorithm, key, data) => {

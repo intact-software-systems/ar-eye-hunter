@@ -48,6 +48,7 @@ import {
     readInboundTestWorkRows,
     runInboundWorkDueNow,
     setNextInboundCommitConflicted,
+    toSlowlySignedReceiptProofs,
     yieldToStorage,
     type CreateInboundTestRuntimeInput,
     type InboundTestRuntime,
@@ -71,17 +72,6 @@ const RTC_SOURCE: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: I
 const CRYPTO = await createAvailablePublicationCryptoFixture();
 const SIGNER = new RtcReceiptProofSigner({ crypto: CRYPTO });
 const SIGNED: ALInboundReceiptProofs = { kind: 'signed', signer: SIGNER };
-/** Longer than the store's turns of one round: WebCrypto signs on no turn of the event loop, late on a loaded machine. */
-const SLOW_SIGN_MS = 20;
-const SLOWLY_SIGNED: ALInboundReceiptProofs = {
-    kind: 'signed',
-    signer: {
-        signReceiptProof: async (control) => {
-            await new Promise((resolve) => setTimeout(resolve, SLOW_SIGN_MS));
-            return await SIGNER.signReceiptProof(control);
-        }
-    }
-};
 /** A page whose WebCrypto holds no key: every signature it tries fails. */
 const UNSIGNABLE: ALInboundReceiptProofs = {
     kind: 'signed',
@@ -343,7 +333,7 @@ describe('a receiver whose ordered track has a gap', () => {
     });
 
     it('sends a renewal whose signature outlasts the store\'s turns before the run of due work ends', async () => {
-        const fixture = createRenewalFixture('memory', { carrier: 'rtc', receiptProofs: SLOWLY_SIGNED });
+        const fixture = createRenewalFixture('memory', { carrier: 'rtc', receiptProofs: toSlowlySignedReceiptProofs(CRYPTO) });
         await fixture.runtime.admitIncomingMessage(orderedMessage(2), RTC_SOURCE);
         await advanceTo(fixture, 1_000);
 

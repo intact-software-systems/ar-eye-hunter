@@ -2,14 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
     ROOM_PUBLICATION_CRYPTO,
+    SLOW_SIGN_MS,
     toSlowlySigningPublicationCrypto,
     type AvailablePublicationCrypto
 } from '../signature/publication-crypto-fixtures.ts';
-import { advanceSettlingReceiptSignatures, InboundTestReceiptSignatures } from './inbound-runtime-test-fixture.ts';
+import {
+    advanceSettlingReceiptSignatures,
+    InboundTestReceiptSignatures,
+    RECEIPT_SIGNATURE_STEP_MS
+} from './inbound-runtime-test-fixture.ts';
 
-/** Longer than any turn the fake clock gives: the signature settles on no turn of the event loop. */
-const SLOW_SIGN_MS = 20;
-const STEP_MS = 250;
 const SIGNED_BYTES = new Uint8Array([1, 2, 3]);
 
 beforeEach(() => {
@@ -35,13 +37,13 @@ describe('advanceSettlingReceiptSignatures', () => {
             });
         }, 0);
 
-        await advanceSettlingReceiptSignatures(signatures, 0, STEP_MS);
+        await advanceSettlingReceiptSignatures(signatures, 0, RECEIPT_SIGNATURE_STEP_MS);
 
         expect(signed).toBe(true);
     });
 
     it('refuses a negative advance, naming it', async () => {
-        await expect(advanceSettlingReceiptSignatures(new InboundTestReceiptSignatures(), -1, STEP_MS)).rejects.toThrow('-1');
+        await expect(advanceSettlingReceiptSignatures(new InboundTestReceiptSignatures(), -1, RECEIPT_SIGNATURE_STEP_MS)).rejects.toThrow('-1');
     });
 
     it('refuses a step that is not positive, naming it', async () => {
@@ -61,6 +63,6 @@ describe('advanceSettlingReceiptSignatures', () => {
         };
         signAgain();
 
-        await expect(advanceSettlingReceiptSignatures(signatures, STEP_MS, STEP_MS)).rejects.toThrow('still pending');
+        await expect(advanceSettlingReceiptSignatures(signatures, RECEIPT_SIGNATURE_STEP_MS, RECEIPT_SIGNATURE_STEP_MS)).rejects.toThrow('still pending');
     });
 });

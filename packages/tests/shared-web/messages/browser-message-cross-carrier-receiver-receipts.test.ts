@@ -59,11 +59,12 @@ import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-w
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
-import { advanceUntil, waitRealTime } from '../../shared/advance-until.ts';
+import { advanceUntil } from '../../shared/advance-until.ts';
 import {
     advanceSettlingReceiptSignatures,
     InboundTestReceiptSignatures,
-    RECEIPT_SIGNATURE_STEP_MS
+    RECEIPT_SIGNATURE_STEP_MS,
+    toSlowlySignedReceiptProofs
 } from '../../shared/alm/inbound-runtime-test-fixture.ts';
 import {
     createOriginSnapshot,
@@ -385,7 +386,7 @@ describe('cross-carrier receipts', () => {
     // The release commits c's signed RTC answer before it dispatches the message, so a slow signature delays the release.
     it.each([
         { signing: 'at once', receiptProofs: RECEIVER_RECEIPT_PROOFS },
-        { signing: 'slowly', receiptProofs: SLOW_RECEIVER_RECEIPT_PROOFS }
+        { signing: 'slowly', receiptProofs: toSlowlySignedReceiptProofs(ROOM_PUBLICATION_CRYPTO) }
     ])(
         'gives up the gap below a handed-over message it held after 7 s with a low draw, and still completes the WS receipt (leader, signed $signing)',
         async ({ receiptProofs }) => {
@@ -517,19 +518,6 @@ const LATE_GIVE_UP_DRAW = 0.999;
 const RECEIVER_RECEIPT_PROOFS: ALInboundReceiptProofs = {
     kind: 'signed',
     signer: new RtcReceiptProofSigner({ crypto: ROOM_PUBLICATION_CRYPTO })
-};
-
-/** Longer than a receipt loop's advance gives real turns: WebCrypto signs on no turn of the event loop, late under load. */
-const SLOW_RECEIPT_SIGN_MS = 20;
-
-const SLOW_RECEIVER_RECEIPT_PROOFS: ALInboundReceiptProofs = {
-    kind: 'signed',
-    signer: {
-        signReceiptProof: async (control) => {
-            await waitRealTime(SLOW_RECEIPT_SIGN_MS);
-            return await RECEIVER_RECEIPT_PROOFS.signer.signReceiptProof(control);
-        }
-    }
 };
 
 async function createReceiptLoop(

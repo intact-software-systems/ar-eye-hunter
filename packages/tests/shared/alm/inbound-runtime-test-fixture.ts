@@ -53,6 +53,7 @@ import {
 import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-backend.ts';
 import { AL_ADMISSION_SCHEMA_ID } from '@shared/alm/open-indexed-db-admission-database.ts';
 import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
+import { RtcReceiptProofSigner } from '@shared/multicast/receipt-proof/rtc-receipt-proof-signer.ts';
 import type { IndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { IndexedDbStringPersistenceProvider } from '@shared/persistence/indexed-db-string-persistence-provider.ts';
 import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
@@ -60,7 +61,12 @@ import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
-import { toPublicationCryptoSigningWith, type AvailablePublicationCrypto } from '../signature/publication-crypto-fixtures.ts';
+import {
+    SLOW_SIGN_MS,
+    toPublicationCryptoSigningWith,
+    toSlowlySigningPublicationCrypto,
+    type AvailablePublicationCrypto
+} from '../signature/publication-crypto-fixtures.ts';
 import { readInboundTestDueLooks, readInboundTestWorkDueAtMs } from '../wait-for-al-inbound-work.ts';
 
 export const INBOUND_TEST_SELF_PEER_ID = 'receiver';
@@ -421,6 +427,11 @@ export const RECEIPT_SIGNATURE_STEP_MS = 250;
 
 /** The most settlements one step waits for before the signatures it started count as never ending. */
 const SETTLE_MAX_ROUNDS = 100;
+
+/** Receipt proofs signed with `crypto`'s key, each signature settling `SLOW_SIGN_MS` of real time late. */
+export function toSlowlySignedReceiptProofs(crypto: AvailablePublicationCrypto): ALInboundReceiptProofs {
+    return { kind: 'signed', signer: new RtcReceiptProofSigner({ crypto: toSlowlySigningPublicationCrypto(crypto, SLOW_SIGN_MS) }) };
+}
 
 /**
  * Moves the fake clock on by `milliseconds` in steps of at most `stepMs`, and after each step waits for every signature

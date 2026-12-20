@@ -21,7 +21,7 @@ import {
     InboundTestReceiptSignatures,
     RECEIPT_SIGNATURE_STEP_MS
 } from '../alm/inbound-runtime-test-fixture.ts';
-import { toSlowlySigningPublicationCrypto } from '../signature/publication-crypto-fixtures.ts';
+import { SLOW_SIGN_MS, toSlowlySigningPublicationCrypto } from '../signature/publication-crypto-fixtures.ts';
 import { createRtcGrantedTopicsFixture } from './rtc-granted-topic-reader-fixtures.ts';
 import { createRtcOriginOverlayFixture, ORIGIN_ROOM, useFakeClock, type RtcOriginOverlayFixture } from './rtc-origin-overlay-fixture.ts';
 import { PUBLICATION_TOPIC_ID } from './rtc-publication-proof-fixtures.ts';
@@ -46,8 +46,6 @@ const RELEASE_WAIT_MS = 30_000;
 /** A session waits for a missing copy 7 to 10.5 s after the gap opens, then gives it up (ruled 2026-12-17). */
 const GAP_WAIT_LEAST_MS = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs.reduce((sum, intervalMs) => sum + intervalMs, 0);
 const GAP_WAIT_MOST_MS = GAP_WAIT_LEAST_MS * AL_MESSAGE_RESOURCE_LIMITS.gapRenewalMaxStretch;
-/** Longer than a fake advance gives real turns: WebCrypto signs on no turn of the event loop, late on a loaded machine. */
-const SLOW_SIGN_MS = 20;
 
 describe('RTC relay storage latency at the origin', () => {
     useFakeClock();
