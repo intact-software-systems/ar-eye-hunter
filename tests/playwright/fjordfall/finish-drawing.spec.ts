@@ -1,5 +1,14 @@
-import { expect, test, type Page } from '@playwright/test';
-import { button, drawBoot, drawSquare, worldFile } from './studio-controls.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+import {
+    button,
+    drawBoot,
+    drawSquare,
+    worldFile
+} from './studio-controls.ts';
 
 test('compare five finishes under the same light then place the toy with its own colours', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });

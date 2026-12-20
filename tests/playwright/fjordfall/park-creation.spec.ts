@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-import { button, drawInQuickWorld, fillSquare, placementPrecision, worldFile } from './studio-controls.ts';
+import {
+    button,
+    drawInQuickWorld,
+    fillSquare,
+    placementPrecision,
+    worldFile
+} from './studio-controls.ts';
 
 test('sink stationary treasure, reposition and cancel without changing its saved depth', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });

@@ -1,4 +1,8 @@
-import { useEffect, useState, type PointerEvent } from 'react';
+import {
+    useEffect,
+    useState,
+    type PointerEvent
+} from 'react';
 import { HomeSpot } from './home-spot.tsx';
 
 import { RepeatSwimmer } from '../../swimming/repeat-swimmer.tsx';

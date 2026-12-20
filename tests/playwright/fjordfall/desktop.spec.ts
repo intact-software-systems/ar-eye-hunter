@@ -136,6 +136,7 @@ test('cancelled drag and graphics recovery preserve the document', async ({ page
     await button(page, 'Shape').click();
     await button(page, 'Remove').click();
     await canvas.click();
+    await page.getByText('Advanced', { exact: true }).click();
     await expect(button(page, 'Reset blocks')).toBeAttached();
 });
 

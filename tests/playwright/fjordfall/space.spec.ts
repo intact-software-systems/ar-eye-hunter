@@ -1,5 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 async function drawPanel(page: Page) {
     await button(page, 'Draw mine').click();

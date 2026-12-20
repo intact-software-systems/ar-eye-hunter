@@ -1,4 +1,8 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import {
+    useMemo,
+    useState,
+    type ReactNode
+} from 'react';
 
 import { AdvancedTools } from '../controls/settings/advanced-tools.tsx';
 import type { RuleFocus } from '../rules/rule-editor.tsx';

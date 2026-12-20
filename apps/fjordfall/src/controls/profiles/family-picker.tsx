@@ -1,7 +1,17 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState
+} from 'react';
 
 import { GRID_SIZE } from '../../drawing/extrusion.ts';
-import { computeFamily, families, suggestFamily, type ShapeFamily } from '../../drawing/shape-family.ts';
+import {
+    computeFamily,
+    families,
+    suggestFamily,
+    type ShapeFamily
+} from '../../drawing/shape-family.ts';
 import { spinProfile } from '../../drawing/spin-profile.ts';
 import { ProjectionCanvas } from '../../layers/projection-canvas.tsx';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';

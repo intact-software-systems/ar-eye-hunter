@@ -14,7 +14,11 @@ import type {
     TrickMove
 } from '../world/companion-choice.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { chooseTrick, clearTrickPreference, forgetTrick } from '../world/trick-preference.ts';
+import {
+    chooseTrick,
+    clearTrickPreference,
+    forgetTrick
+} from '../world/trick-preference.ts';
 import { TrickStage } from './trick-stage.tsx';
 
 interface Lesson {

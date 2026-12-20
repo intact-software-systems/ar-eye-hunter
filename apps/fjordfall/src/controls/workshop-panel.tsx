@@ -20,7 +20,11 @@ import { TravelParts } from '../abilities/travel-workshop.tsx';
 import { Depth } from '../drawing/depth.tsx';
 import { Swatches } from '../drawing/drawing-tools.tsx';
 import { EditFace } from '../drawing/face-workshop.tsx';
-import { ChallengeGoalContext, placementLabel, useWorkshopStep } from '../drawing/guide/challenge-hints.tsx';
+import {
+    ChallengeGoalContext,
+    placementLabel,
+    useWorkshopStep
+} from '../drawing/guide/challenge-hints.tsx';
 import { isLittleFjordVillage } from '../games/little-fjord-village.ts';
 import { ProjectionEditor } from '../layers/projection-editor.tsx';
 import { FinishDrawing } from '../materials/finish-drawing.tsx';

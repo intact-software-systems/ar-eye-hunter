@@ -1,6 +1,14 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('short landscape screens keep the starters below usable paper', async ({ page }) => {
     await page.goto('/');

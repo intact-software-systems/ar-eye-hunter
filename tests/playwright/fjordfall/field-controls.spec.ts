@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { button, picture, place } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    place
+} from './studio-controls.ts';
 import { textContrast } from './text-contrast.ts';
 
 test.use({ viewport: { width: 390, height: 844 } });

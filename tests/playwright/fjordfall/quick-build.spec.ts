@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { button, fillSquare, picture, place, placementPrecision } from './studio-controls.ts';
+import {
+    button,
+    fillSquare,
+    picture,
+    place,
+    placementPrecision
+} from './studio-controls.ts';
 
 test('start drawing from a walk, place a creation and return to the avatar', async ({ page }) => {
     await page.goto('/#studio');

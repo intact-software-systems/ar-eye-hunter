@@ -3,7 +3,11 @@ import { expect, test } from '@playwright/test';
 import { composeDrawing, drawingLayer } from '../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import { createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('sample a face, gloss its block and undo a whole layer in one step', async ({ page }, info) => {
     await page.goto('/#studio');

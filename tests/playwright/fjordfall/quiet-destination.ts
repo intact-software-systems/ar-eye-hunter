@@ -1,4 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 export async function destination(page: Page, name: string) {
     const panel = page.getByRole('dialog', { name, exact: true });
     await expect(panel).toBeVisible();

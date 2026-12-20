@@ -5,7 +5,11 @@ import {
     Volume2,
     VolumeX
 } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import {
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
 import { isLittleFjordVillage } from '../../games/little-fjord-village.ts';
 import { isReveal } from '../../play/trip-camera.ts';
 

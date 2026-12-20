@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-import { button, picture, place, placementPrecision } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    place,
+    placementPrecision
+} from './studio-controls.ts';
 
 test('touch controls and materials stay usable after rotation', async ({ page }) => {
     await page.goto('/#studio');

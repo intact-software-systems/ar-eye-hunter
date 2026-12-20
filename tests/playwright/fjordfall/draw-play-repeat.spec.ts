@@ -1,8 +1,17 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
 import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
 import { failDatabaseOpen } from './fail-database-open.ts';
-import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    placementPrecision,
+    worldFile
+} from './studio-controls.ts';
 
 async function tap(page: Page, ...labels: string[]) {
     for (const label of labels) {

@@ -4,13 +4,20 @@ import {
     type Browser,
     type Page
 } from '@playwright/test';
-import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import sharp from 'sharp';
 
+import {
+    leave,
+    share,
+    startPlayer,
+    together
+} from './room-session.ts';
 import {
     button,
     loseGraphicsContext,
     place,
+    placementPrecision,
     worldFile
 } from './studio-controls.ts';
 
@@ -26,69 +33,6 @@ const test = Playwright.test.extend<{ peer: Browser; }>({
         }
     }
 });
-
-interface Player {
-    readonly page: Page;
-    readonly username: string;
-    readonly password: string;
-}
-
-async function startPlayer(page: Page): Promise<Player> {
-    await page.goto('/#studio');
-    await expect(button(page, 'Try the trout')).toBeVisible();
-    return { page, username: 'fjord' + randomUUID().slice(0, 12), password: randomUUID() };
-}
-
-async function together(
-    player: Player,
-    code: string,
-    { register = true, preset = 'Build together', previewHost = false, adventure = '' } = {}
-) {
-    const { page } = player;
-    await button(page, 'Worlds').click();
-    await page.getByRole('dialog', { name: 'Local worlds' }).getByRole('button', { name: 'Together', exact: true })
-        .click();
-    if (previewHost) {
-        await button(page, 'Host').click();
-        await page.getByLabel('Invitation preset').selectOption('Build together');
-        await button(page, 'Back').click();
-    }
-    await button(page, code ? 'Join' : 'Host').click();
-    await page.getByLabel(register ? 'Create account' : 'I have an account').check();
-    await page.getByLabel('Username').fill(player.username);
-    await page.getByLabel('Password').fill(player.password);
-    const invitation = page.getByLabel('Invitation preset');
-    if (adventure) {
-        await expect(page.getByLabel('Adventure preview')).toContainText(adventure);
-    }
-    if (code) {
-        await page.getByLabel('Room code').fill(code);
-        await expect(invitation).toHaveCount(0);
-    }
-    else if (preset !== 'Default') {
-        await expect(invitation).toHaveValue('View only', { timeout: 3000 });
-        await invitation.selectOption(preset);
-        await page.getByLabel('Include my drawing canvas').check();
-    }
-    await button(page, code ? 'Join room' : 'Share copy').click();
-    await expect(page.getByRole('dialog')).toBeHidden();
-}
-
-async function share(host: Player, preset = 'Build together', adventure = '') {
-    await together(host, '', { preset, adventure });
-    await button(host.page, 'Host · 1').click();
-    const code = await host.page.getByLabel('Room code').inputValue();
-    expect(code).not.toHaveLength(0);
-    await host.page.keyboard.press('Escape');
-    return code;
-}
-
-async function leave(page: Page) {
-    await button(page, 'Worlds').click();
-    await button(page, 'Leave room').click();
-    await expect(button(page, 'Saved')).toBeVisible();
-    await expect(page.getByText(/Server sign-out could not be confirmed/)).toHaveCount(0);
-}
 
 async function exported(page: Page) {
     const { world } = await worldFile(page);
@@ -408,8 +352,10 @@ test('play together allows a designer promotion without giving placement authori
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
+    await placementPrecision(page);
     await page.getByRole('spinbutton', { name: 'Z', exact: true }).fill('4');
     await button(page, 'Place').click();
+    await button(page, 'Edit tools').click();
     await expect(button(page, 'Drive')).toBeAttached();
     await expect(button(page, 'Saved')).toBeVisible();
     await together(guest, await share(host, 'Play together'));
@@ -725,6 +671,9 @@ test('keep a shared project locally and reopen it after leaving and reloading', 
     await expect(menu).toContainText(/pending drafts/i);
     await expect(menu).toContainText(/anyone.*browser profile/i);
     await expect(menu).toContainText(/Export.*backup/i);
+    // The world list, including Settings, mounts on the dialog's toggle event.
+    await expect(button(visitor, 'Settings')).toBeVisible();
+    await expect(button(visitor, 'Close')).toBeFocused();
     await visitor.keyboard.press('Tab');
     await expect(button(visitor, 'Settings')).toBeFocused();
     await button(visitor, 'Save local copy').tap();
@@ -1058,33 +1007,25 @@ test('builders see a friend hover over the same trout face without painting it',
     const pen = await page.context().newCDPSession(page);
     await pen.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 647, y: 465, pointerType: 'pen' });
     await expect(guest).toHaveAccessibleDescription(/face.*friend/i);
-    const phone = await visitor.screenshot({ path: test.info().outputPath('build-phone.png') });
-    const span = await visitor.evaluate(async (bytes) => {
-        const image = new Image();
-        image.src = 'data:image/png;base64,' + bytes;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = 30;
-        canvas.height = 30;
-        const pen = canvas.getContext('2d')!;
-        pen.drawImage(image, -228, -206);
-        const pixels = pen.getImageData(0, 0, 30, 30).data;
-        const columns: number[] = [];
-        for (let i = 0; i < pixels.length; i += 4) {
-            if (pixels[i + 1] > 215 && pixels[i + 2] > 175 && pixels[i] < 140) {
-                columns.push(i / 4 % 30);
-            }
+    const bounds = (await guest.boundingBox())!;
+    const x = bounds.x + bounds.width / 2;
+    const y = bounds.y + bounds.height / 2;
+    // The pen points at the orange flank, 48 px right and 19 px below the landscape centre.
+    const phone = await visitor.screenshot({ path: test.info().outputPath('build-phone.png'), scale: 'css' });
+    const pixels = await sharp(phone)
+        .extract({ left: Math.round(x + 48 - 15), top: Math.round(y + 19 - 15), width: 30, height: 30 })
+        .removeAlpha().raw().toBuffer();
+    const columns: number[] = [];
+    for (let i = 0; i < pixels.length; i += 3) {
+        if (pixels[i + 1] > 215 && pixels[i + 2] > 175 && pixels[i] < 140) {
+            columns.push(i / 3 % 30);
         }
-        return Math.max(...columns) - Math.min(...columns) + 1;
-    }, phone.toString('base64'));
-    expect(span).toBeGreaterThanOrEqual(13);
+    }
+    expect(Math.max(...columns) - Math.min(...columns) + 1).toBeGreaterThanOrEqual(13);
     await page.mouse.move(0, 0);
     await expect(guest).toHaveAccessibleDescription('');
 
-    const bounds = (await guest.boundingBox())!;
     const touch = await visitor.context().newCDPSession(visitor);
-    const x = bounds.x + bounds.width / 2;
-    const y = bounds.y + bounds.height / 2;
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     // A stationary hold opens Creation actions while the other player captures the marker.
     await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 12, y }] });

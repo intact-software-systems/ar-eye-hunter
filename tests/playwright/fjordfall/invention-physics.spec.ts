@@ -4,7 +4,11 @@ import { setAbility } from '../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('save a drawing as pushable cargo and reopen the world', async ({ page }) => {
     await page.goto('/#studio');

@@ -1,5 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test.beforeEach(async ({ page, context }) => {
     await page.setViewportSize({ width: 320, height: 568 });

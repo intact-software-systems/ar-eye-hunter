@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+    useEffect,
+    useRef,
+    useState,
+    type ReactNode
+} from 'react';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { ActionLabelEditor, useActionLabel } from '../build/action-label-editor.tsx';
 import type { PlayerInput } from '../input/player-input.ts';

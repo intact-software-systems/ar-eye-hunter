@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { button, picture, place, placementPrecision, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    place,
+    placementPrecision,
+    worldFile
+} from './studio-controls.ts';
 test('snap a second drawing to a side, cancel, attach and move the pair as one', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();

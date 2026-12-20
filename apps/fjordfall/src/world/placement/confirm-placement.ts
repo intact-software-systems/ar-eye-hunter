@@ -5,7 +5,11 @@ import { createPlacementDraft } from '../release-creation.ts';
 import { commitEdit } from '../studio/editor-history.ts';
 import { select } from '../studio/selection-tools.ts';
 import type { StudioSession } from '../studio/studio-session.ts';
-import { attachCreations, snapPlacement, type Snap } from './snap.ts';
+import {
+    attachCreations,
+    snapPlacement,
+    type Snap
+} from './snap.ts';
 
 export async function confirmPlacement(session: StudioSession, attachment?: Snap) {
     const { pending, placement, world, draft, invalid, draftSource } = session.view;

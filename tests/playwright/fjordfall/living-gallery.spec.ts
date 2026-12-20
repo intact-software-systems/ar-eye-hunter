@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('browse one moving exhibit at a time offline and return to the same library', async ({ page, context }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });

@@ -1,6 +1,14 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 async function drawPot(page: Page) {
     const rect = (await page.getByLabel('Drawing canvas').boundingBox())!;

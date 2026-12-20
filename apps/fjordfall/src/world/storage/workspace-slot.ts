@@ -2,13 +2,30 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import Ajv from 'ajv';
 import { tools, type Stroke } from '../../drawing/board/stroke.ts';
 import { palette } from '../../drawing/palette.ts';
-import { mirrorAxes, shapes, type Brush } from '../../drawing/sculpt/block-stroke.ts';
+import {
+    mirrorAxes,
+    shapes,
+    type Brush
+} from '../../drawing/sculpt/block-stroke.ts';
 import { validDrawing, type Drawing } from '../../layers/drawing-layers.ts';
 import { moveSource, placementWorld } from '../collection.ts';
-import { placeObject, type FjordWorld, type PlacementKind, type WorldObject } from '../fjord-world.ts';
-import { drawing, record, worldObject } from '../geometry/is-world-shape.ts';
+import {
+    placeObject,
+    type FjordWorld,
+    type PlacementKind,
+    type WorldObject
+} from '../fjord-world.ts';
+import {
+    drawing,
+    record,
+    worldObject
+} from '../geometry/is-world-shape.ts';
 import { surfaces, type Surface } from '../release/find-spot.ts';
-import { buildTools, type BuildTool, type StudioMode } from '../studio-view.ts';
+import {
+    buildTools,
+    type BuildTool,
+    type StudioMode
+} from '../studio-view.ts';
 import { FILE_LIMIT, inspectWorld } from '../world-file.ts';
 import { historyLimit, workspaceBytes } from './workspace-size.ts';
 

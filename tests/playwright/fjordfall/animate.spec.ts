@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    placementPrecision,
+    worldFile
+} from './studio-controls.ts';
 
 test('animate a whole fish without selecting blocks, undo and place it', async ({ page }) => {
     await page.goto('/#studio');

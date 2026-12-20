@@ -3,7 +3,12 @@ import { type WorldObject } from '../fjord-world.ts';
 import { type WorkspaceState } from '../storage/workspace-slot.ts';
 import { type StudioView } from '../studio-view.ts';
 import { open } from './build-workspace.ts';
-import { History, type DraftEdit, type DrawingEdit, type WorldEdit } from './edit-history.ts';
+import {
+    History,
+    type DraftEdit,
+    type DrawingEdit,
+    type WorldEdit
+} from './edit-history.ts';
 
 export class WorkspaceTabs {
     active: WorkspaceState['mode'] = 'Draw';

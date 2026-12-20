@@ -1,6 +1,14 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 import sharp from 'sharp';
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 async function view(page: Page, angle: string, name: string) {
     await button(page, 'Camera').click();

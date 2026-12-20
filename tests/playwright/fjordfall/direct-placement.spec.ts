@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { button, place, worldFile } from './studio-controls.ts';
+import {
+    button,
+    place,
+    worldFile
+} from './studio-controls.ts';
 
 for (const action of ['Move', 'Make another']) {
     test(action + ' from Play leaves the original untouched on Cancel', async ({ page }) => {

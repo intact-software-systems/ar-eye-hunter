@@ -12,7 +12,7 @@ for (
         ['Bird', 'Take flight', 'Fly'],
         ['Vehicle', 'Start driving', 'Drive'],
         ['Boat', 'Set sail', 'Float'],
-        ['Companion', 'Meet companion', 'Follow'],
+        ['Companion', 'Keep here · Meet companion', 'Follow'],
         ['Building', 'Visit building', undefined]
     ] as const
 ) {

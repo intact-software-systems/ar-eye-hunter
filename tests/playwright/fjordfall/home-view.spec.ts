@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-import { button, drawBoot, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    drawBoot,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('a world keeps its own landmark and private portrait offline, even beside a namesake', async ({ page, context }) => {
     await page.setViewportSize({ width: 320, height: 568 });

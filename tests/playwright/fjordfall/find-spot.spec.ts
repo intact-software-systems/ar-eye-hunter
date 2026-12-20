@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-import { button, drawInQuickWorld, picture, placementPrecision, worldFile } from './studio-controls.ts';
+import {
+    button,
+    drawInQuickWorld,
+    picture,
+    placementPrecision,
+    worldFile
+} from './studio-controls.ts';
 
 test('compare nearby placement surfaces, recover a missing surface and place once', async ({ page }) => {
     await page.goto('/#studio');

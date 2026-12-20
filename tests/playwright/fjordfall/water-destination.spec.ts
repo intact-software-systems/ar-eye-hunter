@@ -2,7 +2,12 @@ import { expect, test } from '@playwright/test';
 
 import { terrainCell } from '../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { failDatabaseOpen } from './fail-database-open.ts';
-import { button, picture, placementPrecision, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    placementPrecision,
+    worldFile
+} from './studio-controls.ts';
 
 test('choose an island preview from dry ground and keep the drawing on water without adding movement', async ({ page, context }) => {
     await page.setViewportSize({ width: 320, height: 568 });

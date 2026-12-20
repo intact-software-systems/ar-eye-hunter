@@ -11,7 +11,13 @@ import { Either } from '@shared/resilience/Either.ts';
 import type { LibraryVersion } from '../../library/library-version.ts';
 import { PanelStep, usePanelStep } from '../actions/panel-step.tsx';
 import { BeforeAfter, beforeChoices } from './before-after.tsx';
-import { deviceAlbum, storyPages, type AlbumEdit, type Postcard, type StoryChange } from './device-album.ts';
+import {
+    deviceAlbum,
+    storyPages,
+    type AlbumEdit,
+    type Postcard,
+    type StoryChange
+} from './device-album.ts';
 import { GuestCopy } from './guest-copy.tsx';
 import { usePostcardUrl } from './use-postcard-url.ts';
 import './photo-album.css';

@@ -14,10 +14,18 @@ import type {
     WorldObject
 } from '../world/fjord-world.ts';
 import type { WorldPortal } from '../world/storage/workspace-slot.ts';
-import { setRoutines, type CompanionRoutine, type RoutineStop } from './companion-routine.ts';
+import {
+    setRoutines,
+    type CompanionRoutine,
+    type RoutineStop
+} from './companion-routine.ts';
 import { explorerActivity } from './explorer-activity.ts';
 import type { ExplorerGesture, GesturePose } from './explorer-gesture.ts';
-import { beginInspection, clearHop, greetingStep } from './inspection.ts';
+import {
+    beginInspection,
+    clearHop,
+    greetingStep
+} from './inspection.ts';
 import { nearestVisible } from './nearest-interaction.ts';
 import { defaultWalkingPitch, Participant } from './participant.ts';
 import type { CartPose } from './physics/cart.ts';

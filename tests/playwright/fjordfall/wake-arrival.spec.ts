@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 for (const move of ['Swim', 'Walk', 'Fly']) {
     test('Wake and ' + move + ' with one moving copy after cancelling a first attempt', async ({ page }) => {

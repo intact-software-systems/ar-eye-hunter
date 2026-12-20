@@ -1,6 +1,16 @@
-import { expect, test } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
-import { button, holdWorldSave, picture, placementPrecision, worldFile } from './studio-controls.ts';
+import {
+    button,
+    holdWorldSave,
+    picture,
+    placementPrecision,
+    worldFile
+} from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
 test('a private workshop survives workspace changes and reload before a single placement', async ({ page }) => {
@@ -29,7 +39,7 @@ test('a private workshop survives workspace changes and reload before a single p
     await button(page, 'Place in world').click();
     await placementPrecision(page);
     await page.getByRole('spinbutton', { name: 'Z' }).fill('4');
-    await expect(button(page, 'Saved')).toBeVisible();
+    await expect(button(page, 'Preview')).toBeVisible();
     await page.reload();
     await placementPrecision(page);
     await expect(page.getByRole('spinbutton', { name: 'Z' })).toHaveValue('4');
@@ -89,6 +99,12 @@ test('inspect all six workshop faces, choose a front and restore the camera afte
     expect(world.objects[0].forward).toBe(1);
 });
 
+async function checkBlockEdit(page: Page) {
+    await button(page, 'Shape').click();
+    await page.getByText('Advanced', { exact: true }).click();
+    await expect(button(page, 'Reset blocks')).toBeAttached();
+}
+
 test('reduced motion reveals a pickable 3D shape and orthographic editing uses its visible face', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
@@ -102,8 +118,7 @@ test('reduced motion reveals a pickable 3D shape and orthographic editing uses i
     await button(page, 'Paint').click();
     await button(page, 'Colour #ffad3c').click();
     await stage.click();
-    await button(page, 'Shape').click();
-    await expect(button(page, 'Reset blocks')).toBeAttached();
+    await checkBlockEdit(page);
     await button(page, 'Camera').click();
     await button(page, 'Orbit').click();
     await button(page, 'Done').click();
@@ -154,11 +169,10 @@ test('single pointer Pan moves the model without changing its projection', async
     await button(page, 'Paint').click();
     await button(page, 'Colour #ffad3c').click();
     await stage.click();
-    await expect(button(page, 'Undo')).toBeDisabled();
+    await expect(page.getByLabel('Undo', { exact: true })).toBeDisabled();
     await button(page, 'Focus').click();
     await stage.click();
-    await button(page, 'Shape').click();
-    await expect(button(page, 'Reset blocks')).toBeAttached();
+    await checkBlockEdit(page);
 });
 
 test('a mirrored surface edit is one undo step and redrawing offers a non-destructive choice', async ({ page }) => {
@@ -174,8 +188,7 @@ test('a mirrored surface edit is one undo step and redrawing offers a non-destru
     await page.getByLabel('Mirror across').selectOption('Depth');
     await button(page, 'Colour #cc4144').click();
     await page.getByLabel('Creation workshop').click();
-    await button(page, 'Shape').click();
-    await expect(button(page, 'Reset blocks')).toBeAttached();
+    await checkBlockEdit(page);
     await button(page, 'Undo').click();
     await expect(button(page, 'Reset blocks')).toHaveCount(0);
     await button(page, 'Redo').click();
@@ -185,9 +198,9 @@ test('a mirrored surface edit is one undo step and redrawing offers a non-destru
     await button(page, 'Make 3D').click();
     await expect(button(page, 'Update creation')).toBeVisible();
     await button(page, 'Cancel').click();
+    await button(page, 'More tools').click();
     await button(page, 'Create').click();
-    await button(page, 'Shape').click();
-    await expect(button(page, 'Reset blocks')).toBeAttached();
+    await checkBlockEdit(page);
 });
 
 test('pulling an outer face grows the workshop and undo returns the original depth', async ({ page }) => {
@@ -484,7 +497,7 @@ test('a flight challenge survives a private flight and a long press opens tools'
     await button(page, 'Fly').click();
     await button(page, 'Try Fly').click();
     await button(page, 'Keep ability').click();
-    await expect(page.getByText(/Flight · Place in world/)).toBeVisible();
+    await expect(page.getByText(/Flight · Bring into my world/)).toBeVisible();
 });
 
 test('challenge hints leave all workspace controls clickable', async ({ page }) => {
@@ -492,6 +505,10 @@ test('challenge hints leave all workspace controls clickable', async ({ page }) 
     await button(page, 'Help').click();
     await button(page, 'Start door').click();
     await button(page, 'Make 3D').click();
+    const door = page.getByLabel('Object name');
+    await door.fill('Garden door');
+    await door.press('Enter');
+    await expect(button(page, 'Undo')).toBeEnabled();
     for (const [width, height] of [[1440, 900], [960, 700], [820, 1180], [390, 844], [844, 390], [320, 640]]) {
         await page.setViewportSize({ width, height });
         for (const name of ['Draw', 'Try it', 'Build', 'Undo', 'Help', 'Worlds']) {
@@ -516,7 +533,7 @@ test('hold completion until durable and never count an unrelated duplicate', asy
     await button(page, 'Float').click();
     await button(page, 'Keep ability').click();
     await button(page, 'Place in world').click();
-    await expect(button(page, 'Saved')).toBeVisible();
+    await expect(button(page, 'Preview')).toBeVisible();
     await page.evaluate(holdWorldSave, false);
     await button(page, 'Place').click();
     const progress = page.getByRole('banner').getByRole('status');
@@ -552,11 +569,11 @@ for (const dismiss of [false, true]) {
             await button(page, 'Float').click();
             await button(page, 'Keep ability').click();
             await button(page, 'Place in world').click();
-            await expect(button(page, 'Saved')).toBeVisible();
+            await expect(button(page, 'Preview')).toBeVisible();
             await page.evaluate(holdWorldSave, false);
             await button(page, 'Place').click();
             await expect(button(page, 'Saving')).toBeVisible();
-            await expect(button(page, 'Enter world')).toBeDisabled();
+            await expect(button(page, 'Enter world')).toBeHidden();
             await page.evaluate(holdWorldSave, true);
             await expect(button(page, 'Enter world')).toBeEnabled();
             await expect(button(page, 'Saving')).toBeVisible();
@@ -620,6 +637,7 @@ test('switch shape presets, undo and keep the chosen shape after reload', async 
     await expect(depth).toHaveValue('7');
     await expect(shape).toHaveValue('Round');
     await shape.selectOption('Block');
+    await page.getByText('Advanced', { exact: true }).click();
     await expect(button(page, 'Reset blocks')).toHaveCount(0);
 });
 
@@ -650,6 +668,7 @@ test('resize Puffy and Hollow, preserving the shell on reload and reverting to f
     await expect(shape).toHaveValue('Round');
     await depth.press('Home');
     await expect(shape).toHaveCount(0);
+    await page.getByText('Advanced', { exact: true }).click();
     await expect(button(page, 'Reset blocks')).toHaveCount(0);
 });
 

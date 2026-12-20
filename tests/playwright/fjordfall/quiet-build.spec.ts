@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { button, picture, place } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    place
+} from './studio-controls.ts';
 
 test('choose a Build task and keep the selected creation when changing tools', async ({ page }) => {
     await page.goto('/#studio');

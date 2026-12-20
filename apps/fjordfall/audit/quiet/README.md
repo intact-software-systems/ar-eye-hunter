@@ -35,3 +35,30 @@ A complete unit run identified nine failures in the swimming editor fixture.
 It rendered a workshop without the device preferences provider. Supplying
 the real provider uncovered the obsolete Actions label. The fixture now
 opens Moves. The ten swimming checks passed with their original assertions.
+
+## Final local replay
+
+- All 2,661 Fjordfall tests passed in 341 files. The repository style
+  scan completed with non-blocking warnings. Test type checking found no
+  errors. The production build retained the existing large chunk warning.
+- All 50 Quiet Interface, water and Draw. Play. Repeat. checks passed
+  together on touch Chromium and phone WebKit. The separate six-size
+  inventory passed all twelve water and land runs. Independent reviewers
+  checked the change against the original complaints and reviewed the
+  code again after corrections.
+- The older workshop suite initially failed nine cases. The updated
+  steps distinguish Preview from Saved, open Advanced before checking
+  hidden block edits and exercise Undo after making a change. All eleven
+  affected cases passed together. The other fifteen passed initially.
+  Importing a lake already opens paper. Removing the extra trip through
+  Create restored all nine lake journeys.
+- In twelve live room checks a spectator once saw a send error. The same
+  permission test passed in isolation without changing its denial
+  assertion. Four final room checks passed together, including promotion,
+  spectator refusal, saving a local copy and the pen marker. The keyboard
+  test waits for Settings and checks natural focus on Close before Tab.
+  The phone check samples the same flank relative to the canvas and
+  requires the original 13 px marker span. No transport change was made.
+
+These are targeted browser runs. They do not establish that every browser
+combination or the remote release gate passed.

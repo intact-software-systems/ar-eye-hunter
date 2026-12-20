@@ -1,6 +1,15 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
-import { button, loseGraphicsContext, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    loseGraphicsContext,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
 async function viewValley(page: Page, name: string) {

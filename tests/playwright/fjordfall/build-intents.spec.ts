@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { button, picture, place } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    place
+} from './studio-controls.ts';
 
 test('read walking controls below the path and find usable shots before locked ones', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

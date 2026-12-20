@@ -4,7 +4,12 @@ import {
     type Page
 } from '@playwright/test';
 
-import { button, picture, place, placementPrecision } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    place,
+    placementPrecision
+} from './studio-controls.ts';
 
 async function checkModes(page: Page, active: string) {
     const navigation = page.getByRole('navigation');

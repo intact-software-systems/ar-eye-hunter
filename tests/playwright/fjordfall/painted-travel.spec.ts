@@ -1,8 +1,16 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
 import { art } from '../../../apps/fjordfall/audit/strokes.ts';
 import { sketches } from '../../../apps/fjordfall/audit/wonder/sketches.ts';
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 async function paintPair(page: Page, travel: 'Drive' | 'Walk') {
     await page.goto('/');

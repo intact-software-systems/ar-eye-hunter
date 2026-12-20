@@ -1,4 +1,8 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import {
+    createContext,
+    useContext,
+    type ReactNode
+} from 'react';
 
 import type { ToolTask } from '../persistence/device-preferences.ts';
 import { useAdvancedSettings } from './device-settings.tsx';

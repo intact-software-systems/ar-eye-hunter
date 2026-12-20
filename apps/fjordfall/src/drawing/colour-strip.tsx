@@ -1,5 +1,13 @@
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import {
+    Check,
+    ChevronLeft,
+    ChevronRight
+} from 'lucide-react';
+import {
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
 
 import type { Studio } from '../world/studio.ts';
 import { colours } from './palette.ts';

@@ -34,7 +34,6 @@ async function openLake(page: Page, halfLength: number, { halfWidth, centers } =
         buffer: Buffer.from(JSON.stringify(lake))
     });
     await expect(button(page, 'Worlds')).toContainText('Moon lake');
-    await button(page, 'Create').click();
     return terrain;
 }
 

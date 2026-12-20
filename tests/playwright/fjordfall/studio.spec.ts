@@ -24,6 +24,7 @@ test('draw, sculpt, drive and transfer an editable creation', async ({ page, bro
     await button(page, 'Shape').click();
     await button(page, 'Remove').click();
     await page.getByLabel('Fjordfall landscape').click();
+    await page.getByText('Advanced', { exact: true }).click();
     await expect(button(page, 'Reset blocks')).toBeAttached();
     await button(page, 'Undo').click();
     await expect(button(page, 'Reset blocks')).not.toBeAttached();

@@ -11,7 +11,11 @@ import {
     placeAt
 } from './placement/start-placement.ts';
 import { saveRelease } from './release/save-release.ts';
-import { create, mode, prepareCreation } from './studio/creation-mode.ts';
+import {
+    create,
+    mode,
+    prepareCreation
+} from './studio/creation-mode.ts';
 import { depth, resolveRevision } from './studio/drawing-revision.ts';
 import {
     paint,
@@ -26,7 +30,13 @@ import {
     editCreation,
     saveAsNew
 } from './studio/edit-creation.ts';
-import { commit, history, homeInPlay, renameShoreFriend, shapeInPlay } from './studio/editor-history.ts';
+import {
+    commit,
+    history,
+    homeInPlay,
+    renameShoreFriend,
+    shapeInPlay
+} from './studio/editor-history.ts';
 import { freshPaper } from './studio/fresh-paper.ts';
 import { openDraftCopy, playLibraryCopy } from './studio/open-draft-copy.ts';
 import { outline } from './studio/outline-preview.ts';

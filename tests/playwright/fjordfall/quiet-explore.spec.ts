@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { button, picture, place } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    place
+} from './studio-controls.ts';
 
 test('explore without editing tools then return at the same vehicle', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 780 });

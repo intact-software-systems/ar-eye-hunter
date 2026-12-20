@@ -25,7 +25,12 @@ import {
     useMotionFocus,
     type QuickMotion
 } from './motion-picker.tsx';
-import { parkedSwim, resumeSwim, type ParkedSwim, type SwimReturn } from './parked-swim.ts';
+import {
+    parkedSwim,
+    resumeSwim,
+    type ParkedSwim,
+    type SwimReturn
+} from './parked-swim.ts';
 import {
     prepareIsland,
     swimTrial,
