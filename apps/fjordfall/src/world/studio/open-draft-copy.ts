@@ -14,6 +14,20 @@ import { inspectWorld } from '../world-file.ts';
 import { commit } from './editor-history.ts';
 import type { StudioSession } from './studio-session.ts';
 
+export function resolveUnfinishedWork(session: StudioSession) {
+    const { view, tabs } = session;
+    if (tabs.snapshot(view).pending) {
+        return 'Build';
+    }
+    if (view.draft && (view.editing || view.mode !== 'Draw')) {
+        return 'Create';
+    }
+    const { sketch } = view.world;
+    if (view.draft || sketch.layers || sketch.grid.some(Boolean) || Object.keys(sketch.overrides).length) {
+        return 'Draw';
+    }
+}
+
 export function openDraftCopy(
     session: StudioSession,
     entry: LibraryVersion | WorkingDraft,
@@ -24,10 +38,7 @@ export function openDraftCopy(
         return 'Check the workspace warning first, or open a new world.';
     }
     if (
-        session.room || view.busy || view.status !== 'Saved' || view.mode === 'Play' || view.draft ||
-        session.tabs.snapshot(view).pending ||
-        view.world.sketch.layers || view.world.sketch.grid.some(Boolean) ||
-        Object.keys(view.world.sketch.overrides).length
+        session.room || view.busy || view.status !== 'Saved' || view.mode === 'Play' || resolveUnfinishedWork(session)
     ) {
         return 'Finish your current drawing or placement first, or open a new world.';
     }

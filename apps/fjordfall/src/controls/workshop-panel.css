@@ -248,7 +248,7 @@
 .workshop-panel .sculpt-settings select { padding-left: 6px; }
 
 .paint-settings, .paint-precision { display: flex; gap: 4px; }
-.workshop-panel .paint-settings button { flex: 1; font-size: 14px; padding: 2px 4px; }
+.workshop-panel .paint-settings button { flex: 1 0 auto; font-size: 14px; padding: 2px 4px; }
 .workshop-panel .paint-gesture { text-align: center; line-height: 1.25; }
 .paint-precision { gap: 12px; }
 .paint-precision label { flex: 1; gap: 4px; }
@@ -368,7 +368,7 @@
 }
 @media (orientation: landscape) and (max-height: 440px) {
     /* Fit the movement cue inside the shared 44px navigation row. */
-    .workshop-panel .workshop-actions:has(.choose-destination) { width: min(45vw, 300px); }
+    .workshop-panel .workshop-actions:has(.choose-destination) { width: min(45vw, 300px, calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - 244px)); }
     .workshop-panel .workshop-actions:has(.choose-destination) > button {
         padding: 0;
         line-height: 1;
@@ -383,7 +383,7 @@
     .workshop-panel .workshop-actions > button { padding:0 3px; line-height:1.15; }
     .studio.workshop > header > nav { justify-content:space-evenly; }
 }
-@media (orientation:portrait) and (max-width:440px) {
+@media (orientation:portrait) and (max-width:440px), (orientation:landscape) and (max-width:600px) and (max-height:560px) {
     .studio.workshop .studio-bar .history {
         position:absolute;
         top:calc(env(safe-area-inset-top) + 48px);
@@ -393,4 +393,11 @@
     }
     .studio.workshop .studio-bar .history:has(button:disabled + button:disabled) { display:none; }
     .studio.workshop .studio-bar { gap:4px; }
+}
+@media (orientation: landscape) and (max-height: 440px) and (max-width: 640px) {
+    .studio.workshop > header > nav:has(.try-draft) > button {
+        flex: 0 0 46px;
+        padding-inline: 0;
+    }
+    .studio.workshop > header > nav:has(.try-draft) > .create-tab { flex-basis: 60px; }
 }

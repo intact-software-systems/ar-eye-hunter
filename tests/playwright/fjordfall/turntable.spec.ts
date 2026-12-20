@@ -45,6 +45,7 @@ test('turn a single saved drawing offline, choose lighting and keep a private po
     await expect(angle).toHaveValue('359');
     await expect(page.getByLabel('Portrait background')).toHaveValue('Sea');
     await button(page, 'Back to library').click();
+    await button(page, 'Copies, gifts & files').click();
     await button(page, 'Make a gift').click();
     await button(page, 'Cancel').click();
     await expect(show).toBeVisible();

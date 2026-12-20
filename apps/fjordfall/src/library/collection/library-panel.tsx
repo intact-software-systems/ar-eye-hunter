@@ -19,8 +19,8 @@ import type { WorkingDraft } from '../working-drafts.ts';
 import { LibraryCard } from './library-card.tsx';
 import { useWorkingDrafts, WorkingDrafts } from './working-draft-card.tsx';
 
-import './library.css';
 import { useVersions } from './use-versions.ts';
+import './library.css';
 
 export interface LibraryActions {
     readonly studio: Studio;
@@ -185,12 +185,13 @@ function useCollection({ versions, actions, ready, children }: CollectionProps) 
 function Collection(props: CollectionProps) {
     const model = useCollection(props);
     const { children, ready, heads, autosaves, saveHeading, result, families, actions, versions, retry } = model;
+    const exhibits = heads.filter(({ kind }) => kind === 'Creation' || kind === 'Draft');
     const hasItems = heads.length + autosaves > 0;
     return (
         <>
             <div className="library-tools">
                 {children}
-                {ready && <LivingGallery heads={heads} />}
+                {ready && <LivingGallery exhibits={exhibits} />}
                 {hasItems && (
                     <div className="library-heading">
                         <strong>{libraryCount(heads.length, autosaves)}</strong>
@@ -206,9 +207,15 @@ function Collection(props: CollectionProps) {
                     </div>
                 )}
             </div>
+            {model.pending && (
+                <section>
+                    <p>Finish placing your creation first.</p>
+                    <button className="primary" onClick={actions.close}>Back to placement</button>
+                </section>
+            )}
             <VersionChanges {...model} />
 
-            {result && !result.incomplete && !hasItems && !families.size && (
+            {result && !result.incomplete && !hasItems && !model.pending && !families.size && (
                 <>
                     <button
                         className="primary"
@@ -223,7 +230,7 @@ function Collection(props: CollectionProps) {
                     <small>For saved places, open Play → My worlds from Home.</small>
                 </>
             )}
-            <Folders heads={heads} versions={versions} actions={actions} />
+            <Folders exhibits={exhibits} heads={heads} versions={versions} actions={actions} />
             {result && (result.drafts.length > 0 || result.incomplete) && (
                 <WorkingDrafts result={result} actions={actions} retry={retry} />
             )}
@@ -274,12 +281,13 @@ function VersionChanges(
 }
 
 interface FolderProps {
+    readonly exhibits: LibraryVersion[];
     readonly heads: LibraryVersion[];
     readonly versions: LibraryVersion[];
     readonly actions: LibraryActions;
 }
 
-function Folders({ heads, versions, actions }: FolderProps) {
+function Folders({ heads, versions, actions, exhibits }: FolderProps) {
     return (
         <>
             {[...new Set(heads.map((entry) => entry.folder))].map((folder) => (
@@ -292,6 +300,7 @@ function Folders({ heads, versions, actions }: FolderProps) {
                             key={head.id}
                             compact={heads.length > 2}
                             head={head}
+                            galleryNumber={exhibits.length > 1 ? exhibits.indexOf(head) + 1 : undefined}
                             versions={versions}
                             actions={actions}
                         />

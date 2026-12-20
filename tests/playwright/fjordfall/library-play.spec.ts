@@ -7,6 +7,7 @@ import {
 import { readFile } from 'node:fs/promises';
 
 import { drawRecipe } from '../../../apps/fjordfall/audit/draw-recipe.ts';
+import { isVersion } from '../../../apps/fjordfall/src/library/library-version.ts';
 import {
     button,
     hasDrawingAndWater,
@@ -22,9 +23,60 @@ async function openLibrary(page: Page) {
 }
 
 async function readVersion(page: Page, card: Locator) {
+    const tools = card.getByRole('button', { name: 'Copies, gifts & files' });
+    if (await tools.getAttribute('aria-expanded') === 'false') {
+        await tools.click();
+    }
     const download = page.waitForEvent('download');
     await card.getByRole('button', { name: 'Export library file' }).click();
     return readFile(await (await download).path(), 'utf8');
+}
+
+async function readArrival(page: Page) {
+    await button(page, 'Map').click();
+    const map = page.getByRole('dialog', { name: 'Exploration map' });
+    const position = /You · (-?\d+, -?\d+) ·/.exec(await map.innerText());
+    if (!position) {
+        throw Error('The exploration map did not show the player position.');
+    }
+    await button(page, 'Back').click();
+    await button(page, 'Edit world').click();
+    return position[1];
+}
+
+async function expectResidentArrival(page: Page, name: string, selectedIndex: number) {
+    const arrival = await readArrival(page);
+    const positions = [];
+    for (const index of [0, 1]) {
+        await button(page, name).nth(index).click();
+        await button(page, 'Visit creation').click();
+        positions.push(await readArrival(page));
+    }
+    expect(positions[0]).not.toBe(positions[1]);
+    expect(arrival).toBe(positions[selectedIndex]);
+}
+
+async function readVioletFlank(page: Page) {
+    const bytes = await page.screenshot();
+    return page.evaluate(async (png) => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + png;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        const pixels = context.getImageData(0, image.height * .4, image.width, image.height * .2).data;
+        let violet = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+            const red = pixels[i], green = pixels[i + 1], blue = pixels[i + 2];
+            if (blue > green + 30 && red > green + 25 && Math.abs(red - blue) < 40) {
+                violet++;
+            }
+        }
+        return violet;
+    }, bytes.toString('base64'));
 }
 
 test('drive a saved creation and return to a different draft without changing either', async ({ page }) => {
@@ -91,6 +143,9 @@ test('editing a copy, duplicating and placing preserve the original creation', a
     await edit.click();
     await expect(page.getByRole('alert')).toContainText('Finish your current drawing');
     await expect(page.getByRole('alert')).toBeInViewport({ ratio: .98, timeout: 2000 });
+    await button(page, 'Back to drawing').click();
+    await expect(page.getByLabel('Object name')).toHaveValue('Creation 1');
+    await openLibrary(page);
     await button(page, 'New world').click();
     await openLibrary(page);
     await edit.click();
@@ -100,6 +155,7 @@ test('editing a copy, duplicating and placing preserve the original creation', a
     await name.press('Enter');
     await expect(button(page, 'Saved')).toBeVisible();
     await openLibrary(page);
+    await card.getByRole('button', { name: 'Copies, gifts & files' }).click();
     await card.getByRole('button', { name: 'Duplicate in library' }).click();
     await expect(page.getByText('River copy', { exact: true })).toBeVisible();
     await card.getByRole('button', { name: 'Place a copy' }).click();
@@ -143,6 +199,7 @@ test('Back returns to the same saved draft in both open and compact Home librari
     await expect(button(page, 'Restart')).toBeVisible();
     await button(page, 'Back').click();
     await expect(trial).toBeFocused();
+    await draft.getByRole('button', { name: 'Copies, gifts & files' }).click();
     const duplicate = draft.getByRole('button', { name: 'Duplicate in library' });
     await duplicate.click();
     await duplicate.click();
@@ -338,4 +395,183 @@ test('Home library distinguishes visiting the placed fish from trying a copy', a
     await button(page, 'Close').click();
     await button(page, 'Continue').click();
     expect((await worldFile(page)).world).toEqual(before.world);
+});
+
+test('a blocked copy reopens the unfinished edit from Draw and Build in one tap', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Edit tools', 'Edit creation']) {
+        await button(page, action).click();
+    }
+    await button(page, 'Draw').click();
+    await expect(page.getByLabel('Drawing canvas')).toBeVisible();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await openLibrary(page);
+    const card = page.getByRole('article').filter({ hasText: 'Draft · 1 object' });
+    await card.getByRole('button', { name: 'Place draft copy' }).click();
+    const refusal = card.getByRole('alert');
+    await expect(refusal).toContainText('Finish editing');
+    await refusal.getByRole('button', { name: 'Back to drawing' }).click();
+    await expect(button(page, 'Apply changes')).toBeVisible({ timeout: 2500 });
+    await button(page, 'Build').click();
+    await openLibrary(page);
+    await card.getByRole('button', { name: 'Edit a copy' }).click();
+    await expect(refusal).toContainText('Finish your current drawing');
+    await refusal.getByRole('button', { name: 'Back to drawing' }).click({ timeout: 2000 });
+    await expect(button(page, 'Apply changes')).toBeVisible();
+});
+
+test('a resident in another world has a route to visit alongside placing a copy', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Edit tools']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Saved')).toBeVisible();
+    await openLibrary(page);
+    await button(page, 'New world').click();
+    await openLibrary(page);
+    const card = page.getByRole('article').filter({ hasText: /Lives in .*Fjordfall/ });
+    await expect(card.getByRole('button', { name: 'Place draft copy' })).toBeEnabled();
+    await expect(card).toContainText(/open .*worlds.*visit/i, { timeout: 2000 });
+});
+
+test('a past version does not claim the latest drawing’s gallery number', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await openLibrary(page);
+    await button(page, 'Save draft').click();
+    await button(page, 'Save next version').click();
+    await button(page, 'Save creation').click();
+    const card = page.getByRole('article').filter({ hasText: '2 versions' });
+    await expect(card.getByText(/Gallery \d/)).toBeVisible();
+    await card.getByLabel('Past version').selectOption({ index: 1 });
+    await expect(card.getByText(/Gallery \d/)).toHaveCount(0, { timeout: 1500 });
+});
+
+test('placing from Draw preserves a pending Build placement', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Edit tools']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Saved')).toBeVisible();
+    await openLibrary(page);
+    await button(page, 'Place draft copy').click();
+    await button(page, 'Try nearby land').click();
+    await button(page, 'More tools').click();
+    await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
+    await openLibrary(page);
+    await button(page, 'Place draft copy').click();
+    await expect(page.getByRole('article').getByRole('alert')).toContainText(/cancel.*Build/, { timeout: 2000 });
+    await button(page, 'Back to placement').click({ timeout: 2000 });
+    await expect(button(page, 'Place')).toBeEnabled();
+});
+
+test('choose between residents of one drawing and return to a pending placement', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Edit tools']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Saved')).toBeVisible();
+    await openLibrary(page);
+    await button(page, 'Place draft copy').click();
+    await openLibrary(page);
+    await expect(page.getByText('Finish placing your creation first.')).toBeVisible();
+    await button(page, 'Back to placement').click();
+    await button(page, 'Try nearby land').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await openLibrary(page);
+    await button(page, 'Choose who to visit').click();
+    const residents = page.getByRole('group', { name: 'Visit in Fjordfall' }).getByRole('button');
+    await expect(residents).toHaveCount(2);
+    await expect(residents.first()).toBeInViewport();
+    await picture(page, 'choose-resident');
+    await residents.last().click();
+    await expectResidentArrival(page, 'Creation 1', 1);
+});
+
+test('return to a drawing from Home when an edit would replace it', async ({ page }) => {
+    await page.goto('/');
+    for (
+        const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Home screen', 'My library', 'Keep as version']
+    ) {
+        await button(page, action).click();
+    }
+    await button(page, 'Edit a copy').click();
+    await expect(page.getByRole('alert')).toContainText('Finish your current drawing');
+    await picture(page, 'return-to-drawing');
+    await button(page, 'Back to drawing').click();
+    await expect(page.getByLabel('Object name')).toHaveValue('Creation 1');
+});
+
+test('distinguish two Ripple drawings, try one and visit the other', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    for (const index of [1, 2]) {
+        await button(page, 'Try the trout').click();
+        if (index === 2) {
+            await button(page, 'Colour #ab74ce').click();
+            await button(page, 'Fill').click();
+            await page.getByLabel('Drawing canvas').click();
+        }
+        await button(page, 'Make 3D').click();
+        const name = page.getByLabel('Object name');
+        await name.fill('Ripple');
+        await name.press('Enter');
+        await button(page, 'Bring to life').click();
+        await button(page, 'Swim now').click();
+        await expect(button(page, 'Dive')).toBeVisible();
+        if (index === 1) {
+            await button(page, 'Draw').click();
+        }
+    }
+    await button(page, 'Home screen').click();
+    await page.reload();
+    await button(page, 'My library').click();
+    const cards = page.getByRole('article').filter({ has: page.getByText('Ripple', { exact: true }) });
+    await expect(cards).toHaveCount(2);
+    await expect(button(page, 'Go to save options')).toBeEnabled();
+    await picture(page, 'two-ripples');
+    for (const index of [0, 1]) {
+        const card = cards.nth(index);
+        await expect(card.getByRole('img', { name: 'Ripple' })).toBeInViewport({ ratio: .98 });
+        await expect(card.getByText('Lives in Archipelago')).toBeVisible();
+        await expect(card.getByText('Gallery ' + (index + 1))).toBeVisible();
+    }
+    await button(page, 'Living gallery').click();
+    const exhibit = page.getByLabel('Choose exhibit');
+    await exhibit.selectOption({ index: 1 });
+    await expect(exhibit.locator('option:checked')).toHaveText('2 of 2 · Ripple');
+    await button(page, 'Back to library').click();
+    const first = await readVersion(page, cards.first());
+    const second = await readVersion(page, cards.last());
+    // Library order depends on generated IDs, while the world retains placement order.
+    const sketches = [first, second].map((file) => {
+        const version = JSON.parse(file);
+        if (!isVersion(version)) {
+            throw Error('Invalid Ripple export');
+        }
+        return version.world.objects[0].sketch;
+    });
+    const violet = sketches.findIndex(({ grid, palette }) =>
+        grid.some((ink) => palette[ink - 1]?.colour === '#ab74ce')
+    );
+    expect(violet).toBeGreaterThanOrEqual(0);
+    const plain = 1 - violet;
+    expect(sketches[plain].grid).not.toEqual(sketches[violet].grid);
+    const trial = cards.nth(violet).getByRole('button', { name: 'Try a copy' });
+    await trial.click();
+    await expect(button(page, 'Restart')).toBeVisible();
+    await expect.poll(() => readVioletFlank(page)).toBeGreaterThan(500);
+    await picture(page, 'trial-ripple');
+    await button(page, 'Back').click();
+    await expect(trial).toBeFocused();
+    expect(await readVersion(page, cards.first())).toEqual(first);
+    expect(await readVersion(page, cards.last())).toEqual(second);
+    await cards.nth(plain).getByRole('button', { name: 'Visit in Archipelago' }).click();
+    await expect(button(page, 'Follow fish')).toBeVisible();
+    await expectResidentArrival(page, 'Ripple', 0);
+    const { world } = await worldFile(page);
+    expect(world.objects.map((item) => item.sketch.grid)).toEqual([sketches[plain].grid, sketches[violet].grid]);
 });

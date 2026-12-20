@@ -67,6 +67,7 @@ test('give a chosen library drawing offline without exporting the version or pri
     await expect(give).toBeFocused();
     await button(page, 'Keep as version').click();
     await expect(button(page, 'Keep as version')).toBeHidden();
+    await button(page, 'Copies, gifts & files').click();
     await give.click();
     const download = preview.getByRole('button', { name: 'Download gift' });
     await expect(download).toBeInViewport({ ratio: 1 });

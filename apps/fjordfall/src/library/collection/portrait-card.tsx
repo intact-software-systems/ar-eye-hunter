@@ -15,10 +15,13 @@ export interface CardProps {
 }
 
 export function PortraitCard(
-    { entry, compact, children }: {
+    { entry, compact, children, location, tools, galleryNumber }: {
         readonly entry: LibraryVersion | WorkingDraft;
         readonly compact: boolean;
         readonly children: ReactNode;
+        readonly location?: string;
+        readonly tools?: ReactNode;
+        readonly galleryNumber?: number;
     }
 ) {
     const [open, setOpen] = useState(false);
@@ -26,7 +29,9 @@ export function PortraitCard(
         ? entry.id
         : undefined;
     const library = usePortrait(id);
-    const preview = <Preview entry={entry} image={library.portrait?.image} />;
+    const preview = (
+        <Preview entry={entry} image={library.portrait?.image} location={location} galleryNumber={galleryNumber} />
+    );
     return (
         <article className={compact && !open ? 'folded' : ''}>
             {compact
@@ -45,13 +50,25 @@ export function PortraitCard(
                     </button>
                 )
                 : preview}
-            {(!compact || open) && id && <Turntable key={id} item={entry.world.objects[0]} library={library} />}
             {(!compact || open) && children}
+            {(!compact || open) && id && (
+                <div className="library-actions">
+                    <Turntable key={id} item={entry.world.objects[0]} library={library} />
+                    {tools}
+                </div>
+            )}
         </article>
     );
 }
 
-export function Preview({ entry, image }: { readonly image?: string; readonly entry: LibraryVersion | WorkingDraft; }) {
+export function Preview(
+    { entry, image, location, galleryNumber }: {
+        readonly galleryNumber?: number;
+        readonly location?: string;
+        readonly image?: string;
+        readonly entry: LibraryVersion | WorkingDraft;
+    }
+) {
     const { world, kind } = entry;
     const item = world.objects[0] ?? createObject(world, 'preview', { x: 0, z: 0 });
     return (
@@ -72,6 +89,8 @@ export function Preview({ entry, image }: { readonly image?: string; readonly en
                     {kind !== 'Creation' && kind !== 'Autosave' &&
                         (world.objects.length === 1 ? ' · 1 object' : ' · ' + world.objects.length + ' objects')}
                 </small>
+                {!!galleryNumber && <small className="gallery-number">Gallery {galleryNumber}</small>}
+                {location && <small className="drawing-location">{location}</small>}
             </span>
             {entry.kind !== 'Autosave' && entry.description && <span>{entry.description}</span>}
         </span>

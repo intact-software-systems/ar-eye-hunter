@@ -29,6 +29,7 @@ test('browse one moving exhibit at a time offline and return to the same library
     await expect(selected).toHaveText(/^1 · A rainbow trout/);
     await expect(exhibits).toHaveCSS('appearance', 'none');
     await button(page, 'Back to library').click();
+    await button(page, 'Copies, gifts & files').click();
     await button(page, 'Duplicate in library').click();
     await context.setOffline(true);
     await expect(visit).toBeVisible({ timeout: 2000 });

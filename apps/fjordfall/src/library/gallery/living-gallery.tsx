@@ -10,8 +10,7 @@ import type { WorldObject } from '../../world/fjord-world.ts';
 import type { LibraryVersion } from '../library-version.ts';
 import './turntable.css';
 
-export function LivingGallery({ heads }: { readonly heads: LibraryVersion[]; }) {
-    const exhibits = heads.filter(({ kind }) => kind === 'Creation' || kind === 'Draft');
+export function LivingGallery({ exhibits }: { readonly exhibits: LibraryVersion[]; }) {
     const button = useRef<HTMLButtonElement>(null);
     const [open, show] = useState(false);
     const [selected, select] = useState('');

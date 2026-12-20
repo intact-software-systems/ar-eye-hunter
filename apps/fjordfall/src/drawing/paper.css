@@ -1,5 +1,5 @@
 .drawing > .swatches .paper-toggle {
-    flex: 0 0 44px;
+    flex: 0 0 max(44px, 3em);
     min-height: 44px;
     width: 44px;
     padding: 0;
@@ -191,5 +191,18 @@
     }
     .drawing > .swatches:has(.brush-width) select[aria-label=Material] {
         width: 108px;
+    }
+}
+
+@media (orientation: portrait) {
+    .drawing .tools[data-folded=true] { flex-wrap: wrap; }
+    .drawing .tools[data-folded=true] button {
+        flex-basis: max(44px, 3.8em);
+        height: auto;
+    }
+    .drawing:has(.tools[data-folded=true]) .drawing-actions > button {
+        min-width: max(44px, 3.4em);
+        height: auto;
+        white-space: normal;
     }
 }

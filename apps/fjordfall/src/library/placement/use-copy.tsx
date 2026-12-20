@@ -14,6 +14,7 @@ import { externalReferences, requiresLinks } from './external-references.ts';
 
 interface UseCopyProps {
     readonly draftLabel?: string;
+    readonly placed?: boolean;
     readonly entry: LibraryVersion | WorkingDraft;
     readonly actions: Pick<LibraryActions, 'studio' | 'message' | 'close' | 'cardNotice'>;
     readonly locked: boolean;
@@ -54,7 +55,7 @@ export function UseCopy(props: UseCopyProps) {
     );
 }
 
-function CopyActions({ entry, actions, locked, draftLabel, links }: UseCopyProps & {
+function CopyActions({ entry, actions, locked, placed, draftLabel, links }: UseCopyProps & {
     readonly links: ReadonlyMap<string, string>;
 }) {
     const { studio, close, message, cardNotice } = actions;
@@ -65,66 +66,87 @@ function CopyActions({ entry, actions, locked, draftLabel, links }: UseCopyProps
         (entry.kind === 'Draft' || entry.kind === 'Creation' || entry.kind === 'Autosave');
     const disabled = locked || requiresLinks(entry.world, links);
 
-    function open(action: 'Play' | 'Edit') {
-        const issue = action === 'Play' ? studio.playLibraryCopy(entry, links) : studio.openDraftCopy(entry, links);
+    function closeUnlessBlocked(issue: string) {
         if (issue) {
             message(issue, cardId);
         }
-        else if (action === 'Edit') {
+        else {
             close();
         }
     }
     return (
         <div className="library-actions">
+            {entry.kind !== 'Autosave' && (
+                <button
+                    className={placed || disabled ? undefined : 'primary'}
+                    disabled={disabled}
+                    onClick={() => closeUnlessBlocked(placeCopy(entry, studio, links))}
+                >
+                    {copyLabel(entry, draftLabel)}
+                </button>
+            )}
             {privateCopy && (
                 <>
                     <button
-                        className="primary"
+                        className={entry.kind === 'Autosave' ? 'primary' : undefined}
                         disabled={disabled || view.draftSaving}
                         onClick={(event) => {
                             event.currentTarget.focus({ preventScroll: true });
-                            open('Play');
+                            const issue = studio.playLibraryCopy(entry, links);
+                            if (issue) {
+                                message(issue, cardId);
+                            }
                         }}
                     >
                         Try a copy
                     </button>
-                    <button disabled={disabled} onClick={() => open('Edit')}>
+                    <button disabled={disabled} onClick={() => closeUnlessBlocked(studio.openDraftCopy(entry, links))}>
                         {entry.kind === 'Autosave' ? 'Edit autosaved copy' : 'Edit a copy'}
                     </button>
                 </>
             )}
-            {entry.kind !== 'Autosave' && (
-                <button
-                    className={privateCopy || disabled ? undefined : 'primary'}
-                    disabled={disabled}
-                    onClick={() => placeCopy(entry, actions, links)}
-                >
-                    {entry.kind === 'Draft'
-                        ? draftLabel ?? 'Place draft copy'
-                        : entry.kind === 'Creation' || entry.kind === 'Collection'
-                        ? 'Place a copy'
-                        : 'Open a copy'}
-                </button>
-            )}
-            {cardNotice?.cardId === cardId && <CopyAlert notice={cardNotice} />}
+            {cardNotice?.cardId === cardId && <CopyAlert notice={cardNotice} actions={actions} />}
         </div>
     );
 }
 
-function CopyAlert({ notice }: { readonly notice: NonNullable<LibraryActions['cardNotice']>; }) {
+function copyLabel(entry: LibraryVersion, draftLabel: string | undefined) {
+    if (entry.kind === 'Draft') {
+        return draftLabel ?? 'Place draft copy';
+    }
+    return entry.kind === 'Creation' || entry.kind === 'Collection' ? 'Place a copy' : 'Open a copy';
+}
+
+function CopyAlert({ notice, actions }: {
+    readonly actions: UseCopyProps['actions'];
+    readonly notice: NonNullable<LibraryActions['cardNotice']>;
+}) {
+    const { studio, close } = actions;
+    const destination = studio.unfinishedWork;
+    function resume() {
+        if (destination && studio.snapshot().mode !== destination) {
+            studio.mode(destination);
+        }
+        close();
+    }
     const alert = useRef<HTMLParagraphElement>(null);
     useLayoutEffect(() => {
         alert.current?.scrollIntoView({ block: 'nearest' });
     }, [notice]);
-    return <p ref={alert} role="alert">{notice.text}</p>;
+    return (
+        <p ref={alert} role="alert">
+            {notice.text}
+            <button onClick={resume}>
+                {destination === 'Build' ? 'Back to placement' : destination ? 'Back to drawing' : 'Back to editor'}
+            </button>
+        </p>
+    );
 }
 
-function placeCopy(entry: LibraryVersion, actions: UseCopyProps['actions'], links: ReadonlyMap<string, string>) {
-    const { studio, close, message } = actions;
+function placeCopy(entry: LibraryVersion, studio: Studio, links: ReadonlyMap<string, string>) {
     const result = copyWorld(entry.world, links, () => studio.nextId());
     if (!result.right) {
-        message(result.left!);
-        return;
+        return result.left!;
     }
     if (entry.kind === 'Collection' || entry.kind === 'Creation' || entry.kind === 'Draft') {
         if (entry.kind === 'Collection') {
@@ -134,14 +156,13 @@ function placeCopy(entry: LibraryVersion, actions: UseCopyProps['actions'], link
             studio.beginCopy({ ...result.right.objects[0], libraryVersion: entry.id });
         }
         if (!studio.snapshot().pending) {
-            message(studio.snapshot().notice);
-            return;
+            return studio.snapshot().notice;
         }
     }
     else {
         void studio.files.switchWorld(result.right);
     }
-    close();
+    return '';
 }
 
 function targets(studio: Studio, ref: string, links: Map<string, string>) {

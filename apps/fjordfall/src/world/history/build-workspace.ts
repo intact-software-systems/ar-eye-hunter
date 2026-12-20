@@ -1,7 +1,16 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
-import { collectionPlacement, moveSource, transformCollection } from '../collection.ts';
-import { type WorldObject } from '../fjord-world.ts';
-import { computePlacementPreview, type StudioMode, type StudioView } from '../studio-view.ts';
+
+import {
+    collectionPlacement,
+    moveSource,
+    transformCollection
+} from '../collection.ts';
+import type { WorldObject } from '../fjord-world.ts';
+import {
+    computePlacementPreview,
+    type StudioMode,
+    type StudioView
+} from '../studio-view.ts';
 import type { WorkspaceTabs } from './workspace-tabs.ts';
 
 export function withPlacement(item: WorldObject, source: WorldObject): WorldObject {
@@ -21,7 +30,7 @@ export function beginCollection(
     view: StudioView,
     items: readonly WorldObject[]
 ): Partial<StudioView> {
-    if (view.mode === 'Play' && tabs.build.pending) {
+    if (view.mode !== 'Build' && tabs.build.pending) {
         return { notice: 'Finish or cancel the placement in Build first.' };
     }
     if (view.editing) {

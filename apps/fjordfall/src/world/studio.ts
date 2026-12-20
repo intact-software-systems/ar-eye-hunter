@@ -38,7 +38,11 @@ import {
     shapeInPlay
 } from './studio/editor-history.ts';
 import { freshPaper } from './studio/fresh-paper.ts';
-import { openDraftCopy, playLibraryCopy } from './studio/open-draft-copy.ts';
+import {
+    openDraftCopy,
+    playLibraryCopy,
+    resolveUnfinishedWork
+} from './studio/open-draft-copy.ts';
 import { outline } from './studio/outline-preview.ts';
 import {
     join,
@@ -87,9 +91,6 @@ export class Studio {
     shapeTrial?: { readonly world: string; readonly draft: string; };
     readonly subscribe;
     readonly snapshot;
-    readonly companion;
-    readonly files;
-    readonly graphics;
     readonly dispose;
     readonly nextId;
     readonly quality;
@@ -142,7 +143,6 @@ export class Studio {
     readonly cancelPlacement;
     readonly placeAt;
     readonly preview;
-    readonly openDraftCopy;
     readonly confirmPlacement;
     readonly place;
     constructor(dependencies: Studio.Dependencies) {
@@ -150,9 +150,6 @@ export class Studio {
         this.session = session;
         this.subscribe = session.subscribe;
         this.snapshot = session.snapshot;
-        this.companion = session.companion;
-        this.files = session.files;
-        this.graphics = session.graphics;
         this.dispose = session.dispose.bind(session);
         this.nextId = session.nextId.bind(session);
         this.quality = session.quality.bind(session);
@@ -205,9 +202,14 @@ export class Studio {
         this.cancelPlacement = cancelPlacement.bind(undefined, session);
         this.placeAt = placeAt.bind(undefined, session);
         this.preview = preview.bind(undefined, session);
-        this.openDraftCopy = openDraftCopy.bind(undefined, session);
         this.confirmPlacement = confirmPlacement.bind(undefined, session);
         this.place = place.bind(undefined, session);
+    }
+    get unfinishedWork() {
+        return resolveUnfinishedWork(this.session);
+    }
+    openDraftCopy(entry: LibraryVersion | WorkingDraft, links: ReadonlyMap<string, string>) {
+        return openDraftCopy(this.session, entry, links);
     }
     playLibraryCopy(entry: LibraryVersion | WorkingDraft, links: ReadonlyMap<string, string>) {
         return playLibraryCopy(this.session, entry, links);
@@ -224,6 +226,15 @@ export class Studio {
             this.session.saveWorkspace();
             this.session.publish({});
         }
+    }
+    get companion() {
+        return this.session.companion;
+    }
+    get files() {
+        return this.session.files;
+    }
+    get graphics() {
+        return this.session.graphics;
     }
     get room() {
         return this.session.room;

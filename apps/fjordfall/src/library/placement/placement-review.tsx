@@ -1,7 +1,8 @@
 import { useState } from 'react';
+
+import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { FjordWorld, WorldObject } from '../../world/fjord-world.ts';
 import { canSwitchWorld } from '../../world/studio-view.ts';
-
 import type { LibraryActions } from '../collection/library-panel.tsx';
 import type { LibraryVersion } from '../library-version.ts';
 import { previewUpdates } from './preview-updates.ts';
@@ -9,20 +10,14 @@ import { previewUpdates } from './preview-updates.ts';
 interface ReviewProps {
     readonly actions: LibraryActions;
     readonly entries: LibraryVersion[];
+    readonly linked: WorldObject[];
     readonly locked: boolean;
 }
-export function PlacementReview({ actions, entries, locked }: ReviewProps) {
+export function PlacementReview({ actions, entries, locked, linked }: ReviewProps) {
     const [selected, select] = useState<string[]>();
     const { studio, close, message } = actions;
     const { world, editing } = studio.snapshot();
     const head = entries[0];
-    if (studio.room || !(head.kind === 'Draft' || head.kind === 'Creation')) {
-        return null;
-    }
-    const linked = world.objects.filter((item) => entries.some((version) => version.id === item.libraryVersion));
-    if (!linked.length) {
-        return null;
-    }
     if (!selected) {
         return <PlacementActions actions={actions} linked={linked} locked={locked} review={() => select([])} />;
     }
@@ -74,31 +69,54 @@ function PlacementActions({ actions, linked, locked, review }: PlacementActionsP
     const { studio, close } = actions;
     const view = studio.snapshot();
     const { world, editing } = view;
-    const visit = !world.game && linked.length === 1 && !editing && !view.pending && !view.testing;
+    const [choosing, choose] = useState(false);
+    const visit = !world.game && !editing && !view.pending && !view.testing;
     const canVisit = canSwitchWorld(view);
-    function showPlacement() {
-        studio.mode('Play', { visit: linked[0].id, action: 'Visit' });
+    function showPlacement(item: WorldObject) {
+        studio.mode('Play', { visit: item.id, action: 'Visit' });
         if (studio.snapshot().mode === 'Play') {
             close();
         }
     }
     return (
-        <>
-            {visit
+        <div className="library-actions">
+            {visit && (linked.length === 1
                 ? (
-                    <button
-                        className={view.mode === 'Play' && canVisit ? 'primary' : undefined}
-                        disabled={!canVisit}
-                        onClick={showPlacement}
-                    >
+                    <button className="primary" disabled={!canVisit} onClick={() => showPlacement(linked[0])}>
                         Visit in {world.name}
                     </button>
                 )
-                : <small>{linked.length} placed in {world.name}</small>}
+                : (
+                    <button
+                        className="primary"
+                        disabled={!canVisit}
+                        aria-expanded={choosing}
+                        onClick={(event) => {
+                            const button = event.currentTarget;
+                            choose(!choosing);
+                            if (!choosing) {
+                                requestAnimationFrame(() => button.scrollIntoView({ block: 'start' }));
+                            }
+                        }}
+                    >
+                        Choose who to visit
+                    </button>
+                ))}
+            {visit && choosing && linked.length > 1 && (
+                <fieldset disabled={!canVisit}>
+                    <legend>Visit in {world.name}</legend>
+                    {linked.map((item, index) => (
+                        <button key={item.id} onClick={() => showPlacement(item)}>
+                            <Thumbnail item={item} fit />
+                            {index + 1} · {item.name} · ({item.x.toFixed(1)}, {item.z.toFixed(1)})
+                        </button>
+                    ))}
+                </fieldset>
+            )}
             {view.mode === 'Play'
                 ? <small>Choose Edit world to place a copy or change placements.</small>
                 : <button disabled={locked || !!editing} onClick={review}>Review placements</button>}
-        </>
+        </div>
     );
 }
 

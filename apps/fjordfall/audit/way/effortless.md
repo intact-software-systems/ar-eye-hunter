@@ -88,7 +88,7 @@ These are deliberate, scripted detours. They use the same portrait engines and n
 
 ## Decision review · 1A
 
-Apply this to the [44 baseline routes](replay.md), [later returns](current-routes.ts) and [conditional surfaces](inventory.md). These are the intended priorities for the [ten families](coverage.md). A table entry describes a decision, not proof of every variation.
+Use the [screen-by-screen intent review](intent.md) alongside the [44 baseline routes](replay.md), [later returns](current-routes.ts) and [conditional surfaces](inventory.md). These are the intended priorities for the [ten families](coverage.md). A table entry describes a decision, not proof of every variation.
 
 | Subject and screen | First choice | Different consequence to keep explicit | Safe exit |
 | --- | --- | --- | --- |
@@ -181,3 +181,31 @@ Six initial checks caught Escape, browser Back or Change movement leaving the pr
 The [old wheels preview](effortless/wheels-before.png) clipped the reminder at 568 × 320. Keep Drive left the viewport at 480 × 320. Eight checks failed initially. The [revised preview](effortless/wheels-after.png) scrolls choices separately from the action. [Attach pair](effortless/paired.png) states the consequence. Choosing Front clears incompatible pairing and pose. The tests also check a blocked pair, selected joint, correction, Undo and Redo.
 
 Review challenged a rejection at the end of that scroll. A test triggering the size limit showed [no visible warning](effortless/keep-red.png) in both engines. Keep the [explanation with Keep](effortless/keep-green.png). All ten [attachment checks](../../../../tests/playwright/fjordfall/attachment-fit.spec.ts) passed after the repair, including offline use. The wider assembly work exercised 149 unit checks. No change to saved joint geometry.
+
+## 7C · Fitting the controls around the drawing
+
+The 480 × 320 Object name field collapsed to 36 × 44. At 568 × 320 with simulated side insets of 40 pixels and a bottom inset of 20, it fell to 10 × 44. [Bring into my world covered Try it](effortless/fit-old.png). An enlarged font also pushed Wake off the edge and overprinted paper labels. The [six new checks](../../../../tests/playwright/fjordfall/workshop-fit.spec.ts) failed on the baseline in WebKit and Chromium.
+
+Keep space for the name, let [paint strokes](effortless/fit-new.png) and [paper tools](effortless/large-paper.png) wrap and keep [Wake](effortless/large-wake.png) within the safe width. Retain touch targets and test height, width, overflow and hit testing. All 58 compact and neighbouring browser checks passed. A long saved name, NorthernRiverSalmonFromTheArctic, remained readable with Place a copy on both layouts including narrow variants. The forced 20-pixel control font can still split a status word. Simulated insets and enlarged CSS do not establish physical reach, OS scaling or assistive technology behaviour.
+
+## 3A–C · Recognising the drawing and protecting its place
+
+[The old library](effortless/library-before.jpg) put the burden on names. Lead with artwork and location. With one match, offer Visit. With several, choose the resident. With none, offer placement. A resident in another world gets a location cue. Gallery numbering follows the latest picture only. A version still has its own comparison and restore choice. Trying and editing a copy remain visible. Copies, gifts & files groups secondary actions without changing the sharing decision.
+
+| Card state | Phone | Tablet |
+| --- | --- | --- |
+| Same name, different work | [Ripple](effortless/phone-two-ripples.png) | [Ripple](effortless/tablet-two-ripples.png) |
+| Several residents | [Choose](effortless/phone-choose-resident.png) | [Choose](effortless/tablet-choose-resident.png) |
+| Unfinished drawing | [Return](effortless/phone-return-to-drawing.png) | [Return](effortless/tablet-return-to-drawing.png) |
+
+The [library tests](../../../../tests/playwright/fjordfall/library-play.spec.ts) compare a violet trial with the intended picture and map positions with the original residents. Six repeated identity runs passed. Review found three different problems in interrupted work.
+
+* An error at the top of a long list could be invisible. Keep the explanation and return action on the affected card.
+* Switching from Build to Draw hid the pending placement from a second Place action. Protect it at the world boundary. Closing back to Draw still took a second tap to reach Build. Return directly to placement.
+* Checking only the current tab stranded a resident edit on paper. Prioritise a pending placement, then the active edit. The regression failed in both engines and all four Build and Draw cases passed after the last fix.
+
+Saving and switching automatically would have changed the player's work without confirmation. The return path preserves the original, leaves the player in charge of the pending decision and requires no storage migration.
+
+### Header recheck
+
+The first large-text repair above still split Saved and crowded Home. Both header tests failed. Let the labels use the flexible gap in the drawing bar. The [repaired header](effortless/header-final.png) fits at 320 × 568 with 20-pixel control text. Eight checks passed. Standard-size 320 × 568 screen captures matched the previous build byte for byte in both engines.

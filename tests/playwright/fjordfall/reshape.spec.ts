@@ -80,6 +80,7 @@ async function savedPatch(page: Page, name: string) {
     }
     const card = page.getByRole('article').filter({ has: page.getByRole('img', { name, exact: true }) });
     const download = page.waitForEvent('download');
+    await card.getByRole('button', { name: 'Copies, gifts & files' }).click();
     await card.getByRole('button', { name: 'Export library file' }).click();
     const version: LibraryVersion = JSON.parse(await readFile(await (await download).path(), 'utf8'));
     await card.getByRole('button', { name: 'Edit a copy' }).click();
