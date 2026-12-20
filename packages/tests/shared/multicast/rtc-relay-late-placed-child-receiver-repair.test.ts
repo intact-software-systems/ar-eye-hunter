@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
@@ -60,7 +60,9 @@ describe('a logically receipted recipient a newer layout places below a relay th
         vi.useRealTimers();
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
         vi.setSystemTime(now);
-        const relayStores = createDefaultIndexedDbALInboundRuntimeStores({ dbName: `relay-b-${crypto.randomUUID()}` });
+        const dbName = `relay-b-${crypto.randomUUID()}`;
+        onTestFinished(() => deleteIndexedDbDatabase(dbName));
+        const relayStores = createDefaultIndexedDbALInboundRuntimeStores({ dbName });
         await expectAckTimeoutRetryReachesU(
             createLatePlacedUMesh(createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4), { b: relayStores })
         );
@@ -110,6 +112,23 @@ async function expectAckTimeoutRetryReachesU(mesh: LayoutMesh): Promise<void> {
     // Pin: the relay's second terminal ACK reaches the origin after the receipt completed and changes nothing.
     expect(readCopyCountTo(sent, 'b', [message])).toBe(2);
     expect(readRelayTerminalAckOutcomes(mesh, sent, message)).toEqual(['committed', 'rejected']);
+    await expectRelayForwardStaysEnded(mesh, message);
+}
+
+/** The relay's retried forward sent the copy only: no receipt row, so no timeout and no receipt the relay settles. */
+async function expectRelayForwardStaysEnded(mesh: LayoutMesh, message: ALMessage): Promise<void> {
+    const relay = mesh.peers.get('b')!;
+    expect(relay.outboundSettlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
+    expect(await relay.readOutboundReceipt({ originPeerId: 'a', msgId: message.id.msgId })).toBeUndefined();
+}
+
+function deleteIndexedDbDatabase(dbName: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const deletion = indexedDB.deleteDatabase(dbName);
+        deletion.onsuccess = () => resolve();
+        deletion.onerror = () => reject(deletion.error);
+        deletion.onblocked = () => reject(new Error('The relay test database deletion is blocked'));
+    });
 }
 
 async function placeU(mesh: LayoutMesh, sent: TransportCopy[], sessionIds = LATE_PLACED_U_SESSION_IDS): Promise<void> {

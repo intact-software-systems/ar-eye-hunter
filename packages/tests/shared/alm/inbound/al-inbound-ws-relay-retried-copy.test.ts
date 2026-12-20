@@ -1,10 +1,10 @@
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
-import type { ALInboundCommitBundle, ALInboundPlanner } from '@shared/alm/inbound/al-inbound-admission-store.ts';
-import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import type { ALInboundPlanner } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { toTestALAckPayload } from '../../../al-control-test-payloads.ts';
 import {
@@ -13,6 +13,7 @@ import {
     INBOUND_TEST_SELF_PEER_ID,
     INBOUND_TEST_SENDER_PEER_ID,
     INBOUND_TEST_SOURCE,
+    readInboundTestWorkRows,
     runInboundWorkDueNow
 } from '../inbound-runtime-test-fixture.ts';
 
@@ -75,13 +76,14 @@ function toChildAck(msg: ALMessage, childPeerId: string): ALMessage {
     );
 }
 
-function toWrittenKinds(bundle: ALInboundCommitBundle): readonly string[] {
-    return [...bundle.mutations.map((mutation) => mutation.kind), ...bundle.durableEffects.map((effect) => effect.payload.kind)];
+/** How many forwards of a copy the relay's work queue holds. */
+async function readForwardWorkCount(stores: ALInboundRuntimeStores): Promise<number> {
+    return (await readInboundTestWorkRows(stores)).filter((row) => row.payload.kind === 'forward-message').length;
 }
 
 // Pin, green before and after D1126: the WS lanes compose no `forwardRetriedCopy`, so a relay row they keep never widens.
 describe('a WS relay runtime answering its parent\'s retried copy after its receiver row completed', () => {
-    it('pin: commits no row, no owner index and no forward, even when its planner now names a late-placed hop', async () => {
+    it('pin: keeps its row and owner index to its first children and forwards nothing, even when its planner now names a late-placed hop', async () => {
         const stores = createInboundTestStores({
             namespace: 'ws-relay-retried-copy',
             storage: 'memory',
@@ -95,15 +97,13 @@ describe('a WS relay runtime answering its parent\'s retried copy after its rece
             forwardMessage: async () => {}
         });
         const msg = createRelayedReceiverMessage('ws-relayed');
-        const commits = vi.spyOn(stores.admissionStore, 'commitBundle');
         expect((await fixture.runtime.admitIncomingMessage(msg, INBOUND_TEST_SOURCE, createRelayPlanner(FIRST_CHILD_PEER_IDS))).right)
             .toMatchObject({ kind: 'admitted' });
         for (const childPeerId of FIRST_CHILD_PEER_IDS) {
             await fixture.runtime.admitIncomingMessage(toChildAck(msg, childPeerId), toChildSource(childPeerId));
         }
         await runInboundWorkDueNow(fixture);
-        expect(toWrittenKinds(commits.mock.calls[0]![0])).toEqual(expect.arrayContaining(['set-control-pending', 'forward-message']));
-        commits.mockClear();
+        expect(await readForwardWorkCount(stores)).toBe(1);
 
         const retried = { ...msg, forwarding: { nextHopPeerIds: [INBOUND_TEST_SELF_PEER_ID] } };
         await fixture.runtime.admitIncomingMessage(
@@ -113,10 +113,11 @@ describe('a WS relay runtime answering its parent\'s retried copy after its rece
         );
         await runInboundWorkDueNow(fixture);
 
-        const kinds = commits.mock.calls.flatMap(([bundle]) => toWrittenKinds(bundle));
-        expect(kinds).toContain('send-control');
-        expect(kinds).not.toContain('set-control-pending');
-        expect(kinds).not.toContain('set-control-owners');
-        expect(kinds).not.toContain('forward-message');
+        const firstChild = { msgId: msg.id.msgId, fromPeerId: FIRST_CHILD_PEER_IDS[0]! };
+        expect((await stores.admissionStore.readControlDecisionSurface(firstChild))?.pendingAck?.expectedFromPeerIds)
+            .toEqual(FIRST_CHILD_PEER_IDS);
+        expect(await stores.admissionStore.readControlDecisionSurface({ msgId: msg.id.msgId, fromPeerId: LATE_PLACED_PEER_ID }))
+            .toBeUndefined();
+        expect(await readForwardWorkCount(stores)).toBe(1);
     });
 });
