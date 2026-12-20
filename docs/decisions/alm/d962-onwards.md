@@ -6216,7 +6216,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   unthrottled. Hosted on runners at 3 to 13 ms/op
   (50584462949): arrival to repair send p50 1.7 to 2.1 s, p90 3.8 to 7.2 s. Hosted on runners at
   38 to 42 ms/op (50572800281): 18 to 23 s at p50; each step costs seconds of main-thread time,
-  about a quarter of the queue ahead is repairs a later request superseded, and the rest is
+  up to a quarter of the queue ahead is repairs a later request superseded, and the rest is
   turns. Met at the median under the throttle; not in the worst tenth; not on slow hosted pages.
 - Third question, as put: "#1211 promised a sender repair fast enough that #1195's page, which
   gives up 7 to 10.5 s after a gap, gets its copy: about 4 s goes through the relay, so the
