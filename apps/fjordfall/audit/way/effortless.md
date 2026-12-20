@@ -150,3 +150,9 @@ Follow fish now uses a camera symbol and the primary colour when standing beside
 ### 7A · Stable colour choices
 
 The layered drawing trial aimed for blue and selected purple after switching to Ellipse. A regression replay clicked the old blue centre at 820 × 1180. It failed in both engines. On wider layouts the material selector now gives the width selector space when needed, keeping the [Pencil palette](effortless/pencil-palette.png) aligned with the [Ellipse palette](effortless/ellipse-palette.png). No new control. Both coordinate tests and 24 neighbouring paper and tool cases passed. Compact layouts keep their existing paging and reachability checks.
+
+## 2B · How do I fill a shape?
+
+Both returning artists looked in the wrong place for a stroke. Compare [the old dropdown](effortless/old-paint.png) with direct paint choices on [phone](effortless/paint-tray.png) and [tablet](effortless/tablet-paint.png). Choose [Fill](effortless/fill.png) before a colour or surface. The selected stroke and guidance explain how to paint the model and turn it by dragging the background. Narrow 320 × 568 still requires a scroll for Try finishes.
+
+Both first checks failed while Fill was buried in Stroke shape. Sixteen focused tests covered active selection, precision settings, Cancel, Undo and compact layout. A second review questioned whether one painted pixel would also pass. The [readback test](../../../../tests/playwright/fjordfall/workshop-paint.spec.ts) now checks all 126 front-face gold cells after one [violet fill](effortless/filled.png), Undo, Redo and placement. It passed on desktop, phone and tablet. Room restrictions are unchanged.

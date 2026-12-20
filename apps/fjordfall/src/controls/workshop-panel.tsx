@@ -12,7 +12,6 @@ import {
 } from 'react';
 
 import { ChallengeGoalContext, useWorkshopStep } from '../drawing/guide/challenge-hints.tsx';
-import { FinishDrawing } from '../materials/finishes/finish-drawing.tsx';
 import { Reconnect } from '../rules/reconnect.tsx';
 import { SuggestedFlight } from '../swimming/quick-moves/suggested-flight.tsx';
 import { chooseSculpt, localSculptName } from '../world/build/brush-tools.tsx';
@@ -110,17 +109,10 @@ function WorkshopTray({ tools, ...props }: WorkshopTrayProps) {
             <div className="workshop-tools" key={active} hidden={!open}>
                 <Reconnect studio={studio} item={item} />
                 <ChallengeGoalContext value={open && goal !== 'Place in world' ? goal : undefined}>
-                    {tool === 'Paint' && !studio.room && (
-                        <FinishDrawing
-                            studio={studio}
-                            item={item}
-                            kept={() => show(false)}
-                        />
-                    )}
                     {active === 'Moves' && !goal && !studio.room && !editing &&
                         <SuggestedFlight studio={studio} source={item} />}
                     <TrayVisible value={open}>
-                        <WorkshopTools {...props} active={active} choose={choose} />
+                        <WorkshopTools {...props} active={active} choose={choose} finishKept={() => show(false)} />
                     </TrayVisible>
                 </ChallengeGoalContext>
             </div>

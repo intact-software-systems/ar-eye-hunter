@@ -1,4 +1,5 @@
 import { Reshape } from '../../controls/reshape.tsx';
+import { Swatches } from '../../drawing/drawing-tools.tsx';
 import {
     allowsShape,
     mirrorAxes,
@@ -52,39 +53,20 @@ interface BrushSettings {
 
 export function BrushTools({ studio }: { readonly studio: Studio; }) {
     const { dragBrush, tool, brush: workshop, mode } = studio.snapshot();
-    const brush = dragBrush ?? workshop;
-    const sculpt = !dragBrush && (tool === 'Add' || tool === 'Remove');
-    const local = sculpt && localSculptName(brush.shape);
-    const wrap = brush.shape === 'Wrap';
-    const paint = mode === 'Create' && tool === 'Paint';
-    const showSize = !['Wrap', 'Fill', 'Push', 'Pull'].includes(brush.shape);
-    function choose(value: Brush) {
-        if (dragBrush) {
-            studio.dragBrush(value);
-        }
-        else {
-            studio.brush(value);
-        }
+    if (mode === 'Create' && tool === 'Paint') {
+        return <PaintTools studio={studio} brush={workshop} choose={studio.brush} />;
     }
+
+    const brush = dragBrush ?? workshop;
+    const choose = dragBrush ? studio.dragBrush : studio.brush;
+    const local = localSculptName(brush.shape);
+    const showSize = !['Fill', 'Push', 'Pull'].includes(brush.shape);
     return (
         <>
             {dragBrush && <small>Tap or drag on a face to edit. Drag the background to orbit.</small>}
-            {sculpt && <SculptTools studio={studio} />}
-            {paint && (
-                <div className="paint-settings">
-                    {showSize && <BrushSize brush={brush} choose={choose} />}
-                    {!studio.room && (
-                        <button
-                            aria-pressed={wrap}
-                            onClick={() => choose({ ...brush, shape: wrap ? 'Brush' : 'Wrap' })}
-                        >
-                            Wrap
-                        </button>
-                    )}
-                </div>
-            )}
-            {!local && !wrap && <StrokeShape brush={brush} choose={choose} studio={studio} />}
-            {!wrap && <BrushSettingsFields showSize={!paint && showSize} brush={brush} choose={choose} />}
+            {!dragBrush && <SculptTools studio={studio} />}
+            {!local && <StrokeShape brush={brush} choose={choose} studio={studio} />}
+            <BrushSettingsFields showSize={showSize} brush={brush} choose={choose} />
             {local && (
                 <small>
                     {brush.shape === 'Smooth' && 'Smooth keeps a layer on thin parts. '}Drag the background to turn. On
@@ -100,6 +82,40 @@ export function BrushTools({ studio }: { readonly studio: Studio; }) {
 
 interface StrokeShapeProps extends BrushSettings {
     readonly studio: Studio;
+}
+
+function PaintTools({ studio, brush, choose }: StrokeShapeProps) {
+    const wrap = brush.shape === 'Wrap';
+    const fill = brush.shape === 'Fill';
+    const gesture = fill ? 'Tap to fill matching colour.' : 'Drag on the model to paint.';
+    return (
+        <>
+            <div className="paint-settings" role="group" aria-label="Paint strokes">
+                {(['Brush', 'Fill', 'Line', 'Rectangle', 'Wrap'] as const).map((shape) => {
+                    if (shape === 'Wrap' && studio.room) {
+                        return null;
+                    }
+                    return (
+                        <button
+                            key={shape}
+                            aria-pressed={brush.shape === shape}
+                            onClick={() => choose({ ...brush, shape: wrap && shape === 'Wrap' ? 'Brush' : shape })}
+                        >
+                            {shape}
+                        </button>
+                    );
+                })}
+            </div>
+            <small className="paint-gesture">{gesture} Drag the background to turn.</small>
+            <Swatches studio={studio} />
+            {!wrap && (
+                <div className="paint-precision">
+                    <BrushSettingsFields showSize={!fill} brush={brush} choose={choose} />
+                </div>
+            )}
+            {wrap && <small>{sculptHints.Wrap}</small>}
+        </>
+    );
 }
 
 function StrokeShape({ studio, brush, choose }: StrokeShapeProps) {

@@ -247,10 +247,21 @@
 .workshop-panel .sculpt-settings label { gap: 4px; font-size: 13px; }
 .workshop-panel .sculpt-settings select { padding-left: 6px; }
 
-.paint-settings { display: flex; gap: 8px; }
-.paint-settings label { flex: 1; gap: 8px; }
-.paint-settings button { flex: 1; }
-.workshop-panel .paint-settings select { height: 44px; }
+.paint-settings, .paint-precision { display: flex; gap: 4px; }
+.workshop-panel .paint-settings button { flex: 1; font-size: 14px; padding: 2px 4px; }
+.workshop-panel .paint-gesture { text-align: center; line-height: 1.25; }
+.paint-precision { gap: 12px; }
+.paint-precision label { flex: 1; gap: 4px; }
+@media (max-width: 360px) {
+    .workshop-tools:has(.paint-settings) > .swatches .colour-strip { min-width: 132px; flex-basis: 132px; }
+    .workshop-panel .paint-settings button { flex-basis: auto; }
+}
+.workshop-panel .paint-precision select { height: 44px; }
+@media (max-width: 420px), (orientation:landscape) {
+    .workshop-panel .paint-precision label { font-size: 13px; }
+    .workshop-panel .paint-precision select { padding-left: 4px; }
+    .workshop-panel .paint-settings button { padding-inline: 1px; font-size: 13px; }
+}
 .add-parts { display:grid; gap:4px; grid-template-columns:1.25fr 1fr 1fr 1fr; order: -2; }
 .workshop-tools > .part-selection[data-new=true] { order: -1; }
 .part-selection {

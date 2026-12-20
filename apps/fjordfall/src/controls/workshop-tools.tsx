@@ -11,6 +11,7 @@ import { EditFace } from '../drawing/face/face-workshop.tsx';
 import { ChallengeGoalContext, placementLabel } from '../drawing/guide/challenge-hints.tsx';
 import { isLittleFjordVillage } from '../games/village/little-fjord-village.ts';
 import { ProjectionEditor } from '../layers/projection/projection-editor.tsx';
+import { FinishDrawing } from '../materials/finishes/finish-drawing.tsx';
 import { MagicPaint } from '../materials/magic-paint.tsx';
 import { PatternStudio } from '../materials/patterns/pattern-studio.tsx';
 import { SurfaceEditor } from '../materials/surface-editor.tsx';
@@ -34,6 +35,7 @@ import type { Panel, WorkshopProps } from './workshop-panel.tsx';
 
 interface ToolsProps extends WorkshopProps {
     readonly active: Panel;
+    readonly finishKept: () => void;
     readonly choose: (panel: Panel) => void;
 }
 
@@ -73,7 +75,7 @@ function TryMotion({ studio, item, audio }: Pick<WorkshopProps, 'studio' | 'item
     );
 }
 
-function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 'active'>) {
+function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 'active' | 'finishKept'>) {
     const { draftSource } = studio.snapshot();
     const focus = { studio, item };
     const round = useMemo(() => !studio.room && !!draftSource && canTryRoundBody(item, draftSource), [
@@ -119,7 +121,7 @@ function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 
     );
 }
 
-export function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsProps) {
+export function WorkshopTools({ studio, item, audio, active, children, choose, finishKept }: ToolsProps) {
     const { editing } = studio.snapshot();
     const focus = { studio, item };
     switch (active) {
@@ -127,7 +129,7 @@ export function WorkshopTools({ studio, item, audio, active, children, choose }:
             return <ShapeTools studio={studio} item={item} audio={audio} choose={choose}>{children}</ShapeTools>;
         case 'Paint':
         case 'Sculpt':
-            return <StrokeTools {...focus} />;
+            return <StrokeTools {...focus} finishKept={finishKept} />;
         case 'Parts':
             return (
                 <>
@@ -210,16 +212,16 @@ function NewCreationActions(
     );
 }
 
-function StrokeTools({ studio, item }: Pick<WorkshopProps, 'studio' | 'item'>) {
+function StrokeTools({ studio, item, finishKept }: Pick<ToolsProps, 'studio' | 'item' | 'finishKept'>) {
     const focus = { studio, item };
     const { tool } = studio.snapshot();
     return (
         <>
-            {tool === 'Paint' && <Swatches studio={studio} />}
             <BrushTools studio={studio} />
             {tool === 'Add' && !localSculptName(studio.snapshot().brush.shape) && <Swatches studio={studio} />}
             {tool === 'Paint' && (
                 <>
+                    {!studio.room && <FinishDrawing {...focus} kept={finishKept} />}
                     {!studio.room && <MagicPaint {...focus} />}
                     <PatternStudio studio={studio} />
                     <SurfaceEditor {...focus} />

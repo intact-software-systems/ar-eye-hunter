@@ -184,7 +184,7 @@ test('a mirrored surface edit is one undo step and redrawing offers a non-destru
     await button(page, 'Front').click();
     await button(page, 'Done').click();
     await button(page, 'Paint').click();
-    await page.getByLabel('Stroke shape').selectOption('Fill');
+    await button(page, 'Fill').click();
     await page.getByLabel('Mirror across').selectOption('Depth');
     await button(page, 'Colour #cc4144').click();
     await page.getByLabel('Creation workshop').click();
@@ -715,6 +715,6 @@ test('sculpt a mirrored ridge in one undo step, restore strength and switch to a
     await button(page, 'Push').click();
     await expect(page.getByLabel('Brush size')).toHaveValue('3');
     await button(page, 'Paint').click();
-    await expect(shape).toHaveValue('Brush');
+    await expect(button(page, 'Brush')).toHaveAttribute('aria-pressed', 'true');
     await expect(strength).toHaveCount(0);
 });
