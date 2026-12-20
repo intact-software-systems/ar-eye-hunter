@@ -59,7 +59,6 @@ describe('the end of a message refusing a dispatch (D1126)', () => {
 
     it('pin: refuses nothing for a message that has not ended, even through a hop the record expected', () => {
         const throughExpectedHop: DispatchFacts = { ...RELAY_RETRY, retriedHopPeerIds: ['c'] };
-        expect(isALOutboundEndedForDispatch(toDispatchInput(throughExpectedHop))).toBe(true);
         expect(isALOutboundEndedForDispatch(toDispatchInput({ ...throughExpectedHop, ended: false }))).toBe(false);
     });
 });

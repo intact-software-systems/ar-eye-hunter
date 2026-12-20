@@ -572,7 +572,7 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
 
     /**
      * The end, the supersedence and then the receipt state of one canonical message, read in one session; a
-     * `past-end` send reads neither the end nor the receipt (`readALOutboundSendGuards`).
+     * `past-end` send is not stopped by the end and reads no receipt (`readALOutboundSendGuards`).
      */
     readonly readSendGuards: (message: ALMessage, send: ALOutboundSendGuardKind) => Promise<ALOutboundSendGuards>;
 
