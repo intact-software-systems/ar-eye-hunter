@@ -6216,6 +6216,26 @@ option texts were the drafted options with their costs. The shortened wording sh
   batch too". Not ruled: the maintainer answered "Are these options you present based on evidence
   or just a guess?" and "How can I decide? So yes, evidence first." Nothing about "Repairs to the
   front" is recorded as changed; the question returns with measurements.
+  - Review fixes (f89c85bcee): a selected hint that is the batch's last ordinary claim names none
+    of its sends (they are the next selection's committed rows); a selection spends no place on a
+    held row it claimed itself; a row is held once. Known slack of one place: after a selection with
+    no ordinary claim, or a last claim whose lease was lost, until the next selection; closing it
+    needs a batch-end signal `al-work-loop.ts` does not give the lane.
+  - Measured on hosted runners, `hand-over-mid-stream` over `rtc-with-ws-fallback` (cell ms/op;
+    longest batch; claims lost; expedited claims after the batch's last ordinary claim; repair
+    request committed to its hint's claim, median and longest; delivered of 10 to receiver and
+    recipient-b):
+    - As built, 50599100565: 57.98; 16.7 s; 18; 14; 2.3 and 5.1 s, then 0.9 and 1.1 s after the
+      selection; 7 and 7.
+    - Option 1 before the review fixes, 50637336258: 49.05; 9.6 s; 0; 2; 2.6 and 8.0 s; 8 and 10.
+    - Option 1 fixed, 50642031829: 54.63; 14.1 s; 0; 0; 4.4 and 11.6 s; 8 and 8.
+    - `main` 84b353ee88, 50598050271: 30.03; 6.2 s; 0; 0; 4.3 and 6.3 s; 10 and 10 (passed).
+    - `main` c95087eef4, 50561352926: 82.44; 7.7 s; 1; 0; 6.5 and 7.2 s; 4 and 4.
+    - The "few seconds" variant has no hosted run (local only, three runs, the machine not quiet).
+  - With option 1 the cell fails for another reason, the ordered hand-over chain: once RTC goes
+    not-ready, each message moves to ws only after its predecessor's first-hop timeout (seq 5 took
+    10.0 s in 50642031829). `main` shows the same shape in 50561352926 (seq 4 7.7 s, seq 5 9.0 s,
+    seq 6 never) and locally at 6x CPU throttle.
 - Unbuilt clause: "make the duplicate second control cheap". As first built, a request's second
   control was absorbed before its authority read and recipient proof. That answered an
   unverified or unauthorized sender (D707) and, on hosted run 50566735383, broke both relayed gap
