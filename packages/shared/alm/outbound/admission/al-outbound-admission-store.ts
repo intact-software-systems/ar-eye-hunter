@@ -65,8 +65,11 @@ import type {
     ALOrderingStoredPredecessors
 } from '../lane/compute-al-outbound-group-sent-positions.ts';
 import { assertALOutboundBundleGroup } from '../lane/to-al-outbound-fence-groups.ts';
-import { readALOutboundMessageEnd } from '../message-end/read-al-outbound-message-end.ts';
-import type { ALOutboundMessageEndRead } from '../message-end/to-al-outbound-message-end-bundle.ts';
+import {
+    readALOutboundMessageEnd,
+    type ALOutboundMessageEndReadInput,
+    type ALOutboundStoredMessageEndRead
+} from '../message-end/read-al-outbound-message-end.ts';
 import type { ALOutboundOrderingReportAdmissionSurface } from '../server-control/compute-al-outbound-ordering-report-admission.ts';
 import {
     ALOutboundAdmissionEffectStore,
@@ -98,6 +101,7 @@ import {
 } from './commit-fences/al-outbound-commit-conflicts.ts';
 import { readALOutboundCurrentCommitFences } from './commit-fences/read-al-outbound-current-commit-fences.ts';
 import { readALOutboundSendGuards, type ALOutboundSendGuards } from './read-al-outbound-send-guards.ts';
+import type { ALOutboundDroppedPositions } from './sequencing/al-outbound-dropped-positions.ts';
 import type {
     ALOutboundRoomSentFloorChange,
     ALOutboundRoomSentFloorRow
@@ -301,6 +305,23 @@ export type ALOutboundReceiptAdmissionReadInput = Pick<ALReceiptPayload, 'msgId'
 export interface ALOutboundReportTrackPositions {
     readonly positions: ALOutboundSentPositions;
     readonly roomFloor: ALOutboundRoomSentFloorRow | undefined;
+    readonly dropped: ALOutboundReportDroppedPositions;
+}
+
+/** What an ordering report reads to note the audience members it names dropped; empty for a report that names none. */
+export interface ALOutboundReportDroppedPositions {
+    /**
+     * The prior the reported message's record stated for each dropped audience member: a handed-over sequence the
+     * recording carrier recorded them at. A WS leg's own send states no record, so none.
+     */
+    readonly statedPriorSeqByRecipient: Readonly<Record<string, number>>;
+    /** The track's dropped positions as the report read them. */
+    readonly positions: ALOutboundDroppedPositions;
+    /**
+     * The recipients the recording carrier's hand-over stamped as possibly holding the sequence; undefined when its row
+     * holds no stamp (no hand-over ended it, an end retained as work has not run, or the row is gone): any may hold it.
+     */
+    readonly mayHoldPeerIds: readonly string[] | undefined;
 }
 
 export interface ALOutboundMessageReadDto<TPrepared> {
@@ -522,8 +543,13 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
         planner: ALOutboundRepairPlanner<TPrepared>
     ) => Promise<ALOutboundRepairReadDto<TPrepared>>;
 
-    /** What the end of one message marks and deletes, read in one session without planning the message. */
-    readonly readMessageEnd: (msgId: string) => Promise<ALOutboundMessageEndRead>;
+    /**
+     * What the end of one message marks and deletes, read in one session without planning the message, and the floor a
+     * hand-over puts its sequence on when `readsHandOverFloor`.
+     */
+    readonly readMessageEnd: (
+        end: ALOutboundMessageEndReadInput
+    ) => Promise<ALOutboundStoredMessageEndRead>;
 
     /**
      * The supersedence of every message, read in one session: a backend that batches one turn's reads answers the
@@ -784,8 +810,10 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         return await this.backend.readWithin((session) => this.reads.readRepairMessage(session, msgId, planner));
     }
 
-    async readMessageEnd(msgId: string): Promise<ALOutboundMessageEndRead> {
-        return await this.backend.readWithin((session) => readALOutboundMessageEnd(this.reads, session, msgId));
+    async readMessageEnd(
+        end: ALOutboundMessageEndReadInput
+    ): Promise<ALOutboundStoredMessageEndRead> {
+        return await this.backend.readWithin((session) => readALOutboundMessageEnd(this.reads, session, end));
     }
 
     async readMessageSupersedence(messages: readonly ALMessage[]): Promise<readonly PromiseSettledResult<boolean>[]> {

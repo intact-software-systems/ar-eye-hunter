@@ -2105,16 +2105,19 @@ ordering counters.
   toward the origin; a minted sequence continues across a reopened store; `readUsage().ordering` counts the position
   events; and the WS leg's `admitted` receipt narrows D525's stall to three residual windows, as the addendum's "As
   applied (S4-ii)" under Slice 4 states.
-- **T1 (D525, D64, D630; `plans/active/alm-fallback-continuity.md`).** D525's trade is closed but for stated limits and slice 5b's case, below.
+- **T1 (D525, D64, D630; closed by #1204; its plan [`plans/active/alm-fallback-continuity.md`](https://github.com/intact-software-systems/ar-eye-hunter/blob/95b78b32bf6b284719222d53b9bb00bf4cd1ca83/plans/active/alm-fallback-continuity.md)).** D525's trade is closed but for stated limits, and slice 5b's case is built, below.
   The WS server's live ordering report names each WS-leg sequence's captured audience and the sessions it sent
   nothing; the origin records each audience member it does not name dropped at that sequence, the `admitted`
   receipt's position write is deleted, the floor keeps only the sequences whose report has not landed, and an RTC
   send waits up to 1 s for a pending report (#1030). The WS leg states the origin's record of its RTC-carried sends
   (`originPriorSeqByRecipient`) and its carrier prior, and the server takes the higher of its own record and the
-  origin's, so the two records no longer differ (#1006). The stated limits are the plan's section 5: the wait bound, a
-  lost report, an audience past 256, the cross-instance drop. A recipient the dequeue drops from a send handed over
-  from RTC would still read a gap on the next RTC send, as read from the code; T1 slice 5b reproduces it, then fixes
-  it (ruled 2026-12-09).
+  origin's, so the two records no longer differ (#1006). The stated limits are on the limits page, Carriers (D877, D878,
+  D882 and the outbound README's "The RTC send behind a pending report"): the wait bound, a lost report, an audience
+  past 256, the cross-instance drop. A recipient the dequeue drops from a send handed over
+  from RTC read a gap on the next RTC send; T1 slice 5b reproduced it (ruled 2026-12-09) and corrects it in #1204
+  (ruled 2026-12-19, D1119): the hand-over's RTC end puts its sequence on the floor, the report notes the dropped
+  recipient, and the next RTC send states it at the last sequence it was really sent. A report later than the 1 s
+  wait, lost or absent leaves the gap. T1 is closed by #1204; what it leaves is stated on the limits page, Carriers.
 
 ### Release 12, Slice 5 design (2026-11-07)
 

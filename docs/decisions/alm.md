@@ -1169,6 +1169,7 @@ sentence, or the question); its status.
 - [D1115](alm/d962-onwards.md#d1115): What happens when a PostgreSQL renewal statement times out? Status: In force.
 - [D1117](alm/d962-onwards.md#d1117): How should the ALM work loop keep the claims it still holds, so that a handler or a batch held past the 10 s lease is not run again? Status: In force.
 - [D1118](alm/d962-onwards.md#d1118): Should the RTC repair target check apply to every frozen room send, so a repair never widens an ordinary send's frozen audience, nor sends a hop-receipted sequence to a hop whose subtree holds none of it; and should a first send over a layout that cannot place a recipient go only to the audience? Status: In force.
+- [D1119](alm/d962-onwards.md#d1119): Which correction should T1 slice 5b build for a recipient the WS dequeue drops from a send handed over from RTC? Status: In force.
 - [D1121](alm/d962-onwards.md#d1121): Immediate events and paced values share one live path. Status: In force.
 - [D1122](alm/d962-onwards.md#d1122): WebSocket ownership and authorization outside live delivery. Status: In force.
 - [D1123](alm/d962-onwards.md#d1123): Replica transport selection and trust. Status: In force.

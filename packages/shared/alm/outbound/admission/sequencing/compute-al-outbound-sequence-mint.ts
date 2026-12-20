@@ -7,6 +7,7 @@ import {
     computeALOutboundRoomSentFloorMint,
     type ALOutboundRoomSentFloorRow
 } from './al-outbound-room-sent-floor.ts';
+import { isALOutboundSequencedRoomSend } from './to-al-outbound-minting-plan.ts';
 
 /** A first admission of a plan whose outbound owns its track, and the head that track has reached; absent for none. */
 export interface ALOutboundSequenceMintInput<TPrepared> {
@@ -17,6 +18,8 @@ export interface ALOutboundSequenceMintInput<TPrepared> {
     readonly roomFloor: ALOutboundRoomSentFloorRow | undefined;
     /** Another carrier pair of the session mints on the same head. */
     readonly sharesHead: boolean;
+    /** The admission is a hand-over of a sequence the recording carrier minted (`isALOutboundHandOverOnSharedHead`). */
+    readonly handsOver: boolean;
     readonly nowMs: number;
 }
 
@@ -29,6 +32,9 @@ export function computeALOutboundSequenceMint<TPrepared>(
     input: ALOutboundSequenceMintInput<TPrepared>
 ): Pick<ALOutboundMessageReadDto<TPrepared>, 'plan' | 'orderingHead'> {
     const { plan } = input;
+    if (input.handsOver) {
+        return { plan, orderingHead: toALOutboundHandedOverHead(input) };
+    }
     const headSeq = input.head?.seq ?? 0;
     const stated = plan.msg.ordering?.seq;
     if (stated === undefined) {
@@ -54,6 +60,18 @@ export function computeALOutboundSequenceMint<TPrepared>(
 }
 
 /**
+ * A WS leg's first admission, beside the recording carrier on a shared head, of a room send that carrier admitted and
+ * handed over: it mints nothing and carries the record that carrier stamped.
+ */
+export function isALOutboundHandOverOnSharedHead<TPrepared>(
+    plan: ALOutboundDispatchPlan<TPrepared>,
+    besideRecordingCarrier: boolean
+): boolean {
+    return besideRecordingCarrier && plan.mintsSequence !== true && plan.dropReasonCode === undefined &&
+        isALOutboundSequencedRoomSend(plan.msg) && plan.msg.ordering?.priorSeqByRecipient !== undefined;
+}
+
+/**
  * On the WS leg, which asks for ordering reports, a sequence waits on the floor only while its copy asked for the
  * report that takes it off: a copy that states no origin word (a send that skips sequences, ruling 11) asks none, and
  * would hold every later RTC send on the track for the full wait until its message expired.
@@ -65,6 +83,36 @@ export function toALOutboundReportedOrderingHead(
     return head?.roomSentFloor === undefined || msg.ordering?.reportAudience === true
         ? head
         : { ...head, roomSentFloor: undefined };
+}
+
+/**
+ * A hand-over leaves the head where the recording carrier moved it, written only over the row this read saw, and adds
+ * its sequence to the room-wide floor, so the recording carrier's next send on the track waits for its report (ruled
+ * 2026-12-19): a report that names a recipient the dequeue dropped notes it, and that send states it below the
+ * sequence. The recording carrier's own end of the hand-over put the sequence there first
+ * (`toALOutboundHandOverFloorMutation`), so this adds it only where that end did not commit before this admission, as
+ * an end retained as work, or where the hand-over met a row an earlier end had ended (a receipt exhausted, say), whose
+ * hand-over writes neither floor nor stamp: every send of that row ran, as on `main`. A head the carrier never moved to
+ * the sequence, or a message with no deadline, writes no track row.
+ */
+function toALOutboundHandedOverHead<TPrepared>(
+    input: ALOutboundSequenceMintInput<TPrepared>
+): ALOutboundOrderingHead | undefined {
+    const { plan, head, roomFloor } = input;
+    const seq = plan.msg.ordering?.seq;
+    const expiresAtMs = resolveALMessageExpireAtMs(plan.msg);
+    if (seq === undefined || expiresAtMs === undefined || head === undefined || head.seq < seq) {
+        return undefined;
+    }
+    return {
+        trackKey: input.trackKey,
+        seq: head.seq,
+        observedSeq: head.seq,
+        roomSentFloor: {
+            observed: roomFloor,
+            value: computeALOutboundRoomSentFloorMint(roomFloor, { seq, expiresAtMs }, input.nowMs)
+        }
+    };
 }
 
 /**

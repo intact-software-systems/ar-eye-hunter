@@ -576,6 +576,14 @@
       "class": "transport-direct",
       "stores": ["alm-outbound-admission"]
     },
+    "rowFamilies packages/shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts#toALOutboundDroppedPositionKey": {
+      "class": "transport-direct",
+      "stores": ["alm-outbound-admission"]
+    },
+    "rowFamilies packages/shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts#toALOutboundDroppedPositionTrackPrefix": {
+      "class": "transport-direct",
+      "stores": ["alm-outbound-admission"]
+    },
     "rowFamilies packages/shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts#toALOutboundOrderingHeadKey": {
       "class": "transport-direct",
       "stores": ["alm-outbound-admission"]

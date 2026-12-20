@@ -59,6 +59,7 @@ const ISSUERS = [
     'lane-wait-cleanup',
     'unusable-peer-replacement',
     'establishment-timeout',
+    'local-offer-failed',
     'native-start-failure'
 ];
 
