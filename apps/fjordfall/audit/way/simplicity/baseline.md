@@ -41,3 +41,11 @@ First grades the first prediction. Save grades the reported result. Navigation c
 | 2 | Phone | [Pass](baseline/base2p-5.jpg) | N | Y | 3 | 5 | 0 | 0.7 | Try it led to stationary test. Back, Bring to life, Fly, Cancel. Expected no copy or wings. |
 | 2 | Wide | [Pass](baseline/base2w-4.jpg) | Y | Y | 3 | 4 | 0 | 0 | Expected a flight option. Bring to life, Fly, keyboard W in practice, Cancel. Expected original draft. |
 | 2 | Tablet | [Pass](baseline/base2t-6.jpg) | Y | Y | 3 | 5 | 0 | 1.5 | Expected flight option. Bring to life, Fly, climbed, cancelled. Expected original draft. |
+| 3 | Desktop | [Pass](baseline/base3d-15.jpg) | N | Y | 3 | 29 | 0 | 0 | Expected draft setting. Found launch menu, swam, stalled, checked map twice. Kept home 6.9 m from stone. |
+| 3 | Phone | [Pass](baseline/base3p-17.jpg) | Y | Y | 3 | 24 | 0 | 0 | Expected movement choices. Swam away, used map with arrow keys, returned twice, rose, saved 8.0 m from stone and checked Return home. |
+| 3 | Wide | [Pass](baseline/base3w-16.jpg) | Y | Y | 3 | 24 | 0 | 0 | Expected swimming choice. Keyboard steering, overshoot and map. Saved 7.1 m offshore, checked Return home. |
+| 3 | Tablet | [Pass](baseline/base3t-12.jpg) | N | Y | 6 | 12 | 0 | 0 | Expected a draft power. Launched instead, used Map and Swim nearby, saved 6.7 m offshore. |
+
+The fish started as a stationary draft in Archipelago. Explorers saw the split rock with gold coral from shore before deciding where to swim. All four chose Bring to life then Swim now. Two expected to set the power on the draft from the first screen. The menu offered to launch a copy. All four steered the fish and used Keep here. Each offline world contained one free swimmer within 10 m of the rock centre. The tablet used Swim nearby, which kept the old home until explicitly saved.
+
+[Screen load before and after cancelling a move](screen-load.md) compares the same ten views at eight sizes, including the overlapping Angle and Cancel targets.
