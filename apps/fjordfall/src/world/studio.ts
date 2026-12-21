@@ -1,9 +1,13 @@
 import { controlsMotion } from '../abilities/ability.ts';
+import { proposePower } from '../abilities/movement-power.ts';
 import type { LibraryVersion } from '../library/library-version.ts';
 import type { WorkingDraft } from '../library/working-drafts.ts';
 import type { FjordWorld, WorldObject } from './fjord-world.ts';
+import { withPlacement } from './history/build-workspace.ts';
 import { confirmPlacement, place } from './placement/confirm-placement.ts';
+import { placeRevision } from './placement/place-revision.ts';
 import { preview } from './placement/preview.ts';
+import { requiredResidentSurface } from './placement/resident-surface.ts';
 import {
     beginCollection,
     beginCopy,
@@ -299,6 +303,38 @@ export class Studio {
     }
     get canUndo() {
         return this.session.canUndo;
+    }
+    get previousSwimmer() {
+        const { mode, world, draft, editing, testing, busy, status, pending } = this.snapshot();
+        if (
+            mode !== 'Create' || this.room || world.game || testing || busy || status !== 'Saved' ||
+            this.savingPlacement || pending || !editing || editing.group || editing.swim || !draft || draft.swim ||
+            draft.id !== editing.id || !world.objects.includes(editing)
+        ) {
+            return;
+        }
+        const previous = this.session.tabs.building.peek(false);
+        if (!previous || previous.expected !== world || previous.superseded || previous.world.id !== world.id) {
+            return;
+        }
+        const swimmer = previous.world.objects.find((item) => item.id === editing.id);
+        if (swimmer?.swim && !swimmer.group && requiredResidentSurface(swimmer, editing) === 'Land') {
+            return swimmer;
+        }
+    }
+    previewSwimReturn(source: WorldObject, previous: WorldObject) {
+        if (source !== this.snapshot().draft || !previous?.swim || previous !== this.previousSwimmer) {
+            this.message('The creation changed. Choose Swim again.');
+            return;
+        }
+        const candidate = proposePower(this.snapshot().world, source, 'Swim');
+        if (typeof candidate === 'string') {
+            this.message(candidate);
+            return;
+        }
+        // The old route already uses world coordinates. Restore it after translating the current body.
+        const body = withPlacement(candidate, { ...previous, scale: source.scale });
+        placeRevision(this.session, { ...body, speed: previous.speed, swim: previous.swim }, 'return');
     }
     canUndoSwimmer(id: string) {
         const { world, mode, testing, busy, status } = this.snapshot();

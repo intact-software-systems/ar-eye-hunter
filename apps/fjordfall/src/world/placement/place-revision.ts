@@ -38,18 +38,19 @@ function suggestHome(world: FjordWorld, item: WorldObject, surface: 'Land' | 'Wa
     }
 }
 
-export function placeRevision(session: StudioSession, item: WorldObject, placement: 'copy' | 'move') {
+export function placeRevision(session: StudioSession, item: WorldObject, intent: 'copy' | 'move' | 'return') {
     if (session.room?.offline || session.view.busy || session.tabs.submittedDraft) {
         session.message('Wait for the connection before placing your changes.');
         return;
     }
     const { world, editing } = session.view;
+    const placement = intent === 'copy' ? 'copy' : 'move';
     const home = computePlacementPreview(world, placement, {
         pending: item,
         shared: !!session.room
     });
-    const inPlace = placement === 'move' && !home.invalid;
-    const surface = editing && !session.room && placement === 'move'
+    const inPlace = intent === 'move' && !home.invalid;
+    const surface = editing && !session.room && intent === 'move'
         ? revisionSurface({ world, editing, pending: item, home })
         : undefined;
     if (surface && item.group) {
@@ -64,16 +65,21 @@ export function placeRevision(session: StudioSession, item: WorldObject, placeme
         session.publish(preview);
         return;
     }
-    const revision = { placement, selected: placement === 'move' ? item.id : '', pending: preview.pending };
+    const revision = { placement, selected: placement === 'move' ? item.id : '', pending: preview.pending } as const;
+    const draft = intent === 'return' ? { draft: item } : {};
     if (
         !session.room && !inPlace &&
-        !fitsRevisionPreview(session.tabs.snapshot(session.view), session.view.world.id, revision)
+        !fitsRevisionPreview({ ...session.tabs.snapshot(session.view), ...draft }, world.id, revision)
     ) {
         session.message('The placement preview would exceed 4 MiB. Undo an edit or clear some face finishes.');
         return;
     }
+    if (intent === 'return') {
+        session.tabs.recordCreation(session.view);
+    }
     session.publish({
         ...session.tabs.open('Build', session.view),
+        ...draft,
         ...preview,
         ...revision,
         tool: 'Move',

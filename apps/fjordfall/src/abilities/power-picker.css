@@ -18,6 +18,16 @@
 }
 .power-change { grid-template-columns: 1fr 2fr; }
 .power-change > span, .power-picker > small { grid-column: 1 / -1; }
+.power-change:has(> small) {
+    grid-template-columns: 1fr 2fr 2fr;
+}
+.power-change > small { grid-column: 1 / -1; }
+.power-change:has(> small) > button {
+    min-height: 44px;
+    padding: 2px;
+    font-size: 14px;
+    line-height: 1.15;
+}
 
 .more-powers {
     display: flex;

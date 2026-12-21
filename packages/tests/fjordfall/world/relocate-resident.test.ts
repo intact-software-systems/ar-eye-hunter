@@ -304,3 +304,79 @@ it('allows compatible Powers on one group member without detaching it', async ()
         z: fish.z
     });
 });
+
+it('previews the exact previous swim without rolling back new details, even after cancelling and retrying', async () => {
+    const swimmer = {
+        ...fish,
+        speed: 3,
+        swim: {
+            ...fish.swim,
+            mode: 'Follow path' as const,
+            homeDepth: .2,
+            schedule: { activeSeconds: 30, restSeconds: 4 },
+            route: [{ x: 14, z: 27.5, depth: .2 }]
+        }
+    };
+    const { studio, disk } = await openEditor({ ...bay, objects: [rock, swimmer] }, 'Walk');
+    await studio.confirmPlacement();
+    const walker = disk.slot.world.objects[1];
+    await studio.editPowers();
+    const previous = studio.previousSwimmer!;
+    expect(previous).toEqual(swimmer);
+    const source = studio.selection!;
+    expect(studio.update({ ...source, name: 'Climber' })).toBe(true);
+    studio.previewSwimReturn(source, previous);
+    expect(studio.snapshot().pending).toBeUndefined();
+    studio.previewSwimReturn(studio.selection!, studio.previousSwimmer!);
+    const pending = studio.snapshot().pending;
+    expect(pending).toMatchObject({
+        id: swimmer.id,
+        libraryVersion: swimmer.libraryVersion,
+        x: swimmer.x,
+        z: swimmer.z,
+        swim: swimmer.swim,
+        speed: swimmer.speed,
+        name: 'Climber',
+        travelDesign: walker.travelDesign
+    });
+    studio.cancelPlacement();
+    expect(disk.slot.world.objects).toEqual([rock, walker]);
+    studio.cancelEdit();
+    await studio.editPowers();
+    studio.previewSwimReturn(studio.selection!, studio.previousSwimmer!);
+    disk.full = true;
+    await studio.confirmPlacement();
+    expect(disk.slot.world.objects).toEqual([rock, walker]);
+    disk.full = false;
+    await studio.confirmPlacement();
+    expect(disk.slot.world.objects).toMatchObject([rock, {
+        id: swimmer.id,
+        swim: swimmer.swim,
+        x: swimmer.x,
+        z: swimmer.z,
+        travelDesign: walker.travelDesign
+    }]);
+    studio.history(false);
+    expect(studio.snapshot().world.objects).toEqual([rock, walker]);
+    await studio.dispose();
+});
+
+it('does not return another resident or rewind an intervening edit', async () => {
+    const { studio, disk } = await openEditor(original, 'Walk');
+    await studio.confirmPlacement();
+    const walker = disk.slot.world.objects[1];
+    studio.select(rock.id);
+    await studio.editPowers();
+    expect(studio.previousSwimmer).toBeUndefined();
+    studio.cancelEdit();
+    expect(studio.update({ ...rock, name: 'Peak' })).toBe(true);
+    await studio.files.save();
+    expect(studio.snapshot().status).toBe('Saved');
+    studio.select(fish.id);
+    await studio.editPowers();
+    expect(studio.previousSwimmer).toBeUndefined();
+    studio.previewSwimReturn(studio.selection!, fish);
+    expect(studio.snapshot().pending).toBeUndefined();
+    await studio.dispose();
+    expect(disk.slot.world.objects).toEqual([{ ...rock, name: 'Peak' }, walker]);
+});

@@ -1,6 +1,10 @@
-import { expect, test } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
-import { button } from './studio-controls.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 test('Powers names a moving platform and explains what switching removes before I decide', async ({ page }) => {
     await page.goto('/#studio');
@@ -86,4 +90,78 @@ test('switching a custom swimmer warns about its path, personality and rests bef
     await expect(button(page, 'Swim')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByLabel('Personality')).toHaveValue('Social');
     await expect(page.getByLabel('Rest between swims')).toBeChecked();
+});
+
+async function walkAshore(page: Page) {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim']) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('Personality').selectOption('Social');
+    await page.getByLabel('Rest between swims').check();
+    for (const name of ['Choose world', 'Archipelago', 'Set swim path', 'Add left', 'Release fish', 'Edit world']) {
+        await button(page, name).click();
+    }
+    const [fish] = (await worldFile(page)).world.objects;
+    for (const name of ['Close', 'Powers', 'Walk', 'Switch to Walk', 'Choose land', 'Move here']) {
+        await button(page, name).click();
+    }
+    await expect(page.getByText(/lives here · Saved/)).toBeVisible();
+    const [walker] = (await worldFile(page)).world.objects;
+    expect(walker.travelDesign?.gait?.kind).toBe('Walk');
+    await button(page, 'Close').click();
+    return { fish, walker };
+}
+
+test('Swim offers the last water home, keeps legs and saves only on Move here', async ({ page, context }) => {
+    const { fish, walker } = await walkAshore(page);
+    await button(page, 'Powers').click();
+    await button(page, 'Swim').click();
+    await picture(page, 'return-choice');
+    const home = button(page, 'Preview previous home');
+    await expect(home).toBeInViewport({ ratio: .98, timeout: 2000 });
+    await expect(page.getByRole('group', { name: 'Change movement' })).toContainText('Social');
+    await expect(button(page, 'New swim settings')).toBeInViewport({ ratio: .98 });
+    await home.click();
+    await expect(button(page, 'Move here')).toBeEnabled();
+    await picture(page, 'previous-water');
+    expect((await worldFile(page)).world.objects).toEqual([walker]);
+    await button(page, 'Close').click();
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await context.setOffline(true);
+    await page.reload();
+    await button(page, 'Move here').click();
+    await expect(page.getByText(/lives here · Saved/)).toBeVisible();
+    await page.reload();
+    const objects = (await worldFile(page)).world.objects;
+    expect(objects).toMatchObject([{
+        id: fish.id,
+        swim: fish.swim,
+        speed: fish.speed,
+        x: fish.x,
+        z: fish.z,
+        travelDesign: walker.travelDesign
+    }]);
+});
+
+test('after a walk I can cancel the return and deliberately choose new water', async ({ page }) => {
+    const { fish, walker } = await walkAshore(page);
+    await button(page, 'Steer it').click();
+    await page.keyboard.down('w');
+    await expect(page.getByText(/^[1-9][0-9]* km\/h$/)).toBeVisible();
+    await page.keyboard.up('w');
+    for (const name of ['Edit world', 'Powers', 'Swim', 'Preview previous home', 'Cancel']) {
+        await button(page, name).click();
+    }
+    await button(page, 'Cancel').click();
+    expect((await worldFile(page)).world.objects).toEqual([walker]);
+    for (const name of ['Close', 'Powers', 'Swim', 'New swim settings', 'Choose water', 'Move here']) {
+        await button(page, name).click();
+    }
+    await expect(page.getByText(/lives here · Saved/)).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.objects).toMatchObject([{ id: fish.id, swim: { mode: 'Free swim', route: [] } }]);
+    expect([world.objects[0].x, world.objects[0].z]).not.toEqual([fish.x, fish.z]);
 });

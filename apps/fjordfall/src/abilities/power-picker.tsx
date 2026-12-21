@@ -2,6 +2,7 @@ import { useContext, useState } from 'react';
 
 import { TrayVisible } from '../controls/settings/advanced-tools.tsx';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
+import type { Studio } from '../world/studio.ts';
 import { AbilityIcon } from './ability-icon.tsx';
 import {
     currentMovements,
@@ -13,10 +14,22 @@ import {
 import './power-picker.css';
 
 interface PowerPickerProps {
+    readonly studio: Studio;
+    readonly item: WorldObject;
+    readonly onEditSwim: () => void;
+}
+
+interface SwimReturn {
+    readonly personality: string;
+    readonly preview: () => void;
+}
+
+interface MovementOptionsProps {
+    readonly swimReturn?: SwimReturn;
     readonly world: FjordWorld;
     readonly item: WorldObject;
     readonly apply: (candidate: WorldObject) => void;
-    readonly onEditSwim?: () => void;
+    readonly onEditSwim: () => void;
 }
 
 interface SwitchChoice {
@@ -25,18 +38,35 @@ interface SwitchChoice {
     readonly candidate: WorldObject;
 }
 
-export function PowerPicker(props: PowerPickerProps) {
-    return useContext(TrayVisible) ? <MovementOptions {...props} /> : null;
+export function PowerPicker({ studio, item, onEditSwim }: PowerPickerProps) {
+    if (!useContext(TrayVisible)) {
+        return null;
+    }
+    const previous = studio.previousSwimmer;
+    return (
+        <MovementOptions
+            world={studio.snapshot().world}
+            item={item}
+            apply={studio.update}
+            onEditSwim={onEditSwim}
+            swimReturn={previous?.swim
+                ? {
+                    personality: previous.swim.personality,
+                    preview: () => studio.previewSwimReturn(item, previous)
+                }
+                : undefined}
+        />
+    );
 }
 
-export function MovementOptions({ world, item, apply, onEditSwim }: PowerPickerProps) {
+export function MovementOptions({ world, item, apply, onEditSwim, swimReturn }: MovementOptionsProps) {
     const current = currentMovements(item);
     const [choice, confirm] = useState<SwitchChoice>();
     const [returnFocus, focus] = useState<MovementPower>();
     const [issue, explain] = useState('');
     function choose(power: MovementPower) {
         if (power === 'Swim' && item.swim) {
-            onEditSwim?.();
+            onEditSwim();
             return;
         }
         const candidate = proposePower(world, item, power);
@@ -44,7 +74,7 @@ export function MovementOptions({ world, item, apply, onEditSwim }: PowerPickerP
         if (typeof candidate === 'string' || candidate === item) {
             return;
         }
-        if (current.includes('Stay')) {
+        if (current.includes('Stay') && !(power === 'Swim' && swimReturn)) {
             apply(candidate);
             return;
         }
@@ -60,13 +90,7 @@ export function MovementOptions({ world, item, apply, onEditSwim }: PowerPickerP
             confirm(undefined);
             apply(choice.candidate);
         };
-        return (
-            <div className="power-change" role="group" aria-label="Change movement">
-                <span>{switchQuestion(choice, current)}</span>
-                <button data-creation-back="step" autoFocus onClick={back}>Back</button>
-                <button className="primary" onClick={change}>Switch to {choice.power}</button>
-            </div>
-        );
+        return <ChangeMovement choice={choice} current={current} back={back} change={change} swimReturn={swimReturn} />;
     }
     return (
         <div className="power-picker" role="group" aria-label="Movement">
@@ -85,6 +109,38 @@ export function MovementOptions({ world, item, apply, onEditSwim }: PowerPickerP
                 </button>
             ))}
             {issue && <small role="alert">{issue}</small>}
+        </div>
+    );
+}
+
+interface ChangeMovementProps {
+    readonly choice: SwitchChoice;
+    readonly current: readonly string[];
+    readonly back: () => void;
+    readonly change: () => void;
+    readonly swimReturn: SwimReturn | undefined;
+}
+
+function ChangeMovement({ choice, current, back, change, swimReturn }: ChangeMovementProps) {
+    const returning = choice.power === 'Swim' && swimReturn;
+    return (
+        <div className="power-change" role="group" aria-label="Change movement">
+            <span>{switchQuestion(choice, current)}</span>
+            {returning && (
+                <small>
+                    {choice.candidate.travelDesign?.gait && 'Legs stay. '}
+                    Restore your {swimReturn.personality} swim or choose new water.
+                </small>
+            )}
+            <button data-creation-back="step" autoFocus onClick={back}>Back</button>
+            {returning
+                ? (
+                    <>
+                        <button className="primary" onClick={swimReturn.preview}>Preview previous home</button>
+                        <button onClick={change}>New swim settings</button>
+                    </>
+                )
+                : <button className="primary" onClick={change}>Switch to {choice.power}</button>}
         </div>
     );
 }

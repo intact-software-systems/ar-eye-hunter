@@ -23,13 +23,13 @@ interface LifeToolsProps {
 export function LifeTools({ studio, item, audio, choose }: LifeToolsProps) {
     const goal = useContext(ChallengeGoalContext);
     const current = useWorkshopStep(goal ? 'Abilities' : undefined);
-    const { editing, world } = studio.snapshot();
+    const { editing } = studio.snapshot();
     const focus = { studio, item };
     return (
         <>
             {!studio.room && (
                 <EditSwimming {...focus}>
-                    {(edit) => <PowerPicker item={item} world={world} apply={studio.update} onEditSwim={edit} />}
+                    {(edit) => <PowerPicker {...focus} onEditSwim={edit} />}
                 </EditSwimming>
             )}
             <div className="more-powers" role="group" aria-label="More powers">
