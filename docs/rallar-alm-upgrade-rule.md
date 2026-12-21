@@ -314,7 +314,8 @@ same two loopback ports:
    both builds). The SPA's own app stays mounted in the tab with its own facade, which no one logs
    in, so its reload at a safe point is not exercised. Each tab creates a room and makes one
    `local-outbox` room send.
-3. The deploy: it stops the SPA and the API (`SIGTERM`, the API's ordered stop), then starts the new
+3. The deploy: it stops the SPA and the API (`SIGTERM`, the API's ordered stop), then runs the new
+   build's migrations (added after the runs; no migration differs between the two builds) and starts the new
    API and SPA on the same ports and database, as the hosted rollout stops every replica and starts
    them on one checkout.
 4. It waits for each open tab's `server-build-newer` signal, and makes one more durable send from it.
