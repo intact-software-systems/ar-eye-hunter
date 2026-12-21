@@ -49,6 +49,7 @@
     "perf:api-v1:reconnect-delay:paused": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:reconnect-delay:paused --",
     "perf:api-v1:reconnect-delay:gone": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:reconnect-delay:gone --",
     "perf:api-v1:reconnect-delay:frozen": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:reconnect-delay:frozen --",
+    "perf:api-v1:reconnect-delay:stall": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:reconnect-delay:stall --",
     "perf:api-v1:topology-reshapes": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:topology-reshapes --",
     "perf:ar-eye:director-send-rates": "RALLAR_ARENA_FULL_STACK=1 RALLAR_AR_EYE_DIRECTOR_SEND_RATES=1 RALLAR_ARENA_API_PORT=${RALLAR_ARENA_API_PORT:-18681} RALLAR_ARENA_SPA_PORT=${RALLAR_ARENA_SPA_PORT:-5687} playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts --project=director-send-rates",
     "perf:rtc-baseline": "bun run packages/shared-rtc-bench/baseline/command/run-rtc-baseline-cli.ts",

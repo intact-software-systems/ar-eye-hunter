@@ -12,6 +12,7 @@ import { runManagedClusterProof } from '../cluster-proofs/run-managed-cluster-pr
 import type { ReconnectDelayCase, ReconnectDelayConstants } from './compute-reconnect-delay-record.ts';
 import { RECONNECT_DELAY_DATABASE_POLL_INTERVAL_MS } from './reconnect-delay-database-poll.mts';
 import { runReconnectDelayScenario } from './reconnect-delay-scenario.mts';
+import { runReconnectDelayStallScenario } from './reconnect-delay-stall-scenario.mts';
 
 /** Index 0 issues tickets, 1 is the old owner, 2 the replica the session reconnects to. Every process runs queue workers. */
 const OLD_INDEX = 1;
@@ -64,11 +65,7 @@ export async function runReconnectDelayMeasurement(reconnectCase: ReconnectDelay
             }
         }
     });
-    const out = process.env.RECONNECT_DELAY_OUT;
-    if (out !== undefined && out.length > 0) {
-        await appendFile(out, line + '\n', { mode: 0o600 });
-    }
-    console.log(line);
+    await writeReconnectDelayLine(line);
 }
 
 /** `RECONNECT_DELAY_FAULT_OFFSET_MS`, gone only: the kill's offset after an answered renewal, below one heartbeat. */
@@ -87,6 +84,52 @@ function readFaultOffsetTargetMs(reconnectCase: ReconnectDelayCase, constants: R
         );
     }
     return offsetMs;
+}
+
+/**
+ * One database stall of `RECONNECT_DELAY_STALL_MS` on three healthy API processes, made by `docker pause` of the
+ * container `RECONNECT_DELAY_STALL_CONTAINER` that serves the run's database. Writes the record as the cases do.
+ */
+export async function runReconnectDelayStallMeasurement(): Promise<void> {
+    const container = process.env.RECONNECT_DELAY_STALL_CONTAINER ?? '';
+    const stallMs = Number(process.env.RECONNECT_DELAY_STALL_MS);
+    if (container.length === 0 || !Number.isFinite(stallMs) || stallMs <= 0) {
+        throw new Error('The stall needs RECONNECT_DELAY_STALL_CONTAINER and a positive RECONNECT_DELAY_STALL_MS');
+    }
+    let line = '';
+    await runManagedClusterProof({
+        applicationNamePrefix: 'reconnect-delay-stall',
+        processEnvironment: ({ port, artifactDir }) => ({
+            RALLAR_API_QUEUE_WORKERS: 'enabled',
+            BUN_OPTIONS: '--preload=' + PRELOAD,
+            RALLAR_RECONNECT_DELAY_EVENTS_FILE: toEventsFile(artifactDir, port)
+        }),
+        runScenario: async ({ plans, artifactDir }) => {
+            const [first] = plans;
+            if (first === undefined) {
+                throw new Error('The stall measurement needs its API processes');
+            }
+            const record = await runReconnectDelayStallScenario({
+                runId: basename(artifactDir),
+                constants: await readReconnectDelayConstants(first.env),
+                plans,
+                container,
+                stallMs,
+                toEventsFile: (port) => toEventsFile(artifactDir, port)
+            });
+            line = JSON.stringify(record);
+            await writeFile(join(artifactDir, 'reconnect-delay-stall.json'), JSON.stringify(record, null, 2));
+        }
+    });
+    await writeReconnectDelayLine(line);
+}
+
+async function writeReconnectDelayLine(line: string): Promise<void> {
+    const out = process.env.RECONNECT_DELAY_OUT;
+    if (out !== undefined && out.length > 0) {
+        await appendFile(out, line + '\n', { mode: 0o600 });
+    }
+    console.log(line);
 }
 
 function toEventsFile(artifactDir: string, port: number): string {
