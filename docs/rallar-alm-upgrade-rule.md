@@ -52,8 +52,8 @@ compatibility window"; "no legacy is retained").
    how many records it deleted; see
    [Reclaiming an unreadable browser store](#reclaiming-an-unreadable-browser-store).
 6. **The rule is rehearsed once.** Before 1.0, one deploy is run against the previous build and
-   its record kept. Not run: a follow-up pull request after #1205 builds it (D1116 Q5); see
-   [The rehearsal](#the-rehearsal).
+   its record kept. Ruled in two parts (D1116 Q5): a local script, run on 2026-12-21, and a hosted
+   row at the maintainer's next real deploy, not recorded yet; see [The rehearsal](#the-rehearsal).
 
 ## What an application developer does
 
@@ -288,17 +288,129 @@ What the page sees:
 
 ## The rehearsal
 
-Not run. Ruled 2026-12-19 (D1116 Q5): "Local script after merge, then hosted row (Recommended)", a
-local script in its own pull request after #1205, then a hosted observation at the maintainer's next
-real deploy. Before 1.0, the rule is rehearsed once: a deploy of the new build over a running
-previous build, with a page of the previous build open, checking what the limits page lists under
+Ruled 2026-12-19 (D1116 Q5): "Local script after merge, then hosted row (Recommended)", a local
+script in its own pull request after #1205, then a hosted observation at the maintainer's next real
+deploy. Before 1.0, the rule is rehearsed once: a deploy of the new build over a running previous
+build, with a page of the previous build open, checking what the limits page lists under
 [Upgrade skew](./rallar-alm-limits.md#upgrade-skew), that the open tab is told to reload, and that
 an unreadable browser store is reclaimed. ALM 1.0 requires it: "There is an upgrade rule. Written,
 signalled to an open tab, and rehearsed once against the previous build."
 
-| Date | Previous build | New build | What was checked | Result | Link |
-| ---- | -------------- | --------- | ---------------- | ------ | ---- |
-|      |                |           |                  |        |      |
+The local script is
+[`run-alm-upgrade-rehearsal.mts`](../tests/playwright/alm-upgrade-rehearsal/run-alm-upgrade-rehearsal.mts)
+(`DATABASE_URL=<a PostgreSQL server> npm run rehearse:alm-upgrade -- --previous=<checkout> --new=<checkout>`,
+Chromium, WebKit and Firefox by default). It takes two checkouts: the previous build, a `main` commit that
+holds #1205, and the new build, a later commit on top of it that changes `AL_ADMISSION_SCHEMA_ID`,
+made for the rehearsal and never merged. It runs them against one fresh PostgreSQL database on the
+same two loopback ports:
+
+1. It builds each checkout's `rallar-black-box` SPA with `vite build` and that build's
+   `RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`, and starts the previous API with the
+   same two values and its SPA with `vite preview`.
+2. In each browser engine it opens two tabs of the previous SPA, each in its own browser context and
+   logged in as its own new user. Each tab runs the build's browser runtime, bundled from that
+   build's checkout with the page build its SPA bakes in, because the SPA's bundle exposes no handle
+   to its facade (the page build define comes from the script's checkout; it is the same code in
+   both builds). The SPA's own app stays mounted in the tab with its own facade, which no one logs
+   in, so its reload at a safe point is not exercised. Each tab creates a room and makes one
+   `local-outbox` room send.
+3. The deploy: it stops the SPA and the API (`SIGTERM`, the API's ordered stop), then runs the new
+   build's migrations (none differs in either pair run) and starts the new
+   API and SPA on the same ports and database, as the hosted rollout stops every replica and starts
+   them on one checkout.
+4. It waits for each open tab's `server-build-newer` signal, and makes one more durable send from it.
+5. In each tab's context it opens a new tab of the new SPA, which joins the old tab's room: in one
+   context as another new user, in the other on the session the origin already stores, the old
+   tab's own. Each new tab makes one durable send.
+6. Each old tab makes one more durable send, and the script waits for its `storage-reclaimed`
+   signal.
+
+It writes the record as JSON and holds it to eight checks
+([`compute-alm-upgrade-rehearsal-checks.ts`](../tests/playwright/alm-upgrade-rehearsal/compute-alm-upgrade-rehearsal-checks.ts)),
+and prints one line per check. Seven restate this rule or #1070; `tabs-present` checks that the record
+holds one tab per engine and variant.
+
+Run four times on 2026-12-21 in Playwright's builds of Chromium, WebKit and Firefox; each run holds
+six tabs open across the deploy (three engines, two contexts) and opens six new ones:
+
+- Twice with the script at `47fd6abd51`, a minute apart, on the one-constant pair: `595cec6b41`
+  and `2fe3e30b96`, that commit with `AL_ADMISSION_SCHEMA_ID` changed. All seven checks that script
+  had passed in each run.
+- Once with the final script (#1221's head) on the same pair, and once on the real pair: `84b353ee88`
+  (#1205's merge) and `bc0aab0bae`, `main` `7463ca0023` with `AL_ADMISSION_SCHEMA_ID` changed. The
+  real pair also carries #1195's, #1217's and #1218's changes (379 files), ordered conversation rows
+  among them, with no migration. All eight checks passed in each run.
+
+The new builds were made for the rehearsal, local and never merged. Measured, on one local machine:
+
+- The deploy, from the stop until the new SPA answered, took 778 ms in each of the first two runs,
+  and 2,018 ms and 1,672 ms in the final runs, which also run the new build's migrations.
+- Every open tab signalled `server-build-newer` once, naming the previous build as its own and the
+  new one as the server's, without a reload: 7.4 s to 13.9 s after the new build answered in the
+  first runs, 6.1 s to 12.7 s and 8.1 s to 13.0 s in the final runs. Its next durable send was
+  acknowledged (39 ms to 82 ms in the final runs).
+- Every new tab's first open reclaimed the database: `reset` with reason `schema-mismatch`, the
+  previous schema id found and 17 records deleted. Its durable send was acknowledged.
+- An old tab whose new tab logged in as another user: its next durable send failed
+  `storage-unavailable` with cause `superseded`, a store stated `health` `failing` with cause
+  `superseded`, and it signalled `storage-reclaimed` once. After the new tab's login the old tab's
+  facade named the new tab's session as its own, in every run: a platform session behaviour older
+  than #1205 and not caused by the upgrade, in which an open tab follows the login another tab of
+  its origin stores without being told. It is taken up in #1222.
+- An old tab whose new tab connected on its own session was replaced (#1070): its send was refused
+  at the call ("Rallar is not connected"), and it heard no `storage-reclaimed`. It had been signalled
+  `server-build-newer` before.
+- No tab loaded again after the deploy started. In WebKit each old tab reported one page error (two
+  in the final runs) while the API was down, the browser's own refusal of the WS ticket request
+  ("Fetch API cannot load ... due to access control checks"); no promise rejection went unhandled
+  in any page. Each old tab logged 8 to 97 console errors: refused connections while the API was
+  down, and the SPA's own polls of the black-box control server, which the rehearsal does not
+  start.
+
+Of the entries under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew), the rehearsal exercises
+the signal to an open tab and the reclaim of a browser store of another schema. Every other entry
+names a wire or stored-shape change from before the previous build, which neither pair differs in,
+so none of those windows ran (D733's `copyCarriers` and `al.control.nack.v5` among them). The
+one-constant pair isolates the schema change; the real pair shows the same outcome between #1205's
+merge and today's `main`. Because the new build changes `AL_ADMISSION_SCHEMA_ID`, the new tab empties
+the store first, so a row-field change between the builds never meets a row of the previous shape:
+#1195's buffered slot, whose stored `delivery` now also needs `untilMs`, is one, refused per row by
+its decoder as this rule states and not exercised here.
+
+A fifth run, on the real pair with no schema change (`--same-schema`: `main` as it deploys today),
+shows what the new build does with the previous build's rows, in all three engines. The new tab read
+the previous database with no reclaim and no failing health. Every open tab was told
+`server-build-newer`, 7.8 s to 13.0 s after the new build answered, and every durable send after the
+deploy was acknowledged (47 ms to 76 ms). An old tab whose new tab logged in as another user then
+sent as that user: acknowledged in Chromium and WebKit, refused `membership-fenced` in Firefox. That
+is #1222's session behaviour, with no reclaim in its way.
+
+Found, and shown at unit level in #1223 (not in a browser): #1195 changed a stored row's shape, an
+owned buffered slot's `delivery`, without a schema change. On a page that holds such a slot, every
+later copy on that ordered track is refused with no notice until the expiry sweep deletes the slot
+after its end, up to the slot's end plus 60 s; then the app is told the dropped copies as `gave-up`
+and the slot's own, delivered message falsely as `held-message-expired`. "Drop it and tell the app"
+does not cover it. The script writes no buffered slot. The finding and its open questions are under
+[Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
+
+What it does not show: the platform's own apps reloading at their safe points (the rehearsal tab
+only records the signal); a page of the new build against the API of the previous build, the
+window between the Cloudflare publish and the Hetzner rollout; more than one API process, or a
+rolling deploy; a rollback; a real network, a CDN, Safari or a phone.
+
+The hosted row records the next real Hetzner deploy. Before it, open a `rallar-black-box` operator
+page of the deployed build, logged in and idle, and note its build (`GET /api/time` and the page
+build). Dispatch **Deploy Hetzner Controller** for the release. Record whether the page reloaded by
+itself at its safe point, the builds before and after, and how long after the rollout. A release
+that does not change `AL_ADMISSION_SCHEMA_ID` shows the signal and the reload only, not the reclaim.
+
+| Date       | Previous build                    | New build                                                                      | What was checked                                                                                                              | Result                                                                                                                 | Link                                                                        |
+| ---------- | --------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| 2026-12-21 | `main` `595cec6b41` (holds #1205) | `2fe3e30b96`: `595cec6b41` with `AL_ADMISSION_SCHEMA_ID` changed, local        | Local script, one PostgreSQL, Chromium, WebKit and Firefox: the signal, sends across the deploy, the reclaim and `superseded` | 7 of 7 checks passed in each of two runs (script at `47fd6abd51`)                                                      | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
+| 2026-12-21 | `main` `595cec6b41` (holds #1205) | `2fe3e30b96`, as above                                                         | The same, with the final script                                                                                               | 8 of 8 checks passed                                                                                                   | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
+| 2026-12-21 | `84b353ee88` (#1205's merge)      | `bc0aab0bae`: `main` `7463ca0023` with `AL_ADMISSION_SCHEMA_ID` changed, local | The same, with the final script, across #1195, #1217 and #1218                                                                | 8 of 8 checks passed                                                                                                   | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
+| 2026-12-21 | `84b353ee88` (#1205's merge)      | `main` `7463ca0023` as it is, no schema change (`--same-schema`)               | What a deploy of `main` does today: stored rows, sends, health                                                                | 6 of 8; the two reclaim checks fail by design: no reclaim, no failing health, every send after the deploy acknowledged | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
+|            |                                   |                                                                                | Hosted: the maintainer's next real Hetzner deploy                                                                             | Not recorded                                                                                                           |                                                                             |
 
 ## State
 
@@ -307,4 +419,4 @@ signalled to an open tab, and rehearsed once against the previous build."
 | The rule                               | Written (this document)                             |
 | The signal to an open tab              | Built (#1144, #1205); the platform's apps reload    |
 | The reclaim of a browser store         | Built; checked across two pages of one real browser |
-| The rehearsal against a previous build | Not run                                             |
+| The rehearsal against a previous build | Local script run (2026-12-21); hosted row not yet   |
