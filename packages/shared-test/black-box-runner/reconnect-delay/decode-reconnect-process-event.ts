@@ -4,7 +4,8 @@ import { Try, type Either } from '@shared/resilience/Either.ts';
 /** One line the measurement preload of an API process appends, timed by that process's own clock. */
 export type ReconnectProcessEvent =
     | Readonly<{ kind: 'renewal-answered'; atEpochMs: number; sentAtEpochMs: number; leaseExpiresAtEpochMs: number; }>
-    | Readonly<{ kind: 'renewal-held' | 'health-shutdown'; atEpochMs: number; }>
+    | Readonly<{ kind: 'renewal-failed'; atEpochMs: number; sentAtEpochMs: number; outcome: string; }>
+    | Readonly<{ kind: 'renewal-sent' | 'renewal-held' | 'health-shutdown'; atEpochMs: number; }>
     | Readonly<{ kind: 'socket-open' | 'socket-close'; atEpochMs: number; sessionId: string; }>;
 
 export function decodeReconnectProcessEvent(line: string): Either<Error, ReconnectProcessEvent> {
@@ -23,6 +24,14 @@ function decodeReconnectProcessEventValue(json: unknown): ReconnectProcessEvent 
             requireEpoch(leaseExpiresAtEpochMs, 'renewal lease expiry');
             return { kind, atEpochMs, sentAtEpochMs, leaseExpiresAtEpochMs };
         }
+        case 'renewal-failed': {
+            requireExactKeys(value, ['kind', 'atEpochMs', 'sentAtEpochMs', 'outcome'], 'failed renewal');
+            const { sentAtEpochMs, outcome } = value;
+            requireEpoch(sentAtEpochMs, 'failed renewal send time');
+            requireString(outcome, 'failed renewal outcome');
+            return { kind, atEpochMs, sentAtEpochMs, outcome };
+        }
+        case 'renewal-sent':
         case 'renewal-held':
         case 'health-shutdown':
             requireExactKeys(value, ['kind', 'atEpochMs'], kind);

@@ -16,9 +16,17 @@ export interface ReconnectDelayStallRenewal {
     readonly latencyMs: number;
 }
 
+/** What a log error is about, by its text: the first kind that matches wins. */
+export type ReconnectDelayStallErrorKind = 'app-inbox' | 'timeout' | 'pool-or-connection' | 'other';
+
+/** During: from the pause to the unpause. After: from the unpause to the end of the observation. */
+export type ReconnectDelayStallPhase = 'during' | 'after';
+
 export interface ReconnectDelayStallLogError {
-    /** `component/operation` of a JSON line with status error, or the first line of an uncaught error. */
+    /** `component/operation` of a JSON line with status error, or a top-level log line that names an error or failure. */
     readonly label: string;
+    readonly kind: ReconnectDelayStallErrorKind;
+    readonly phase: ReconnectDelayStallPhase;
     readonly count: number;
     readonly firstAtEpochMs: number;
 }
@@ -31,11 +39,32 @@ export interface ReconnectDelayStallProcess {
     readonly renewalAcross: ReconnectDelayStallRenewal | null;
     /** The first renewal sent after the one across the stall, or after the unpause. */
     readonly renewalAfter: ReconnectDelayStallRenewal | null;
+    /** Every renewal sent from the pause to the unpause, answered or not. */
+    readonly renewalSendsDuringStall: readonly number[];
+    /** Renewals refused or failed from the pause on. */
+    readonly renewalFailures: readonly ReconnectDelayStallRenewalFailure[];
     /** The process's lease-loss shutdown, when it logged one. */
     readonly healthShutdownAtEpochMs: number | null;
+    /** Sockets this process closed from the pause on. */
+    readonly socketCloses: readonly ReconnectDelayStallSocketClose[];
     /** Log errors from the pause to the end of the observation, in first-seen order. */
     readonly logErrors: readonly ReconnectDelayStallLogError[];
+    readonly errorCountsByKind: Readonly<Record<ReconnectDelayStallPhase, ReconnectDelayStallErrorCounts>>;
 }
+
+export interface ReconnectDelayStallRenewalFailure {
+    readonly sentAtEpochMs: number;
+    readonly atEpochMs: number;
+    /** `lease-lost`, or the thrown error's message. */
+    readonly outcome: string;
+}
+
+export interface ReconnectDelayStallSocketClose {
+    readonly atEpochMs: number;
+    readonly sessionId: string;
+}
+
+export type ReconnectDelayStallErrorCounts = Readonly<Record<ReconnectDelayStallErrorKind, number>>;
 
 export interface ComputeReconnectDelayStallProcessInput {
     readonly port: number;
@@ -50,6 +79,7 @@ export function computeReconnectDelayStallProcess(
     input: ComputeReconnectDelayStallProcessInput
 ): ReconnectDelayStallProcess {
     const { pausedAtEpochMs, unpausedAtEpochMs } = input.window;
+    const logErrors = computeStallLogErrors(input.logText, input.window);
     const renewals = input.events.filter((event): event is AnsweredRenewal => event.kind === 'renewal-answered');
     const before = renewals.findLast((renewal) => renewal.atEpochMs < pausedAtEpochMs);
     const across = renewals.find((renewal) =>
@@ -63,9 +93,39 @@ export function computeReconnectDelayStallProcess(
         renewalBefore: toStallRenewal(before),
         renewalAcross: toStallRenewal(across),
         renewalAfter: toStallRenewal(after),
+        renewalSendsDuringStall: input.events.filter((event) =>
+            event.kind === 'renewal-sent' && event.atEpochMs >= pausedAtEpochMs && event.atEpochMs <= unpausedAtEpochMs
+        ).map((event) => event.atEpochMs),
+        renewalFailures: input.events.flatMap((event) =>
+            event.kind === 'renewal-failed' && event.atEpochMs >= pausedAtEpochMs
+                ? [{ sentAtEpochMs: event.sentAtEpochMs, atEpochMs: event.atEpochMs, outcome: event.outcome }]
+                : []
+        ),
         healthShutdownAtEpochMs: input.events.find((event) => event.kind === 'health-shutdown')?.atEpochMs ?? null,
-        logErrors: computeStallLogErrors(input.logText, input.window)
+        socketCloses: input.events.flatMap((event) =>
+            event.kind === 'socket-close' && event.atEpochMs >= pausedAtEpochMs
+                ? [{ atEpochMs: event.atEpochMs, sessionId: event.sessionId }]
+                : []
+        ),
+        logErrors,
+        errorCountsByKind: {
+            during: computeStallErrorCounts(logErrors, 'during'),
+            after: computeStallErrorCounts(logErrors, 'after')
+        }
     };
+}
+
+function computeStallErrorCounts(
+    logErrors: readonly ReconnectDelayStallLogError[],
+    phase: ReconnectDelayStallPhase
+): ReconnectDelayStallErrorCounts {
+    const counts = { 'app-inbox': 0, 'pool-or-connection': 0, timeout: 0, other: 0 };
+    for (const error of logErrors) {
+        if (error.phase === phase) {
+            counts[error.kind] += error.count;
+        }
+    }
+    return counts;
 }
 
 function toStallRenewal(renewal: AnsweredRenewal | undefined): ReconnectDelayStallRenewal | null {
@@ -76,29 +136,47 @@ function toStallRenewal(renewal: AnsweredRenewal | undefined): ReconnectDelaySta
     };
 }
 
-const UNCAUGHT_ERROR_LINE = /^\S.*Error\b/;
+/** A top-level line naming an error or failure; code frames (`12 | ...`) and stack lines are left out. */
+const TOP_LEVEL_ERROR_LINE = /^(?!\d+ \|)\S.*(?:error|failed|timed out|timeout)/i;
 const MAX_LABEL_LENGTH = 120;
+const ERROR_KINDS: readonly (readonly [ReconnectDelayStallErrorKind, RegExp])[] = [
+    ['app-inbox', /app-inbox|AppInbox/],
+    ['timeout', /timed out|timeout|canceling statement/i],
+    ['pool-or-connection', /pool|ECONN|CONNECT|connection (?:refused|closed|terminated|ended)|terminating connection/i]
+];
 
 /** A line without its own time is timed by the last JSON line before it. */
 function computeStallLogErrors(
     logText: string,
     window: ReconnectDelayStallWindow
 ): readonly ReconnectDelayStallLogError[] {
-    const errors = new Map<string, { count: number; firstAtEpochMs: number; }>();
+    const errors = new Map<string, ReconnectDelayStallLogError>();
     let lastAtEpochMs = 0;
     for (const line of logText.split('\n')) {
         const json = toTimedJsonLine(line);
         lastAtEpochMs = json?.atEpochMs ?? lastAtEpochMs;
         const label = json === null
-            ? (UNCAUGHT_ERROR_LINE.test(line) ? line.trim().slice(0, MAX_LABEL_LENGTH) : null)
-            : (json.status === 'error' ? `${json.component}/${json.operation}` : null);
+            ? (TOP_LEVEL_ERROR_LINE.test(line) ? line.trim().slice(0, MAX_LABEL_LENGTH) : null)
+            : (json.status === 'error' ? `${String(json.component)}/${String(json.operation)}` : null);
         if (label === null || lastAtEpochMs < window.pausedAtEpochMs || lastAtEpochMs > window.observedUntilEpochMs) {
             continue;
         }
-        const seen = errors.get(label);
-        errors.set(label, { count: (seen?.count ?? 0) + 1, firstAtEpochMs: seen?.firstAtEpochMs ?? lastAtEpochMs });
+        const phase = lastAtEpochMs <= window.unpausedAtEpochMs ? 'during' : 'after';
+        const key = `${phase} ${label}`;
+        const seen = errors.get(key);
+        errors.set(key, {
+            label,
+            kind: seen?.kind ?? resolveStallErrorKind(json === null ? line : `${label} ${json.message}`),
+            phase,
+            count: (seen?.count ?? 0) + 1,
+            firstAtEpochMs: seen?.firstAtEpochMs ?? lastAtEpochMs
+        });
     }
-    return [...errors].map(([label, seen]) => ({ label, ...seen }));
+    return [...errors.values()];
+}
+
+function resolveStallErrorKind(text: string): ReconnectDelayStallErrorKind {
+    return ERROR_KINDS.find(([, pattern]) => pattern.test(text))?.[0] ?? 'other';
 }
 
 interface TimedJsonLine {
@@ -106,6 +184,8 @@ interface TimedJsonLine {
     readonly status: unknown;
     readonly component: unknown;
     readonly operation: unknown;
+    /** The line's error text, when it carries one. */
+    readonly message: string;
 }
 
 function toTimedJsonLine(line: string): TimedJsonLine | null {
@@ -113,13 +193,14 @@ function toTimedJsonLine(line: string): TimedJsonLine | null {
         return null;
     }
     try {
-        const value = JSON.parse(line) as Partial<Record<keyof TimedJsonLine, unknown>>;
+        const value = JSON.parse(line) as Partial<Record<keyof TimedJsonLine | 'error', unknown>>;
         return typeof value.atEpochMs === 'number'
             ? {
                 atEpochMs: value.atEpochMs,
                 status: value.status,
                 component: value.component,
-                operation: value.operation
+                operation: value.operation,
+                message: JSON.stringify(value.error ?? '')
             }
             : null;
     }

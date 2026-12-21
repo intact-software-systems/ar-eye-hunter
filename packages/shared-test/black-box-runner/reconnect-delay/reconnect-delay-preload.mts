@@ -17,6 +17,7 @@ interface ObservedSocketHandlers {
 /** The API logs this line when its lease is lost and it begins to stop (serve-api-application.ts). */
 const HEALTH_SHUTDOWN_MESSAGE = 'RTC topology delivery health failed; stopping API process:';
 const AUTHORISED_SOCKET_PATH = /^\/api\/ws\/([^/]+)$/;
+const MAX_OUTCOME_LENGTH = 160;
 
 const eventsPath = process.env.RALLAR_RECONNECT_DELAY_EVENTS_FILE;
 if (eventsPath === undefined) {
@@ -32,7 +33,10 @@ observeRenewals();
 observeHealthShutdown();
 await observeSockets();
 
-/** Once the hold file exists, a renewal is never sent: the heartbeat waits on it, as on a stalled statement. */
+/**
+ * Logs each renewal's send and its answer, refusal or error. Once the hold file exists, a renewal is never sent: the
+ * heartbeat waits on it, as on a stalled statement.
+ */
 function observeRenewals(): void {
     const repository = PSqlRtcTopologyDeliveryRepository.prototype;
     const renewStreamLease = repository.renewStreamLease;
@@ -46,15 +50,22 @@ function observeRenewals(): void {
             return await new Promise<never>(() => undefined);
         }
         const sentAtEpochMs = Date.now();
-        const reply = await renewStreamLease.call(this, input);
-        if (reply.status === 'renewed') {
-            writeEvent({
-                kind: 'renewal-answered',
-                atEpochMs: Date.now(),
-                sentAtEpochMs,
-                leaseExpiresAtEpochMs: Math.floor(reply.stream.leaseExpiresAtEpochMs)
-            });
-        }
+        writeEvent({ kind: 'renewal-sent', atEpochMs: sentAtEpochMs });
+        const reply = await renewStreamLease.call(this, input).catch((error: unknown) => {
+            const outcome = (error instanceof Error ? error.message : String(error)).slice(0, MAX_OUTCOME_LENGTH);
+            writeEvent({ kind: 'renewal-failed', atEpochMs: Date.now(), sentAtEpochMs, outcome });
+            throw error;
+        });
+        writeEvent(
+            reply.status === 'renewed'
+                ? {
+                    kind: 'renewal-answered',
+                    atEpochMs: Date.now(),
+                    sentAtEpochMs,
+                    leaseExpiresAtEpochMs: Math.floor(reply.stream.leaseExpiresAtEpochMs)
+                }
+                : { kind: 'renewal-failed', atEpochMs: Date.now(), sentAtEpochMs, outcome: reply.status }
+        );
         return reply;
     };
 }
