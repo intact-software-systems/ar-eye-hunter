@@ -49,3 +49,29 @@ First grades the first prediction. Save grades the reported result. Navigation c
 The fish started as a stationary draft in Archipelago. Explorers saw the split rock with gold coral from shore before deciding where to swim. All four chose Bring to life then Swim now. Two expected to set the power on the draft from the first screen. The menu offered to launch a copy. All four steered the fish and used Keep here. Each offline world contained one free swimmer within 10 m of the rock centre. The tablet used Swim nearby, which kept the old home until explicitly saved.
 
 [Screen load before and after cancelling a move](screen-load.md) compares the same ten views at eight sizes, including the overlapping Angle and Cancel targets.
+
+## Perch and move
+
+| Goal | Layout | Result | First | Save | Navigation | Inputs | Scrolls | Wait (s) | Observation |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| 4 | Desktop | [Pass](baseline/base4d-11.jpg) | Y | ? | 5 | 12 | 0 | 0 | Expected shape for placement. Position showed coordinates. Map worked. Expected original and flying copy. One resident at (5.5, 8.5). |
+| 4 | Phone | [Partial](baseline/base4p-14.jpg) | Y | N | 11 | 29 | 3 | 0.7 | Expected saved shape. Fly now skipped aiming. Reposition and Advanced height, Up then Go. Saved neighbouring pine (3.5, 15). |
+| 4 | Wide | [Pass](baseline/base4w-12.jpg) | Y | Y | 4 | 15 | 0 | 0 | Expected saved shape. Fly now skipped aiming. Reposition, Land and Move here. Keyboard W and Go stalled until Up. Home (5.2, 8.9). |
+| 4 | Tablet | [Pass](baseline/base4t-12.jpg) | Y | Y | 5 | 13 | 1 | 0 | Expected shape then placement options. Position showed coordinates. Map worked, drag missed. Flew away from (5.5, 8). |
+| 5 | Desktop | [Pass](baseline/base5d-8.jpg) | Y | Y | 1 | 11 | 1 | 0 | Expected Move preview, save and Undo. Ineffective scroll and six zoom taps. |
+| 5 | Phone | [Pass](baseline/base5p-6.jpg) | Y | Y | 1 | 7 | 0 | 0 | Expected Move preview then saved hill after Undo. Three zoom taps. No wrong turn. |
+| 5 | Wide | [Pass](baseline/base5w-7.jpg) | Y | Y | 1 | 10 | 0 | 0 | Expected preview then restored hill. Six zoom taps. |
+| 5 | Tablet | [Pass](baseline/base5t-6.jpg) | Y | Y | 1 | 7 | 0 | 0 | Expected Move preview then hill after Undo. Three zoom taps. |
+
+The known pine was the [one directly ahead at spawn](baseline/base4p-landmark.jpg), centred at (5.5, 8.5). The phone explorer flew the bird [away](baseline/base4p-17.jpg) but had saved the pine at (3.5, 15). Treat this as a miss even though the bird was sitting in a real tree. The desktop prediction of separate original and copy is ambiguous, so it earns no save point. An earlier desktop setup began on empty paper. Exclude that run. Centre the stroke within the square drawing area, verify a real model and use a fresh explorer.
+
+All four moved one house from (10, −12) to grass, confirmed the move and reversed it. The original ID and complete object digest matched after offline restart. A separate input replay stopped before undo to check the intermediate spots. The brief allowed grass between a pine and the shore near the cabin. Explorers chose different sides of the cabin.
+
+| View | Coordinates before undo | Zoom taps |
+| --- | --- | ---: |
+| [Desktop](baseline/base5d-6.jpg) | −5.8, 12.7 | 6 |
+| [Phone](baseline/base5p-4.jpg) | −5.1, −2.1 | 3 |
+| [Landscape](baseline/base5w-5.jpg) | −6.6, 9 | 6 |
+| [Tablet](baseline/base5t-4.jpg) | 14.7, 2 | 3 |
+
+The repeated zooming and neighbouring pine miss support preserving the view of the landscape when entering Move. Try framing the home and nearby landmarks together before adding any further controls.
