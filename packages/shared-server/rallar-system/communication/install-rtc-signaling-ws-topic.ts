@@ -7,7 +7,6 @@ import type { WebSocketServerMessageContext } from '@shared/services/queue-messa
 import type { WsServerLiveSendResult } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import type { RTC_SIGNALING_STAGES, RtcSignalingQueryDetails } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
-import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import {
     recordRallarTiming,
@@ -28,11 +27,6 @@ export interface RtcSignalingQueryTiming {
 export interface InstallRtcSignalingWsTopicInput {
     readonly service: WsQueueBoxServerService;
     readonly publication: RallarServerWsRouterOptions['livePublication'];
-    /**
-     * Whether a socket here is its session's current connection generation. A signal only a stale socket here took
-     * is published too: the session's live socket may be on another instance.
-     */
-    readonly readConnectionCurrentness: (connection: ConnectionContext) => Promise<boolean>;
     readonly nowEpochMs: () => number;
     /**
      * Receives one `rtc-signaling-relay` row per relayed signal, named for where it went, timed from its dispatch;
@@ -62,7 +56,6 @@ interface RtcSignalingRelayAttempt {
     readonly dispatchedAtMs: number;
     sent: Pick<WsServerLiveSendResult, 'sentCount' | 'recipientCount'>;
     operation: RtcSignalingRelayOperation;
-    currentnessStartedAtMs: number | undefined;
     publicationStartedAtMs: number | undefined;
 }
 
@@ -114,7 +107,6 @@ async function relayRtcSignalingMessage(relay: RelayRtcSignalingMessageInput): P
         dispatchedAtMs: relay.nowEpochMs(),
         sent: { recipientCount: 0, sentCount: 0 },
         operation: 'undelivered',
-        currentnessStartedAtMs: undefined,
         publicationStartedAtMs: undefined
     };
     let status: RallarTimingStatus = 'ok';
@@ -126,14 +118,9 @@ async function relayRtcSignalingMessage(relay: RelayRtcSignalingMessageInput): P
         }
         attempt.sent = sendRtcSignalHere(relay, scope, expiresAtMs);
         if (attempt.sent.sentCount > 0) {
+            // EXPERIMENT, UNSAFE WITHOUT FENCING: no currentness read, so a stale socket here takes the signal.
             attempt.operation = 'local-send';
-            const connection = relay.publication && relay.context.server.connections.get(relay.recipientSessionId);
-            if (connection) {
-                attempt.currentnessStartedAtMs = relay.timing ? relay.nowEpochMs() : undefined;
-                if (await relay.readConnectionCurrentness(connection)) {
-                    return;
-                }
-            }
+            return;
         }
         if (!relay.publication) {
             return;
@@ -208,10 +195,9 @@ function recordRtcSignalingRelayTiming(
     status: RallarTimingStatus,
     publicationError: Error | undefined
 ): void {
-    const { relay, sent, operation, dispatchedAtMs, currentnessStartedAtMs, publicationStartedAtMs } = attempt;
+    const { relay, sent, operation, dispatchedAtMs, publicationStartedAtMs } = attempt;
     const end = relay.nowEpochMs();
-    const socketEnd = currentnessStartedAtMs ?? publicationStartedAtMs ?? end;
-    const currentnessEnd = publicationStartedAtMs ?? end;
+    const socketEnd = publicationStartedAtMs ?? end;
     recordRallarTiming({
         sink: relay.timing,
         event: {
@@ -228,9 +214,6 @@ function recordRtcSignalingRelayTiming(
                 ...(operation === 'expired-before-dispatch'
                     ? {}
                     : { socketSendMs: Math.max(0, socketEnd - dispatchedAtMs) }),
-                ...(currentnessStartedAtMs === undefined
-                    ? {}
-                    : { currentnessMs: Math.max(0, currentnessEnd - currentnessStartedAtMs) }),
                 ...(publicationStartedAtMs === undefined
                     ? {}
                     : { publicationMs: Math.max(0, end - publicationStartedAtMs) })

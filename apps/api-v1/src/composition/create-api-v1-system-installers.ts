@@ -34,7 +34,6 @@ import type {
 } from '../configuration/api-v1-configuration.ts';
 import { toAuthorisedWsClientDisconnectInput, toGroupPresenceSessionCleanupInput } from '../routes/ws-routes.ts';
 import {
-    createCurrentAuthorisedWsConnectionReader,
     hasAuthorisedWsCloseFacts,
     releaseAuthorisedWsCloseFacts
 } from '../runtime/rtc-topology/authorised-ws-connection-registry.ts';
@@ -90,7 +89,6 @@ function installApiV1SystemTopics(
     installRtcSignalingWsTopic({
         service: runtime.wsQBoxServerService,
         publication: input.livePublication,
-        readConnectionCurrentness: createCurrentAuthorisedWsConnectionReader(runtime.clientStateService),
         queryTiming: input.rtcQueryTiming,
         nowEpochMs: input.nowEpochMs,
         timing: input.timing
