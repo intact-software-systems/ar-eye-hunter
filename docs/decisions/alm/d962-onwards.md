@@ -7006,3 +7006,41 @@ option texts were the drafted options with their costs. The shortened wording sh
   `plans/active/alm-tab-signal-upgrade.md`.
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1223.
+
+### D1136
+
+- Date: 2026-12-21
+- Status: In force; part (b) implemented in #1225, part (a) waits for the connection-order ruling
+  of #1224.
+- Other entries: the live-delivery fencing rulings (fencing relies on the existing 2-minute
+  topology delivery lease; fencing may hold back live messages for about that lease).
+- Question: as the coordinating session showed it on a question card: "#1225: a server process
+  frozen past its 2-minute ownership lease, then resumed, still writes to a browser's old socket for
+  tens of milliseconds after it has fenced itself. In 3 runs the old socket received 4 to 5
+  messages, 2 of them state updates meant for the browser's replacement connection. Only that same
+  session's old connection can receive them (shown by a test); two tests fail on main. What should
+  close it?"
+- Options: four, in the order shown: "Both checks (Recommended)"; "Shutdown order only"; "Compare
+  at the send only"; "State it as a limit". The picked option was shown as: "Compare the message's
+  target connection with the socket at the send, and at shutdown stop listening and close sockets
+  before waiting for workers. The first changes the shape of a record written inside the AppInbox
+  transaction (it also records each session's connection; no new row, path or transaction).
+  Measured: every stale message came after the fence, so the shutdown order alone would have refused
+  them. Send-time compare and shutdown cost: not measured." The text of the other options beyond
+  their labels is not recorded here.
+- Decision: the maintainer, in person, 2026-12-21, by their own pick on the card: "Both checks
+  (Recommended)". Not picked: "Shutdown order only", "Compare at the send only", "State it as a
+  limit". Worded by the implementing session, not said by the maintainer: (b) on a lease-loss
+  shutdown the process drops incoming QueueBox cluster notices and closes its sockets before it
+  joins its queue workers; (a) the producer proof written inside the AppInbox transaction records
+  each target session's connection, and the live send refuses a frame whose target connection is not
+  the socket's.
+- Reason, as the question gives it: the question's own text above.
+- Code and tests (b): `apps/api-v1/src/runtime/rtc-topology/rtc-topology-delivery-health-shutdown.ts`,
+  `packages/shared-server/rallar-system/queue-pubsub/to-receiving-queue-box-pub-sub-bridge.ts`;
+  `fenced-process-stale-socket-delivery.test.ts`, `rtc-topology-delivery-health-shutdown.test.ts`,
+  `queue-box-pub-sub-bridge.test.ts`. No database write (`check:direct-writes` +0 -0). The normal
+  stop path, the live-WS notice subscriber and the AppInbox completion-notice subscriber are not
+  changed.
+- Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
+  relayed by it; #1225.
