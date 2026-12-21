@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { STORED_ROW_SHAPE_REGISTRY_PATH } from '../../../../scripts/stored-row-shape-check/stored-row-shape-registry.ts';
+import {
+    STORED_ROW_SHAPE_REGISTRY_PATH,
+    type StoredRowShapeReview
+} from '../../../../scripts/stored-row-shape-check/stored-row-shape-registry.ts';
 import {
     PR_1195_BASE,
     PR_1195_HEAD,
@@ -17,7 +20,7 @@ import {
 
 const repoRoot = process.cwd();
 const commandPath = path.join(repoRoot, 'scripts/stored-row-shape-check/check-stored-row-shapes.ts');
-const registry = JSON.parse(readFileSync(path.join(repoRoot, STORED_ROW_SHAPE_REGISTRY_PATH), 'utf8')) as Readonly<Record<string, unknown>>;
+const registryText = readFileSync(path.join(repoRoot, STORED_ROW_SHAPE_REGISTRY_PATH), 'utf8');
 const fixtureRoots: string[] = [];
 
 afterEach(() => {
@@ -87,8 +90,8 @@ describe('the stored-row shape check command', () => {
     });
 });
 
-function toRegistry(reviews: readonly unknown[]): string {
-    return `${JSON.stringify({ ...registry, reviews }, null, 2)}\n`;
+function toRegistry(reviews: readonly StoredRowShapeReview[]): string {
+    return `${JSON.stringify({ ...JSON.parse(registryText), reviews }, null, 2)}\n`;
 }
 
 function createRepository(files: Readonly<Record<string, string>>): string {

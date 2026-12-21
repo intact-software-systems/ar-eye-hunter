@@ -36,10 +36,10 @@ interface StoredRowRange {
     readonly registryChanged: boolean;
 }
 
-runStoredRowShapeCheck(process.argv.slice(2), process.cwd());
+checkStoredRowShapes(process.argv.slice(2), process.cwd());
 
 /** `<base> <head>`, and `--registry <file>` to replay a range whose head holds no registry. */
-export function runStoredRowShapeCheck(args: readonly string[], repoRoot: string): void {
+export function checkStoredRowShapes(args: readonly string[], repoRoot: string): void {
     const [base, head, flag, registryFile] = args;
     const replay = args.length === 4 && flag === '--registry';
     if ((args.length !== 2 && !replay) || base === undefined || head === undefined) {

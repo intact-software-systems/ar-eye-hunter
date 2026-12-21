@@ -5,7 +5,7 @@
   "version": 1,
   "entry": {
     "path": "scripts/stored-row-shape-check/check-stored-row-shapes.ts",
-    "symbol": "runStoredRowShapeCheck"
+    "symbol": "checkStoredRowShapes"
   },
   "results": [
     {
