@@ -104,16 +104,19 @@ describe('Rallar auth state notifications', () => {
         expect(handle.lifecycle().state).toBe('submitted');
     });
 
-    it('uses current auth for an operation even while cached middleware belongs to the previous session', async () => {
+    // D1135: the cached middleware's session is the one the tab connected, so pinned, as; the replacement written to the
+    // key is another tab's. The tab stops before the operation and leaves the other tab's session stored.
+    it('stops as the previous session for an operation while another tab stored its session over it', async () => {
         const fixture = createDefaultAuthFixture(() => {});
         const replacement = { ...fixture.middleware.session, sessionId: 'current-auth' };
         vi.spyOn(fixture.transportRuntime, 'readMiddleware').mockReturnValue(fixture.middleware);
+        fixture.tabSession.pin(fixture.middleware.session);
+        fixture.sessionDeliveries.beginSession(fixture.middleware.session);
         writeSession(replacement);
-        fixture.sessionDeliveries.beginSession(replacement);
         const handle = openObservedMessage(fixture, 'current-auth-stale-transport');
         const error = new ApiHttpError('POST', '/operation', 401, 'expired');
         await expect(fixture.lifecycle.runAuthAwareOperation(() => Promise.reject(error))).rejects.toBe(error);
-        expect(readSession()).toBeUndefined();
+        expect(readSession()).toEqual(replacement);
         expect(fixture.runtime.readConnectState()).toBe('idle');
         expect(handle.lifecycle().state).toBe('unobservable');
     });
@@ -521,6 +524,7 @@ function createDefaultAuthFixture(
     const disconnect = async (): Promise<void> => {
         runtime.setConnectState('idle');
     };
+    const tabSession = new BrowserTabSession({ readStoredSession: readSession, holds: undefined });
     const lifecycle = new BrowserSessionAuthLifecycle({
         sessionDeliveries,
         newRequestId: crypto.randomUUID.bind(crypto),
@@ -530,9 +534,9 @@ function createDefaultAuthFixture(
         connectionLifecycle: { connect, disconnect, readRtcCaptureConfiguration: () => transportRuntime.readRtcCaptureConfiguration() },
         emitState,
         closeDataScopes,
-        tabSession: new BrowserTabSession({ readStoredSession: readSession, holds: undefined })
+        tabSession
     });
-    return { lifecycle, middleware, transportRuntime, deliveries, sessionDeliveries, connect, runtime };
+    return { lifecycle, middleware, transportRuntime, deliveries, sessionDeliveries, connect, runtime, tabSession };
 }
 
 function openObservedMessage(fixture: AuthFixture, msgId: string): RallarMessageHandle {

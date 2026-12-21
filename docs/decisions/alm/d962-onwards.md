@@ -6951,3 +6951,71 @@ option texts were the drafted options with their costs. The shortened wording sh
   `plans/active/alm-ordered-delivery.md`, `plans/active/alm-v1-production-readiness.md`.
 - Source: the maintainer in person, 2026-12-20, by a question card of the coordinating session,
   relayed by it; #1218.
+
+### D1135
+
+- Date: 2026-12-21
+- Status: In force
+- Id: to verify at merge; the next free id may have moved.
+- Other entries: amends D120 (its "a session switch purges the previous session": a tab no longer
+  switches; a login purges a previous session only when no open tab holds it).
+- Question: as the coordinating session showed it on a question card, with four options in this
+  order: "Tab stops as old user (Recommended)": "Each tab remembers its session, watches the shared
+  key, and checks it on every send-time path. When another session appears, the tab stops, emits an
+  auth change and sends nothing, so the app shows signed out or reloads. A login deletes only
+  sessions no open tab still holds. Apps need only their existing auth-change handling."; "Tab
+  follows, app is told"; "One login per tab everywhere"; "State it as a limit". This pull request's
+  own option, pin and refuse, was folded into the first on the card.
+- Decision: the maintainer, in person, 2026-12-21, first "Not sure. What speaks against C? What
+  speaks for A?", then, after the session's explanation, "Still don't know, but let's got with A
+  and let me know if there are other cons." Picked: "Tab stops as old user (Recommended)". Not
+  picked: "Tab follows, app is told", "One login per tab everywhere", "State it as a limit".
+- What it means in code, worded by the coordinating and building sessions, not said by the
+  maintainer:
+  - One decision, high in the call path: `resolveTabSessionChange(pinned, stored)`
+    (`packages/shared-web/browser/session/resolve-tab-session-change.ts`) returns `keep` for the
+    same `clientId:sessionId` key (a token renewal) and `stop` for any other, including the same
+    user with a new `sessionId` and an empty key. It is called from one place, `BrowserTabSession.read`
+    (`browser-tab-session.ts`). No `follow` answer exists. Whether the same user logging in again in
+    another tab should stop this tab is a question put to the maintainer and not yet answered.
+  - The page's one `BrowserTabSession` (`browserTabSession`) is the pin. Every send-time read the
+    composition roots inject now reads through it, as do the transport runtime, the HTTP fallback
+    (`send-api-http-request.ts`) and `rallar.auth.isLoggedIn()`. A stopped tab emits one
+    `{ authenticated: false, reason: 'replaced' }`, ends its deliveries and disconnects; it neither
+    clears nor revokes nor purges. Its own login re-pins it.
+  - A tab holds the shared Web Lock `rallar:auth-session-held:<sessionId>` while pinned. A login
+    purges a previous session's rows only when no tab holds it; without Web Locks it purges, as
+    before. The shared hold lives in `packages/shared/web-locks/shared-lock-holds.ts`, which the
+    publication-key store now uses too.
+  - A `storage` event on `auth.session` runs the same read in a pinned tab.
+  - `rallar.auth.restore()` adopts the stored session only while the tab is unpinned; it does not
+    re-pin a stopped tab, because apps call it as a getter (Relic's runtime polls it), and a re-pin
+    there would make the tab follow, the option not picked. This departs from the design's "its
+    login or restore re-pins it".
+  - Two fail-closed comparisons stay on the raw store: `initialise-browser-middleware.ts:614, 1002`
+    and `create-browser-web-socket-queue-box.ts:105, 118, 146` compare the stored session with the
+    connection's own and refuse on a mismatch; none sends as another session.
+  - Relic's HTTP calls (`apps/relic-hunters-v1/src/game/api.ts`) pass `rallar.session()`, the tab's
+    session, instead of the raw `readSession()` (con 6 of the pull request).
+  - The black box takes an agent ticket's session through `rallar.auth.endLocalSession()` and
+    `rallar.auth.activateSession(session)`, and its "Clear local session" action ends the tab's
+    session through the facade (con 5). Both methods are new public facade members.
+- Tests the ruling changed: `session-auth-lifecycle-notifications.test.ts`, formerly "uses current
+  auth for an operation even while cached middleware belongs to the previous session", now "stops as
+  the previous session for an operation while another tab stored its session over it": the tab is
+  pinned to the cached middleware's session, as its connect would have pinned it, and the other
+  tab's session stays stored. Tests whose assertions pinned the replaced behaviour are left failing
+  and listed in #1222.
+- Reason: the maintainer's ruling above.
+- Code and tests: `packages/shared-web/browser/session/browser-tab-session.ts`,
+  `resolve-tab-session-change.ts`, `session-auth-lifecycle.ts`,
+  `packages/shared/web-locks/shared-lock-holds.ts`; tests under
+  `packages/tests/shared-web/session/` (`browser-tab-session.test.ts`,
+  `resolve-tab-session-change.test.ts`, `browser-auth-session-cleanup.test.ts`),
+  `packages/tests/shared/web-locks/shared-lock-holds.test.ts`,
+  `packages/tests/shared-web/api/send-api-http-request.test.ts`,
+  `packages/tests/relic-hunters/relic-web-api.test.ts`,
+  `packages/tests/rallar-black-box/auth-flow.test.ts`,
+  `packages/tests/rallar-black-box/auth-command-center-panel.test.ts`.
+- Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
+  relayed by it; #1222.

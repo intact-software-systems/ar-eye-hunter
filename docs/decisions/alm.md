@@ -175,7 +175,7 @@ sentence, or the question); its status.
 - [D117](alm/d1-d476.md#d117): P1b's target, restating D109. Status: In force.
 - [D118](alm/d1-d476.md#d118): Realtime data puts three QoS demands on the tiers, and I2b and A1 are judged against them. Status: In force; amended by D131.
 - [D119](alm/d1-d476.md#d119): I2a ships as two serial PRs. Status: In force.
-- [D120](alm/d1-d476.md#d120): I2a's scope: one IndexedDB database per scope, `rallar-al-runtime:${applicationId}:${workspaceId}`, from the … Status: In force.
+- [D120](alm/d1-d476.md#d120): I2a's scope: one IndexedDB database per scope, `rallar-al-runtime:${applicationId}:${workspaceId}`, from the … Status: In force; amended by D1135.
 - [D121](alm/d1-d476.md#d121): The public `onStorageReset` diagnostics port widens into one `storage: (event: ALStorageEvent) => void` port … Status: In force.
 - [D122](alm/d1-d476.md#d122): `storage-unavailable` is a new admission verdict kind, read as state `failed` with a new failure arm carrying … Status: In force.
 - [D123](alm/d1-d476.md#d123): The browser's per-session durable owner is a Web Lock, a second lock name on the shared BrowserLocks port … Status: In force.
@@ -1179,3 +1179,4 @@ sentence, or the question); its status.
 - [D1126](alm/d962-onwards.md#d1126): Should an ordered recipient a relay's layout places late get gap repair under a `hop` or `subtree` receipt, which hops may an RTC copy resent during a layout overlap leave unvisited, and should a relay pass a `receiver` or `leader` resend on to a recipient a newer layout places below it? Status: In force.
 - [D1129](alm/d962-onwards.md#d1129): Pause the browser hop-order sender work (#1211, #1212, #1214, #1215's bound and diagnostics, #1216): only the server sends hop order in production; ordered-delivery slice 3 stays open and is next, slice 6 is paused. Status: In force; amended by D1130.
 - [D1130](alm/d962-onwards.md#d1130): Slice 3 of ordered delivery, the one report: how much to build? "Build nothing now (Recommended)": designed, not built; the design is kept until an app sends ordered messages between pages. Status: In force.
+- [D1135](alm/d962-onwards.md#d1135): A second login in another tab of the origin: "Tab stops as old user (Recommended)": each tab pins its session, checks it at every send-time read and stops as the old user when another is stored; a login purges only sessions no open tab holds. Id to verify at merge. Status: In force.
