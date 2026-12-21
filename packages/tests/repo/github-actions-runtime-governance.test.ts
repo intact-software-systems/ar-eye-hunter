@@ -46,13 +46,21 @@ interface ActionDocument {
     readonly runs: ActionRuns;
 }
 
-interface CallableWorkflowDocument extends WorkflowDocument {
-    readonly on: Readonly<{ workflow_call: Readonly<{ inputs: Readonly<Record<string, unknown>>; }>; }>;
+interface WorkflowCallInput {
+    readonly description: string;
+    readonly required: boolean;
+    readonly default: string;
+    readonly type: string;
 }
 
+interface CallableWorkflowDocument extends WorkflowDocument {
+    readonly on: Readonly<{ workflow_call: Readonly<{ inputs: Readonly<Record<string, WorkflowCallInput>>; }>; }>;
+}
+
+/** A job that calls a reusable workflow, or one with steps; `with` values are strings, numbers or booleans. */
 interface CallingWorkflowJob {
-    readonly steps: readonly (WorkflowStep & Readonly<{ with?: Readonly<Record<string, unknown>>; }>)[];
-    readonly with?: Readonly<Record<string, unknown>>;
+    readonly steps: readonly WorkflowStep[];
+    readonly with?: Readonly<Record<string, string | number | boolean>>;
 }
 
 interface CallingWorkflowDocument {

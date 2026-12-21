@@ -32,26 +32,12 @@ const DECODER = /^[\w./-]+\.ts#[\w$.]+$/u;
 
 /** The registry's text decoded, or every issue that makes it unusable. */
 export function decodeStoredRowShapeRegistry(text: string): Either<readonly string[], StoredRowShapeRegistry> {
-    let value: unknown;
     try {
-        value = JSON.parse(text);
+        return decodeStoredRowShapeRegistryValue(JSON.parse(text));
     }
     catch (error) {
         return Either.ofLeft([`the registry is not JSON: ${error instanceof Error ? error.message : String(error)}`]);
     }
-    if (typeof value !== 'object' || value === null) {
-        return Either.ofLeft(['the registry must be an object']);
-    }
-    const stores = Reflect.get(value, 'stores');
-    const reviews = Reflect.get(value, 'reviews');
-    const issues = [
-        ...(Array.isArray(stores) ? stores.flatMap(validateStore) : ['stores must be an array']),
-        ...(Array.isArray(reviews) ? reviews.flatMap(validateReview) : ['reviews must be an array'])
-    ];
-    if (issues.length > 0) {
-        return Either.ofLeft(issues);
-    }
-    return Either.ofRight({ stores, reviews });
 }
 
 export function isStoredRowStorePath(store: StoredRowStore, path: string): boolean {
@@ -61,32 +47,51 @@ export function isStoredRowStorePath(store: StoredRowStore, path: string): boole
     return store.paths.some((each) => (each.endsWith('/') ? path.startsWith(each) : path === each));
 }
 
-function validateStore(store: unknown, index: number): readonly string[] {
-    const label = `stores[${index}]`;
-    if (typeof store !== 'object' || store === null) {
-        return [`${label} must be an object`];
+function decodeStoredRowShapeRegistryValue(value: unknown): Either<readonly string[], StoredRowShapeRegistry> {
+    if (!isObject(value)) {
+        return Either.ofLeft(['the registry must be an object']);
     }
+    const stores = Reflect.get(value, 'stores');
+    const reviews = Reflect.get(value, 'reviews');
+    const issues = [
+        ...(Array.isArray(stores)
+            ? stores.flatMap((store, index) =>
+                isObject(store) ? validateStore(store, `stores[${index}]`) : [`stores[${index}] must be an object`]
+            )
+            : ['stores must be an array']),
+        ...(Array.isArray(reviews)
+            ? reviews.flatMap((review, index) =>
+                isObject(review) ? validateReview(review, `reviews[${index}]`) : [`reviews[${index}] must be an object`]
+            )
+            : ['reviews must be an array'])
+    ];
+    if (issues.length > 0) {
+        return Either.ofLeft(issues);
+    }
+    return Either.ofRight({ stores, reviews });
+}
+
+function validateStore(store: object, label: string): readonly string[] {
     const version = Reflect.get(store, 'version');
     const paths = Reflect.get(store, 'paths');
-    const issues = [
-        ...validateText(Reflect.get(store, 'id'), `${label}.id`),
-        ...validateText(Reflect.get(store, 'primitives'), `${label}.primitives`),
-        ...validateText(Reflect.get(store, 'fieldListPrimitive'), `${label}.fieldListPrimitive`),
-        ...validateText(version?.path, `${label}.version.path`),
-        ...validateText(version?.symbol, `${label}.version.symbol`)
-    ];
-    if (!Array.isArray(paths) || paths.length === 0 || paths.some((each) => validateText(each, '').length > 0)) {
+    const texts = {
+        [`${label}.id`]: Reflect.get(store, 'id'),
+        [`${label}.primitives`]: Reflect.get(store, 'primitives'),
+        [`${label}.fieldListPrimitive`]: Reflect.get(store, 'fieldListPrimitive'),
+        [`${label}.version.path`]: isObject(version) ? Reflect.get(version, 'path') : undefined,
+        [`${label}.version.symbol`]: isObject(version) ? Reflect.get(version, 'symbol') : undefined
+    };
+    const issues = Object.entries(texts).flatMap(([name, value]) =>
+        isText(value) ? [] : [`${name} must be non-empty text`]
+    );
+    if (!Array.isArray(paths) || paths.length === 0 || !paths.every(isText)) {
         issues.push(`${label}.paths must list at least one repository path`);
     }
     return issues;
 }
 
-function validateReview(review: unknown, index: number): readonly string[] {
-    const label = `reviews[${index}]`;
-    if (typeof review !== 'object' || review === null) {
-        return [`${label} must be an object`];
-    }
-    const issues = [...validateText(Reflect.get(review, 'reason'), `${label}.reason`)];
+function validateReview(review: object, label: string): readonly string[] {
+    const issues = isText(Reflect.get(review, 'reason')) ? [] : [`${label}.reason must be non-empty text`];
     if (!DECODER.test(String(Reflect.get(review, 'decoder')))) {
         issues.push(`${label}.decoder must be path#name`);
     }
@@ -96,6 +101,10 @@ function validateReview(review: unknown, index: number): readonly string[] {
     return issues;
 }
 
-function validateText(value: unknown, label: string): readonly string[] {
-    return typeof value === 'string' && value.trim() !== '' ? [] : [`${label} must be non-empty text`];
+function isObject(value: unknown): value is object {
+    return typeof value === 'object' && value !== null;
+}
+
+function isText(value: unknown): value is string {
+    return typeof value === 'string' && value.trim() !== '';
 }

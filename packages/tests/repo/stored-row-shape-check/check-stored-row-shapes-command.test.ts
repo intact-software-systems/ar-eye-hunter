@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
     STORED_ROW_SHAPE_REGISTRY_PATH,
@@ -146,19 +146,18 @@ describe('the stored-row shape check command', () => {
 });
 
 describe('the stored-row shape check module', () => {
-    it('runs nothing when imported: only the command runs the check and sets the exit status', async () => {
-        const exitCode = process.exitCode;
-        const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        const logs = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    it('runs nothing when imported: only the command runs the check and sets the exit status', () => {
+        const modulePath = path.join(repoRoot, 'scripts/stored-row-shape-check/read-stored-row-shape-findings.ts');
+        const script = `const module = await import(${JSON.stringify(modulePath)});\n` +
+            'console.log(typeof module.readStoredRowShapeFindings, String(process.exitCode));';
 
-        const module = await import('../../../../scripts/stored-row-shape-check/read-stored-row-shape-findings.ts');
+        const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
+            cwd: repoRoot,
+            encoding: 'utf8'
+        });
 
-        expect(typeof module.readStoredRowShapeFindings).toBe('function');
-        expect(process.exitCode).toBe(exitCode);
-        expect(errors).not.toHaveBeenCalled();
-        expect(logs).not.toHaveBeenCalled();
-        errors.mockRestore();
-        logs.mockRestore();
+        expect(result.stderr).toBe('');
+        expect(result.stdout).toBe('function undefined\n');
     });
 });
 

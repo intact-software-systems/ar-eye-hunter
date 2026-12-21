@@ -40,6 +40,20 @@ interface StoredRowRange {
     readonly registryChanged: boolean;
 }
 
+/** The paths of a store's changed files, and of the files its reviews name, to read at each revision. */
+interface StoredRowStorePaths {
+    readonly base: readonly (string | null)[];
+    readonly head: readonly string[];
+}
+
+interface StoredRowStoreSources {
+    readonly base: readonly StoredRowSource[];
+    readonly head: readonly StoredRowSource[];
+    /** The store's files at the head that pass field lists into its field-list primitive. */
+    readonly fieldListUsers: readonly StoredRowSource[];
+    readonly version: StoredRowVersions;
+}
+
 /** A file's text at a revision, null when the revision has no such file; or the `read-failed` finding. */
 type GitFileRead = Either<string, string | null>;
 
@@ -101,39 +115,50 @@ function readStoreFindings(
         return EMPTY_FINDINGS;
     }
     const reviewPaths = reviews.map((each) => toDecoderPath(each.decoder));
-    const baseSources = readSources(range.repoRoot, range.base, changes.map((each) => each.basePath));
-    const headSources = readSources(range.repoRoot, range.head, [...new Set([...changedPaths, ...reviewPaths])]);
-    const fieldListUsers = readFieldListUsers(range, store);
-    const baseVersion = readVersion(range.repoRoot, range.base, store);
-    const headVersion = readVersion(range.repoRoot, range.head, store);
-    const readFailures = [baseSources, headSources, fieldListUsers, baseVersion, headVersion]
-        .flatMap((each) => (each.left === undefined ? [] : [each.left]));
-    if (readFailures.length > 0) {
-        return { failures: readFailures, passes: [] };
+    const sources = readStoreSources(range, store, {
+        base: changes.map((each) => each.basePath),
+        head: [...new Set([...changedPaths, ...reviewPaths])]
+    });
+    if (sources.right === undefined) {
+        return { failures: sources.left ?? [], passes: [] };
     }
+    const { base, head, fieldListUsers, version } = sources.right;
+    const fieldListNames = new Set([
+        ...computeStoredRowFieldListNames(fieldListUsers, store),
+        ...computeStoredRowFieldListNames(base, store)
+    ]);
     return computeStoredRowShapeFindings({
         store,
-        ...computeStoreShapes(store, baseSources.right ?? [], headSources.right ?? [], fieldListUsers.right ?? []),
+        base: computeStoredRowShapes(base, store, fieldListNames),
+        head: computeStoredRowShapes(head, store, fieldListNames),
         changedPaths,
-        version: { base: baseVersion.right ?? null, head: headVersion.right ?? null } satisfies StoredRowVersions,
+        version,
         reviews
     });
 }
 
-function computeStoreShapes(
+/** The store's files to compare and its version constant at both revisions, or every read failure. */
+function readStoreSources(
+    range: StoredRowRange,
     store: StoredRowStore,
-    baseSources: readonly StoredRowSource[],
-    headSources: readonly StoredRowSource[],
-    fieldListUsers: readonly StoredRowSource[]
-) {
-    const fieldListNames = new Set([
-        ...computeStoredRowFieldListNames(fieldListUsers, store),
-        ...computeStoredRowFieldListNames(baseSources, store)
-    ]);
-    return {
-        base: computeStoredRowShapes(baseSources, store, fieldListNames),
-        head: computeStoredRowShapes(headSources, store, fieldListNames)
-    };
+    paths: StoredRowStorePaths
+): Either<readonly string[], StoredRowStoreSources> {
+    const base = readSources(range.repoRoot, range.base, paths.base);
+    const head = readSources(range.repoRoot, range.head, paths.head);
+    const fieldListUsers = readFieldListUsers(range, store);
+    const baseVersion = readVersion(range.repoRoot, range.base, store);
+    const headVersion = readVersion(range.repoRoot, range.head, store);
+    const failures = [base, head, fieldListUsers, baseVersion, headVersion]
+        .flatMap((each) => (each.left === undefined ? [] : [each.left]));
+    if (failures.length > 0) {
+        return Either.ofLeft(failures);
+    }
+    return Either.ofRight({
+        base: base.right ?? [],
+        head: head.right ?? [],
+        fieldListUsers: fieldListUsers.right ?? [],
+        version: { base: baseVersion.right ?? null, head: headVersion.right ?? null }
+    });
 }
 
 /** The store's files at the head that call its field-list primitive. */
@@ -191,7 +216,9 @@ function readGitFile(repoRoot: string, revision: string, path: string): GitFileR
         return Either.ofRight(runGit(repoRoot, ['show', `${revision}:${path}`], []));
     }
     catch (error) {
-        return Either.ofLeft(`stored-row-shape.read-failed: ${revision}:${path}: ${toGitFailure(error)}`);
+        const stderr = typeof error === 'object' && error !== null ? Reflect.get(error, 'stderr') : undefined;
+        const cause = typeof stderr === 'string' && stderr.trim() !== '' ? stderr.trim().split('\n')[0] : String(error);
+        return Either.ofLeft(`stored-row-shape.read-failed: ${revision}:${path}: ${cause}`);
     }
 }
 
@@ -212,12 +239,6 @@ function runGit(repoRoot: string, args: readonly string[], quiet: readonly numbe
         }
         throw error;
     }
-}
-
-function toGitFailure(error: unknown): string {
-    const stderr = typeof error === 'object' && error !== null ? Reflect.get(error, 'stderr') : undefined;
-    const firstLine = typeof stderr === 'string' ? stderr.trim().split('\n')[0] : undefined;
-    return firstLine !== undefined && firstLine !== '' ? firstLine : String(error);
 }
 
 function toDecoderPath(decoder: string): string {
