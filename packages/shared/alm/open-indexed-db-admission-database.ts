@@ -22,8 +22,9 @@ export const AL_ADMISSION_WORK_STORE_NAME = 'alm-work';
 
 export const AL_ADMISSION_SCHEMA_KEY = '__rallar_al_schema__';
 /**
- * Bump for an index or store change. A field-level change of a row is refused per row by its decoder, not per
- * database, so it does not bump this (docs/rallar-alm-upgrade-rule.md).
+ * Bump for an index or store change, and for a change to a row's decoder that rows of the old shape fail: a page's
+ * first open of a database of another id empties it. The stored-row shape check fails a decoder change that keeps
+ * this id and carries no review record (D1134, D1135; docs/rallar-alm-upgrade-rule.md).
  */
 export const AL_ADMISSION_SCHEMA_ID = 'rallar-alm-2026-12-lease-order';
 export const AL_ADMISSION_EXPIRY_INDEX_NAME = 'expireAtTimestamp';

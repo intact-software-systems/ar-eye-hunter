@@ -80,8 +80,8 @@ What is left:
   By reading, a Relic round's `round-resolved` copy held behind such a slot is lost, and a state-sync event is delayed
   until the track's next event after the sweep draws a gap NACK. "Drop it and tell the app" does not cover it. It is
   the second such change, after `copyCarriers`. Ruled 2026-12-21 (D1134), "Add a review check (Recommended)": a
-  review-time check is to catch a stored-row shape change without a schema change (another builder builds it), and
-  nothing is done for the live case. A fifth run, with no schema change (`--same-schema`), showed no reclaim, no
+  review-time check is to catch a stored-row shape change without a schema change, and nothing is done for the live
+  case. Built in #1228 (D1135): the Release Gate's stored-row shape check. A fifth run, with no schema change (`--same-schema`), showed no reclaim, no
   failing health and every send acknowledged, but wrote no buffered slot (limits page, "Upgrade skew").
 - Found, not ALM's: in the other-login context the old tab's facade named the new tab's session as its own. An open
   tab follows the login another tab of its origin stores, without being told; this predates #1205 and needs no

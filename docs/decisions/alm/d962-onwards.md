@@ -462,7 +462,7 @@ Record, verbatim from the source:
 ### D974
 
 - Date: 2026-12-03
-- Status: In force
+- Status: In force; amended by D1135
 - Other entries: amends D798.
 - Question: Is the browser store's schema id bumped when a stored row's shape changes?
 - Options: in the record below.
@@ -6981,7 +6981,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1134
 
 - Date: 2026-12-21
-- Status: In force
+- Status: In force; amended by D1135
 - Other entries: D726 (`copyCarriers`, the first stored-row shape change made without a schema
   change). The finding is #1223's (limits page, "Upgrade skew").
 - Question: as the coordinating session showed it on a question card: "#1195 changed the shape of
@@ -7006,3 +7006,36 @@ option texts were the drafted options with their costs. The shortened wording sh
   `plans/active/alm-tab-signal-upgrade.md`.
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1223.
+
+### D1135
+
+- Date: 2026-12-21
+- Status: In force
+- Other entries: amends D1134 (what its review check is and where it runs); amends D974 (a field-level
+  change of a browser row now meets the check, which passes it with a schema change or a review
+  record).
+- Question: how the review check D1134 orders finds a stored-row decoder, when it fails, and where
+  it runs. Not put to the maintainer.
+- Options: not recorded; the building session's design is in #1228's body.
+- Decision: taken by the building session under D1134, not ruled by the maintainer. The check
+  compares a pull request's changed range, merge base to head. A registry declares each store of
+  browser rows, its source paths, the name pattern of its decoding primitives and its version
+  constant; today one store, the browser's ALM IndexedDB database (`packages/shared/alm/**` and the
+  queue-box entry codec), versioned by `AL_ADMISSION_SCHEMA_ID`. A decoder is a top-level function,
+  `const` or method of those files that the pattern names or that calls a function it names, or a
+  `const` passed into `decodeALAdmissionRecord` as a field list; its shape is its token text and that
+  of the same-file declarations it reaches by name. A decoder whose shape changed fails unless the
+  version constant's value changed, or a review record names the decoder at its new shape with a
+  reason that rows of the old shape still decode. It runs in the Release Gate's `checks` lane after
+  the changed style and coupling checks, on the same range and condition, so a draft, the deploy
+  path and the `skip-changed-gates` label skip it. Replayed on the real ranges, it fails #1195
+  (`decodeALInboundBufferedSnapshot` among five decoders) and #869 (it among three), and passes
+  #1197, the last schema change.
+- Reason, as the building session gives it: D1134's chosen option, "Add a check that fails review
+  when a stored-row decoder changes without a storage version bump"; the review record keeps a
+  change that old rows still decode, or a refactor, from forcing a schema change, which empties
+  every page's store.
+- Code and tests: `scripts/stored-row-shape-check/`, `.github/workflows/release-gate.yml`,
+  `packages/tests/repo/stored-row-shape-check/`,
+  `packages/tests/repo/github-actions-runtime-governance.test.ts`.
+- Source: #1228.
