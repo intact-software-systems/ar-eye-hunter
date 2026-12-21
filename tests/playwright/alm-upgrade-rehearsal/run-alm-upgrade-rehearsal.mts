@@ -327,7 +327,7 @@ async function stopRehearsalProcesses(processes: RehearsalProcesses): Promise<vo
 /**
  * A detached `vite preview` survives the script's own interrupt, so the first signal marks the run interrupted and
  * stops what it started; the main flow then refuses each new start and unwinds through its finally blocks, so the
- * run's database is dropped. A second signal exits at once.
+ * run's database is dropped. A second signal kills what is left, and the run still unwinds and drops its database.
  */
 function initInterruptStop(processes: RehearsalProcesses): void {
     for (const signal of Object.keys(REHEARSAL_INTERRUPT_EXIT_CODES) as RehearsalInterruptSignal[]) {
@@ -345,7 +345,10 @@ function initInterruptStop(processes: RehearsalProcesses): void {
     }
 }
 
-/** A second interrupt: kills every SPA group and API at once, so the run unwinds without waiting on a stop bound. */
+/**
+ * A second interrupt: kills every SPA group and API at once, so the run unwinds without waiting on a stop bound.
+ * Browsers are left to the first stop's `close()`.
+ */
 function killRehearsalProcesses(processes: RehearsalProcesses): void {
     for (const spa of processes.spas) {
         if (spa.pid !== undefined && !isExited(spa)) {
@@ -680,7 +683,7 @@ catch (error) {
         throw error;
     }
     if (!(error instanceof RehearsalInterrupted)) {
-        console.error(`Failure while interrupted (the run database may remain): ${String(error)}`);
+        console.error(`Failure while interrupted: ${String(error)}`);
     }
 }
 if (processes.interruptedBy !== null) {

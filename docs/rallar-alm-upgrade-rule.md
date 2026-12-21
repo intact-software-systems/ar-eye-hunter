@@ -330,8 +330,8 @@ It writes the record as JSON and holds it to eight checks
 and prints one line per check. Seven restate this rule or #1070; `tabs-present` checks that the record
 holds one tab per engine and variant.
 
-Run four times on 2026-12-21 in Playwright's builds of Chromium, WebKit and Firefox, 12 open tabs
-per run pair:
+Run four times on 2026-12-21 in Playwright's builds of Chromium, WebKit and Firefox; each run holds
+six tabs open across the deploy (three engines, two contexts) and opens six new ones:
 
 - Twice with the script at `47fd6abd51`, a minute apart, on the one-constant pair: `595cec6b41`
   and `2fe3e30b96`, that commit with `AL_ADMISSION_SCHEMA_ID` changed. All seven checks that script
@@ -371,8 +371,11 @@ Of the entries under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew), the re
 the signal to an open tab and the reclaim of a browser store of another schema. Every other entry
 names a wire or stored-shape change from before the previous build, which neither pair differs in,
 so none of those windows ran (D733's `copyCarriers` and `al.control.nack.v5` among them). The
-one-constant pair isolates the schema change; the real pair shows the same outcome across the
-changes between two shipped builds.
+one-constant pair isolates the schema change; the real pair shows the same outcome between #1205's
+merge and today's `main`. Because the new build changes `AL_ADMISSION_SCHEMA_ID`, the new tab empties
+the store first, so a row-field change between the builds never meets a row of the previous shape:
+#1195's buffered slot, whose stored `delivery` now also needs `untilMs`, is one, refused per row by
+its decoder as this rule states and not exercised here.
 
 What it does not show: the platform's own apps reloading at their safe points (the rehearsal tab
 only records the signal); a page of the new build against the API of the previous build, the

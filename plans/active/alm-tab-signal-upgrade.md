@@ -44,7 +44,8 @@ runs in Chromium, WebKit and Firefox: 7 of 7 checks passed in each (script at `4
 8 of 8 on the same pair, and 8 of 8 on the real pair, `84b353ee88` (#1205's merge) to `bc0aab0bae` (`main` `7463ca0023`
 with the schema id changed, local). The upgrade rule's "The rehearsal" holds the steps,
 the measurements, what the script does not show and the table row; the limits page's "Upgrade skew" says which entries
-it ran (the signal and the reclaim; no other entry, since the two builds differ in none of those shapes).
+it ran (the signal and the reclaim; no other entry, since neither pair differs in those shapes, and the reclaim empties
+the store before a row of the previous shape is read).
 
 Builder's calls, not rulings (D1116 records them):
 

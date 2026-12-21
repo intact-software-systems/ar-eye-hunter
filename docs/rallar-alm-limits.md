@@ -575,10 +575,11 @@ page's first open of it empties it (ruled 2026-12-09, below). Ruled
 2026-11-27: no wire freeze for 1.0, and a written upgrade rule, in which web and API deploy
 together, an open tab is told to reload, this page lists what a skew costs, and an unreadable
 browser store is reclaimed. The rule is [the upgrade rule](rallar-alm-upgrade-rule.md#the-rule). The
-rehearsal's local script (G5, D1116 Q5) ran two builds against one database on 2026-12-21: it ran
-the signal to an open tab and the reclaim of a browser store of another schema, the last entry
-below; no other window below has been run against a previous build, since the two builds differ in
-none of those shapes ([the rehearsal](rallar-alm-upgrade-rule.md#the-rehearsal)). Its hosted row
+rehearsal's local script (G5, D1116 Q5) ran two pairs of builds against one database on 2026-12-21,
+four runs: it ran the signal to an open tab and the reclaim of a browser store of another schema,
+the last entry below; no other window below has been run against a previous build, since neither
+pair differs in those shapes and the reclaim empties the store before a row of the previous shape
+is read ([the rehearsal](rallar-alm-upgrade-rule.md#the-rehearsal)). Its hosted row
 waits for the maintainer's next real deploy.
 
 Since #1205 an open tab is told to reload ([upgrade rule](rallar-alm-upgrade-rule.md#telling-an-open-tab-to-reload)):

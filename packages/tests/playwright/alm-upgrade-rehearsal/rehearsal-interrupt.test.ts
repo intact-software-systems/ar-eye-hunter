@@ -11,7 +11,7 @@ describe('the rehearsal\'s interrupt', () => {
         expect(computeRehearsalInterruptStep(null, 'SIGINT')).toEqual({ interruptedBy: 'SIGINT', step: 'stop' });
     });
 
-    it('kills what is left on a later signal, keeping the first, so the run still unwinds and drops its database', () => {
+    it('kills what is left on a later signal and keeps the first', () => {
         expect(computeRehearsalInterruptStep('SIGINT', 'SIGTERM')).toEqual({ interruptedBy: 'SIGINT', step: 'kill' });
     });
 
