@@ -99,6 +99,21 @@ describe('GitHub Actions runtime governance', () => {
         expect(releaseGate).not.toContain('npm run check:test-structure-coupling');
     });
 
+    it('runs the stored-row shape check on the same changed range, after the coupling check (D1134)', async () => {
+        const releaseGate = await readYaml<WorkflowDocument>('.github/workflows/release-gate.yml');
+        const steps = releaseGate.jobs.checks.steps;
+        const couplingIndex = steps.findIndex((step) => step.run?.startsWith('node scripts/check-test-structure-coupling.mjs'));
+        const shapeIndex = steps.findIndex((step) => step.run?.startsWith('node scripts/stored-row-shape-check/check-stored-row-shapes.ts'));
+        const shapeStep = steps[shapeIndex];
+
+        expect(couplingIndex).toBeGreaterThan(-1);
+        expect(shapeIndex).toBeGreaterThan(couplingIndex);
+        expect(shapeStep?.if).toBe(steps[couplingIndex]?.if);
+        expect(shapeStep?.run).toContain('steps.changed_review_range.outputs.base');
+        expect(shapeStep?.run).toContain('steps.changed_review_range.outputs.head');
+        expect(shapeStep?.run).not.toContain('npm run');
+    });
+
     it('keeps the IDE navigation report out of the blocking Static checks lane', async () => {
         const releaseGate = await readYaml<WorkflowDocument>('.github/workflows/release-gate.yml');
         const steps = releaseGate.jobs.checks.steps;

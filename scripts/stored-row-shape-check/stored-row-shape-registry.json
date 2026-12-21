@@ -1,0 +1,18 @@
+{
+  "stores": [
+    {
+      "id": "alm-browser-admission",
+      "paths": [
+        "packages/shared/alm/",
+        "packages/shared/queuebox/indexed-db-queue-box-entry-codec.ts"
+      ],
+      "primitives": "^decode(?:ALAdmission|StoredResourceEntry)",
+      "fieldListPrimitive": "decodeALAdmissionRecord",
+      "version": {
+        "path": "packages/shared/alm/open-indexed-db-admission-database.ts",
+        "symbol": "AL_ADMISSION_SCHEMA_ID"
+      }
+    }
+  ],
+  "reviews": []
+}

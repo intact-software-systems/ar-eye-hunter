@@ -69,6 +69,13 @@ jobs:
           "${{ steps.changed_review_range.outputs.base }}"
           "${{ steps.changed_review_range.outputs.head }}"
 
+      - name: Check changed stored-row decoders against their store versions
+        if: ${{ inputs.changed_repo_style_base != '' }}
+        run: >-
+          node scripts/stored-row-shape-check/check-stored-row-shapes.ts
+          "${{ steps.changed_review_range.outputs.base }}"
+          "${{ steps.changed_review_range.outputs.head }}"
+
       - name: Check test file selection and registered manual ownership
         run: npm run check:test-reachability
 
