@@ -38,6 +38,7 @@
     "db:test:up": "npm run db:up && npm run db:migrate",
     "db:test:down": "npm run db:down",
     "alm:lane:ledger": "npm --workspace @ar-eye-hunter/shared-test run alm:lane:ledger --",
+    "rehearse:alm-upgrade": "bun run tests/playwright/alm-upgrade-rehearsal/run-alm-upgrade-rehearsal.mts",
     "perf:alm:durable-send": "playwright test --config tests/playwright/alm/playwright.config.ts",
     "perf:alm:edge-order-room-sends": "RALLAR_EDGE_ORDER_MEASUREMENT=1 bunx vitest run --no-file-parallelism --config packages/tests/shared-server/vitest.bun.config.mjs packages/tests/shared-server/integration/postgres/edge-order-measurement",
     "perf:alm:ordering-report-cost": "RALLAR_ORDERING_REPORT_COST_MEASUREMENT=1 vitest run --project unit packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts",

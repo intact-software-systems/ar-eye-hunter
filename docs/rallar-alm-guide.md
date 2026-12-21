@@ -76,9 +76,9 @@ The `ws-then-rtc` strategy is not a column of the carrier matrix. The limits pag
 unicast of 8,000 bytes or more, #997 gives a unicast that names no room a receipt of one, #1005
 signs every ordinary RTC room send, #1006, #1030, #1114, #1122, #1142 and #1204 build continuity
 across a fallback hand-over and close T1, and #1109 makes the `full` scope over `ws` a required
-gate. Still open: the limits page's Blockers for 1.0 (the first hosted load rung, and the reclaim of a browser store whose schema does not match); the `full` scope as a required gate over `rtc`
-and `rtc-with-ws-fallback`; the upgrade rule's reload signal and rehearsal; and a game consumer for
-each mode.
+gate. Still open: the limits page's Blocker for 1.0, the first hosted load rung; the `full` scope as a
+required gate over `rtc` and `rtc-with-ws-fallback`; the hosted row of the upgrade rule's
+rehearsal, whose local script ran on 2026-12-21; and a game consumer for each mode.
 
 ## Delivery is at-least-once
 
