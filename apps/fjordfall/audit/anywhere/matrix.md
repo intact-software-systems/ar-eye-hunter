@@ -23,3 +23,12 @@ Use only first attempts from one production build at `71104da918`. Each explorer
 | 3 | Phone | [Pass](matrix/n3p-15.jpg) | 126 28 | 6.9 | 45 | 0 | 99 | Draw first. Four. Moved one hillside house. Focus cropped the view, zoomed out, saved by shore. |
 | 3 | Landscape | [Pass](matrix/n3w-15.jpg) | 29 86 | 6.9 | 47 | 0 | 130 | Quick build first. Five. Focus too close. Zoomed back out, saved in grass. |
 | 3 | Tablet | [Pass](matrix/n3t-15.jpg) | 127 30 | 7.6 | 51 | 0 | 137 | Draw first. Five with retry, 27 camera taps. Door obscured, first move landed on pine. Corrected onto grass. |
+| 4 | Desktop | [Pass](matrix/n4d-14.jpg) | 124 29 | 7.5 | 24 | 0.95 | 114 | Draw first. Six. Reversed to shore, kept Float and moved. Wake at 18 km/h. |
+| 4 | Phone | [Pass](matrix/n4p-14.jpg) | 125 30 | 10 | 27 | 0 | 117 | Draw first. Six. Tree blocked drive camera. Kept Float, moved to water. Wake at 19 km/h. |
+| 4 | Landscape | [Pass](matrix/n4w-19.jpg) | 128 28 | 7.2 | 47 | 0 | 155 | Draw first. Eight. Tree blocked camera. Applied without confirming, retried Switch to Float. Moved and reopened. |
+| 4 | Tablet | [Pass](matrix/n4t-15.jpg) | 129 30 | 8.7 | 28 | 1.05 | 143 | Draw first. Six plus Continue. Camera inside trees after gas. Kept Float and Drive, saved water home. |
+| 5 | Desktop | [Pass](matrix/n5d-8.jpg) | 560 460 | 8.6 | 13 | 1.1 | 72 | Create first. Three through Wake up chooser. Swam jagged drawing and kept home. No detour. |
+| 5 | Phone | [Pass](matrix/n5p-8.jpg) | 93 615 | 8.9 | 15 | 1.2 | 64 | Create first. Four to swim plus save. Steered and dove with spiked swimmer. No detour. |
+| 5 | Landscape | [Pass](matrix/n5w-8.jpg) | 310 286 | 9.1 | 9 | 1.6 | 62 | Create first. Four. Asymmetrical drawing. Swam forward and kept. No detour. |
+| 5 | Tablet | [Pass](matrix/n5t-8.jpg) | 316 679 | 8.9 | 14 | 1.7 | 75 | Create first. Four. Spiky fish drawing swam and dove. Kept in Fjordfall. No detour. |
+| 6 | Phone | [Pass](matrix/n6p-10.jpg) | 173 28 | 7.8 | 13 | 0 | 93 | Edit first. Five plus Continue. Scrolled Abilities before Powers. Walk used car controls. One Undo restored swimmer. |
