@@ -4,7 +4,8 @@
  * `AL_ADMISSION_SCHEMA_ID`, made for the rehearsal and never merged. Each checkout needs its own `npm ci`. The script
  * builds both SPAs, serves the previous API and SPA, opens tabs in each browser, stops both and starts the new build on
  * the same ports and database, then records what the open tabs and a new tab state. Usage:
- * `DATABASE_URL=postgres://app:app@localhost:5432/appdb npm run rehearse:alm-upgrade -- --previous=<dir> --new=<dir>`.
+ * `DATABASE_URL=postgres://app:app@localhost:5432/appdb npm run rehearse:alm-upgrade -- --previous=<dir> --new=<dir>`
+ * (`--browsers` defaults to `chromium,webkit,firefox`).
  */
 import {
     chromium,
@@ -18,12 +19,13 @@ import {
 import { build as esbuild } from 'esbuild';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { closeSync, openSync, realpathSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { createFullStackApiProfileEnvironment } from '../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
+import { waitForManagedApiReady } from '../../../packages/shared-test/black-box-runner/managed-api/api-v1-managed-api-readiness.mts';
 import { withManagedPostgresRunDatabase } from '../../../packages/shared-test/black-box-runner/managed-api/api-v1-managed-postgres-run-database.mts';
 import {
     startManagedApiServer,
@@ -31,7 +33,7 @@ import {
     type ManagedApiServer
 } from '../../../packages/shared-test/black-box-runner/managed-api/api-v1-managed-process-lifecycle.mts';
 import { toPageBuildDefine } from '../../../packages/shared-web/browser/page-reload/page-build.ts';
-import type { PlatformBuild } from '../../../packages/shared/api/api-config.ts';
+import type { PlatformBuild, ServerTimeResponse } from '../../../packages/shared/api/api-config.ts';
 
 import {
     connectRehearsalPage,
@@ -42,8 +44,11 @@ import {
 } from './alm-upgrade-rehearsal-page.ts';
 import {
     computeAlmUpgradeRehearsalChecks,
+    REHEARSAL_VARIANTS,
     type AlmUpgradeRehearsalRecord,
     type RehearsalLog,
+    type RehearsalOldTabEnd,
+    type RehearsalSignal,
     type RehearsalTabStep,
     type RehearsalVariant
 } from './compute-alm-upgrade-rehearsal-checks.ts';
@@ -55,29 +60,41 @@ interface RehearsalBuild {
     readonly committedAtEpochMs: number;
 }
 
-const { values: options } = parseArgs({
-    options: {
-        previous: { type: 'string' },
-        new: { type: 'string' },
-        'api-port': { type: 'string', default: '19690' },
-        'spa-port': { type: 'string', default: '19691' },
-        'artifact-dir': { type: 'string', default: 'tmp/alm-upgrade-rehearsal' },
-        browsers: { type: 'string', default: 'chromium,webkit' }
-    }
-});
-assert.ok(options.previous && options.new, 'Pass --previous=<checkout> and --new=<checkout>.');
-const databaseUrl = process.env.DATABASE_URL;
-assert.ok(databaseUrl, 'Export DATABASE_URL, a PostgreSQL server the rehearsal creates its own database on.');
+/** Everything one run reads: the two builds, their schema ids and runtimes, the browsers, and where it serves. */
+interface RehearsalRunInput {
+    readonly databaseUrl: string;
+    readonly previous: RehearsalBuild;
+    readonly next: RehearsalBuild;
+    readonly schemaIds: Readonly<{ previous: string; next: string; }>;
+    readonly runtimes: Readonly<{ previous: string; next: string; }>;
+    readonly browsers: readonly string[];
+    readonly apiPort: number;
+    readonly spaPort: number;
+    readonly apiBaseUrl: string;
+    readonly spaBaseUrl: string;
+    readonly artifactDir: string;
+}
 
-const previous = readBuild(options.previous);
-const next = readBuild(options.new);
-assert.ok(next.committedAtEpochMs > previous.committedAtEpochMs, 'The new build must be committed after the previous.');
-const apiPort = Number(options['api-port']);
-const spaPort = Number(options['spa-port']);
-const apiBaseUrl = `http://127.0.0.1:${apiPort}`;
-const spaBaseUrl = `http://127.0.0.1:${spaPort}`;
-const artifactDir = resolve(options['artifact-dir'], new Date().toISOString().replaceAll(':', '-'));
-await mkdir(artifactDir, { recursive: true });
+/** Every process and browser the run started, so a failed step or an interrupt still stops each of them. */
+interface RehearsalProcesses {
+    readonly apis: ManagedApiServer[];
+    readonly spas: ChildProcess[];
+    readonly browsers: Browser[];
+}
+
+const BROWSER_TYPES: ReadonlyMap<string, BrowserType> = new Map([
+    ['chromium', chromium],
+    ['webkit', webkit],
+    ['firefox', firefox]
+]);
+const PASSWORD = 'rehearsal-secret';
+/** How long the script waits for each signal before it records its absence; a bound of the script, not of ALM. */
+const SIGNAL_WAIT_MS = 90_000;
+const RECLAIM_SIGNAL_WAIT_MS = 10_000;
+/** How long the script keeps listening after storage-reclaimed, so a second one would be recorded. */
+const RECLAIM_SETTLE_MS = 1_000;
+const START_TIMEOUT_MS = 60_000;
+const SPA_STOP_BOUND_MS = 5_000;
 
 function readBuild(root: string): RehearsalBuild {
     const real = realpathSync(root);
@@ -87,11 +104,23 @@ function readBuild(root: string): RehearsalBuild {
     return { root: real, id: id!, committedAtEpochMs: Number(committedAtSeconds) * 1000 };
 }
 
+function readBrowserNames(value: string): readonly string[] {
+    const names = value.split(',').map((name) => name.trim()).filter((name) => name !== '');
+    const unsupported = names.filter((name) => !BROWSER_TYPES.has(name));
+    assert.ok(names.length > 0, 'Pass at least one browser in --browsers.');
+    assert.ok(
+        unsupported.length === 0,
+        `Unsupported --browsers ${unsupported.join(', ')}; choose from ${[...BROWSER_TYPES.keys()].join(', ')}.`
+    );
+    assert.equal(new Set(names).size, names.length, 'Name each browser in --browsers once.');
+    return names;
+}
+
 function toBuildEnvironment(build: RehearsalBuild): Record<string, string> {
     return { RALLAR_BUILD_ID: build.id, RALLAR_BUILD_COMMITTED_AT_EPOCH_MS: String(build.committedAtEpochMs) };
 }
 
-function toBaseEnvironment(): Record<string, string> {
+function readBaseEnvironment(): Record<string, string> {
     return Object.fromEntries(
         ['PATH', 'HOME', 'TMPDIR', 'LANG'].flatMap((name) =>
             process.env[name] === undefined ? [] : [[name, process.env[name]!]]
@@ -99,39 +128,60 @@ function toBaseEnvironment(): Record<string, string> {
     );
 }
 
-async function migrate(build: RehearsalBuild, url: string): Promise<void> {
+function writeDatabaseMigrations(build: RehearsalBuild, url: string): void {
     execFileSync('npm', ['run', 'db:migrate'], {
         cwd: build.root,
-        env: { ...toBaseEnvironment(), DATABASE_URL: url },
+        env: { ...readBaseEnvironment(), DATABASE_URL: url },
         stdio: ['ignore', 'ignore', 'inherit']
     });
 }
 
-function startApi(build: RehearsalBuild, url: string, label: string): ManagedApiServer {
-    return startManagedApiServer(['bun', '--no-env-file', 'run', 'apps/api-v1/src/main.ts'], {
-        port: apiPort,
-        logPath: join(artifactDir, `api-${label}.log`),
+/** Registers the API with the run before it waits on its readiness, which rejects if the API dies first. */
+async function startApi(
+    input: RehearsalRunInput,
+    processes: RehearsalProcesses,
+    serving: Readonly<{ build: RehearsalBuild; url: string; label: string; }>
+): Promise<ManagedApiServer> {
+    const logPath = join(input.artifactDir, `api-${serving.label}.log`);
+    const api = startManagedApiServer(['bun', '--no-env-file', 'run', 'apps/api-v1/src/main.ts'], {
+        port: input.apiPort,
+        logPath,
         env: {
-            ...toBaseEnvironment(),
+            ...readBaseEnvironment(),
             ...createFullStackApiProfileEnvironment(),
-            ...toBuildEnvironment(build),
-            DATABASE_URL: url,
+            ...toBuildEnvironment(serving.build),
+            DATABASE_URL: serving.url,
             RALLAR_SQL_BACKEND: 'postgres',
             RALLAR_PGLITE_SCHEMA_INIT: 'disabled',
             RALLAR_DB_PUBSUB: 'postgres',
-            CORS_ORIGINS: spaBaseUrl,
-            PORT: String(apiPort),
-            RALLAR_API_BASE_URL: apiBaseUrl,
-            RALLAR_WS_BASE_URL: apiBaseUrl.replace(/^http/, 'ws')
+            CORS_ORIGINS: input.spaBaseUrl,
+            PORT: String(input.apiPort),
+            RALLAR_API_BASE_URL: input.apiBaseUrl,
+            RALLAR_WS_BASE_URL: input.apiBaseUrl.replace(/^http/, 'ws')
         }
-    }, build.root);
+    }, serving.build.root);
+    processes.apis.push(api);
+    await waitForManagedApiReady({
+        baseUrl: input.apiBaseUrl,
+        logPath,
+        childStatus: api.child.status,
+        startup: api.startup,
+        streamsDrained: api.streamsDrained,
+        timeoutMs: START_TIMEOUT_MS
+    });
+    return api;
+}
+
+async function stopApi(api: ManagedApiServer): Promise<void> {
+    await stopManagedApiServer(api.child, 'graceful');
+    await api.streamsDrained;
 }
 
 /** The SPA as a deploy builds it: `vite build` with the build's two values, served from its output. */
 function buildSpa(build: RehearsalBuild): void {
     execFileSync('npx', ['vite', 'build', '--logLevel', 'warn'], {
         cwd: join(build.root, 'apps/rallar-black-box'),
-        env: { ...toBaseEnvironment(), ...toBuildEnvironment(build) },
+        env: { ...readBaseEnvironment(), ...toBuildEnvironment(build) },
         stdio: ['ignore', 'ignore', 'inherit']
     });
 }
@@ -164,26 +214,66 @@ async function bundleRehearsalRuntime(build: RehearsalBuild): Promise<string> {
     return result.outputFiles[0]!.text;
 }
 
-async function startSpa(build: RehearsalBuild): Promise<ChildProcess> {
-    const child = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(spaPort), '--strictPort'], {
-        cwd: join(build.root, 'apps/rallar-black-box'),
-        env: toBaseEnvironment(),
-        stdio: ['ignore', 'pipe', 'pipe'],
+/** `vite preview` in its own process group, logged to `spa-<label>.log`, registered with the run before it waits. */
+async function startSpa(
+    input: RehearsalRunInput,
+    processes: RehearsalProcesses,
+    serving: Readonly<{ build: RehearsalBuild; label: string; }>
+): Promise<ChildProcess> {
+    const log = openSync(join(input.artifactDir, `spa-${serving.label}.log`), 'a');
+    const args = ['vite', 'preview', '--host', '127.0.0.1', '--port', String(input.spaPort), '--strictPort'];
+    const child = spawn('npx', args, {
+        cwd: join(serving.build.root, 'apps/rallar-black-box'),
+        env: readBaseEnvironment(),
+        stdio: ['ignore', log, log],
         detached: true
     });
-    await waitFor(`${spaBaseUrl}/`, 60_000);
+    closeSync(log);
+    processes.spas.push(child);
+    await waitForSpa(child, `${input.spaBaseUrl}/`);
     return child;
 }
 
-async function stopSpa(child: ChildProcess): Promise<void> {
-    const exited = new Promise((resolveExit) => child.once('exit', resolveExit));
-    process.kill(-child.pid!, 'SIGTERM');
-    await exited;
+function isExited(child: ChildProcess): boolean {
+    return child.exitCode !== null || child.signalCode !== null;
 }
 
-async function waitFor(url: string, timeoutMs: number): Promise<void> {
-    const deadline = Date.now() + timeoutMs;
+/** Stops the SPA's process group; a child that already exited, or a group already gone, needs nothing. */
+async function stopSpa(child: ChildProcess): Promise<void> {
+    if (child.pid === undefined || isExited(child)) {
+        return;
+    }
+    const exited = new Promise<void>((resolveExit) => child.once('exit', () => resolveExit()));
+    if (!signalSpaGroup(child.pid, 'SIGTERM')) {
+        return;
+    }
+    const bound = Promise.withResolvers<boolean>();
+    const timer = setTimeout(() => bound.resolve(false), SPA_STOP_BOUND_MS);
+    const stopped = await Promise.race([exited.then(() => true), bound.promise]);
+    clearTimeout(timer);
+    if (!stopped && signalSpaGroup(child.pid, 'SIGKILL')) {
+        await exited;
+    }
+}
+
+/** False when the group no longer exists. */
+function signalSpaGroup(pid: number, signal: NodeJS.Signals): boolean {
+    try {
+        process.kill(-pid, signal);
+        return true;
+    }
+    catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ESRCH') {
+            return false;
+        }
+        throw error;
+    }
+}
+
+async function waitForSpa(child: ChildProcess, url: string): Promise<void> {
+    const deadline = Date.now() + START_TIMEOUT_MS;
     while (Date.now() < deadline) {
+        assert.ok(!isExited(child), `vite preview exited before ${url} answered; see its spa-*.log.`);
         try {
             if ((await fetch(url)).ok) {
                 return;
@@ -192,13 +282,37 @@ async function waitFor(url: string, timeoutMs: number): Promise<void> {
         catch {
             // Not listening yet.
         }
-        await new Promise((resolveWait) => setTimeout(resolveWait, 250));
+        await sleep(250);
     }
-    throw new Error(`${url} did not answer within ${timeoutMs} ms.`);
+    throw new Error(`${url} did not answer within ${START_TIMEOUT_MS} ms.`);
 }
 
-const BROWSER_TYPES: Readonly<Record<string, BrowserType>> = { chromium, webkit, firefox };
-const PASSWORD = 'rehearsal-secret';
+/** Stops each browser, SPA and API on its own, so one failed stop does not leave the others running. */
+async function stopRehearsalProcesses(processes: RehearsalProcesses): Promise<void> {
+    const results = await Promise.allSettled([
+        ...processes.browsers.map((browser) => browser.close()),
+        ...processes.spas.map((spa) => stopSpa(spa)),
+        ...processes.apis.map((api) => stopApi(api))
+    ]);
+    for (const result of results) {
+        if (result.status === 'rejected') {
+            console.error(`A rehearsal process did not stop cleanly: ${String(result.reason)}`);
+        }
+    }
+}
+
+/** A detached `vite preview` survives the script's own interrupt, so the script stops what it started first. */
+function initInterruptStop(processes: RehearsalProcesses): void {
+    for (const [signal, exitCode] of [['SIGINT', 130], ['SIGTERM', 143]] as const) {
+        process.once(signal, () => {
+            void stopRehearsalProcesses(processes).finally(() => process.exit(exitCode));
+        });
+    }
+}
+
+function sleep(ms: number): Promise<void> {
+    return new Promise((resolveWait) => setTimeout(resolveWait, ms));
+}
 
 /** One browser's open tab of the previous build, and the context whose origin storage it shares. */
 interface OldTab {
@@ -253,30 +367,36 @@ async function readSchemaId(build: RehearsalBuild): Promise<string> {
     return opener.AL_ADMISSION_SCHEMA_ID;
 }
 
-async function readServerBuild(): Promise<PlatformBuild | null> {
-    return (await (await fetch(`${apiBaseUrl}/api/time`)).json()).build;
+async function readServerBuild(apiBaseUrl: string): Promise<PlatformBuild | null> {
+    const reply: ServerTimeResponse = await (await fetch(`${apiBaseUrl}/api/time`)).json();
+    return reply.build;
 }
 
-async function waitForSignal(page: Page, reason: string, timeoutMs: number): Promise<RehearsalLog> {
+/** The page's log once it holds the signal, or at the deadline without it; null once the page lost its probe. */
+async function waitForSignal(
+    page: Page,
+    reason: RehearsalSignal['reason'],
+    timeoutMs: number
+): Promise<RehearsalLog | null> {
     const deadline = Date.now() + timeoutMs;
     let log = await readRehearsalPageLog(page);
-    while (!log.signals.some((signal) => (signal as { reason: string; }).reason === reason) && Date.now() < deadline) {
-        await new Promise((resolveWait) => setTimeout(resolveWait, 250));
+    while (log !== null && !log.signals.some((signal) => signal.reason === reason) && Date.now() < deadline) {
+        await sleep(250);
         log = await readRehearsalPageLog(page);
     }
     return log;
 }
 
-async function openOldTabs(browser: Browser, name: string, runtime: string): Promise<OldTab[]> {
+async function openOldTabs(input: RehearsalRunInput, browser: Browser, name: string): Promise<OldTab[]> {
     const tabs: OldTab[] = [];
-    for (const variant of ['other-login', 'same-login'] as const) {
+    for (const variant of REHEARSAL_VARIANTS) {
         const context = await browser.newContext();
         const page = await context.newPage();
         const errors = observePageErrors(page);
-        await page.goto(`${spaBaseUrl}/`);
+        await page.goto(`${input.spaBaseUrl}/`);
         const connection = await connectRehearsalPage(page, {
-            runtime,
-            apiBaseUrl,
+            runtime: input.runtimes.previous,
+            apiBaseUrl: input.apiBaseUrl,
             login: { username: `rehearsal-${name}-${variant}-${crypto.randomUUID().slice(0, 8)}`, password: PASSWORD },
             roomId: undefined
         });
@@ -286,13 +406,18 @@ async function openOldTabs(browser: Browser, name: string, runtime: string): Pro
 }
 
 /** A new tab of the new build on the old tab's origin, joining its room: its first open reclaims the database. */
-async function openNewTab(tab: OldTab, runtime: string): Promise<RehearsalTabStep> {
+async function openNewTab(input: RehearsalRunInput, tab: OldTab): Promise<RehearsalTabStep> {
     const page = await tab.context.newPage();
-    await page.goto(`${spaBaseUrl}/`);
+    await page.goto(`${input.spaBaseUrl}/`);
     const login = tab.variant === 'same-login'
-        ? 'stored' as const
+        ? 'stored'
         : { username: `rehearsal-${tab.browser}-new-${crypto.randomUUID().slice(0, 8)}`, password: PASSWORD };
-    await connectRehearsalPage(page, { runtime, apiBaseUrl, login, roomId: tab.connection.roomId });
+    await connectRehearsalPage(page, {
+        runtime: input.runtimes.next,
+        apiBaseUrl: input.apiBaseUrl,
+        login,
+        roomId: tab.connection.roomId
+    });
     const send = await sendRehearsalNote(page, 'new-tab');
     return { browser: tab.browser, variant: tab.variant, send, log: await readRehearsalPageLog(page) };
 }
@@ -302,95 +427,165 @@ interface RehearsalRun {
     readonly pageErrors: readonly Readonly<{ browser: string; variant: RehearsalVariant; errors: PageErrors; }>[];
 }
 
-/** The deploy: stop the previous SPA and API, then start the new build on the same ports and database. */
+/** Phase one: each browser's two tabs of the previous build, and the note each sends before the deploy. */
+async function openTabsAndSend(
+    input: RehearsalRunInput,
+    processes: RehearsalProcesses
+): Promise<Readonly<{ tabs: readonly OldTab[]; beforeDeploy: readonly RehearsalTabStep[]; }>> {
+    const tabs: OldTab[] = [];
+    for (const name of input.browsers) {
+        const browser = await BROWSER_TYPES.get(name)!.launch();
+        processes.browsers.push(browser);
+        tabs.push(...await openOldTabs(input, browser, name));
+    }
+    const beforeDeploy = await Promise.all(tabs.map(async (tab) => ({
+        browser: tab.browser,
+        variant: tab.variant,
+        send: await sendRehearsalNote(tab.page, 'before-deploy'),
+        log: await readRehearsalPageLog(tab.page)
+    })));
+    return { tabs, beforeDeploy };
+}
+
+/** Phase two, the deploy: stop the previous SPA and API, then start the new build on the same ports and database. */
+async function deployNext(
+    input: RehearsalRunInput,
+    processes: RehearsalProcesses,
+    serving: Readonly<{ url: string; api: ManagedApiServer; spa: ChildProcess; }>
+): Promise<AlmUpgradeRehearsalRecord['deploy']> {
+    const stopStartedAtMs = Date.now();
+    await stopSpa(serving.spa);
+    await stopApi(serving.api);
+    await startApi(input, processes, { build: input.next, url: serving.url, label: 'new' });
+    await startSpa(input, processes, { build: input.next, label: 'new' });
+    const newBuildServingAtMs = Date.now();
+    return { stopStartedAtMs, newBuildServingAtMs, downMs: newBuildServingAtMs - stopStartedAtMs };
+}
+
+/** Phase three: what the open tabs state after the deploy, what a new tab states, and what the old tabs state then. */
+async function observeAfterDeploy(
+    input: RehearsalRunInput,
+    tabs: readonly OldTab[],
+    stopStartedAtMs: number
+): Promise<Pick<AlmUpgradeRehearsalRecord, 'afterDeploy' | 'newTabs' | 'oldTabsAfterReclaim'>> {
+    const afterDeploy = await Promise.all(tabs.map(async (tab) => {
+        const log = await waitForSignal(tab.page, 'server-build-newer', SIGNAL_WAIT_MS);
+        const send = await sendRehearsalNote(tab.page, 'after-deploy-before-new-tab');
+        return { browser: tab.browser, variant: tab.variant, log, send };
+    }));
+    const newTabs: RehearsalTabStep[] = [];
+    for (const tab of tabs) {
+        newTabs.push(await openNewTab(input, tab));
+    }
+    const oldTabsAfterReclaim = await Promise.all(tabs.map((tab) => observeOldTabAfterReclaim(tab, stopStartedAtMs)));
+    return { afterDeploy, newTabs, oldTabsAfterReclaim };
+}
+
+/** Reads the log once more after a settle, so a second storage-reclaimed signal is in the record. */
+async function observeOldTabAfterReclaim(tab: OldTab, stopStartedAtMs: number): Promise<RehearsalOldTabEnd> {
+    const send = await sendRehearsalNote(tab.page, 'old-tab-after-reclaim');
+    await waitForSignal(tab.page, 'storage-reclaimed', RECLAIM_SIGNAL_WAIT_MS);
+    await sleep(RECLAIM_SETTLE_MS);
+    const log = await readRehearsalPageLog(tab.page);
+    const navigationsAfterDeploy = tab.errors.navigationsAtMs.filter((at) => at >= stopStartedAtMs).length;
+    return { browser: tab.browser, variant: tab.variant, send, log, navigationsAfterDeploy };
+}
+
 async function runRehearsal(
-    url: string,
-    runtimes: Readonly<{ previous: string; next: string; }>
+    input: RehearsalRunInput,
+    processes: RehearsalProcesses,
+    url: string
 ): Promise<RehearsalRun> {
-    let api = startApi(previous, url, 'previous');
-    await api.startup;
-    let spa = await startSpa(previous);
-    const browsers: Browser[] = [];
     try {
-        const previousServerBuild = await readServerBuild();
-        const tabs: OldTab[] = [];
-        for (const name of options.browsers!.split(',')) {
-            const browser = await BROWSER_TYPES[name]!.launch();
-            browsers.push(browser);
-            tabs.push(...await openOldTabs(browser, name, runtimes.previous));
-        }
-        const beforeDeploy = await Promise.all(tabs.map(async (tab) => ({
-            browser: tab.browser,
-            variant: tab.variant,
-            send: await sendRehearsalNote(tab.page, 'before-deploy'),
-            log: await readRehearsalPageLog(tab.page)
-        })));
-
-        const stopStartedAtMs = Date.now();
-        await stopSpa(spa);
-        await stopManagedApiServer(api.child, 'graceful');
-        await api.streamsDrained;
-        api = startApi(next, url, 'new');
-        await api.startup;
-        spa = await startSpa(next);
-        const newBuildServingAtMs = Date.now();
-        const newServerBuild = await readServerBuild();
-
-        const afterDeploy = await Promise.all(tabs.map(async (tab) => {
-            const log = await waitForSignal(tab.page, 'server-build-newer', SIGNAL_WAIT_MS);
-            const send = await sendRehearsalNote(tab.page, 'after-deploy-before-new-tab');
-            return { browser: tab.browser, variant: tab.variant, log, send };
-        }));
-        const newTabs: RehearsalTabStep[] = [];
-        for (const tab of tabs) {
-            newTabs.push(await openNewTab(tab, runtimes.next));
-        }
-        const oldTabsAfterReclaim = await Promise.all(tabs.map(async (tab) => {
-            const send = await sendRehearsalNote(tab.page, 'old-tab-after-reclaim');
-            const log = await waitForSignal(tab.page, 'storage-reclaimed', RECLAIM_SIGNAL_WAIT_MS);
-            const navigationsAfterDeploy = tab.errors.navigationsAtMs.filter((at) => at >= stopStartedAtMs).length;
-            return { browser: tab.browser, variant: tab.variant, send, log, navigationsAfterDeploy };
-        }));
+        const api = await startApi(input, processes, { build: input.previous, url, label: 'previous' });
+        const spa = await startSpa(input, processes, { build: input.previous, label: 'previous' });
+        const previousServerBuild = await readServerBuild(input.apiBaseUrl);
+        const { tabs, beforeDeploy } = await openTabsAndSend(input, processes);
+        const deploy = await deployNext(input, processes, { url, api, spa });
+        const newServerBuild = await readServerBuild(input.apiBaseUrl);
+        const observed = await observeAfterDeploy(input, tabs, deploy.stopStartedAtMs);
         return {
             record: {
-                previous: { id: previous.id, committedAtEpochMs: previous.committedAtEpochMs },
-                next: { id: next.id, committedAtEpochMs: next.committedAtEpochMs },
-                previousSchemaId: schemaIds.previous,
-                nextSchemaId: schemaIds.next,
+                browsers: input.browsers,
+                previous: { id: input.previous.id, committedAtEpochMs: input.previous.committedAtEpochMs },
+                next: { id: input.next.id, committedAtEpochMs: input.next.committedAtEpochMs },
+                previousSchemaId: input.schemaIds.previous,
+                nextSchemaId: input.schemaIds.next,
                 previousServerBuild,
                 newServerBuild,
-                deploy: { stopStartedAtMs, newBuildServingAtMs, downMs: newBuildServingAtMs - stopStartedAtMs },
+                deploy,
                 beforeDeploy,
-                afterDeploy,
-                newTabs,
-                oldTabsAfterReclaim
+                ...observed
             },
             pageErrors: tabs.map((tab) => ({ browser: tab.browser, variant: tab.variant, errors: tab.errors }))
         };
     }
     finally {
-        await Promise.allSettled(browsers.map((browser) => browser.close()));
-        await stopSpa(spa);
-        await stopManagedApiServer(api.child, 'graceful');
-        await api.streamsDrained;
+        await stopRehearsalProcesses(processes);
     }
 }
 
-/** How long the script waits for each signal before it records its absence; a bound of the script, not of ALM. */
-const SIGNAL_WAIT_MS = 90_000;
-const RECLAIM_SIGNAL_WAIT_MS = 10_000;
+/** The run's input from its arguments and environment, refused before anything starts when it cannot run. */
+async function readRunInput(): Promise<RehearsalRunInput> {
+    const { values: options } = parseArgs({
+        options: {
+            previous: { type: 'string' },
+            new: { type: 'string' },
+            'api-port': { type: 'string', default: '19690' },
+            'spa-port': { type: 'string', default: '19691' },
+            'artifact-dir': { type: 'string', default: 'tmp/alm-upgrade-rehearsal' },
+            browsers: { type: 'string', default: 'chromium,webkit,firefox' }
+        }
+    });
+    assert.ok(options.previous && options.new, 'Pass --previous=<checkout> and --new=<checkout>.');
+    const browsers = readBrowserNames(options.browsers);
+    const databaseUrl = process.env.DATABASE_URL;
+    assert.ok(databaseUrl, 'Export DATABASE_URL, a PostgreSQL server the rehearsal creates its own database on.');
+    const builds = await readBuilds(options.previous, options.new);
+    const apiPort = Number(options['api-port']);
+    const spaPort = Number(options['spa-port']);
+    const artifactDir = resolve(options['artifact-dir'], new Date().toISOString().replaceAll(':', '-'));
+    await mkdir(artifactDir, { recursive: true });
+    return {
+        databaseUrl,
+        ...builds,
+        browsers,
+        apiPort,
+        spaPort,
+        apiBaseUrl: `http://127.0.0.1:${apiPort}`,
+        spaBaseUrl: `http://127.0.0.1:${spaPort}`,
+        artifactDir
+    };
+}
 
-const schemaIds = { previous: await readSchemaId(previous), next: await readSchemaId(next) };
-assert.notEqual(schemaIds.previous, schemaIds.next, 'The new build must bump AL_ADMISSION_SCHEMA_ID.');
-buildSpa(previous);
-buildSpa(next);
-const runtimes = { previous: await bundleRehearsalRuntime(previous), next: await bundleRehearsalRuntime(next) };
-const run = await withManagedPostgresRunDatabase(databaseUrl, 'alm-upgrade-rehearsal', async (url) => {
-    await migrate(previous, url);
-    return await runRehearsal(url, runtimes);
+/** Both checkouts' builds and schema ids, each SPA built and each browser runtime bundled. */
+async function readBuilds(
+    previousRoot: string,
+    nextRoot: string
+): Promise<Pick<RehearsalRunInput, 'previous' | 'next' | 'schemaIds' | 'runtimes'>> {
+    const previous = readBuild(previousRoot);
+    const next = readBuild(nextRoot);
+    assert.ok(
+        next.committedAtEpochMs > previous.committedAtEpochMs,
+        'The new build must be committed after the previous.'
+    );
+    const schemaIds = { previous: await readSchemaId(previous), next: await readSchemaId(next) };
+    assert.notEqual(schemaIds.previous, schemaIds.next, 'The new build must bump AL_ADMISSION_SCHEMA_ID.');
+    buildSpa(previous);
+    buildSpa(next);
+    const runtimes = { previous: await bundleRehearsalRuntime(previous), next: await bundleRehearsalRuntime(next) };
+    return { previous, next, schemaIds, runtimes };
+}
+
+const input = await readRunInput();
+const processes: RehearsalProcesses = { apis: [], spas: [], browsers: [] };
+initInterruptStop(processes);
+const run = await withManagedPostgresRunDatabase(input.databaseUrl, 'alm-upgrade-rehearsal', async (url) => {
+    writeDatabaseMigrations(input.previous, url);
+    return await runRehearsal(input, processes, url);
 });
 const checks = computeAlmUpgradeRehearsalChecks(run.record);
-const recordPath = join(artifactDir, 'rehearsal.json');
+const recordPath = join(input.artifactDir, 'rehearsal.json');
 await writeFile(recordPath, JSON.stringify({ ...run, checks }, null, 2));
 for (const check of checks) {
     console.log(

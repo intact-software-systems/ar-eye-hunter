@@ -1,5 +1,7 @@
+import { RALLAR_NOT_CONNECTED_MESSAGE } from '../../../packages/shared-web/browser/connection/browser-transport-runtime.ts';
 import type { RallarPageReloadSignal } from '../../../packages/shared-web/browser/page-reload/rallar-page-reload-facade.ts';
 import type { ALDeliveryFailure } from '../../../packages/shared/alm/delivery/al-delivery-failure.ts';
+import type { ALDeliveryState } from '../../../packages/shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALStorageEvent } from '../../../packages/shared/alm/storage/al-storage-event.ts';
 import type { PlatformBuild } from '../../../packages/shared/api/api-config.ts';
 
@@ -22,14 +24,22 @@ export interface RehearsalLog {
     readonly socket: Readonly<{ isOpen: boolean; reconnectAttempts: number; }>;
 }
 
-export interface RehearsalSend {
-    readonly kind: 'settled' | 'refused-at-call';
-    readonly state?: string;
-    readonly admittedDurable?: boolean;
-    readonly failure?: ALDeliveryFailure | null;
-    readonly elapsedMs: number;
-    readonly message?: string;
-}
+/**
+ * A send the delivery handle settled, one the call itself refused, or none because the page no longer holds the
+ * rehearsal's probe: it navigated or reloaded since the probe was installed.
+ */
+export type RehearsalSend =
+    | Readonly<{
+        kind: 'settled';
+        state: ALDeliveryState;
+        admittedDurable: boolean;
+        failure: ALDeliveryFailure | null;
+        elapsedMs: number;
+    }>
+    | Readonly<{ kind: 'refused-at-call'; errorName: string; message: string; elapsedMs: number; }>
+    | Readonly<{ kind: 'probe-gone'; }>;
+
+export const REHEARSAL_VARIANTS: readonly RehearsalVariant[] = ['other-login', 'same-login'];
 
 /**
  * `other-login`: the new tab logs in as another user on the same origin. `same-login`: the new tab connects on the
@@ -41,7 +51,8 @@ export interface RehearsalTabStep {
     readonly browser: string;
     readonly variant: RehearsalVariant;
     readonly send: RehearsalSend;
-    readonly log: RehearsalLog;
+    /** Null when the page no longer holds the rehearsal's probe, as after a navigation or a reload. */
+    readonly log: RehearsalLog | null;
 }
 
 export interface RehearsalOldTabEnd extends RehearsalTabStep {
@@ -50,6 +61,8 @@ export interface RehearsalOldTabEnd extends RehearsalTabStep {
 }
 
 export interface AlmUpgradeRehearsalRecord {
+    /** The browsers the run opened tabs in; each step holds one tab per browser and variant. */
+    readonly browsers: readonly string[];
     readonly previous: PlatformBuild;
     readonly next: PlatformBuild;
     readonly previousSchemaId: string;
@@ -75,17 +88,28 @@ export interface RehearsalCheck {
 /** Holds a rehearsal record to what `docs/rallar-alm-upgrade-rule.md` states; computes, decides nothing else. */
 export function computeAlmUpgradeRehearsalChecks(record: AlmUpgradeRehearsalRecord): readonly RehearsalCheck[] {
     return [
+        toCheck(
+            'tabs-present',
+            'Each step holds exactly one tab per browser the run names and per variant.',
+            [
+                ...(record.browsers.length === 0 ? ['no browsers'] : []),
+                ...toMissingTabs('beforeDeploy', record.browsers, record.beforeDeploy),
+                ...toMissingTabs('afterDeploy', record.browsers, record.afterDeploy),
+                ...toMissingTabs('newTabs', record.browsers, record.newTabs),
+                ...toMissingTabs('oldTabsAfterReclaim', record.browsers, record.oldTabsAfterReclaim)
+            ]
+        ),
         toCheck('builds-stated', 'The API and each page state the build they were started or built from.', [
             ...(isSameBuild(record.previousServerBuild, record.previous) ? [] : ['previous API']),
             ...(isSameBuild(record.newServerBuild, record.next) ? [] : ['new API']),
-            ...findTabs(record.beforeDeploy, (tab) => isSameBuild(tab.log.pageBuild, record.previous)),
-            ...findTabs(record.newTabs, (tab) => isSameBuild(tab.log.pageBuild, record.next))
+            ...toFailingTabs(record.beforeDeploy, (log) => isSameBuild(log.pageBuild, record.previous)),
+            ...toFailingTabs(record.newTabs, (log) => isSameBuild(log.pageBuild, record.next))
         ]),
         toCheck(
             'open-tab-told-to-reload',
             'An open tab of the previous build signals server-build-newer, naming both builds, once.',
-            findTabs(record.afterDeploy, (tab) => {
-                const signals = tab.log.signals.filter((signal) => signal.reason === 'server-build-newer');
+            toFailingTabs(record.oldTabsAfterReclaim, (log) => {
+                const signals = log.signals.filter((signal) => signal.reason === 'server-build-newer');
                 const [signal] = signals;
                 return signals.length === 1 && signal?.reason === 'server-build-newer' &&
                     isSameBuild(signal.pageBuild, record.previous) && isSameBuild(signal.serverBuild, record.next);
@@ -94,16 +118,16 @@ export function computeAlmUpgradeRehearsalChecks(record: AlmUpgradeRehearsalReco
         toCheck(
             'old-tab-sends-across-deploy',
             'Messaging keeps running while the page is out of date: a durable send is acknowledged.',
-            findTabs(record.afterDeploy, (tab) => isAcknowledgedDurable(tab.send))
+            toFailingTabs(record.afterDeploy, (_log, send) => isAcknowledgedDurable(send))
         ),
         toCheck(
             'new-tab-reclaims',
             'A new tab\'s first open empties the previous build\'s database, states the schema it found, and sends.',
-            findTabs(
+            toFailingTabs(
                 record.newTabs,
-                (tab) =>
-                    isAcknowledgedDurable(tab.send) &&
-                    tab.log.storage.some((entry) =>
+                (log, send) =>
+                    isAcknowledgedDurable(send) &&
+                    log.storage.some((entry) =>
                         entry.kind === 'reset' && entry.event.reason === 'schema-mismatch' &&
                         entry.event.foundSchemaId === record.previousSchemaId
                     )
@@ -112,30 +136,33 @@ export function computeAlmUpgradeRehearsalChecks(record: AlmUpgradeRehearsalReco
         toCheck(
             'old-tab-superseded',
             'The old tab\'s next durable send fails storage-unavailable, superseded, and it signals storage-reclaimed.',
-            findTabs(
+            toFailingTabs(
                 record.oldTabsAfterReclaim.filter((tab) => tab.variant === 'other-login'),
-                (tab) =>
-                    tab.send.kind === 'settled' && tab.send.state === 'failed' &&
-                    tab.send.failure?.kind === 'storage-unavailable' && tab.send.failure.cause === 'superseded' &&
-                    tab.log.storage.some((entry) =>
+                (log, send) =>
+                    send.kind === 'settled' && send.state === 'failed' &&
+                    send.failure?.kind === 'storage-unavailable' && send.failure.cause === 'superseded' &&
+                    log.storage.some((entry) =>
                         entry.kind === 'health' && entry.status === 'failing' &&
                         entry.lastFailure?.cause === 'superseded'
                     ) &&
-                    tab.log.signals.filter((signal) => signal.reason === 'storage-reclaimed').length === 1
+                    log.signals.filter((signal) => signal.reason === 'storage-reclaimed').length === 1
             )
         ),
         toCheck(
             'same-session-tab-replaced',
             'The tab that connects last replaces the other tab of its session, which then refuses a send (#1070).',
-            findTabs(
+            toFailingTabs(
                 record.oldTabsAfterReclaim.filter((tab) => tab.variant === 'same-login'),
-                (tab) => tab.send.kind === 'refused-at-call' && (tab.send.message ?? '').includes('not connected')
+                (_log, send) => send.kind === 'refused-at-call' && send.message === RALLAR_NOT_CONNECTED_MESSAGE
             )
         ),
         toCheck(
             'no-tab-reloaded-by-itself',
             'The platform signals and never reloads a page itself; the rehearsal page does not reload on it.',
-            findTabs(record.oldTabsAfterReclaim, (tab) => tab.navigationsAfterDeploy === 0)
+            toFailingTabs(
+                record.oldTabsAfterReclaim,
+                (_log, send, tab) => send.kind !== 'probe-gone' && tab.navigationsAfterDeploy === 0
+            )
         )
     ];
 }
@@ -144,8 +171,21 @@ function toCheck(id: string, statement: string, failures: readonly string[]): Re
     return { id, statement, passed: failures.length === 0, failures };
 }
 
-function findTabs<Tab extends RehearsalTabStep>(tabs: readonly Tab[], holds: (tab: Tab) => boolean): string[] {
-    return tabs.filter((tab) => !holds(tab)).map((tab) => `${tab.browser} ${tab.variant}`);
+/** A tab whose page lost the probe fails every check that reads its log. */
+function toFailingTabs<Tab extends RehearsalTabStep>(
+    tabs: readonly Tab[],
+    holds: (log: RehearsalLog, send: RehearsalSend, tab: Tab) => boolean
+): string[] {
+    return tabs.filter((tab) => tab.log === null || !holds(tab.log, tab.send, tab))
+        .map((tab) => `${tab.browser} ${tab.variant}`);
+}
+
+function toMissingTabs(step: string, browsers: readonly string[], tabs: readonly RehearsalTabStep[]): string[] {
+    const expected = browsers.flatMap((browser) => REHEARSAL_VARIANTS.map((variant) => `${browser} ${variant}`));
+    const found = tabs.map((tab) => `${tab.browser} ${tab.variant}`);
+    return [...new Set([...expected, ...found])]
+        .filter((key) => !expected.includes(key) || found.filter((entry) => entry === key).length !== 1)
+        .map((key) => `${step} ${key}`);
 }
 
 function isAcknowledgedDurable(send: RehearsalSend): boolean {

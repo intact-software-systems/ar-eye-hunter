@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
     computeAlmUpgradeRehearsalChecks,
     type AlmUpgradeRehearsalRecord,
+    type RehearsalSend,
     type RehearsalSignal,
     type RehearsalStorageEvent
 } from '../../../../tests/playwright/alm-upgrade-rehearsal/compute-alm-upgrade-rehearsal-checks.ts';
+import { RALLAR_NOT_CONNECTED_MESSAGE } from '../../../shared-web/browser/connection/browser-transport-runtime.ts';
 
 const PREVIOUS = { id: 'a'.repeat(40), committedAtEpochMs: 1_000 };
 const NEXT = { id: 'b'.repeat(40), committedAtEpochMs: 2_000 };
@@ -34,8 +36,26 @@ const NEWER: RehearsalSignal = {
     serverBuild: NEXT
 };
 const RECLAIMED: RehearsalSignal = { atEpochMs: SERVING_AT + 16_000, reason: 'storage-reclaimed', pageBuild: PREVIOUS };
-const ACKNOWLEDGED = { kind: 'settled', state: 'acknowledged', admittedDurable: true, failure: null, elapsedMs: 50 } as const;
-const SUPERSEDED_FAILURE = { kind: 'storage-unavailable', cause: 'superseded' } as const;
+const ACKNOWLEDGED: RehearsalSend = {
+    kind: 'settled',
+    state: 'acknowledged',
+    admittedDurable: true,
+    failure: null,
+    elapsedMs: 50
+};
+const SUPERSEDED_SEND: RehearsalSend = {
+    kind: 'settled',
+    state: 'failed',
+    admittedDurable: false,
+    failure: { kind: 'storage-unavailable', cause: 'superseded' },
+    elapsedMs: 50
+};
+const NOT_CONNECTED: RehearsalSend = {
+    kind: 'refused-at-call',
+    errorName: 'Error',
+    message: RALLAR_NOT_CONNECTED_MESSAGE,
+    elapsedMs: 0
+};
 const RESET = {
     atEpochMs: SERVING_AT + 15_000,
     kind: 'reset',
@@ -62,6 +82,7 @@ function createPassingRecord(): AlmUpgradeRehearsalRecord {
     const tab = { browser: 'chromium', variant: 'other-login' } as const;
     const sameLogin = { browser: 'chromium', variant: 'same-login' } as const;
     return {
+        browsers: ['chromium'],
         previous: PREVIOUS,
         next: NEXT,
         previousSchemaId: 'previous-schema',
@@ -84,13 +105,13 @@ function createPassingRecord(): AlmUpgradeRehearsalRecord {
         oldTabsAfterReclaim: [
             {
                 ...tab,
-                send: { kind: 'settled', state: 'failed', failure: SUPERSEDED_FAILURE, elapsedMs: 50 },
+                send: SUPERSEDED_SEND,
                 log: toLog({ build: PREVIOUS, signals: [NEWER, RECLAIMED], storage: [SUPERSEDED_HEALTH] }),
                 navigationsAfterDeploy: 0
             },
             {
                 ...sameLogin,
-                send: { kind: 'refused-at-call', elapsedMs: 0, message: 'Error: Rallar is not connected.' },
+                send: NOT_CONNECTED,
                 log: toLog({ build: PREVIOUS, signals: [NEWER] }),
                 navigationsAfterDeploy: 0
             }
@@ -107,6 +128,7 @@ describe('computeAlmUpgradeRehearsalChecks', () => {
         const checks = computeAlmUpgradeRehearsalChecks(createPassingRecord());
 
         expect(checks.map((check) => check.id)).toEqual([
+            'tabs-present',
             'builds-stated',
             'open-tab-told-to-reload',
             'old-tab-sends-across-deploy',
@@ -118,24 +140,66 @@ describe('computeAlmUpgradeRehearsalChecks', () => {
         expect(checks.filter((check) => !check.passed)).toEqual([]);
     });
 
+    it('fails the tabs check when the record holds no tabs at all', () => {
+        const record = createPassingRecord();
+
+        expect(findFailed({ ...record, beforeDeploy: [], afterDeploy: [], newTabs: [], oldTabsAfterReclaim: [] }))
+            .toEqual(['tabs-present']);
+    });
+
+    it('fails the tabs check when a step misses a variant or a named browser', () => {
+        const record = createPassingRecord();
+        const [first] = record.newTabs;
+
+        expect(findFailed({ ...record, newTabs: [first!] })).toEqual(['tabs-present']);
+        expect(computeAlmUpgradeRehearsalChecks({ ...record, browsers: ['chromium', 'webkit'] })[0]!.failures)
+            .toEqual([
+                'beforeDeploy webkit other-login',
+                'beforeDeploy webkit same-login',
+                'afterDeploy webkit other-login',
+                'afterDeploy webkit same-login',
+                'newTabs webkit other-login',
+                'newTabs webkit same-login',
+                'oldTabsAfterReclaim webkit other-login',
+                'oldTabsAfterReclaim webkit same-login'
+            ]);
+    });
+
+    it('fails the tabs check when a step holds a tab twice', () => {
+        const record = createPassingRecord();
+        const [first, second] = record.newTabs;
+
+        expect(findFailed({ ...record, newTabs: [first!, second!, first!] })).toEqual(['tabs-present']);
+    });
+
     it('fails the signal check when an open tab hears no newer server build', () => {
         const record = createPassingRecord();
-        const [first, second] = record.afterDeploy;
+        const [first, second] = record.oldTabsAfterReclaim;
+        const log = toLog({ build: PREVIOUS, signals: [RECLAIMED], storage: [SUPERSEDED_HEALTH] });
 
-        expect(findFailed({
-            ...record,
-            afterDeploy: [{ ...first!, log: toLog({ build: PREVIOUS }) }, second!]
-        })).toEqual(['open-tab-told-to-reload']);
+        expect(findFailed({ ...record, oldTabsAfterReclaim: [{ ...first!, log }, second!] }))
+            .toEqual(['open-tab-told-to-reload']);
     });
 
     it('fails the signal check when the signal names another server build', () => {
         const record = createPassingRecord();
-        const [first, second] = record.afterDeploy;
+        const [first, second] = record.oldTabsAfterReclaim;
         const wrong = { ...NEWER, serverBuild: PREVIOUS };
 
         expect(findFailed({
             ...record,
-            afterDeploy: [{ ...first!, log: toLog({ build: PREVIOUS, signals: [wrong] }) }, second!]
+            oldTabsAfterReclaim: [first!, { ...second!, log: toLog({ build: PREVIOUS, signals: [wrong] }) }]
+        })).toEqual(['open-tab-told-to-reload']);
+    });
+
+    it('fails the signal check when the tab\'s full history holds the signal twice', () => {
+        const record = createPassingRecord();
+        const [first, second] = record.oldTabsAfterReclaim;
+        const twice = { ...NEWER, atEpochMs: NEWER.atEpochMs + 30_000 };
+
+        expect(findFailed({
+            ...record,
+            oldTabsAfterReclaim: [first!, { ...second!, log: toLog({ build: PREVIOUS, signals: [NEWER, twice] }) }]
         })).toEqual(['open-tab-told-to-reload']);
     });
 
@@ -180,6 +244,37 @@ describe('computeAlmUpgradeRehearsalChecks', () => {
             .toEqual(['old-tab-superseded']);
     });
 
+    it('fails the superseded check when the send fails for another cause', () => {
+        const record = createPassingRecord();
+        const [first, second] = record.oldTabsAfterReclaim;
+        const closed: RehearsalSend = {
+            ...SUPERSEDED_SEND,
+            kind: 'settled',
+            failure: { kind: 'storage-unavailable', cause: 'closed' }
+        };
+
+        expect(findFailed({ ...record, oldTabsAfterReclaim: [{ ...first!, send: closed }, second!] }))
+            .toEqual(['old-tab-superseded']);
+    });
+
+    it('fails the superseded check when the old tab\'s store reports no failing health', () => {
+        const record = createPassingRecord();
+        const [first, second] = record.oldTabsAfterReclaim;
+        const log = toLog({ build: PREVIOUS, signals: [NEWER, RECLAIMED] });
+
+        expect(findFailed({ ...record, oldTabsAfterReclaim: [{ ...first!, log }, second!] }))
+            .toEqual(['old-tab-superseded']);
+    });
+
+    it('fails the replacement check when the same session\'s old tab is refused for another reason', () => {
+        const record = createPassingRecord();
+        const [first, second] = record.oldTabsAfterReclaim;
+        const other: RehearsalSend = { ...NOT_CONNECTED, kind: 'refused-at-call', message: 'Room is closed.' };
+
+        expect(findFailed({ ...record, oldTabsAfterReclaim: [first!, { ...second!, send: other }] }))
+            .toEqual(['same-session-tab-replaced']);
+    });
+
     it('fails the replacement check when the same session\'s old tab still sends', () => {
         const record = createPassingRecord();
         const [first, second] = record.oldTabsAfterReclaim;
@@ -191,7 +286,7 @@ describe('computeAlmUpgradeRehearsalChecks', () => {
     it('fails the sends check when an old tab\'s send across the deploy is not acknowledged', () => {
         const record = createPassingRecord();
         const [first, second] = record.afterDeploy;
-        const failed = { kind: 'settled', state: 'failed', failure: null, elapsedMs: 50 } as const;
+        const failed: RehearsalSend = { ...SUPERSEDED_SEND, kind: 'settled', failure: null };
 
         expect(findFailed({ ...record, afterDeploy: [{ ...first!, send: failed }, second!] }))
             .toEqual(['old-tab-sends-across-deploy']);
@@ -203,5 +298,17 @@ describe('computeAlmUpgradeRehearsalChecks', () => {
 
         expect(findFailed({ ...record, oldTabsAfterReclaim: [{ ...first!, navigationsAfterDeploy: 1 }, second!] }))
             .toEqual(['no-tab-reloaded-by-itself']);
+    });
+
+    it('fails the reload check when an old tab lost its probe, as a reload would', () => {
+        const record = createPassingRecord();
+        const [first, second] = record.oldTabsAfterReclaim;
+        const gone = { ...second!, send: { kind: 'probe-gone' } as const, log: null };
+
+        expect(findFailed({ ...record, oldTabsAfterReclaim: [first!, gone] })).toEqual([
+            'open-tab-told-to-reload',
+            'same-session-tab-replaced',
+            'no-tab-reloaded-by-itself'
+        ]);
     });
 });

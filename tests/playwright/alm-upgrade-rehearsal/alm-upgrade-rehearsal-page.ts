@@ -39,7 +39,13 @@ export async function connectRehearsalPage(
     input: RehearsalPageConnectInput
 ): Promise<RehearsalPageConnection> {
     await page.addScriptTag({ content: input.runtime });
-    return await page.evaluate(async ({ probe, runtimeGlobal, apiBaseUrl, login, roomId, topicId, typeId }) => {
+    await installRehearsalProbe(page, input.apiBaseUrl);
+    return await joinRehearsalRoom(page, input);
+}
+
+/** Installs the probe: the build's facade, configured, and the signals, storage events and rejections it hears. */
+async function installRehearsalProbe(page: Page, apiBaseUrl: string): Promise<void> {
+    await page.evaluate(({ probe, runtimeGlobal, apiBaseUrl: baseUrl }) => {
         const { rallar, getPageBuild }: RehearsalRuntime = Reflect.get(globalThis, runtimeGlobal);
         const signals: RehearsalSignal[] = [];
         const storage: RehearsalStorageEvent[] = [];
@@ -50,7 +56,7 @@ export async function connectRehearsalPage(
         rallar.pageReload.onSignal((signal) => {
             signals.push({ atEpochMs: Date.now(), ...signal });
         });
-        rallar.configure({ apiBaseUrl });
+        rallar.configure({ apiBaseUrl: baseUrl });
         rallar.setDefaults({
             applicationId: 'ar-eye-hunter',
             workspaceId: 'default',
@@ -60,6 +66,15 @@ export async function connectRehearsalPage(
                 }
             }
         });
+        Reflect.set(globalThis, probe, { rallar, signals, storage, unhandledRejections, pageBuild: getPageBuild() });
+    }, { probe: PROBE, runtimeGlobal: REHEARSAL_RUNTIME_GLOBAL, apiBaseUrl });
+}
+
+/** Logs in or reuses the stored session, connects, creates or joins the room, and adds its note channel to the probe. */
+async function joinRehearsalRoom(page: Page, input: RehearsalPageConnectInput): Promise<RehearsalPageConnection> {
+    return await page.evaluate(async ({ probe, login, roomId, topicId, typeId }) => {
+        const installed = Reflect.get(globalThis, probe);
+        const { rallar }: Pick<RehearsalRuntime, 'rallar'> = installed;
         if (login !== 'stored') {
             await rallar.auth.registerAndLogin({ ...login, displayName: login.username });
         }
@@ -68,7 +83,7 @@ export async function connectRehearsalPage(
         const snapshot = roomId === undefined
             ? await rallar.rooms.create({ displayName: 'ALM upgrade rehearsal', joinMode: 'open', timeoutMs: 20_000 })
             : await rallar.rooms.join(roomId, { timeoutMs: 20_000, maxAttempts: 3 });
-        const notes = rallar.messages.room<{ marker: string; }>({
+        installed.notes = rallar.messages.room<{ marker: string; }>({
             roomId: snapshot.group.groupId,
             topicId,
             typeId,
@@ -76,37 +91,25 @@ export async function connectRehearsalPage(
             access: 'members',
             durability: 'local-outbox'
         });
-        Reflect.set(globalThis, probe, {
-            rallar,
-            notes,
-            signals,
-            storage,
-            unhandledRejections,
-            pageBuild: getPageBuild()
-        });
         return { sessionId: rallar.session()!.sessionId, roomId: snapshot.group.groupId };
-    }, {
-        probe: PROBE,
-        runtimeGlobal: REHEARSAL_RUNTIME_GLOBAL,
-        apiBaseUrl: input.apiBaseUrl,
-        login: input.login,
-        roomId: input.roomId,
-        topicId: TOPIC_ID,
-        typeId: TYPE_ID
-    });
+    }, { probe: PROBE, login: input.login, roomId: input.roomId, topicId: TOPIC_ID, typeId: TYPE_ID });
 }
 
 /** One durable room note, waited on until it is acknowledged or ends otherwise. */
 export async function sendRehearsalNote(page: Page, marker: string): Promise<RehearsalSend> {
-    return await page.evaluate(async ({ probe, marker: text }) => {
-        const { notes } = Reflect.get(globalThis, probe);
+    return await page.evaluate(async ({ probe, marker: text }): Promise<RehearsalSend> => {
+        const installed = Reflect.get(globalThis, probe);
+        if (installed === undefined) {
+            return { kind: 'probe-gone' };
+        }
+        const { notes } = installed;
         const startedAtMs = Date.now();
         try {
             const handle = await notes.sendWs({ marker: text }, { ttlMs: 20_000 });
             const outcome = await handle.wait({ until: ['acknowledged'], timeoutMs: 30_000 });
             const { lifecycle } = outcome;
             return {
-                kind: 'settled' as const,
+                kind: 'settled',
                 state: lifecycle.state,
                 admittedDurable: lifecycle.evidence.admittedDurable,
                 failure: JSON.parse(JSON.stringify(lifecycle.evidence.failure ?? null)),
@@ -115,17 +118,23 @@ export async function sendRehearsalNote(page: Page, marker: string): Promise<Reh
         }
         catch (error) {
             return {
-                kind: 'refused-at-call' as const,
-                elapsedMs: Date.now() - startedAtMs,
-                message: error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+                kind: 'refused-at-call',
+                errorName: error instanceof Error ? error.name : typeof error,
+                message: error instanceof Error ? error.message : String(error),
+                elapsedMs: Date.now() - startedAtMs
             };
         }
     }, { probe: PROBE, marker });
 }
 
-export async function readRehearsalPageLog(page: Page): Promise<RehearsalLog> {
-    return await page.evaluate((probe) => {
-        const { rallar, signals, storage, unhandledRejections, pageBuild } = Reflect.get(globalThis, probe);
+/** Null when the page no longer holds the probe: it navigated or reloaded since the probe was installed. */
+export async function readRehearsalPageLog(page: Page): Promise<RehearsalLog | null> {
+    return await page.evaluate((probe): RehearsalLog | null => {
+        const installed = Reflect.get(globalThis, probe);
+        if (installed === undefined) {
+            return null;
+        }
+        const { rallar, signals, storage, unhandledRejections, pageBuild } = installed;
         const status = rallar.ws.status();
         return {
             pageBuild,
