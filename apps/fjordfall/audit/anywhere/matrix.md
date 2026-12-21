@@ -1,6 +1,15 @@
 # Anything, Anywhere · Full replay
 
-[Earlier repeat](repeat.md) · [Focused attempts and fixes](bank.md) · [Trial method](README.md) · [Scoring](../../../../plans/active/fjordfall-anything-anywhere.md#the-anything-anywhere-challenge)
+**40/40 on this run.** Each layout cleared the 9/10 threshold including all four required tasks. One attempt per goal and layout measures what happened on this build. It cannot estimate how often a new player will succeed.
+
+| Layout | Baseline | Earlier repeat | This run | Required 1, 5, 7, 10 |
+| --- | --- | --- | --- | --- |
+| Desktop | 4/10 | 8/10 | 10/10 | All passed |
+| Phone | 4/10 | 6/10 | 10/10 | All passed |
+| Landscape | 3/10 | 5/10 | 10/10 | All passed |
+| Tablet | 3/10 | 6/10 | 10/10 | All passed |
+
+[Baseline](baseline.md) · [Earlier repeat](repeat.md) · [Focused attempts and fixes](bank.md) · [Trial method](README.md) · [Scoring](../../../../plans/active/fjordfall-anything-anywhere.md#the-anything-anywhere-challenge)
 
 Use only first attempts from one production build at `71104da918`. Each explorer starts without prior context. No names of controls, recipes or feedback on results. The earlier diagnostics contribute zero points. A partial counts as a miss. Each layout needs nine successes and must pass 1, 5, 7 and 10.
 
@@ -43,3 +52,31 @@ Use only first attempts from one production build at `71104da918`. Each explorer
 | 8 | Phone | [Pass](matrix/n8p-4.jpg) | 53 775 | 7.9 | 3 | 0 | 20 | Move again first. One. Saved exact grassy spot beside water. No detour. |
 | 8 | Landscape | [Pass](matrix/n8w-5.jpg) | 661 246 | 11.4 | 4 | 0 | 29 | Move again first. One. Chose Water, tapped deeper water and confirmed. No detour. |
 | 8 | Tablet | [Pass](matrix/n8t-5.jpg) | 110 1153 | 7.5 | 6 | 0 | 30 | Move again first. One. Chose channel and kept as is. Needed second confirmation tap. |
+| 9 | Desktop | [Pass](matrix/n9d-7.jpg) | 577 467 | 7.9 | 25 | 0.6 | 62 | Create first. Two. Continue restored roof and Fill. Added walls, door and windows. Saved on paper. |
+| 9 | Phone | [Pass](matrix/n9p-8.jpg) | 108 605 | 8.2 | 17 | 0 | 70 | Create first. Two. Reopened roof with tool active. Added walls and door. Checked finished thumbnail after reopen. |
+| 9 | Landscape | [Pass](matrix/n9w-7.jpg) | 320 287 | 8.7 | 14 | 0 | 55 | Create first. Two. Reopened cat outline and finished fill and face on paper. |
+| 9 | Tablet | [Pass](matrix/n9t-9.jpg) | 311 679 | 8.4 | 20 | 0 | 65 | Create first. Two through recovery. Reopened roof, finished house, placed once on grass. |
+| 10 | Desktop | [Pass](matrix/n10d-16.jpg) | 564 454 | 8.7 | 56 | 6.65 | 177 | Create first. Fifteen. Flew triangle, drove truck, swam recoloured trout, walked cat, controlled worm. Worm blocked near cat at 0 km/h. |
+| 10 | Phone | [Pass](matrix/n10p-32.jpg) | 99 600 | 8.5 | 74 | 0 | 274 | Create first. Sixteen. Triangle stationary, accidental camera flight twice. Swam trout, flew plane, drove car, walked tree. Returned to triangle and used Powers to fly. |
+| 10 | Landscape | [Pass](matrix/n10w-19.jpg) | 323 286 | 10.6 | 49 | 3.67 | 187 | Create first. Fourteen. Explored stationary triangle, flew diamond, drove rectangle, swam edited trout, walked zigzag. Missed shifted toolbar, found Wake up. |
+| 10 | Tablet | [Pass](matrix/n10t-15.jpg) | 302 670 | 9.4 | 52 | 0 | 147 | Create first. Ten. Flew triangle, drove box, walked diamond, crawled hexagon, swam wedge. Reopened five. |
+
+## What the saves show
+
+- Fish homes were 6.08–6.30 m from the stone. Each explorer steered, kept the home deliberately and reopened with one swimmer. Both WebKit explorers used a letter after arrow keys failed to select a landmark. The screenshot harness cannot establish how the native picker feels on a phone.
+- Bird homes were on the pine around (5.5, 8.5). Flight left the perch intact. Several explorers could not distinguish that pine from a neighbour once the camera changed. One bird flew sideways.
+- Every house ended as one resident in the visible grass. Three explorers had to recover the view or correct a tree hit. The tablet explorer reported 27 camera taps. Three driving cameras ran into scenery. These successes still cost effort.
+- The landscape car switched to Float. The others kept Drive with Float. All four were afloat in the original world. All four invented shapes swam in Fjordfall. The four reversals restored the full starting swimmer including home, depth and personality.
+- For each pair of Pebbles, compare the resident by identity with the starting unstriped fish. Only that resident’s art and movement changed. All striped neighbours and all eight private records were unchanged. Gallery artwork can therefore still look orange after a resident changes colour.
+- Every wrong-spot attempt began with Move again and ended with the original identity and artwork in a different position. Three interrupted drawings finished on paper. Tablet placed one completed house. The placement and workshop interruption checks ran separately.
+- Playing with a stationary object includes exploring beside it, as in the prior repeat. Landscape did that with the triangle. On desktop the worm appeared stuck beside the cat. The two frames show a change of position even though the speed readout shows zero in both. On portrait, the explorer returned to the first triangle after two accidental camera flights. Counting inputs including creative work, that attempt took 74.
+
+## Remaining friction
+
+Prioritise keeping the intended spot visible during Focus, object moves and driving. Investigate tree occlusion and the side-on orientation of some generated wings and legs. Check touch steering and landmark selection in physical trials. The feature freeze stays in effect.
+
+## Offline verification
+
+The complete end-of-attempt and offline comparisons matched in all 40 trials. Compare world and resident IDs, drawings, full resident records, paper and private library records. Each final world for task 10 contained five distinct IDs and five different drawings. Representative offline views are linked for [desktop](matrix/n10d-offline.jpg), [phone](matrix/n10p-offline.jpg), [landscape](matrix/n10w-offline.jpg) and [tablet](matrix/n10t-offline.jpg). A camera view may omit residents outside the frame.
+
+The production build passed 2,777 unit tests, 245 browser checks with four desktop touch skips, 216 additional creation, rotation and recovery checks and 15 installation and offline checks. First visit measured 1,980,458 compressed response bytes locally. The browser checks supplement the independent trials and do not add points to them.

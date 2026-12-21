@@ -10,7 +10,7 @@ This is a product plan for improving existing tools. The [feature freeze](../../
 
 ## Implementation checkpoint
 
-The solo changes are on [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181). The discovery target remains **open**. In the first complete repeat, unaided agent successes rose from 14 to 25 out of 40. Desktop reached 8/10, portrait phone 6/10, landscape phone 5/10 and tablet 6/10. Every layout needs nine, including all four required tasks. The later repair attempts are separate observations.
+The solo changes are on [PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181). The [latest full replay](../../apps/fjordfall/audit/anywhere/matrix.md) met the agent discovery target. Desktop, portrait phone, landscape phone and tablet each reached **10/10**, including all four required tasks. Earlier runs scored 14 and 25 out of 40. The latest round clarified the hidden house landmark and specified the bank for walking. [Focused diagnostics and repairs](../../apps/fjordfall/audit/anywhere/bank.md) are separate from the score. The physical and human checks remain open.
 
 | Slices | Evidence |
 | --- | --- |

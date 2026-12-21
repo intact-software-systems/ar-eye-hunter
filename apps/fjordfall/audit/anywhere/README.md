@@ -1,5 +1,7 @@
 # Anything, Anywhere · First attempts
 
+[Latest full replay](matrix.md) · [Shore and flight fixes](bank.md)
+
 [Full challenge matrix and wrong turns](baseline.md) · [Repeat](repeat.md) · [Repair trials](recovery.md)
 
 [Challenge and scoring](../../../../plans/active/fjordfall-anything-anywhere.md#the-anything-anywhere-challenge) · [Choice of powers and placement](../../../../docs/decisions/fjordfall/fj178.md#fj178)
