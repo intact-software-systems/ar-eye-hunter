@@ -180,3 +180,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ176](fjordfall/fj176.md#fj176) Follow the chosen destination and unwind placement without losing work — In force
 - [FJ177](fjordfall/fj177.md#fj177) Measure unaided choices and recovery before simplifying each activity — In force
 - [FJ178](fjordfall/fj178.md#fj178) Choose powers and placement in either order for the same creation — In force
+- [FJ179](fjordfall/fj178.md#fj179) Simplify competing journeys by player intent and saved outcome — In force
