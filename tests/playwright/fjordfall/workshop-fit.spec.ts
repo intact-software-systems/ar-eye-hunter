@@ -94,7 +94,7 @@ test('large text leaves the workshop categories, Back and placement reachable af
     await name.blur();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.addStyleTag({ content: 'button, input {font-size:20px !important}' });
-    for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
+    for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }, { width: 480, height: 320 }]) {
         await page.setViewportSize(size);
         await picture(page, 'large-workshop-' + size.width);
         await fits(name);
@@ -103,6 +103,7 @@ test('large text leaves the workshop categories, Back and placement reachable af
             const action of [
                 'Home screen',
                 'Saved',
+                'Focus',
                 'Camera',
                 'Draw',
                 'Create 3D',

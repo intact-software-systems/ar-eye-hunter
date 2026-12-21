@@ -136,3 +136,11 @@ Both lantern consumers request beacon levels 0 through 2. Low draws the light wi
 The original Linux measurement was 2,002,040 bytes on Node 26.15.0. Local Node 26.15.1 used a different environment. The exact reason for the difference is unconfirmed. Recheck with a production build and the server-side response counts in `tests/playwright/fjordfall/first-visit.spec.ts`. Revisit the manifest if an additional quality setting or scene begins requesting the fourth level.
 
 The final local revision included the other layout corrections. All 59 selected browser regressions passed, plus 15 launch and offline checks at 1,979,560 bytes on all three projects. The test typecheck and changed-range test coupling check passed. These results precede the second remote run.
+
+### Narrow landscape and gesture follow-up
+
+In the [second run](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/50693943788) the only remaining Fjordfall browser failure was Camera readability across the three projects. The 568 × 320 screenshot showed extra width in Focus and clipping in Camera. Reproduced with DejaVu Sans regular and bold. Allow width according to each label. At 480 × 320 and 20px text the Camera label still needed 77 pixels in a 63-pixel box. Reserve space for both controls and let the navigation wrap above placement. Expanded the rotation test with that size and Focus. Twenty-four checks passed with each font setup, including the three enlarged-text cases.
+
+Gesture binding crossed the repository complexity threshold. Move the stroke choice alongside extension and completion. Update the live preview once for a changed local stroke. All 51 focused unit tests and 22 touch checks passed. The complete changed-style check, test selection and workspace typecheck passed locally. The unrelated Relic continuity job could not install its browser dependencies after the host package feed returned HTTP 403. Check the replacement run for that result.
+
+The 59-case browser rerun passed. The last local production build passed 15 first-visit and offline checks at 1,979,694 compressed bytes, 20,306 below the ceiling.

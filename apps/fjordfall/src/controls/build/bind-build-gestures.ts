@@ -14,6 +14,7 @@ import { SculptCursor } from './sculpt-cursor.ts';
 import {
     extendStroke,
     finishStroke,
+    startStroke,
     type FaceStroke
 } from './surface-stroke.ts';
 
@@ -117,12 +118,15 @@ class BuildGestures {
         this.lastTap = undefined;
     }
     keyDown(event: KeyboardEvent) {
-        if (!this.cameraOnly && !this.contacts.size && this.cursor.key(event, this.gestures)) {
+        if (this.cameraOnly) {
+            return;
+        }
+        if (!this.contacts.size && this.cursor.key(event, this.gestures)) {
             this.aiming = true;
             return;
         }
         const shortcut = event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey;
-        if (this.cameraOnly || !shortcut) {
+        if (!shortcut) {
             return;
         }
         event.preventDefault();
@@ -171,15 +175,11 @@ class BuildGestures {
             return;
         }
         const { hit, partTool } = target;
-        this.stroke = startSculpting(studio, hit);
-        if (this.stroke && localSculpt(this.stroke.base)) {
+        this.stroke = startStroke(studio, hit, partTool);
+        if (this.stroke && 'item' in this.stroke && localSculpt(this.stroke.base)) {
             this.clearHold();
             scene.showSculptFootprint(this.stroke);
             this.cursor.show(this.stroke, event);
-            return;
-        }
-        if (partTool && partTool.object === hit.id && partTool.shape !== 'Orbit' && !partTool.pose) {
-            this.stroke = { tool: partTool, hits: [hit] };
         }
     }
 
@@ -198,10 +198,10 @@ class BuildGestures {
         }
         const stroke = this.stroke;
         if (stroke) {
-            const count = stroke.hits.length;
-            extendStroke(stroke, { previous, event }, this.gestures);
-            if (count !== stroke.hits.length && 'item' in stroke && localSculpt(stroke.base)) {
-                this.cursor.show(stroke, event);
+            const preview = extendStroke(stroke, { previous, event }, this.gestures);
+            if (preview) {
+                this.gestures.scene.showSculptFootprint(preview);
+                this.cursor.show(preview, event);
             }
             return;
         }

@@ -382,7 +382,8 @@
 }
 @media (orientation: landscape) and (max-height: 440px) {
     /* Fit the movement cue inside the shared 44px navigation row. */
-    .workshop-panel .workshop-actions:has(.choose-destination) { width: min(48.5vw, 300px, calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - 244px)); }
+    .studio.workshop { --action-width: min(48.5vw, 300px, calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - 244px)); }
+    .workshop-panel .workshop-actions:has(.choose-destination) { width: var(--action-width); }
     .workshop-panel .workshop-actions:has(.choose-destination) > button {
         padding: 0;
     }
@@ -422,12 +423,28 @@
     .studio.workshop .studio-bar .brand { flex-basis: max-content; }
 }
 @media (orientation: landscape) and (max-height: 440px) and (max-width: 640px) {
-    .studio.workshop { --camera-space: clamp(128px, 100vw - 392px, 176px); }
+    .studio.workshop { --camera-space: clamp(156px, 100vw - 392px, 176px); }
     .studio.workshop > header > nav:has(.try-draft) > button {
         flex: 0 0 46px;
         padding-inline: 0;
     }
     .studio.workshop > header > nav:has(.try-draft) > .create-tab { flex-basis: 60px; }
+}
+@media (orientation: landscape) and (max-height: 440px) and (max-width: 567px) {
+    .studio.workshop .studio-bar { gap: 0; }
+    .studio.workshop .studio-bar button:is(.go-home,.creation-back),
+    .studio.workshop .studio-bar .save button,
+    .studio.workshop .camera-trigger > button { font-weight: 500; }
+    .studio.workshop .camera-trigger { padding: 0; }
+    .workshop-panel .workshop-categories { gap: 1px; }
+    /* Enlarged navigation can wrap above the dock without pushing the Powers rail down. */
+    .studio.workshop > header > nav:has(.try-draft) {
+        width: calc(100% - var(--action-width));
+        height: 44px;
+        flex-wrap: wrap-reverse;
+        align-content: flex-start;
+    }
+    .studio.workshop > header > nav > :is(.try-draft,.help-button) { background: var(--panel); }
 }
 
 .workshop:has(.choose-destination) .studio-bar .brand .world-name { display: none; }

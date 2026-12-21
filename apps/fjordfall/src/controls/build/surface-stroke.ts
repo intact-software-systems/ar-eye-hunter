@@ -1,6 +1,6 @@
 import type { SceneHit } from '../../drawing/extrusion.ts';
 import { computeFaceSelection, type PartTool } from '../../parts/part-selection.ts';
-import { finishSculpting, type SculptGesture } from '../sculpt-gesture.ts';
+import { finishSculpting, startSculpting, type SculptGesture } from '../sculpt-gesture.ts';
 import { localSculpt, type GestureOptions } from './build-selection.ts';
 
 export interface FaceStroke {
@@ -11,6 +11,15 @@ export interface FaceStroke {
 interface PointerSegment {
     readonly previous: PointerEvent;
     readonly event: PointerEvent;
+}
+
+export function startStroke(studio: GestureOptions['studio'], hit: SceneHit, partTool: PartTool | undefined) {
+    if (!partTool) {
+        return startSculpting(studio, hit);
+    }
+    if (partTool.object === hit.id && partTool.shape !== 'Orbit' && !partTool.pose) {
+        return { tool: partTool, hits: [hit] };
+    }
 }
 
 // Sample the surface under the pointer. A silhouette gap or a turn can change
@@ -66,7 +75,7 @@ export function extendStroke(
         }
     }
     if (count !== stroke.hits.length && 'item' in stroke && localSculpt(stroke.base)) {
-        scene.showSculptFootprint(stroke);
+        return stroke;
     }
 }
 
