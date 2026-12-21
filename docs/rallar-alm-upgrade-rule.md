@@ -196,16 +196,18 @@ Today the browser keeps one ALM IndexedDB database per scope, named
 ([`toBrowserALRuntimeDbName`](../packages/shared-web/browser/al-runtime/browser-al-runtime-identity.ts)).
 The database records its schema identity as the row `AL_ADMISSION_SCHEMA_KEY`
 (`__rallar_al_schema__`) holding `AL_ADMISSION_SCHEMA_ID`, today
-`rallar-alm-2026-12-lease-order`. From 2026-12-03 the id is bumped only for an index or store
-change
-([`open-indexed-db-admission-database.ts`](../packages/shared/alm/open-indexed-db-admission-database.ts));
-until then this rule named any change of a stored row's shape. A field-level change of a row is
-refused per row, not per database: the database opens, and each row of the other shape is refused
-by its decoder as a corrupt record. Ruled 2026-12-03: "No bump; amend the rule (Recommended)". The
-limits page states the per-row effect under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
-Since D1134 and D1137, a change to a row's decoder fails review unless it changes the id, which the
-reclaim below now makes cheap, or carries a review record that rows of the old shape still decode
-([the stored-row shape check](../scripts/stored-row-shape-check/README.md)).
+`rallar-alm-2026-12-lease-order`
+([`open-indexed-db-admission-database.ts`](../packages/shared/alm/open-indexed-db-admission-database.ts)).
+The id is bumped for an index or store change. Until 2026-12-03 this rule also named any change of
+a stored row's shape; that day it was ruled that a field-level change does not bump it (D974), "No
+bump; amend the rule (Recommended)": the database opens, and each row of the other shape is refused
+by its decoder as a corrupt record. The limits page states the per-row effect under
+[Upgrade skew](./rallar-alm-limits.md#upgrade-skew). On 2026-12-21 the maintainer chose a review
+check for a stored-row decoder changed without a version bump (D1134). As built
+([the stored-row shape check](../scripts/stored-row-shape-check/README.md), D1137), a change to a
+row's decoder fails review unless it also bumps the id or carries a review record that rows of the
+old shape still decode. Whether that narrows D974's "No bump" for decoder changes, and whether a
+review record may pass one, await a ruling (D1137).
 
 When a page opens the database (`openIndexedDbAdmissionStorage`):
 
@@ -405,7 +407,7 @@ client state-sync event is delayed until the track's next event after the sweep 
 Built (D1137): the Release Gate's
 [stored-row shape check](../scripts/stored-row-shape-check/README.md) fails a pull request that
 changes a stored browser row's decoder and keeps `AL_ADMISSION_SCHEMA_ID`, unless a review record
-says why rows of the old shape still decode.
+says why rows of the old shape still decode; the review record awaits a ruling (D1137).
 The entry is under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
 
 What it does not show: the platform's own apps reloading at their safe points (the rehearsal tab

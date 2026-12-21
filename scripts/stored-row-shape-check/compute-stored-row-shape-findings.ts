@@ -14,9 +14,15 @@ export interface StoredRowShapeComparison {
     readonly head: readonly StoredRowShape[];
     /** The head paths of the range's changed files of the store. */
     readonly changedPaths: ReadonlySet<string>;
-    readonly versionChanged: boolean;
+    readonly version: StoredRowVersions;
     /** The review records to hold to the head: those of the changed files, or all when the registry changed. */
     readonly reviews: readonly StoredRowShapeReview[];
+}
+
+/** The token text of the store's version constant at the base and the head, or null where no file declares it. */
+export interface StoredRowVersions {
+    readonly base: string | null;
+    readonly head: string | null;
 }
 
 export interface StoredRowShapeFindings {
@@ -29,16 +35,27 @@ interface ChangedDecoder {
     readonly head: StoredRowShape;
 }
 
-/** Each decoder whose shape changed, failed unless the version changed or a review names its head shape. */
+/**
+ * Each decoder whose shape changed, failed unless the version changed or a review names its head shape; and a head
+ * without the version constant, failed whatever changed.
+ */
 export function computeStoredRowShapeFindings(comparison: StoredRowShapeComparison): StoredRowShapeFindings {
     const failures: string[] = [];
     const passes: string[] = [];
     const { symbol, path } = comparison.store.version;
+    const { base: baseVersion, head: headVersion } = comparison.version;
+    if (headVersion === null) {
+        failures.push(
+            `stored-row-shape.version-missing: ${symbol} is not declared in ${path} at the head; ` +
+                `declare it there, or name the store's version constant in ${STORED_ROW_SHAPE_REGISTRY_PATH}`
+        );
+    }
+    const versionChanged = headVersion !== null && headVersion !== baseVersion;
     for (const changed of computeChangedDecoders(comparison)) {
         const review = comparison.reviews.find((each) =>
             each.decoder === changed.head.decoder && each.shape === changed.head.shape
         );
-        if (comparison.versionChanged) {
+        if (versionChanged) {
             passes.push(`stored-row-shape: ${changed.head.decoder} changed shape; ${symbol} changed`);
         }
         else if (review !== undefined) {

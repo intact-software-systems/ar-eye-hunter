@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
     STORED_ROW_SHAPE_REGISTRY_PATH,
@@ -78,6 +78,61 @@ describe('the stored-row shape check command', () => {
         expect(result.stdout.trim()).toBe('PASS: stored-row shapes');
     });
 
+    it('compares the head with its merge base, so a base branch that moved after the fork charges the head nothing', () => {
+        const root = createRepository({ [SLOT_PATH]: PR_1195_BASE });
+        const fork = commit(root, {});
+        git(root, ['checkout', '-q', '-b', 'feature', fork]);
+        const head = commit(root, { 'packages/shared/other/other.ts': 'export const other = 1;\n' });
+        git(root, ['checkout', '-q', 'main']);
+        const movedBase = commit(root, { [SLOT_PATH]: PR_1195_HEAD });
+
+        const result = runCheck(root, movedBase, head);
+
+        expect(result.stderr).toBe('');
+        expect(result.status).toBe(0);
+        expect(result.stdout.trim()).toBe('PASS: stored-row shapes');
+    });
+
+    it('fails a range whose store file Git cannot read, rather than reading it as absent', () => {
+        const root = createRepository({ [SLOT_PATH]: PR_1195_BASE });
+        const base = commit(root, {});
+        const head = commit(root, { [SLOT_PATH]: PR_1195_HEAD });
+        const blob = git(root, ['rev-parse', `${head}:${SLOT_PATH}`]).trim();
+        rmSync(path.join(root, '.git', 'objects', blob.slice(0, 2), blob.slice(2)));
+
+        const result = runCheck(root, base, head);
+
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain(`FAIL: stored-row-shape.read-failed: ${head}:${SLOT_PATH}`);
+    });
+
+    it('fails a head whose version constant was renamed, or whose version file was deleted', () => {
+        const root = createRepository({ [SLOT_PATH]: PR_1195_BASE });
+        const base = commit(root, {});
+        const renamed = commit(root, { [VERSION_PATH]: SCHEMA_ID_BEFORE.replace('SCHEMA_ID', 'SCHEMA_REF') });
+        rmSync(path.join(root, VERSION_PATH));
+        const deleted = commit(root, {});
+
+        for (const head of [renamed, deleted]) {
+            const result = runCheck(root, base, head);
+
+            expect(result.status).toBe(1);
+            expect(result.stderr).toContain(`FAIL: stored-row-shape.version-missing: AL_ADMISSION_SCHEMA_ID`);
+        }
+    });
+
+    it('refuses a head whose registry is not JSON, as a finding', () => {
+        const root = createRepository({ [SLOT_PATH]: PR_1195_BASE });
+        const base = commit(root, {});
+        const head = commit(root, { [STORED_ROW_SHAPE_REGISTRY_PATH]: '{"stores": [\n' });
+
+        const result = runCheck(root, base, head);
+
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain('FAIL: stored-row-shape.registry-invalid: the registry is not JSON');
+        expect(result.stdout).toContain('FAIL: stored-row shapes (1 finding)');
+    });
+
     it('refuses a head whose registry does not decode', () => {
         const root = createRepository({ [SLOT_PATH]: PR_1195_BASE });
         const base = commit(root, {});
@@ -87,6 +142,23 @@ describe('the stored-row shape check command', () => {
 
         expect(result.status).toBe(1);
         expect(result.stderr).toContain('stored-row-shape.registry-invalid: reviews must be an array');
+    });
+});
+
+describe('the stored-row shape check module', () => {
+    it('runs nothing when imported: only the command runs the check and sets the exit status', async () => {
+        const exitCode = process.exitCode;
+        const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const logs = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+        const module = await import('../../../../scripts/stored-row-shape-check/read-stored-row-shape-findings.ts');
+
+        expect(typeof module.readStoredRowShapeFindings).toBe('function');
+        expect(process.exitCode).toBe(exitCode);
+        expect(errors).not.toHaveBeenCalled();
+        expect(logs).not.toHaveBeenCalled();
+        errors.mockRestore();
+        logs.mockRestore();
     });
 });
 

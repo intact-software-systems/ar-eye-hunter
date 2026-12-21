@@ -31,6 +31,17 @@ export function readChangedPaths(repoRoot, base) {
     return sortChanges(changes);
 }
 
+/**
+ * One path of `git diff --raw`: a rename (`R<score>`) or copy (`C<score>`) also names the path it came from.
+ * @typedef {object} GitChange
+ * @property {string} status
+ * @property {string} oldMode
+ * @property {string} newMode
+ * @property {string} path
+ * @property {string} [oldPath]
+ */
+
+/** @returns {GitChange[]} */
 export function readChangedPathsBetweenRevisions(repoRoot, base, head) {
     validateGitRevision(repoRoot, base);
     validateGitRevision(repoRoot, head, 'head');

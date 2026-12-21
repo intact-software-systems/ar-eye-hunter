@@ -12,6 +12,11 @@ on:
         required: false
         default: ''
         type: string
+      pull_request_base:
+        description: 'The pull request base revision the stored-row shape check compares the candidate with; empty off a pull request'
+        required: false
+        default: ''
+        type: string
       alm_full_scope:
         description: 'Run the ALM conformance lane full scope over its required carriers'
         required: false
@@ -69,12 +74,13 @@ jobs:
           "${{ steps.changed_review_range.outputs.base }}"
           "${{ steps.changed_review_range.outputs.head }}"
 
+      # Its own condition: the skip-changed-gates label clears changed_repo_style_base, never this base. The check
+      # compares the head with its merge base itself.
       - name: Check changed stored-row decoders against their store versions
-        if: ${{ inputs.changed_repo_style_base != '' }}
+        if: ${{ inputs.pull_request_base != '' }}
         run: >-
           node scripts/stored-row-shape-check/check-stored-row-shapes.ts
-          "${{ steps.changed_review_range.outputs.base }}"
-          "${{ steps.changed_review_range.outputs.head }}"
+          "${{ inputs.pull_request_base }}" HEAD
 
       - name: Check test file selection and registered manual ownership
         run: npm run check:test-reachability

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { computeStoredRowShapeFindings } from '../../../../scripts/stored-row-shape-check/compute-stored-row-shape-findings.ts';
+import {
+    computeStoredRowShapeFindings,
+    type StoredRowVersions
+} from '../../../../scripts/stored-row-shape-check/compute-stored-row-shape-findings.ts';
 import {
     computeStoredRowFieldListNames,
     computeStoredRowShapes,
@@ -19,6 +22,9 @@ import {
     SLOT_PATH
 } from './stored-row-shape-fixtures.ts';
 
+const SAME_VERSION: StoredRowVersions = { base: 'rallar-alm-a', head: 'rallar-alm-a' };
+const CHANGED_VERSION: StoredRowVersions = { base: 'rallar-alm-a', head: 'rallar-alm-b' };
+
 function toShapes(text: string, path = SLOT_PATH, fieldLists: ReadonlySet<string> = new Set()) {
     const sources = [{ path, text }];
     const names = new Set([...fieldLists, ...computeStoredRowFieldListNames(sources, ADMISSION_STORE)]);
@@ -28,7 +34,7 @@ function toShapes(text: string, path = SLOT_PATH, fieldLists: ReadonlySet<string
 interface Comparison {
     readonly base: string;
     readonly head: string;
-    readonly versionChanged?: boolean;
+    readonly version?: StoredRowVersions;
     readonly reviews?: readonly StoredRowShapeReview[];
 }
 
@@ -38,7 +44,7 @@ function compare(comparison: Comparison) {
         base: toShapes(comparison.base),
         head: toShapes(comparison.head),
         changedPaths: new Set([SLOT_PATH]),
-        versionChanged: comparison.versionChanged ?? false,
+        version: comparison.version ?? SAME_VERSION,
         reviews: comparison.reviews ?? []
     });
 }
@@ -70,8 +76,19 @@ describe('the stored-row shape check', () => {
     });
 
     it('passes either change when the schema id changed with it', () => {
-        expect(compare({ base: PR_1195_BASE, head: PR_1195_HEAD, versionChanged: true }).failures).toEqual([]);
-        expect(compare({ base: PR_869_BASE, head: PR_869_HEAD, versionChanged: true }).failures).toEqual([]);
+        expect(compare({ base: PR_1195_BASE, head: PR_1195_HEAD, version: CHANGED_VERSION }).failures).toEqual([]);
+        expect(compare({ base: PR_869_BASE, head: PR_869_HEAD, version: CHANGED_VERSION }).failures).toEqual([]);
+    });
+
+    it('fails a head that no longer declares the version constant, whether or not a decoder changed', () => {
+        const renamed = compare({ base: PR_1195_BASE, head: PR_1195_BASE, version: { base: 'rallar-alm-a', head: null } });
+        const changed = compare({ base: PR_1195_BASE, head: PR_1195_HEAD, version: { base: 'rallar-alm-a', head: null } });
+
+        expect(renamed.failures.map((failure) => failure.split(':')[0])).toEqual(['stored-row-shape.version-missing']);
+        expect(changed.failures.map((failure) => failure.split(':')[0])).toEqual([
+            'stored-row-shape.version-missing',
+            'stored-row-shape.unversioned-change'
+        ]);
     });
 
     it('reads the version constant\'s value, not its formatting or comments', () => {
@@ -130,7 +147,7 @@ describe('the stored-row shape check', () => {
             base: toShapes(base, declaring, fieldLists),
             head: toShapes(head, declaring, fieldLists),
             changedPaths: new Set([declaring]),
-            versionChanged: false,
+            version: SAME_VERSION,
             reviews: []
         });
 
@@ -155,7 +172,7 @@ describe('the stored-row shape check', () => {
             base: toShapes(PR_1195_BASE),
             head: toShapes(PR_1195_HEAD, target),
             changedPaths: new Set([SLOT_PATH, target]),
-            versionChanged: false,
+            version: SAME_VERSION,
             reviews: []
         });
 

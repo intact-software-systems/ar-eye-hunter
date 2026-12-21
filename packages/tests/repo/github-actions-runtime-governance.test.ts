@@ -46,7 +46,21 @@ interface ActionDocument {
     readonly runs: ActionRuns;
 }
 
+interface CallableWorkflowDocument extends WorkflowDocument {
+    readonly on: Readonly<{ workflow_call: Readonly<{ inputs: Readonly<Record<string, unknown>>; }>; }>;
+}
+
+interface CallingWorkflowJob {
+    readonly steps: readonly (WorkflowStep & Readonly<{ with?: Readonly<Record<string, unknown>>; }>)[];
+    readonly with?: Readonly<Record<string, unknown>>;
+}
+
+interface CallingWorkflowDocument {
+    readonly jobs: Readonly<Record<string, CallingWorkflowJob>>;
+}
+
 const repoRoot = path.resolve(__dirname, '../../..');
+const STORED_ROW_SHAPE_COMMAND = 'node scripts/stored-row-shape-check/check-stored-row-shapes.ts';
 const LANE_SETUP_ACTION = './.github/actions/release-gate-setup';
 const githubAutomationRoots = ['.github/actions', '.github/workflows'] as const;
 const requiredActionReferences = {
@@ -99,19 +113,42 @@ describe('GitHub Actions runtime governance', () => {
         expect(releaseGate).not.toContain('npm run check:test-structure-coupling');
     });
 
-    it('runs the stored-row shape check on the same changed range, after the coupling check (D1134)', async () => {
-        const releaseGate = await readYaml<WorkflowDocument>('.github/workflows/release-gate.yml');
+    it('runs the stored-row shape check on every pull request base, which the skip label does not clear (D1137)', async () => {
+        const releaseGate = await readYaml<CallableWorkflowDocument>('.github/workflows/release-gate.yml');
+        const branchGate = await readYaml<CallingWorkflowDocument>('.github/workflows/branch-release-gate.yml');
+        const deploy = await readYaml<CallingWorkflowDocument>('.github/workflows/deploy.yml');
         const steps = releaseGate.jobs.checks.steps;
         const couplingIndex = steps.findIndex((step) => step.run?.startsWith('node scripts/check-test-structure-coupling.mjs'));
-        const shapeIndex = steps.findIndex((step) => step.run?.startsWith('node scripts/stored-row-shape-check/check-stored-row-shapes.ts'));
+        const shapeIndex = steps.findIndex((step) => step.run?.startsWith(STORED_ROW_SHAPE_COMMAND));
         const shapeStep = steps[shapeIndex];
 
-        expect(couplingIndex).toBeGreaterThan(-1);
+        expect(releaseGate.on.workflow_call.inputs.pull_request_base).toEqual({
+            description: expect.any(String),
+            required: false,
+            default: '',
+            type: 'string'
+        });
         expect(shapeIndex).toBeGreaterThan(couplingIndex);
-        expect(shapeStep?.if).toBe(steps[couplingIndex]?.if);
-        expect(shapeStep?.run).toContain('steps.changed_review_range.outputs.base');
-        expect(shapeStep?.run).toContain('steps.changed_review_range.outputs.head');
-        expect(shapeStep?.run).not.toContain('npm run');
+        expect(couplingIndex).toBeGreaterThan(-1);
+        expect(shapeStep?.if).toBe('${{ inputs.pull_request_base != \'\' }}');
+        expect(shapeStep?.run).toBe(`${STORED_ROW_SHAPE_COMMAND} "\${{ inputs.pull_request_base }}" HEAD`);
+        expect(branchGate.jobs['release-gate'].with?.pull_request_base).toBe('${{ github.event.pull_request.base.sha }}');
+        expect(deploy.jobs['release-gate'].with).not.toHaveProperty('pull_request_base');
+    });
+
+    it('runs the stored-row shape check in the draft checks, so a draft sees its failure before ready (D1137)', async () => {
+        const branchGate = await readYaml<CallingWorkflowDocument>('.github/workflows/branch-release-gate.yml');
+        const steps = branchGate.jobs['draft-checks'].steps;
+        const checkout = steps.find((step) => step.uses === 'actions/checkout@v7');
+        const installIndex = steps.findIndex((step) => step.run === 'npm ci');
+        const shapeIndex = steps.findIndex((step) => step.run?.startsWith(STORED_ROW_SHAPE_COMMAND));
+
+        expect(checkout?.with?.['fetch-depth']).toBe(0);
+        expect(shapeIndex).toBeGreaterThan(installIndex);
+        expect(installIndex).toBeGreaterThan(-1);
+        expect(steps[shapeIndex]?.run).toBe(
+            `${STORED_ROW_SHAPE_COMMAND} "\${{ github.event.pull_request.base.sha }}" "\${{ github.event.pull_request.head.sha }}"`
+        );
     });
 
     it('keeps the IDE navigation report out of the blocking Static checks lane', async () => {
