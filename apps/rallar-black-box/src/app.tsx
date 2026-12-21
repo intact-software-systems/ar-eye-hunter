@@ -1,5 +1,6 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { activateRallarBlackBoxAgentSession } from './activate-rallar-black-box-agent-session.ts';
 import { isOperatorReloadSafePoint } from './app/is-operator-reload-safe-point.ts';
 import {
     captureInitialRecipeConsoleControlCredentialPolicy,
@@ -7,7 +8,7 @@ import {
 } from './app/recipe-console-url-guard.ts';
 import { useExperienceRoute } from './app/use-experience-route.ts';
 import { useOperatorPageReload } from './app/use-operator-page-reload.ts';
-import { activateRallarBlackBoxAgentSession, authErrorMessage, bootstrapPatchFromAuthSession } from './auth-flow.ts';
+import { authErrorMessage, bootstrapPatchFromAuthSession } from './auth-flow.ts';
 import { readAuthSessionFromRallarAuthState } from './auth-lifecycle.ts';
 import {
     consumeBootstrapAgentSessionTicket,

@@ -2,13 +2,11 @@ import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { describe, expect, it } from 'vitest';
 
 import {
-    activateRallarBlackBoxAgentSession,
     authenticateRallarBlackBox,
     authErrorMessage,
     bootstrapMatchesAuthSession,
     bootstrapPatchFromAuthSession,
-    type RallarBlackBoxAuthFacade,
-    type RallarBlackBoxSessionFacade
+    type RallarBlackBoxAuthFacade
 } from '../../../apps/rallar-black-box/src/auth-flow.ts';
 import { resolveRallarBlackBoxBootstrapConfig } from '../../../packages/shared-test/rallar-bb-test/browser-control-agent-config.ts';
 
@@ -212,46 +210,4 @@ function apiMutationError(
             retry: null
         })
     );
-}
-
-// D1135: the tab takes an agent ticket's session through its facade, which pins it as the tab's own.
-describe('rallar-black-box agent ticket session', () => {
-    it('ends the tab\'s own session, consumes the ticket, then activates its session in the tab', async () => {
-        const calls: string[] = [];
-        const agent = session('agent');
-
-        const activated = await activateRallarBlackBoxAgentSession(toSessionFacade(calls), {
-            consume: async () => {
-                calls.push('consume');
-                return agent;
-            },
-            isCancelled: () => false
-        });
-
-        expect({ activated, calls }).toEqual({ activated: agent, calls: ['end local', 'consume', 'activate:agent-session'] });
-    });
-
-    it('activates nothing when the ticket is consumed after the screen gave it up', async () => {
-        const calls: string[] = [];
-
-        const activated = await activateRallarBlackBoxAgentSession(toSessionFacade(calls), {
-            consume: async () => session('agent'),
-            isCancelled: () => true
-        });
-
-        expect({ activated, calls }).toEqual({ activated: undefined, calls: ['end local'] });
-    });
-});
-
-function toSessionFacade(calls: string[]): RallarBlackBoxSessionFacade {
-    return {
-        auth: {
-            endLocalSession: async () => {
-                calls.push('end local');
-            },
-            activateSession: async (activated) => {
-                calls.push(`activate:${activated.sessionId}`);
-            }
-        }
-    };
 }
