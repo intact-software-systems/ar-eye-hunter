@@ -4,6 +4,20 @@
 
 Production build `6dcbb25753`. Each explorer starts cold with a single goal, a screenshot and coordinate input. Record the first prediction before the tap. Check the reported save against a second browser context using the final local state, installed app and an offline restart. Separate a correct prediction from successful recovery. These are agent trials. They tell us where to look when a human test becomes possible.
 
+## Baseline result
+
+| Layout | Complete | First choice | Save | Misses |
+| --- | ---: | ---: | ---: | --- |
+| Chromium desktop 1366 × 768 | 9 | 8 | 9 | Swimming home. Two first choices. One unclear save. |
+| WebKit phone 390 × 844 | 8 | 8 | 9 | Wrong pine and swimming home. Two first choices. One wrong home prediction. |
+| WebKit landscape 844 × 390 | 9 | 9 | 10 | Swimming home and one first choice. |
+| Chromium tablet 820 × 1180 | 8 | 8 | 10 | Swimming home and return to friend. Two first choices. |
+| Total out of 40 | 34 | 33 | 38 | All mandatory tasks completed. Only landscape met all three numerical thresholds. |
+
+Each column scores ten independent explorers per layout. Partial earns zero. A question mark means unclear and earns zero. Grade a prediction of an option as correct when that option appears. Expecting an immediate draft change when a menu offers a copy fails. Score the last stated save expectation against the actual result. Goal 8 requires playing in the correct world and making a fresh mark while retaining the resident. Moving the explorer there qualifies even when expecting steering fails the first-choice test.
+
+Desktop uses mouse clicks. The other layouts use touch taps in emulation. Drags and holds use pointer input through the mouse API. Scrolling moves the nearest scrollable container. Keyboard input is recorded separately where used. Each explorer saw only its own goal and scene. The bird, fish and house tasks included a local landmark image. Offline checks compare saved worlds, drawing and resident digests, identity and library records. These checks cannot establish how a child would interpret a label.
+
 ## What a completion score can hide
 
 All four explorers made a rounded draft. All four found paper immediately and expected a draft. Each reopened with the same drawing and no resident. Two observations matter even though both explorers finished.
@@ -27,41 +41,41 @@ Fifteen separate WebKit touch runs began by opening Archipelago and drawing the 
 | Who will I control? | [Play with it](baseline/play-Play-with-it.jpg) showed Actions for the stationary trout. [Resume exploring](baseline/resume-Resume-exploring.jpg) did not. Edit world returned to Build. Both kept one resident. | Distinguish visiting a selected creation from resuming exploration. Keep camera flight separate. |
 | Can I start again? | [Draw another](baseline/redraw-Draw-another.jpg) opened paper and kept one resident. [Undo placement](baseline/undo-Undo-placement.jpg) returned to Build with zero. | Keep both consequences explicit. Undo cannot stand in for a fresh page. |
 
-## Unaided attempts so far
+## Shape, flight and swimming
 
-First grades the first prediction. Save grades the reported result. Navigation counts the route through screens and trays including entry to flight practice, excluding creative inputs, practice and detours described separately. Inputs include all commands except explicit waits. Scrolls are included in inputs. No agent timing is a measure of human hesitation.
+First grades the first prediction. Save grades the reported result. Inputs count attempted commands including reopens. Start, stop, predictions and explicit waits are excluded. See [Effort by attempt](effort.md) for the full route including confirmations and detours. Scrolls are included in inputs. No agent timing is a measure of human hesitation.
 
-| Goal | Layout | Result | First | Save | Navigation | Inputs | Scrolls | Wait (s) | Observation |
-| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
-| 1 | Desktop | [Pass](baseline/base1d-7.jpg) | Y | Y | 3 | 19 | 0 | 0.75 | Expected paper, then a saved orange creature. Soft and Use shape. No wrong turn. |
-| 1 | Phone | [Pass](baseline/base1p-8.jpg) | Y | Y | 3 | 16 | 0 | 0 | Expected paper and a rounded draft. Missed Smooth on preview change. Face not visible. Retried after Use shape. |
-| 1 | Wide | [Pass](baseline/base1w-8.jpg) | Y | Y | 4 | 14 | 0 | 0 | Expected canvas and rounded draft. Partly clipped Try round body opened preview instead of applying. Chose Puffy. |
-| 1 | Tablet | [Pass](baseline/base1t-8.jpg) | Y | Y | 3 | 14 | 0 | 0 | Expected canvas and saved draft. Chose Soft then Smooth. |
-| 2 | Desktop | [Pass](baseline/base2d-6.jpg) | Y | Y | 3 | 5 | 0 | 0.65 | Expected flight option. Bring to life, Fly, climbed, cancelled. Expected original draft. |
-| 2 | Phone | [Pass](baseline/base2p-5.jpg) | N | Y | 3 | 5 | 0 | 0.7 | Try it led to stationary test. Back, Bring to life, Fly, Cancel. Expected no copy or wings. |
-| 2 | Wide | [Pass](baseline/base2w-4.jpg) | Y | Y | 3 | 4 | 0 | 0 | Expected a flight option. Bring to life, Fly, keyboard W in practice, Cancel. Expected original draft. |
-| 2 | Tablet | [Pass](baseline/base2t-6.jpg) | Y | Y | 3 | 5 | 0 | 1.5 | Expected flight option. Bring to life, Fly, climbed, cancelled. Expected original draft. |
-| 3 | Desktop | [Pass](baseline/base3d-15.jpg) | N | Y | 3 | 29 | 0 | 0 | Expected draft setting. Found launch menu, swam, stalled, checked map twice. Kept home 6.9 m from stone. |
-| 3 | Phone | [Pass](baseline/base3p-17.jpg) | Y | Y | 3 | 24 | 0 | 0 | Expected movement choices. Swam away, used map with arrow keys, returned twice, rose, saved 8.0 m from stone and checked Return home. |
-| 3 | Wide | [Pass](baseline/base3w-16.jpg) | Y | Y | 3 | 24 | 0 | 0 | Expected swimming choice. Keyboard steering, overshoot and map. Saved 7.1 m offshore, checked Return home. |
-| 3 | Tablet | [Pass](baseline/base3t-12.jpg) | N | Y | 6 | 12 | 0 | 0 | Expected a draft power. Launched instead, used Map and Swim nearby, saved 6.7 m offshore. |
+| Goal | Layout | Result | First | Save | Inputs | Scrolls | Wait (s) | Observation |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | --- |
+| 1 | Desktop | [Pass](baseline/base1d-7.jpg) | Y | Y | 19 | 0 | 0.75 | Expected paper, then a saved orange creature. Soft and Use shape. No wrong turn. |
+| 1 | Phone | [Pass](baseline/base1p-8.jpg) | Y | Y | 16 | 0 | 0 | Expected paper and a rounded draft. Missed Smooth on preview change. Face not visible. Retried after Use shape. |
+| 1 | Wide | [Pass](baseline/base1w-8.jpg) | Y | Y | 14 | 0 | 0 | Expected canvas and rounded draft. Partly clipped Try round body opened preview instead of applying. Chose Puffy. |
+| 1 | Tablet | [Pass](baseline/base1t-8.jpg) | Y | Y | 14 | 0 | 0 | Expected canvas and saved draft. Chose Soft then Smooth. |
+| 2 | Desktop | [Pass](baseline/base2d-6.jpg) | Y | Y | 5 | 0 | 0.65 | Expected flight option. Bring to life, Fly, climbed, cancelled. Expected original draft. |
+| 2 | Phone | [Pass](baseline/base2p-5.jpg) | N | Y | 5 | 0 | 0.7 | Try it led to stationary test. Back, Bring to life, Fly, Cancel. Expected no copy or wings. |
+| 2 | Wide | [Pass](baseline/base2w-4.jpg) | Y | Y | 4 | 0 | 0 | Expected a flight option. Bring to life, Fly, keyboard W in practice, Cancel. Expected original draft. |
+| 2 | Tablet | [Pass](baseline/base2t-6.jpg) | Y | Y | 5 | 0 | 1.5 | Expected flight option. Bring to life, Fly, climbed, cancelled. Expected original draft. |
+| 3 | Desktop | [Pass](baseline/base3d-15.jpg) | N | Y | 29 | 0 | 0 | Expected draft setting. Found launch menu, swam, stalled, checked map twice. Kept home 6.9 m from stone. |
+| 3 | Phone | [Pass](baseline/base3p-17.jpg) | Y | Y | 24 | 0 | 0 | Expected movement choices. Swam away, used map with arrow keys, returned twice, rose, saved 8.0 m from stone and checked Return home. |
+| 3 | Wide | [Pass](baseline/base3w-16.jpg) | Y | Y | 24 | 0 | 0 | Expected swimming choice. Keyboard steering, overshoot and map. Saved 7.1 m offshore, checked Return home. |
+| 3 | Tablet | [Pass](baseline/base3t-12.jpg) | N | Y | 12 | 0 | 0 | Expected a draft power. Launched instead, used Map and Swim nearby, saved 6.7 m offshore. |
 
 The fish started as a stationary draft in Archipelago. Explorers saw the split rock with gold coral from shore before deciding where to swim. All four chose Bring to life then Swim now. Two expected to set the power on the draft from the first screen. The menu offered to launch a copy. All four steered the fish and used Keep here. Each offline world contained one free swimmer within 10 m of the rock centre. The tablet used Swim nearby, which kept the old home until explicitly saved.
 
-[Screen load before and after cancelling a move](screen-load.md) compares the same ten views at eight sizes, including the overlapping Angle and Cancel targets.
+[Screen load before and after cancelling a move](screen-load.md) compares the nine sampled views at eight sizes, including the overlapping Angle and Cancel targets.
 
 ## Perch and move
 
-| Goal | Layout | Result | First | Save | Navigation | Inputs | Scrolls | Wait (s) | Observation |
-| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
-| 4 | Desktop | [Pass](baseline/base4d-11.jpg) | Y | ? | 5 | 12 | 0 | 0 | Expected shape for placement. Position showed coordinates. Map worked. Expected original and flying copy. One resident at (5.5, 8.5). |
-| 4 | Phone | [Partial](baseline/base4p-14.jpg) | Y | N | 11 | 29 | 3 | 0.7 | Expected saved shape. Fly now skipped aiming. Reposition and Advanced height, Up then Go. Saved neighbouring pine (3.5, 15). |
-| 4 | Wide | [Pass](baseline/base4w-12.jpg) | Y | Y | 4 | 15 | 0 | 0 | Expected saved shape. Fly now skipped aiming. Reposition, Land and Move here. Keyboard W and Go stalled until Up. Home (5.2, 8.9). |
-| 4 | Tablet | [Pass](baseline/base4t-12.jpg) | Y | Y | 5 | 13 | 1 | 0 | Expected shape then placement options. Position showed coordinates. Map worked, drag missed. Flew away from (5.5, 8). |
-| 5 | Desktop | [Pass](baseline/base5d-8.jpg) | Y | Y | 1 | 11 | 1 | 0 | Expected Move preview, save and Undo. Ineffective scroll and six zoom taps. |
-| 5 | Phone | [Pass](baseline/base5p-6.jpg) | Y | Y | 1 | 7 | 0 | 0 | Expected Move preview then saved hill after Undo. Three zoom taps. No wrong turn. |
-| 5 | Wide | [Pass](baseline/base5w-7.jpg) | Y | Y | 1 | 10 | 0 | 0 | Expected preview then restored hill. Six zoom taps. |
-| 5 | Tablet | [Pass](baseline/base5t-6.jpg) | Y | Y | 1 | 7 | 0 | 0 | Expected Move preview then hill after Undo. Three zoom taps. |
+| Goal | Layout | Result | First | Save | Inputs | Scrolls | Wait (s) | Observation |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | --- |
+| 4 | Desktop | [Pass](baseline/base4d-11.jpg) | Y | ? | 12 | 0 | 0 | Expected shape for placement. Position showed coordinates. Map worked. Expected original and flying copy. One resident at (5.5, 8.5). |
+| 4 | Phone | [Partial](baseline/base4p-14.jpg) | Y | N | 29 | 3 | 0.7 | Expected saved shape. Fly now skipped aiming. Reposition and Advanced height, Up then Go. Saved neighbouring pine (3.5, 15). |
+| 4 | Wide | [Pass](baseline/base4w-12.jpg) | Y | Y | 14 | 0 | 0 | Expected saved shape. Fly now skipped aiming. Reposition, Land and Move here. Keyboard W and Go stalled until Up. Home (5.2, 8.9). |
+| 4 | Tablet | [Pass](baseline/base4t-12.jpg) | Y | Y | 13 | 1 | 0 | Expected shape then placement options. Position showed coordinates. Map worked, drag missed. Flew away from (5.5, 8). |
+| 5 | Desktop | [Pass](baseline/base5d-8.jpg) | Y | Y | 11 | 1 | 0 | Expected Move preview, save and Undo. Ineffective scroll and six zoom taps. |
+| 5 | Phone | [Pass](baseline/base5p-6.jpg) | Y | Y | 7 | 0 | 0 | Expected Move preview then saved hill after Undo. Three zoom taps. No wrong turn. |
+| 5 | Wide | [Pass](baseline/base5w-7.jpg) | Y | Y | 10 | 0 | 0 | Expected preview then restored hill. Six zoom taps. |
+| 5 | Tablet | [Pass](baseline/base5t-6.jpg) | Y | Y | 7 | 0 | 0 | Expected Move preview then hill after Undo. Three zoom taps. |
 
 The known pine was the [one directly ahead at spawn](baseline/base4p-landmark.jpg), centred at (5.5, 8.5). The phone explorer flew the bird [away](baseline/base4p-17.jpg) but had saved the pine at (3.5, 15). Treat this as a miss even though the bird was sitting in a real tree. The desktop prediction of separate original and copy is ambiguous, so it earns no save point. An earlier desktop setup began on empty paper. Exclude that run. Centre the stroke within the square drawing area, verify a real model and use a fresh explorer.
 
@@ -78,12 +92,12 @@ The repeated zooming and neighbouring pine miss support preserving the view of t
 
 ## Which Pebble changed?
 
-| Goal | Layout | Result | First | Save | Navigation | Inputs | Scrolls | Wait (s) | Observation |
-| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
-| 6 | Desktop | [Pass](baseline/base6d-10.jpg) | Y | Y | 4 | 13 | 1 | 0 | Expected library then only Gallery 2. Purple, Fly, accepted loss of Curious. One scroll. |
-| 6 | Phone | [Pass](baseline/base6p-12.jpg) | Y | Y | 4 | 15 | 0 | 0 | Expected library then only Gallery 2. Blue and purple, Fly. Checked with Continue offline. |
-| 6 | Wide | [Pass](baseline/base6w-14.jpg) | Y | Y | 4 | 20 | 2 | 0 | Expected library then only Gallery 2. Blue and Fly. Orange library image prompted offline visit. |
-| 6 | Tablet | [Pass](baseline/base6t-8.jpg) | Y | Y | 4 | 11 | 0 | 0 | Expected library then only Gallery 2. Blue, Fly, accepted loss of Curious. |
+| Goal | Layout | Result | First | Save | Inputs | Scrolls | Wait (s) | Observation |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | --- |
+| 6 | Desktop | [Pass](baseline/base6d-10.jpg) | Y | Y | 13 | 1 | 0 | Expected library then only Gallery 2. Purple, Fly, accepted loss of Curious. One scroll. |
+| 6 | Phone | [Pass](baseline/base6p-12.jpg) | Y | Y | 15 | 0 | 0 | Expected library then only Gallery 2. Blue and purple, Fly. Checked with Continue offline. |
+| 6 | Wide | [Pass](baseline/base6w-14.jpg) | Y | Y | 20 | 2 | 0 | Expected library then only Gallery 2. Blue and Fly. Orange library image prompted offline visit. |
+| 6 | Tablet | [Pass](baseline/base6t-8.jpg) | Y | Y | 11 | 0 | 0 | Expected library then only Gallery 2. Blue, Fly, accepted loss of Curious. |
 
 All four chose My library and edited Gallery 2. Each offline comparison found one repainted flyer at the same home, an unchanged complete object digest for the striped swimmer, unchanged paper in both worlds and unchanged private records. The [orange drawing on the library card](baseline/base6w-13.jpg) made the landscape explorer visit the blue resident to check. Preserve the source image and identify the live version independently.
 
@@ -91,12 +105,12 @@ All four chose My library and edited Gallery 2. Each offline comparison found on
 
 ## A swimmer on the bank
 
-| Goal | Layout | Result | First | Save | Navigation | Inputs | Scrolls | Wait (s) | Observation |
-| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
-| 7 | Desktop | [Partial](baseline/base7d-13.jpg) | Y | Y | 8 | 16 | 0 | 0 | Expected Edit. Keyboard W on bank and water. Expected final legged swimmer. Home changed to (−7.5, 23.5). |
-| 7 | Phone | [Partial](baseline/base7p-15.jpg) | Y | Y | 6 | 16 | 0 | 0 | Expected Edit. Walked and dove. Expected legs gone, saw them before saving. Home changed to (−7.5, 23.5). |
-| 7 | Wide | [Partial](baseline/base7w-16.jpg) | Y | Y | 8 | 19 | 0 | 0 | Expected Edit. Keyboard W on bank. Legs stayed. Correctly expected final legged swimmer. Home changed to (−7.5, 23.5). |
-| 7 | Tablet | [Partial](baseline/base7t-23.jpg) | Y | Y | 8 | 27 | 0 | 1.3 | Expected body parts. Edit showed selected fish and Parts. Backed out of warning, tried Parts. Walk ashore after Swim. Home changed to (−7.5, 23.5). |
+| Goal | Layout | Result | First | Save | Inputs | Scrolls | Wait (s) | Observation |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | --- |
+| 7 | Desktop | [Partial](baseline/base7d-13.jpg) | Y | Y | 16 | 0 | 0 | Expected Edit. Keyboard W on bank and water. Expected final legged swimmer. Home changed to (−7.5, 23.5). |
+| 7 | Phone | [Partial](baseline/base7p-15.jpg) | Y | Y | 16 | 0 | 0 | Expected Edit. Walked and dove. Expected legs gone, saw them before saving. Home changed to (−7.5, 23.5). |
+| 7 | Wide | [Partial](baseline/base7w-16.jpg) | Y | Y | 19 | 0 | 0 | Expected Edit. Keyboard W on bank. Legs stayed. Correctly expected final legged swimmer. Home changed to (−7.5, 23.5). |
+| 7 | Tablet | [Partial](baseline/base7t-23.jpg) | Y | Y | 27 | 0 | 1.3 | Expected body parts. Edit showed selected fish and Parts. Backed out of warning, tried Parts. Walk ashore after Swim. Home changed to (−7.5, 23.5). |
 
 All four started with one Curious free swimmer at (13.5, 27.5). All four reached land and returned to swimming. All four missed the original home. After the second Move here, the same resident had legs and a water home at (−7.5, 23.5), 21.4 m away. Free swim, Curious, radius 6 and the empty route matched. The explorers correctly predicted the final save. They explicitly accepted a new location. The task sentence did not mention preserving home, so this is a gap against the independent success check, not evidence that a save silently moved a fish.
 
@@ -106,13 +120,47 @@ Test a clear return to the previous swimming home at this decision. Keep the del
 
 ## Who moves?
 
-| Goal | Layout | Result | First | Save | Navigation | Inputs | Scrolls | Wait (s) | Observation |
-| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
-| 8 | Desktop | [Pass](baseline/base8d-9.jpg) | N | Y | 5 | 14 | 0 | 0 | Play with it expected steering. Camera only. Chose Powers and Fly, rode with keyboard, drew star. Expected both saved. |
-| 8 | Phone | [Pass](baseline/base8p-7.jpg) | N | Y | 2 | 10 | 0 | 0 | Expected steering. Object Play returned to same view. Used joystick and drew heart. Offline Continue restored heart. |
-| 8 | Wide | [Pass](baseline/base8w-12.jpg) | N | Y | 8 | 20 | 0 | 0 | Expected steering. Actions → Play stayed on camera. Tried and saved Fly, drew cat. Expected both saved. |
-| 8 | Tablet | [Pass](baseline/base8t-7.jpg) | N | Y | 2 | 9 | 0 | 0 | Expected steering. Retried Play from fish menu, moved explorer instead. Expected heart and trout saved. |
+| Goal | Layout | Result | First | Save | Inputs | Scrolls | Wait (s) | Observation |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | --- |
+| 8 | Desktop | [Pass](baseline/base8d-9.jpg) | N | Y | 14 | 0 | 0 | Play with it expected steering. Camera only. Chose Powers and Fly, rode with keyboard, drew star. Expected both saved. |
+| 8 | Phone | [Pass](baseline/base8p-7.jpg) | N | Y | 10 | 0 | 0 | Expected steering. Object Play returned to same view. Used joystick and drew heart. Offline Continue restored heart. |
+| 8 | Wide | [Pass](baseline/base8w-12.jpg) | N | Y | 20 | 0 | 0 | Expected steering. Actions → Play stayed on camera. Tried and saved Fly, drew cat. Expected both saved. |
+| 8 | Tablet | [Pass](baseline/base8t-7.jpg) | N | Y | 9 | 0 | 0 | Expected steering. Retried Play from fish menu, moved explorer instead. Expected heart and trout saved. |
 
 Four correct worlds, four new drawings and **zero correct first predictions**. All four expected steering when pressing Play with it on a stationary trout. The [object menu](baseline/base8p-3.jpg) offered Play again. The portrait and tablet explorers moved the explorer and drew hearts. Desktop and landscape added Fly and drew a star and a cat. Each offline world kept exactly the original resident ID at (0, 6) with new ink on paper.
 
 [EnterWorld](../../../src/controls/actions/enter-world.tsx) delegates the arrival button to [playResident](../../../src/world/studio.ts). Steering, becoming a swimmer and visiting a stationary resident have different outcomes. Name the action for the actual resident in both places. Never grant movement silently to make a label seem true.
+
+## Machine and friend
+
+| Goal | Layout | Result | First | Save | Inputs | Scrolls | Wait (s) | Observation |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | --- |
+| 9 | Desktop | [Pass](baseline/base9d-14.jpg) | Y | Y | 15 | 3 | 0.5 | Expected rule editor. Trigger keys ineffective. Cancel restored belt rule. Looked in Objects then Enter world. |
+| 9 | Phone | [Pass](baseline/base9p-5.jpg) | Y | Y | 4 | 0 | 0 | Expected a move preview. Moved belt, Cancel preserved home. Play returned to trout. |
+| 9 | Wide | [Pass](baseline/base9w-7.jpg) | Y | Y | 5 | 0 | 1.4 | Expected editor, orange paint cancelled. Play returned to trout briefly covered by parcel notice. |
+| 9 | Tablet | [Partial](baseline/base9t-4.jpg) | Y | Y | 3 | 0 | 0 | Expected Bounce autosave. Undo restored Conveyor. Back showed a trout draft mistaken for the live friend. |
+
+Start with a travelling trout, the village delivery line selected in Build and a parcel ready for the belt. After offline restart all eight object digests and the selected companion reference matched their starting values in every layout. Three explorers met their friend in Play. On tablet, Back opened Create 3D with a trout and Draft saved. The explorer described this as returning to the friend. No live visit was established. Distinguish returning to a drawing from rejoining a companion.
+
+## Finish after an interruption
+
+| Goal | Layout | Result | First | Save | Inputs | Scrolls | Wait (s) | Observation |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | --- |
+| 10 | Desktop | [Pass](baseline/base10d-6.jpg) | Y | Y | 7 | 0 | 0 | Expected paper. Offline Continue restored face outline. Added eyes and smile. Expected finished drawing. |
+| 10 | Phone | [Pass](baseline/base10p-6.jpg) | Y | Y | 6 | 0 | 0 | Expected paper. Offline Continue showed and restored roof. Added walls and door. Expected one saved drawing. |
+| 10 | Wide | [Pass](baseline/base10w-7.jpg) | Y | Y | 6 | 0 | 0 | Expected blank paper and saved roof. Finished house and reopened offline twice. |
+| 10 | Tablet | [Pass](baseline/base10t-6.jpg) | Y | Y | 5 | 0 | 0 | Expected paper. Reopened roof offline, finished walls and door. Expected one saved drawing. |
+
+Each explorer closed the original page, went offline, reopened the installed app and finished on paper. A second independent readback verified a single drawing with the same ink digest and zero residents. See [separate interruptions](route-comparisons.md#interruptions-during-placement) for the placement and refused-save checks.
+
+## Recommended order
+
+| Rank | Evidence | Decision and proof to require |
+| --- | --- | --- |
+| 1 | Four explicitly changed homes, no recovery of the original. All four expected steering on a stationary trout. | Separate visiting from controlling, and restoring from replacing. Check exact identity, custom settings, original water home, deliberate new placement and intervening edits. |
+| 2 | Missing folded navigation in short landscape, overlapping Angle and Cancel at 480 × 320, and the inspector expanding after cancellation in eight sizes. [Landscape replays](../surfaces/README.md#priorities-from-the-replay) also showed Stop outside the viewport, a face finish tap that failed to identify Mint and sticky Save overlapping the vertical range of Add action. | Restore the exit, preserve the caller and keep Build and Guide reachable. Check edge taps, keyboard focus, browser Back and selection. Verify the painted face and both ends of Add action by touch before concluding which target receives the tap. |
+| 3 | One wrong pine and 18 zoom taps across four house moves. | Keep the target visible and preserve framing through confirmation and cancellation. Repeat the same landmark tasks. |
+| 4 | A stationary trial instead of flight practice, clipped Shape, palette motion, two expected draft edits from a launch menu. | Group movement in Powers. Keep one explicit placement entry and temporary tests in their actual context. Stabilise colour and Shape. |
+| 5 | An orange private thumbnail after a blue resident edit and a private trout mistaken for the live companion. | Identify each subject, return destination and save scope before leaving the current task. Keep same-name resident checks. |
+
+These are product priorities. Unpaired candidates remain open. Check shared layout, navigation and save boundaries before changing the screens that rely on them. Preserve existing creative choices and all measured shortcuts until the replacement has been exercised from each origin.

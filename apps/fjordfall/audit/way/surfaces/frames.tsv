@@ -1,0 +1,204 @@
+Layout	Tile	Nearby panel	Example sequence	Next sampled action
+desktop	01	Adventures	broken-bridge.spec.ts	Use drawing
+desktop	02	Arrival tray	drawing-character.spec.ts	Worlds
+desktop	03	Become a drawing	become.spec.ts	Become
+desktop	04	Bring to life	ride-feel.spec.ts	Physics
+desktop	05	Choose world	adventure-companion.spec.ts	Adventures
+desktop	06	Combine drawings	inventions.spec.ts	Attach part
+desktop	07	Creation 1 actions	context-actions.spec.ts	Drive Creation 1
+desktop	08	Draw together	draw-together.spec.ts	Preview here
+desktop	09	Drawing layers	layered-eye.spec.ts	Done
+desktop	10	Drawing options	bend-part.spec.ts	Move
+desktop	11	Drive	ability-trials.spec.ts	Back
+desktop	12	Edit six views	face-finish.spec.ts	Back to views
+desktop	13	Edit swimming	edit-swimming.spec.ts	Dive
+desktop	14	Editor	picture-story.spec.ts	Worlds
+desktop	15	Exploration map	swim-directions.spec.ts	Choose a placeSpawnBig rock by the shellDockCabinCreation 1
+desktop	16	Face	face-details.spec.ts	Keep face
+desktop	17	Field guide	quiet-destinations.spec.ts	Close guide
+desktop	18	Find pairs	drawing-ideas.spec.ts	Try flapping
+desktop	19	Float	abilities.spec.ts	Keep ability
+desktop	20	Home	adventure-companion.spec.ts	PlayChoose world or adventure
+desktop	21	Landmarks	machine-trial.spec.ts	Village
+desktop	22	Local worlds	library.spec.ts	INPUT
+desktop	23	Magic paint	drawing-finishes.spec.ts	Plush
+desktop	24	Make it magical	colour-theme.spec.ts	Palette preview blocks
+desktop	25	Make music	musical-drawings.spec.ts	Cancel
+desktop	26	Meet Pip	pip.spec.ts	Keep face
+desktop	27	Meet Skim	resident-tricks.spec.ts	Pause preview
+desktop	28	Moving part	walking-teapot.spec.ts	Keep motion
+desktop	29	My Fjordfall Album	library-postcards.spec.ts	Play current world
+desktop	30	My companion	companion-tricks.spec.ts	Clear favourite
+desktop	31	My explorer	travel.spec.ts	Fox
+desktop	32	My library	library-postcards.spec.ts	Postcards
+desktop	33	My templates	template.spec.ts	Confirm delete
+desktop	34	Paper	painted-travel.spec.ts	Drawing canvas
+desktop	35	Photo mode	photo.spec.ts	Reset framing
+desktop	36	Placement	workshop-recovery.spec.ts	Try nearby land
+desktop	37	Play	rough-ground.spec.ts	Keep cart
+desktop	38	Play menu	shore-postcard.spec.ts	My Fjordfall Album
+desktop	39	Play together	drawing-gift.spec.ts	Done
+desktop	40	Quick build	little-village.spec.ts	Lay a pine plank
+desktop	41	Repeat creations	repeat.spec.ts	Place 3 copies
+desktop	42	Rescue · 4 objectives	test-game.spec.ts	Edit world
+desktop	43	Review changes	fin-repair.spec.ts	Update creation
+desktop	44	Settings	fullscreen.spec.ts	Exit full screen
+desktop	45	Shape by touch	full-depth.spec.ts	Try inward
+desktop	46	Try finishes	drawing-character.spec.ts	Dusk
+desktop	47	Wake up	cover.spec.ts	Back to editing
+desktop	48	Wheels	rough-ground.spec.ts	Attach trailer
+desktop	49	Workshop	animate.spec.ts	Stop preview
+desktop	50	Workspace layout	workspace-layout.spec.ts	Reset layout
+desktop	51	World effect	rainbow-bridge.spec.ts	Start Rainbow bridge
+phone	01	Adventures	adventure-companion.spec.ts	Start adventure
+phone	02	Arrival tray	five-residents.spec.ts	Draw another
+phone	03	Become a drawing	become.spec.ts	Become
+phone	04	Bring to life	transformations.spec.ts	Berry
+phone	05	Choose world	template.spec.ts	My templates
+phone	06	Combine drawings	inventions.spec.ts	BottomFits
+phone	07	Creation 1 actions	full-depth.spec.ts	Shape
+phone	08	Draw together	draw-together.spec.ts	Preview here
+phone	09	Drawing layers	finish-area.spec.ts	Done
+phone	10	Drawing options	pressure.spec.ts	Done
+phone	11	Drive	ability-trials.spec.ts	Back
+phone	12	Edit six views	face-finish.spec.ts	Back to views
+phone	13	Edit swimming	edit-swimming.spec.ts	Dive
+phone	14	Editor	walk-inside.spec.ts	Done
+phone	15	Exploration map	swimmer-identity.spec.ts	Back
+phone	16	Face	face-details.spec.ts	Keep face
+phone	17	Field guide	guide.spec.ts	Start car
+phone	18	Find pairs	rename-flight.spec.ts	Keep flight
+phone	19	Float	abilities.spec.ts	Keep ability
+phone	20	Home	first-mark.spec.ts	CreateStart drawing
+phone	21	Home screen	play-hints.spec.ts	Resume
+phone	22	Landmarks	machine-trial.spec.ts	Add delivery line
+phone	23	Local worlds	library-play.spec.ts	My library
+phone	24	Magic paint	finish-comparison.spec.ts	Keep paint
+phone	25	Make it magical	mix-parts.spec.ts	Keep idea
+phone	26	Make music	musical-drawings.spec.ts	Cancel
+phone	27	Meet Pip	pip.spec.ts	Keep face
+phone	28	Meet Skim	resident-tricks.spec.ts	Pause preview
+phone	29	Moving part	walking-teapot.spec.ts	Keep motion
+phone	30	My Fjordfall Album	library-postcards.spec.ts	Confirm delete
+phone	31	My companion	companion-tricks.spec.ts	Spin
+phone	32	My explorer	wear.spec.ts	Remove
+phone	33	My library	swimmer-identity.spec.ts	Visit in Archipelago
+phone	34	My templates	template.spec.ts	Use Quiet harbour
+phone	35	Paper	full-depth.spec.ts	Drawing canvas
+phone	36	Photo mode	album.spec.ts	Confirm delete
+phone	37	Placement	borrow-landmark.spec.ts	Snap to creation
+phone	38	Play	transformations.spec.ts	Exit Creation 1
+phone	39	Play menu	pip.spec.ts	Close
+phone	40	Play together	drawing-gift.spec.ts	Preview gift
+phone	41	Quick build	little-village.spec.ts	Lay a pine plank
+phone	42	Repeat creations	repeat.spec.ts	Place 3 copies
+phone	43	Rescue · 4 objectives	test-game.spec.ts	Edit world
+phone	44	Review changes	fin-repair.spec.ts	Update creation
+phone	45	Settings	scenery-pack.spec.ts	Close
+phone	46	Shape by touch	full-depth.spec.ts	Keep edit
+phone	47	Trip shots	trip-camera.spec.ts	Close
+phone	48	Try finishes	drawing-character.spec.ts	Dusk
+phone	49	Wake up	shore-life.spec.ts	Choose how to play
+phone	50	Wheels	rough-ground.spec.ts	Attach trailer
+phone	51	Workshop	drawing-finishes.spec.ts	Magic paint
+phone	52	Workspace layout	workspace-layout.spec.ts	Apply layout
+phone	53	World effect	rainbow-bridge.spec.ts	Stop Rainbow bridge
+tablet	01	Adventures	play-adventure.spec.ts	Use drawing
+tablet	02	Arrival tray	drawing-character.spec.ts	Worlds
+tablet	03	Become a drawing	become.spec.ts	Become
+tablet	04	Bring to life	travel.spec.ts	Choose world
+tablet	05	Choose world	world-favourites.spec.ts	Trout Bay · 0 objects
+tablet	06	Combine drawings	fit-creature.spec.ts	Cancel
+tablet	07	Creation 1 actions	full-depth.spec.ts	Shape
+tablet	08	Draw together	draw-together.spec.ts	Preview here
+tablet	09	Drawing layers	layered-eye.spec.ts	Done
+tablet	10	Drawing options	bend-part.spec.ts	Move
+tablet	11	Drive	ability-trials.spec.ts	Back
+tablet	12	Edit six views	face-finish.spec.ts	Finish
+tablet	13	Edit swimming	edit-swimming.spec.ts	Undo point
+tablet	14	Editor	walk-inside.spec.ts	Build room
+tablet	15	Exploration map	map.spec.ts	Singing CoveSpawnBig rock by the shellSpringboardIsland carS
+tablet	16	Face	face-details.spec.ts	Details
+tablet	17	Find pairs	drawing-ideas.spec.ts	Try flapping
+tablet	18	Float	abilities.spec.ts	Keep ability
+tablet	19	Home	first-mark.spec.ts	CreateStart drawing
+tablet	20	Landmarks	machine-trial.spec.ts	Add delivery line
+tablet	21	Local worlds	relocate-resident.spec.ts	Export
+tablet	22	Magic paint	magic-paint.spec.ts	Cancel
+tablet	23	Make it magical	rename-flight.spec.ts	Keep idea
+tablet	24	Make music	musical-drawings.spec.ts	Cancel
+tablet	25	Meet Pip	pip.spec.ts	Try the eyes
+tablet	26	Meet Skim	resident-tricks.spec.ts	Draw something new
+tablet	27	Moving part	walking-teapot.spec.ts	Keep motion
+tablet	28	My Fjordfall Album	library-postcards.spec.ts	Save pair
+tablet	29	My companion	garden.spec.ts	Plant a seed
+tablet	30	My explorer	travel.spec.ts	Fox
+tablet	31	My library	library-postcards.spec.ts	Postcards
+tablet	32	My templates	template.spec.ts	Confirm delete
+tablet	33	Paper	adventure-companion.spec.ts	Make 3D
+tablet	34	Photo mode	weather.spec.ts	Back to freeze
+tablet	35	Placement	five-residents.spec.ts	Water
+tablet	36	Play	play-hints.spec.ts	Resume
+tablet	37	Play menu	pip.spec.ts	Hide residents
+tablet	38	Play together	drawing-gift.spec.ts	Preview gift
+tablet	39	Quick build	fish-crossing.spec.ts	Show residents
+tablet	40	Repeat creations	repeat.spec.ts	Place 3 copies
+tablet	41	Rescue · 4 objectives	test-game.spec.ts	Edit world
+tablet	42	Review changes	fin-repair.spec.ts	Update creation
+tablet	43	Settings	scenery-pack.spec.ts	Remove Alpine Flowers
+tablet	44	Shape by touch	full-depth.spec.ts	Try inward
+tablet	45	Try finishes	drawing-character.spec.ts	Material finish
+tablet	46	Wake up	quick-swim.spec.ts	Swim now
+tablet	47	Wheels	rough-ground.spec.ts	Attach trailer
+tablet	48	Workshop	finish-area.spec.ts	Bring into my world
+tablet	49	Workspace layout	workspace-layout.spec.ts	Reset layout
+tablet	50	World effect	rainbow-bridge.spec.ts	Start Rainbow bridge
+wide	01	Adventures	adventure-companion.spec.ts	Use starter
+wide	02	Arrival tray	drawing-character.spec.ts	Worlds
+wide	03	Bring to life	layered-eye.spec.ts	Pause preview
+wide	04	Choose world	festival.spec.ts	Festival event
+wide	05	Combine drawings	fit-creature.spec.ts	Cancel
+wide	06	Creation 1 actions	full-depth.spec.ts	Shape
+wide	07	Draw together	draw-together.spec.ts	Preview here
+wide	08	Drawing layers	finish-area.spec.ts	Done
+wide	09	Drawing options	bend-part.spec.ts	Apply selection
+wide	10	Drive	ability-trials.spec.ts	Back
+wide	11	Edit six views	finish-area.spec.ts	Done
+wide	12	Edit swimming	edit-swimming.spec.ts	INPUT
+wide	13	Editor	singing-cove.spec.ts	Games
+wide	14	Exploration map	portal.spec.ts	Back
+wide	15	Face	face-details.spec.ts	Keep face
+wide	16	Find pairs	drawing-ideas.spec.ts	Keep flight
+wide	17	Float	abilities.spec.ts	Keep ability
+wide	18	Home	adventure-companion.spec.ts	PlayChoose world or adventure
+wide	19	Home screen	water-trails.spec.ts	Resume
+wide	20	Landmarks	neighbours.spec.ts	Add delivery line
+wide	21	Local worlds	draw-together.spec.ts	Escape
+wide	22	Magic paint	magic-paint.spec.ts	Keep paint
+wide	23	Make it magical	colour-theme.spec.ts	Palette preview blocks
+wide	24	Make music	musical-drawings.spec.ts	Cancel
+wide	25	Meet Pip	pip.spec.ts	Place in this world
+wide	26	Meet Skim	resident-tricks.spec.ts	Place in this world
+wide	27	Moving part	walking-teapot.spec.ts	Try angle
+wide	28	My Fjordfall Album	library-postcards.spec.ts	Save pair
+wide	29	My companion	evolving-creatures.spec.ts	Back
+wide	30	My explorer	outfit.spec.ts	BadgeHelmetFaceBootsWingsCapeBackpackHairHornsTailJacketFins
+wide	31	My library	swimmer-identity.spec.ts	Visit in Archipelago
+wide	32	Paper	adventure-companion.spec.ts	Drawing canvas
+wide	33	Photo mode	album.spec.ts	Delete postcard
+wide	34	Placement	inventions.spec.ts	Move here
+wide	35	Play	shore-greeting.spec.ts	Make friends
+wide	36	Play menu	play-speed.spec.ts	Reset
+wide	37	Play together	drawing-gift.spec.ts	Preview gift
+wide	38	Quick build	little-village.spec.ts	Village
+wide	39	Repeat creations	repeat.spec.ts	Place 3 copies
+wide	40	Review changes	fin-repair.spec.ts	Update creation
+wide	41	Settings	scenery-pack.spec.ts	Close
+wide	42	Shape by touch	full-depth.spec.ts	Try inward
+wide	43	Trip shots	trip-camera.spec.ts	Close
+wide	44	Try finishes	drawing-character.spec.ts	Material finish
+wide	45	Wake up	cover.spec.ts	Back to editing
+wide	46	Wheels	rough-ground.spec.ts	Attach trailer
+wide	47	Workshop	finish-area.spec.ts	Bring into my world
+wide	48	Workspace layout	workspace-layout.spec.ts	Apply layout
+wide	49	World effect	rainbow-bridge.spec.ts	Stop Rainbow bridge

@@ -19,7 +19,7 @@ Count buttons, inputs, summaries and selects that receive a hit on at least one 
 | 568 | 9 (1) | 23 (1) | 21 (1) | 20 | 30 | 20 | 18 | 20 | 30 (3) |
 | 640 | 9 (1) | 28 (1) | 26 (1) | 23 | 35 (3) | 20 | 18 | 20 | 37 (6) |
 
-Viewports in row order are 390 × 844, 844 × 390, 820 × 1180, 1366 × 768, 320 × 568, 480 × 320, 568 × 320 and 640 × 768.
+The omitted reading after folding Shape matched the 3D column at every size. Viewports in row order are 390 × 844, 844 × 390, 820 × 1180, 1366 × 768, 320 × 568, 480 × 320, 568 × 320 and 640 × 768.
 
 - [Arrival](baseline/390-arrival.jpg) → [Move](baseline/390-move.jpg) → [Cancel](baseline/390-cancel.jpg) exposes Abilities, a suggestion, editing controls and Build. On [tablet](baseline/820-cancel.jpg) the increase is 30 controls. Keep the same selected creation, framing and level of detail on return. Preserve the full inspector when that was the starting point.
 - Inspect [short landscape placement](baseline/480-preview.jpg), [small portrait Shape](baseline/320-shape.jpg) and [landscape Shape](baseline/844-shape.jpg). The rounded body choice crosses the lower edge in both Shape views. Keep the complete row visible before scrolling to precision controls.
