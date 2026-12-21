@@ -471,7 +471,7 @@ describe('RTC outbound transport results', () => {
             await submission.send(message, {
                 signal,
                 expiresAtMs: message.constraints?.expiresAtMs,
-                leaseUntilMs: Date.now() + 10_000,
+                getLeaseUntilMs: () => Date.now() + 10_000,
                 canonicalMessage: message,
                 sentPositions: null
             });
