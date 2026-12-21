@@ -9,6 +9,7 @@ import {
 import { toBrowserSessionALRuntimeStoreIds } from '@shared-web/browser/al-runtime/browser-al-runtime-identity.ts';
 import type { BrowserConnectedMiddleware } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
+import type { RallarAuthFacade } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import { ALStorageSchemaMismatchError } from '@shared/alm/open-indexed-db-admission-database.ts';
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 
@@ -473,70 +474,77 @@ describe('Rallar auth logout and transport cleanup contract', () => {
     });
 });
 
-/** Logs each disconnect and each purge with the scope it would cover; a given failure rejects every purge. */
-// Another tab of the origin logs in as another user: the shared `auth.session` key changes under this tab, and this
-// tab is not told (found by the ALM upgrade rehearsal, #1221). Red on main: each test states what the tab should see.
+// Another tab of the origin logs in: the shared `auth.session` key changes under this tab, which is not told (#1222).
+// Each test leaves open how the tab should learn of it; it states only what must not happen before it does.
 describe('a second login in another tab of the origin', () => {
     beforeEach(resetAuthSessionContractMocks);
 
-    it('tells a connected tab before its next connect goes out as the other tab\'s user', async () => {
+    it('tells a connected tab before its next connect goes out as the session another tab stored', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         recordDisconnectAndPurgeSteps();
         const stored = storeSessionInSharedKey(mocks.ctx.session);
         const facade = createRallarFacade();
         await facade.connect();
-        const told = recordAuthChanges(facade);
+        const events = recordTabEvents(facade);
         stored.write(OTHER_TAB_SESSION);
 
-        await facade.connect();
+        await facade.connect().catch(() => undefined);
 
-        expect({ connectedAs: facade.session()?.sessionId, told }).toEqual({
-            connectedAs: 'session-2',
-            told: ['session-2']
-        });
+        expect(toEventsActedBeforeTold(events, 'connect:session-2')).toEqual([]);
     });
 
-    it('does not send a room create as the other tab\'s user while this tab was told nothing', async () => {
+    it('tells a tab before its room create goes out as the session another tab stored', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         recordDisconnectAndPurgeSteps();
         const stored = storeSessionInSharedKey(mocks.ctx.session);
         const facade = createRallarFacade();
         await facade.connect();
-        const told = recordAuthChanges(facade);
+        const events = recordTabEvents(facade);
         stored.write(OTHER_TAB_SESSION);
 
         await facade.rooms.create({ displayName: 'made in tab A' }).catch(() => undefined);
 
-        const sentAs = mocks.createAndJoinStateGroup.mock.calls.map(([input]) => ({
-            principalId: input.principalId,
-            sessionId: input.sessionId
-        }));
-        expect({ sentAs, told }).not.toEqual({ sentAs: [{ principalId: 'principal-2', sessionId: 'session-2' }], told: [] });
+        expect(toEventsActedBeforeTold(events, 'create:principal-2/session-2')).toEqual([]);
     });
 
-    it('does not purge a live tab\'s rows when another tab logs in as another user', async () => {
+    it.each([
+        ['another user', OTHER_TAB_SESSION],
+        ['the same user', { ...mocks.ctx.session, sessionId: 'session-2', accessToken: 'token-2' }]
+    ])('keeps a live tab\'s rows when another tab logs in as %s', async (_, nextSession) => {
         const tabA = await import('@shared-web/browser/rallar.ts');
         const steps = recordDisconnectAndPurgeSteps();
         const stored = storeSessionInSharedKey(mocks.ctx.session);
-        const facadeA = tabA.createRallarFacade();
-        await facadeA.connect();
-        vi.resetModules();
-        const tabB = await import('@shared-web/browser/rallar.ts');
-        mocks.loginToApi.mockResolvedValue(OTHER_TAB_SESSION);
-        mocks.writeSession.mockImplementation((session) => stored.write(session));
+        await tabA.createRallarFacade().connect();
 
-        await tabB.createRallarFacade().auth.login({ username: 'principal-2', password: 'password-2' });
+        await loginInAnotherTab(stored, nextSession);
 
         expect(steps.filter((step) => step.startsWith('purge:'))).toEqual([]);
+    });
+
+    // D120: a login over a session no tab holds any longer purges it.
+    it('purges the stored session\'s rows when a tab logs in over it and no tab holds it', async () => {
+        const steps = recordDisconnectAndPurgeSteps();
+        const stored = storeSessionInSharedKey(mocks.ctx.session);
+
+        await loginInAnotherTab(stored, OTHER_TAB_SESSION);
+
+        expect(steps.filter((step) => step.startsWith('purge:'))).toEqual(['purge:session-1 in rallar-server:default']);
     });
 });
 
 const OTHER_TAB_SESSION = { ...mocks.ctx.session, sessionId: 'session-2', clientId: 'principal-2', accessToken: 'token-2' };
 
-/** The origin's `auth.session` key, shared by every tab. */
-function storeSessionInSharedKey(initial: typeof mocks.ctx.session): { write(session: typeof mocks.ctx.session): void; } {
+interface SharedSessionKey {
+    write(session: typeof mocks.ctx.session): void;
+}
+
+/** The origin's `auth.session` key, which every tab reads and writes. */
+function storeSessionInSharedKey(initial: typeof mocks.ctx.session): SharedSessionKey {
     let current: typeof mocks.ctx.session | undefined = initial;
     mocks.readSession.mockImplementation(() => current);
+    mocks.writeSession.mockImplementation((session) => {
+        current = session;
+    });
     return {
         write(session) {
             current = session;
@@ -544,16 +552,41 @@ function storeSessionInSharedKey(initial: typeof mocks.ctx.session): { write(ses
     };
 }
 
-function recordAuthChanges(facade: { auth: { onChange: RallarAuthOnChange; }; }): Array<string | undefined> {
-    const told: Array<string | undefined> = [];
-    facade.auth.onChange((state) => {
-        told.push(state.session?.sessionId);
-    }, { emitCurrent: false });
-    return told;
+/** A second tab: its own module graph over the same shared key. */
+async function loginInAnotherTab(stored: SharedSessionKey, session: typeof mocks.ctx.session): Promise<void> {
+    vi.resetModules();
+    const tab = await import('@shared-web/browser/rallar.ts');
+    mocks.loginToApi.mockResolvedValue(session);
+    await tab.createRallarFacade().auth.login({ username: session.clientId, password: 'password' });
+    stored.write(session);
 }
 
-type RallarAuthOnChange = ReturnType<typeof import('@shared-web/browser/rallar.ts').createRallarFacade>['auth']['onChange'];
+/** Auth changes this tab heard (`told`), in order with the connects and room creates it sent. */
+function recordTabEvents(facade: { auth: Pick<RallarAuthFacade, 'onChange'>; }): string[] {
+    const events: string[] = [];
+    facade.auth.onChange(() => {
+        events.push('told');
+    }, { emitCurrent: false });
+    const connect = mocks.initialiseMiddleware.getMockImplementation();
+    mocks.initialiseMiddleware.mockImplementation(async (session, ...rest) => {
+        events.push(`connect:${session.sessionId}`);
+        return await connect!(session, ...rest);
+    });
+    mocks.createAndJoinStateGroup.mockImplementation(async (input) => {
+        events.push(`create:${input.principalId}/${input.sessionId}`);
+        throw new Error('create not mocked');
+    });
+    return events;
+}
 
+/** The events up to `acted` when the tab acted before it was told; empty when it was told first or never acted. */
+function toEventsActedBeforeTold(events: readonly string[], acted: string): readonly string[] {
+    const actedAt = events.indexOf(acted);
+    const toldAt = events.indexOf('told');
+    return actedAt !== -1 && (toldAt === -1 || toldAt > actedAt) ? events.slice(0, actedAt + 1) : [];
+}
+
+/** Logs each disconnect and each purge with the scope it would cover; a given failure rejects every purge. */
 function recordDisconnectAndPurgeSteps(purgeFailure?: Error): string[] {
     const steps: string[] = [];
     mocks.webSocketQueueBox.close.mockImplementation(() => {
