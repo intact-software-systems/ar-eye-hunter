@@ -5259,7 +5259,8 @@ The question and its options, word for word as put to the maintainer:
     its tab is the build's browser runtime bundled from the same checkout with the same page build and injected into
     the tab, because the SPA's bundle exposes no handle to its facade, and the Vite dev server reloads every tab when it
     comes back. Each engine runs two contexts, the new tab logged in as another user or on the old tab's stored
-    session, since the plan named neither. The seven checks the record is held to restate the upgrade rule
+    session, since the plan named neither. The record is held to eight checks (seven when the runs were made; `tabs-present`, that the record is complete,
+    was added after); the other seven restate the upgrade rule or #1070
     (`tests/playwright/alm-upgrade-rehearsal/compute-alm-upgrade-rehearsal-checks.ts`); the plan set no pass criteria
     of its own. Result in `docs/rallar-alm-upgrade-rule.md`, "The rehearsal".
 - Source: the maintainer's answers in the session of 2026-12-19, relayed by the coordinating session; #1205.

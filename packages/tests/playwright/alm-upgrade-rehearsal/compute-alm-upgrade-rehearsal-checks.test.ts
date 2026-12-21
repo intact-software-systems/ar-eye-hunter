@@ -107,13 +107,13 @@ function createPassingRecord(): AlmUpgradeRehearsalRecord {
                 ...tab,
                 send: SUPERSEDED_SEND,
                 log: toLog({ build: PREVIOUS, signals: [NEWER, RECLAIMED], storage: [SUPERSEDED_HEALTH] }),
-                navigationsAfterDeploy: 0
+                loadsAfterDeploy: 0
             },
             {
                 ...sameLogin,
                 send: NOT_CONNECTED,
                 log: toLog({ build: PREVIOUS, signals: [NEWER] }),
-                navigationsAfterDeploy: 0
+                loadsAfterDeploy: 0
             }
         ]
     };
@@ -165,6 +165,18 @@ describe('computeAlmUpgradeRehearsalChecks', () => {
             ]);
     });
 
+    it('fails the tabs check when the run names no browser', () => {
+        const record = createPassingRecord();
+        const steps = { beforeDeploy: [], afterDeploy: [], newTabs: [], oldTabsAfterReclaim: [] };
+        const empty = { ...record, ...steps, browsers: [] };
+
+        expect(computeAlmUpgradeRehearsalChecks(empty)[0]).toMatchObject({
+            id: 'tabs-present',
+            passed: false,
+            failures: ['no browsers']
+        });
+    });
+
     it('fails the tabs check when a step holds a tab twice', () => {
         const record = createPassingRecord();
         const [first, second] = record.newTabs;
@@ -214,6 +226,24 @@ describe('computeAlmUpgradeRehearsalChecks', () => {
         })).toEqual(['builds-stated']);
     });
 
+    it('fails the builds check when the previous API states another build', () => {
+        const record = createPassingRecord();
+
+        expect(computeAlmUpgradeRehearsalChecks({ ...record, previousServerBuild: NEXT })[1]).toMatchObject({
+            id: 'builds-stated',
+            passed: false,
+            failures: ['previous API']
+        });
+    });
+
+    it('fails the builds check when an old tab states another build before the deploy', () => {
+        const record = createPassingRecord();
+        const [first, second] = record.beforeDeploy;
+
+        expect(findFailed({ ...record, beforeDeploy: [first!, { ...second!, log: toLog({ build: NEXT }) }] }))
+            .toEqual(['builds-stated']);
+    });
+
     it('fails the reclaim check when a new tab reclaims nothing or finds another schema', () => {
         const record = createPassingRecord();
         const [first, second] = record.newTabs;
@@ -239,6 +269,16 @@ describe('computeAlmUpgradeRehearsalChecks', () => {
         const record = createPassingRecord();
         const [first, second] = record.oldTabsAfterReclaim;
         const log = toLog({ build: PREVIOUS, signals: [NEWER], storage: [SUPERSEDED_HEALTH] });
+
+        expect(findFailed({ ...record, oldTabsAfterReclaim: [{ ...first!, log }, second!] }))
+            .toEqual(['old-tab-superseded']);
+    });
+
+    it('fails the superseded check when the old tab hears storage-reclaimed twice', () => {
+        const record = createPassingRecord();
+        const [first, second] = record.oldTabsAfterReclaim;
+        const again = { ...RECLAIMED, atEpochMs: RECLAIMED.atEpochMs + 500 };
+        const log = toLog({ build: PREVIOUS, signals: [NEWER, RECLAIMED, again], storage: [SUPERSEDED_HEALTH] });
 
         expect(findFailed({ ...record, oldTabsAfterReclaim: [{ ...first!, log }, second!] }))
             .toEqual(['old-tab-superseded']);
@@ -292,11 +332,11 @@ describe('computeAlmUpgradeRehearsalChecks', () => {
             .toEqual(['old-tab-sends-across-deploy']);
     });
 
-    it('fails the reload check when an old tab navigated after the deploy started', () => {
+    it('fails the reload check when an old tab loaded again after the deploy started', () => {
         const record = createPassingRecord();
         const [first, second] = record.oldTabsAfterReclaim;
 
-        expect(findFailed({ ...record, oldTabsAfterReclaim: [{ ...first!, navigationsAfterDeploy: 1 }, second!] }))
+        expect(findFailed({ ...record, oldTabsAfterReclaim: [{ ...first!, loadsAfterDeploy: 1 }, second!] }))
             .toEqual(['no-tab-reloaded-by-itself']);
     });
 

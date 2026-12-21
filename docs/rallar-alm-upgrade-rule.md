@@ -326,7 +326,8 @@ same two loopback ports:
 
 It writes the record as JSON and holds it to eight checks
 ([`compute-alm-upgrade-rehearsal-checks.ts`](../tests/playwright/alm-upgrade-rehearsal/compute-alm-upgrade-rehearsal-checks.ts)),
-each a statement of this rule or of #1070, and prints one line per check.
+and prints one line per check. Seven restate this rule or #1070; `tabs-present` checks that the record
+holds one tab per engine and variant.
 
 Run twice on 2026-12-21, a minute apart, in Playwright's builds of Chromium, WebKit and Firefox (12
 open tabs in all): all seven checks the script then had passed in each run. The runs used the

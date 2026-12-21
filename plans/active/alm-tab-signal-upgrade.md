@@ -40,7 +40,8 @@ Hetzner deploy.
 
 `npm run rehearse:alm-upgrade` (`tests/playwright/alm-upgrade-rehearsal/run-alm-upgrade-rehearsal.mts`), previous =
 `main` `595cec6b41`, new = `2fe3e30b96`, that commit with `AL_ADMISSION_SCHEMA_ID` changed, local and never merged. Two
-runs in Chromium, WebKit and Firefox: 7 of 7 checks passed in each. The upgrade rule's "The rehearsal" holds the steps,
+runs in Chromium, WebKit and Firefox: 7 of 7 checks passed in each (script at `47fd6abd51`, which had seven; the eighth,
+`tabs-present`, came after). The upgrade rule's "The rehearsal" holds the steps,
 the measurements, what the script does not show and the table row; the limits page's "Upgrade skew" says which entries
 it ran (the signal and the reclaim; no other entry, since the two builds differ in none of those shapes).
 
