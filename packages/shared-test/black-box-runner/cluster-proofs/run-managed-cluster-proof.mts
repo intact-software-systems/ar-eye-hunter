@@ -23,7 +23,15 @@ export namespace ManagedClusterProof {
         /** The Postgres `application_name` prefix each process connects under, suffixed with its port. */
         readonly applicationNamePrefix: string;
         readonly environmentOverrides?: Readonly<Record<string, string>>;
+        /** Added last to one process's environment, such as a measurement preload; absent adds nothing. */
+        readonly processEnvironment?: (process: ProcessInput) => Readonly<Record<string, string>>;
         readonly runScenario: (scenario: ScenarioInput) => Promise<void>;
+    }
+
+    export interface ProcessInput {
+        readonly index: number;
+        readonly port: number;
+        readonly artifactDir: string;
     }
 
     export interface ScenarioInput {
@@ -56,7 +64,11 @@ export async function runManagedClusterProof(input: ManagedClusterProof.Input): 
         });
         assert.deepEqual(await migration.exited, 0);
         const plans = toManagedApiServerPlans(options, env, artifactDir)
-            .map((plan, index) => labelProofPlan(plan, index, input.applicationNamePrefix));
+            .map((plan, index) => labelProofPlan(plan, index, input.applicationNamePrefix))
+            .map((plan, index) => ({
+                ...plan,
+                env: { ...plan.env, ...input.processEnvironment?.({ index, port: plan.port, artifactDir }) }
+            }));
         await withManagedApiServerPlans({
             plans,
             serverCommand: toApiV1ServerCommand(options),
