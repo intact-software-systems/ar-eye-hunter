@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
     activateRallarBlackBoxAgentSession,
     type RallarBlackBoxSessionFacade
-} from '../../../apps/rallar-black-box/src/activate-rallar-black-box-agent-session.ts';
+} from '../../../apps/rallar-black-box/src/app/activate-rallar-black-box-agent-session.ts';
 
 function session(username = 'alice') {
     return {

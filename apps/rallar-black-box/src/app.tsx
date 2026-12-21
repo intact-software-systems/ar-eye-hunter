@@ -1,6 +1,6 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { activateRallarBlackBoxAgentSession } from './activate-rallar-black-box-agent-session.ts';
+import { activateRallarBlackBoxAgentSession } from './app/activate-rallar-black-box-agent-session.ts';
 import { isOperatorReloadSafePoint } from './app/is-operator-reload-safe-point.ts';
 import {
     captureInitialRecipeConsoleControlCredentialPolicy,
