@@ -1,3 +1,4 @@
+import { decodeReconnectDelayLogLine } from './decode-reconnect-delay-log-line.ts';
 import type { ReconnectProcessEvent } from './decode-reconnect-process-event.ts';
 
 /** On the harness clock, which every API process on the harness's host shares. */
@@ -153,11 +154,11 @@ function computeStallLogErrors(
     const errors = new Map<string, ReconnectDelayStallLogError>();
     let lastAtEpochMs = 0;
     for (const line of logText.split('\n')) {
-        const json = toTimedJsonLine(line);
+        const json = decodeReconnectDelayLogLine(line).right ?? null;
         lastAtEpochMs = json?.atEpochMs ?? lastAtEpochMs;
         const label = json === null
             ? (TOP_LEVEL_ERROR_LINE.test(line) ? line.trim().slice(0, MAX_LABEL_LENGTH) : null)
-            : (json.status === 'error' ? `${String(json.component)}/${String(json.operation)}` : null);
+            : json.errorLabel;
         if (label === null || lastAtEpochMs < window.pausedAtEpochMs || lastAtEpochMs > window.observedUntilEpochMs) {
             continue;
         }
@@ -177,34 +178,4 @@ function computeStallLogErrors(
 
 function resolveStallErrorKind(text: string): ReconnectDelayStallErrorKind {
     return ERROR_KINDS.find(([, pattern]) => pattern.test(text))?.[0] ?? 'other';
-}
-
-interface TimedJsonLine {
-    readonly atEpochMs: number;
-    readonly status: unknown;
-    readonly component: unknown;
-    readonly operation: unknown;
-    /** The line's error text, when it carries one. */
-    readonly message: string;
-}
-
-function toTimedJsonLine(line: string): TimedJsonLine | null {
-    if (!line.startsWith('{')) {
-        return null;
-    }
-    try {
-        const value = JSON.parse(line) as Partial<Record<keyof TimedJsonLine | 'error', unknown>>;
-        return typeof value.atEpochMs === 'number'
-            ? {
-                atEpochMs: value.atEpochMs,
-                status: value.status,
-                component: value.component,
-                operation: value.operation,
-                message: JSON.stringify(value.error ?? '')
-            }
-            : null;
-    }
-    catch {
-        return null;
-    }
 }
