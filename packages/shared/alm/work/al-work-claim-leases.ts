@@ -205,6 +205,12 @@ export class ALWorkClaimLeases {
         this.arm();
     }
 
+    /** Scratch option 1: the latest a renewal of a held claim may be asked for; infinite once it is not held. */
+    getRenewUntilMs(claim: ALWorkClaim): number {
+        const live = this.live.get(toKeyAsString(claim.entry.key));
+        return live?.claim === claim ? live.renewUntilMs : Number.POSITIVE_INFINITY;
+    }
+
     /** Whether the claim is still held: one its renewal lost, or a newer claim of its row replaced, is not. */
     isHeld(claim: ALWorkClaim): boolean {
         return this.live.get(toKeyAsString(claim.entry.key))?.claim === claim;

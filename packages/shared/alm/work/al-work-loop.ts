@@ -322,6 +322,18 @@ interface ALWorkClaimedRunInput {
     readonly report: ALWorkBatchReport;
 }
 
+/**
+ * Scratch option 1: a batch's owed releases, written early once the first of their claims nears its hold ceiling, so a
+ * claim the batch finished never lapses waiting for the batch's end.
+ */
+interface ALWorkCeilingFlush {
+    readonly releases: ALWorkRelease[];
+    readonly released: ALWorkRelease[];
+    readonly progress: ALWorkBatchReport.Progress;
+    armed: { readonly dueAtMs: number; readonly cancel: () => void; } | undefined;
+    flushing: Promise<void>;
+}
+
 /** A batch that flushed its releases: what it counted, and its run unless disposal cut the claims short. */
 interface ALWorkBatchEnd {
     readonly progress: ALWorkBatchReport.Progress;
@@ -354,6 +366,7 @@ export class ALWorkLoop<TSuccession = never> {
     private readonly shutdown = new AbortController();
     private readonly engine: ALWorkEngineMembership;
     private readonly leases: ALWorkClaimLeases;
+    private ceilingFlush: ALWorkCeilingFlush | undefined;
 
     constructor(dependencies: ALWorkLoopDependencies<TSuccession>) {
         this.dependencies = dependencies;
@@ -694,6 +707,9 @@ export class ALWorkLoop<TSuccession = never> {
             return { progress, run: undefined, startedAtMs, completedKeys: new Set() };
         }
         const releases: ALWorkRelease[] = [...await this.finalizeExhaustedWork(progress)];
+        const released: ALWorkRelease[] = [];
+        this.ceilingFlush = { releases, released, progress, armed: undefined, flushing: Promise.resolve() };
+        this.armCeilingFlush();
         let run: ALWorkClaimedRun | undefined;
         try {
             if (!this.shutdown.signal.aborted) {
@@ -710,10 +726,11 @@ export class ALWorkLoop<TSuccession = never> {
             // The sweep's finalizations are reserved rows already: a selection or a claim that
             // throws must not leave them waiting for their leases to expire.
             this.turns.startStep();
+            await this.stopCeilingFlush();
             await this.flushReleases(releases, progress);
         }
         report.end(run === undefined ? 'aborted' : 'drained');
-        return { progress, run, startedAtMs, completedKeys: toALWorkCompletedKeys(releases) };
+        return { progress, run, startedAtMs, completedKeys: toALWorkCompletedKeys([...released, ...releases]) };
     }
 
     /**
@@ -759,6 +776,7 @@ export class ALWorkLoop<TSuccession = never> {
                 continue;
             }
             releases.push(ran.release);
+            this.armCeilingFlush();
             await this.queueSuccessors(ran, queued, input);
         }
         return this.shutdown.signal.aborted ? undefined : run;
@@ -967,12 +985,66 @@ export class ALWorkLoop<TSuccession = never> {
         // Every claim still held that is not retained is one this batch threw past: renewing it would hold its row for
         // the process's life.
         this.leases.dropUnretained();
-        await port.releaseAll(owed);
+        if (owed.length > 0) {
+            await port.releaseAll(owed);
+        }
         const endedAtMs = clock.nowMs();
-        progress.releaseDurationMs = computeALWorkElapsedMs(startedAtMs, endedAtMs);
+        progress.releaseDurationMs += computeALWorkElapsedMs(startedAtMs, endedAtMs);
         if (releases.length > 0) {
             storageHealth?.recordRecoveryPoint(endedAtMs);
         }
+    }
+
+    /** Scratch option 1: arms one timer, half a lease before the earliest owed claim's last renewal may be asked for. */
+    private armCeilingFlush(): void {
+        const flush = this.ceilingFlush;
+        if (flush === undefined || flush.releases.length === 0) {
+            return;
+        }
+        const { clock, port, timers } = this.dependencies;
+        const dueAtMs = Math.min(...flush.releases.map((release) => this.leases.getRenewUntilMs(release.claim))) -
+            port.leaseMs / 2;
+        if (!Number.isFinite(dueAtMs) || (flush.armed !== undefined && flush.armed.dueAtMs <= dueAtMs)) {
+            return;
+        }
+        flush.armed?.cancel();
+        const cancel = timers.schedule(() => {
+            flush.armed = undefined;
+            flush.flushing = flush.flushing.then(() => this.flushNearCeiling(flush));
+        }, Math.max(0, dueAtMs - clock.nowMs()));
+        flush.armed = { dueAtMs, cancel };
+    }
+
+    /** Scratch option 1: writes every release the batch owes so far, in one queue write, and goes on. */
+    private async flushNearCeiling(flush: ALWorkCeilingFlush): Promise<void> {
+        const owed = flush.releases.splice(0);
+        if (owed.length === 0) {
+            return;
+        }
+        const { clock, port } = this.dependencies;
+        const startedAtMs = clock.nowMs();
+        try {
+            const taken = await this.leases.takeReleases(owed);
+            subtractALWorkLostOutcomes(flush.progress, taken.lost);
+            if (taken.owed.length > 0) {
+                await port.releaseAll(taken.owed);
+            }
+            flush.released.push(...owed);
+        }
+        catch (error) {
+            this.reportBatchFailure(toError(error));
+        }
+        flush.progress.releaseDurationMs += computeALWorkElapsedMs(startedAtMs, clock.nowMs());
+    }
+
+    private async stopCeilingFlush(): Promise<void> {
+        const flush = this.ceilingFlush;
+        this.ceilingFlush = undefined;
+        if (flush === undefined) {
+            return;
+        }
+        flush.armed?.cancel();
+        await flush.flushing;
     }
 
     /**
