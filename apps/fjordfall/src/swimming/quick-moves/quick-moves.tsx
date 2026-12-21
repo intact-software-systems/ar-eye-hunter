@@ -69,7 +69,7 @@ function DestinationMoves({ moves, suggested, locked, launch }: DestinationMoves
     const location = useId();
     const [{ world, destination, reason }] = moves;
     const wings = moves.some((offer) => offer.move === 'Fly' && offer.model.travelDesign?.wings);
-    const smaller = moves.find((offer) => (offer.item.scale ?? 1) < (offer.model.scale ?? 1));
+    const size = moves.find((offer) => offer.move === 'Swim')?.swimSize;
     return (
         <div className="destination-moves">
             <small id={description}>
@@ -79,7 +79,7 @@ function DestinationMoves({ moves, suggested, locked, launch }: DestinationMoves
                     <strong>{world.name}</strong>
                 </span>
                 {wings && ' · Fly with removable wings'}
-                {smaller && ' · Swim at ' + (smaller.item.scale ?? 1) * 100 + '%'}
+                {size && ' · Swim at ' + size}
             </small>
             {moves.map((offer) => (
                 <button

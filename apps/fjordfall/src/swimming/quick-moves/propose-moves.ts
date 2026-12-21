@@ -1,6 +1,3 @@
-import { proposePower } from '../../abilities/movement-power.ts';
-import { motionConflict } from '../../abilities/recipes/motion-conflict.ts';
-import { createRecipe } from '../../abilities/recipes/motion-recipe.ts';
 import { paintMotion } from '../../abilities/travel/painted-motion.ts';
 import {
     activeGait,
@@ -11,13 +8,12 @@ import {
 } from '../../abilities/travel/travel-design.ts';
 import { wheelCentres } from '../../abilities/travel/wheel-pixels.ts';
 import { suggestSwimmer } from '../../drawing/swimmer-design.ts';
-import { PlayObject } from '../../play/play-object.ts';
 import type { FjordWorld, WorldObject } from '../../world/fjord-world.ts';
 import { createLaunchWorld } from '../../world/launch/use-launch-placement.ts';
 import type { Destination } from '../../world/release-creation.ts';
-import { prepareLaunch, prepareWaterPlacement } from '../../world/release/launch.ts';
+import { prepareLaunch } from '../../world/release/launch.ts';
 import type { Studio } from '../../world/studio.ts';
-import { prepareIsland, swimTrial } from '../prepare-island.ts';
+import { proposeSwim } from './propose-swim.ts';
 
 export interface QuickMovesProps {
     readonly studio: Studio;
@@ -31,6 +27,7 @@ export interface MoveOffer {
     readonly world: FjordWorld;
     readonly item: WorldObject;
     readonly reason: string;
+    readonly swimSize?: string;
 }
 
 interface MoveChoices {
@@ -46,7 +43,8 @@ export function proposeMoves({ studio, source }: QuickMovesProps): MoveChoices {
     const offers = proposeTravelMoves(studio, source, origin);
     const swim = proposeSwim(studio, source, origin);
     if (typeof swim !== 'string') {
-        offers.push(swim);
+        const reason = resolveDestinationReason(origin, swim.destination, 'No clear water here. ');
+        offers.push({ ...swim, reason });
     }
     const preferred = resolvePreferredMove(source);
     const local = offers.filter((offer) => offer.destination === origin);
@@ -126,56 +124,6 @@ function proposeTravelMoves(studio: Studio, source: WorldObject, origin: FjordWo
     return offers;
 }
 
-function proposeSwim(studio: Studio, source: WorldObject, origin: FjordWorld): MoveOffer | string {
-    const recipe = createRecipe('Swim');
-    if (recipe.kind !== 'Swim' || new PlayObject(source).broken) {
-        return 'Check your creation before swimming.';
-    }
-    const conflict = motionConflict(source, recipe);
-    if (conflict) {
-        return conflict;
-    }
-    const swimmer = proposePower(origin, source, 'Swim');
-    if (!origin.terrain && !origin.game && typeof swimmer !== 'string') {
-        const local = prepareWaterPlacement({
-            source: { ...swimmer, x: 11, z: -14 },
-            origin,
-            destination: origin,
-            nextId: studio.nextId,
-            gridSnap: studio.gridSnap
-        });
-        if (typeof local !== 'string') {
-            return {
-                move: 'Swim',
-                model: source,
-                destination: origin,
-                world: local.world,
-                item: local.item,
-                reason: ''
-            };
-        }
-    }
-    let issue = 'Choose Swim to check water and placement.';
-    const destinations: Destination[] = origin.game ? ['Archipelago'] : [origin, 'Archipelago'];
-    for (const destination of destinations) {
-        const prepared = prepareIsland({ studio, item: source }, destination);
-        const trial = swimTrial({ prepared, recipe, history: [], route: [] });
-        if (trial && !trial.issue) {
-            const reason = resolveDestinationReason(origin, destination, 'No clear water here. ');
-            return { move: 'Swim', model: source, destination, world: trial.world, item: trial.fish, reason };
-        }
-        issue = trial?.issue ?? prepared.error ?? issue;
-    }
-    return issue;
-}
-
-function resolveDestinationReason(origin: FjordWorld, destination: Destination, unavailable: string) {
-    if (destination === origin) {
-        return '';
-    }
-    return origin.game ? 'Game here. ' : unavailable;
-}
-
 function resolvePreferredMove(source: WorldObject): MoveOffer['move'] {
     const enabled = source.abilities?.enabled;
     if (enabled?.includes('Drive')) {
@@ -185,4 +133,11 @@ function resolvePreferredMove(source: WorldObject): MoveOffer['move'] {
         return 'Fly';
     }
     return source.swim || suggestSwimmer(source) ? 'Swim' : 'Fly';
+}
+
+function resolveDestinationReason(origin: FjordWorld, destination: Destination, unavailable: string) {
+    if (destination === origin) {
+        return '';
+    }
+    return origin.game ? 'Game here. ' : unavailable;
 }

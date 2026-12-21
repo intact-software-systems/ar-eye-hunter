@@ -21,8 +21,7 @@ interface ArrivalProps {
 
 function destination(offer: MoveOffer) {
     const fresh = typeof offer.destination === 'string';
-    const scale = offer.item.scale ?? 1;
-    const size = scale < (offer.model.scale ?? 1) ? ' at ' + Math.round(scale * 100) + '%' : '';
+    const size = offer.swimSize ? ' at ' + offer.swimSize : '';
     return offer.reason + (fresh ? 'New ' : '') + offer.world.name + size;
 }
 
