@@ -88,3 +88,31 @@ The repeated zooming and neighbouring pine miss support preserving the view of t
 All four chose My library and edited Gallery 2. Each offline comparison found one repainted flyer at the same home, an unchanged complete object digest for the striped swimmer, unchanged paper in both worlds and unchanged private records. The [orange drawing on the library card](baseline/base6w-13.jpg) made the landscape explorer visit the blue resident to check. Preserve the source image and identify the live version independently.
 
 [Further route comparisons](route-comparisons.md) cover recovery, adventures, personal work and machine testing, including interruptions during placement and a refused save.
+
+## A swimmer on the bank
+
+| Goal | Layout | Result | First | Save | Navigation | Inputs | Scrolls | Wait (s) | Observation |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| 7 | Desktop | [Partial](baseline/base7d-13.jpg) | Y | Y | 8 | 16 | 0 | 0 | Expected Edit. Keyboard W on bank and water. Expected final legged swimmer. Home changed to (−7.5, 23.5). |
+| 7 | Phone | [Partial](baseline/base7p-15.jpg) | Y | Y | 6 | 16 | 0 | 0 | Expected Edit. Walked and dove. Expected legs gone, saw them before saving. Home changed to (−7.5, 23.5). |
+| 7 | Wide | [Partial](baseline/base7w-16.jpg) | Y | Y | 8 | 19 | 0 | 0 | Expected Edit. Keyboard W on bank. Legs stayed. Correctly expected final legged swimmer. Home changed to (−7.5, 23.5). |
+| 7 | Tablet | [Partial](baseline/base7t-23.jpg) | Y | Y | 8 | 27 | 0 | 1.3 | Expected body parts. Edit showed selected fish and Parts. Backed out of warning, tried Parts. Walk ashore after Swim. Home changed to (−7.5, 23.5). |
+
+All four started with one Curious free swimmer at (13.5, 27.5). All four reached land and returned to swimming. All four missed the original home. After the second Move here, the same resident had legs and a water home at (−7.5, 23.5), 21.4 m away. Free swim, Curious, radius 6 and the empty route matched. The explorers correctly predicted the final save. They explicitly accepted a new location. The task sentence did not mention preserving home, so this is a gap against the independent success check, not evidence that a save silently moved a fish.
+
+The [editor](baseline/base7t-2.jpg) offered Powers, Abilities and Parts. The [return through Swim](baseline/base7p-12.jpg) showed legs, Choose water, Save as new and Cancel. In the [earlier exercise](../../anywhere/matrix.md) the instruction to change your mind led explorers to Undo. This time they chose Swim. The [movement switch](../../../src/abilities/movement-power.ts) replaces the previous movement. The [warning](../../../src/abilities/power-picker.tsx) names the personality removed. A fresh default can happen to match the original Curious setting. Check a custom swimmer too.
+
+Test a clear return to the previous swimming home at this decision. Keep the deliberate ability change and the option to live somewhere new. A return must never undo unrelated work.
+
+## Who moves?
+
+| Goal | Layout | Result | First | Save | Navigation | Inputs | Scrolls | Wait (s) | Observation |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| 8 | Desktop | [Pass](baseline/base8d-9.jpg) | N | Y | 5 | 14 | 0 | 0 | Play with it expected steering. Camera only. Chose Powers and Fly, rode with keyboard, drew star. Expected both saved. |
+| 8 | Phone | [Pass](baseline/base8p-7.jpg) | N | Y | 2 | 10 | 0 | 0 | Expected steering. Object Play returned to same view. Used joystick and drew heart. Offline Continue restored heart. |
+| 8 | Wide | [Pass](baseline/base8w-12.jpg) | N | Y | 8 | 20 | 0 | 0 | Expected steering. Actions → Play stayed on camera. Tried and saved Fly, drew cat. Expected both saved. |
+| 8 | Tablet | [Pass](baseline/base8t-7.jpg) | N | Y | 2 | 9 | 0 | 0 | Expected steering. Retried Play from fish menu, moved explorer instead. Expected heart and trout saved. |
+
+Four correct worlds, four new drawings and **zero correct first predictions**. All four expected steering when pressing Play with it on a stationary trout. The [object menu](baseline/base8p-3.jpg) offered Play again. The portrait and tablet explorers moved the explorer and drew hearts. Desktop and landscape added Fly and drew a star and a cat. Each offline world kept exactly the original resident ID at (0, 6) with new ink on paper.
+
+[EnterWorld](../../../src/controls/actions/enter-world.tsx) delegates the arrival button to [playResident](../../../src/world/studio.ts). Steering, becoming a swimmer and visiting a stationary resident have different outcomes. Name the action for the actual resident in both places. Never grant movement silently to make a label seem true.
