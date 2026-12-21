@@ -23,7 +23,8 @@ import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-s
 import { TestWebSocket } from '../../../shared/websocket/test-web-socket.ts';
 
 /**
- * SCRATCH pins, red on main by design (found 2026-12-21 while measuring lease fencing for the live-delivery plan).
+ * The second test is a SCRATCH pin, red by design (found 2026-12-21 while measuring lease fencing for the live-delivery
+ * plan); the first one holds the lease-loss shutdown's order.
  *
  * A process frozen past its RTC topology delivery lease still holds a browser's old WebSocket in its connection map,
  * keyed by session id, while the browser has reconnected to another process under a new connect generation. A row
@@ -31,11 +32,12 @@ import { TestWebSocket } from '../../../shared/websocket/test-web-socket.ts';
  * Its live send resolves the recipient by session id alone and writes the frame to the old socket: the resolver reads
  * only `isOpen` (create-ws-server-target-resolver.ts:61), and the live delivery compares a connection's generation only
  * with the generation it read itself before encoding (ws-queue-box-server-live-delivery.ts:141,292-296), never with
- * the generation the row names. The shutdown that the lease loss starts joins the queue workers before it closes any
- * socket (rtc-topology-delivery-health-shutdown.ts:40-56), and nothing unsubscribes the pub/sub subscriber in between.
+ * the generation the row names. The shutdown that the lease loss starts stops receiving cluster notices and closes its
+ * sockets before it joins the queue workers (rtc-topology-delivery-health-shutdown.ts), so no notice it receives after
+ * the fence writes a frame.
  */
 describe('SCRATCH a fenced process\'s cluster delivery to a session that reconnected elsewhere', () => {
-    it('SCRATCH writes no frame to a socket after its lease-loss fence, while the shutdown joins in-flight queue work', async () => {
+    it('writes no frame to a socket after its lease-loss fence, while the shutdown joins in-flight queue work', async () => {
         const cluster = await createFrozenProcessCluster();
         const staleSocket = cluster.frozen.connect('session-1', 'generation-1-old');
         cluster.surviving.connect('session-1', 'generation-1-new');
@@ -46,6 +48,7 @@ describe('SCRATCH a fenced process\'s cluster delivery to a session that reconne
         const shutdown = stopApiOnRtcTopologyDeliveryHealthFailure({
             healthFailure: healthFailure.promise,
             onHealthFailure: () => undefined,
+            stopReceivingClusterNotices: () => cluster.frozen.stopReceivingClusterNotices(),
             // InboxOutboxEngine.stop joins the tasks it has in flight (inbox-outbox-engine.ts:172-186).
             stopQueueWorkers: () => inFlightQueueWork.promise,
             closeWebSockets: () => cluster.frozen.socketServer.stopAcceptingConnections(1012, 'rtc-topology-delivery-lease-lost'),
@@ -101,6 +104,7 @@ const SCOPE: StateScope = { applicationId: 'app-1', workspaceId: 'workspace-1' }
 
 interface ClusterProcess {
     readonly socketServer: JsonWebSocketServer;
+    stopReceivingClusterNotices(): void;
     connect(sessionId: string, generationId: string): TestWebSocket;
 }
 
@@ -179,6 +183,7 @@ async function startClusterProcess(
         socketServer,
         bridge,
         engine,
+        stopReceivingClusterNotices: () => publisher.stopReceiving(),
         connect: (sessionId, generationId) => {
             const socket = new TestWebSocket(`ws://${name}/${sessionId}/${generationId}`);
             socket.open();

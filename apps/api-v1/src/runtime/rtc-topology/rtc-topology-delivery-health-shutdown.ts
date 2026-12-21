@@ -1,5 +1,6 @@
 export type RtcTopologyDeliveryShutdownStep =
     | 'health-report'
+    | 'cluster-notices'
     | 'queue-workers'
     | 'websockets'
     | 'background-tasks'
@@ -8,7 +9,9 @@ export type RtcTopologyDeliveryShutdownStep =
 interface RtcTopologyDeliveryHealthShutdownOptions {
     readonly healthFailure: Promise<never>;
     readonly onHealthFailure: (error: Error) => void;
-    readonly stopQueueWorkers: () => void;
+    /** Drops the other processes' cluster notices that arrive from now on; one already received runs on. */
+    readonly stopReceivingClusterNotices: () => void;
+    readonly stopQueueWorkers: () => void | Promise<void>;
     readonly closeWebSockets: () => void;
     readonly stopBackgroundTasks: () => void | Promise<void>;
     readonly shutdownHttp: () => Promise<void>;
@@ -31,15 +34,25 @@ export async function stopApiOnRtcTopologyDeliveryHealthFailure(
             ? error
             : new Error('RTC topology delivery health failed', { cause: error });
     }
+    await stopFencedApiProcess(options, healthError);
+}
 
+/**
+ * A fenced process writes to no socket: it stops receiving cluster notices and closes its sockets before it joins the
+ * queue work in flight, which may still commit but then finds no socket to write to.
+ */
+async function stopFencedApiProcess(
+    options: RtcTopologyDeliveryHealthShutdownOptions,
+    healthError: Error
+): Promise<void> {
     await runShutdownStep(
         'health-report',
         () => options.onHealthFailure(healthError),
         options.onShutdownStepFailure
     );
     await runShutdownStep(
-        'queue-workers',
-        options.stopQueueWorkers,
+        'cluster-notices',
+        options.stopReceivingClusterNotices,
         options.onShutdownStepFailure
     );
     // Refuse new ticket requests before 1012 prompts reconnects. The HTTP
@@ -52,6 +65,11 @@ export async function stopApiOnRtcTopologyDeliveryHealthFailure(
     await runShutdownStep(
         'websockets',
         options.closeWebSockets,
+        options.onShutdownStepFailure
+    );
+    await runShutdownStep(
+        'queue-workers',
+        options.stopQueueWorkers,
         options.onShutdownStepFailure
     );
     await runShutdownStep(

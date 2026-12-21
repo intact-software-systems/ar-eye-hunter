@@ -34,6 +34,11 @@ export interface RallarMiddlewareRuntime {
      */
     readonly wakeQueueEngine: () => void;
     readonly wsQBoxServerService: WsQueueBoxServerService;
+    /**
+     * Drops the other instances' QueueBox cluster notices that arrive from now on, as a fenced process does before it
+     * closes its sockets; a single instance, which joined no bridge, has none to drop.
+     */
+    readonly stopReceivingClusterNotices: () => void;
     readonly inboxQueueReader: InboxQueueReader;
     readonly outboxQueueReader: OutboxQueueReader;
     readonly appInboxResilience: ResourceInboxResilience;

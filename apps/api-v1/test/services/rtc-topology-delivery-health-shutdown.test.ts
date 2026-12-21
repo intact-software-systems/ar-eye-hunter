@@ -15,6 +15,7 @@ test('a worker stop failure still closes sockets, stops background tasks and wai
         onHealthFailure: (error) => {
             reported = error;
         },
+        stopReceivingClusterNotices: () => undefined,
         stopQueueWorkers: () => {
             throw new Error('queue stop failed');
         },
@@ -72,6 +73,7 @@ test('a 1012 reconnect cannot submit a ticket to the fenced API while background
         const shutdown = stopApiOnRtcTopologyDeliveryHealthFailure({
             healthFailure: Promise.reject(new Error('lease lost')),
             onHealthFailure: () => undefined,
+            stopReceivingClusterNotices: () => undefined,
             stopQueueWorkers: () => undefined,
             closeWebSockets: () => socket.close(1012, 'rtc-topology-delivery-lease-lost'),
             stopBackgroundTasks: () => cleanup.promise,
@@ -91,4 +93,41 @@ test('a 1012 reconnect cannot submit a ticket to the fenced API while background
         client.close();
         await server.stop(true);
     }
+});
+
+test('a lease loss stops cluster notices and closes sockets before it waits for in-flight queue work', async () => {
+    const inFlightQueueWork = Promise.withResolvers<void>();
+    const steps: string[] = [];
+    const record = (step: string) => () => {
+        steps.push(step);
+    };
+    const shutdown = stopApiOnRtcTopologyDeliveryHealthFailure({
+        healthFailure: Promise.reject(new Error('lease lost')),
+        onHealthFailure: record('health-report'),
+        stopReceivingClusterNotices: record('stop-cluster-notices'),
+        stopQueueWorkers: async () => {
+            steps.push('stop-queue-workers');
+            await inFlightQueueWork.promise;
+            steps.push('queue-workers-joined');
+        },
+        closeWebSockets: record('close-websockets'),
+        stopBackgroundTasks: record('stop-background-tasks'),
+        shutdownHttp: async () => record('stop-http')(),
+        onShutdownStepFailure: (_step, error) => {
+            throw error;
+        }
+    });
+    await Bun.sleep(0);
+    const beforeJoin = [...steps];
+    inFlightQueueWork.resolve();
+    await shutdown;
+
+    assert.deepEqual(beforeJoin, [
+        'health-report',
+        'stop-cluster-notices',
+        'stop-http',
+        'close-websockets',
+        'stop-queue-workers'
+    ]);
+    assert.deepEqual(steps.slice(beforeJoin.length), ['queue-workers-joined', 'stop-background-tasks']);
 });
