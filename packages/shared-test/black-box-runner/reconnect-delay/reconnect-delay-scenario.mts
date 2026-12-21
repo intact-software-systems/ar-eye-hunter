@@ -1,4 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
@@ -16,7 +17,7 @@ import {
     type ReconnectDelayRecord
 } from './compute-reconnect-delay-record.ts';
 import { decodeReconnectProcessEvent, type ReconnectProcessEvent } from './decode-reconnect-process-event.ts';
-import { openReconnectDelaySocket } from './open-reconnect-delay-socket.mts';
+import { openReconnectDelaySocket, type ReceivedReconnectFrame } from './open-reconnect-delay-socket.mts';
 import { startReconnectDelayDatabasePoll, type ReconnectDelayDatabasePoll } from './reconnect-delay-database-poll.mts';
 
 export interface ReconnectDelayScenarioInput {
@@ -43,6 +44,7 @@ interface ScenarioRun {
     readonly scope: StateScope;
     readonly poll: ReconnectDelayDatabasePoll;
     readonly events: ReconnectHarnessEvent[];
+    readonly frames: ReceivedReconnectFrame[];
 }
 
 interface HeldGeneration {
@@ -76,7 +78,8 @@ export async function runReconnectDelayScenario(input: ReconnectDelayScenarioInp
         session,
         scope: { applicationId: 'reconnect-delay', workspaceId: input.runId },
         poll: startReconnectDelayDatabasePoll(input.sql, session.sessionId),
-        events: []
+        events: [],
+        frames: []
     };
     const sockets: WebSocket[] = [];
     try {
@@ -104,6 +107,7 @@ async function measureReconnect(run: ScenarioRun, sockets: WebSocket[]): Promise
     const replacement = await newHeld;
     await waitUntilSettled(run, old);
     await Bun.sleep(TAIL_MS);
+    await writeReceivedFrames(run, { old: old.generationId, new: replacement.generationId });
     return computeReconnectDelayRecord({
         case: input.case,
         runId: input.runId,
@@ -130,6 +134,7 @@ function openSocket(run: ScenarioRun, role: 'old' | 'new', plan: ManagedApiServe
         wsBaseUrl: plan.baseUrl.replace(/^http/, 'ws'),
         role,
         events: run.events,
+        frames: run.frames,
         timeoutMs: SOCKET_TIMEOUT_MS
     });
 }
@@ -232,4 +237,40 @@ async function readOldProcessEvents(path: string): Promise<readonly ReconnectPro
             throw error;
         }, (event) => event)
     );
+}
+
+/**
+ * Every received frame, named by the generation its message id carries: `old-socket` frames after `new-socket-open`
+ * reached a connection the session had already replaced. No payload is written.
+ */
+async function writeReceivedFrames(
+    run: ScenarioRun,
+    generations: Readonly<{ old: string; new: string; }>
+): Promise<void> {
+    const at = (kind: ReconnectHarnessEvent['kind']) =>
+        run.events.find((event) => event.kind === kind)?.atEpochMs ?? null;
+    const newSocketOpenAtEpochMs = at('new-socket-open');
+    const resumedAtEpochMs = at('old-process-resumed');
+    const frames = run.frames.map((frame) => ({
+        socket: frame.role,
+        atEpochMs: frame.atEpochMs,
+        topicId: frame.topicId,
+        forGeneration: frame.msgId.includes(generations.new)
+            ? 'new'
+            : frame.msgId.includes(generations.old)
+            ? 'old'
+            : 'neither',
+        afterNewSocketOpen: newSocketOpenAtEpochMs !== null && frame.atEpochMs >= newSocketOpenAtEpochMs,
+        msAfterResume: resumedAtEpochMs === null ? null : frame.atEpochMs - resumedAtEpochMs
+    }));
+    const staleFrames = frames.filter((frame) => frame.socket === 'old' && frame.afterNewSocketOpen);
+    await writeFile(
+        join(dirname(run.input.oldProcessEventsFile), 'received-frames.json'),
+        JSON.stringify(
+            { newSocketOpenAtEpochMs, resumedAtEpochMs, staleFrameCount: staleFrames.length, frames },
+            null,
+            2
+        )
+    );
+    console.error(`reconnect-delay: ${staleFrames.length} frame(s) reached the old socket after the new socket opened`);
 }
