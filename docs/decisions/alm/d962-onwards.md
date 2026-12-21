@@ -6819,6 +6819,7 @@ option texts were the drafted options with their costs. The shortened wording sh
       at 50.75 ms per operation), and the re-plan exposure job failed it on a normal runner (23.97
       ms per operation) with both send-2 handles still queued; cause undetermined; that it is new with
       #1195 is not shown.
+      - Amended by D1131: why they were not ready is answered there.
     - A partial local matrix, stopped by this ruling: `edge-order-late-join`, `rtc` two-agent, on
       `main` `e8f7246718` and #1215 `6ecb2b6b76`, alternating; 11 of 36 planned runs finished and
       all 11 passed (`main` 3 unthrottled and 3 at 6x, #1215 3 and 2). 7 of the 11 started without
@@ -6893,8 +6894,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   the design's own question (`plans/active/alm-one-report-design.md`, section 9, Q1), which put
   "The report for gaps only" first and recommended it: the coordinating session put "Build nothing
   now" first and marked it recommended as its own recommendation and the orchestrator's note, and
-  said in that option that the design's builder recommends "The report for gaps only" instead.
-  Each option's text as shown is quoted under "Record" below.
+  said in that option that the design's builder recommends "The report for gaps only" instead. The
+  text of each option as shown is not recorded beyond these labels.
 - Decision: the maintainer, in person, 2026-12-20, by their own pick on the card: "Build nothing
   now (Recommended)". Not picked: "The report for gaps only", "Gaps and confirmations", "No
   report; ask once per gap". It supersedes "I think we should do slice 3" (D1129) as far as
@@ -6941,7 +6942,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   `plans/active/alm-ordered-delivery.md`, `plans/active/alm-v1-production-readiness.md`.
 - Source: the maintainer in person, 2026-12-20, by a question card of the coordinating session,
   relayed by it; #1218.
-- Record, each option's text as the coordinating session showed it on the card, word for word:
+- Record, verbatim from the source (the coordinating session's copy of each option's text as the
+  card showed it, added on 2026-12-21; the sentence above that says it is not recorded predates it):
   1. "Build nothing now (Recommended)": "Keep the design in the repository until an app sends ordered messages between pages. No wire change, no storage drop, nothing for shipped apps to notice. Consistent with today's pause of the browser ordered-send path. This is my recommendation and the orchestrator's note; the design's builder recommends the next option instead."
   2. "The report for gaps only": "The builder's recommendation. One signed report replaces the two messages a page sends for a missing message. Confirmations, relays and receipts stay as today. A wire change over RTC: until old tabs reload, old and new tabs get no gap repair between them and the app is told the skip. Unit level: 24 messages, about 30 kB, against 64 and about 79 kB today."
   3. "Gaps and confirmations": "The plan's full version. Fewest messages (unit level: 5, about 8 kB). Three more decisions for you: relays lose 'Fix at the relay', a preview receipt kind must be refused, and when a sender hears of a delivery."
@@ -6957,28 +6959,38 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Question: in run 50666729901 (`main` at `e8f7246718`), why did seqs 63 and 64 of
   `buffered-track-drains` over `rtc` stay not-ready, and why did both send-2 handles of
   `relayed-gap-renewal` over `rtc` three-agent (the re-plan exposure job) stay `queued`? Asked by
-  the maintainer in person on 2026-12-21, relayed by the coordinating session: evidence first, no
-  product change.
+  the maintainer in person on 2026-12-21, relayed by the coordinating session: evidence first.
 - Options: not recorded; no option was put.
-- Decision: none; the findings below are stated, read from the run's artifacts and the code. The
-  fix of the first is a question for the maintainer, put on #1220.
-  - Why 63 and 64 were not ready, which D1129 left undetermined: an outbound RTC send attempt takes
+- Decision: none; the findings below are stated, read from the run's artifacts and from the code
+  at `7463ca0023`. Times count from each cell's first command (`buffered-track-drains`
+  1797794536367, `relayed-gap-renewal` 1797794160835, epoch ms), so they run about 0.5 s earlier
+  than D1129's figures for the same run.
+  - Why 63 and 64 were not ready, which D1129 left undetermined: an outbound RTC send attempt took
     its deadline from its claim's first lease end (`AL_OUTBOUND_WORK_LEASE_MS`, 10 s,
-    `packages/shared/alm/outbound/al-outbound-work-entry.ts:111-113`), though the work loop renews
-    the claim; the RTC carrier passes it to the channel as the send's expiry
-    (`packages/shared/multicast/rtc-outbound-submission.ts:148`) and answers an expired send that
+    `packages/shared/alm/outbound/al-outbound-work-entry.ts:111-113`, passed on at
+    `lane/al-outbound-store-lane.ts:733`), though the work loop renews the claim; the RTC carrier
+    passed it to the channel as the send's expiry
+    (`packages/shared/multicast/rtc-outbound-submission.ts:148`) and answered an expired send that
     was never submitted as not-ready, "RTC attempt lease elapsed before native submission."
-    (`:228-235`). In that run one batch reserved 16 sends at 64.04 s and reached 13 of them only at
-    80.58 s, with the RTC lane still open; all 13 were refused so. Released for a retry due 50 ms
-    later behind rows due earlier, they were next claimed at 96.99 s, after the receiver had left,
-    and stayed not-ready until their deadline (about 198 s,
-    `computeBufferedTrackTtlMs`), where the lane stated them expired. Before they ran, the batch
-    ran 16 waiting control-admission turns back to back, gap NACKs and repairs, from 64.86 to
-    73.67 s (`packages/shared/alm/work/al-work-loop.ts`, `shiftClaim`;
-    `packages/shared/resilience/bounded-turn-queue.ts`, time spent running turns counts toward no
-    bound), then 40 expedited control claims to 80.28 s. A unit test reproduces the refusal on
-    `main` and on `84b353ee88`, before #1195 (#1220). The refusal is not confined to hop order;
-    what made the batch long in this run was hop-order control traffic.
+    (`:228-235`). The inbound lane already read the renewed lease
+    (`packages/shared/alm/inbound/lane/al-inbound-store-lane.ts:615`). In the run one batch
+    reserved 16 sends at 64.04 s and reached 13 of them only at 80.58 s, with the RTC lane still
+    open; all 13 were refused so. Released for a retry due 50 ms later behind rows due earlier,
+    they were next claimed at 96.99 s, after the receiver had left, and stayed not-ready until
+    their deadline (about 198 s, `computeBufferedTrackTtlMs`), where the lane stated them
+    expired. A unit test reproduces the refusal on `595cec6b41` and on `84b353ee88`, before #1195.
+    The refusal is not confined to hop order: it applies to any browser RTC send through the
+    outbound lane, a relay's forward rows included, which the lane admits as its own rows
+    (`packages/shared/multicast/web-rtc-overlay-multicast-manager.ts:625`) and sends through the
+    same carrier.
+  - What made the batch long in that run was hop-order control traffic. Before its 4th claim the
+    batch ran 16 waiting control-admission turns, gap NACKs and repairs, one after another from
+    64.86 to 73.67 s, 8.8 s in all, as D947 rules: between two claims a batch runs the page of
+    turns waiting (`packages/shared/alm/work/al-work-loop.ts`, `shiftClaim`), and time spent
+    running turns counts toward no bound (`packages/shared/resilience/bounded-turn-queue.ts`). 75
+    more admissions found the page full and ran at arrival, beside them, 0.3 to 5.2 s each; the
+    batch recorded 97 backend-fence and 46 message-version control-admission commit conflicts. Why
+    a turn cost 0.5 to 3.2 s is not determined. Then 40 expedited control claims ran to 80.28 s.
   - The `relayed-gap-renewal` finding, added to D1129's reopen notes: on the paused browser
     hop-order path, and not a send that never ends. The receivers had given up seq 2 before either
     origin released it; the relay refused each copy as stale (`before-entry`) and forwarded none,
@@ -6987,8 +6999,8 @@ option texts were the drafted options with their costs. The shortened wording sh
     and 93.73 s and the owner's at 89.26 and 92.62 s; the 30 s handle reads ended at 94.03 and
     95.56 s and the pages closed. That the sender's next window, due at 95.74 s, would have
     exhausted the receipt is inferred, not observed: the send's own `maxAttempts` was not read (the
-    default is 3, `packages/shared/al-contracts/normalize-al-qos-policy.ts:332`). Not determined: why
-    the receiver's second gap request came 10.7 s after its first.
+    default is 3, `packages/shared/al-contracts/normalize-al-qos-policy.ts:332`). Not determined:
+    why the receiver's second gap request came 10.7 s after its first.
 - Reason, as the question gives it: "evidence first".
 - Code and tests: `packages/tests/shared/multicast/rtc-outbound-transport-results.test.ts`
 - Source: #1220; ALM Conformance Observation run 50666729901, artifacts 17384291063 and
