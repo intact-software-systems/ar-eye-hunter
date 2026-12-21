@@ -67,6 +67,7 @@ import { computeClientMutationNoOp } from '../mutation/compute/compute-client-mu
 import { computeClientMutation } from '../mutation/compute/compute-client-mutation.ts';
 import { isAuthorisedWsDisconnectOfEndedGeneration } from '../mutation/compute/compute-client-session-disconnect.ts';
 import { assertClientMutationInvariants } from '../mutation/result-validation/assert-client-mutation.ts';
+import { getScratchConnectOrder } from '../scratch-connect-order.ts';
 import type {
     ClientAuthorisedWsSessionConnectAppInboxPayload,
     ClientAuthorisedWsSessionDisconnectAppInboxPayload
@@ -309,13 +310,25 @@ export function computeAuthorisedWsConnectOperation(
         return computeTicketRejectedConnect(input, issues);
     }
     const ticketConsumption = computeAuthWsTicketConsumption(input.ticketRead);
-    if (isWsSessionGenerationClosed(input.lifecycleFacts, input.lifecycleRead)) {
+    if (isScratchConnectGenerationClosed(input)) {
         return computeInactiveConnect(input, { reason: 'generation-closed', ticketConsumption });
     }
     if (!isHolderLeaseLive(input)) {
         return computeInactiveConnect(input, { reason: 'holder-lease-lost', ticketConsumption });
     }
     return computeAcceptedConnect(input, ticketConsumption);
+}
+
+/**
+ * SCRATCH: under the counter or queue prototype a close row refuses only its own generation's connect, since every
+ * other connect is ordered by a number the close row does not hold. Main's clock rule otherwise.
+ */
+function isScratchConnectGenerationClosed(input: ComputeAuthorisedWsConnectOperationInput): boolean {
+    if (getScratchConnectOrder() === 'clock') {
+        return isWsSessionGenerationClosed(input.lifecycleFacts, input.lifecycleRead);
+    }
+    return input.lifecycleRead.state?.status === 'closed' &&
+        input.lifecycleRead.state.generationId === input.lifecycleFacts.generationId;
 }
 
 /** A connect whose ticket, generation and holder all admit it: its mutation and every row its batch writes. */

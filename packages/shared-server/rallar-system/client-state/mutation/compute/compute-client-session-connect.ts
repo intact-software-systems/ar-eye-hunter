@@ -1,6 +1,7 @@
 import type { ClientInstance, ClientPrincipal, ClientSession } from '@shared/api/client-types.ts';
 
 import { isPresenceTimestampWithinSkew } from '../../../presence/presence-lease.ts';
+import { getScratchConnectOrder } from '../../scratch-connect-order.ts';
 import { rejectClientMutation } from '../../validation/client-mutation-rejection.ts';
 import type {
     ClientMutationCommand,
@@ -61,6 +62,11 @@ function canReplaceClientSessionGeneration(
     // create an absent session, but it cannot replace a distinct generation.
     if (command.input.connectedAtEpochMs === null) {
         return false;
+    }
+    // SCRATCH (ii): the connect transaction raises the session's number to max(stored) + 1, so the committing connect
+    // always holds the highest number: it replaces whatever generation is stored.
+    if (getScratchConnectOrder() === 'counter') {
+        return true;
     }
     return (
         compareGenerationTuple({
