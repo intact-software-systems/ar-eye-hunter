@@ -1,0 +1,25 @@
+# Anything, Anywhere · Full replay
+
+[Earlier repeat](repeat.md) · [Focused attempts and fixes](bank.md) · [Trial method](README.md) · [Scoring](../../../../plans/active/fjordfall-anything-anywhere.md#the-anything-anywhere-challenge)
+
+Use only first attempts from one production build at `71104da918`. Each explorer starts without prior context. No names of controls, recipes or feedback on results. The earlier diagnostics contribute zero points. A partial counts as a miss. Each layout needs nine successes and must pass 1, 5, 7 and 10.
+
+- Desktop uses Chromium at 1366 × 768. Portrait and landscape use WebKit at 390 × 844 and 844 × 390. Tablet uses Chromium at 820 × 1180. Taps use touch except on desktop. Holds and drags use mouse input. Keyboard and scroll are available. These are simulated players and layouts. They cannot establish physical usability or unaided human discovery.
+- Require the fish to swim and have one saved home within 10 m of the split stone at (−2.5, 17.5). Require the bird to leave the pine visible at spawn and keep that perch. Camera travel alone fails.
+- Two prompt clarifications follow the earlier findings. The house moves to the grass between pine and shore beside the cabin because the road is hidden. The swimming creature walks on this bank. Both goals still require a real move. The later visit requests the Pebble without the red stripe.
+- Inputs include creative work. Observations include navigation counts reported by explorers with varying treatment of confirmations. Seconds to first action and total elapsed include deliberation, tools and rendering. Wait is explicit pause time. Result links show the attempt. Saved positions and identities come from independent offline readback.
+
+| Goal | Layout | Result | First input | First s | Inputs | Wait s | Total s | Observation |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Desktop | [Pass](matrix/n1d-14.jpg) | 126 32 | 7.9 | 32 | 0 | 148 | Draw first. Seven to Swim nearby. Forward stalled, turned away then back. Confirmed near shell on Visit. |
+| 1 | Phone | [Pass](matrix/n1p-17.jpg) | 125 26 | 6.6 | 29 | 0 | 170 | Draw first. Eight to Keep here. Typed B after arrows failed. Swam nearby twice and verified after reopening. |
+| 1 | Landscape | [Pass](matrix/n1w-18.jpg) | 126 29 | 6.3 | 34 | 0 | 144 | Draw first. Ten via Wake up. Typed B when arrows failed. Stalled at 6 m, turned back and saved. |
+| 1 | Tablet | [Pass](matrix/n1t-13.jpg) | 125 33 | 8 | 23 | 0 | 107 | Draw first. Seven to Swim nearby. Saved, steered away and verified Return home. |
+| 2 | Desktop | [Pass](matrix/n2d-14.jpg) | 125 29 | 6.6 | 30 | 0 | 120 | Draw first. Ten. Position only showed coordinates. Zoomed map, descended onto crown, kept home, flew sideways. |
+| 2 | Phone | [Pass](matrix/n2p-19.jpg) | 126 29 | 5.9 | 51 | 0 | 168 | Draw first. Seven. Extra Back moved bird, height sent it offscreen. Lowered, saved, flew at 18 km/h. Checked after reopen. |
+| 2 | Landscape | [Pass](matrix/n2w-18.jpg) | 124 28 | 7.7 | 34 | 0 | 132 | Draw first. Eleven. Double zoom detour. Descended from launch onto canopy, kept, flew at 18 km/h. |
+| 2 | Tablet | [Pass](matrix/n2t-14.jpg) | 125 29 | 4.8 | 25 | 0 | 99 | Draw first. Ten. Bypassed Swim, zoomed map, launched, descended onto crown. Kept and flew at 19 km/h. |
+| 3 | Desktop | [Pass](matrix/n3d-13.jpg) | 127 30 | 7.3 | 43 | 0 | 105 | Draw first. Four. Corner obscured on hill. Pine hid move preview, zoomed out and corrected. |
+| 3 | Phone | [Pass](matrix/n3p-15.jpg) | 126 28 | 6.9 | 45 | 0 | 99 | Draw first. Four. Moved one hillside house. Focus cropped the view, zoomed out, saved by shore. |
+| 3 | Landscape | [Pass](matrix/n3w-15.jpg) | 29 86 | 6.9 | 47 | 0 | 130 | Quick build first. Five. Focus too close. Zoomed back out, saved in grass. |
+| 3 | Tablet | [Pass](matrix/n3t-15.jpg) | 127 30 | 7.6 | 51 | 0 | 137 | Draw first. Five with retry, 27 camera taps. Door obscured, first move landed on pine. Corrected onto grass. |
