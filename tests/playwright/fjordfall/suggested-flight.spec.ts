@@ -122,7 +122,7 @@ test('a fresh hand drawing qualifies until the draft changes', async ({ page }) 
     await expect(flight).toHaveCount(0);
     await button(page, 'Draw').click();
     await button(page, 'More tools').click();
-    await button(page, 'Create').click();
+    await button(page, 'Make 3D').click();
     await expect(button(page, 'Bring to life')).toBeVisible();
     await expect(flight).toHaveCount(0);
 });

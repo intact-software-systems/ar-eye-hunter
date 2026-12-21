@@ -130,7 +130,7 @@ test('leaving the workshop drops the recording surface without affecting the dra
     await expect(page.getByLabel('Motion surface')).toBeVisible();
     await button(page, 'Draw').click();
     await button(page, 'More tools').click();
-    await button(page, 'Create').click();
+    await button(page, 'Make 3D').click();
     await expect(page.getByLabel('Motion surface')).toHaveCount(0);
     await button(page, 'Powers').click();
     await button(page, 'Animate').click();

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+
 import { button, worldFile } from './studio-controls.ts';
 
 test('return from swimming and placement without losing the drawing', async ({ page }) => {
@@ -114,12 +115,12 @@ test('resume a parked swim after changing stages and reloading offline', async (
     await expect(button(page, 'Bring to life')).toBeVisible();
 });
 
-test('see four creation stages on paper and try movement without hunting through Build', async ({ page }) => {
+test('reach creation shortcuts and try movement directly from paper', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'More tools').click();
-    for (const name of ['Draw', 'Create 3D', 'Animate', 'Place drawing', 'Build', 'Guide']) {
+    for (const name of ['Make 3D', 'Animate', 'Place drawing', 'Build', 'Guide']) {
         await expect(button(page, name)).toBeInViewport({ ratio: 1, timeout: 1700 });
     }
     await button(page, 'Animate').click();

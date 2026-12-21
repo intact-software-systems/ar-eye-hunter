@@ -199,7 +199,7 @@ test('a mirrored surface edit is one undo step and redrawing offers a non-destru
     await expect(button(page, 'Update creation')).toBeVisible();
     await button(page, 'Cancel').click();
     await button(page, 'More tools').click();
-    await button(page, 'Create').click();
+    await button(page, 'Resume 3D').click();
     await checkBlockEdit(page);
 });
 
@@ -415,7 +415,7 @@ test('switch graphics quality without moving the workshop camera', async ({ page
     await openEditorSettings(page);
     await expect(quality).toHaveValue('Low');
     const canvas = page.getByLabel('Fjordfall landscape');
-    const scale = () => canvas.evaluate((node) => (node as HTMLCanvasElement).width / node.clientWidth);
+    const scale = () => canvas.evaluate((node: HTMLCanvasElement) => node.width / node.clientWidth);
     await expect.poll(scale).toBeCloseTo(.7, 1);
     const errors: string[] = [];
     page.on('console', (message) => {

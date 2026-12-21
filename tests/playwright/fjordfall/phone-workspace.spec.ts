@@ -14,11 +14,19 @@ import {
 async function checkModes(page: Page, active: string) {
     const navigation = page.getByRole('navigation');
     const { width, height } = page.viewportSize()!;
-    for (const name of ['Draw', 'Create', 'Build', 'Guide']) {
+    const destinations = active === 'Draw'
+        ? ['Animate', 'Place drawing', 'Build', 'Guide']
+        : ['Draw', 'Create', 'Build', 'Guide'];
+    for (const name of destinations) {
         const tab = navigation.getByRole('button', { name: name === 'Create' ? 'Create 3D' : name, exact: true });
         await expect(tab).toBeInViewport({ ratio: 1 });
         const bounds = (await tab.boundingBox())!;
-        expect(bounds.y + bounds.height).toBeGreaterThan(height - 16);
+        if (active === 'Draw' && width > height) {
+            expect(bounds.y).toBeLessThan(16);
+        }
+        else {
+            expect(bounds.y + bounds.height).toBeGreaterThan(height - 16);
+        }
         expect(bounds.height).toBeGreaterThanOrEqual(44);
         expect(bounds.width).toBeGreaterThanOrEqual(44);
         expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
@@ -69,7 +77,7 @@ test('turn, shape and paint a draft, undo the paint and return from Bring to lif
     await checkModes(page, 'Draw');
 });
 
-test('keep phone navigation below the world and drawing after placing an inert copy', async ({ page }) => {
+test('keep navigation at the screen edge after placing an inert copy', async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
@@ -285,7 +293,8 @@ async function readFrame(page: Page, active: string) {
     const banner = page.getByRole('banner');
     const positions = [];
     await expect(button(page, 'Saved')).toBeVisible();
-    for (const name of ['Worlds', 'Undo', 'Redo', 'Saved', 'Draw', 'Create', 'Build']) {
+    const destinations = active === 'Draw' ? ['Animate', 'Place drawing', 'Build'] : ['Draw', 'Create', 'Build'];
+    for (const name of ['Worlds', 'Undo', 'Redo', 'Saved', ...destinations]) {
         const control = banner.getByRole('button', { name: name === 'Create' ? 'Create 3D' : name, exact: true });
         await expect(control).toBeInViewport({ ratio: 1, timeout: 2000 });
         if (name === active) {
