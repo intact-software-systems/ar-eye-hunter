@@ -388,10 +388,13 @@ is #1222's session behaviour, with no reclaim in its way.
 Found, and shown at unit level in #1223 (not in a browser): #1195 changed a stored row's shape, an
 owned buffered slot's `delivery`, without a schema change. On a page that holds such a slot, every
 later copy on that ordered track is refused with no notice until the expiry sweep deletes the slot
-after its end, up to the slot's end plus 60 s; then the app is told the dropped copies as `gave-up`
-and the slot's own, delivered message falsely as `held-message-expired`. "Drop it and tell the app"
-does not cover it. The script writes no buffered slot. The finding and its open questions are under
-[Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
+after its end, up to the slot's end plus 60 s; then, when a later copy on the track arrives, the app
+is told the dropped copies as `gave-up` and the slot's own, delivered message falsely as
+`held-message-expired`. The WS carrier answers the server nothing for a refused copy (shown in
+#1223). By reading, a Relic round's `round-resolved` copy held behind such a slot is lost, and a
+client state-sync event is delayed until the track's next event after the sweep draws a gap NACK.
+"Drop it and tell the app" does not cover it. The script writes no buffered slot. The finding and
+its open questions are under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
 
 What it does not show: the platform's own apps reloading at their safe points (the rehearsal tab
 only records the signal); a page of the new build against the API of the previous build, the
