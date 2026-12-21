@@ -150,7 +150,7 @@ export function toAuthSessionHoldName(sessionId: string): string {
 
 /** The page's stored session, its Web Locks, and its `storage` events where the page has a window. */
 export function createDefaultBrowserTabSession(): BrowserTabSession {
-    const tabSession = new BrowserTabSession({ readStoredSession: readSession, holds: readSharedLockHolds() });
+    const tabSession = new BrowserTabSession({ readStoredSession: () => readSession(), holds: readSharedLockHolds() });
     if (typeof window !== 'undefined') {
         tabSession.startStorageWatch(window);
     }

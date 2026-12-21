@@ -569,7 +569,9 @@ describe('a second login in another tab of the origin', () => {
     it('purges a live tab\'s rows when another tab logs in where the runtime has no Web Locks', async () => {
         const locks = Object.getOwnPropertyDescriptor(globalThis.navigator, 'locks')!;
         Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, get: () => undefined });
-        onTestFinished(() => Object.defineProperty(globalThis.navigator, 'locks', locks));
+        onTestFinished(() => {
+            Object.defineProperty(globalThis.navigator, 'locks', locks);
+        });
         const tabA = await import('@shared-web/browser/rallar.ts');
         const steps = recordDisconnectAndPurgeSteps();
         const stored = storeSessionInSharedKey(mocks.ctx.session);

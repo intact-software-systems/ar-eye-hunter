@@ -1,9 +1,12 @@
 import {
+    afterEach,
     describe,
     expect,
     it,
     vi
 } from 'vitest';
+
+import { endPageTabSession } from '../shared-web/session/end-page-tab-session.ts';
 
 import { decodeBlackBoxRallarConnectionConfig } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-connection-config.ts';
 import type { RallarBlackBoxBootstrapEnvironment } from '@shared-test/rallar-bb-test/browser-control-agent/resolve-launch-value.ts';
@@ -499,3 +502,6 @@ describe('unscoped host capture through the page decoder and real SDK', () => {
         }
     });
 });
+
+// Its tests change the stored session between them, as new pages would; each starts as a fresh tab (D1135).
+afterEach(endPageTabSession);

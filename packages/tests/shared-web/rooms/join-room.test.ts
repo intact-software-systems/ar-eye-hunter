@@ -7,14 +7,7 @@ import {
     vi
 } from 'vitest';
 
-import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
-import { RELAY_DRAIN_PROMOTION_CAP_MS } from '@shared-web/browser/rooms/leave-room.ts';
-import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
-import { requireEpoch, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
-
-import { toDrainingGroupSnapshot } from '../../shared-server/rallar-system/topology/rtc-topology-test-fixtures.ts';
-import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
+// First: its auth mock must be in place before a shared-web module binds the page's tab session (D1135).
 import {
     createRoomSnapshot,
     getRoomWorkflowMocks,
@@ -23,6 +16,15 @@ import {
     seedRoomSnapshots,
     toRoomLeaveStep
 } from './room-workflow-test-runtime.ts';
+
+import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
+import { RELAY_DRAIN_PROMOTION_CAP_MS } from '@shared-web/browser/rooms/leave-room.ts';
+import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
+import { requireEpoch, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+
+import { toDrainingGroupSnapshot } from '../../shared-server/rallar-system/topology/rtc-topology-test-fixtures.ts';
+import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 
 interface HttpRequest {
     readonly url: string;

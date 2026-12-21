@@ -1,10 +1,13 @@
 import {
+    afterEach,
     describe,
     expect,
     it,
     onTestFinished,
     vi
 } from 'vitest';
+
+import { endPageTabSession } from '../../shared-web/session/end-page-tab-session.ts';
 
 import type { BlackBoxRallarRuntime } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime-contract.ts';
 
@@ -1407,3 +1410,6 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
         }
     });
 });
+
+// Its tests change the stored session between them, as new pages would; each starts as a fresh tab (D1135).
+afterEach(endPageTabSession);

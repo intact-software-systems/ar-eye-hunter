@@ -7,6 +7,8 @@ import {
     vi
 } from 'vitest';
 
+import { endPageTabSession } from '../session/end-page-tab-session.ts';
+
 import { createDefaultBrowserSessionQosInputs } from '@shared-web/browser/composition/browser-session-composition.ts';
 import type { BrowserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
@@ -310,3 +312,6 @@ async function readResponse(url: RequestInfo | URL, init?: RequestInit): Promise
     }
     throw new Error(`Unexpected HTTP request: ${url}`);
 }
+
+// Its tests change the stored session between them, as new pages would; each starts as a fresh tab (D1135).
+afterEach(endPageTabSession);
