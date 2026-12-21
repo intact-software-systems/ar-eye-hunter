@@ -12,6 +12,8 @@ import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-dou
 
 const OWN = createDefaultApiMiddlewareTestDouble().session;
 const OTHER = { ...OWN, clientId: 'principal-2', sessionId: 'session-2', accessToken: 'token-2' };
+const SAME_USER_AGAIN = { ...OWN, sessionId: 'session-2', accessToken: 'token-2' };
+const GUEST_ROOM = { applicationId: 'event', workspaceId: 'park', groupId: 'court' };
 
 describe('the session a tab runs as (D1135)', () => {
     beforeEach(() => {
@@ -43,7 +45,10 @@ describe('the session a tab runs as (D1135)', () => {
         expect(tab.replaced).toEqual([]);
     });
 
-    it.each([['another user', OTHER], ['the same user', { ...OWN, sessionId: 'session-2' }], ['nobody', undefined]])(
+    it.each([['another user', OTHER], ['a room guest of the same client', { ...OWN, sessionId: 'session-2', guestRoom: GUEST_ROOM }], [
+        'nobody',
+        undefined
+    ]])(
         'stops once, reading no session, when %s is stored',
         (_, stored: AuthSession | undefined) => {
             const tab = createTab(OWN);
@@ -57,6 +62,34 @@ describe('the session a tab runs as (D1135)', () => {
                 .toEqual({ reads: [undefined, undefined], afterOwnReturns: undefined, replaced: [OWN], isReplaced: true });
         }
     );
+
+    it('follows quietly when the same user\'s newer session is stored, running as it from that read on', () => {
+        const tab = createTab(OWN);
+        tab.session.read();
+        tab.store(SAME_USER_AGAIN);
+
+        expect({ read: tab.session.read(), pinned: tab.session.readPinned(), replaced: tab.replaced, isReplaced: tab.session.isReplaced() })
+            .toEqual({ read: SAME_USER_AGAIN, pinned: SAME_USER_AGAIN, replaced: [], isReplaced: false });
+    });
+
+    it('follows at a storage event too, and moves its hold from the old session to the new one', async () => {
+        const page = new EventTarget();
+        const tab = createTab(OWN);
+        tab.session.startStorageWatch(page);
+        tab.session.read();
+        tab.store(SAME_USER_AGAIN);
+
+        page.dispatchEvent(toStorageEvent(AUTH_SESSION_STORAGE_KEY));
+
+        // The tab's own hold read waits for the old hold's release.
+        const oldHeld = await tab.session.readHeld(OWN.sessionId);
+        expect({
+            pinned: tab.session.readPinned(),
+            oldHeld,
+            oldHeldByAnyTab: await tab.holds.readHeld(toAuthSessionHoldName(OWN.sessionId)),
+            newHeld: await tab.holds.readHeld(toAuthSessionHoldName(SAME_USER_AGAIN.sessionId))
+        }).toEqual({ pinned: SAME_USER_AGAIN, oldHeld: false, oldHeldByAnyTab: false, newHeld: true });
+    });
 
     it('keeps holding its session once stopped, so another tab\'s login keeps its rows', async () => {
         const tab = createTab(OWN);

@@ -565,6 +565,42 @@ describe('a second login in another tab of the origin', () => {
         });
     });
 
+    // D1135, ruled "Follow quietly": the same user's newer session is the tab's from then on.
+    it('follows the same user\'s newer session quietly, reconnecting as it at the next connect', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const steps = recordDisconnectAndPurgeSteps();
+        const stored = storeSessionInSharedKey(mocks.ctx.session);
+        const facade = createRallarFacade();
+        await facade.connect();
+        const events = recordTabEvents(facade);
+        stored.write(SAME_USER_AGAIN);
+
+        await facade.connect();
+
+        expect({ events, steps, session: facade.session(), connected: facade.isConnected() }).toEqual({
+            events: ['connect:session-2'],
+            steps: ['disconnect', 'purge:session-1 in rallar-server:default'],
+            session: SAME_USER_AGAIN,
+            connected: true
+        });
+    });
+
+    it('keeps the old session\'s rows when it follows while another tab still runs as the old session', async () => {
+        const tabA = await import('@shared-web/browser/rallar.ts');
+        const steps = recordDisconnectAndPurgeSteps();
+        const stored = storeSessionInSharedKey(mocks.ctx.session);
+        const facadeA = tabA.createRallarFacade();
+        await facadeA.connect();
+        vi.resetModules();
+        const tabB = await import('@shared-web/browser/rallar.ts');
+        await tabB.createRallarFacade().connect();
+        stored.write(SAME_USER_AGAIN);
+
+        await facadeA.connect();
+
+        expect(steps.filter((step) => step.startsWith('purge:'))).toEqual([]);
+    });
+
     it('purges a live tab\'s rows when another tab logs in where the runtime has no Web Locks', async () => {
         const locks = Object.getOwnPropertyDescriptor(globalThis.navigator, 'locks')!;
         Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, get: () => undefined });
@@ -647,6 +683,8 @@ describe('a session the app activates in, or ends locally from, its tab', () => 
 });
 
 const OTHER_TAB_SESSION = { ...mocks.ctx.session, sessionId: 'session-2', clientId: 'principal-2', accessToken: 'token-2' };
+/** The same user logged in again in another tab: the same `clientId`, a new session. */
+const SAME_USER_AGAIN = { ...mocks.ctx.session, sessionId: 'session-2', accessToken: 'token-2' };
 
 interface SharedSessionKey {
     write(session: typeof mocks.ctx.session): void;
@@ -700,7 +738,6 @@ function toEventsActedBeforeTold(events: readonly string[], acted: string): read
     return actedAt !== -1 && (toldAt === -1 || toldAt > actedAt) ? events.slice(0, actedAt + 1) : [];
 }
 
-/** Logs each disconnect and each purge with the scope it would cover; a given failure rejects every purge. */
 /** What the page did to end a session: `clear` for its stored key, `revoke` for the server's copy. */
 function recordSessionEnds(): string[] {
     const ended: string[] = [];
@@ -715,6 +752,7 @@ function recordSessionEnds(): string[] {
     return ended;
 }
 
+/** Logs each disconnect and each purge with the scope it would cover; a given failure rejects every purge. */
 function recordDisconnectAndPurgeSteps(purgeFailure?: Error): string[] {
     const steps: string[] = [];
     mocks.webSocketQueueBox.close.mockImplementation(() => {

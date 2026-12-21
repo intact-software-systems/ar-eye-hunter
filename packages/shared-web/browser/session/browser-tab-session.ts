@@ -29,7 +29,8 @@ interface HeldSession {
 
 /**
  * The session this tab runs as, its pin, against the session the origin stores. Every send-time read of the session
- * goes through `read`, which stops the tab once when the stored session is no longer its own (D1135). The pin is set
+ * goes through `read`, which stops the tab once when the stored session is no longer its own user's, and follows the
+ * same user's newer one (D1135). The pin is set
  * by the tab's own login, and otherwise by its first read while unpinned; only its own login or end changes it. While
  * pinned, the tab holds its session's shared Web Lock, so another tab's login or end keeps the session's rows.
  */
@@ -42,6 +43,8 @@ export class BrowserTabSession {
     #held: HeldSession | undefined;
     /** The session the tab last ended itself, which a read does not take up again; only its own login does. */
     #endedKey: string | undefined;
+    /** The release of the hold a follow left behind, which a hold read waits for. */
+    #followReleased: Promise<void> = Promise.resolve();
 
     constructor(input: BrowserTabSession.Input) {
         this.#input = input;
@@ -58,7 +61,12 @@ export class BrowserTabSession {
             this.#adopt(stored);
             return stored;
         }
-        if (resolveTabSessionChange(state.session, stored) === 'keep') {
+        const change = resolveTabSessionChange(state.session, stored);
+        if (change === 'keep') {
+            return stored;
+        }
+        if (change === 'follow') {
+            this.#follow(stored!);
             return stored;
         }
         this.#state = { kind: 'replaced', session: state.session };
@@ -98,6 +106,7 @@ export class BrowserTabSession {
 
     /** Whether a tab of the origin holds the session; release this tab's own hold first to ask about the others. */
     async readHeld(sessionId: string): Promise<boolean> {
+        await this.#followReleased;
         return await this.#input.holds?.readHeld(toAuthSessionHoldName(sessionId)) ?? false;
     }
 
@@ -116,6 +125,17 @@ export class BrowserTabSession {
         };
         page.addEventListener('storage', changed);
         return () => page.removeEventListener('storage', changed);
+    }
+
+    /**
+     * The same user's newer session: the tab runs as it from now on, holds it, and lets go of the old session, whose
+     * unsent rows it no longer sends. Quiet, as ruled: no auth change; the next connect replaces the old connection.
+     */
+    #follow(stored: AuthSession): void {
+        const earlier = this.#startPin(stored);
+        if (earlier) {
+            this.#followReleased = this.#followReleased.then(() => earlier.release());
+        }
     }
 
     /** A read that finds the session the tab ended gone forgets it; until then the tab does not take it up again. */

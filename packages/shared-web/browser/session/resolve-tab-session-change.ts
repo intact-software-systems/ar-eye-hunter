@@ -1,13 +1,28 @@
 import { toAuthSessionKey } from '@shared-web/browser/auth/to-auth-session-key.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 
-/** `keep`: the stored session is the tab's own, perhaps renewed. `stop`: it is not, and the tab stops as its own (D1135). */
-export type TabSessionChange = 'keep' | 'stop';
+/**
+ * `keep`: the stored session is the tab's own, perhaps renewed. `follow`: it is the same user's newer session, which
+ * the tab runs as from now on. `stop`: it is not this user's, and the tab stops as its own (D1135).
+ */
+export type TabSessionChange = 'keep' | 'follow' | 'stop';
 
 /**
  * The one decision of what a tab does when the stored session is read against the session it runs as. A login always
- * makes a new session, so the same user logging in again in another tab stops this tab too.
+ * makes a new session, so the same user logging in again in another tab is a new session of the same `clientId`, the
+ * user's id the server issues at login; the tab follows it quietly, as the maintainer ruled. A room guest's session
+ * cannot be proven the same user's, so a guest on either side stops.
  */
 export function resolveTabSessionChange(pinned: AuthSession, stored: AuthSession | undefined): TabSessionChange {
-    return stored !== undefined && toAuthSessionKey(stored) === toAuthSessionKey(pinned) ? 'keep' : 'stop';
+    if (stored === undefined) {
+        return 'stop';
+    }
+    if (toAuthSessionKey(stored) === toAuthSessionKey(pinned)) {
+        return 'keep';
+    }
+    return isSameSignedInUser(pinned, stored) ? 'follow' : 'stop';
+}
+
+function isSameSignedInUser(pinned: AuthSession, stored: AuthSession): boolean {
+    return pinned.guestRoom === undefined && stored.guestRoom === undefined && pinned.clientId === stored.clientId;
 }
