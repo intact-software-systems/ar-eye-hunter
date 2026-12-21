@@ -1,0 +1,39 @@
+import { requireEpoch, requireExactKeys, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
+import { Try, type Either } from '@shared/resilience/Either.ts';
+
+/** One line the measurement preload of an API process appends, timed by that process's own clock. */
+export type ReconnectProcessEvent =
+    | Readonly<{ kind: 'renewal-answered'; atEpochMs: number; sentAtEpochMs: number; leaseExpiresAtEpochMs: number; }>
+    | Readonly<{ kind: 'renewal-held' | 'health-shutdown'; atEpochMs: number; }>
+    | Readonly<{ kind: 'socket-open' | 'socket-close'; atEpochMs: number; sessionId: string; }>;
+
+export function decodeReconnectProcessEvent(line: string): Either<Error, ReconnectProcessEvent> {
+    return Try.compute(() => toReconnectProcessEvent(requireRecord(JSON.parse(line), 'reconnect process event')));
+}
+
+function toReconnectProcessEvent(value: Record<string, unknown>): ReconnectProcessEvent {
+    const { kind, atEpochMs } = value;
+    requireEpoch(atEpochMs, 'reconnect process event time');
+    switch (kind) {
+        case 'renewal-answered': {
+            requireExactKeys(value, ['kind', 'atEpochMs', 'sentAtEpochMs', 'leaseExpiresAtEpochMs'], 'renewal');
+            const { sentAtEpochMs, leaseExpiresAtEpochMs } = value;
+            requireEpoch(sentAtEpochMs, 'renewal send time');
+            requireEpoch(leaseExpiresAtEpochMs, 'renewal lease expiry');
+            return { kind, atEpochMs, sentAtEpochMs, leaseExpiresAtEpochMs };
+        }
+        case 'renewal-held':
+        case 'health-shutdown':
+            requireExactKeys(value, ['kind', 'atEpochMs'], kind);
+            return { kind, atEpochMs };
+        case 'socket-open':
+        case 'socket-close': {
+            requireExactKeys(value, ['kind', 'atEpochMs', 'sessionId'], kind);
+            const { sessionId } = value;
+            requireString(sessionId, 'socket session');
+            return { kind, atEpochMs, sessionId };
+        }
+        default:
+            throw new TypeError(`Unknown reconnect process event kind ${String(kind)}`);
+    }
+}

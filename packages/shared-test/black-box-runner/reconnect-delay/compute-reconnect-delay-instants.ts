@@ -1,0 +1,158 @@
+import type { ReconnectProcessEvent } from './decode-reconnect-process-event.ts';
+
+/** One read of the run's database: its own clock, the harness clock after the read, and what it found. */
+export interface ReconnectDelayDatabaseSample {
+    readonly databaseEpochMs: number;
+    readonly harnessEpochMs: number;
+    /** The generations of the measured session that have a holder record, with the holder each names. */
+    readonly holderGenerations: readonly Readonly<{ holderId: string; generationId: string; }>[];
+    /** The old holder's lease as the API's own holder-lease query judges it, lapse margin included. */
+    readonly oldHolderLease: 'live' | 'lapsing' | 'lapsed' | 'absent';
+    readonly oldHolderLeaseExpiresAtEpochMs: number | null;
+}
+
+/** What the harness itself did and saw, on its own clock. */
+export interface ReconnectHarnessEvent {
+    readonly kind:
+        | 'fault-started'
+        | 'old-socket-close-sent'
+        | 'old-socket-closed'
+        | 'new-socket-requested'
+        | 'new-socket-open';
+    readonly atEpochMs: number;
+    readonly closeCode: number | null;
+}
+
+export interface ReconnectDelayInstantsInput {
+    readonly case: 'reachable' | 'paused' | 'gone';
+    readonly identities: Readonly<{
+        sessionId: string;
+        oldHolderId: string;
+        newHolderId: string;
+        oldGenerationId: string;
+        newGenerationId: string;
+    }>;
+    readonly samples: readonly ReconnectDelayDatabaseSample[];
+    readonly harnessEvents: readonly ReconnectHarnessEvent[];
+    readonly oldProcessEvents: readonly ReconnectProcessEvent[];
+}
+
+export type ReconnectDelayInstantName =
+    | 'fault-started'
+    | 'new-socket-requested'
+    | 'new-socket-open'
+    | 'new-connect-committed'
+    | 'old-generation-released'
+    | 'old-process-socket-ended'
+    | 'old-client-socket-closed'
+    | 'old-process-shutdown'
+    | 'old-lease-expiry'
+    | 'old-lease-lapse-confirmed';
+
+/**
+ * `atEpochMs` is on the harness clock: a database instant is shifted by the measured offset. The old process runs on
+ * the harness's host, so its clock is the harness clock. `observedAtEpochMs` is the instant on its own clock.
+ */
+export interface ReconnectDelayInstant {
+    readonly atEpochMs: number;
+    readonly clock: 'harness' | 'database' | 'old-process';
+    readonly observedAtEpochMs: number;
+    readonly how: string;
+}
+
+type Instants = Readonly<Record<ReconnectDelayInstantName, ReconnectDelayInstant | null>>;
+
+export function computeReconnectDelayInstants(
+    input: ReconnectDelayInstantsInput
+): Readonly<{ offsetMs: number; instants: Instants; }> {
+    const offsetMs = computeMedian(input.samples.map((sample) => sample.harnessEpochMs - sample.databaseEpochMs));
+    const harness = (kind: ReconnectHarnessEvent['kind'], how: string) => {
+        const event = input.harnessEvents.find((candidate) => candidate.kind === kind);
+        return event === undefined ? null : toInstant('harness', event.atEpochMs, 0, how);
+    };
+    const oldProcess = (kind: ReconnectProcessEvent['kind'], how: string) => {
+        const event = input.oldProcessEvents.find((candidate) =>
+            candidate.kind === kind &&
+            (!('sessionId' in candidate) || candidate.sessionId === input.identities.sessionId)
+        );
+        return event === undefined ? null : toInstant('old-process', event.atEpochMs, 0, how);
+    };
+    const faultStarted = input.case === 'gone'
+        ? harness('fault-started', 'the harness sent SIGKILL to the old process')
+        : input.case === 'paused'
+        ? oldProcess('renewal-held', 'the old process withheld its first lease renewal')
+        : null;
+    return {
+        offsetMs,
+        instants: {
+            'fault-started': faultStarted,
+            'new-socket-requested': harness('new-socket-requested', 'the harness opened the new socket'),
+            'new-socket-open': harness('new-socket-open', 'the new socket opened after the new process registered it'),
+            'new-connect-committed': toNewConnectCommitted(input, offsetMs),
+            'old-generation-released': toOldGenerationReleased(input, offsetMs),
+            'old-process-socket-ended': input.case === 'gone'
+                ? faultStarted
+                : oldProcess('socket-close', 'the old process saw the old socket close'),
+            'old-client-socket-closed': harness('old-socket-closed', 'the harness saw the old socket close'),
+            'old-process-shutdown': oldProcess('health-shutdown', 'the old process logged its lease-loss shutdown'),
+            'old-lease-expiry': toOldLeaseExpiry(input.samples, offsetMs),
+            'old-lease-lapse-confirmed': toDatabaseInstant(
+                input.samples.find((sample) => sample.oldHolderLease === 'lapsed'),
+                offsetMs,
+                'first holder-lease read, margin included, that answered lapsed'
+            )
+        }
+    };
+}
+
+function toNewConnectCommitted(input: ReconnectDelayInstantsInput, offsetMs: number): ReconnectDelayInstant | null {
+    const { newHolderId, newGenerationId } = input.identities;
+    const sample = input.samples.find((candidate) => hasGeneration(candidate, newHolderId, newGenerationId));
+    return toDatabaseInstant(sample, offsetMs, 'first read that found the new generation\'s holder record');
+}
+
+function toOldGenerationReleased(input: ReconnectDelayInstantsInput, offsetMs: number): ReconnectDelayInstant | null {
+    const { oldHolderId, oldGenerationId } = input.identities;
+    const firstHeld = input.samples.findIndex((sample) => hasGeneration(sample, oldHolderId, oldGenerationId));
+    const released = firstHeld === -1
+        ? undefined
+        : input.samples.slice(firstHeld).find((sample) => !hasGeneration(sample, oldHolderId, oldGenerationId));
+    return toDatabaseInstant(released, offsetMs, 'first read after the old generation\'s holder record that lacked it');
+}
+
+function toOldLeaseExpiry(
+    samples: readonly ReconnectDelayDatabaseSample[],
+    offsetMs: number
+): ReconnectDelayInstant | null {
+    const expiry = samples.findLast((sample) => sample.oldHolderLeaseExpiresAtEpochMs !== null)
+        ?.oldHolderLeaseExpiresAtEpochMs;
+    return expiry === undefined || expiry === null
+        ? null
+        : toInstant('database', expiry, offsetMs, 'the old holder\'s last lease expiry the database held');
+}
+
+function toDatabaseInstant(
+    sample: ReconnectDelayDatabaseSample | undefined,
+    offsetMs: number,
+    how: string
+): ReconnectDelayInstant | null {
+    return sample === undefined ? null : toInstant('database', sample.databaseEpochMs, offsetMs, how);
+}
+
+function toInstant(
+    clock: ReconnectDelayInstant['clock'],
+    observedAtEpochMs: number,
+    offsetMs: number,
+    how: string
+): ReconnectDelayInstant {
+    return { atEpochMs: observedAtEpochMs + offsetMs, clock, observedAtEpochMs, how };
+}
+
+function hasGeneration(sample: ReconnectDelayDatabaseSample, holderId: string, generationId: string): boolean {
+    return sample.holderGenerations.some((held) => held.holderId === holderId && held.generationId === generationId);
+}
+
+function computeMedian(values: readonly number[]): number {
+    const sorted = [...values].sort((left, right) => left - right);
+    return sorted[Math.floor(sorted.length / 2)] ?? 0;
+}
