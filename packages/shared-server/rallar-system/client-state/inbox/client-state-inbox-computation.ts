@@ -5,6 +5,7 @@ import type { ClientSnapshot } from '@shared/api/client-types.ts';
 import { toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { resourceInboxRetryExpiryAtEpochMs } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
+import { getScratchConnectOrder, getScratchOrderValue } from '@shared/queuebox/scratch-connect-order.ts';
 import type {
     RuntimeStateGuardedBatchDelete,
     RuntimeStateGuardedBatchWrite
@@ -33,6 +34,11 @@ import {
     combineGuardedViewPublications,
     type GuardedViewPublication
 } from '../../websocket/outbox/guarded-view-publication.ts';
+import {
+    computeScratchOrderedClosed,
+    computeScratchOrderedConnectGuard,
+    isScratchOrderedConnectClosed
+} from '../../websocket/scratch-ws-session-order-close.ts';
 import {
     computeWsSessionConnectGuard,
     computeWsSessionGenerationClosed,
@@ -67,7 +73,6 @@ import { computeClientMutationNoOp } from '../mutation/compute/compute-client-mu
 import { computeClientMutation } from '../mutation/compute/compute-client-mutation.ts';
 import { isAuthorisedWsDisconnectOfEndedGeneration } from '../mutation/compute/compute-client-session-disconnect.ts';
 import { assertClientMutationInvariants } from '../mutation/result-validation/assert-client-mutation.ts';
-import { getScratchConnectOrder } from '../scratch-connect-order.ts';
 import type {
     ClientAuthorisedWsSessionConnectAppInboxPayload,
     ClientAuthorisedWsSessionDisconnectAppInboxPayload
@@ -250,7 +255,7 @@ export function computeClientMutationOperation(
     }
     const lifecycleComputed = input.lifecycle === undefined
         ? undefined
-        : computeWsSessionGenerationClosed(input.lifecycle.facts, input.lifecycle.read);
+        : computeScratchLifecycleClosed(input.lifecycle.facts, input.lifecycle.read);
     const durableResult = toClientStateWritten(mutation);
     return {
         outcome: 'completed',
@@ -319,16 +324,47 @@ export function computeAuthorisedWsConnectOperation(
     return computeAcceptedConnect(input, ticketConsumption);
 }
 
-/**
- * SCRATCH: under the counter or queue prototype a close row refuses only its own generation's connect, since every
- * other connect is ordered by a number the close row does not hold. Main's clock rule otherwise.
- */
+/** SCRATCH: main's clock rule, or the order-value close rule of the prototypes. */
 function isScratchConnectGenerationClosed(input: ComputeAuthorisedWsConnectOperationInput): boolean {
     if (getScratchConnectOrder() === 'clock') {
         return isWsSessionGenerationClosed(input.lifecycleFacts, input.lifecycleRead);
     }
-    return input.lifecycleRead.state?.status === 'closed' &&
-        input.lifecycleRead.state.generationId === input.lifecycleFacts.generationId;
+    return isScratchOrderedConnectClosed(
+        input.lifecycleFacts.generationId,
+        toScratchConnectOrder(input),
+        input.lifecycleRead
+    );
+}
+
+/**
+ * SCRATCH: the connect's order value. The counter is the stored session's number plus one (its own number on a
+ * replay); the queue orders were filed beside the command by the handler from the connect's queue row.
+ */
+function toScratchConnectOrder(input: ComputeAuthorisedWsConnectOperationInput): number {
+    if (getScratchConnectOrder() === 'counter') {
+        const session = input.read.session?.value;
+        return session === undefined
+            ? 1
+            : session.generationId === input.lifecycleFacts.generationId
+            ? session.generationVersion
+            : session.generationVersion + 1;
+    }
+    const order = getScratchOrderValue(input.command);
+    if (typeof order !== 'number') {
+        throw new TypeError('SCRATCH queue order: the connect command carries no order value');
+    }
+    return order;
+}
+
+/** SCRATCH: main's close rule, or the order-value close rule with the order the handler filed beside the facts. */
+function computeScratchLifecycleClosed(
+    facts: WsSessionGenerationCloseFacts,
+    read: WsSessionGenerationLifecycleRead
+): WsSessionGenerationLifecycleComputed {
+    if (getScratchConnectOrder() === 'clock') {
+        return computeWsSessionGenerationClosed(facts, read);
+    }
+    return computeScratchOrderedClosed(facts, getScratchOrderValue(facts) ?? null, read);
 }
 
 /** A connect whose ticket, generation and holder all admit it: its mutation and every row its batch writes. */
@@ -344,10 +380,9 @@ function computeAcceptedConnect(
         input.connection,
         input.lifecycleFacts
     );
-    const lifecycleComputed = computeWsSessionConnectGuard(
-        lifecycleGuardFacts,
-        input.lifecycleRead
-    );
+    const lifecycleComputed = getScratchConnectOrder() === 'clock'
+        ? computeWsSessionConnectGuard(lifecycleGuardFacts, input.lifecycleRead)
+        : computeScratchOrderedConnectGuard(lifecycleGuardFacts, toScratchConnectOrder(input), input.lifecycleRead);
     const durableResult = toClientStateWritten(mutation);
     const writes = requiresClientWrite(mutation) ? [mutation] : [];
     return {
@@ -444,10 +479,7 @@ export function assertAuthorisedWsConnectOperation(
 export function computeMissingSessionDisconnect(
     input: ComputeMissingSessionDisconnectInput
 ): MissingSessionDisconnectComputed {
-    const lifecycleComputed = computeWsSessionGenerationClosed(
-        input.lifecycleFacts,
-        input.lifecycleRead
-    );
+    const lifecycleComputed = computeScratchLifecycleClosed(input.lifecycleFacts, input.lifecycleRead);
     const durableResult = {
         status: 'inactive',
         sessionId: input.commandInput.connection.authSession.sessionId,

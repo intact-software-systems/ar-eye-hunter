@@ -1,3 +1,4 @@
+import type { Temporal } from '@js-temporal/polyfill';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import type { ClientStateService } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
@@ -68,6 +69,8 @@ interface AppInboxWsCloseHarnessOptions {
     readonly onConditionalWrite?: FakeRuntimeStateRepository['beforeConditionalWrite'];
     /** When the harness login expires; a minute after the seed clock when the test is not about its expiry. */
     readonly authSessionExpiresAtEpochMs?: number;
+    /** SCRATCH: the second process's creation clock, the instant its enqueues stamp on their rows. */
+    readonly secondCreationNow?: () => Temporal.Instant;
 }
 interface PausedLifecycleRead {
     readonly reached: Promise<void>;
@@ -106,7 +109,7 @@ export async function createAppInboxWsCloseHarness(
 ): Promise<AppInboxWsCloseHarness> {
     const queue = new TestResourceInbox();
     const reader = new InboxQueueReader(queue, { newLaneConcurrency: 1 });
-    const secondReader = new InboxQueueReader(queue, { newLaneConcurrency: 1 });
+    const secondReader = new InboxQueueReader(queue, { newLaneConcurrency: 1 }, options.secondCreationNow);
     const results = new TestResourceInboxResults();
     const runtimeRepository = new FakeRuntimeStateRepository();
     runtimeRepository.beforeConditionalWrite = options.onConditionalWrite;

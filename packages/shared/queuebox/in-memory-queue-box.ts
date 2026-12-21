@@ -73,6 +73,7 @@ import {
     toResourceEntryKey
 } from './ResourceEntry.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from './ResourceInboxRetryPolicy.ts';
+import { getScratchConnectOrder, isScratchQueueRowOrdered } from './scratch-connect-order.ts';
 
 /** The work index's largest page: a sweep reads every page it needs, this many keys at a time. */
 const INDEX_PAGE_SIZE = 256;
@@ -105,6 +106,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
     private workIndex = new InMemoryQueueWorkIndex();
     /** SCRATCH (iii): the memory store's stand-in for Postgres `resource_inbox.ri_row_id`, given once per key. */
     private nextScratchRowId = 0;
+    private lastScratchStoreMicros = 0n;
     private readonly changes = new SynchronousNotifications<ResourceEntryKeyString>((error) =>
         console.error('Queue change observer failed', error)
     );
@@ -171,8 +173,30 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
     }
 
     private withScratchRowId(key: string, entry: ResourceEntry): ResourceEntry {
-        const db = entry.db ?? this.data.get(key)?.db ?? { id: String(++this.nextScratchRowId) };
-        return entry.db === db ? entry : { ...entry, db };
+        if (!isScratchQueueRowOrdered()) {
+            return entry;
+        }
+        const existing = this.data.get(key);
+        const db = entry.db ?? existing?.db ?? { id: String(++this.nextScratchRowId) };
+        const audit = getScratchConnectOrder() === 'queued-store'
+            ? existing?.audit ?? (entry.db === undefined ? this.toScratchStoreStampedAudit(entry) : entry.audit)
+            : entry.audit;
+        return entry.db === db && entry.audit === audit ? entry : { ...entry, db, audit };
+    }
+
+    /**
+     * SCRATCH (iv-b): a new row's creation instant from the store's own clock, to the microsecond and strictly rising,
+     * as Postgres `clock_timestamp()` at insert would stamp it, in place of the enqueuing process's instant.
+     */
+    private toScratchStoreStampedAudit(entry: ResourceEntry): ResourceEntry['audit'] {
+        const nowMicros = BigInt(this.now().epochNanoseconds / 1_000n);
+        this.lastScratchStoreMicros = nowMicros > this.lastScratchStoreMicros
+            ? nowMicros
+            : this.lastScratchStoreMicros + 1n;
+        const stamped = Temporal.Instant.fromEpochNanoseconds(this.lastScratchStoreMicros * 1_000n).toZonedDateTimeISO(
+            'UTC'
+        );
+        return { ...entry.audit, createdTs: stamped.toPlainDateTime(), date: stamped.toPlainTime() };
     }
 
     private removeEntry(key: string): void {

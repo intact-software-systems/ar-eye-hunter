@@ -225,7 +225,22 @@ const HIGH_WATER_FIELDS = [
     'expireAtEpochMs'
 ];
 
+/** SCRATCH: a row the order-value prototypes wrote keeps its order and closed ids beside main's exact fields. */
 export function decodeWsSessionCloseHighWaterState(
+    value: JsonWireValue,
+    identity: WsSessionHighWaterIdentity
+): WsSessionCloseHighWaterState {
+    const { scratchOrder, scratchClosedIds, ...main } = requireJsonWireObject(
+        value,
+        'WebSocket session close high-water state'
+    );
+    const decoded = decodeMainWsSessionCloseHighWaterState(main, identity);
+    return scratchOrder === undefined && scratchClosedIds === undefined
+        ? decoded
+        : { ...decoded, scratchOrder, scratchClosedIds } as unknown as WsSessionCloseHighWaterState;
+}
+
+function decodeMainWsSessionCloseHighWaterState(
     value: JsonWireValue,
     identity: WsSessionHighWaterIdentity
 ): WsSessionCloseHighWaterState {
@@ -351,6 +366,15 @@ function isNewerGeneration(
     right: WsSessionGenerationStart
 ): boolean {
     return left.generationId !== right.generationId && compareWsSessionGeneration(left, right) > 0;
+}
+
+/** SCRATCH: the order-value prototypes encode their rows as main does. */
+export function toScratchLifecycleComputed(
+    outcome: WsSessionGenerationLifecycleComputed['outcome'],
+    read: WsSessionGenerationLifecycleRead,
+    state: WsSessionCloseHighWaterState
+): WsSessionGenerationLifecycleComputed {
+    return toComputed(outcome, read, state);
 }
 
 function toComputed(

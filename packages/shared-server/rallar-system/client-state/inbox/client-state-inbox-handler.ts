@@ -1,5 +1,12 @@
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
+import type { Key, ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { resourceInboxRetryExpiryAtEpochMs } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
+import {
+    getScratchConnectOrder,
+    isScratchQueueRowOrdered,
+    setScratchOrderValue,
+    toScratchQueueOrderValue
+} from '@shared/queuebox/scratch-connect-order.ts';
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
 import type { AppInboxAttemptMetadata, AppInboxMessageContext } from '../../app-inbox/app-inbox-contracts.ts';
 import type { AppInboxMutationTransactionWriter } from '../../app-inbox/handler/app-inbox-transaction-writer.ts';
@@ -46,7 +53,6 @@ import {
     writeClientMutationRecords,
     writeClientRuntimeBatch
 } from '../mutation/write-client-mutation.ts';
-import { setScratchConnectRowOrder } from '../scratch-connect-order.ts';
 import type { ClientMutationValidationIssue } from '../validation/client-mutation-rejection.ts';
 import type {
     ClientAuthorisedWsSessionConnectAppInboxPayload,
@@ -54,6 +60,7 @@ import type {
     ClientAuthorisedWsTicketConnectAppInboxPayload
 } from './app-client-inbox-contracts.ts';
 import { readClientMutationAuthority } from './authenticated-client-mutation-ingress.ts';
+import { toScratchAuthorisedWsConnectKey } from './authorised-ws-client-app-inbox.ts';
 import {
     assertAuthorisedWsConnectOperation,
     assertClientMutationOperation,
@@ -111,6 +118,8 @@ export namespace ClientStateInboxHandler {
         readonly disconnectedSessionRetentionMs: number;
         /** How long a command's idempotency record and state-sync outbox rows stay after it was enqueued. */
         readonly finishedRetentionMs: number;
+        /** SCRATCH: reads a queue row by key, so a close can find its own connect's order value. */
+        readonly scratchReadInboxEntry?: (key: Key) => Promise<ResourceEntry | undefined>;
     }
 }
 
@@ -152,7 +161,9 @@ export class ClientStateInboxHandler {
         const lifecycleFacts = toWsSessionGenerationFacts(connection);
         // SCRATCH (iii): the connect's own inbox row number rides the command, as the order the connect was enqueued.
         const command = this.toAuthorisedWsConnectCommand(context, connection);
-        setScratchConnectRowOrder(command, Number(context.entry.db?.id ?? Number.NaN));
+        if (isScratchQueueRowOrdered()) {
+            setScratchOrderValue(command, toScratchQueueOrderValue(context.entry));
+        }
         const [holderLease] = await this.dependencies.holderLeases.readHolderLeases([holderId]);
         const read = await this.dependencies.mutationService.readAuthorisedWsConnect({
             command,
@@ -230,6 +241,7 @@ export class ClientStateInboxHandler {
         });
         const command = this.toAuthorisedWsDisconnectCommand(context, input);
         const read = await this.dependencies.mutationService.read(command);
+        await this.fileScratchCloseOrder(input, lifecycleFacts, read.session?.value);
         if (!read.session) {
             return await this.writeMissingSessionDisconnectOperation(context, {
                 commandInput: input,
@@ -253,6 +265,33 @@ export class ClientStateInboxHandler {
         const result = await this.writeMutationOperation({ context, computed });
         await this.observeCommittedSnapshots(computed.committedSnapshots);
         return result;
+    }
+
+    /**
+     * SCRATCH: the close's order value. Under the counter, the recorded session's number when the session holds this
+     * generation; under the queue orders, the generation's own connect row's order, read from the inbox by its key.
+     * `null` when neither is known: the close then records the generation id only.
+     */
+    private async fileScratchCloseOrder(
+        input: ClientAuthorisedWsSessionDisconnectAppInboxPayload,
+        lifecycleFacts: object,
+        session: Readonly<{ generationId: string; generationVersion: number; }> | undefined
+    ): Promise<void> {
+        if (getScratchConnectOrder() === 'counter') {
+            setScratchOrderValue(
+                lifecycleFacts,
+                session?.generationId === input.connection.generationId ? session.generationVersion : null
+            );
+        }
+        else if (isScratchQueueRowOrdered()) {
+            const connectRow = await this.dependencies.scratchReadInboxEntry?.(
+                toScratchAuthorisedWsConnectKey(input.connection)
+            );
+            setScratchOrderValue(
+                lifecycleFacts,
+                connectRow === undefined ? null : toScratchQueueOrderValue(connectRow)
+            );
+        }
     }
 
     async writeQueuedExpiredSessionCommands(

@@ -1,9 +1,12 @@
 import { type IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/persistence/persisted-auth-session.ts';
 import { DEFAULT_STATE_APPLICATION_ID, DEFAULT_STATE_WORKSPACE_ID, type StateScope } from '@shared/api/state-types.ts';
+import type { Key } from '@shared/queuebox/ResourceEntry.ts';
 import { type AppInboxEnqueue } from '../../app-inbox/app-inbox-contracts.ts';
 import { AppInboxType } from '../../app-inbox/app-inbox-contracts.ts';
+import { toPhysicalAppInboxQueueKey } from '../../app-inbox/app-inbox-queue-entry.ts';
 import { encodeAppInboxCommand } from '../../app-inbox/app-inbox-registration-codecs.ts';
+import { CLIENT_STATE_APP_INBOX_TOPIC } from '../../app-inbox/app-inbox-topics.ts';
 import type { RegisterAuthorisedWsClientInput } from '../client-state-service-contracts.ts';
 import { toClientMutationIssuedSessionAuthority } from '../mutation/client-mutation-authority.ts';
 import type {
@@ -160,4 +163,15 @@ function toIssuedAuthSession(
         ...authSession,
         accessToken: ''
     };
+}
+
+/** SCRATCH: the queue key of a generation's authorised connect, so its close can read the connect's row. */
+export function toScratchAuthorisedWsConnectKey(connection: ClientAuthorisedWsSessionConnectAppInboxPayload): Key {
+    return toPhysicalAppInboxQueueKey(
+        {
+            resourceId: toAuthorisedWsClientConnectResourceId(connection),
+            contextId: toClientAppInboxContextId(connection.scope, connection.principalId)
+        },
+        CLIENT_STATE_APP_INBOX_TOPIC
+    );
 }

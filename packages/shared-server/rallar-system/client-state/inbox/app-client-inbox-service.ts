@@ -1,5 +1,6 @@
 import { type IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import { newALTraceId } from '@shared/al-contracts/trace/al-trace-id.ts';
+import type { Key, ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
@@ -147,7 +148,11 @@ export class AppClientInboxService {
             serviceId: config.serviceId,
             wsOutboundAdmissionNamespace: config.wsOutboundAdmissionNamespace,
             disconnectedSessionRetentionMs: config.disconnectedSessionRetentionMs,
-            finishedRetentionMs: config.finishedRetentionMs
+            finishedRetentionMs: config.finishedRetentionMs,
+            scratchReadInboxEntry: async (key) =>
+                await (dependencies.resourceInboxRepository as unknown as {
+                    getItem?(key: Key): Promise<ResourceEntry | undefined>;
+                }).getItem?.(key)
         });
         this.registerClientStateMessages();
         this.handlers.assertRegistrationComplete(CLIENT_STATE_INBOX_REGISTRATION_TYPES);
