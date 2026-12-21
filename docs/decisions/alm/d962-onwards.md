@@ -6952,7 +6952,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer in person, 2026-12-20, by a question card of the coordinating session,
   relayed by it; #1218.
 
-### D1132
+### D1133
 
 - Date: 2026-12-21
 - Status: In force
@@ -6978,11 +6978,12 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1221.
 
-### D1133
+### D1134
 
 - Date: 2026-12-21
 - Status: In force
-- Other entries: none. The finding is #1223's (limits page, "Upgrade skew").
+- Other entries: D726 (`copyCarriers`, the first stored-row shape change made without a schema
+  change). The finding is #1223's (limits page, "Upgrade skew").
 - Question: as the coordinating session showed it on a question card: "#1195 changed the shape of
   one stored browser row (a held ordered message) without bumping the storage version. A page that
   reloads onto the new build while holding such an old row silently refuses every later message on
