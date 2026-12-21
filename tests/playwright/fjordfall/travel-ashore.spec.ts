@@ -32,6 +32,7 @@ test('one swimmer can walk, rise and return to the lake', async ({ page }) => {
     const walk = button(page, 'Walk ashore');
     await expect(walk).toBeInViewport({ ratio: .98 });
     await walk.click();
+    await expect(button(page, 'Map')).toHaveText('Map', { timeout: 1800 });
     await expect(button(page, 'Swim again')).toBeVisible();
     await button(page, 'Home screen').click();
     await button(page, 'Continue').click();
@@ -43,6 +44,7 @@ test('one swimmer can walk, rise and return to the lake', async ({ page }) => {
     await page.keyboard.up('w');
     await picture(page, 'flight');
     await button(page, 'Swim again').click();
+    await expect(button(page, 'Map')).toContainText('Swim to…');
     await expect(walk).toBeVisible();
     await button(page, 'Return to shore').click();
     await button(page, 'Edit world').click();

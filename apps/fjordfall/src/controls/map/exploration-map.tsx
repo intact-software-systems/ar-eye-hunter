@@ -25,7 +25,7 @@ interface ExplorationMapProps {
     readonly input: PlayerInput;
     readonly world: FjordWorld;
     readonly navigation: Navigation;
-    readonly swimNear: ((target: GroundPoint) => string | undefined) | undefined;
+    readonly swim: { readonly cue: string; readonly near: (target: GroundPoint) => string | undefined; } | undefined;
 }
 
 interface MapPanelProps extends ExplorationMapProps {
@@ -53,6 +53,7 @@ interface MapSelection extends MapOptionsProps {
 }
 
 export function ExplorationMap(props: ExplorationMapProps) {
+    const cue = props.swim?.cue;
     const trigger = useRef<HTMLButtonElement>(null);
     const [snapshot, show] = useState<MapSnapshot>();
     useEffect(() => {
@@ -80,6 +81,7 @@ export function ExplorationMap(props: ExplorationMapProps) {
         <>
             <button
                 className="open-map"
+                aria-description={cue}
                 aria-keyshortcuts="M"
                 ref={trigger}
                 onClick={(event) => {
@@ -88,13 +90,14 @@ export function ExplorationMap(props: ExplorationMapProps) {
                 }}
             >
                 Map
+                {cue && <small aria-hidden="true">{cue}</small>}
             </button>
             {snapshot && <MapPanel {...props} snapshot={snapshot} close={close} />}
         </>
     );
 }
 
-function MapPanel({ input, world, navigation, snapshot, close, swimNear }: MapPanelProps) {
+function MapPanel({ input, world, navigation, snapshot, close, swim }: MapPanelProps) {
     const dialog = usePlayDialog(input);
     const selection = useMapSelection(world, navigation, snapshot);
     const [failure, report] = useState<{ point: Waypoint; message: string; }>();
@@ -136,7 +139,7 @@ function MapPanel({ input, world, navigation, snapshot, close, swimNear }: MapPa
                 </div>
                 <MapTravel
                     selected={outside ? undefined : selected}
-                    swimNear={swimNear}
+                    swim={swim}
                     report={report}
                     guide={guide}
                 />
@@ -147,26 +150,25 @@ function MapPanel({ input, world, navigation, snapshot, close, swimNear }: MapPa
 
 interface MapTravelProps {
     readonly selected: Waypoint | undefined;
-    readonly swimNear: ExplorationMapProps['swimNear'];
+    readonly swim: ExplorationMapProps['swim'];
     readonly report: (failure: { point: Waypoint; message: string; }) => void;
     readonly guide: () => void;
 }
 
-function MapTravel({ selected, swimNear, report, guide }: MapTravelProps) {
+function MapTravel({ selected, swim, report, guide }: MapTravelProps) {
     return (
         <div className="map-travel">
             <button className="primary" disabled={!selected} onClick={guide}>Guide me</button>
-            {swimNear && selected && !selected.object && (
+            {swim && selected && !selected.object && (
                 <button
                     className="primary"
                     onClick={() => {
-                        const message = swimNear(selected);
+                        const message = swim.near(selected);
                         if (message) {
                             report({ point: selected, message });
+                            return;
                         }
-                        else {
-                            guide();
-                        }
+                        guide();
                     }}
                 >
                     Swim nearby

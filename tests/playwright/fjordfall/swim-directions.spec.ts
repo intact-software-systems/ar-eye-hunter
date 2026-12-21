@@ -13,7 +13,7 @@ async function expectSeparate(first: Locator, second: Locator) {
     ).toBe(true);
 }
 
-async function pickLandmark(page: Page, hand: 'left' | 'right' = 'right') {
+async function launchSwimmer(page: Page, hand: 'left' | 'right' = 'right') {
     await page.goto('/');
     for (const name of ['Choose world', 'Archipelago', 'Draw']) {
         await button(page, name).click();
@@ -23,9 +23,14 @@ async function pickLandmark(page: Page, hand: 'left' | 'right' = 'right') {
         await page.getByLabel('Left-handed play').check();
         await button(page, 'Close').click();
     }
-    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim now', 'Map']) {
+    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim now']) {
         await button(page, name).click();
     }
+}
+
+async function pickLandmark(page: Page, hand: 'left' | 'right' = 'right') {
+    await launchSwimmer(page, hand);
+    await button(page, 'Map').click();
     const landmark = page.getByLabel('Landmark');
     await expect(landmark).toBeInViewport({ ratio: 1 });
     await landmark.selectOption({ label: 'Big rock by the shell' });
@@ -77,4 +82,24 @@ test('swim near a landmark and keep the new home explicitly', async ({ page }) =
     expect(world.objects).toHaveLength(1);
     const [fish] = world.objects;
     expect(Math.hypot(fish.x + 2.5, fish.z - 17.5)).toBeLessThan(10);
+});
+
+test('Map shows where to swim while steering and clears the cue when following', async ({ page }) => {
+    await launchSwimmer(page);
+    const map = button(page, 'Map');
+    const cue = map.getByText('Swim to…');
+    await expect(cue).toBeVisible({ timeout: 2200 });
+    for (const [width, height] of [[320, 568], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        await expect(map).toBeInViewport({ ratio: 1 });
+        await expectSeparate(map, button(page, 'Edit world'));
+        await expectSeparate(map, button(page, 'Follow fish'));
+        const box = (await map.boundingBox())!;
+        const label = (await cue.boundingBox())!;
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+        expect(label.y + label.height).toBeLessThanOrEqual(box.y + box.height);
+        expect(label.width).toBeLessThanOrEqual(box.width);
+    }
+    await button(page, 'Follow fish').click();
+    await expect(map).toHaveText('Map');
 });

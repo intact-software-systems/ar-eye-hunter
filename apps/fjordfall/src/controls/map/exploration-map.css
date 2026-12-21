@@ -222,3 +222,15 @@
     padding: 2px;
     white-space: normal;
 }
+
+.play-navigation .open-map:has(small) {
+    flex-direction: column;
+    gap: 1px;
+    line-height: 1;
+}
+
+.open-map small {
+    color: var(--mint);
+    font-size: 12px;
+    white-space: nowrap;
+}

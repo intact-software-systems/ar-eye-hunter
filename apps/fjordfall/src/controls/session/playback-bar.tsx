@@ -238,7 +238,9 @@ function PlayNavigation(
                     input={input}
                     world={world}
                     navigation={input.navigation}
-                    swimNear={controls.mode === 'Become' ? session.swimNear : undefined}
+                    swim={input.view && input.view !== 'Fly' && input.view.mode === 'Become' && !input.view.ashore
+                        ? { cue: 'Swim to…', near: session.swimNear }
+                        : undefined}
                 />
             )}
             {session.companion && (rate !== 0 || session.companion.forgetFailed) && (

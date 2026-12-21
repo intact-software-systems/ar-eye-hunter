@@ -55,3 +55,22 @@ The landscape bird was saved at (4.87, 5.77) with Fly on the canopy. The other t
 ## Flight cues
 
 The first browser checks failed on missing cues. Keep Stay visible for a stationary drawing and show Fly as an example in the existing Powers button. Free flight now identifies the camera. A first caption shifted the controls by 8 px. Thirty arrival and camera checks passed after restoring alignment. Review also caught that showing only available powers could imply they were already active. Nine final checks included 320 px and verified the exact Fly state after Apply, then control of that same creation.
+
+## Third diagnostic on 24a507ab36
+
+All four birds flew. The portrait bird went home to another pine by the cabin and the portrait fish stopped 10.11 m from the rock. Keep both misses despite successful controls and matching offline saves. The phone swimmer never tried the map. Put the action where a player can discover it before opening the map.
+
+| Goal | Layout | Result | First input | First s | Inputs | Wait s | Total s | Observation |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Desktop | [Pass](results/k1d-16.jpg) | 125 32 | 7.4 | 28 | 0 | 150 | Draw first. Eight. List then Cabin then rock. Swam nearby. Forward stalled, kept at 6 m. |
+| 1 | Phone | [Partial](results/k1p-22.jpg) | 126 31 | 7 | 30 | 0 | 206 | Draw first. Four to swim plus Keep here. Overshot twice. Return home then steered to stone. Continued in Build and returned to home again, 10.11 m away. |
+| 1 | Landscape | [Pass](results/k1w-18.jpg) | 128 27 | 7.5 | 32 | 0 | 150 | Draw first. Seven to Swim nearby. Rise stalled, turn carried away. Swam nearby again then kept at 6 m. |
+| 1 | Tablet | [Pass](results/k1t-13.jpg) | 125 30 | 9.1 | 20 | 0 | 115 | Draw first. Seven. Swam nearby and kept at 6 m. Keyboard and stick did not close gap. |
+| 2 | Desktop | [Pass](results/k2d-12.jpg) | 123 29 | 7 | 27 | 0 | 89 | Draw first. Five. Chose treetop and Fly before saving. Flew away at 18 km/h. Sideways wings. |
+| 2 | Phone | [Partial](results/k2p-24.jpg) | 126 28 | 7.6 | 58 | 1.3 | 203 | Draw first. Twelve. Fly now missed perch, Exit required landing. Repositioned, lowered height to 3.2 m. Flew away at 19 km/h from the wrong pine (4.3, 16.9). |
+| 2 | Landscape | [Pass](results/k2w-20.jpg) | 126 30 | 6.4 | 36 | 0 | 145 | Draw first. Eight. Fly now started airborne, steering and Exit confusing. Free too high. Land on canopy, saved and flew at 18 km/h. |
+| 2 | Tablet | [Pass](results/k2t-11.jpg) | 125 29 | 7.5 | 21 | 0 | 83 | Draw first. Five. Treetop saved, Fly applied, flew away at 18 km/h. Noted wings at beak and tail. |
+
+## A destination players can see
+
+The existing Map button now adds “Swim to…” while steering in water. The cue test failed before the change. A separate review caught the action still appearing while walking on shore. The ashore test reproduced that mismatch. Both the cue and action now disappear together when following or ashore. Sixteen browser checks passed with two desktop touch skips, including narrow rotation and returning to the water.
