@@ -97,6 +97,10 @@ export interface QueueBoxPubSubOutboxPublisher {
      */
     readonly heldSends: HeldSendChain;
     readonly publish: WsQueueBoxServerClusterPublication.Publisher;
+    /** Aborted, the subscription drops each notice it receives from then on; one it already received runs on. */
+    readonly receiving: AbortSignal;
+    /** Stops the subscription receiving the other instances' notices, as a fenced process does before it shuts down. */
+    stopReceiving(): void;
 }
 
 export interface InstallQueueBoxPubSubBridgeOptions {
@@ -115,7 +119,8 @@ export interface InstallQueueBoxPubSubBridgeOptions {
 }
 
 /** A publication's options: the publisher's, with the service that passed itself as this publication's local delivery. */
-interface QueueBoxOutboxPublicationOptions extends Omit<QueueBoxPubSubOutboxPublisher, 'publish'> {
+interface QueueBoxOutboxPublicationOptions
+    extends Omit<QueueBoxPubSubOutboxPublisher, 'publish' | 'receiving' | 'stopReceiving'> {
     readonly wsQBoxServerService: WsQueueBoxServerClusterPublication.LocalDelivery;
 }
 
@@ -205,10 +210,13 @@ export function createQueueBoxPubSubOutboxPublisher(
         timers: options.timers ?? createDefaultBackgroundTimers(),
         heldSends: new HeldSendChain()
     };
+    const receiving = new AbortController();
     return {
         ...publisher,
         publish: (publication, localDelivery) =>
-            writeQueueBoxOutboxPublication(publication, { ...publisher, wsQBoxServerService: localDelivery })
+            writeQueueBoxOutboxPublication(publication, { ...publisher, wsQBoxServerService: localDelivery }),
+        receiving: receiving.signal,
+        stopReceiving: () => receiving.abort()
     };
 }
 
@@ -232,6 +240,9 @@ export function installQueueBoxPubSubBridge(
         },
         async () => {
             await bridge.subscribe(channel, async (message) => {
+                if (publisher.receiving.aborted) {
+                    return;
+                }
                 await receiveQueueBoxPubSubMessage(message, {
                     clock,
                     wsQBoxServerService,
