@@ -1,6 +1,5 @@
 import { AuthSession, ClientInfo } from '@shared/api/api-config.ts';
-
-const KEY = 'auth.session';
+import { AUTH_SESSION_STORAGE_KEY } from '@shared/api/auth-session-storage-key.ts';
 
 export type AuthSessionStorageKind = 'local' | 'session' | 'memory';
 
@@ -30,9 +29,11 @@ export function readAuthSessionStorageKind(): AuthSessionStorageKind {
 
 /** Expiry is not judged here: only a calibrated server clock or the server itself can judge a server-issued expiry. */
 export function readSession(): AuthSession | undefined {
-    if (activeStorageKind === 'memory') return memorySession;
+    if (activeStorageKind === 'memory') {
+        return memorySession;
+    }
     const storage = readStorage();
-    const raw = storage.getItem(KEY);
+    const raw = storage.getItem(AUTH_SESSION_STORAGE_KEY);
     if (!raw || raw.length === 0) {
         return undefined;
     }
@@ -72,12 +73,16 @@ export function readSessionAsClientInfo(): ClientInfo {
 export function writeSession(session: AuthSession, storageKind: AuthSessionStorageKind = configuredStorageKind): void {
     activeStorageKind = storageKind;
     memorySession = storageKind === 'memory' ? session : undefined;
-    if (storageKind !== 'memory') readStorage().setItem(KEY, JSON.stringify(session));
+    if (storageKind !== 'memory') {
+        readStorage().setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(session));
+    }
 }
 
 export function clearSession(): void {
     memorySession = undefined;
-    if (activeStorageKind !== 'memory') readStorage().removeItem(KEY);
+    if (activeStorageKind !== 'memory') {
+        readStorage().removeItem(AUTH_SESSION_STORAGE_KEY);
+    }
 }
 
 export function isLoggedIn(): boolean {

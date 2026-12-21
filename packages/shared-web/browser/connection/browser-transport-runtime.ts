@@ -24,6 +24,7 @@ import {
 import type { RallarPageReloadFacade } from '@shared-web/browser/page-reload/rallar-page-reload-facade.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarRtcIceConfigRefreshOptions } from '@shared-web/browser/rallar-rtc-facade.ts';
+import { browserTabSession } from '@shared-web/browser/session/browser-tab-session.ts';
 import { readALBrowserLocks } from '@shared/alm/storage/al-browser-locks.ts';
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 import {
@@ -32,7 +33,6 @@ import {
     type IceConfig
 } from '@shared/api/api-config.ts';
 import { toStateScope } from '@shared/api/api-type-utils.ts';
-import { readSession } from '@shared/api/auth.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Command } from '@shared/cache/Command.ts';
@@ -108,6 +108,8 @@ export namespace BrowserTransportRuntime {
          * the page's facades read it.
          */
         readonly pageReload: BrowserPageReload.Port;
+        /** The session the page's tab runs as, read at send time; the page's one reads it through its tab session. */
+        readonly readSession: () => AuthSession | undefined;
     }
 
     export interface IceAcquisition {
@@ -206,7 +208,7 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
     }
 
     public async refreshIceConfig(options: RallarRtcIceConfigRefreshOptions = {}): Promise<void> {
-        const session = readSession();
+        const session = this.input.readSession();
         if (!session) {
             throw new Error('Cannot refresh ICE configuration: no auth session.');
         }
@@ -239,7 +241,7 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
             return this.pendingConnection;
         }
 
-        const session = readSession();
+        const session = this.input.readSession();
         if (!session) {
             return Promise.reject(new Error('Cannot init middleware: no auth session.'));
         }
@@ -327,7 +329,7 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
         connection: BrowserTransportRuntime.PendingConnection,
         releaseCallerSignal: () => void
     ): BrowserTransportRuntime.Connection {
-        const currentSession = readSession();
+        const currentSession = this.input.readSession();
         if (
             connection.generation !== this.generation || !currentSession ||
             toAuthSessionKey(currentSession) !== toAuthSessionKey(connection.session)
@@ -499,7 +501,7 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
         signal?: AbortSignal
     ): void {
         signal?.throwIfAborted();
-        const currentSession = readSession();
+        const currentSession = this.input.readSession();
         if (
             acquisition.generation !== this.generation || !currentSession ||
             toAuthSessionKey(currentSession) !== toAuthSessionKey(acquisition.session)
@@ -580,5 +582,6 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
 /** The page's one transport runtime, and with it the page's one reload state. */
 export const browserTransportRuntime = new BrowserTransportRuntime({
     openSessionChannelPort: openBrowserALSessionChannelPort,
-    pageReload: createDefaultBrowserPageReload()
+    pageReload: createDefaultBrowserPageReload(),
+    readSession: () => browserTabSession.read()
 });

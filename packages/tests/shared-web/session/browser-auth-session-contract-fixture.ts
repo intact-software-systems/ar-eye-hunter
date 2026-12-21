@@ -7,6 +7,7 @@ import { DEFAULT_RTC_DATA_CHANNEL_LANE_ID, type WebRtcConnectionService } from '
 import { installGroupSnapshotRepositoryMocks } from '../auth-session-contract-fixtures.ts';
 import type * as ContractModules from '../auth-session-contract-modules.ts';
 import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
+import { installPerTestWebLockNames } from './per-test-web-lock-names.ts';
 
 const rtcCaptureReceipt = await vi.hoisted(async () => (await import('../rtc/browser-rtc-capture-fixture.ts')).createBrowserRtcCaptureReceiptFixture());
 
@@ -80,6 +81,8 @@ const mocks = await vi.hoisted(async () => {
         getAllGroupStateSnapshots: vi.fn<ContractModules.GroupStateSnapshotsRepository['getAllGroupStateSnapshots']>()
     };
 });
+
+const webLockNames = installPerTestWebLockNames();
 
 export function readAuthSessionContractMocks(): typeof mocks {
     return mocks;
@@ -179,12 +182,25 @@ export async function resetAuthSessionContractMocks(): Promise<void> {
     (
         await import('@shared-web/browser/connection/browser-transport-runtime.ts')
     ).browserTransportRuntime.shutdown('test-reset');
+    await endPageTabSession();
+    webLockNames.startFreshNames();
     vi.clearAllMocks();
     vi.useRealTimers();
     resetSessionAndRoomMocks();
     resetRtcTransportMocks();
     resetWebSocketTransportMocks();
     resetAuthAndEventHttpMocks();
+}
+
+/** Each test's page starts as a fresh tab: it ends the session it ran as, then reads none stored, so it holds none. */
+async function endPageTabSession(): Promise<void> {
+    const { browserTabSession } = await import('@shared-web/browser/session/browser-tab-session.ts');
+    const pinned = browserTabSession.readPinned();
+    if (pinned) {
+        await browserTabSession.end(pinned);
+    }
+    mocks.readSession.mockReturnValueOnce(undefined);
+    browserTabSession.read();
 }
 
 function resetSessionAndRoomMocks(): void {

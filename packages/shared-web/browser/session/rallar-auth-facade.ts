@@ -1,4 +1,3 @@
-import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarOperationOptions } from '@shared-web/browser/rallar-operation-options.ts';
 import type {
     RallarOnChangeOptions,
@@ -12,6 +11,7 @@ import type {
     RegisterRequest,
     RegisterResponse
 } from '@shared/api/api-config.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 
 export interface RallarGuestSessionInput {
     readonly room: GroupRef;
@@ -19,12 +19,14 @@ export interface RallarGuestSessionInput {
     readonly username: string;
 }
 
+/** `replaced`: another tab of the origin stored another session, or none, so this tab stopped as its own (D1135). */
 export type RallarAuthChangeReason =
     | 'current'
     | 'login'
     | 'logout'
     | 'expired'
-    | 'unauthorized';
+    | 'unauthorized'
+    | 'replaced';
 
 export interface RallarAuthState {
     readonly authenticated: boolean;
