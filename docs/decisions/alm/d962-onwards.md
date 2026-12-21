@@ -6970,14 +6970,26 @@ option texts were the drafted options with their costs. The shortened wording sh
   speaks for A?", then, after the session's explanation, "Still don't know, but let's got with A
   and let me know if there are other cons." Picked: "Tab stops as old user (Recommended)". Not
   picked: "Tab follows, app is told", "One login per tab everywhere", "State it as a limit".
+- Second question, the same day, as the coordinating session put it: "When the same user logs in
+  again in a second tab, should the first tab stop as ruled, or quietly follow to the new session
+  since the user is the same?" The maintainer, in person, 2026-12-21: "Follow quietly".
 - What it means in code, worded by the coordinating and building sessions, not said by the
   maintainer:
   - One decision, high in the call path: `resolveTabSessionChange(pinned, stored)`
     (`packages/shared-web/browser/session/resolve-tab-session-change.ts`) returns `keep` for the
-    same `clientId:sessionId` key (a token renewal) and `stop` for any other, including the same
-    user with a new `sessionId` and an empty key. It is called from one place, `BrowserTabSession.read`
-    (`browser-tab-session.ts`). No `follow` answer exists. Whether the same user logging in again in
-    another tab should stop this tab is a question put to the maintainer and not yet answered.
+    same `clientId:sessionId` key (a token renewal); `follow` for another session of the same
+    `clientId`, the user's id the server issues at login, when neither session is a room guest's
+    (`guestRoom` unset on both); and `stop` for anything else: another `clientId`, a room guest on
+    either side, an empty key. A display name (`username`) is never compared. It is called from one
+    place, `BrowserTabSession.read` (`browser-tab-session.ts`).
+  - A follow is quiet: no auth change is emitted. The tab runs as the new session from that read
+    on, takes the new session's hold and releases the old one's; a hold read waits for that
+    release. Its connection stays the old session's until the next connect, which disconnects it,
+    ends the old session's deliveries and purges the old session's rows unless another tab holds
+    it, then connects as the new session. A `storage` event moves the pin at once but does not
+    reconnect. The old session's unsent rows are not carried over: they are not sent, and the purge
+    at that connect deletes them, or, while another tab holds the old session, the liveness rule or
+    the expiry sweep later does.
   - The page's one `BrowserTabSession` (`browserTabSession`) is the pin. Every send-time read the
     composition roots inject now reads through it, as do the transport runtime, the HTTP fallback
     (`send-api-http-request.ts`) and `rallar.auth.isLoggedIn()`. A stopped tab emits one
@@ -7000,12 +7012,10 @@ option texts were the drafted options with their costs. The shortened wording sh
   - The black box takes an agent ticket's session through `rallar.auth.endLocalSession()` and
     `rallar.auth.activateSession(session)`, and its "Clear local session" action ends the tab's
     session through the facade (con 5). Both methods are new public facade members.
-- Tests the ruling changed: `session-auth-lifecycle-notifications.test.ts`, formerly "uses current
-  auth for an operation even while cached middleware belongs to the previous session", now "stops as
-  the previous session for an operation while another tab stored its session over it": the tab is
-  pinned to the cached middleware's session, as its connect would have pinned it, and the other
-  tab's session stays stored. Tests whose assertions pinned the replaced behaviour are left failing
-  and listed in #1222.
+- Tests: `session-auth-lifecycle-notifications.test.ts`, "uses current auth for an operation even
+  while cached middleware belongs to the previous session", is unchanged: its replacement is the
+  same user's, which the tab follows. Tests whose assertions pinned a tab following another user,
+  or an emptied key, are left failing and listed in #1222.
 - Reason: the maintainer's ruling above.
 - Code and tests: `packages/shared-web/browser/session/browser-tab-session.ts`,
   `resolve-tab-session-change.ts`, `session-auth-lifecycle.ts`,

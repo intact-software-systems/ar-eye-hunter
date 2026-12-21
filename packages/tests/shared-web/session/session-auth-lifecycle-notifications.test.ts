@@ -41,7 +41,6 @@ interface AuthFixture {
     readonly sessionDeliveries: BrowserSessionDeliveries;
     readonly connect: Mock<RallarSessionConnectionLifecycle['connect']>;
     readonly runtime: BrowserFacadeRuntimeState;
-    readonly tabSession: BrowserTabSession;
 }
 
 describe('Rallar auth state notifications', () => {
@@ -105,19 +104,16 @@ describe('Rallar auth state notifications', () => {
         expect(handle.lifecycle().state).toBe('submitted');
     });
 
-    // D1135: the cached middleware's session is the one the tab connected, so pinned, as; the replacement written to the
-    // key is another tab's. The tab stops before the operation and leaves the other tab's session stored.
-    it('stops as the previous session for an operation while another tab stored its session over it', async () => {
+    it('uses current auth for an operation even while cached middleware belongs to the previous session', async () => {
         const fixture = createDefaultAuthFixture(() => {});
         const replacement = { ...fixture.middleware.session, sessionId: 'current-auth' };
         vi.spyOn(fixture.transportRuntime, 'readMiddleware').mockReturnValue(fixture.middleware);
-        fixture.tabSession.pin(fixture.middleware.session);
-        fixture.sessionDeliveries.beginSession(fixture.middleware.session);
         writeSession(replacement);
+        fixture.sessionDeliveries.beginSession(replacement);
         const handle = openObservedMessage(fixture, 'current-auth-stale-transport');
         const error = new ApiHttpError('POST', '/operation', 401, 'expired');
         await expect(fixture.lifecycle.runAuthAwareOperation(() => Promise.reject(error))).rejects.toBe(error);
-        expect(readSession()).toEqual(replacement);
+        expect(readSession()).toBeUndefined();
         expect(fixture.runtime.readConnectState()).toBe('idle');
         expect(handle.lifecycle().state).toBe('unobservable');
     });
@@ -537,7 +533,7 @@ function createDefaultAuthFixture(
         closeDataScopes,
         tabSession
     });
-    return { lifecycle, middleware, transportRuntime, deliveries, sessionDeliveries, connect, runtime, tabSession };
+    return { lifecycle, middleware, transportRuntime, deliveries, sessionDeliveries, connect, runtime };
 }
 
 function openObservedMessage(fixture: AuthFixture, msgId: string): RallarMessageHandle {
