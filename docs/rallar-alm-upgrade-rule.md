@@ -54,6 +54,9 @@ compatibility window"; "no legacy is retained").
 6. **The rule is rehearsed once.** Before 1.0, one deploy is run against the previous build and
    its record kept. Ruled in two parts (D1116 Q5): a local script, run on 2026-12-21, and a hosted
    row at the maintainer's next real deploy, not recorded yet; see [The rehearsal](#the-rehearsal).
+   Ruled 2026-12-21 (D1132): the rehearsal is complete, and exit criterion 7 closes, when that hosted
+   row is recorded; D733's `copyCarriers` and `al.control.nack.v5` windows are not rehearsed and
+   stay stated limits.
 
 ## What an application developer does
 
@@ -370,7 +373,8 @@ The new builds were made for the rehearsal, local and never merged. Measured, on
 Of the entries under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew), the rehearsal exercises
 the signal to an open tab and the reclaim of a browser store of another schema. Every other entry
 names a wire or stored-shape change from before the previous build, which neither pair differs in,
-so none of those windows ran (D733's `copyCarriers` and `al.control.nack.v5` among them). The
+so none of those windows ran (D733's `copyCarriers` and `al.control.nack.v5` among them; ruled
+2026-12-21 to stay stated limits, D1132). The
 one-constant pair isolates the schema change; the real pair shows the same outcome between #1205's
 merge and today's `main`. Because the new build changes `AL_ADMISSION_SCHEMA_ID`, the new tab empties
 the store first, so a row-field change between the builds never meets a row of the previous shape:
@@ -393,8 +397,9 @@ is told the dropped copies as `gave-up` and the slot's own, delivered message fa
 `held-message-expired`. The WS carrier answers the server nothing for a refused copy (shown in
 #1223). By reading, a Relic round's `round-resolved` copy held behind such a slot is lost, and a
 client state-sync event is delayed until the track's next event after the sweep draws a gap NACK.
-"Drop it and tell the app" does not cover it. The script writes no buffered slot. The finding and
-its open questions are under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
+"Drop it and tell the app" does not cover it. The script writes no buffered slot. Ruled 2026-12-21
+(D1133): a review-time check is to catch the next such change, and nothing is done for this one.
+The entry is under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
 
 What it does not show: the platform's own apps reloading at their safe points (the rehearsal tab
 only records the signal); a page of the new build against the API of the previous build, the
@@ -417,9 +422,9 @@ that does not change `AL_ADMISSION_SCHEMA_ID` shows the signal and the reload on
 
 ## State
 
-| Part                                   | State                                               |
-| -------------------------------------- | --------------------------------------------------- |
-| The rule                               | Written (this document)                             |
-| The signal to an open tab              | Built (#1144, #1205); the platform's apps reload    |
-| The reclaim of a browser store         | Built; checked across two pages of one real browser |
-| The rehearsal against a previous build | Local script run (2026-12-21); hosted row not yet   |
+| Part                                   | State                                                                     |
+| -------------------------------------- | ------------------------------------------------------------------------- |
+| The rule                               | Written (this document)                                                   |
+| The signal to an open tab              | Built (#1144, #1205); the platform's apps reload                          |
+| The reclaim of a browser store         | Built; checked across two pages of one real browser                       |
+| The rehearsal against a previous build | Local script run (2026-12-21); hosted row not yet; closes with it (D1132) |
