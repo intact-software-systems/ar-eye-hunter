@@ -474,6 +474,86 @@ describe('Rallar auth logout and transport cleanup contract', () => {
 });
 
 /** Logs each disconnect and each purge with the scope it would cover; a given failure rejects every purge. */
+// Another tab of the origin logs in as another user: the shared `auth.session` key changes under this tab, and this
+// tab is not told (found by the ALM upgrade rehearsal, #1221). Red on main: each test states what the tab should see.
+describe('a second login in another tab of the origin', () => {
+    beforeEach(resetAuthSessionContractMocks);
+
+    it('tells a connected tab before its next connect goes out as the other tab\'s user', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        recordDisconnectAndPurgeSteps();
+        const stored = storeSessionInSharedKey(mocks.ctx.session);
+        const facade = createRallarFacade();
+        await facade.connect();
+        const told = recordAuthChanges(facade);
+        stored.write(OTHER_TAB_SESSION);
+
+        await facade.connect();
+
+        expect({ connectedAs: facade.session()?.sessionId, told }).toEqual({
+            connectedAs: 'session-2',
+            told: ['session-2']
+        });
+    });
+
+    it('does not send a room create as the other tab\'s user while this tab was told nothing', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        recordDisconnectAndPurgeSteps();
+        const stored = storeSessionInSharedKey(mocks.ctx.session);
+        const facade = createRallarFacade();
+        await facade.connect();
+        const told = recordAuthChanges(facade);
+        stored.write(OTHER_TAB_SESSION);
+
+        await facade.rooms.create({ displayName: 'made in tab A' }).catch(() => undefined);
+
+        const sentAs = mocks.createAndJoinStateGroup.mock.calls.map(([input]) => ({
+            principalId: input.principalId,
+            sessionId: input.sessionId
+        }));
+        expect({ sentAs, told }).not.toEqual({ sentAs: [{ principalId: 'principal-2', sessionId: 'session-2' }], told: [] });
+    });
+
+    it('does not purge a live tab\'s rows when another tab logs in as another user', async () => {
+        const tabA = await import('@shared-web/browser/rallar.ts');
+        const steps = recordDisconnectAndPurgeSteps();
+        const stored = storeSessionInSharedKey(mocks.ctx.session);
+        const facadeA = tabA.createRallarFacade();
+        await facadeA.connect();
+        vi.resetModules();
+        const tabB = await import('@shared-web/browser/rallar.ts');
+        mocks.loginToApi.mockResolvedValue(OTHER_TAB_SESSION);
+        mocks.writeSession.mockImplementation((session) => stored.write(session));
+
+        await tabB.createRallarFacade().auth.login({ username: 'principal-2', password: 'password-2' });
+
+        expect(steps.filter((step) => step.startsWith('purge:'))).toEqual([]);
+    });
+});
+
+const OTHER_TAB_SESSION = { ...mocks.ctx.session, sessionId: 'session-2', clientId: 'principal-2', accessToken: 'token-2' };
+
+/** The origin's `auth.session` key, shared by every tab. */
+function storeSessionInSharedKey(initial: typeof mocks.ctx.session): { write(session: typeof mocks.ctx.session): void; } {
+    let current: typeof mocks.ctx.session | undefined = initial;
+    mocks.readSession.mockImplementation(() => current);
+    return {
+        write(session) {
+            current = session;
+        }
+    };
+}
+
+function recordAuthChanges(facade: { auth: { onChange: RallarAuthOnChange; }; }): Array<string | undefined> {
+    const told: Array<string | undefined> = [];
+    facade.auth.onChange((state) => {
+        told.push(state.session?.sessionId);
+    }, { emitCurrent: false });
+    return told;
+}
+
+type RallarAuthOnChange = ReturnType<typeof import('@shared-web/browser/rallar.ts').createRallarFacade>['auth']['onChange'];
+
 function recordDisconnectAndPurgeSteps(purgeFailure?: Error): string[] {
     const steps: string[] = [];
     mocks.webSocketQueueBox.close.mockImplementation(() => {
