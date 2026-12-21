@@ -40,8 +40,9 @@ Hetzner deploy.
 
 `npm run rehearse:alm-upgrade` (`tests/playwright/alm-upgrade-rehearsal/run-alm-upgrade-rehearsal.mts`), previous =
 `main` `595cec6b41`, new = `2fe3e30b96`, that commit with `AL_ADMISSION_SCHEMA_ID` changed, local and never merged. Two
-runs in Chromium, WebKit and Firefox: 7 of 7 checks passed in each (script at `47fd6abd51`, which had seven; the eighth,
-`tabs-present`, came after). The upgrade rule's "The rehearsal" holds the steps,
+runs in Chromium, WebKit and Firefox: 7 of 7 checks passed in each (script at `47fd6abd51`). Then the final script:
+8 of 8 on the same pair, and 8 of 8 on the real pair, `84b353ee88` (#1205's merge) to `bc0aab0bae` (`main` `7463ca0023`
+with the schema id changed, local). The upgrade rule's "The rehearsal" holds the steps,
 the measurements, what the script does not show and the table row; the limits page's "Upgrade skew" says which entries
 it ran (the signal and the reclaim; no other entry, since the two builds differ in none of those shapes).
 
@@ -60,9 +61,7 @@ Builder's calls, not rulings (D1116 records them):
     rollout);
   - more than one API process, a rolling deploy, or a rollback;
   - D733's `copyCarriers` and `al.control.nack.v5` windows and the other "Upgrade skew" entries;
-  - the real #1205-merge-to-`main` pair (not yet run);
-  - Safari, a real network, a CDN or a phone;
-  - the final script, which has not yet run against servers.
+  - Safari, a real network, a CDN or a phone.
 
 What is left:
 
@@ -71,8 +70,7 @@ What is left:
   release that does not change the schema id shows no reclaim. The pull request that records it deletes this plan.
 - Put to the maintainer (#1221): whether G5 and exit criterion 7 close with the hosted row while D733's
   `copyCarriers` and `al.control.nack.v5` windows stay stated limits, which no build carrying #1205's signal can
-  precede; and whether the local script should also run the pair #1205 merge (`84b353ee88`) to `main` with the
-  schema id changed.
+  precede.
 - Found, not ALM's: in the other-login context the old tab's facade named the new tab's session as its own. An open
   tab follows the login another tab of its origin stores, without being told; this predates #1205 and needs no
   upgrade. Draft #1222 holds red tests and the question for the maintainer; #1221 does not wait for it.

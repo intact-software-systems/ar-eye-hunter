@@ -40,26 +40,26 @@ It replaces #1185 (closes unmerged once its tests are carried) and #1172 (replac
 
 **Work left outside #1195**, one flat list:
 
-| #  | Item                                                        | Kind       | Where it stands                                                                                                                           |
-| -- | ----------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 1  | Fallback hand-over (T1 5b)                                  | Functional | Not started.                                                                                                                              |
-| 2  | Cancel during admission (item 40)                           | Functional | #1198: not a bug; a test pins the guards. Reported: gate passed, awaits review.                                                           |
-| 3  | Work-claim renewal (item 41 / R28)                          | Functional | #1203 (draft), stacked on #1197; design in `plans/active/alm-claim-renewal.md`, which arrives with #1197. Reported: ruled.                |
-| 4  | Lease-end index (item 23)                                   | Functional | #1197. Reported: gate passed, awaits review.                                                                                              |
-| 5  | Sender's version fence (item 24)                            | Functional | #1199 (draft): diagnostics first. #1200: a lost retry schedule fixed in one transaction. Reported: ready.                                 |
-| 6  | Two relayed gap cells red on slow runners                   | Functional | #1199: no red-only mechanism found yet. Sender fix paused (D1129).                                                                        |
-| 7  | Two receipt leftovers (item 11)                             | Functional | #1198: one fixed, one kept as a stated limit. Reported.                                                                                   |
-| 8  | Ordered room track cap (item 38 follow-up)                  | Functional | Paused (D1129): design #1212 kept, not merged.                                                                                            |
-| 9  | Upgrade reclaim and the two-tab check (C2)                  | Functional | #1197. Reported: closed.                                                                                                                  |
-| 10 | Tab signal and rehearsal                                    | Functional | Signal built (#1205). Rehearsal: local script run 2026-12-21, 7 of 7 checks (script at `47fd6abd51`); hosted row at the next real deploy. |
-| 11 | Gate the full scope over `rtc` and the fallback carrier     | Proof      | Not started.                                                                                                                              |
-| 12 | Hosted prerequisites                                        | Rest       | Needs a host secret.                                                                                                                      |
-| 13 | Hosted runs                                                 | Proof      | After 12.                                                                                                                                 |
-| 14 | Fault step and the first rung                               | Proof      | Needs a go-ahead.                                                                                                                         |
-| 15 | A game consumer per 1.0 mode                                | Proof      | Needs a pick.                                                                                                                             |
-| 16 | The receipt record's `end` decision                         | Rest       | Open.                                                                                                                                     |
-| 17 | Measured capacity                                           | Proof      | Not started.                                                                                                                              |
-| 18 | Edge order: a late release wake drops a deliverable message | Functional | #1202 (draft). Ruled 2026-12-18: "Yes, timer lateness only (Recommended)".                                                                |
+| #  | Item                                                        | Kind       | Where it stands                                                                                                                               |
+| -- | ----------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1  | Fallback hand-over (T1 5b)                                  | Functional | Not started.                                                                                                                                  |
+| 2  | Cancel during admission (item 40)                           | Functional | #1198: not a bug; a test pins the guards. Reported: gate passed, awaits review.                                                               |
+| 3  | Work-claim renewal (item 41 / R28)                          | Functional | #1203 (draft), stacked on #1197; design in `plans/active/alm-claim-renewal.md`, which arrives with #1197. Reported: ruled.                    |
+| 4  | Lease-end index (item 23)                                   | Functional | #1197. Reported: gate passed, awaits review.                                                                                                  |
+| 5  | Sender's version fence (item 24)                            | Functional | #1199 (draft): diagnostics first. #1200: a lost retry schedule fixed in one transaction. Reported: ready.                                     |
+| 6  | Two relayed gap cells red on slow runners                   | Functional | #1199: no red-only mechanism found yet. Sender fix paused (D1129).                                                                            |
+| 7  | Two receipt leftovers (item 11)                             | Functional | #1198: one fixed, one kept as a stated limit. Reported.                                                                                       |
+| 8  | Ordered room track cap (item 38 follow-up)                  | Functional | Paused (D1129): design #1212 kept, not merged.                                                                                                |
+| 9  | Upgrade reclaim and the two-tab check (C2)                  | Functional | #1197. Reported: closed.                                                                                                                      |
+| 10 | Tab signal and rehearsal                                    | Functional | Signal built (#1205). Rehearsal: local script run 2026-12-21, 8 of 8 checks on both pairs (final script); hosted row at the next real deploy. |
+| 11 | Gate the full scope over `rtc` and the fallback carrier     | Proof      | Not started.                                                                                                                                  |
+| 12 | Hosted prerequisites                                        | Rest       | Needs a host secret.                                                                                                                          |
+| 13 | Hosted runs                                                 | Proof      | After 12.                                                                                                                                     |
+| 14 | Fault step and the first rung                               | Proof      | Needs a go-ahead.                                                                                                                             |
+| 15 | A game consumer per 1.0 mode                                | Proof      | Needs a pick.                                                                                                                                 |
+| 16 | The receipt record's `end` decision                         | Rest       | Open.                                                                                                                                         |
+| 17 | Measured capacity                                           | Proof      | Not started.                                                                                                                                  |
+| 18 | Edge order: a late release wake drops a deliverable message | Functional | #1202 (draft). Ruled 2026-12-18: "Yes, timer lateness only (Recommended)".                                                                    |
 
 **Timers.** A survey on 2026-12-18 of the platform's timer mechanisms found 40: 35 only wake a re-read, 3 decide an
 outcome by firing on time, 2 are unclear. The three: the delivery lease timer in #1195 (being deleted), the edge-order
@@ -2958,7 +2958,7 @@ triage, with its class now and where it ends:
 | P12 | Closed | Closed by the ruling "Drift is the contract (Recommended)" (2026-12-03); item 26 (a) built in #1042                            |
 | G3  | Closed | #797 and #799 closed on 2026-12-02; #745 and #896 closed on 2026-12-09 as fixed (#743 and #831; #898, #897 and #899)           |
 | G4  | Should | Queued: item 4                                                                                                                 |
-| G5  | Should | Item 8: local script run 2026-12-21 (7 of 7 checks, script at `47fd6abd51`); the hosted row waits for the next real deploy     |
+| G5  | Should | Item 8: local script run 2026-12-21 (8 of 8 checks on both pairs, final script); the hosted row waits for the next real deploy |
 | G6  | Should | Queued: item 1                                                                                                                 |
 | G8  | Should | Built: item 31 (#1117)                                                                                                         |
 | G9  | Closed | Closed by the runbook's line (#1023)                                                                                           |
@@ -3063,7 +3063,7 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
 7. _There is an upgrade rule._ Open. Ruled (decision 5); written since #1001
    (`docs/rallar-alm-upgrade-rule.md`). The reclaim (C2) is built (#1146) and checked in real
    browsers (#1197). The signal to an open tab is built (C1, #1205); the rehearsal (G5) ran as a local script on
-   2026-12-21, 7 of 7 checks (script at `47fd6abd51`, which had seven) in Chromium, WebKit and Firefox, and its hosted row waits for the
+   2026-12-21, 8 of 8 checks of the final script on the one-constant pair and on #1205's merge to `main`, in Chromium, WebKit and Firefox, and its hosted row waits for the
    maintainer's next real deploy (D1116 Q5).
 8. _It is adopted._ Open. Of A3's list, D784 and D783 are now the maintainer's own rulings. On
    2026-12-02 the maintainer confirmed nine groups of rows made while building, Slice 8's receipt
@@ -3508,7 +3508,7 @@ and added one row to the matrix.
    `docs/rallar-alm-upgrade-rule.md`); what is left is built here. Decision 5 is ruled: no wire
    freeze, a written rule, rehearsed once. Unblocked by: nothing. Its files are not read for this
    reading.
-   G5: the local script ran on 2026-12-21 (`npm run rehearse:alm-upgrade`, 7 of 7 checks of the script at `47fd6abd51` in Chromium, WebKit and
+   G5: the local script ran on 2026-12-21 (`npm run rehearse:alm-upgrade`, 8 of 8 checks of the final script on both pairs in Chromium, WebKit and
    Firefox; the upgrade rule's "The rehearsal" holds the record); the hosted row at the maintainer's next real
    Hetzner deploy is what is left (D1116 Q5).
    C2: slice C2-a builds the reclaim in the ALM opener and the generic IndexedDB opener (ruled

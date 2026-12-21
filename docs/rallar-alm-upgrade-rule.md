@@ -315,7 +315,7 @@ same two loopback ports:
    in, so its reload at a safe point is not exercised. Each tab creates a room and makes one
    `local-outbox` room send.
 3. The deploy: it stops the SPA and the API (`SIGTERM`, the API's ordered stop), then runs the new
-   build's migrations (added after the runs; no migration differs between the two builds) and starts the new
+   build's migrations (none differs in either pair run) and starts the new
    API and SPA on the same ports and database, as the hosted rollout stops every replica and starts
    them on one checkout.
 4. It waits for each open tab's `server-build-newer` signal, and makes one more durable send from it.
@@ -330,43 +330,49 @@ It writes the record as JSON and holds it to eight checks
 and prints one line per check. Seven restate this rule or #1070; `tabs-present` checks that the record
 holds one tab per engine and variant.
 
-Run twice on 2026-12-21, a minute apart, in Playwright's builds of Chromium, WebKit and Firefox (12
-open tabs in all): all seven checks the script then had passed in each run. The runs used the
-script at `47fd6abd51`. The commits after it have not been run against servers; among their
-changes: the eighth check (one tab per engine and variant), checks that fail on a missing or
-reloaded tab, a reload counted from page loads, a 1 s settle before the last read of each old tab,
-the new build's migrations at the deploy, API readiness that fails when the API exits, process
-cleanup on failure and on Ctrl-C, and the schema id read from each checkout's module. Measured, on one local machine:
+Run four times on 2026-12-21 in Playwright's builds of Chromium, WebKit and Firefox, 12 open tabs
+per run pair:
 
-- The deploy, from the stop until the new SPA answered, took 778 ms in each run.
+- Twice with the script at `47fd6abd51`, a minute apart, on the one-constant pair: `595cec6b41`
+  and `2fe3e30b96`, that commit with `AL_ADMISSION_SCHEMA_ID` changed. All seven checks that script
+  had passed in each run.
+- Once with the final script (#1221's head) on the same pair, and once on the real pair: `84b353ee88`
+  (#1205's merge) and `bc0aab0bae`, `main` `7463ca0023` with `AL_ADMISSION_SCHEMA_ID` changed. The
+  real pair also carries #1195's, #1217's and #1218's changes (379 files), ordered conversation rows
+  among them, with no migration. All eight checks passed in each run.
+
+The new builds were made for the rehearsal, local and never merged. Measured, on one local machine:
+
+- The deploy, from the stop until the new SPA answered, took 778 ms in each of the first two runs,
+  and 2,018 ms and 1,672 ms in the final runs, which also run the new build's migrations.
 - Every open tab signalled `server-build-newer` once, naming the previous build as its own and the
-  new one as the server's, between 7.4 s and 13.9 s after the new build answered, without a reload.
-  Its next durable send was acknowledged.
+  new one as the server's, without a reload: 7.4 s to 13.9 s after the new build answered in the
+  first runs, 6.1 s to 12.7 s and 8.1 s to 13.0 s in the final runs. Its next durable send was
+  acknowledged (39 ms to 82 ms in the final runs).
 - Every new tab's first open reclaimed the database: `reset` with reason `schema-mismatch`, the
   previous schema id found and 17 records deleted. Its durable send was acknowledged.
 - An old tab whose new tab logged in as another user: its next durable send failed
   `storage-unavailable` with cause `superseded`, a store stated `health` `failing` with cause
   `superseded`, and it signalled `storage-reclaimed` once. After the new tab's login the old tab's
-  facade named the new tab's session as its own: a platform session behaviour older than #1205 and
-  not caused by the upgrade, in which an open tab follows the login another tab of its origin
-  stores without being told. It is taken up in #1222.
+  facade named the new tab's session as its own, in every run: a platform session behaviour older
+  than #1205 and not caused by the upgrade, in which an open tab follows the login another tab of
+  its origin stores without being told. It is taken up in #1222.
 - An old tab whose new tab connected on its own session was replaced (#1070): its send was refused
   at the call ("Rallar is not connected"), and it heard no `storage-reclaimed`. It had been signalled
   `server-build-newer` before.
-- No tab navigated after the deploy started. In WebKit each old tab reported one page error while
-  the API was down, the browser's own refusal of the WS ticket request ("Fetch API cannot load ...
-  due to access control checks"); no promise rejection went unhandled in any page. Each old tab
-  logged 8 to 97 console errors: refused connections while the API was down, and the SPA's own
-  polls of the black-box control server, which the rehearsal does not start.
+- No tab loaded again after the deploy started. In WebKit each old tab reported one page error (two
+  in the final runs) while the API was down, the browser's own refusal of the WS ticket request
+  ("Fetch API cannot load ... due to access control checks"); no promise rejection went unhandled
+  in any page. Each old tab logged 8 to 97 console errors: refused connections while the API was
+  down, and the SPA's own polls of the black-box control server, which the rehearsal does not
+  start.
 
 Of the entries under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew), the rehearsal exercises
 the signal to an open tab and the reclaim of a browser store of another schema. Every other entry
-names a wire or stored-shape change from before the previous build, which the two builds do not
-differ in, so none of those windows ran (D733's `copyCarriers` and `al.control.nack.v5` among
-them). The new build was made to differ from the previous in that one constant, so the record
-isolates the schema change. A pair of #1205's merge (`84b353ee88`) and today's `main` with the
-constant changed would also carry #1195's and #1217's changes, ordered conversation rows among them,
-with no schema change; the script takes that pair unchanged, and it has not been run.
+names a wire or stored-shape change from before the previous build, which neither pair differs in,
+so none of those windows ran (D733's `copyCarriers` and `al.control.nack.v5` among them). The
+one-constant pair isolates the schema change; the real pair shows the same outcome across the
+changes between two shipped builds.
 
 What it does not show: the platform's own apps reloading at their safe points (the rehearsal tab
 only records the signal); a page of the new build against the API of the previous build, the
@@ -379,10 +385,12 @@ build). Dispatch **Deploy Hetzner Controller** for the release. Record whether t
 itself at its safe point, the builds before and after, and how long after the rollout. A release
 that does not change `AL_ADMISSION_SCHEMA_ID` shows the signal and the reload only, not the reclaim.
 
-| Date       | Previous build                    | New build                                                               | What was checked                                                                                                              | Result                                                            | Link                                                                        |
-| ---------- | --------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| 2026-12-21 | `main` `595cec6b41` (holds #1205) | `2fe3e30b96`: `595cec6b41` with `AL_ADMISSION_SCHEMA_ID` changed, local | Local script, one PostgreSQL, Chromium, WebKit and Firefox: the signal, sends across the deploy, the reclaim and `superseded` | 7 of 7 checks passed in each of two runs (script at `47fd6abd51`) | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
-|            |                                   |                                                                         | Hosted: the maintainer's next real Hetzner deploy                                                                             | Not recorded                                                      |                                                                             |
+| Date       | Previous build                    | New build                                                                      | What was checked                                                                                                              | Result                                                            | Link                                                                        |
+| ---------- | --------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| 2026-12-21 | `main` `595cec6b41` (holds #1205) | `2fe3e30b96`: `595cec6b41` with `AL_ADMISSION_SCHEMA_ID` changed, local        | Local script, one PostgreSQL, Chromium, WebKit and Firefox: the signal, sends across the deploy, the reclaim and `superseded` | 7 of 7 checks passed in each of two runs (script at `47fd6abd51`) | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
+| 2026-12-21 | `main` `595cec6b41` (holds #1205) | `2fe3e30b96`, as above                                                         | The same, with the final script                                                                                               | 8 of 8 checks passed                                              | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
+| 2026-12-21 | `84b353ee88` (#1205's merge)      | `bc0aab0bae`: `main` `7463ca0023` with `AL_ADMISSION_SCHEMA_ID` changed, local | The same, with the final script, across #1195, #1217 and #1218                                                                | 8 of 8 checks passed                                              | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
+|            |                                   |                                                                                | Hosted: the maintainer's next real Hetzner deploy                                                                             | Not recorded                                                      |                                                                             |
 
 ## State
 
