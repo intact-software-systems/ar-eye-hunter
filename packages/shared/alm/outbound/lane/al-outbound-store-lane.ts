@@ -736,7 +736,7 @@ export class ALOutboundStoreLane<TPrepared> {
                     deferReceiptObservation,
                     signal: AbortSignal.any([signal, this.work.getClaimSignal(effect.entry.key)]),
                     expiresAtMs: effect.expireAtTimestamp,
-                    getLeaseUntilMs: () => Math.max(claim.leaseUntilMs, this.work.getClaimLeaseUntilMs(claim))
+                    getLeaseUntilMs: () => this.work.getClaimRenewedLeaseUntilMs(claim)
                 },
                 attempts: effect.attempts
             });
@@ -822,7 +822,6 @@ export class ALOutboundStoreLane<TPrepared> {
     }
 }
 
-/** The admissions one lane runs over its own store pair and work port. */
 /** One prepared send's attempt: its work, the claim it runs under, and how its receipt observation is deferred. */
 interface ALOutboundPreparedSendAttempt<TPrepared> {
     readonly effect: ALOutboundEffectSnapshot<TPrepared>;
@@ -831,6 +830,7 @@ interface ALOutboundPreparedSendAttempt<TPrepared> {
     readonly deferReceiptObservation: ALWorkObservationDeferral | undefined;
 }
 
+/** The admissions one lane runs over its own store pair and work port. */
 interface ALOutboundLaneAdmissions<TPrepared> {
     readonly dispatchAdmission: ALOutboundDispatchAdmission<TPrepared>;
     readonly repairAdmission: ALOutboundRepairAdmission<TPrepared>;

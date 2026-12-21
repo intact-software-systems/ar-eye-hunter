@@ -1899,6 +1899,9 @@ against its canonical reference.
 Transport adapters return an explicit result; a void return never establishes a send.
 RTC registration uses the existing native queue's `onSettled` callback. Its local
 attempt expires at the earlier of the message deadline and its durable claim lease.
+That lease end is the claim's, as last renewed while held, read as the carrier
+submits; it is never earlier than the claim's first lease end. The dequeue hold
+still ends at the first lease end.
 An attempt lease ending before the message deadline permits another attempt with
 the same identity; it does not expire the logical message. Settlement carries factual
 per-message evidence of whether native submission was attempted. Closed or unavailable
