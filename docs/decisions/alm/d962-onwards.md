@@ -6963,7 +6963,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1131
 
 - Date: 2026-12-21
-- Status: In force; records stated findings, not a ruling
+- Status: In force
 - Other entries: amends D1129 (its note on run 50666729901, "why they were not ready is not
   determined", is answered here; and its reopen notes gain the `relayed-gap-renewal` finding
   below).
@@ -6971,8 +6971,26 @@ option texts were the drafted options with their costs. The shortened wording sh
   `buffered-track-drains` over `rtc` stay not-ready, and why did both send-2 handles of
   `relayed-gap-renewal` over `rtc` three-agent (the re-plan exposure job) stay `queued`? Asked by
   the maintainer in person on 2026-12-21, relayed by the coordinating session: evidence first.
-- Options: not recorded; no option was put.
-- Decision: none; the findings below are stated, read from the run's artifacts and from the code
+  The findings below led to a second question, put to the maintainer on 2026-12-21 by the
+  coordinating session on a question card, as its copy shows it: "#1220: a browser message sent
+  over RTC that waits more than 10 s inside a busy batch is refused by its own carrier, although
+  the channel is open, and goes back behind older work. On main's hosted run 16 of 16 such sends
+  were refused (13 were then never sent, because the receiver had left). No shipped app sends
+  this way today; it would reach CRDT over RTC, AI results over RTC, the director relay. The
+  inbound side already lets such work run while the page owns it. Should the outbound side?"
+- Options, as shown: "Let the send go out (Recommended)", shown with "built on draft #1220; needs
+  a bundle-budget raise of about 0.2 KiB; does not turn the two red rtc observation tests green";
+  "Leave it, state the limit"; "Leave it until an app uses it"; "Refused send to the front".
+- Decision: "Let the send go out (Recommended)", the maintainer's own pick on the card. An
+  outbound RTC send attempt takes its deadline from its claim's lease as last renewed while the
+  claim is held (`ALWorkLoop.getClaimRenewedLeaseUntilMs`), read when the carrier submits, never
+  earlier than the claim's first lease end; the dequeue hold still ends at the first lease end.
+  It does not turn the two red `rtc` observation cells green, as the card says; hosted run
+  50712297997 at `7583439500` sent 4 of 4 late claims, against 16 of 16 refused on `main`. A
+  batch held past the 60 s hold ceiling sends a claim it already finished again, on `main` alike
+  (#1227); this change can widen that, since a send it no longer refuses is then exposed too (not
+  measured).
+  The findings that led to it, read from the run's artifacts and from the code
   at `7463ca0023`. Times count from each cell's first command (`buffered-track-drains`
   1797794536367, `relayed-gap-renewal` 1797794160835, epoch ms), so they run about 0.5 s earlier
   than D1129's figures for the same run.
@@ -7012,7 +7030,14 @@ option texts were the drafted options with their costs. The shortened wording sh
     exhausted the receipt is inferred, not observed: the send's own `maxAttempts` was not read (the
     default is 3, `packages/shared/al-contracts/normalize-al-qos-policy.ts:332`). Not determined:
     why the receiver's second gap request came 10.7 s after its first.
-- Reason, as the question gives it: "evidence first".
-- Code and tests: `packages/tests/shared/multicast/rtc-outbound-transport-results.test.ts`
-- Source: #1220; ALM Conformance Observation run 50666729901, artifacts 17384291063 and
-  17383176993.
+- Reason, as the second question gives it: "The inbound side already lets such work run while
+  the page owns it." The first question's reason: "evidence first".
+- Code and tests: `packages/shared/alm/work/al-work-loop.ts` (`getClaimRenewedLeaseUntilMs`),
+  `packages/shared/alm/outbound/al-outbound-message-runtime.ts` (`SendLifecycle.getLeaseUntilMs`),
+  `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`,
+  `packages/shared/alm/inbound/lane/al-inbound-store-lane.ts`,
+  `packages/shared/multicast/rtc-outbound-submission.ts`;
+  `packages/tests/shared/multicast/rtc-outbound-transport-results.test.ts`,
+  `packages/tests/shared/alm/work/al-work-claim-leases.test.ts`.
+- Source: #1220; ALM Conformance Observation runs 50666729901 (artifacts 17384291063 and
+  17383176993) and 50712297997.
