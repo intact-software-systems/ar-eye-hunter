@@ -45,16 +45,18 @@
     .workshop-tools .suggested-flight { padding-block: 0; }
 }
 
-.studio.build .spot-options button.current-powers {
-    font-weight: 500;
-    letter-spacing: -0.3px;
-}
 .studio.build .spot-options button.current-powers, .build button.current-powers {
     flex-direction: column;
     gap: 1px;
     padding: 1px 0;
     font-size: 12px;
     line-height: 1.15;
+}
+.studio.build .spot-options button.current-powers {
+    font-weight: 500;
+    letter-spacing: -0.3px;
+    /* Fit the title and a two-line movement cue in one 44px placement row. */
+    line-height: 1.08;
 }
 .current-powers span {
     color: var(--mint);

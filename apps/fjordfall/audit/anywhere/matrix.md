@@ -80,3 +80,11 @@ Prioritise keeping the intended spot visible during Focus, object moves and driv
 The complete end-of-attempt and offline comparisons matched in all 40 trials. Compare world and resident IDs, drawings, full resident records, paper and private library records. Each final world for task 10 contained five distinct IDs and five different drawings. Representative offline views are linked for [desktop](matrix/n10d-offline.jpg), [phone](matrix/n10p-offline.jpg), [landscape](matrix/n10w-offline.jpg) and [tablet](matrix/n10t-offline.jpg). A camera view may omit residents outside the frame.
 
 The production build passed 2,777 unit tests, 245 browser checks with four desktop touch skips, 216 additional creation, rotation and recovery checks and 15 installation and offline checks. First visit measured 1,980,458 compressed response bytes locally. The browser checks supplement the independent trials and do not add points to them.
+
+## Post-round placement repair
+
+The [release run](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/50745706940) included a short-screen test outside the local sweeps. At 568 × 320 the three-line Powers cue occupied 46.39 px. It left 94.57% of Advanced visible. The unchanged test reproduced this on all three browser projects. Tightening line spacing only on the placement button restored both controls to 44 px. All 21 placement and arrival checks passed, with separate measurements in Chromium and WebKit at normal and DejaVu Sans settings. This is a layout correction after the scored build. It changes no wording, actions or save behaviour.
+
+A separate job timed out while clicking Start drawing before its save test began. The following two tests on the runner passed that startup sequence. The exact WebKit test passed six local repeats. Keep the existing timeout.
+
+The revised production build passed all 15 installation and offline checks, measuring 1,980,453 compressed response bytes.
