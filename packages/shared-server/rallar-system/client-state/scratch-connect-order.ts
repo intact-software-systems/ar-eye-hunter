@@ -16,3 +16,15 @@ export function getScratchConnectOrder(): ScratchConnectOrder {
 export function setScratchConnectOrder(next: ScratchConnectOrder): void {
     order = next;
 }
+
+// SCRATCH (iii): a connect command's AppInbox row number. The command's exact-key validation refuses an added field,
+// so the handler files the number beside the command object and the connect computation reads it from here.
+const connectRowOrders = new WeakMap<object, number>();
+
+export function setScratchConnectRowOrder(command: object, rowOrder: number): void {
+    connectRowOrders.set(command, rowOrder);
+}
+
+export function getScratchConnectRowOrder(command: object): number | undefined {
+    return connectRowOrders.get(command);
+}

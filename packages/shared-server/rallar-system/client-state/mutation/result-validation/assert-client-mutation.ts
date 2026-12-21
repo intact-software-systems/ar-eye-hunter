@@ -8,6 +8,7 @@ import {
     assertClientMutationCommand,
     assertClientMutationFacts
 } from '../command-validation/assert-client-mutation-command.ts';
+import { isScratchQueueOrdered, readScratchConnectRowOrder } from '../compute/compute-client-session-connect.ts';
 import { resolveClientMutationAudienceReadScope } from '../resolve-client-mutation-audience-read-scope.ts';
 import { assertClientMutationResult } from './assert-client-mutation-result.ts';
 import { assertClientPersistenceRecords } from './assert-client-persistence.ts';
@@ -121,7 +122,7 @@ function assertEffectfulClientMutation(
         throw new ClientMutationRejectedError('Invalid effectful client mutation');
     }
     assertClientPrincipalGuard(read, computed);
-    assertClientSessionGuard(read, computed);
+    assertClientSessionGuard(command, read, computed);
     assertClientInstanceGuard(read, computed);
 }
 
@@ -150,6 +151,7 @@ function assertClientPrincipalGuard(
 }
 
 function assertClientSessionGuard(
+    command: ClientMutationCommand,
     read: ClientMutationRead,
     computed: Extract<ClientMutationComputed, { outcome: 'write'; }>
 ): void {
@@ -172,10 +174,12 @@ function assertClientSessionGuard(
     ) {
         throw new ClientMutationRejectedError('Client session guard differs');
     }
-    const expectedGenerationVersion = read.session
-        ? read.session.value.generationId === session.generationId
-            ? read.session.value.generationVersion
-            : read.session.value.generationVersion + 1
+    const expectedGenerationVersion = read.session?.value.generationId === session.generationId
+        ? read.session.value.generationVersion
+        : isScratchQueueOrdered(command)
+        ? readScratchConnectRowOrder(command)
+        : read.session
+        ? read.session.value.generationVersion + 1
         : 1;
     if (session.generationVersion !== expectedGenerationVersion) {
         throw new ClientMutationRejectedError('Client session generation is not causal');

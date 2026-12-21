@@ -46,6 +46,7 @@ import {
     writeClientMutationRecords,
     writeClientRuntimeBatch
 } from '../mutation/write-client-mutation.ts';
+import { setScratchConnectRowOrder } from '../scratch-connect-order.ts';
 import type { ClientMutationValidationIssue } from '../validation/client-mutation-rejection.ts';
 import type {
     ClientAuthorisedWsSessionConnectAppInboxPayload,
@@ -149,7 +150,9 @@ export class ClientStateInboxHandler {
         const completionFacts = this.dependencies.transactionWriter.readCompletionFacts(context);
         const ticketClaim = toAuthWsTicketConsumptionClaim(ticketConnect, context.message.id.ts);
         const lifecycleFacts = toWsSessionGenerationFacts(connection);
+        // SCRATCH (iii): the connect's own inbox row number rides the command, as the order the connect was enqueued.
         const command = this.toAuthorisedWsConnectCommand(context, connection);
+        setScratchConnectRowOrder(command, Number(context.entry.db?.id ?? Number.NaN));
         const [holderLease] = await this.dependencies.holderLeases.readHolderLeases([holderId]);
         const read = await this.dependencies.mutationService.readAuthorisedWsConnect({
             command,

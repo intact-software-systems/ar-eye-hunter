@@ -1,7 +1,7 @@
 import type { ClientInstance, ClientPrincipal, ClientSession } from '@shared/api/client-types.ts';
 
 import { isPresenceTimestampWithinSkew } from '../../../presence/presence-lease.ts';
-import { getScratchConnectOrder } from '../../scratch-connect-order.ts';
+import { getScratchConnectOrder, getScratchConnectRowOrder } from '../../scratch-connect-order.ts';
 import { rejectClientMutation } from '../../validation/client-mutation-rejection.ts';
 import type {
     ClientMutationCommand,
@@ -67,6 +67,10 @@ function canReplaceClientSessionGeneration(
     // always holds the highest number: it replaces whatever generation is stored.
     if (getScratchConnectOrder() === 'counter') {
         return true;
+    }
+    // SCRATCH (iii): the stored generation's version holds its connect's inbox row number; the earlier-enqueued loses.
+    if (isScratchQueueOrdered(command)) {
+        return readScratchConnectRowOrder(command) > existing.generationVersion;
     }
     return (
         compareGenerationTuple({
@@ -142,7 +146,9 @@ function toActiveClientSession(
         clientInstanceId: command.clientInstanceId,
         sessionId: command.sessionId,
         generationId: command.input.generationId,
-        generationVersion: (existing?.generationVersion ?? 0) + 1,
+        generationVersion: isScratchQueueOrdered(command)
+            ? readScratchConnectRowOrder(command)
+            : (existing?.generationVersion ?? 0) + 1,
         status: 'active',
         presenceState: command.input.presenceState ?? 'online',
         transport: command.input.transport ?? 'unknown',
@@ -154,4 +160,18 @@ function toActiveClientSession(
         disconnectedAtEpochMs: null,
         disconnectReason: null
     };
+}
+
+/** SCRATCH (iii): the connect's AppInbox row number, which the handler attached to the command. */
+export function readScratchConnectRowOrder(command: ClientMutationCommand): number {
+    const order = getScratchConnectRowOrder(command);
+    if (order === undefined || !Number.isSafeInteger(order) || order < 1) {
+        throw new TypeError('SCRATCH queue order: the connect command carries no inbox row number');
+    }
+    return order;
+}
+
+/** SCRATCH (iii): only the authorised WebSocket connect carries its row number; an HTTP connect keeps main's rule. */
+export function isScratchQueueOrdered(command: ClientMutationCommand): boolean {
+    return getScratchConnectOrder() === 'queue' && command.operation === 'connectAuthorisedWsSession';
 }

@@ -103,6 +103,8 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
     private readonly data: Map<ResourceEntryKeyString, ResourceEntry>;
     private readonly now: () => Temporal.Instant;
     private workIndex = new InMemoryQueueWorkIndex();
+    /** SCRATCH (iii): the memory store's stand-in for Postgres `resource_inbox.ri_row_id`, given once per key. */
+    private nextScratchRowId = 0;
     private readonly changes = new SynchronousNotifications<ResourceEntryKeyString>((error) =>
         console.error('Queue change observer failed', error)
     );
@@ -161,10 +163,16 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
         return [...this.data.keys()];
     }
 
-    private storeEntry(key: string, entry: ResourceEntry): void {
+    private storeEntry(key: string, unnumbered: ResourceEntry): void {
+        const entry = this.withScratchRowId(key, unnumbered);
         this.workIndex.replace(key, this.data.get(key), entry);
         this.data.set(key, entry);
         this.notifyChange(key);
+    }
+
+    private withScratchRowId(key: string, entry: ResourceEntry): ResourceEntry {
+        const db = entry.db ?? this.data.get(key)?.db ?? { id: String(++this.nextScratchRowId) };
+        return entry.db === db ? entry : { ...entry, db };
     }
 
     private removeEntry(key: string): void {
@@ -314,7 +322,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
                 this.data.delete(key);
             }
             else {
-                this.data.set(key, entry);
+                this.data.set(key, this.withScratchRowId(key, entry));
             }
         }
         this.workIndex = workIndex;
