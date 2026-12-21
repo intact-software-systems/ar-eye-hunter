@@ -106,7 +106,12 @@ export interface ALOutboundSettledSendResult {
     readonly submissionAttempted: boolean;
     readonly reason?: string;
     readonly retryAfterMs?: number;
+    /** A `not-ready` refusal whose attempt lease ran out: its row is due again ahead of every waiting row. */
+    readonly retryAtQueueFront?: true;
 }
+
+/** The due time of a row put back at the front of its queue: earlier than any row a clock can date. */
+export const AL_OUTBOUND_QUEUE_FRONT_READY_AT_MS = 0;
 
 export type ALOutboundPreparedSendResult =
     | ALOutboundSettledSendResult

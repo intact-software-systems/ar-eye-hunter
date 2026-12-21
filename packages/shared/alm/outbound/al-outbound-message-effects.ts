@@ -19,12 +19,13 @@ import {
     type ALOutboundCapturedPolicy
 } from './admission/al-outbound-admission-validation.ts';
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
-import type {
-    ALOutboundDispatchPlan,
-    ALOutboundMessageRuntime,
-    ALOutboundSettledSendResult,
-    ALOutboundSettlementEmitter,
-    ALOutboundSettlementFact
+import {
+    AL_OUTBOUND_QUEUE_FRONT_READY_AT_MS,
+    type ALOutboundDispatchPlan,
+    type ALOutboundMessageRuntime,
+    type ALOutboundSettledSendResult,
+    type ALOutboundSettlementEmitter,
+    type ALOutboundSettlementFact
 } from './al-outbound-message-runtime.ts';
 import type { ALOutboundPendingAdmission } from './al-outbound-pending-admission.ts';
 import type { ALOutboundReceiptWorkEvidence } from './lane/al-outbound-receipt-observation.ts';
@@ -369,7 +370,9 @@ function computeALOutboundSendDisposition(
     if (result.status === 'failed') {
         return { outcome: { status: 'retry' }, expiredDetail: undefined };
     }
-    const retryAtMs = timing.observedAtMs + Math.max(1, result.retryAfterMs ?? timing.retryDelayMs);
+    const retryAtMs = result.retryAtQueueFront === true
+        ? AL_OUTBOUND_QUEUE_FRONT_READY_AT_MS
+        : timing.observedAtMs + Math.max(1, result.retryAfterMs ?? timing.retryDelayMs);
     return {
         outcome: {
             status: 'not-ready',

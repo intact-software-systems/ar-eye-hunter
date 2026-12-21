@@ -233,7 +233,8 @@ function toALOutboundRtcSettlement(input: ALOutboundRtcSettlementInput): ALOutbo
             status: 'not-ready',
             submissionAttempted,
             reason: 'RTC attempt lease elapsed before native submission.',
-            retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS
+            retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS,
+            retryAtQueueFront: true
         };
     }
     if (status === 'failed' && submissionAttempted) {
