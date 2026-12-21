@@ -6965,8 +6965,8 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Date: 2026-12-21
 - Status: In force
 - Other entries: amends D1129 (its note on run 50666729901, "why they were not ready is not
-  determined", is answered here; and its reopen notes gain the `relayed-gap-renewal` finding
-  below).
+  determined", is answered here; and its note that the cause of the relayed cells' failure was
+  undetermined gains the `relayed-gap-renewal` finding below, for its reopen condition).
 - Question: in run 50666729901 (`main` at `e8f7246718`), why did seqs 63 and 64 of
   `buffered-track-drains` over `rtc` stay not-ready, and why did both send-2 handles of
   `relayed-gap-renewal` over `rtc` three-agent (the re-plan exposure job) stay `queued`? Asked by
@@ -6980,20 +6980,21 @@ option texts were the drafted options with their costs. The shortened wording sh
   inbound side already lets such work run while the page owns it. Should the outbound side?"
 - Options, as shown: "Let the send go out (Recommended)", shown with "built on draft #1220; needs
   a bundle-budget raise of about 0.2 KiB; does not turn the two red rtc observation tests green";
-  "Leave it, state the limit"; "Leave it until an app uses it"; "Refused send to the front".
+  "Leave it, state the limit"; "Leave it until an app uses it"; "Refused send to the front". The
+  coordinating session's copy gives only the labels for the last three options.
 - Decision: "Let the send go out (Recommended)", the maintainer's own pick on the card. An
   outbound RTC send attempt takes its deadline from its claim's lease as last renewed while the
   claim is held (`ALWorkLoop.getClaimRenewedLeaseUntilMs`), read when the carrier submits, never
   earlier than the claim's first lease end; the dequeue hold still ends at the first lease end.
   It does not turn the two red `rtc` observation cells green, as the card says; hosted run
   50712297997 at `7583439500` sent 4 of 4 late claims, against 16 of 16 refused on `main`. A
-  batch held past the 60 s hold ceiling sends a claim it already finished again, on `main` alike
-  (#1227); this change can widen that, since a send it no longer refuses is then exposed too (not
-  measured).
-  The findings that led to it, read from the run's artifacts and from the code
-  at `7463ca0023`. Times count from each cell's first command (`buffered-track-drains`
-  1797794536367, `relayed-gap-renewal` 1797794160835, epoch ms), so they run about 0.5 s earlier
-  than D1129's figures for the same run.
+  batch held past its claims' last renewal, about 50 to 55 s after its reservation, below the 60 s
+  hold ceiling, sends a claim it already finished again, on `main` alike (#1227); this change
+  can widen that, since a send it no longer refuses is then exposed too (not measured). The
+  findings that led to it, read from the run's artifacts and from the code at `7463ca0023`.
+  Times count from each cell's first command (`buffered-track-drains` 1797794536367,
+  `relayed-gap-renewal` 1797794160835, epoch ms), so they run about 0.5 s earlier than D1129's
+  figures for the same run.
   - Why 63 and 64 were not ready, which D1129 left undetermined: an outbound RTC send attempt took
     its deadline from its claim's first lease end (`AL_OUTBOUND_WORK_LEASE_MS`, 10 s,
     `packages/shared/alm/outbound/al-outbound-work-entry.ts:111-113`, passed on at
