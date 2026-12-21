@@ -1,5 +1,3 @@
-import { execFileSync } from 'node:child_process';
-
 import { Either } from '../../packages/shared/resilience/Either.ts';
 import {
     readChangedPathsBetweenRevisions,
@@ -17,6 +15,7 @@ import {
     computeStoredRowVersion,
     type StoredRowSource
 } from './compute-stored-row-shapes.ts';
+import { readGitFile, readGitOutput, readGitSources } from './read-stored-row-git-files.ts';
 import {
     decodeStoredRowShapeRegistry,
     isStoredRowStorePath,
@@ -53,9 +52,6 @@ interface StoredRowStoreSources {
     readonly fieldListUsers: readonly StoredRowSource[];
     readonly version: StoredRowVersions;
 }
-
-/** A file's text at a revision, null when the revision has no such file; or the `read-failed` finding. */
-type GitFileRead = Either<string, string | null>;
 
 const EMPTY_FINDINGS: StoredRowShapeFindings = { failures: [], passes: [] };
 
@@ -143,8 +139,8 @@ function readStoreSources(
     store: StoredRowStore,
     paths: StoredRowStorePaths
 ): Either<readonly string[], StoredRowStoreSources> {
-    const base = readSources(range.repoRoot, range.base, paths.base);
-    const head = readSources(range.repoRoot, range.head, paths.head);
+    const base = readGitSources(range.repoRoot, range.base, paths.base);
+    const head = readGitSources(range.repoRoot, range.head, paths.head);
     const fieldListUsers = readFieldListUsers(range, store);
     const baseVersion = readVersion(range.repoRoot, range.base, store);
     const headVersion = readVersion(range.repoRoot, range.head, store);
@@ -163,7 +159,7 @@ function readStoreSources(
 
 /** The store's files at the head that call its field-list primitive. */
 function readFieldListUsers(range: StoredRowRange, store: StoredRowStore): Either<string, readonly StoredRowSource[]> {
-    const listed = runGit(range.repoRoot, [
+    const listed = readGitOutput(range.repoRoot, [
         'grep',
         '-l',
         '-F',
@@ -173,7 +169,7 @@ function readFieldListUsers(range: StoredRowRange, store: StoredRowStore): Eithe
         ...store.paths
     ], [1]);
     const paths = listed.split('\n').filter(Boolean).map((each) => each.slice(range.head.length + 1));
-    return readSources(range.repoRoot, range.head, paths.filter((each) => isStoredRowStorePath(store, each)));
+    return readGitSources(range.repoRoot, range.head, paths.filter((each) => isStoredRowStorePath(store, each)));
 }
 
 /** The version constant's token text, or null when the revision does not declare it in the registry's file. */
@@ -183,62 +179,6 @@ function readVersion(repoRoot: string, revision: string, store: StoredRowStore):
         return Either.ofLeft(text.left);
     }
     return Either.ofRight(text.right === null ? null : computeStoredRowVersion(text.right ?? '', store.version.symbol));
-}
-
-/** The files present at the revision; a path the revision lacks is left out, and the first read failure returned. */
-function readSources(
-    repoRoot: string,
-    revision: string,
-    paths: readonly (string | null)[]
-): Either<string, readonly StoredRowSource[]> {
-    const sources: StoredRowSource[] = [];
-    for (const path of paths) {
-        const text = path === null
-            ? Either.ofRight<string, string | null>(null)
-            : readGitFile(repoRoot, revision, path);
-        if (text.left !== undefined) {
-            return Either.ofLeft(text.left);
-        }
-        if (path !== null && text.right !== null && text.right !== undefined) {
-            sources.push({ path, text: text.right });
-        }
-    }
-    return Either.ofRight(sources);
-}
-
-/** Absent only when the revision's tree has no entry at the path; any other Git failure is `read-failed`. */
-function readGitFile(repoRoot: string, revision: string, path: string): GitFileRead {
-    try {
-        const listed = runGit(repoRoot, ['ls-tree', '--name-only', '-z', revision, '--', path], []);
-        if (!listed.split('\0').includes(path)) {
-            return Either.ofRight(null);
-        }
-        return Either.ofRight(runGit(repoRoot, ['show', `${revision}:${path}`], []));
-    }
-    catch (error) {
-        const stderr = typeof error === 'object' && error !== null ? Reflect.get(error, 'stderr') : undefined;
-        const cause = typeof stderr === 'string' && stderr.trim() !== '' ? stderr.trim().split('\n')[0] : String(error);
-        return Either.ofLeft(`stored-row-shape.read-failed: ${revision}:${path}: ${cause}`);
-    }
-}
-
-/** Git's output; an exit status in `quiet` (such as `git grep` finding nothing) answers empty output. */
-function runGit(repoRoot: string, args: readonly string[], quiet: readonly number[]): string {
-    try {
-        return execFileSync('git', args, {
-            cwd: repoRoot,
-            encoding: 'utf8',
-            stdio: ['ignore', 'pipe', 'pipe'],
-            maxBuffer: 64 * 1024 * 1024
-        });
-    }
-    catch (error) {
-        const status = typeof error === 'object' && error !== null ? Reflect.get(error, 'status') : undefined;
-        if (typeof status === 'number' && quiet.includes(status)) {
-            return '';
-        }
-        throw error;
-    }
 }
 
 function toDecoderPath(decoder: string): string {
