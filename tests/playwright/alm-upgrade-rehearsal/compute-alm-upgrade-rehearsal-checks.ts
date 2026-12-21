@@ -78,14 +78,14 @@ export interface AlmUpgradeRehearsalRecord {
 
 export interface RehearsalCheck {
     readonly id: string;
-    /** The upgrade rule's statement the check holds the record to. */
+    /** What the check holds the record to: a statement of the upgrade rule or #1070, or that the record is complete. */
     readonly statement: string;
     readonly passed: boolean;
     /** One line per tab that failed it. */
     readonly failures: readonly string[];
 }
 
-/** Holds a rehearsal record to what `docs/rallar-alm-upgrade-rule.md` states; computes, decides nothing else. */
+/** Holds a rehearsal record to `docs/rallar-alm-upgrade-rule.md` and #1070, after checking it is complete. */
 export function computeAlmUpgradeRehearsalChecks(record: AlmUpgradeRehearsalRecord): readonly RehearsalCheck[] {
     return [
         toTabsPresentCheck(record),

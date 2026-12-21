@@ -55,6 +55,9 @@ import {
 } from './compute-alm-upgrade-rehearsal-checks.ts';
 
 /** One checkout the rehearsal serves: its root, and the build it states, read from its HEAD commit. */
+/** One string per build of the pair, such as its checkout root or schema id. */
+type RehearsalPair = Readonly<{ previous: string; next: string; }>;
+
 interface RehearsalBuild extends PlatformBuild {
     readonly root: string;
 }
@@ -74,8 +77,8 @@ interface RehearsalServing {
 interface RehearsalBuilds {
     readonly previous: RehearsalBuild;
     readonly next: RehearsalBuild;
-    readonly schemaIds: Readonly<{ previous: string; next: string; }>;
-    readonly runtimes: Readonly<{ previous: string; next: string; }>;
+    readonly schemaIds: RehearsalPair;
+    readonly runtimes: RehearsalPair;
 }
 
 /** Everything one run uses: where it serves and the two builds it serves. */
@@ -119,7 +122,7 @@ function readBuild(root: string): RehearsalBuild {
     return { root: real, id: id!, committedAtEpochMs: Number(committedAtSeconds) * 1000 };
 }
 
-function readBrowserNames(value: string): readonly string[] {
+function toBrowserNames(value: string): readonly string[] {
     const names = value.split(',').map((name) => name.trim()).filter((name) => name !== '');
     const unsupported = names.filter((name) => !BROWSER_TYPES.has(name));
     assert.ok(names.length > 0, 'Pass at least one browser in --browsers.');
@@ -157,7 +160,7 @@ async function startApi(
     processes: RehearsalProcesses,
     serving: Readonly<{ build: RehearsalBuild; url: string; label: string; }>
 ): Promise<ManagedApiServer> {
-    refuseStartWhenInterrupted(processes, `the ${serving.label} API`);
+    assertNotInterrupted(processes, `the ${serving.label} API`);
     const logPath = join(input.artifactDir, `api-${serving.label}.log`);
     const api = startManagedApiServer(['bun', '--no-env-file', 'run', 'apps/api-v1/src/main.ts'], {
         port: input.apiPort,
@@ -236,7 +239,7 @@ async function startSpa(
     processes: RehearsalProcesses,
     serving: Readonly<{ build: RehearsalBuild; label: string; }>
 ): Promise<ChildProcess> {
-    refuseStartWhenInterrupted(processes, `the ${serving.label} SPA`);
+    assertNotInterrupted(processes, `the ${serving.label} SPA`);
     const log = openSync(join(input.artifactDir, `spa-${serving.label}.log`), 'a');
     const args = ['vite', 'preview', '--host', '127.0.0.1', '--port', String(input.spaPort), '--strictPort'];
     const child = spawn('npx', args, {
@@ -336,7 +339,7 @@ function initInterruptStop(processes: RehearsalProcesses): void {
     }
 }
 
-function refuseStartWhenInterrupted(processes: RehearsalProcesses, what: string): void {
+function assertNotInterrupted(processes: RehearsalProcesses, what: string): void {
     if (processes.interruptedBy !== null) {
         throw new Error(`The rehearsal was interrupted by ${processes.interruptedBy}; ${what} does not start.`);
     }
@@ -467,7 +470,7 @@ async function openTabsAndSend(
 ): Promise<Readonly<{ tabs: readonly OldTab[]; beforeDeploy: readonly RehearsalTabStep[]; }>> {
     const tabs: OldTab[] = [];
     for (const name of input.browsers) {
-        refuseStartWhenInterrupted(processes, name);
+        assertNotInterrupted(processes, name);
         // The script's own interrupt stop closes each browser; Playwright's own handlers would race it.
         const browser = await BROWSER_TYPES.get(name)!.launch({
             handleSIGINT: false,
@@ -550,8 +553,8 @@ async function runRehearsal(
         return {
             record: {
                 browsers: input.browsers,
-                previous: input.previous,
-                next: input.next,
+                previous: { id: input.previous.id, committedAtEpochMs: input.previous.committedAtEpochMs },
+                next: { id: input.next.id, committedAtEpochMs: input.next.committedAtEpochMs },
                 previousSchemaId: input.schemaIds.previous,
                 nextSchemaId: input.schemaIds.next,
                 previousServerBuild,
@@ -572,9 +575,7 @@ async function runRehearsal(
  * The run's serving and the two checkout roots from its arguments and environment, refused before anything is built
  * or started when it cannot run.
  */
-function readRunOptions(): Readonly<
-    { serving: RehearsalServing; roots: Readonly<{ previous: string; next: string; }>; }
-> {
+function readRunOptions(): Readonly<{ serving: RehearsalServing; roots: RehearsalPair; }> {
     const { values: options } = parseArgs({
         options: {
             previous: { type: 'string' },
@@ -586,7 +587,7 @@ function readRunOptions(): Readonly<
         }
     });
     assert.ok(options.previous && options.new, 'Pass --previous=<checkout> and --new=<checkout>.');
-    const browsers = readBrowserNames(options.browsers);
+    const browsers = toBrowserNames(options.browsers);
     const databaseUrl = process.env.DATABASE_URL;
     assert.ok(databaseUrl, 'Export DATABASE_URL, a PostgreSQL server the rehearsal creates its own database on.');
     const apiPort = Number(options['api-port']);
@@ -610,7 +611,7 @@ function readRunOptions(): Readonly<
  * Both checkouts' builds and schema ids, refused before any build when the new build is not later or keeps the schema
  * id; then each SPA built and each browser runtime bundled.
  */
-async function createRehearsalBuilds(roots: Readonly<{ previous: string; next: string; }>): Promise<RehearsalBuilds> {
+async function createRehearsalBuilds(roots: RehearsalPair): Promise<RehearsalBuilds> {
     const previous = readBuild(roots.previous);
     const next = readBuild(roots.next);
     assert.ok(
@@ -647,6 +648,7 @@ const processes: RehearsalProcesses = { apis: [], spas: [], browsers: [], interr
 initInterruptStop(processes);
 try {
     const run = await withManagedPostgresRunDatabase(input.databaseUrl, 'alm-upgrade-rehearsal', async (url) => {
+        assertNotInterrupted(processes, 'the previous migration');
         writeDatabaseMigrations(input.previous, url);
         return await runRehearsal(input, processes, url);
     });
@@ -658,6 +660,7 @@ catch (error) {
     if (processes.interruptedBy === null) {
         throw error;
     }
+    console.error(`Failure while interrupted (the run database may remain): ${String(error)}`);
 }
 if (processes.interruptedBy !== null) {
     console.error(`Interrupted by ${processes.interruptedBy}; no record written. Logs: ${input.artifactDir}`);

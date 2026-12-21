@@ -332,9 +332,11 @@ holds one tab per engine and variant.
 
 Run twice on 2026-12-21, a minute apart, in Playwright's builds of Chromium, WebKit and Firefox (12
 open tabs in all): all seven checks the script then had passed in each run. The runs used the
-script at `47fd6abd51`; the commits after it added the eighth check (one tab per engine and
-variant), made the other checks fail on a missing or reloaded tab, and changed process cleanup and
-how the schema id is read, and have not been run against servers. Measured, on one local machine:
+script at `47fd6abd51`. The commits after it have not been run against servers; among their
+changes: the eighth check (one tab per engine and variant), checks that fail on a missing or
+reloaded tab, a reload counted from page loads, a 1 s settle before the last read of each old tab,
+the new build's migrations at the deploy, API readiness that fails when the API exits, process
+cleanup on failure and on Ctrl-C, and the schema id read from each checkout's module. Measured, on one local machine:
 
 - The deploy, from the stop until the new SPA answered, took 778 ms in each run.
 - Every open tab signalled `server-build-newer` once, naming the previous build as its own and the
