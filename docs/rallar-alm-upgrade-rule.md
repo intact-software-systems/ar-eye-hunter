@@ -385,11 +385,13 @@ deploy was acknowledged (47 ms to 76 ms). An old tab whose new tab logged in as 
 sent as that user: acknowledged in Chromium and WebKit, refused `membership-fenced` in Firefox. That
 is #1222's session behaviour, with no reclaim in its way.
 
-Found, read from code and not run: #1195 changed a stored row's shape, an owned buffered slot's
-`delivery`, without a schema change. On a page that held such a slot at its reload, copies on that
-ordered track are dropped with no notice until the slot expires and the 60 s sweep deletes it, and
-"Drop it and tell the app" does not cover it. The script writes no buffered slot. The finding and
-its open questions are under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
+Found, and shown at unit level in #1223 (not in a browser): #1195 changed a stored row's shape, an
+owned buffered slot's `delivery`, without a schema change. On a page that holds such a slot, every
+later copy on that ordered track is refused with no notice until the expiry sweep deletes the slot
+after its end, up to the slot's end plus 60 s; then the app is told the dropped copies as `gave-up`
+and the slot's own, delivered message falsely as `held-message-expired`. "Drop it and tell the app"
+does not cover it. The script writes no buffered slot. The finding and its open questions are under
+[Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
 
 What it does not show: the platform's own apps reloading at their safe points (the rehearsal tab
 only records the signal); a page of the new build against the API of the previous build, the
