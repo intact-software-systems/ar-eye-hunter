@@ -13,7 +13,8 @@ The binding decisions cover [delivery](../../docs/decisions/alm/d962-onwards.md#
 The PR records delivery progress. [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194)
 holds the investigation. The diagnostic work landed on `main` in
 [#1208](https://github.com/intact-software-systems/ar-eye-hunter/pull/1208) on 2026-12-19.
-Reproduce measurements with those instruments present on both sides of a comparison.
+Reproduce measurements with those instruments present on both sides of a comparison, so
+both revisions must include `d879dbef0d`.
 
 **Scope.** Ruled on 2026-12-19: this is its own track after ALM 1.0. It changes none of the exit
 criteria in [the readiness plan](alm-v1-production-readiness.md). Until a slice here lands, an RTC
