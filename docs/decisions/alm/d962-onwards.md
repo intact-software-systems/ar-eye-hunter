@@ -6942,8 +6942,9 @@ option texts were the drafted options with their costs. The shortened wording sh
   `plans/active/alm-ordered-delivery.md`, `plans/active/alm-v1-production-readiness.md`.
 - Source: the maintainer in person, 2026-12-20, by a question card of the coordinating session,
   relayed by it; #1218.
-- Record, verbatim from the source (the coordinating session's copy of each option's text as the
-  card showed it, added on 2026-12-21; the sentence above that says it is not recorded predates it):
+- Record, verbatim from the source:
+  The source is the coordinating session's copy of each option's text as the card showed it, added
+  on 2026-12-21; the sentence above that says it is not recorded predates it.
   1. "Build nothing now (Recommended)": "Keep the design in the repository until an app sends ordered messages between pages. No wire change, no storage drop, nothing for shipped apps to notice. Consistent with today's pause of the browser ordered-send path. This is my recommendation and the orchestrator's note; the design's builder recommends the next option instead."
   2. "The report for gaps only": "The builder's recommendation. One signed report replaces the two messages a page sends for a missing message. Confirmations, relays and receipts stay as today. A wire change over RTC: until old tabs reload, old and new tabs get no gap repair between them and the app is told the skip. Unit level: 24 messages, about 30 kB, against 64 and about 79 kB today."
   3. "Gaps and confirmations": "The plan's full version. Fewest messages (unit level: 5, about 8 kB). Three more decisions for you: relays lose 'Fix at the relay', a preview receipt kind must be refused, and when a sender hears of a delivery."
@@ -6990,7 +6991,7 @@ option texts were the drafted options with their costs. The shortened wording sh
     running turns counts toward no bound (`packages/shared/resilience/bounded-turn-queue.ts`). 75
     more admissions found the page full and ran at arrival, beside them, 0.3 to 5.2 s each; the
     batch recorded 97 backend-fence and 46 message-version control-admission commit conflicts. Why
-    a turn cost 0.5 to 3.2 s is not determined. Then 40 expedited control claims ran to 80.28 s.
+    a turn cost 0.01 to 3.2 s is not determined. Then 40 expedited control claims ran to 80.28 s.
   - The `relayed-gap-renewal` finding, added to D1129's reopen notes: on the paused browser
     hop-order path, and not a send that never ends. The receivers had given up seq 2 before either
     origin released it; the relay refused each copy as stale (`before-entry`) and forwarded none,
