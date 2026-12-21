@@ -7043,3 +7043,58 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared/alm/work/al-work-claim-leases.test.ts`.
 - Source: #1220; ALM Conformance Observation runs 50666729901 (artifacts 17384291063 and
   17383176993) and 50712297997.
+
+### D1133
+
+- Date: 2026-12-21
+- Status: In force
+- Other entries: completes D1116 Q5 (the rehearsal's two parts) and answers the question #1221 put;
+  D733 (the two windows it named).
+- Question: as the coordinating session showed it on a question card: "Upgrade rehearsal (G5, exit
+  criterion 7). The local two-build rehearsal ran 8 of 8 checks on two build pairs in Chromium,
+  WebKit and Firefox, and is on main (#1221). Still missing: one hosted row from a real deploy with
+  an operator page open. Not rehearsed: two older upgrade windows (D733's copyCarriers and
+  al.control.nack.v5), because no build that carries the reload signal can come before them. Do G5
+  and criterion 7 close once the hosted row is recorded?"
+- Options: two, in the order shown: "Close with the hosted row (Recommended)"; "Also rehearse the
+  old windows". The text of each option beyond its label is not recorded here.
+- Decision: the maintainer, in person, 2026-12-21, by their own pick on the card: "Close with the
+  hosted row (Recommended)". Not picked: "Also rehearse the old windows". Worded by the coordinating
+  session, not said by the maintainer: G5, row 10 and exit criterion 7 of the readiness plan close
+  when the hosted row is recorded at the next real deploy, and D733's `copyCarriers` and
+  `al.control.nack.v5` windows are not rehearsed and stay stated limits on the limits page.
+- Reason, as the question gives it: no build that carries #1205's reload signal can come before
+  those two windows.
+- Code and tests: none. `docs/rallar-alm-upgrade-rule.md`, `docs/rallar-alm-limits.md`,
+  `plans/active/alm-tab-signal-upgrade.md`, `plans/active/alm-v1-production-readiness.md`.
+- Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
+  relayed by it; #1221.
+
+### D1134
+
+- Date: 2026-12-21
+- Status: In force
+- Other entries: D726 (`copyCarriers`, the first stored-row shape change made without a schema
+  change). The finding is #1223's (limits page, "Upgrade skew").
+- Question: as the coordinating session showed it on a question card: "#1195 changed the shape of
+  one stored browser row (a held ordered message) without bumping the storage version. A page that
+  reloads onto the new build while holding such an old row silently refuses every later message on
+  that ordered stream until the row expires and a 60 s sweep deletes it. Shown by a test (#1223).
+  Relic's window has closed; a state-sync row could still be live until about 19:03Z today (read
+  from code, 24 h default lifetime; no affected page is known). What should be done?"
+- Options: the picked label, "Add a review check (Recommended)", is recorded. The other options'
+  labels as shown on the card are not recorded here. #1223's body proposed, in this order: add a
+  review-time check; change the schema id now; treat an undecodable slot as expired and tell the
+  app; state it and do nothing.
+- Decision: the maintainer, in person, 2026-12-21, by their own pick on the card: "Add a review
+  check (Recommended)". Worded by the coordinating session, not said by the maintainer: a
+  review-time check is to catch a change to a stored row's shape made without a change of
+  `AL_ADMISSION_SCHEMA_ID`, and another builder builds it. Nothing is done for the live case:
+  #1195's change stays as it is, with no schema change and no decoder change.
+- Reason, as the question gives it: the question's own text above.
+- Code and tests: none in this entry. The characterisation is
+  `packages/tests/shared-web/al-runtime/browser-al-pre-1195-buffered-slot.test.ts` (#1223).
+  `docs/rallar-alm-limits.md`, `docs/rallar-alm-upgrade-rule.md`,
+  `plans/active/alm-tab-signal-upgrade.md`.
+- Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
+  relayed by it; #1223.
