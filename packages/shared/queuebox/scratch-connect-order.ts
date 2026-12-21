@@ -10,14 +10,26 @@ import type { ResourceEntry } from './ResourceEntry.ts';
 //   ties broken by row number.
 // - 'queued-store' (iv-b): the connect row's creation instant stamped by the store's own clock at insert (Postgres would
 //   use `clock_timestamp()`), to the microsecond.
-export type ScratchConnectOrder = 'clock' | 'counter' | 'queue' | 'queued-process' | 'queued-store';
+// - 'queued-store-connect-only' (iv-b, narrowed): as 'queued-store', but the store stamps only an authorised connect's
+//   own row; every other row keeps the enqueuing process's instant.
+export type ScratchConnectOrder =
+    | 'clock'
+    | 'counter'
+    | 'queue'
+    | 'queued-process'
+    | 'queued-store'
+    | 'queued-store-connect-only';
+
+/** The resource id prefix of an authorised WebSocket connect's AppInbox row. */
+export const SCRATCH_AUTHORISED_WS_CONNECT_RESOURCE_PREFIX = 'authorised-ws-connect';
 
 let order: ScratchConnectOrder = readInitialOrder();
 
 function readInitialOrder(): ScratchConnectOrder {
     const env = (globalThis as { process?: { env?: Record<string, string | undefined>; }; }).process?.env;
     const value = env?.SCRATCH_CONNECT_ORDER;
-    return value === 'counter' || value === 'queue' || value === 'queued-process' || value === 'queued-store'
+    return value === 'counter' || value === 'queue' || value === 'queued-process' || value === 'queued-store' ||
+            value === 'queued-store-connect-only'
         ? value
         : 'clock';
 }
@@ -32,7 +44,14 @@ export function setScratchConnectOrder(next: ScratchConnectOrder): void {
 
 /** Whether the order comes from the connect's queue row, so the memory store must number its rows. */
 export function isScratchQueueRowOrdered(): boolean {
-    return order === 'queue' || order === 'queued-process' || order === 'queued-store';
+    return order === 'queue' || order === 'queued-process' || order === 'queued-store' ||
+        order === 'queued-store-connect-only';
+}
+
+/** Whether the store stamps this new row's creation instant with its own clock. */
+export function isScratchStoreStampedRow(resourceId: string): boolean {
+    return order === 'queued-store' ||
+        (order === 'queued-store-connect-only' && resourceId.startsWith(SCRATCH_AUTHORISED_WS_CONNECT_RESOURCE_PREFIX));
 }
 
 // A command's or a close fact's order value. Exact-key validation refuses an added field on either, so the handler

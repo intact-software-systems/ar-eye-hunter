@@ -73,7 +73,7 @@ import {
     toResourceEntryKey
 } from './ResourceEntry.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from './ResourceInboxRetryPolicy.ts';
-import { getScratchConnectOrder, isScratchQueueRowOrdered } from './scratch-connect-order.ts';
+import { isScratchQueueRowOrdered, isScratchStoreStampedRow } from './scratch-connect-order.ts';
 
 /** The work index's largest page: a sweep reads every page it needs, this many keys at a time. */
 const INDEX_PAGE_SIZE = 256;
@@ -178,7 +178,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
         }
         const existing = this.data.get(key);
         const db = entry.db ?? existing?.db ?? { id: String(++this.nextScratchRowId) };
-        const audit = getScratchConnectOrder() === 'queued-store'
+        const audit = isScratchStoreStampedRow(entry.key.resourceId)
             ? existing?.audit ?? (entry.db === undefined ? this.toScratchStoreStampedAudit(entry) : entry.audit)
             : entry.audit;
         return entry.db === db && entry.audit === audit ? entry : { ...entry, db, audit };

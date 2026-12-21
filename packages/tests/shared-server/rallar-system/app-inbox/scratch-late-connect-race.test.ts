@@ -64,7 +64,8 @@ describe.each<{ order: ScratchConnectOrder; label: string; }>([
     { order: 'counter', label: '(ii) per-session counter prototype' },
     { order: 'queue', label: '(iii) queue row order prototype' },
     { order: 'queued-process', label: '(iv-a) queued instant, created_ts from the enqueuing process clock' },
-    { order: 'queued-store', label: '(iv-b) queued instant stamped by the store clock at insert' }
+    { order: 'queued-store', label: '(iv-b) queued instant stamped by the store clock at insert' },
+    { order: 'queued-store-connect-only', label: '(iv-b, connect only) only the connect row stamped by the store clock' }
 ])('SCRATCH late connect race: $label', ({ order }) => {
     afterEach(() => setScratchConnectOrder('clock'));
 
