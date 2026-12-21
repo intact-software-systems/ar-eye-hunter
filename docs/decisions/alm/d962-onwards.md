@@ -7012,7 +7012,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Date: 2026-12-21
 - Status: In force; part (b) implemented in #1225, part (a) waits for the connection-order ruling
   of #1224.
-- Other entries: D1122 (fence the old owner by acknowledgement or lease expiry before its
+- Other entries: D1122 (fence the old owner by acknowledgement or proven safe expiry before its
   successor activates); D1132, #1219's (fencing relies on the existing topology delivery lease).
 - Question: as the coordinating session showed it on a question card: "#1225: a server process
   frozen past its 2-minute ownership lease, then resumed, still writes to a browser's old socket for
