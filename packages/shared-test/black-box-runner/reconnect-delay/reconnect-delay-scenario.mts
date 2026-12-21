@@ -23,6 +23,8 @@ export interface ReconnectDelayScenarioInput {
     readonly case: ReconnectDelayCase;
     readonly runId: string;
     readonly constants: ReconnectDelayConstants;
+    /** Gone only: the kill waits for the old process's next answered renewal and this long after it; null kills at once. */
+    readonly faultOffsetTargetMs: number | null;
     /** The process that issues tickets, the old owner the session leaves, and the replica it reconnects to. */
     readonly ticketing: ManagedApiServerPlan;
     readonly old: ManagedApiServerPlan;
@@ -51,6 +53,10 @@ interface HeldGeneration {
 const SOCKET_TIMEOUT_MS = 15_000;
 /** After the last instant awaited, so a late close or release still lands in the record. */
 const TAIL_MS = 2_000;
+/** How long a frozen process is watched after its resume: what it closes or shuts down lands in the record. */
+const RESUMED_OBSERVATION_MS = 15_000;
+/** How often the kill timing reads the old process's events: the kill lands late by at most this plus one read. */
+const RENEWAL_WATCH_INTERVAL_MS = 5;
 
 export async function runReconnectDelayScenario(input: ReconnectDelayScenarioInput): Promise<ReconnectDelayRecord> {
     const api = new ApiV1RtcTopologyProofApi({
@@ -102,6 +108,7 @@ async function measureReconnect(run: ScenarioRun, sockets: WebSocket[]): Promise
         case: input.case,
         runId: input.runId,
         constants: input.constants,
+        faultOffsetTargetMs: input.faultOffsetTargetMs,
         identities: {
             sessionId: session.sessionId,
             oldHolderId: old.holderId,
@@ -129,7 +136,9 @@ function openSocket(run: ScenarioRun, role: 'old' | 'new', plan: ManagedApiServe
 
 /**
  * Reachable: the client closes its old socket and reconnects at once. Paused: the old process withholds its next
- * renewal and the client abandons its socket without a close, as behind a broken link. Gone: the old process is killed.
+ * renewal and the client abandons its socket without a close, as behind a broken link. Gone: the old process is killed,
+ * at a set offset after an answered renewal when one is given. Frozen: the old process is stopped by SIGSTOP and the
+ * client abandons its socket, which the kernel keeps established.
  */
 async function startFault(run: ScenarioRun, oldSocket: WebSocket): Promise<void> {
     const { input } = run;
@@ -139,12 +148,40 @@ async function startFault(run: ScenarioRun, oldSocket: WebSocket): Promise<void>
         return;
     }
     if (input.case === 'gone') {
+        await waitForFaultOffset(input);
         run.events.push({ kind: 'fault-started', atEpochMs: Date.now(), closeCode: null });
         await input.controls.stop(input.old.port, 'crash');
         return;
     }
+    if (input.case === 'frozen') {
+        run.events.push({ kind: 'fault-started', atEpochMs: Date.now(), closeCode: null });
+        await input.controls.suspend(input.old.port);
+        return;
+    }
     await writeFile(input.holdFile, '', { mode: 0o600 });
     await waitForOldProcessEvent(input, 'renewal-held', input.constants.heartbeatIntervalMs + SOCKET_TIMEOUT_MS);
+}
+
+/** Until the offset after the old process's next answered renewal; at once without an offset. */
+async function waitForFaultOffset(input: ReconnectDelayScenarioInput): Promise<void> {
+    if (input.faultOffsetTargetMs === null) {
+        return;
+    }
+    const watchedFromEpochMs = Date.now();
+    const deadline = watchedFromEpochMs + input.constants.heartbeatIntervalMs + SOCKET_TIMEOUT_MS;
+    for (;;) {
+        const renewal = (await readOldProcessEvents(input.oldProcessEventsFile)).find((event) =>
+            event.kind === 'renewal-answered' && event.atEpochMs >= watchedFromEpochMs
+        );
+        if (renewal !== undefined) {
+            await Bun.sleep(Math.max(0, renewal.atEpochMs + input.faultOffsetTargetMs - Date.now()));
+            return;
+        }
+        if (Date.now() >= deadline) {
+            throw new Error('Timed out waiting for the old process to log an answered renewal');
+        }
+        await Bun.sleep(RENEWAL_WATCH_INTERVAL_MS);
+    }
 }
 
 /** Until the old generation's record is gone and, when paused, the old process has fenced itself. */
@@ -166,6 +203,11 @@ async function waitUntilSettled(run: ScenarioRun, old: HeldGeneration): Promise<
     );
     if (input.case === 'paused') {
         await waitForOldProcessEvent(input, 'health-shutdown', boundMs);
+    }
+    if (input.case === 'frozen') {
+        run.events.push({ kind: 'old-process-resumed', atEpochMs: Date.now(), closeCode: null });
+        await input.controls.resume(input.old.port);
+        await Bun.sleep(RESUMED_OBSERVATION_MS);
     }
 }
 

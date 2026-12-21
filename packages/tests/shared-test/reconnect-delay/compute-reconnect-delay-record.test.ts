@@ -45,6 +45,7 @@ function pausedInput(): ComputeReconnectDelayRecordInput {
         case: 'paused',
         runId: 'run-1',
         constants: CONSTANTS,
+        faultOffsetTargetMs: null,
         identities: IDENTITIES,
         samples: [
             sample(10_998, [OLD]),
@@ -74,6 +75,12 @@ describe('computeReconnectDelayRecord', () => {
         expect(record.databaseClockOffsetMs).toBe(2);
         expect(record.intervals).toEqual({
             reconnectWaitMs: { status: 'measured', ms: 80, from: 'new-socket-requested', to: 'new-socket-open' },
+            faultAfterLastRenewalMs: {
+                status: 'measured',
+                ms: 9_990,
+                from: 'old-last-renewal-answered',
+                to: 'fault-started'
+            },
             newRouteUsableAfterNewCommitMs: {
                 status: 'measured',
                 ms: 30,
@@ -115,6 +122,17 @@ describe('computeReconnectDelayRecord', () => {
                 ms: 116_002,
                 from: 'fault-started',
                 to: 'old-generation-released'
+            },
+            oldClientSocketClosedAfterFaultMs: {
+                status: 'measured',
+                ms: 110_060,
+                from: 'fault-started',
+                to: 'old-client-socket-closed'
+            },
+            shutdownAfterResumeMs: { status: 'not-applicable', reason: 'paused: only a frozen process is resumed' },
+            oldClientSocketClosedAfterResumeMs: {
+                status: 'not-applicable',
+                reason: 'paused: only a frozen process is resumed'
             },
             fencedReconnectWaitMs: {
                 status: 'modelled',
@@ -197,5 +215,75 @@ describe('computeReconnectDelayRecord', () => {
             status: 'not-observed',
             reason: 'old-lease-lapse-confirmed was not observed'
         });
+    });
+
+    it('times a kill from the last renewal the old process saw answered before it, against the targeted offset', () => {
+        const record = computeReconnectDelayRecord({
+            ...pausedInput(),
+            case: 'gone',
+            faultOffsetTargetMs: 2_500,
+            samples: [sample(10_998, [OLD]), sample(11_148, [OLD, NEW])],
+            harnessEvents: [
+                { kind: 'fault-started', atEpochMs: 13_520, closeCode: null },
+                { kind: 'new-socket-requested', atEpochMs: 13_600, closeCode: null },
+                { kind: 'new-socket-open', atEpochMs: 13_680, closeCode: null }
+            ],
+            oldProcessEvents: [
+                { kind: 'renewal-answered', atEpochMs: 1_010, sentAtEpochMs: 1_000, leaseExpiresAtEpochMs: 121_005 },
+                { kind: 'renewal-answered', atEpochMs: 11_010, sentAtEpochMs: 11_000, leaseExpiresAtEpochMs: 131_005 }
+            ]
+        });
+
+        expect(record.faultOffsetTargetMs).toBe(2_500);
+        expect(record.instants['old-last-renewal-answered']).toMatchObject({
+            atEpochMs: 11_010,
+            clock: 'old-process'
+        });
+        expect(record.intervals.faultAfterLastRenewalMs).toEqual({
+            status: 'measured',
+            ms: 2_510,
+            from: 'old-last-renewal-answered',
+            to: 'fault-started'
+        });
+    });
+
+    it('measures a frozen holder from its SIGSTOP and its fencing from the resume', () => {
+        const record = computeReconnectDelayRecord({
+            ...pausedInput(),
+            case: 'frozen',
+            harnessEvents: [
+                { kind: 'fault-started', atEpochMs: 11_000, closeCode: null },
+                { kind: 'new-socket-requested', atEpochMs: 11_100, closeCode: null },
+                { kind: 'new-socket-open', atEpochMs: 11_180, closeCode: null },
+                { kind: 'old-process-resumed', atEpochMs: 130_000, closeCode: null },
+                { kind: 'old-socket-closed', atEpochMs: 130_090, closeCode: 1012 }
+            ],
+            oldProcessEvents: [
+                { kind: 'renewal-answered', atEpochMs: 1_010, sentAtEpochMs: 1_000, leaseExpiresAtEpochMs: 121_005 },
+                { kind: 'health-shutdown', atEpochMs: 130_040 },
+                { kind: 'socket-close', atEpochMs: 130_080, sessionId: 'session-1' }
+            ]
+        });
+
+        expect(record.instants['fault-started']).toMatchObject({
+            atEpochMs: 11_000,
+            how: 'the harness sent SIGSTOP to the old process'
+        });
+        expect(record.intervals.faultAfterLastRenewalMs).toMatchObject({ status: 'measured', ms: 9_990 });
+        expect(record.intervals.lapseConfirmedAfterFaultMs).toMatchObject({ status: 'measured', ms: 111_102 });
+        expect(record.intervals.localFailClosedAfterFaultMs).toMatchObject({ status: 'measured', ms: 119_040 });
+        expect(record.intervals.shutdownAfterResumeMs).toEqual({
+            status: 'measured',
+            ms: 40,
+            from: 'old-process-resumed',
+            to: 'old-process-shutdown'
+        });
+        expect(record.intervals.oldClientSocketClosedAfterResumeMs).toEqual({
+            status: 'measured',
+            ms: 90,
+            from: 'old-process-resumed',
+            to: 'old-client-socket-closed'
+        });
+        expect(record.intervals.fencedReconnectWaitMs).toMatchObject({ status: 'modelled', ms: 111_002 });
     });
 });

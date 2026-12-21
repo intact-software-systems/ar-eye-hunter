@@ -6,7 +6,7 @@ import {
 } from './compute-reconnect-delay-instants.ts';
 import type { ReconnectProcessEvent } from './decode-reconnect-process-event.ts';
 
-export type ReconnectDelayCase = 'reachable' | 'paused' | 'gone';
+export type ReconnectDelayCase = 'reachable' | 'paused' | 'gone' | 'frozen';
 
 /** Read from the code's own constants and defaults, never changed by the harness. */
 export interface ReconnectDelayConstants {
@@ -22,6 +22,8 @@ export interface ComputeReconnectDelayRecordInput extends ReconnectDelayInstants
     readonly case: ReconnectDelayCase;
     readonly runId: string;
     readonly constants: ReconnectDelayConstants;
+    /** How long after an answered renewal the harness aimed to start the fault; null starts it at once. */
+    readonly faultOffsetTargetMs: number | null;
     readonly identities: ReconnectDelayInstantsInput['identities'] & Readonly<{ sessionId: string; }>;
     readonly oldProcessEvents: readonly ReconnectProcessEvent[];
 }
@@ -36,10 +38,11 @@ export type ReconnectDelayInterval =
     | Readonly<{ status: 'not-observed' | 'not-applicable'; reason: string; }>;
 
 export interface ReconnectDelayRecord {
-    readonly version: 1;
+    readonly version: 2;
     readonly case: ReconnectDelayCase;
     readonly runId: string;
     readonly constants: ReconnectDelayConstants;
+    readonly faultOffsetTargetMs: number | null;
     readonly identities: ComputeReconnectDelayRecordInput['identities'];
     /** Median of harness clock minus database clock over the samples; database instants are shifted by it. */
     readonly databaseClockOffsetMs: number;
@@ -49,6 +52,7 @@ export interface ReconnectDelayRecord {
 
 type ReconnectDelayIntervalName =
     | 'reconnectWaitMs'
+    | 'faultAfterLastRenewalMs'
     | 'newRouteUsableAfterNewCommitMs'
     | 'oldReleasedAfterNewCommitMs'
     | 'oldSocketOpenAfterNewCommitMs'
@@ -56,6 +60,9 @@ type ReconnectDelayIntervalName =
     | 'leaseExpiryAfterFaultMs'
     | 'lapseConfirmedAfterFaultMs'
     | 'oldReleasedAfterFaultMs'
+    | 'oldClientSocketClosedAfterFaultMs'
+    | 'shutdownAfterResumeMs'
+    | 'oldClientSocketClosedAfterResumeMs'
     | 'fencedReconnectWaitMs'
     | 'configuredWorstFencedWaitMs';
 
@@ -66,16 +73,24 @@ export function computeReconnectDelayRecord(input: ComputeReconnectDelayRecordIn
     const span = (from: ReconnectDelayInstantName, to: ReconnectDelayInstantName) => toMeasured(instants, from, to);
     const afterFault = (to: ReconnectDelayInstantName) =>
         input.case === 'reachable' ? NO_FAULT : span('fault-started', to);
+    const afterResume = (to: ReconnectDelayInstantName): ReconnectDelayInterval =>
+        input.case === 'frozen'
+            ? span('old-process-resumed', to)
+            : { status: 'not-applicable', reason: `${input.case}: only a frozen process is resumed` };
     return {
-        version: 1,
+        version: 2,
         case: input.case,
         runId: input.runId,
         constants: input.constants,
+        faultOffsetTargetMs: input.faultOffsetTargetMs,
         identities: input.identities,
         databaseClockOffsetMs: offsetMs,
         instants,
         intervals: {
             reconnectWaitMs: span('new-socket-requested', 'new-socket-open'),
+            faultAfterLastRenewalMs: input.case === 'reachable'
+                ? NO_FAULT
+                : span('old-last-renewal-answered', 'fault-started'),
             newRouteUsableAfterNewCommitMs: span('new-connect-committed', 'new-socket-open'),
             oldReleasedAfterNewCommitMs: span('new-connect-committed', 'old-generation-released'),
             oldSocketOpenAfterNewCommitMs: span('new-connect-committed', 'old-process-socket-ended'),
@@ -85,6 +100,9 @@ export function computeReconnectDelayRecord(input: ComputeReconnectDelayRecordIn
             leaseExpiryAfterFaultMs: afterFault('old-lease-expiry'),
             lapseConfirmedAfterFaultMs: afterFault('old-lease-lapse-confirmed'),
             oldReleasedAfterFaultMs: afterFault('old-generation-released'),
+            oldClientSocketClosedAfterFaultMs: afterFault('old-client-socket-closed'),
+            shutdownAfterResumeMs: afterResume('old-process-shutdown'),
+            oldClientSocketClosedAfterResumeMs: afterResume('old-client-socket-closed'),
             fencedReconnectWaitMs: toFencedReconnectWait(input.case, instants),
             configuredWorstFencedWaitMs: toConfiguredWorstFencedWait(input)
         }

@@ -18,13 +18,14 @@ export interface ReconnectHarnessEvent {
         | 'old-socket-close-sent'
         | 'old-socket-closed'
         | 'new-socket-requested'
-        | 'new-socket-open';
+        | 'new-socket-open'
+        | 'old-process-resumed';
     readonly atEpochMs: number;
     readonly closeCode: number | null;
 }
 
 export interface ReconnectDelayInstantsInput {
-    readonly case: 'reachable' | 'paused' | 'gone';
+    readonly case: 'reachable' | 'paused' | 'gone' | 'frozen';
     readonly identities: Readonly<{
         sessionId: string;
         oldHolderId: string;
@@ -39,6 +40,8 @@ export interface ReconnectDelayInstantsInput {
 
 export type ReconnectDelayInstantName =
     | 'fault-started'
+    | 'old-last-renewal-answered'
+    | 'old-process-resumed'
     | 'new-socket-requested'
     | 'new-socket-open'
     | 'new-connect-committed'
@@ -93,15 +96,13 @@ export function computeReconnectDelayInstants(input: ReconnectDelayInstantsInput
             ? null
             : toInstant({ clock: 'old-process', observedAtEpochMs: event.atEpochMs, offsetMs: 0, how });
     };
-    const faultStarted = input.case === 'gone'
-        ? harness('fault-started', 'the harness sent SIGKILL to the old process')
-        : input.case === 'paused'
-        ? oldProcess('renewal-held', 'the old process withheld its first lease renewal')
-        : null;
+    const faultStarted = toFaultStarted(input.case, harness, oldProcess);
     return {
         offsetMs,
         instants: {
             'fault-started': faultStarted,
+            'old-last-renewal-answered': toLastRenewalAnswered(input.oldProcessEvents, faultStarted),
+            'old-process-resumed': harness('old-process-resumed', 'the harness sent SIGCONT to the old process'),
             'new-socket-requested': harness('new-socket-requested', 'the harness opened the new socket'),
             'new-socket-open': harness('new-socket-open', 'the new socket opened after the new process registered it'),
             'new-connect-committed': toNewConnectCommitted(input, offsetMs),
@@ -119,6 +120,43 @@ export function computeReconnectDelayInstants(input: ReconnectDelayInstantsInput
             )
         }
     };
+}
+
+type ReadInstant<Kind> = (kind: Kind, how: string) => ReconnectDelayInstant | null;
+
+function toFaultStarted(
+    reconnectCase: ReconnectDelayInstantsInput['case'],
+    harness: ReadInstant<ReconnectHarnessEvent['kind']>,
+    oldProcess: ReadInstant<ReconnectProcessEvent['kind']>
+): ReconnectDelayInstant | null {
+    switch (reconnectCase) {
+        case 'gone':
+            return harness('fault-started', 'the harness sent SIGKILL to the old process');
+        case 'frozen':
+            return harness('fault-started', 'the harness sent SIGSTOP to the old process');
+        case 'paused':
+            return oldProcess('renewal-held', 'the old process withheld its first lease renewal');
+        case 'reachable':
+            return null;
+    }
+}
+
+/** The renewal whose lease the fault leaves to run out: the last one answered at or before the fault. */
+function toLastRenewalAnswered(
+    events: readonly ReconnectProcessEvent[],
+    faultStarted: ReconnectDelayInstant | null
+): ReconnectDelayInstant | null {
+    const renewal = faultStarted === null
+        ? undefined
+        : events.findLast((event) => event.kind === 'renewal-answered' && event.atEpochMs <= faultStarted.atEpochMs);
+    return renewal === undefined
+        ? null
+        : toInstant({
+            clock: 'old-process',
+            observedAtEpochMs: renewal.atEpochMs,
+            offsetMs: 0,
+            how: 'the last lease renewal the old process saw answered before the fault'
+        });
 }
 
 function toNewConnectCommitted(input: ReconnectDelayInstantsInput, offsetMs: number): ReconnectDelayInstant | null {

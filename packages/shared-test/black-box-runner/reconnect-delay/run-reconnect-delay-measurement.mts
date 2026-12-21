@@ -36,12 +36,15 @@ export async function runReconnectDelayMeasurement(reconnectCase: ReconnectDelay
             if (ticketing === undefined || old === undefined || replacement === undefined) {
                 throw new Error('The reconnect delay measurement needs three API processes');
             }
+            const constants = await readReconnectDelayConstants(old.env);
+            const faultOffsetTargetMs = readFaultOffsetTargetMs(reconnectCase, constants);
             const client = toApiV1PostgresClient(postgres(databaseUrl, { max: 1 }), undefined);
             try {
                 const record = await runReconnectDelayScenario({
                     case: reconnectCase,
                     runId: basename(artifactDir),
-                    constants: await readReconnectDelayConstants(old.env),
+                    constants,
+                    faultOffsetTargetMs,
                     ticketing,
                     old,
                     replacement,
@@ -66,6 +69,24 @@ export async function runReconnectDelayMeasurement(reconnectCase: ReconnectDelay
         await appendFile(out, line + '\n', { mode: 0o600 });
     }
     console.log(line);
+}
+
+/** `RECONNECT_DELAY_FAULT_OFFSET_MS`, gone only: the kill's offset after an answered renewal, below one heartbeat. */
+function readFaultOffsetTargetMs(reconnectCase: ReconnectDelayCase, constants: ReconnectDelayConstants): number | null {
+    const raw = process.env.RECONNECT_DELAY_FAULT_OFFSET_MS;
+    if (raw === undefined || raw.length === 0) {
+        return null;
+    }
+    const offsetMs = Number(raw);
+    if (reconnectCase !== 'gone' || !Number.isFinite(offsetMs) || offsetMs < 0) {
+        throw new Error(`RECONNECT_DELAY_FAULT_OFFSET_MS must be a non-negative number for gone, not ${raw}`);
+    }
+    if (offsetMs >= constants.heartbeatIntervalMs) {
+        throw new Error(
+            `RECONNECT_DELAY_FAULT_OFFSET_MS must be below the ${constants.heartbeatIntervalMs} ms heartbeat`
+        );
+    }
+    return offsetMs;
 }
 
 function toEventsFile(artifactDir: string, port: number): string {

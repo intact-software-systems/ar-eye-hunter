@@ -53,7 +53,8 @@
     "bb:api-v1:postgres:topology-reshapes": "bun run black-box-runner/topology-churn/api-v1-topology-reshape-measurement.mts --backend=postgres --port=18890 --secondary-port=18891 --tertiary-port=18892 --artifact-dir=../../tmp/api-v1-black-box/postgres-topology-reshapes",
     "bb:api-v1:postgres:reconnect-delay:reachable": "bun run black-box-runner/reconnect-delay/api-v1-reconnect-delay-reachable.mts --backend=postgres --port=18980 --secondary-port=18981 --tertiary-port=18982 --artifact-dir=../../tmp/api-v1-black-box/postgres-reconnect-delay",
     "bb:api-v1:postgres:reconnect-delay:paused": "bun run black-box-runner/reconnect-delay/api-v1-reconnect-delay-paused.mts --backend=postgres --port=18980 --secondary-port=18981 --tertiary-port=18982 --artifact-dir=../../tmp/api-v1-black-box/postgres-reconnect-delay",
-    "bb:api-v1:postgres:reconnect-delay:gone": "bun run black-box-runner/reconnect-delay/api-v1-reconnect-delay-gone.mts --backend=postgres --port=18980 --secondary-port=18981 --tertiary-port=18982 --artifact-dir=../../tmp/api-v1-black-box/postgres-reconnect-delay"
+    "bb:api-v1:postgres:reconnect-delay:gone": "bun run black-box-runner/reconnect-delay/api-v1-reconnect-delay-gone.mts --backend=postgres --port=18980 --secondary-port=18981 --tertiary-port=18982 --artifact-dir=../../tmp/api-v1-black-box/postgres-reconnect-delay",
+    "bb:api-v1:postgres:reconnect-delay:frozen": "bun run black-box-runner/reconnect-delay/api-v1-reconnect-delay-frozen.mts --backend=postgres --port=18980 --secondary-port=18981 --tertiary-port=18982 --artifact-dir=../../tmp/api-v1-black-box/postgres-reconnect-delay"
   },
   "devDependencies": {
     "@types/bun": "1.4.4"
