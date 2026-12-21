@@ -23,20 +23,19 @@ import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-s
 import { TestWebSocket } from '../../../shared/websocket/test-web-socket.ts';
 
 /**
- * The second test is a SCRATCH pin, red by design (found 2026-12-21 while measuring lease fencing for the live-delivery
- * plan); the first one holds the lease-loss shutdown's order.
- *
  * A process frozen past its RTC topology delivery lease still holds a browser's old WebSocket in its connection map,
  * keyed by session id, while the browser has reconnected to another process under a new connect generation. A row
  * the other process commits for that new generation reaches the frozen process through its pub/sub subscription.
  * Its live send resolves the recipient by session id alone and writes the frame to the old socket: the resolver reads
- * only `isOpen` (create-ws-server-target-resolver.ts:61), and the live delivery compares a connection's generation only
- * with the generation it read itself before encoding (ws-queue-box-server-live-delivery.ts:141,292-296), never with
- * the generation the row names. The shutdown that the lease loss starts stops receiving cluster notices and closes its
- * sockets before it joins the queue workers (rtc-topology-delivery-health-shutdown.ts), so no notice it receives after
- * the fence writes a frame.
+ * only `isOpen` (`resolvePeerRecipients` in create-ws-server-target-resolver.ts), and the live delivery compares a
+ * connection's generation only with the generation it read itself before encoding (`writeLiveRecipients` and
+ * `readGenerations` in ws-queue-box-server-live-delivery.ts), never with the generation the row names. The shutdown
+ * that the lease loss starts stops receiving cluster notices and closes its sockets before it joins the queue workers
+ * (`stopApiOnRtcTopologyDeliveryHealthFailure`), so no notice that arrives after the fence writes a frame. The SCRATCH
+ * pin in the second `describe` is red by design (found 2026-12-21 while measuring lease fencing for the live-delivery
+ * plan): no send compares the row's generation yet.
  */
-describe('SCRATCH a fenced process\'s cluster delivery to a session that reconnected elsewhere', () => {
+describe('a fenced process\'s cluster delivery to a session that reconnected elsewhere', () => {
     it('writes no frame to a socket after its lease-loss fence, while the shutdown joins in-flight queue work', async () => {
         const cluster = await createFrozenProcessCluster();
         const staleSocket = cluster.frozen.connect('session-1', 'generation-1-old');
@@ -82,6 +81,25 @@ describe('SCRATCH a fenced process\'s cluster delivery to a session that reconne
         });
     });
 
+    it('receives no cluster notice after its lease-loss fence: it loads no row and wakes no queue work for one', async () => {
+        const cluster = await createFrozenProcessCluster();
+        cluster.frozen.connect('session-1', 'generation-1-old');
+        cluster.surviving.connect('session-1', 'generation-1-new');
+
+        const shutdown = await startLeaseLossShutdown(cluster.frozen);
+        await cluster.deliverFromSurvivingProcess(
+            cluster.createSnapshotRow({ sessionId: 'session-1', generationId: 'generation-1-new' })
+        );
+        await shutdown.finishJoin();
+
+        expect({
+            rowsLoadedForNotices: cluster.frozen.rowsLoadedForNotices,
+            queueWakes: cluster.frozen.queueWakes
+        }).toEqual({ rowsLoadedForNotices: [], queueWakes: [] });
+    });
+});
+
+describe('SCRATCH a session\'s stale connection on another process', () => {
     it('SCRATCH writes no frame for a newer connect generation to the session\'s older connection, and none to another session', async () => {
         const cluster = await createFrozenProcessCluster();
         // session-1 reconnected to the surviving process; its old generation's socket is still in the frozen map.
@@ -113,6 +131,10 @@ const SCOPE: StateScope = { applicationId: 'app-1', workspaceId: 'workspace-1' }
 
 interface ClusterProcess {
     readonly socketServer: JsonWebSocketServer;
+    /** The outbox keys whose rows the subscription loaded for a received notice. */
+    readonly rowsLoadedForNotices: readonly string[];
+    /** The queue wakes the subscription announced, each after it requeued a row. */
+    readonly queueWakes: readonly string[];
     stopReceivingClusterNotices(): void;
     connect(sessionId: string, generationId: string): TestWebSocket;
 }
@@ -173,19 +195,23 @@ interface LeaseLossShutdown {
 async function startLeaseLossShutdown(process: ClusterProcess): Promise<LeaseLossShutdown> {
     const healthFailure = Promise.withResolvers<never>();
     const inFlightQueueWork = Promise.withResolvers<void>();
+    let fenced = false;
     const shutdown = stopApiOnRtcTopologyDeliveryHealthFailure({
         healthFailure: healthFailure.promise,
         onHealthFailure: () => undefined,
         stopReceivingClusterNotices: () => process.stopReceivingClusterNotices(),
-        // InboxOutboxEngine.stop joins the tasks it has in flight (inbox-outbox-engine.ts:172-186).
+        // `InboxOutboxEngine.stop` joins the tasks it has in flight.
         stopQueueWorkers: () => inFlightQueueWork.promise,
-        closeWebSockets: () => process.socketServer.stopAcceptingConnections(1012, 'rtc-topology-delivery-lease-lost'),
+        closeWebSockets: () => {
+            process.socketServer.stopAcceptingConnections(1012, 'rtc-topology-delivery-lease-lost');
+            fenced = true;
+        },
         stopBackgroundTasks: () => undefined,
         shutdownHttp: async () => undefined,
         onShutdownStepFailure: () => undefined
     });
     healthFailure.reject(new Error('the lease ran out by the process\'s own clock'));
-    await flushTurns();
+    await expect.poll(() => fenced).toBe(true);
     return {
         finishJoin: async () => {
             inFlightQueueWork.resolve();
@@ -223,7 +249,14 @@ async function startClusterProcess(
         queueEngine: engine,
         targetResolver: createWsServerTargetResolver(socketServer, { grantedTopics: new WsGrantedTopicSet() })
     });
-    await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
+    const rowsLoadedForNotices: string[] = [];
+    const queueWakes: string[] = [];
+    await installQueueBoxPubSubBridge({
+        publisher,
+        wsQBoxServerService: service,
+        onValidatedOutboxKeyReceived: (entry) => rowsLoadedForNotices.push(entry.key.resourceId),
+        wakeQueueEngine: () => queueWakes.push(name)
+    });
     onTestFinished(async () => {
         await Promise.all([service.dispose(), engine.stop()]);
     });
@@ -231,6 +264,8 @@ async function startClusterProcess(
         socketServer,
         bridge,
         engine,
+        rowsLoadedForNotices,
+        queueWakes,
         stopReceivingClusterNotices: () => publisher.stopReceiving(),
         connect: (sessionId, generationId) => {
             const socket = new TestWebSocket(`ws://${name}/${sessionId}/${generationId}`);
@@ -351,10 +386,4 @@ function createClientSnapshot(session: SessionGeneration, nowEpochMs: number): C
         activeSessionCount: 1,
         lastSeenAtEpochMs: nowEpochMs
     };
-}
-
-async function flushTurns(): Promise<void> {
-    for (let turn = 0; turn < 10; turn += 1) {
-        await Promise.resolve();
-    }
 }
