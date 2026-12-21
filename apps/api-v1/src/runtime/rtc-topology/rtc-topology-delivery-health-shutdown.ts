@@ -41,8 +41,8 @@ export async function stopApiOnRtcTopologyDeliveryHealthFailure(
 }
 
 /**
- * A fenced process writes to no socket: it stops receiving cluster notices and closes its sockets before it joins the
- * queue work in flight, which may still commit but then finds no socket to write to.
+ * After its fence a process stops receiving QueueBox cluster notices and closes its sockets before it joins the queue
+ * work in flight, which may still commit but then finds no open socket. A failed close is logged and the join goes on.
  */
 async function stopFencedApiProcess(
     options: RtcTopologyDeliveryHealthShutdownOptions,

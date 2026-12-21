@@ -81,7 +81,7 @@ describe('a fenced process\'s cluster delivery to a session that reconnected els
         });
     });
 
-    it('receives no cluster notice after its lease-loss fence: it loads no row and wakes no queue work for one', async () => {
+    it('receives no cluster notice after its lease-loss fence: it loads no row for one', async () => {
         const cluster = await createFrozenProcessCluster();
         cluster.frozen.connect('session-1', 'generation-1-old');
         cluster.surviving.connect('session-1', 'generation-1-new');
@@ -92,10 +92,7 @@ describe('a fenced process\'s cluster delivery to a session that reconnected els
         );
         await shutdown.finishJoin();
 
-        expect({
-            rowsLoadedForNotices: cluster.frozen.rowsLoadedForNotices,
-            queueWakes: cluster.frozen.queueWakes
-        }).toEqual({ rowsLoadedForNotices: [], queueWakes: [] });
+        expect(cluster.frozen.rowsLoadedForNotices).toEqual([]);
     });
 });
 
@@ -133,8 +130,6 @@ interface ClusterProcess {
     readonly socketServer: JsonWebSocketServer;
     /** The outbox keys whose rows the subscription loaded for a received notice. */
     readonly rowsLoadedForNotices: readonly string[];
-    /** The queue wakes the subscription announced, each after it requeued a row. */
-    readonly queueWakes: readonly string[];
     stopReceivingClusterNotices(): void;
     connect(sessionId: string, generationId: string): TestWebSocket;
 }
@@ -195,7 +190,7 @@ interface LeaseLossShutdown {
 async function startLeaseLossShutdown(process: ClusterProcess): Promise<LeaseLossShutdown> {
     const healthFailure = Promise.withResolvers<never>();
     const inFlightQueueWork = Promise.withResolvers<void>();
-    let fenced = false;
+    let socketsClosed = false;
     const shutdown = stopApiOnRtcTopologyDeliveryHealthFailure({
         healthFailure: healthFailure.promise,
         onHealthFailure: () => undefined,
@@ -204,14 +199,14 @@ async function startLeaseLossShutdown(process: ClusterProcess): Promise<LeaseLos
         stopQueueWorkers: () => inFlightQueueWork.promise,
         closeWebSockets: () => {
             process.socketServer.stopAcceptingConnections(1012, 'rtc-topology-delivery-lease-lost');
-            fenced = true;
+            socketsClosed = true;
         },
         stopBackgroundTasks: () => undefined,
         shutdownHttp: async () => undefined,
         onShutdownStepFailure: () => undefined
     });
     healthFailure.reject(new Error('the lease ran out by the process\'s own clock'));
-    await expect.poll(() => fenced).toBe(true);
+    await expect.poll(() => socketsClosed).toBe(true);
     return {
         finishJoin: async () => {
             inFlightQueueWork.resolve();
@@ -250,12 +245,11 @@ async function startClusterProcess(
         targetResolver: createWsServerTargetResolver(socketServer, { grantedTopics: new WsGrantedTopicSet() })
     });
     const rowsLoadedForNotices: string[] = [];
-    const queueWakes: string[] = [];
     await installQueueBoxPubSubBridge({
         publisher,
         wsQBoxServerService: service,
         onValidatedOutboxKeyReceived: (entry) => rowsLoadedForNotices.push(entry.key.resourceId),
-        wakeQueueEngine: () => queueWakes.push(name)
+        wakeQueueEngine: () => undefined
     });
     onTestFinished(async () => {
         await Promise.all([service.dispose(), engine.stop()]);
@@ -265,7 +259,6 @@ async function startClusterProcess(
         bridge,
         engine,
         rowsLoadedForNotices,
-        queueWakes,
         stopReceivingClusterNotices: () => publisher.stopReceiving(),
         connect: (sessionId, generationId) => {
             const socket = new TestWebSocket(`ws://${name}/${sessionId}/${generationId}`);

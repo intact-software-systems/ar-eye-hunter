@@ -291,8 +291,8 @@ Still to be asked, each when its slice has the evidence:
 - **The lane.** A page that sends only unstored, unordered traffic must make no admission-store
   operation; the `volatile-default` cell checks it. Immediate delivery keeps that cell green.
 - **#1225, a fenced process's stale socket (D1136).** On lease loss the process now drops incoming
-  QueueBox cluster notices and closes its sockets before it joins queue work, so a fenced process
-  writes no frame to an old socket. The send-time generation check, D1136's part (a), waits for
+  QueueBox cluster notices and closes its sockets before it joins queue work, so once the close succeeds
+  a fenced process writes no frame to an old socket after its fence. The send-time generation check, D1136's part (a), waits for
   #1224's connection-order ruling.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
   to D1124.
