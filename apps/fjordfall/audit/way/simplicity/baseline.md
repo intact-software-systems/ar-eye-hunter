@@ -75,3 +75,16 @@ All four moved one house from (10, −12) to grass, confirmed the move and rever
 | [Tablet](baseline/base5t-4.jpg) | 14.7, 2 | 3 |
 
 The repeated zooming and neighbouring pine miss support preserving the view of the landscape when entering Move. Try framing the home and nearby landmarks together before adding any further controls.
+
+## Which Pebble changed?
+
+| Goal | Layout | Result | First | Save | Navigation | Inputs | Scrolls | Wait (s) | Observation |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| 6 | Desktop | [Pass](baseline/base6d-10.jpg) | Y | Y | 4 | 13 | 1 | 0 | Expected library then only Gallery 2. Purple, Fly, accepted loss of Curious. One scroll. |
+| 6 | Phone | [Pass](baseline/base6p-12.jpg) | Y | Y | 4 | 15 | 0 | 0 | Expected library then only Gallery 2. Blue and purple, Fly. Checked with Continue offline. |
+| 6 | Wide | [Pass](baseline/base6w-14.jpg) | Y | Y | 4 | 20 | 2 | 0 | Expected library then only Gallery 2. Blue and Fly. Orange library image prompted offline visit. |
+| 6 | Tablet | [Pass](baseline/base6t-8.jpg) | Y | Y | 4 | 11 | 0 | 0 | Expected library then only Gallery 2. Blue, Fly, accepted loss of Curious. |
+
+All four chose My library and edited Gallery 2. Each offline comparison found one repainted flyer at the same home, an unchanged complete object digest for the striped swimmer, unchanged paper in both worlds and unchanged private records. The [orange drawing on the library card](baseline/base6w-13.jpg) made the landscape explorer visit the blue resident to check. Preserve the source image and identify the live version independently.
+
+[Further route comparisons](route-comparisons.md) cover recovery, adventures, personal work and machine testing, including interruptions during placement and a refused save.
