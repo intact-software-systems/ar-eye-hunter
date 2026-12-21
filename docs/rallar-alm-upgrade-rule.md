@@ -298,7 +298,8 @@ signalled to an open tab, and rehearsed once against the previous build."
 
 The local script is
 [`run-alm-upgrade-rehearsal.mts`](../tests/playwright/alm-upgrade-rehearsal/run-alm-upgrade-rehearsal.mts)
-(`npm run rehearse:alm-upgrade`). It takes two checkouts: the previous build, a `main` commit that
+(`DATABASE_URL=<a PostgreSQL server> npm run rehearse:alm-upgrade -- --previous=<checkout> --new=<checkout>`,
+Chromium, WebKit and Firefox by default). It takes two checkouts: the previous build, a `main` commit that
 holds #1205, and the new build, a later commit on top of it that changes `AL_ADMISSION_SCHEMA_ID`,
 made for the rehearsal and never merged. It runs them against one fresh PostgreSQL database on the
 same two loopback ports:
@@ -309,7 +310,10 @@ same two loopback ports:
 2. In each browser engine it opens two tabs of the previous SPA, each in its own browser context and
    logged in as its own new user. Each tab runs the build's browser runtime, bundled from that
    build's checkout with the page build its SPA bakes in, because the SPA's bundle exposes no handle
-   to its facade. Each tab creates a room and makes one `local-outbox` room send.
+   to its facade (the page build define comes from the script's checkout; it is the same code in
+   both builds). The SPA's own app stays mounted in the tab with its own facade, which no one logs
+   in, so its reload at a safe point is not exercised. Each tab creates a room and makes one
+   `local-outbox` room send.
 3. The deploy: it stops the SPA and the API (`SIGTERM`, the API's ordered stop), then starts the new
    API and SPA on the same ports and database, as the hosted rollout stops every replica and starts
    them on one checkout.
@@ -320,12 +324,15 @@ same two loopback ports:
 6. Each old tab makes one more durable send, and the script waits for its `storage-reclaimed`
    signal.
 
-It writes the record as JSON and holds it to seven checks
+It writes the record as JSON and holds it to eight checks
 ([`compute-alm-upgrade-rehearsal-checks.ts`](../tests/playwright/alm-upgrade-rehearsal/compute-alm-upgrade-rehearsal-checks.ts)),
-each a statement of this rule, and prints one line per check.
+each a statement of this rule or of #1070, and prints one line per check.
 
-Run twice on 2026-12-21, in Chromium, WebKit and Firefox (12 open tabs in all), all seven checks
-passed in each run. Measured, on one local machine:
+Run twice on 2026-12-21, a minute apart, in Playwright's builds of Chromium, WebKit and Firefox (12
+open tabs in all): all seven checks the script then had passed in each run. The runs used the
+script at `47fd6abd51`; the commits after it added the eighth check (one tab per engine and
+variant), made the other checks fail on a missing or reloaded tab, and changed process cleanup and
+how the schema id is read, and have not been run against servers. Measured, on one local machine:
 
 - The deploy, from the stop until the new SPA answered, took 778 ms in each run.
 - Every open tab signalled `server-build-newer` once, naming the previous build as its own and the
@@ -342,24 +349,34 @@ passed in each run. Measured, on one local machine:
   `server-build-newer` before.
 - No tab navigated after the deploy started. In WebKit each old tab reported one page error while
   the API was down, the browser's own refusal of the WS ticket request ("Fetch API cannot load ...
-  due to access control checks"); no promise rejection went unhandled in any page.
+  due to access control checks"); no promise rejection went unhandled in any page. Each old tab
+  logged 8 to 97 console errors: refused connections while the API was down, and the SPA's own
+  polls of the black-box control server, which the rehearsal does not start.
 
 Of the entries under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew), the rehearsal exercises
 the signal to an open tab and the reclaim of a browser store of another schema. Every other entry
 names a wire or stored-shape change from before the previous build, which the two builds do not
 differ in, so none of those windows ran (D733's `copyCarriers` and `al.control.nack.v5` among
-them).
+them). The new build was made to differ from the previous in that one constant, so the record
+isolates the schema change. A pair of #1205's merge (`84b353ee88`) and today's `main` with the
+constant changed would also carry #1195's and #1217's changes, ordered conversation rows among them,
+with no schema change; the script takes that pair unchanged, and it has not been run.
 
 What it does not show: the platform's own apps reloading at their safe points (the rehearsal tab
 only records the signal); a page of the new build against the API of the previous build, the
 window between the Cloudflare publish and the Hetzner rollout; more than one API process, or a
-rolling deploy; a rollback; a real network, a CDN or a phone. The hosted row records the next real
-Hetzner deploy.
+rolling deploy; a rollback; a real network, a CDN, Safari or a phone.
 
-| Date       | Previous build                    | New build                                                               | What was checked                                                                                                              | Result                                   | Link                                                                        |
-| ---------- | --------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------- |
-| 2026-12-21 | `main` `595cec6b41` (holds #1205) | `2fe3e30b96`: `595cec6b41` with `AL_ADMISSION_SCHEMA_ID` changed, local | Local script, one PostgreSQL, Chromium, WebKit and Firefox: the signal, sends across the deploy, the reclaim and `superseded` | 7 of 7 checks passed in each of two runs | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
-|            |                                   |                                                                         | Hosted: the maintainer's next real Hetzner deploy                                                                             | Not recorded                             |                                                                             |
+The hosted row records the next real Hetzner deploy. Before it, open a `rallar-black-box` operator
+page of the deployed build, logged in and idle, and note its build (`GET /api/time` and the page
+build). Dispatch **Deploy Hetzner Controller** for the release. Record whether the page reloaded by
+itself at its safe point, the builds before and after, and how long after the rollout. A release
+that does not change `AL_ADMISSION_SCHEMA_ID` shows the signal and the reload only, not the reclaim.
+
+| Date       | Previous build                    | New build                                                               | What was checked                                                                                                              | Result                                                            | Link                                                                        |
+| ---------- | --------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| 2026-12-21 | `main` `595cec6b41` (holds #1205) | `2fe3e30b96`: `595cec6b41` with `AL_ADMISSION_SCHEMA_ID` changed, local | Local script, one PostgreSQL, Chromium, WebKit and Firefox: the signal, sends across the deploy, the reclaim and `superseded` | 7 of 7 checks passed in each of two runs (script at `47fd6abd51`) | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
+|            |                                   |                                                                         | Hosted: the maintainer's next real Hetzner deploy                                                                             | Not recorded                                                      |                                                                             |
 
 ## State
 

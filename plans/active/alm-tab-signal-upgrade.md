@@ -18,7 +18,7 @@ detail.
 From `plans/active/alm-v1-production-readiness.md`, section 5.4, row G5 (Should): "No upgrade window was run against a
 previous build" (D733: "the upgrade windows of `copyCarriers` and `al.control.nack.v5` against a running previous
 build" were not shown). Exit criterion 7: "There is an upgrade rule. Written, signalled to an open tab, and rehearsed
-once against the previous build." `docs/rallar-alm-upgrade-rule.md`, rule 6 and "The rehearsal", states it not run.
+once against the previous build." Before #1221, `docs/rallar-alm-upgrade-rule.md`, rule 6 and "The rehearsal", stated it not run.
 
 ## Ruling (D1116 Q5, 2026-12-19)
 
@@ -55,5 +55,14 @@ Builder's calls, not rulings (D1116 records them):
 - Not run: the platform's own apps reloading at their safe points, a new page against the previous API, a cluster or
   rolling deploy, a rollback.
 
-What is left: the hosted row. The maintainer dispatches **Deploy Hetzner Controller** for a real release while a page of
-the previous build is open, and records the row in the upgrade rule's table.
+What is left:
+
+- The hosted row: the procedure is in the upgrade rule's "The rehearsal" (an idle, logged-in operator page of the
+  deployed build open across a real **Deploy Hetzner Controller** dispatch; record its reload and both builds). A
+  release that does not change the schema id shows no reclaim. The pull request that records it deletes this plan.
+- Put to the maintainer (#1221): whether G5 and exit criterion 7 close with the hosted row while D733's
+  `copyCarriers` and `al.control.nack.v5` windows stay stated limits, which no build carrying #1205's signal can
+  precede; and whether the local script should also run the pair #1205 merge (`84b353ee88`) to `main` with the
+  schema id changed.
+- Observed and not assessed: in the other-login context, the old tab's facade named the new tab's session as its own
+  after the new tab's login on the same origin.
