@@ -60,6 +60,8 @@ interface ALWorkLiveClaim {
     readonly renewUntilMs: number;
     /** Whether its work outlives its batch: it stays held until its retained release takes it. */
     retained: boolean;
+    /** Scratch option 3: its run finished and its release waits for the batch's end; it is exempt from the lapse. */
+    finished: boolean;
     readonly lost: AbortController;
 }
 
@@ -101,6 +103,7 @@ export class ALWorkClaimLeases {
                 renewAtMs,
                 renewUntilMs,
                 retained: false,
+                finished: false,
                 lost: new AbortController()
             });
         }
@@ -186,6 +189,14 @@ export class ALWorkClaimLeases {
         return { owed, lost };
     }
 
+    /** Scratch option 3: exempts a claim whose run finished from the lapse; it renews until its release. */
+    finish(claim: ALWorkClaim): void {
+        const live = this.live.get(toKeyAsString(claim.entry.key));
+        if (live?.claim === claim) {
+            live.finished = true;
+        }
+    }
+
     /** Lets a claim go that owes no release; its row waits for its lease to end. */
     drop(claim: ALWorkClaim): void {
         this.take(claim);
@@ -264,7 +275,7 @@ export class ALWorkClaimLeases {
         const nowMs = this.dependencies.clock.nowMs();
         const held: [string, ALWorkLiveClaim][] = [];
         for (const [key, live] of this.live) {
-            if (nowMs > live.renewUntilMs) {
+            if (nowMs > live.renewUntilMs && !live.finished) {
                 this.lose(key, live);
             }
             else {

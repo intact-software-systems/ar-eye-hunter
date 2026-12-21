@@ -16,7 +16,7 @@ const LEASE_MS = 10_000;
 const HALF_LEASE_MS = LEASE_MS / 2;
 
 /** How one claim's run answers: at once, after its gate opens, or retained until its gate opens. */
-type ClaimAnswer = 'completed' | 'gated' | 'retained';
+type ClaimAnswer = 'completed' | 'gated' | 'retained' | 'not-ready';
 
 interface RenewalHarnessInput {
     readonly answers: Readonly<Record<string, ClaimAnswer>>;
@@ -41,6 +41,8 @@ interface RenewalHarness {
     readonly claims: ReadonlyMap<string, ALWorkClaim>;
     readonly batches: ALWorkBatchDiagnostics[];
     open(effectId: string): void;
+    /** The work clock. */
+    nowMs(): number;
     /** Moves the work clock and the timers, running every timer that falls due on the way. */
     advance(ms: number): Promise<void>;
     /** Runs one batch and resolves at its end. */
@@ -288,6 +290,28 @@ describe('a work loop renewing its live claims', () => {
             lapsed: EntityStatus.RESERVED,
             swept: [{ row: 'a', attempts: 2 }]
         });
+    });
+
+    // D1117 bounds every claim of a batch that never ends, a claim its batch finished among them: that claim lapses, and
+    // its row runs again elsewhere. Exempting a finished claim from the lapse keeps its row reserved for as long as the
+    // batch is held, so a `not-ready` row never runs again.
+    it('lets a claim its held batch finished as not-ready lapse at the ceiling, and a second loop runs its row again', async () => {
+        const harness = await startRenewalHarness({ answers: { a: 'not-ready', b: 'gated' } });
+        void harness.runBatch();
+        await expect.poll(() => harness.log).toEqual(['run:a', 'run:b']);
+
+        await harness.advance(2 * AL_WORK_CLAIM_HOLD_CEILING_MS);
+        const second = createALWorkQueuePort({
+            queue: harness.queue,
+            workTypes: AL_TEST_TYPES,
+            leaseMs: LEASE_MS,
+            nowMs: () => harness.nowMs(),
+            random: () => 0.5,
+            leaseRecovery: { kind: 'every-batch' }
+        });
+        const swept = await second.claim({ maxCount: 2, observedEntries: undefined, heldTypes: new Set() });
+
+        expect(swept.map((claim) => claim.entry.key.contextId).toSorted()).toEqual(['a', 'b']);
     });
 
     // A renewal is refused once its lease end plus half a lease reaches the row's expiry (ruling 10): with the row
@@ -751,6 +775,8 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
                 case 'gated':
                     await gate;
                     return { status: 'completed' };
+                case 'not-ready':
+                    return { status: 'not-ready', readyAtMs: nowMs() };
                 case 'retained':
                     return { status: 'retained', settled: gate.then(() => ({ status: 'completed' })) };
             }
@@ -784,6 +810,7 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
         claims,
         batches,
         open: (effectId) => gates.get(effectId)!.resolve(),
+        nowMs,
         advance: (ms) => timers.advance(ms),
         runBatch: () => {
             const ended = new Promise<ALWorkBatchDiagnostics>((resolve) => batchEnds.push(resolve));

@@ -759,6 +759,7 @@ export class ALWorkLoop<TSuccession = never> {
                 continue;
             }
             releases.push(ran.release);
+            this.leases.finish(ran.release.claim);
             await this.queueSuccessors(ran, queued, input);
         }
         return this.shutdown.signal.aborted ? undefined : run;
@@ -893,6 +894,7 @@ export class ALWorkLoop<TSuccession = never> {
         for (const claim of claims) {
             // These rows were already reserved for finalization, even if disposal began during the read.
             releases.push({ claim, outcome: { status: 'non-retryable' } });
+            this.leases.finish(claim);
             progress.rejectedCount += 1;
         }
         return releases;
