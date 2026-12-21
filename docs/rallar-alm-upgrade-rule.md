@@ -203,7 +203,7 @@ until then this rule named any change of a stored row's shape. A field-level cha
 refused per row, not per database: the database opens, and each row of the other shape is refused
 by its decoder as a corrupt record. Ruled 2026-12-03: "No bump; amend the rule (Recommended)". The
 limits page states the per-row effect under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
-Since D1134 and D1135, a change to a row's decoder fails review unless it changes the id, which the
+Since D1134 and D1137, a change to a row's decoder fails review unless it changes the id, which the
 reclaim below now makes cheap, or carries a review record that rows of the old shape still decode
 ([the stored-row shape check](../scripts/stored-row-shape-check/README.md)).
 
@@ -402,7 +402,7 @@ is told the dropped copies as `gave-up` and the slot's own, delivered message fa
 client state-sync event is delayed until the track's next event after the sweep draws a gap NACK.
 "Drop it and tell the app" does not cover it. The script writes no buffered slot. Ruled 2026-12-21
 (D1134): a review-time check is to catch the next such change, and nothing is done for this one.
-Built (D1135): the Release Gate's
+Built (D1137): the Release Gate's
 [stored-row shape check](../scripts/stored-row-shape-check/README.md) fails a pull request that
 changes a stored browser row's decoder and keeps `AL_ADMISSION_SCHEMA_ID`, unless a review record
 says why rows of the old shape still decode.
@@ -435,4 +435,4 @@ that does not change `AL_ADMISSION_SCHEMA_ID` shows the signal and the reload on
 | The signal to an open tab                  | Built (#1144, #1205); the platform's apps reload                          |
 | The reclaim of a browser store             | Built; checked across two pages of one real browser                       |
 | The rehearsal against a previous build     | Local script run (2026-12-21); hosted row not yet; closes with it (D1133) |
-| A row-shape change without a schema change | Fails review: the stored-row shape check (D1134, D1135)                   |
+| A row-shape change without a schema change | Fails review: the stored-row shape check (D1134, D1137)                   |

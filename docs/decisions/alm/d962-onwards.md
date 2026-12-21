@@ -462,7 +462,7 @@ Record, verbatim from the source:
 ### D974
 
 - Date: 2026-12-03
-- Status: In force; amended by D1135
+- Status: In force; amended by D1137
 - Other entries: amends D798.
 - Question: Is the browser store's schema id bumped when a stored row's shape changes?
 - Options: in the record below.
@@ -6981,7 +6981,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1134
 
 - Date: 2026-12-21
-- Status: In force; amended by D1135
+- Status: In force; amended by D1137
 - Other entries: D726 (`copyCarriers`, the first stored-row shape change made without a schema
   change). The finding is #1223's (limits page, "Upgrade skew").
 - Question: as the coordinating session showed it on a question card: "#1195 changed the shape of
@@ -7007,7 +7007,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1223.
 
-### D1135
+### D1137
 
 - Date: 2026-12-21
 - Status: In force

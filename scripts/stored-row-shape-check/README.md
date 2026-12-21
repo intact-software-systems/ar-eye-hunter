@@ -22,7 +22,7 @@
 }
 ```
 
-A review-time check of a pull request's changed range (D1134, D1135). It fails when a decoder of a
+A review-time check of a pull request's changed range (D1134, D1137). It fails when a decoder of a
 stored browser row changes and the store's version constant does not, unless the change carries a
 review record that says why rows of the old shape still decode. #1195's `delivery.untilMs` and
 #869's `copyCarriers` are the two changes it exists for: each changed the shape a buffered slot

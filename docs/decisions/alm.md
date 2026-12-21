@@ -1029,7 +1029,7 @@ sentence, or the question); its status.
 - [D971](alm/d962-onwards.md#d971): R10 question A: is a refused class kept in the outbound `pending-ack` row? Status: In force.
 - [D972](alm/d962-onwards.md#d972): R10 question A's build: what is the public failure shape of a hop refusal? Status: In force.
 - [D973](alm/d962-onwards.md#d973): Does the cross-tab settlement channel's envelope move to version 2 when its settlements change? Status: In force.
-- [D974](alm/d962-onwards.md#d974): Is the browser store's schema id bumped when a stored row's shape changes? Status: In force; amended by D1135.
+- [D974](alm/d962-onwards.md#d974): Is the browser store's schema id bumped when a stored row's shape changes? Status: In force; amended by D1137.
 - [D975](alm/d962-onwards.md#d975): R10 question B: is a refusal counted in the receipt record? Status: In force.
 - [D976](alm/d962-onwards.md#d976): T1 ruling 11: does a WS-leg send whose sequence skips past the track's head state the origin's word? Status: In force.
 - [D977](alm/d962-onwards.md#d977): T1 ruling 12: where is the ordering report sent from in a cluster? Status: In force.
@@ -1180,5 +1180,5 @@ sentence, or the question); its status.
 - [D1129](alm/d962-onwards.md#d1129): Pause the browser hop-order sender work (#1211, #1212, #1214, #1215's bound and diagnostics, #1216): only the server sends hop order in production; ordered-delivery slice 3 stays open and is next, slice 6 is paused. Status: In force; amended by D1130.
 - [D1130](alm/d962-onwards.md#d1130): Slice 3 of ordered delivery, the one report: how much to build? "Build nothing now (Recommended)": designed, not built; the design is kept until an app sends ordered messages between pages. Status: In force.
 - [D1133](alm/d962-onwards.md#d1133): Do G5 and exit criterion 7 close once the upgrade rehearsal's hosted row is recorded? "Close with the hosted row (Recommended)": D733's two windows stay stated limits. Status: In force.
-- [D1134](alm/d962-onwards.md#d1134): #1195 changed a stored browser row's shape without a schema change: what should be done? "Add a review check (Recommended)": a review-time check for the next such change; nothing is done for the live case. Status: In force; amended by D1135.
-- [D1135](alm/d962-onwards.md#d1135): How the stored-row shape check D1134 orders works and where it runs: a decoder's changed shape fails without a change of its store's version constant or a review record; the Release Gate's changed-range checks. Status: In force.
+- [D1134](alm/d962-onwards.md#d1134): #1195 changed a stored browser row's shape without a schema change: what should be done? "Add a review check (Recommended)": a review-time check for the next such change; nothing is done for the live case. Status: In force; amended by D1137.
+- [D1137](alm/d962-onwards.md#d1137): How the stored-row shape check D1134 orders works and where it runs: a decoder's changed shape fails without a change of its store's version constant or a review record; the Release Gate's changed-range checks. Status: In force.
