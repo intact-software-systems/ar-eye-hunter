@@ -3,8 +3,7 @@ import {
     createDefaultBrowserTabSession,
     toAuthSessionHoldName
 } from '@shared-web/browser/session/browser-tab-session.ts';
-import type { AuthSession } from '@shared/api/api-config.ts';
-import { AUTH_SESSION_STORAGE_KEY } from '@shared/api/auth-session-storage-key.ts';
+import { AUTH_SESSION_STORAGE_KEY, type AuthSession } from '@shared/api/api-config.ts';
 import { writeSession } from '@shared/api/auth.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

@@ -16,7 +16,7 @@ export function installPerTestWebLockNames(): PerTestWebLockNames {
         pending: (snapshot.pending ?? []).flatMap((lock) => lock.name?.startsWith(prefix) ? [{ ...lock, name: lock.name.slice(prefix.length) }] : [])
     });
     const testLocks = {
-        request: (name: string, ...rest: unknown[]) => (locks.request as (...args: unknown[]) => Promise<unknown>).call(locks, prefix + name, ...rest),
+        request: <T>(name: string, options: LockOptions, callback: LockGrantedCallback<T>) => locks.request(prefix + name, options, callback),
         query: async () => toTestLocks(await locks.query())
     };
     Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, get: () => testLocks });

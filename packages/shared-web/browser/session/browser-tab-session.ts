@@ -1,7 +1,6 @@
 import { toAuthSessionKey } from '@shared-web/browser/auth/to-auth-session-key.ts';
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
-import type { AuthSession } from '@shared/api/api-config.ts';
-import { AUTH_SESSION_STORAGE_KEY } from '@shared/api/auth-session-storage-key.ts';
+import { AUTH_SESSION_STORAGE_KEY, type AuthSession } from '@shared/api/api-config.ts';
 import { readSession } from '@shared/api/auth.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { readSharedLockHolds, type SharedLockHolds } from '@shared/web-locks/shared-lock-holds.ts';

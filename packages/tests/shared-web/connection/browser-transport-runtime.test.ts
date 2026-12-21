@@ -90,7 +90,7 @@ describe('the session a transport connects and refreshes ICE as (D1135)', () => 
 
         await expect(transport.init(toInitOptions())).rejects.toThrow('Cannot init middleware: no auth session.');
         await expect(transport.refreshIceConfig()).rejects.toThrow('Cannot refresh ICE configuration: no auth session.');
-        expect(mocks.initialiseMiddleware).not.toHaveBeenCalled();
+        expect(transport.readMiddleware()).toBeUndefined();
     });
 });
 

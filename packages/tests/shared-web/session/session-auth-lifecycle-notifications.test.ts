@@ -41,6 +41,7 @@ interface AuthFixture {
     readonly sessionDeliveries: BrowserSessionDeliveries;
     readonly connect: Mock<RallarSessionConnectionLifecycle['connect']>;
     readonly runtime: BrowserFacadeRuntimeState;
+    readonly tabSession: BrowserTabSession;
 }
 
 describe('Rallar auth state notifications', () => {

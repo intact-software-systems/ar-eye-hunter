@@ -539,6 +539,7 @@ describe('a second login in another tab of the origin', () => {
             states.push(state);
         }, { emitCurrent: false });
         const sent = recordTabEvents(facade);
+        const ended = recordSessionEnds();
         stored.write(OTHER_TAB_SESSION);
 
         await facade.connect().catch(() => undefined);
@@ -549,8 +550,7 @@ describe('a second login in another tab of the origin', () => {
             states,
             sent: sent.filter((event) => event !== 'told'),
             purges: steps.filter((step) => step.startsWith('purge:')),
-            cleared: mocks.clearSession.mock.calls.length,
-            revoked: mocks.logoutFromApi.mock.calls.length,
+            ended,
             session: facade.session(),
             loggedIn: facade.auth.isLoggedIn(),
             connected: facade.isConnected()
@@ -558,8 +558,7 @@ describe('a second login in another tab of the origin', () => {
             states: [{ authenticated: false, reason: 'replaced', session: undefined }],
             sent: [],
             purges: [],
-            cleared: 0,
-            revoked: 0,
+            ended: [],
             session: undefined,
             loggedIn: false,
             connected: false
@@ -623,7 +622,7 @@ describe('a session the app activates in, or ends locally from, its tab', () => 
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         recordDisconnectAndPurgeSteps();
         storeSessionInSharedKey(mocks.ctx.session);
-        mocks.clearSession.mockImplementation(() => mocks.readSession.mockReturnValue(undefined));
+        const ended = recordSessionEnds();
         const facade = createRallarFacade();
         await facade.connect();
         const states: RallarAuthState[] = [];
@@ -636,14 +635,12 @@ describe('a session the app activates in, or ends locally from, its tab', () => 
         expect({
             session: facade.session(),
             states,
-            cleared: mocks.clearSession.mock.calls.length,
-            revoked: mocks.logoutFromApi.mock.calls.length,
+            ended,
             connected: facade.isConnected()
         }).toEqual({
             session: undefined,
             states: [{ authenticated: false, reason: 'logout', session: undefined }],
-            cleared: 1,
-            revoked: 0,
+            ended: ['clear'],
             connected: false
         });
     });
@@ -704,6 +701,20 @@ function toEventsActedBeforeTold(events: readonly string[], acted: string): read
 }
 
 /** Logs each disconnect and each purge with the scope it would cover; a given failure rejects every purge. */
+/** What the page did to end a session: `clear` for its stored key, `revoke` for the server's copy. */
+function recordSessionEnds(): string[] {
+    const ended: string[] = [];
+    mocks.clearSession.mockImplementation(() => {
+        ended.push('clear');
+        mocks.readSession.mockReturnValue(undefined);
+    });
+    mocks.logoutFromApi.mockImplementation(async () => {
+        ended.push('revoke');
+        return { loggedOut: true };
+    });
+    return ended;
+}
+
 function recordDisconnectAndPurgeSteps(purgeFailure?: Error): string[] {
     const steps: string[] = [];
     mocks.webSocketQueueBox.close.mockImplementation(() => {

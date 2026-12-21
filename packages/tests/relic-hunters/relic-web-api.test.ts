@@ -165,10 +165,11 @@ describe('Relic Hunters web API client', () => {
     // Last in the file: the page's tab stops here, as it would when another tab of the origin logs in (D1135).
     it('sends no Relic request once another tab stored its session over this tab\'s', async () => {
         writeSession(session());
-        const fetch = vi.fn<typeof globalThis.fetch>(async () =>
-            new Response(JSON.stringify(toPublicRelicSnapshot(createRelicGame('room-1', 'room-1', 1))), { status: 200 })
-        );
-        vi.stubGlobal('fetch', fetch);
+        const sent: string[] = [];
+        vi.stubGlobal('fetch', async (url: string) => {
+            sent.push(url);
+            return new Response(JSON.stringify(toPublicRelicSnapshot(createRelicGame('room-1', 'room-1', 1))), { status: 200 });
+        });
         await fetchRelicSnapshot('room-1');
         writeSession({ ...session(), clientId: 'client-2', sessionId: 'bob-session', accessToken: 'token-2', username: 'bob' });
 
@@ -177,7 +178,7 @@ describe('Relic Hunters web API client', () => {
         await expect(
             sendRelicCommand({ gameId: 'room-1', command: joinCommand(), requestId: '11111111-1111-4111-8111-111111111111', sessionId: 'bob-session' })
         ).resolves.toBeUndefined();
-        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(sent).toHaveLength(1);
     });
 });
 

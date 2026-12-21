@@ -1,5 +1,4 @@
-import { AuthSession, ClientInfo } from '@shared/api/api-config.ts';
-import { AUTH_SESSION_STORAGE_KEY } from '@shared/api/auth-session-storage-key.ts';
+import { AUTH_SESSION_STORAGE_KEY, AuthSession, ClientInfo } from '@shared/api/api-config.ts';
 
 export type AuthSessionStorageKind = 'local' | 'session' | 'memory';
 
