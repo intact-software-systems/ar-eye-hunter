@@ -31,4 +31,15 @@ Use only first attempts from one production build at `71104da918`. Each explorer
 | 5 | Phone | [Pass](matrix/n5p-8.jpg) | 93 615 | 8.9 | 15 | 1.2 | 64 | Create first. Four to swim plus save. Steered and dove with spiked swimmer. No detour. |
 | 5 | Landscape | [Pass](matrix/n5w-8.jpg) | 310 286 | 9.1 | 9 | 1.6 | 62 | Create first. Four. Asymmetrical drawing. Swam forward and kept. No detour. |
 | 5 | Tablet | [Pass](matrix/n5t-8.jpg) | 316 679 | 8.9 | 14 | 1.7 | 75 | Create first. Four. Spiky fish drawing swam and dove. Kept in Fjordfall. No detour. |
+| 6 | Desktop | [Pass](matrix/n6d-8.jpg) | 172 29 | 7.2 | 11 | 0 | 63 | Edit first. Six including verification. Walked and undid once. Curious restored. |
 | 6 | Phone | [Pass](matrix/n6p-10.jpg) | 173 28 | 7.8 | 13 | 0 | 93 | Edit first. Five plus Continue. Scrolled Abilities before Powers. Walk used car controls. One Undo restored swimmer. |
+| 6 | Landscape | [Pass](matrix/n6w-9.jpg) | 174 29 | 9.7 | 12 | 0 | 91 | Edit first. Four plus Continue. Go moved fish, one Undo restored Swim and location. |
+| 6 | Tablet | [Pass](matrix/n6t-9.jpg) | 177 30 | 6.4 | 12 | 0 | 91 | Edit first. Five plus Continue. Walked sideways. One Undo removed legs and restored water home. |
+| 7 | Desktop | [Pass](matrix/n7d-8.jpg) | 1233 42 | 11.3 | 11 | 0 | 58 | Library first. Four plus Apply. Painted purple and switched to Fly. Striped fish beside it. |
+| 7 | Phone | [Pass](matrix/n7p-11.jpg) | 258 43 | 12.4 | 21 | 0 | 85 | Library first. Five plus Done and Apply. Repainted teal, declined Fly, changed to Stay nearby at 6 m/s. |
+| 7 | Landscape | [Pass](matrix/n7w-12.jpg) | 710 34 | 11.8 | 24 | 0 | 106 | Library first. Five. Repainted blue, declined Fly, Stay nearby at 5 m/s. Orange private thumbnail, resident editor confirmed. |
+| 7 | Tablet | [Pass](matrix/n7t-10.jpg) | 682 42 | 10.8 | 15 | 0 | 77 | Library first. Five. Fill hit one square. Brushed cyan. First Apply only saved paint. Reopened and confirmed Fly. |
+| 8 | Desktop | [Pass](matrix/n8d-5.jpg) | 988 738 | 7.2 | 6 | 0 | 26 | Move again first. One. Overshot offshore, corrected and kept as is. |
+| 8 | Phone | [Pass](matrix/n8p-4.jpg) | 53 775 | 7.9 | 3 | 0 | 20 | Move again first. One. Saved exact grassy spot beside water. No detour. |
+| 8 | Landscape | [Pass](matrix/n8w-5.jpg) | 661 246 | 11.4 | 4 | 0 | 29 | Move again first. One. Chose Water, tapped deeper water and confirmed. No detour. |
+| 8 | Tablet | [Pass](matrix/n8t-5.jpg) | 110 1153 | 7.5 | 6 | 0 | 30 | Move again first. One. Chose channel and kept as is. Needed second confirmation tap. |
