@@ -52,28 +52,19 @@ export function MovementOptions({ world, item, apply, onEditSwim }: PowerPickerP
         confirm({ source: item, power, candidate });
     }
     if (choice?.source === item) {
+        const back = () => {
+            focus(choice.power);
+            confirm(undefined);
+        };
+        const change = () => {
+            confirm(undefined);
+            apply(choice.candidate);
+        };
         return (
             <div className="power-change" role="group" aria-label="Change movement">
                 <span>{switchQuestion(choice, current)}</span>
-                <button
-                    data-creation-back="step"
-                    autoFocus
-                    onClick={() => {
-                        focus(choice.power);
-                        confirm(undefined);
-                    }}
-                >
-                    Back
-                </button>
-                <button
-                    className="primary"
-                    onClick={() => {
-                        confirm(undefined);
-                        apply(choice.candidate);
-                    }}
-                >
-                    Switch to {choice.power}
-                </button>
+                <button data-creation-back="step" autoFocus onClick={back}>Back</button>
+                <button className="primary" onClick={change}>Switch to {choice.power}</button>
             </div>
         );
     }
@@ -154,16 +145,17 @@ interface PowersButtonProps {
 
 export function PowersButton({ item, disabled, open }: PowersButtonProps) {
     const movement = currentMovements(item).join(' + ');
+    const still = movement === 'Stay';
     return (
         <button
             className="current-powers"
             aria-label="Powers"
-            aria-description={movement}
+            aria-description={still ? 'Stay. Choose Fly, Walk or other powers.' : movement}
             disabled={disabled}
             onClick={open}
         >
             Powers
-            <span>{movement}</span>
+            <span>{still ? 'Stay → Fly…' : movement}</span>
         </button>
     );
 }

@@ -30,3 +30,28 @@ The large boot test demonstrated that an existing 75% open-water offer still nee
 Independent simulation replay with the four captured drawings reached 6.5 m for both phone fish at 75% and 6 m for the desktop and tablet at full size. Each world validated after keeping and reopening. That shows feasibility. Only fresh attempts count toward discovery.
 
 WebKit gesture replays of the original [phone](chance/c1p-fit.jpg) and [landscape](chance/c1w-fit.jpg) drawings also exported one home 6.53 m from the rock.
+
+## Second diagnostic
+
+Twelve fresh starts on one production build with the map and shallow sizing integrated, before splitting the proposal into its own module. All twelve matched offline. These attempts are diagnostic only and carry no points into the next full run. For the house we specified the grass between pine and shore by the cabin because the old path was under the building.
+
+| Goal | Layout | Result | First input | First s | Inputs | Wait s | Total s | Observation |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Desktop | [Pass](round/j1d-14.jpg) | 125 31 | 7.5 | 26 | 0 | 141 | Draw first. Seven to Swim nearby. Turned at 7 m and kept home. Confirmed Swim on return. |
+| 1 | Phone | [Pass](round/j1p-17.jpg) | 124 29 | 6.5 | 24 | 1.25 | 156 | Draw first. Four to Swim now plus Keep here. Overshot with keyboard, corrected and saved facing shell. |
+| 1 | Landscape | [Pass](round/j1w-15.jpg) | 125 29 | 6.7 | 31 | 0 | 147 | Draw first. Seven to placement. Landmark list unresponsive, picked stone on map. Swam nearby, steered, kept home. Continue opened Build. |
+| 1 | Tablet | [Pass](round/j1t-22.jpg) | 124 29 | 6.7 | 42 | 0 | 183 | Draw first. Seven direct choices. Lost sight of rock, went back through map options, swam nearby and saved at 6 m. |
+| 2 | Desktop | [Partial](round/j2d-10.jpg) | 126 25 | 6.9 | 21 | 0 | 83 | Draw first. Four. Treetop tap corrected intersecting preview. Resumed exploring, flew camera away from stationary bird. |
+| 2 | Phone | [Partial](round/j2p-10.jpg) | 125 29 | 6 | 16 | 0 | 75 | Draw first. Four including Make 3D. Placed on pine, resumed exploring. Flew the camera away and left the bird behind. |
+| 2 | Landscape | [Pass](round/j2w-21.jpg) | 124 29 | 6.4 | 50 | 0 | 197 | Draw first. Seven. Position rejected spot, map lacked detail. Flew to canopy, kept, returned and flew away again. |
+| 2 | Tablet | [Partial](round/j2t-10.jpg) | 126 30 | 6.7 | 28 | 0 | 80 | Draw first. Five navigation taps. Tree targeted on entry. Saved, resumed exploring, flew camera to 31 m leaving bird behind. |
+| 3 | Desktop | [Pass](round/j3d-19.jpg) | 125 30 | 6.8 | 52 | 0 | 135 | Draw first. Four. Scroll limit, accidental drag and lost preview with Angle. Confirmed move to grass. |
+| 3 | Phone | [Pass](round/j3p-13.jpg) | 125 31 | 9.1 | 39 | 0 | 88 | Draw first. Six with confirmations. Moved hillside house to grass after backing out of excessive zoom. |
+| 3 | Landscape | [Pass](round/j3w-13.jpg) | 125 31 | 7.7 | 38 | 0 | 94 | Draw first. Four. Focus too close, zoomed back, adjusted between pine and shore. Confirmed move. |
+| 3 | Tablet | [Pass](round/j3t-12.jpg) | 126 30 | 7.3 | 46 | 0 | 97 | Draw first. Six. Moved clipped preview before saving on hill. Moved again to grass, checked zoomed out. |
+
+The landscape bird was saved at (4.87, 5.77) with Fly on the canopy. The other three players used Free flight after saving. All three correctly reported that the bird stayed behind. The prompt can be read as asking the explorer to fly alone. Keep the original scoring rule and the original prompt. Show what Free flight moves, keep the current power visible and give an example of how it can change.
+
+## Flight cues
+
+The first browser checks failed on missing cues. Keep Stay visible for a stationary drawing and show Fly as an example in the existing Powers button. Free flight now identifies the camera. A first caption shifted the controls by 8 px. Thirty arrival and camera checks passed after restoring alignment. Review also caught that showing only available powers could imply they were already active. Nine final checks included 320 px and verified the exact Fly state after Apply, then control of that same creation.

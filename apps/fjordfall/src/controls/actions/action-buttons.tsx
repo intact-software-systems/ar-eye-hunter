@@ -80,7 +80,16 @@ function AvatarActions({ input, hud, occupied, flight, context }: ActionButtonsP
                 {driving && lights && actionButton(input, 'KeyF', 'Lights')}
             </div>
             {loose?.undo && <button onClick={loose.undo}>Undo release</button>}
-            {flight && <button onClick={flight}>Free flight</button>}
+            {flight && (
+                <button
+                    aria-label="Free flight"
+                    aria-description="Camera only"
+                    onClick={flight}
+                    style={{ paddingBlock: 2, fontSize: 14, lineHeight: 1.1 }}
+                >
+                    <span>Free flight<br />Camera only</span>
+                </button>
+            )}
             {hud.whaleCabin && (
                 <button onClick={hud.whaleCabin.use}>
                     {hud.whaleCabin.place === 'dock' ? 'Board cabin' : 'Return to shore'}

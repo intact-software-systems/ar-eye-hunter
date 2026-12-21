@@ -132,6 +132,7 @@ test('returning from Quick build keeps Resume legible alongside Play and the Gui
     }
     await button(page, 'Resume play').click();
     await expect(button(page, 'Quick build')).toBeVisible();
+    await expect(button(page, 'Free flight').getByText(/camera/i)).toBeInViewport({ ratio: .98, timeout: 1200 });
 });
 
 test('a drawing made from Play can learn to fly directly after placement', async ({ page }) => {
@@ -144,11 +145,11 @@ test('a drawing made from Play can learn to fly directly after placement', async
     await button(page, 'Place in world').click();
     const powers = button(page, 'Powers');
     for (const stage of ['placement', 'arrival']) {
-        await expect(powers).toContainText('Stay', { timeout: 2000 });
+        await expect(powers).toHaveAccessibleDescription(/Stay/, { timeout: 2000 });
         for (const [width, height] of [[320, 568], [390, 780], [568, 320], [820, 1180]]) {
             await page.setViewportSize({ width, height });
             await expect(powers).toBeInViewport({ ratio: .98 });
-            await expect(powers.getByText('Stay')).toBeInViewport({ ratio: .98 });
+            await expect(powers.getByText(/Stay.*Fly/)).toBeInViewport({ ratio: .98, timeout: 1200 });
             expect(await powers.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
             const box = (await powers.boundingBox())!;
             expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
@@ -166,7 +167,8 @@ test('a drawing made from Play can learn to fly directly after placement', async
     await button(page, 'Fly').click();
     await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Apply changes').click();
-    await expect(powers).toContainText('Fly');
+    await expect(powers).toHaveAccessibleDescription('Fly');
+    await expect(powers.getByText('Fly', { exact: true })).toBeVisible();
     await button(page, 'Play with it').click();
     await expect(button(page, 'Ascend')).toBeVisible({ timeout: 2500 });
     await expect(button(page, 'Exit Creation 1')).toBeVisible({ timeout: 2500 });
