@@ -61,7 +61,7 @@ function observeRenewals(): void {
 
 function observeHealthShutdown(): void {
     const log = console.error;
-    console.error = (...messages: unknown[]) => {
+    console.error = (...messages) => {
         if (messages[0] === HEALTH_SHUTDOWN_MESSAGE) {
             writeEvent({ kind: 'health-shutdown', atEpochMs: Date.now() });
         }

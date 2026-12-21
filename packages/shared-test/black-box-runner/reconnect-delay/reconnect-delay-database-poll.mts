@@ -1,4 +1,5 @@
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import type { ReconnectDelayDatabaseSample } from './compute-reconnect-delay-instants.ts';
 import { readReconnectDelayDatabaseSample } from './read-reconnect-delay-database-sample.mts';
@@ -25,7 +26,7 @@ export interface ReconnectDelayDatabasePoll {
 export function startReconnectDelayDatabasePoll(sql: PSqlSql, sessionId: string): ReconnectDelayDatabasePoll {
     const samples: ReconnectDelayDatabaseSample[] = [];
     let stopped = false;
-    let failure: unknown;
+    let failure: Error | undefined;
     const running = (async () => {
         let oldHolderId: string | null = null;
         while (!stopped) {
@@ -35,8 +36,8 @@ export function startReconnectDelayDatabasePoll(sql: PSqlSql, sessionId: string)
             await Bun.sleep(RECONNECT_DELAY_DATABASE_POLL_INTERVAL_MS);
         }
     })();
-    running.catch((error: unknown) => {
-        failure = error;
+    running.catch((error) => {
+        failure = toError(error);
     });
     return {
         samples,

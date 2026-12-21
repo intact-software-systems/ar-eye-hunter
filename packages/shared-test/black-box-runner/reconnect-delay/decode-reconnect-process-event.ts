@@ -8,10 +8,11 @@ export type ReconnectProcessEvent =
     | Readonly<{ kind: 'socket-open' | 'socket-close'; atEpochMs: number; sessionId: string; }>;
 
 export function decodeReconnectProcessEvent(line: string): Either<Error, ReconnectProcessEvent> {
-    return Try.compute(() => toReconnectProcessEvent(requireRecord(JSON.parse(line), 'reconnect process event')));
+    return Try.compute(() => decodeReconnectProcessEventValue(JSON.parse(line)));
 }
 
-function toReconnectProcessEvent(value: Record<string, unknown>): ReconnectProcessEvent {
+function decodeReconnectProcessEventValue(json: unknown): ReconnectProcessEvent {
+    const value = requireRecord(json, 'reconnect process event');
     const { kind, atEpochMs } = value;
     requireEpoch(atEpochMs, 'reconnect process event time');
     switch (kind) {

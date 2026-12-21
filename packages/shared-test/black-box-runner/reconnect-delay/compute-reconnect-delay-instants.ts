@@ -62,20 +62,36 @@ export interface ReconnectDelayInstant {
 
 type Instants = Readonly<Record<ReconnectDelayInstantName, ReconnectDelayInstant | null>>;
 
-export function computeReconnectDelayInstants(
-    input: ReconnectDelayInstantsInput
-): Readonly<{ offsetMs: number; instants: Instants; }> {
+export interface ReconnectDelayInstants {
+    /** Median of harness clock minus database clock over the samples. */
+    readonly offsetMs: number;
+    readonly instants: Instants;
+}
+
+interface ToInstantInput {
+    readonly clock: ReconnectDelayInstant['clock'];
+    readonly observedAtEpochMs: number;
+    /** Added to a database instant to put it on the harness clock; zero for the harness's and the old process's. */
+    readonly offsetMs: number;
+    readonly how: string;
+}
+
+export function computeReconnectDelayInstants(input: ReconnectDelayInstantsInput): ReconnectDelayInstants {
     const offsetMs = computeMedian(input.samples.map((sample) => sample.harnessEpochMs - sample.databaseEpochMs));
     const harness = (kind: ReconnectHarnessEvent['kind'], how: string) => {
         const event = input.harnessEvents.find((candidate) => candidate.kind === kind);
-        return event === undefined ? null : toInstant('harness', event.atEpochMs, 0, how);
+        return event === undefined
+            ? null
+            : toInstant({ clock: 'harness', observedAtEpochMs: event.atEpochMs, offsetMs: 0, how });
     };
     const oldProcess = (kind: ReconnectProcessEvent['kind'], how: string) => {
         const event = input.oldProcessEvents.find((candidate) =>
             candidate.kind === kind &&
             (!('sessionId' in candidate) || candidate.sessionId === input.identities.sessionId)
         );
-        return event === undefined ? null : toInstant('old-process', event.atEpochMs, 0, how);
+        return event === undefined
+            ? null
+            : toInstant({ clock: 'old-process', observedAtEpochMs: event.atEpochMs, offsetMs: 0, how });
     };
     const faultStarted = input.case === 'gone'
         ? harness('fault-started', 'the harness sent SIGKILL to the old process')
@@ -128,7 +144,12 @@ function toOldLeaseExpiry(
         ?.oldHolderLeaseExpiresAtEpochMs;
     return expiry === undefined || expiry === null
         ? null
-        : toInstant('database', expiry, offsetMs, 'the old holder\'s last lease expiry the database held');
+        : toInstant({
+            clock: 'database',
+            observedAtEpochMs: expiry,
+            offsetMs,
+            how: 'the old holder\'s last lease expiry the database held'
+        });
 }
 
 function toDatabaseInstant(
@@ -136,15 +157,12 @@ function toDatabaseInstant(
     offsetMs: number,
     how: string
 ): ReconnectDelayInstant | null {
-    return sample === undefined ? null : toInstant('database', sample.databaseEpochMs, offsetMs, how);
+    return sample === undefined
+        ? null
+        : toInstant({ clock: 'database', observedAtEpochMs: sample.databaseEpochMs, offsetMs, how });
 }
 
-function toInstant(
-    clock: ReconnectDelayInstant['clock'],
-    observedAtEpochMs: number,
-    offsetMs: number,
-    how: string
-): ReconnectDelayInstant {
+function toInstant({ clock, observedAtEpochMs, offsetMs, how }: ToInstantInput): ReconnectDelayInstant {
     return { atEpochMs: observedAtEpochMs + offsetMs, clock, observedAtEpochMs, how };
 }
 
