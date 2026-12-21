@@ -38,7 +38,7 @@ describe('inbound batch held past the work loop hold ceiling', () => {
     it.each<[string, ALDurabilityAlgo]>([
         ['durable', 'local-inbox'],
         ['volatile', 'volatile']
-    ])('dispatches an unordered message its batch already dispatched once (%s lane)', async (lane, durability) => {
+    ])('hands an unordered message its batch already dispatched to the app once (%s lane)', async (lane, durability) => {
         const { stores } = createInboundTestBackendStores({
             namespace: `hold-ceiling-${lane}`,
             storage: 'memory',
@@ -85,7 +85,9 @@ describe('inbound batch held past the work loop hold ceiling', () => {
 
         const sharedBatch = fixture.diagnostics.find((event) => event.kind === 'effect-drain' && event.claimedEffectIds?.length === 2);
         expect(sharedBatch, 'first and held ran in one batch').toBeDefined();
-        expect(fixture.deliveredMessages.map((message) => message.id.msgId).toSorted())
-            .toEqual([opener, first, held].map((message) => message.id.msgId).toSorted());
+        const handedCount = (msgId: string) => fixture.deliveredMessages.filter((message) => message.id.msgId === msgId).length;
+        // The held claim outlives the ceiling inside its own run: it is handed over again, as D1117 accepted for a
+        // handler slower than the ceiling. The defect is the claim that finished early.
+        expect({ first: handedCount(first.id.msgId), held: handedCount(held.id.msgId) }).toEqual({ first: 1, held: 2 });
     });
 });

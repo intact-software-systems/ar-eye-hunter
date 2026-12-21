@@ -316,6 +316,8 @@ interface ALWorkSettledRun<TSuccession> {
 /** The mutable batch records and source start used while selecting and running its claims. */
 interface ALWorkClaimedRunInput {
     readonly releases: ALWorkRelease[];
+    /** Scratch option 2: the releases written as each claim finished. */
+    readonly released: ALWorkRelease[];
     readonly progress: ALWorkBatchReport.Progress;
     readonly deferObservation: ALWorkObservationDeferral | undefined;
     readonly batchStartedAtMs: number;
@@ -694,11 +696,13 @@ export class ALWorkLoop<TSuccession = never> {
             return { progress, run: undefined, startedAtMs, completedKeys: new Set() };
         }
         const releases: ALWorkRelease[] = [...await this.finalizeExhaustedWork(progress)];
+        const released: ALWorkRelease[] = [];
         let run: ALWorkClaimedRun | undefined;
         try {
             if (!this.shutdown.signal.aborted) {
                 run = await this.runClaimedWork({
                     releases,
+                    released,
                     progress,
                     deferObservation,
                     batchStartedAtMs: startedAtMs,
@@ -713,7 +717,7 @@ export class ALWorkLoop<TSuccession = never> {
             await this.flushReleases(releases, progress);
         }
         report.end(run === undefined ? 'aborted' : 'drained');
-        return { progress, run, startedAtMs, completedKeys: toALWorkCompletedKeys(releases) };
+        return { progress, run, startedAtMs, completedKeys: toALWorkCompletedKeys([...released, ...releases]) };
     }
 
     /**
@@ -758,7 +762,8 @@ export class ALWorkLoop<TSuccession = never> {
             if (ran === undefined || this.rerunsExpedited(ran.release, queued, progress)) {
                 continue;
             }
-            releases.push(ran.release);
+            await this.writeReleases([ran.release], progress);
+            input.released.push(ran.release);
             await this.queueSuccessors(ran, queued, input);
         }
         return this.shutdown.signal.aborted ? undefined : run;
@@ -967,12 +972,29 @@ export class ALWorkLoop<TSuccession = never> {
         // Every claim still held that is not retained is one this batch threw past: renewing it would hold its row for
         // the process's life.
         this.leases.dropUnretained();
-        await port.releaseAll(owed);
+        if (owed.length > 0) {
+            await port.releaseAll(owed);
+        }
         const endedAtMs = clock.nowMs();
-        progress.releaseDurationMs = computeALWorkElapsedMs(startedAtMs, endedAtMs);
+        progress.releaseDurationMs += computeALWorkElapsedMs(startedAtMs, endedAtMs);
         if (releases.length > 0) {
             storageHealth?.recordRecoveryPoint(endedAtMs);
         }
+    }
+
+    /** Scratch option 2: writes a finished claim's release at once, one queue write per claim. */
+    private async writeReleases(
+        releases: readonly ALWorkRelease[],
+        progress: ALWorkBatchReport.Progress
+    ): Promise<void> {
+        const { clock, port } = this.dependencies;
+        const startedAtMs = clock.nowMs();
+        const { owed, lost } = await this.leases.takeReleases(releases);
+        subtractALWorkLostOutcomes(progress, lost);
+        if (owed.length > 0) {
+            await port.releaseAll(owed);
+        }
+        progress.releaseDurationMs += computeALWorkElapsedMs(startedAtMs, clock.nowMs());
     }
 
     /**
