@@ -39,6 +39,11 @@
 
 .exploration-map button.primary {
     background: var(--ui-primary, var(--mint));
+}
+
+.map-travel {
+    display: flex;
+    gap: 4px;
     grid-area: guide;
 }
 
@@ -185,7 +190,7 @@
 }
 
 @media (orientation: portrait) {
-    .play:has(.swim-actions) .play-guidance:has(.waypoint) {
+    .play:has(.swim-actions):not(:has(.home-spot)) .play-guidance:has(.waypoint) {
         top: max(112px, calc(env(safe-area-inset-top) + 104px));
     }
 
@@ -194,11 +199,26 @@
     }
 }
 
-@media (orientation: landscape) and (max-width: 700px) {
-    .play:has(.hud.top > button:nth-child(3)):has(.swim-actions) .play-guidance {
+@media (orientation: landscape) and (max-height: 480px) {
+    /* The swimmer's actions share this row on the right, even above the compact button breakpoint. */
+    .play:has(.home-spot):has(.swim-actions) .play-guidance {
         top: max(60px, calc(env(safe-area-inset-top) + 52px));
         left: max(60px, calc(env(safe-area-inset-left) + 52px));
         transform: none;
-        max-width: calc(100% - 264px);
+        max-width: calc(100% - var(--swim-reserve, 332px) - env(safe-area-inset-left) - env(safe-area-inset-right));
     }
+}
+
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
+    .play:has(.home-spot):has(.swim-actions) .play-guidance {
+        --swim-reserve: 272px;
+    }
+}
+
+.map-travel button {
+    flex: 1;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 2px;
+    white-space: normal;
 }

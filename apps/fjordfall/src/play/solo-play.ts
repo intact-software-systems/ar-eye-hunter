@@ -45,6 +45,7 @@ import {
 import { simulate } from './session/simulate.ts';
 import { SimulationState } from './session/simulation-state.ts';
 import { steeredHome } from './session/steered-home.ts';
+import { swimNear } from './session/swim-near.ts';
 import { FishMeal } from './swimming/fish-meal.ts';
 import type { SwimmerView } from './swimming/swimmer-view.ts';
 import { exitVehicle } from './travel/vehicle-interaction.ts';
@@ -389,6 +390,9 @@ export class SoloPlay {
         return true;
     }
 
+    swimNear(view: SwimmerView, target: GroundPoint) {
+        return swimNear(this.session, view, target);
+    }
     steeredHome(item: WorldObject, view: SwimmerView | undefined) {
         return steeredHome(this.session, item, view);
     }

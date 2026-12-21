@@ -97,3 +97,14 @@ it('moves a group with the steered member and preserves relative facing between 
     expect(moved.objects[0]).toMatchObject({ id: 'flag', group: 'flag', turns: 1, headingOffset: Math.PI / 6 });
     expect(validateWorld(moved)).toEqual([]);
 });
+
+it('swims to a map point without leaving the permitted area or changing home', () => {
+    const play = new SoloPlay(lake);
+    const steering = { id: fish.id, mode: 'Become' as const };
+    const shore = { x: -5, z: 0 };
+    expect(play.swimNear(steering, shore).left).toContain('closer to home');
+    expect(play.advance(0, idleInput, steering).poses[0]).toMatchObject({ x: 2, z: 0 });
+    expect(play.swimNear(steering, { x: 0, z: 2 }).right).toEqual({ x: 0, z: 2 });
+    expect(play.advance(0, idleInput, steering).poses[0]).toMatchObject({ x: 0, z: 2 });
+    expect(lake.objects[0]).toMatchObject({ x: 2, z: 0 });
+});

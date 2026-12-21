@@ -25,6 +25,7 @@ interface ExplorationMapProps {
     readonly input: PlayerInput;
     readonly world: FjordWorld;
     readonly navigation: Navigation;
+    readonly swimNear: ((target: GroundPoint) => string | undefined) | undefined;
 }
 
 interface MapPanelProps extends ExplorationMapProps {
@@ -93,9 +94,10 @@ export function ExplorationMap(props: ExplorationMapProps) {
     );
 }
 
-function MapPanel({ input, world, navigation, snapshot, close }: MapPanelProps) {
+function MapPanel({ input, world, navigation, snapshot, close, swimNear }: MapPanelProps) {
     const dialog = usePlayDialog(input);
     const selection = useMapSelection(world, navigation, snapshot);
+    const [failure, report] = useState<{ point: Waypoint; message: string; }>();
     const { area, selected, outside, mark, updatePin, state } = selection;
     const { here } = snapshot;
 
@@ -117,7 +119,7 @@ function MapPanel({ input, world, navigation, snapshot, close }: MapPanelProps) 
             </div>
             <div className="map-layout">
                 <MapSurface world={world} snapshot={selection.snapshot} area={area} selected={selected} mark={mark} />
-                {outside
+                {failure && failure.point === selected ? <small role="alert">{failure.message}</small> : outside
                     ? <small role="alert">Outside the cove. Choose a point closer to the bridge.</small>
                     : <small role="status">{pinInstruction(area, here, selected)}</small>}
                 <div className="map-options">
@@ -132,9 +134,45 @@ function MapPanel({ input, world, navigation, snapshot, close }: MapPanelProps) 
                         />
                     )}
                 </div>
-                <button className="primary" disabled={!selected || outside} onClick={guide}>Guide me</button>
+                <MapTravel
+                    selected={outside ? undefined : selected}
+                    swimNear={swimNear}
+                    report={report}
+                    guide={guide}
+                />
             </div>
         </dialog>
+    );
+}
+
+interface MapTravelProps {
+    readonly selected: Waypoint | undefined;
+    readonly swimNear: ExplorationMapProps['swimNear'];
+    readonly report: (failure: { point: Waypoint; message: string; }) => void;
+    readonly guide: () => void;
+}
+
+function MapTravel({ selected, swimNear, report, guide }: MapTravelProps) {
+    return (
+        <div className="map-travel">
+            <button className="primary" disabled={!selected} onClick={guide}>Guide me</button>
+            {swimNear && selected && !selected.object && (
+                <button
+                    className="primary"
+                    onClick={() => {
+                        const message = swimNear(selected);
+                        if (message) {
+                            report({ point: selected, message });
+                        }
+                        else {
+                            guide();
+                        }
+                    }}
+                >
+                    Swim nearby
+                </button>
+            )}
+        </div>
     );
 }
 

@@ -105,6 +105,7 @@ interface PlaySessionState {
     readonly become: (item: WorldObject | undefined) => boolean;
     readonly currentForm: () => WorldObject | undefined;
     readonly steeredHome: (item: WorldObject) => WorldObject | string;
+    readonly swimNear: (target: GroundPoint) => string | undefined;
     readonly gesture: (name: ExplorerGesture) => void;
     readonly selectShot: (shot: TripShot, subject?: string) => void;
     readonly changeEffect: (control: WorldEffectControl) => void;
@@ -132,20 +133,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     const [subject, selectSubject] = useState<string>();
     const { resident, quiet } = useSessionResident(props, solo, hud.shore);
     useEffect(
-        () =>
-            startSession({
-                audio,
-                studio,
-                canvas,
-                scene,
-                demo,
-                returnToPlay,
-                input,
-                watch,
-                publish: setHud,
-                solo,
-                selectSubject
-            }),
+        () => startSession({ ...props, input, watch, publish: setHud, solo, selectSubject }),
         [audio, studio, canvas, scene, input, demo, watch, reset, returnToPlay]
     );
     const onFoot = !hud.driving && !mode && (!hud.trip || hud.trip.shot === 'Steady');
@@ -161,28 +149,10 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     });
     const friend = companion && 'bond' in companion ? companion : undefined;
     const invitation = useFriendInvitation({ scene, reset, friend });
-    function goHome() {
-        const { world, testing } = studio.snapshot();
-        if (solo.current && !studio.room && !testing && !demo) {
-            const swimmer = input.view === 'Fly' ? undefined : input.view;
-            const visiting = subject && world.objects.some((item) => item.id === subject && item.swim);
-            const travelling = !world.game && (hud.driving || swimmer || visiting);
-            const adventure = !!(adventureFor(world) || challengeName(world));
-            if (travelling || adventure) {
-                returnToPlay?.suspend({
-                    world,
-                    play: solo.current,
-                    adventure,
-                    swimmer,
-                    subject,
-                    progress: hud.game?.progress
-                });
-            }
-        }
-        props.home?.();
-    }
     return {
-        home: props.home && !studio.snapshot().testing ? goHome : props.home,
+        home: props.home && !studio.snapshot().testing
+            ? () => goHome({ props, solo, input, subject, hud })
+            : props.home,
         subject,
         companion,
         onFoot,
@@ -199,6 +169,36 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
         },
         restart: () => setReset((value) => value + 1)
     };
+}
+
+interface HomeDeparture {
+    readonly props: SessionProps;
+    readonly solo: SessionDependencies['solo'];
+    readonly input: PlayerInput;
+    readonly subject: string | undefined;
+    readonly hud: Display;
+}
+
+function goHome({ props, solo, input, subject, hud }: HomeDeparture) {
+    const { studio, demo, returnToPlay } = props;
+    const { world, testing } = studio.snapshot();
+    if (solo.current && !studio.room && !testing && !demo) {
+        const swimmer = input.view === 'Fly' ? undefined : input.view;
+        const visiting = subject && world.objects.some((item) => item.id === subject && item.swim);
+        const travelling = !world.game && (hud.driving || swimmer || visiting);
+        const adventure = !!(adventureFor(world) || challengeName(world));
+        if (travelling || adventure) {
+            returnToPlay?.suspend({
+                world,
+                play: solo.current,
+                adventure,
+                swimmer,
+                subject,
+                progress: hud.game?.progress
+            });
+        }
+    }
+    props.home?.();
 }
 
 function createPlayActions(
@@ -224,6 +224,17 @@ function createPlayActions(
     }
     return {
         become: (item: WorldObject | undefined) => solo.current?.become(item) ?? false,
+        swimNear: (target: GroundPoint) => {
+            const view = input.view;
+            if (!solo.current || !view || view === 'Fly') {
+                return 'Take control of a swimmer first.';
+            }
+            const result = solo.current.swimNear(view, target);
+            if (result.right) {
+                input.steeringSamples++;
+            }
+            return result.left;
+        },
         currentForm: () => solo.current?.form,
         selectShot: (shot: TripShot, subject?: string) => solo.current?.tripCamera.select(shot, subject),
         changeEffect,

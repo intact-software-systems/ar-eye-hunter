@@ -234,7 +234,12 @@ function PlayNavigation(
     return (
         <div className="hud play-navigation">
             {canAdjust && !controls.quiet && !world.game && rate !== 0 && (
-                <ExplorationMap input={input} world={world} navigation={input.navigation} />
+                <ExplorationMap
+                    input={input}
+                    world={world}
+                    navigation={input.navigation}
+                    swimNear={controls.mode === 'Become' ? session.swimNear : undefined}
+                />
             )}
             {session.companion && (rate !== 0 || session.companion.forgetFailed) && (
                 <DrawingInvitation studio={studio} input={input} remember={session.remember}>
