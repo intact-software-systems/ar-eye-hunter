@@ -377,6 +377,20 @@ the store first, so a row-field change between the builds never meets a row of t
 #1195's buffered slot, whose stored `delivery` now also needs `untilMs`, is one, refused per row by
 its decoder as this rule states and not exercised here.
 
+A fifth run, on the real pair with no schema change (`--same-schema`: `main` as it deploys today),
+shows what the new build does with the previous build's rows, in all three engines. The new tab read
+the previous database with no reclaim and no failing health. Every open tab was told
+`server-build-newer`, 7.8 s to 13.0 s after the new build answered, and every durable send after the
+deploy was acknowledged (47 ms to 76 ms). An old tab whose new tab logged in as another user then
+sent as that user: acknowledged in Chromium and WebKit, refused `membership-fenced` in Firefox. That
+is #1222's session behaviour, with no reclaim in its way.
+
+Found, read from code and not run: #1195 changed a stored row's shape, an owned buffered slot's
+`delivery`, without a schema change. On a page that held such a slot at its reload, copies on that
+ordered track are dropped with no notice until the slot expires and the 60 s sweep deletes it, and
+"Drop it and tell the app" does not cover it. The script writes no buffered slot. The finding and
+its open questions are under [Upgrade skew](./rallar-alm-limits.md#upgrade-skew).
+
 What it does not show: the platform's own apps reloading at their safe points (the rehearsal tab
 only records the signal); a page of the new build against the API of the previous build, the
 window between the Cloudflare publish and the Hetzner rollout; more than one API process, or a
@@ -388,12 +402,13 @@ build). Dispatch **Deploy Hetzner Controller** for the release. Record whether t
 itself at its safe point, the builds before and after, and how long after the rollout. A release
 that does not change `AL_ADMISSION_SCHEMA_ID` shows the signal and the reload only, not the reclaim.
 
-| Date       | Previous build                    | New build                                                                      | What was checked                                                                                                              | Result                                                            | Link                                                                        |
-| ---------- | --------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| 2026-12-21 | `main` `595cec6b41` (holds #1205) | `2fe3e30b96`: `595cec6b41` with `AL_ADMISSION_SCHEMA_ID` changed, local        | Local script, one PostgreSQL, Chromium, WebKit and Firefox: the signal, sends across the deploy, the reclaim and `superseded` | 7 of 7 checks passed in each of two runs (script at `47fd6abd51`) | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
-| 2026-12-21 | `main` `595cec6b41` (holds #1205) | `2fe3e30b96`, as above                                                         | The same, with the final script                                                                                               | 8 of 8 checks passed                                              | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
-| 2026-12-21 | `84b353ee88` (#1205's merge)      | `bc0aab0bae`: `main` `7463ca0023` with `AL_ADMISSION_SCHEMA_ID` changed, local | The same, with the final script, across #1195, #1217 and #1218                                                                | 8 of 8 checks passed                                              | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
-|            |                                   |                                                                                | Hosted: the maintainer's next real Hetzner deploy                                                                             | Not recorded                                                      |                                                                             |
+| Date       | Previous build                    | New build                                                                      | What was checked                                                                                                              | Result                                                                                                                 | Link                                                                        |
+| ---------- | --------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| 2026-12-21 | `main` `595cec6b41` (holds #1205) | `2fe3e30b96`: `595cec6b41` with `AL_ADMISSION_SCHEMA_ID` changed, local        | Local script, one PostgreSQL, Chromium, WebKit and Firefox: the signal, sends across the deploy, the reclaim and `superseded` | 7 of 7 checks passed in each of two runs (script at `47fd6abd51`)                                                      | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
+| 2026-12-21 | `main` `595cec6b41` (holds #1205) | `2fe3e30b96`, as above                                                         | The same, with the final script                                                                                               | 8 of 8 checks passed                                                                                                   | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
+| 2026-12-21 | `84b353ee88` (#1205's merge)      | `bc0aab0bae`: `main` `7463ca0023` with `AL_ADMISSION_SCHEMA_ID` changed, local | The same, with the final script, across #1195, #1217 and #1218                                                                | 8 of 8 checks passed                                                                                                   | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
+| 2026-12-21 | `84b353ee88` (#1205's merge)      | `main` `7463ca0023` as it is, no schema change (`--same-schema`)               | What a deploy of `main` does today: stored rows, sends, health                                                                | 6 of 8; the two reclaim checks fail by design: no reclaim, no failing health, every send after the deploy acknowledged | [#1221](https://github.com/intact-software-systems/ar-eye-hunter/pull/1221) |
+|            |                                   |                                                                                | Hosted: the maintainer's next real Hetzner deploy                                                                             | Not recorded                                                                                                           |                                                                             |
 
 ## State
 

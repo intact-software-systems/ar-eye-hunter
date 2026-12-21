@@ -597,7 +597,11 @@ async function runRehearsal(
  * The run's serving and the two checkout roots from its arguments and environment, refused before anything is built
  * or started when it cannot run.
  */
-function readRunOptions(): Readonly<{ serving: RehearsalServing; roots: RehearsalPair; }> {
+/**
+ * `--same-schema` runs a deploy that keeps `AL_ADMISSION_SCHEMA_ID`, as a real release mostly does: the record then
+ * shows what the new build does with the previous build's stored rows, and the reclaim checks fail by design.
+ */
+function readRunOptions(): Readonly<{ serving: RehearsalServing; roots: RehearsalPair; sameSchema: boolean; }> {
     const { values: options } = parseArgs({
         options: {
             previous: { type: 'string' },
@@ -605,7 +609,8 @@ function readRunOptions(): Readonly<{ serving: RehearsalServing; roots: Rehearsa
             'api-port': { type: 'string', default: '19690' },
             'spa-port': { type: 'string', default: '19691' },
             'artifact-dir': { type: 'string', default: 'tmp/alm-upgrade-rehearsal' },
-            browsers: { type: 'string', default: 'chromium,webkit,firefox' }
+            browsers: { type: 'string', default: 'chromium,webkit,firefox' },
+            'same-schema': { type: 'boolean', default: false }
         }
     });
     assert.ok(options.previous && options.new, 'Pass --previous=<checkout> and --new=<checkout>.');
@@ -625,7 +630,8 @@ function readRunOptions(): Readonly<{ serving: RehearsalServing; roots: Rehearsa
             spaBaseUrl: `http://127.0.0.1:${spaPort}`,
             artifactDir
         },
-        roots: { previous: options.previous, next: options.new }
+        roots: { previous: options.previous, next: options.new },
+        sameSchema: options['same-schema']
     };
 }
 
@@ -633,7 +639,7 @@ function readRunOptions(): Readonly<{ serving: RehearsalServing; roots: Rehearsa
  * Both checkouts' builds and schema ids, refused before any build when the new build is not later or keeps the schema
  * id; then each SPA built and each browser runtime bundled.
  */
-async function createRehearsalBuilds(roots: RehearsalPair): Promise<RehearsalBuilds> {
+async function createRehearsalBuilds(roots: RehearsalPair, sameSchema: boolean): Promise<RehearsalBuilds> {
     const previous = readBuild(roots.previous);
     const next = readBuild(roots.next);
     assert.ok(
@@ -641,7 +647,12 @@ async function createRehearsalBuilds(roots: RehearsalPair): Promise<RehearsalBui
         'The new build must be committed after the previous.'
     );
     const schemaIds = { previous: await readSchemaId(previous), next: await readSchemaId(next) };
-    assert.notEqual(schemaIds.previous, schemaIds.next, 'The new build must bump AL_ADMISSION_SCHEMA_ID.');
+    if (sameSchema) {
+        assert.equal(schemaIds.previous, schemaIds.next, 'With --same-schema both builds keep AL_ADMISSION_SCHEMA_ID.');
+    }
+    else {
+        assert.notEqual(schemaIds.previous, schemaIds.next, 'The new build must bump AL_ADMISSION_SCHEMA_ID.');
+    }
     buildSpa(previous);
     buildSpa(next);
     const runtimes = { previous: await bundleRehearsalRuntime(previous), next: await bundleRehearsalRuntime(next) };
@@ -664,7 +675,10 @@ async function writeRehearsalRecord(input: RehearsalRunInput, run: RehearsalRun)
 }
 
 const options = readRunOptions();
-const input: RehearsalRunInput = { ...options.serving, ...await createRehearsalBuilds(options.roots) };
+const input: RehearsalRunInput = {
+    ...options.serving,
+    ...await createRehearsalBuilds(options.roots, options.sameSchema)
+};
 await mkdir(input.artifactDir, { recursive: true });
 const processes: RehearsalProcesses = { apis: [], spas: [], browsers: [], interruptedBy: null };
 initInterruptStop(processes);
