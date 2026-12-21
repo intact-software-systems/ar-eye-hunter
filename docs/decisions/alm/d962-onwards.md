@@ -6988,10 +6988,11 @@ option texts were the drafted options with their costs. The shortened wording sh
   earlier than the claim's first lease end; the dequeue hold still ends at the first lease end.
   It does not turn the two red `rtc` observation cells green, as the card says; hosted run
   50712297997 at `7583439500` sent 4 of 4 late claims, against 16 of 16 refused on `main`. A
-  batch held past its claims' last renewal, about 50 to 55 s after its reservation, below the 60 s
-  hold ceiling, sends a claim it already finished again, on `main` alike (#1227); this change
-  can widen that, since a send it no longer refuses is then exposed too (not measured). The
-  findings that led to it, read from the run's artifacts and from the code at `7463ca0023`.
+  batch held past the renewal at which its claims lapse, about 50 to 55 s after its reservation
+  (no renewal carries a lease past the 60 s hold ceiling), sends a claim it already finished
+  again, on `main` alike (#1227); this change can widen that, since a send it no longer refuses
+  is then exposed too (not measured). The findings that led to it, read from the run's artifacts
+  and from the code at `7463ca0023`.
   Times count from each cell's first command (`buffered-track-drains` 1797794536367,
   `relayed-gap-renewal` 1797794160835, epoch ms), so they run about 0.5 s earlier than D1129's
   figures for the same run.

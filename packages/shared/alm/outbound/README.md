@@ -1902,7 +1902,7 @@ attempt expires at the earlier of the message deadline and its durable claim lea
 That lease end is the claim's, as last renewed while held, read as the carrier
 submits; it is never earlier than the claim's first lease end. The dequeue hold
 still ends at the first lease end. A copy the native queue holds keeps the lease end
-read at its submission; the lane's `reliable` channel queues none (`drop-new`), so a
+read at its submission; the default `reliable` channel queues none (`drop-new`), so a
 backpressured send is deferred and reads the lease again at its next attempt.
 An attempt lease ending before the message deadline permits another attempt with
 the same identity; it does not expire the logical message. Settlement carries factual
