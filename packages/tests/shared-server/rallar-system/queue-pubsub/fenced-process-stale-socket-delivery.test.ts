@@ -43,26 +43,11 @@ describe('SCRATCH a fenced process\'s cluster delivery to a session that reconne
         cluster.surviving.connect('session-1', 'generation-1-new');
         const row = cluster.createSnapshotRow({ sessionId: 'session-1', generationId: 'generation-1-new' });
 
-        const healthFailure = Promise.withResolvers<never>();
-        const inFlightQueueWork = Promise.withResolvers<void>();
-        const shutdown = stopApiOnRtcTopologyDeliveryHealthFailure({
-            healthFailure: healthFailure.promise,
-            onHealthFailure: () => undefined,
-            stopReceivingClusterNotices: () => cluster.frozen.stopReceivingClusterNotices(),
-            // InboxOutboxEngine.stop joins the tasks it has in flight (inbox-outbox-engine.ts:172-186).
-            stopQueueWorkers: () => inFlightQueueWork.promise,
-            closeWebSockets: () => cluster.frozen.socketServer.stopAcceptingConnections(1012, 'rtc-topology-delivery-lease-lost'),
-            stopBackgroundTasks: () => undefined,
-            shutdownHttp: async () => undefined,
-            onShutdownStepFailure: () => undefined
-        });
-        healthFailure.reject(new Error('the lease ran out by the process\'s own clock'));
-        await flushTurns();
+        const shutdown = await startLeaseLossShutdown(cluster.frozen);
         const framesAtFence = staleSocket.sent.length;
 
         await cluster.deliverFromSurvivingProcess(row);
-        inFlightQueueWork.resolve();
-        await shutdown;
+        await shutdown.finishJoin();
 
         expect({
             framesAfterFence: staleSocket.sent.length - framesAtFence,
@@ -70,6 +55,30 @@ describe('SCRATCH a fenced process\'s cluster delivery to a session that reconne
         }).toEqual({
             framesAfterFence: 0,
             staleSocketClosedWith: { code: 1012, reason: 'rtc-topology-delivery-lease-lost' }
+        });
+    });
+
+    it('delivers the session\'s rows to its replacement connection while the fenced process joins its queue work, whichever process dequeues them', async () => {
+        const cluster = await createFrozenProcessCluster();
+        const staleSocket = cluster.frozen.connect('session-1', 'generation-1-old');
+        const reconnectedSocket = cluster.surviving.connect('session-1', 'generation-1-new');
+        const session = { sessionId: 'session-1', generationId: 'generation-1-new' };
+
+        const shutdown = await startLeaseLossShutdown(cluster.frozen);
+        const framesAtFence = staleSocket.sent.length;
+        // A row the surviving process commits and dequeues itself.
+        await cluster.deliverFromSurvivingProcess(cluster.createSnapshotRow(session, 'connect-on-surviving'));
+        // A row the frozen process's in-flight AppInbox work commits during the join, which its own WS outbox worker
+        // dequeues before the join ends: it publishes the cluster notice before its local send finds no open socket.
+        await cluster.deliverFromFrozenProcess(cluster.createSnapshotRow(session, 'committed-during-join'));
+        await shutdown.finishJoin();
+
+        expect({
+            staleFramesAfterFence: staleSocket.sent.length - framesAtFence,
+            reconnectedSocket: reconnectedSocket.sent.map(toNamedGenerations)
+        }).toEqual({
+            staleFramesAfterFence: 0,
+            reconnectedSocket: [['session-1:generation-1-new'], ['session-1:generation-1-new']]
         });
     });
 
@@ -113,12 +122,15 @@ interface FrozenProcessCluster {
     readonly frozen: ClusterProcess;
     /** The process the browser reconnected to while the frozen one was stopped. */
     readonly surviving: ClusterProcess;
-    createSnapshotRow(session: SessionGeneration): ResourceEntry;
+    /** The connect's snapshot row; a distinct `commandId` gives the same session a second row. */
+    createSnapshotRow(session: SessionGeneration, commandId?: string): ResourceEntry;
     /**
      * The surviving process dequeues its committed row, sends it to its own sockets, and publishes the cluster notice;
      * the frozen process's pub/sub subscription then receives that notice.
      */
     deliverFromSurvivingProcess(row: ResourceEntry): Promise<void>;
+    /** The same, with the frozen process's WS outbox worker dequeuing the row and the surviving process receiving. */
+    deliverFromFrozenProcess(row: ResourceEntry): Promise<void>;
 }
 
 interface SessionGeneration {
@@ -135,13 +147,49 @@ async function createFrozenProcessCluster(): Promise<FrozenProcessCluster> {
     return {
         frozen,
         surviving,
-        createSnapshotRow: (session) => toClientSnapshotRow(session, nowEpochMs),
-        deliverFromSurvivingProcess: async (row) => {
-            const publishedBefore = surviving.bridge.published.length;
-            await stores.workQueue.enqueue(row);
-            await surviving.engine.runOnce();
-            await expect.poll(() => surviving.bridge.published.length).toBe(publishedBefore + 1);
-            await frozen.bridge.deliver(surviving.bridge.published.at(-1)!);
+        createSnapshotRow: (session, commandId) => toClientSnapshotRow(session, nowEpochMs, commandId),
+        deliverFromSurvivingProcess: async (row) => await deliverAcross(row, { from: surviving, to: frozen }),
+        deliverFromFrozenProcess: async (row) => await deliverAcross(row, { from: frozen, to: surviving })
+    };
+
+    async function deliverAcross(
+        row: ResourceEntry,
+        processes: { readonly from: StartedClusterProcess; readonly to: StartedClusterProcess; }
+    ): Promise<void> {
+        const publishedBefore = processes.from.bridge.published.length;
+        await stores.workQueue.enqueue(row);
+        await processes.from.engine.runOnce();
+        await expect.poll(() => processes.from.bridge.published.length).toBe(publishedBefore + 1);
+        await processes.to.bridge.deliver(processes.from.bridge.published.at(-1)!);
+    }
+}
+
+interface LeaseLossShutdown {
+    /** Lets the queue work the shutdown is joining settle, then waits for the shutdown to finish. */
+    finishJoin(): Promise<void>;
+}
+
+/** Starts the real lease-loss shutdown, whose queue-worker stop is still joining work, and waits past the fence. */
+async function startLeaseLossShutdown(process: ClusterProcess): Promise<LeaseLossShutdown> {
+    const healthFailure = Promise.withResolvers<never>();
+    const inFlightQueueWork = Promise.withResolvers<void>();
+    const shutdown = stopApiOnRtcTopologyDeliveryHealthFailure({
+        healthFailure: healthFailure.promise,
+        onHealthFailure: () => undefined,
+        stopReceivingClusterNotices: () => process.stopReceivingClusterNotices(),
+        // InboxOutboxEngine.stop joins the tasks it has in flight (inbox-outbox-engine.ts:172-186).
+        stopQueueWorkers: () => inFlightQueueWork.promise,
+        closeWebSockets: () => process.socketServer.stopAcceptingConnections(1012, 'rtc-topology-delivery-lease-lost'),
+        stopBackgroundTasks: () => undefined,
+        shutdownHttp: async () => undefined,
+        onShutdownStepFailure: () => undefined
+    });
+    healthFailure.reject(new Error('the lease ran out by the process\'s own clock'));
+    await flushTurns();
+    return {
+        finishJoin: async () => {
+            inFlightQueueWork.resolve();
+            await shutdown;
         }
     };
 }
@@ -212,10 +260,10 @@ class ClusterBridge implements QueueBoxPubSubBridge {
 }
 
 /** The connect's own `client-state.snapshot` row, unicast to the session it names, as the connect commits it. */
-function toClientSnapshotRow(session: SessionGeneration, nowEpochMs: number): ResourceEntry {
+function toClientSnapshotRow(session: SessionGeneration, nowEpochMs: number, commandId?: string): ResourceEntry {
     const snapshot = createClientSnapshot(session, nowEpochMs);
     const [row] = computeClientStateSyncEntries({
-        commandId: `connect-${session.sessionId}-${session.generationId}`,
+        commandId: commandId ?? `connect-${session.sessionId}-${session.generationId}`,
         aggregateRef: snapshot.principal,
         acceptedCausalRevision: snapshot.stateRevision,
         audience: {
