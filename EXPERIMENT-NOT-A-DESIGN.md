@@ -26,4 +26,5 @@ proposal, it must never be opened as a pull request for merge, and it must never
 Everything else is unchanged: every other notification, every fragmented or inbound-key notice, and every LISTEN still
 use PostgreSQL, and the receiver runs the same decode and `onNotice` path for a link frame as for a NOTIFY payload.
 The `rtc-signaling-relay` row keeps its fields: `publicationMs` of a `cluster-notice` row now times the socket write,
-and that row's `queryCount` is 0 (no query runs in its scope) instead of 1.
+and that row carries no `queryCount`, `queryPreSendMs` or
+`queryResponseMs` (no query runs in its scope) where it carried one query before.
