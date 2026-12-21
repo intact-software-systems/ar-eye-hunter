@@ -644,7 +644,12 @@ export class ALOutboundStoreLane<TPrepared> {
                 return await this.replayControlAdmission(effect, effect.payload);
             case 'send-prepared':
                 evidence?.recordStage('send');
-                return await this.runPreparedSend(effect, effect.payload, deferObservation);
+                return await this.runPreparedSend({
+                    effect,
+                    payload: effect.payload,
+                    claim: observed.claim,
+                    deferReceiptObservation: deferObservation
+                });
             case 'ack-timeout':
                 await this.repairAdmission.retryPendingAck(effect.payload.msgId);
                 return { status: 'completed' };
@@ -701,12 +706,13 @@ export class ALOutboundStoreLane<TPrepared> {
         return undefined;
     }
 
-    /** One attempt on one prepared copy: the attempt is stated before its carrier can settle it. */
-    private async runPreparedSend(
-        effect: ALOutboundEffectSnapshot<TPrepared>,
-        payload: Extract<ALOutboundDurableEffect<TPrepared>, { kind: 'send-prepared'; }>,
-        deferReceiptObservation: ALWorkObservationDeferral | undefined
-    ): Promise<ALWorkAttemptResult> {
+    /**
+     * One attempt on one prepared copy: the attempt is stated before its carrier can settle it. The carrier reads the
+     * claim's lease end as it submits, so an attempt that reaches its carrier after its first lease end still runs
+     * while the work loop holds the renewed claim.
+     */
+    private async runPreparedSend(send: ALOutboundPreparedSendAttempt<TPrepared>): Promise<ALWorkAttemptResult> {
+        const { effect, payload, claim, deferReceiptObservation } = send;
         const canonicalMessage = effect.canonicalMessage;
         if (!canonicalMessage) {
             throw new NonRetryableException('Prepared work has no canonical message');
@@ -730,7 +736,7 @@ export class ALOutboundStoreLane<TPrepared> {
                     deferReceiptObservation,
                     signal: AbortSignal.any([signal, this.work.getClaimSignal(effect.entry.key)]),
                     expiresAtMs: effect.expireAtTimestamp,
-                    leaseUntilMs: effect.leaseUntilMs
+                    getLeaseUntilMs: () => Math.max(claim.leaseUntilMs, this.work.getClaimLeaseUntilMs(claim))
                 },
                 attempts: effect.attempts
             });
@@ -817,6 +823,14 @@ export class ALOutboundStoreLane<TPrepared> {
 }
 
 /** The admissions one lane runs over its own store pair and work port. */
+/** One prepared send's attempt: its work, the claim it runs under, and how its receipt observation is deferred. */
+interface ALOutboundPreparedSendAttempt<TPrepared> {
+    readonly effect: ALOutboundEffectSnapshot<TPrepared>;
+    readonly payload: Extract<ALOutboundDurableEffect<TPrepared>, { kind: 'send-prepared'; }>;
+    readonly claim: ALWorkClaim;
+    readonly deferReceiptObservation: ALWorkObservationDeferral | undefined;
+}
+
 interface ALOutboundLaneAdmissions<TPrepared> {
     readonly dispatchAdmission: ALOutboundDispatchAdmission<TPrepared>;
     readonly repairAdmission: ALOutboundRepairAdmission<TPrepared>;
