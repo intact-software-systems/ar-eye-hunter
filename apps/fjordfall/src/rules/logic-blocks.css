@@ -1,3 +1,15 @@
+.inspector .logic-stack {
+    --block-gap: var(--panel-gap);
+    gap: var(--block-gap);
+}
+
+@media (max-height: 500px) {
+    .inspector .logic-stack {
+        --block-gap: var(--tool-gap);
+        padding: var(--tool-gap);
+    }
+}
+
 .logic-block {
     --edge: #65c7ec;
     position: relative;
@@ -13,13 +25,11 @@
     overflow-wrap: anywhere;
     width: 100%;
     border-left: 5px solid var(--edge);
-    padding-right: 30px;
-    scroll-margin-top: 52px;
+    scroll-margin-top: var(--tool-gap);
 }
 
 .logic-block > button > span {
-    position: absolute;
-    right: 12px;
+    margin-left: auto;
 }
 
 .logic-block > button[aria-expanded=true] { border-color: var(--edge); }
@@ -28,8 +38,8 @@
     content: '';
     position: absolute;
     left: 18px;
-    top: -12px;
-    height: 12px;
+    top: calc(-1 * var(--block-gap));
+    height: var(--block-gap);
     border-left: 3px solid var(--edge);
 }
 

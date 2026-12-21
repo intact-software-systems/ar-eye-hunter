@@ -1,11 +1,17 @@
-import { expect, test } from '@playwright/test';
-import { button, picture, place, worldFile } from './studio-controls.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
-test('build a conditional rule with logic blocks, switch views and reorder its actions', async ({ page }) => {
-    await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
-    await place(page);
-    await button(page, 'Advanced rules · 0').click();
+import {
+    button,
+    picture,
+    place,
+    worldFile
+} from './studio-controls.ts';
+
+async function reorderActions(page: Page) {
     await button(page, 'Add rule').click();
     const blocks = button(page, 'Logic blocks');
     await expect(blocks).toBeVisible({ timeout: 1500 });
@@ -30,7 +36,33 @@ test('build a conditional rule with logic blocks, switch views and reorder its a
     const add = (await button(page, 'Add action block').boundingBox())!;
     const save = (await button(page, 'Save rule').boundingBox())!;
     expect(add.y + add.height).toBeLessThanOrEqual(save.y);
-    await picture(page, 'logic');
+    for (const name of ['Add action block', 'Save rule']) {
+        const control = button(page, name);
+        await expect(control).toBeInViewport({ ratio: .99 });
+        expect(
+            await control.evaluate((node) => {
+                const { top, bottom, left, width } = node.getBoundingClientRect();
+                return [top + 2, bottom - 2].every((y) =>
+                    node.contains(document.elementFromPoint(left + width / 2, y))
+                );
+            }),
+            name
+        ).toBe(true);
+    }
+    await picture(page, 'logic-' + page.viewportSize()?.width);
+}
+
+test('build a conditional rule with logic blocks, switch views and reorder its actions', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await button(page, 'Advanced rules · 0').click();
+    await reorderActions(page);
+    if (test.info().project.name === 'phone') {
+        await button(page, 'Cancel').click();
+        await page.setViewportSize({ width: 844, height: 390 });
+        await reorderActions(page);
+    }
     await button(page, 'Add action block').click();
     await button(page, 'Earlier').click();
     await button(page, 'Delete action').click();
@@ -38,7 +70,7 @@ test('build a conditional rule with logic blocks, switch views and reorder its a
     await button(page, 'Form').click();
     await expect(page.getByLabel('Then').first()).toHaveValue('Play sound');
     await expect(page.getByLabel('Then').last()).toHaveValue('Light up');
-    await blocks.click();
+    await button(page, 'Logic blocks').click();
     await button(page, 'Then 2 · light up Creation 1').click();
     await button(page, 'Which object · Creation 1').click();
     await expect(button(page, 'Form')).toBeDisabled();

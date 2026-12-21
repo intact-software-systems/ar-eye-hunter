@@ -99,6 +99,8 @@ interface WorkshopCameraProps extends Props, CameraMenu {
 }
 
 type FocusHint = 'new' | 'showing' | 'seen';
+const focusReturn = 'Tap Painted side to see your drawing again.';
+
 interface ShortcutProps extends Pick<WorkshopCameraProps, 'scene' | 'open' | 'item'> {
     readonly view: CameraView | 'Free';
     readonly hint: FocusHint;
@@ -112,7 +114,7 @@ function WorkshopShortcuts({ scene, open, item, hint, seen, view }: ShortcutProp
         : { label: 'Painted side', view: painted };
 
     return (
-        <>
+        <div className="workshop-shortcuts">
             {angle.view && !open && (
                 <button
                     className="painted-side"
@@ -126,9 +128,12 @@ function WorkshopShortcuts({ scene, open, item, hint, seen, view }: ShortcutProp
                 </button>
             )}
             {hint === 'showing' && !open && painted && view === '3D' && (
-                <small role="status" className="focus-return">Tap Painted side to see your drawing again.</small>
+                <small role="status" className="focus-return" aria-label={focusReturn}>
+                    <span>{focusReturn}</span>
+                    <span aria-hidden="true">← See art</span>
+                </small>
             )}
-        </>
+        </div>
     );
 }
 

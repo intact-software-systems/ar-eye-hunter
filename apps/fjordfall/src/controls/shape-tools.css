@@ -19,3 +19,13 @@
     grid-column: 1 / -1;
 }
 .workshop-tools:has(.shape-actions) > label { min-height: 44px; }
+
+/* Four rows keep the preview pair intact and reserve the rest for the model. */
+@media (orientation: portrait) and (min-height: 701px) and (max-width:700px) {
+    .studio.workshop > .inspector.workshop-panel[data-expanded=false]:has(.workshop-tools:not([hidden]) .shape-actions) {
+        max-height: calc(6 * var(--tool-size) + 3 * var(--group-gap) + 4 * var(--tool-gap));
+    }
+}
+
+.workshop-tools .shape-actions button { gap: 2px; }
+.workshop-tools .shape-actions button svg { flex-shrink: 1; }

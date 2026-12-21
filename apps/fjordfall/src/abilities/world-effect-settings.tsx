@@ -22,7 +22,7 @@ const effectHelp: Record<WorldEffect, string> = {
     Warmth: 'Cast amber light around your drawing.',
     'Open flowers': 'Open a ring of flowers nearby.',
     Stars: 'Bring out stars around your drawing.',
-    'Call companion': 'Invite nearby ground companions with Follow. They return to following you when the call ends.'
+    'Call companion': 'Call ground companions with Follow. They return to you after the call.'
 };
 
 export function WorldEffectChoice({ studio, item, open }: RuleFocus & { readonly open: () => void; }) {
@@ -39,15 +39,34 @@ export function WorldEffectChoice({ studio, item, open }: RuleFocus & { readonly
     );
 }
 
+interface EffectChoice {
+    readonly effect: WorldEffect;
+    readonly showInstructions: boolean;
+}
+
+function useWorldEffectScroll(choice: EffectChoice | undefined) {
+    const header = useRef<HTMLDivElement>(null);
+    const instructions = useRef<HTMLParagraphElement>(null);
+    const actions = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        if (!choice) {
+            header.current?.scrollIntoView({ block: 'start' });
+        }
+        else if (choice.showInstructions && instructions.current && actions.current) {
+            instructions.current.style.scrollMarginBottom = actions.current.offsetHeight + 'px';
+            instructions.current.scrollIntoView({ block: 'nearest' });
+        }
+    }, [choice]);
+    return { header, instructions, actions };
+}
+
 export function WorldEffectSettings({ studio, item, close }: RuleFocus & { readonly close: () => void; }) {
-    const [kind, choose] = useState<WorldEffect>(item.worldEffect ?? 'Rainbow trail');
+    const [choice, choose] = useState<EffectChoice>();
+    const kind = choice?.effect ?? item.worldEffect ?? 'Rainbow trail';
     const draft = { ...item, worldEffect: kind };
     const { worldEffect, ...withoutEffect } = item;
     const busy = studio.snapshot().busy;
-    const header = useRef<HTMLDivElement>(null);
-    useLayoutEffect(() => {
-        header.current?.scrollIntoView({ block: 'start' });
-    }, []);
+    const { header, instructions, actions } = useWorldEffectScroll(choice);
     function keep(model: RuleFocus['item']) {
         if (studio.selection === item && studio.update(model)) {
             close();
@@ -67,7 +86,7 @@ export function WorldEffectSettings({ studio, item, close }: RuleFocus & { reado
                     <button
                         key={effect}
                         aria-pressed={effect === kind}
-                        onClick={() => choose(effect)}
+                        onClick={(event) => choose({ effect, showInstructions: event.detail > 0 })}
                     >
                         {effect}
                     </button>
@@ -76,18 +95,18 @@ export function WorldEffectSettings({ studio, item, close }: RuleFocus & { reado
             <p>{effectHelp[kind]}</p>
             {kind === 'Rainbow bridge'
                 ? (
-                    <p>
+                    <p ref={instructions}>
                         Face the far bank and tap Start. Up to {bridgeReach}{' '}
                         m · Stays until you tap Stop on land or leave play.
                     </p>
                 )
                 : (
-                    <p>
+                    <p ref={instructions}>
                         Solo play · Tap Start nearby. The effect follows your drawing for {effectSeconds} s in a{' '}
                         {effectRadius} m radius. Stop anytime.
                     </p>
                 )}
-            <div className="row try-actions">
+            <div className="row try-actions" ref={actions}>
                 <button disabled={busy} onClick={() => studio.tryObject(draft, 'World effect')}>
                     Try World effect
                 </button>

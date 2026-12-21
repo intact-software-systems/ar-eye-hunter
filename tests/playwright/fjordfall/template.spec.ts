@@ -1,6 +1,16 @@
-import { expect, test } from '@playwright/test';
-import { button, picture, worldFile } from './studio-controls.ts';
-test('save a template, transfer the painted map and use it in a fresh world', async ({ page }) => {
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
+
+async function previewRain(page: Page) {
     await page.goto('/');
     await button(page, 'Choose world').click();
     await button(page, 'Design your world').click();
@@ -15,7 +25,17 @@ test('save a template, transfer the painted map and use it in a fresh world', as
     ).toBe(true);
     await page.getByLabel('Weather').selectOption('Rain');
     await expect(page.getByRole('img', { name: 'Rain sample' })).toBeInViewport({ ratio: 1, timeout: 1400 });
-    await picture(page, 'rain-choice');
+    await picture(page, 'rain-choice-' + page.viewportSize()?.width);
+}
+
+test('save a template, transfer the painted map and use it in a fresh world', async ({ page }) => {
+    const viewport = page.viewportSize();
+    if (viewport && test.info().project.name === 'phone') {
+        await page.setViewportSize({ width: 844, height: 390 });
+        await previewRain(page);
+        await page.setViewportSize(viewport);
+    }
+    await previewRain(page);
     await page.getByRole('combobox', { name: 'Day cycle', exact: true }).selectOption('10');
     await expect.soft(page.getByText('Archipelago · 256 m')).toBeInViewport({ ratio: 1, timeout: 1200 });
     const vegetation = page.getByRole('slider', { name: 'Vegetation' });

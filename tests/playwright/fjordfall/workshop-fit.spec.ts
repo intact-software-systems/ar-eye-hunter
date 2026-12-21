@@ -148,3 +148,70 @@ test('large text leaves the workshop categories, Back and placement reachable af
         await expect(button(page, 'Powers')).toHaveAttribute('aria-expanded', 'false');
     }
 });
+
+for (const selector of ['button', ':root, button']) {
+    test('Focus fits the return hint and Painted side with large ' + selector, async ({ page }) => {
+        await page.setViewportSize({ width: 480, height: 320 });
+        await page.goto('/#studio');
+        for (const name of ['Try the trout', 'Make 3D', 'Shape']) {
+            await button(page, name).tap();
+        }
+        await page.addStyleTag({ content: selector + ' {font-size:20px !important}' });
+        await button(page, 'Focus').tap();
+        const hint = page.getByRole('status', { name: 'Tap Painted side to see your drawing again.' });
+        await expect(hint).toBeVisible();
+        await picture(page, 'focus');
+        const text = (await hint.boundingBox())!;
+        const canvas = (await page.getByLabel('Creation workshop', { exact: true }).boundingBox())!;
+        const side = (await button(page, 'Painted side').boundingBox())!;
+        expect.soft(text.x).toBeGreaterThanOrEqual(side.x + side.width);
+        expect.soft(text.x + text.width).toBeLessThanOrEqual(canvas.x + canvas.width);
+        expect.soft(text.y).toBeGreaterThanOrEqual(canvas.y);
+    });
+}
+
+test('enlarged Shape leaves the model and lower controls reachable after rotation', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Make 3D', 'Shape']) {
+        await button(page, name).tap();
+    }
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
+    await picture(page, 'shape-normal');
+    expect.soft((await canvas.boundingBox())!.height).toBeGreaterThan(844 / 2);
+    await page.addStyleTag({
+        content: ':root {font-size:20px} button,label,input,summary {font-size:1rem !important}'
+    });
+    for (const [width, height] of [[320, 568], [568, 320], [480, 320], [844, 390], [820, 1180]]) {
+        await page.setViewportSize({ width, height });
+        await picture(page, 'shape-large-' + width);
+        const trial = (await button(page, 'Try it').boundingBox())!;
+        const side = (await button(page, 'Painted side').boundingBox())!;
+        expect.soft(trial.x >= side.x + side.width || trial.y >= side.y + side.height, String(width)).toBe(true);
+        for (
+            const name of [
+                'Shape',
+                'Powers',
+                'Painted side',
+                'Camera',
+                'Focus',
+                'Create 3D',
+                'Guide',
+                'Try it',
+                'Bring to life',
+                'Bring into my world'
+            ]
+        ) {
+            await fits(button(page, name));
+        }
+        const sculpt = button(page, 'Sculpt');
+        await sculpt.scrollIntoViewIfNeeded();
+        await fits(sculpt);
+        const round = button(page, 'Try round body');
+        await round.scrollIntoViewIfNeeded();
+        await fits(round);
+        await round.tap();
+        await button(page, 'Cancel preview').tap();
+    }
+});

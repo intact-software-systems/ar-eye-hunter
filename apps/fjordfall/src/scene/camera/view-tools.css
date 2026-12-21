@@ -57,25 +57,40 @@
     border-radius: 4px;
 }
 .workshop:has(.workshop-tools[hidden]) .painted-side[data-initial=true] { display: none; }
-.painted-side {
+.workshop-shortcuts {
     position: absolute;
-    bottom: 4px;
-    left: 4px;
-    width: 62px;
+    inset: auto 4px 4px;
+    display: flex;
+    container-type: inline-size;
+    align-items: end;
+    gap: 4px;
+    pointer-events: none;
+}
+.painted-side {
+    flex: none;
+    pointer-events: auto;
+    width: max(62px, 4.2em);
     padding: 2px;
     font-size: 13px;
     line-height: 1.1;
 }
 .focus-return {
-    position: absolute;
-    bottom: 4px;
-    left: 70px;
-    max-width: min(180px, 100% - 74px);
+    max-width: 180px;
     padding: 6px;
     border-radius: 10px;
     color: var(--mint);
     background: var(--panel);
-    pointer-events: none;
+}
+.focus-return [aria-hidden] { display: none; }
+@container (max-width: 245px) {
+    .focus-return {
+        padding: 2px;
+        text-align: center;
+        max-width: 4em;
+        line-height: 1.1;
+    }
+    .focus-return span:first-child { display: none; }
+    .focus-return [aria-hidden] { display: block; }
 }
 .camera-trigger {
     position: absolute;

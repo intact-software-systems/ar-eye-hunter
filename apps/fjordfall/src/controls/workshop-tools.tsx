@@ -85,13 +85,16 @@ function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 
         draftSource
     ]);
     return (
-        <>
-            {round && (
-                <div className="model-views">
-                    <button onClick={() => studio.outline('try shapes')}>Try shapes</button>
-                    <button onClick={() => studio.outline('polish')}>Polish 3D</button>
-                </div>
-            )}
+        <Depth
+            round={round}
+            {...focus}
+            advanced={
+                <>
+                    {children}
+                    <PhysicalProperties {...focus} />
+                </>
+            }
+        >
             <div className="shape-actions" role="group" aria-label="Shape by hand">
                 {!studio.room && <ShapeHandle {...focus} />}
                 {!studio.room && <Reshape {...focus} start="Stretch" />}
@@ -99,26 +102,21 @@ function ShapeTools({ studio, item, audio, children, choose }: Omit<ToolsProps, 
                     <Hammer />Sculpt
                 </button>
             </div>
-            <Depth
-                round={round}
-                {...focus}
-                advanced={
-                    <>
-                        {children}
-                        <PhysicalProperties {...focus} />
-                    </>
-                }
-            >
-                <div className="model-views" role="group" aria-label="Explore shapes and views">
-                    {!studio.room && <button onClick={() => studio.outline('open')}>Preview shape</button>}
-                    {round && <FamilyPicker {...focus} />}
-                    {!studio.room && <ProfileEditor {...focus} />}
-                    {!studio.room && <DrawInSpace {...focus} />}
-                    <ProjectionEditor {...focus} />
+            {round && (
+                <div className="model-views" role="group" aria-label="Shape previews">
+                    <button onClick={() => studio.outline('try shapes')}>Try shapes</button>
+                    <button onClick={() => studio.outline('polish')}>Polish 3D</button>
                 </div>
-                {!studio.room && <TryMotion {...focus} audio={audio} />}
-            </Depth>
-        </>
+            )}
+            <div className="model-views" role="group" aria-label="Explore shapes and views">
+                {!studio.room && <button onClick={() => studio.outline('open')}>Preview shape</button>}
+                {round && <FamilyPicker {...focus} />}
+                {!studio.room && <ProfileEditor {...focus} />}
+                {!studio.room && <DrawInSpace {...focus} />}
+                <ProjectionEditor {...focus} />
+            </div>
+            {!studio.room && <TryMotion {...focus} audio={audio} />}
+        </Depth>
     );
 }
 

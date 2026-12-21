@@ -61,3 +61,25 @@ All four explorers chose Swim to return after walking. All four accepted a diffe
 
 - The original custom-swimmer and return checks failed. The [browser journeys](../../../../../tests/playwright/fjordfall/movement-switch.spec.ts) and [resident tests](../../../../../packages/tests/fjordfall/world/relocate-resident.test.ts) exercise cancellation, stale history, unrelated changes, refusal, retry, offline resume and a deliberate new home. All 26 browser cases and 121 focused unit tests passed.
 - Separate product and code reviews found no blocker for this return. A follow-up combined steering on land, returning to the previous water, [diving](changes/dive.jpg), moving and reopening offline. All four layouts kept the same ID, home, legs, speed and swim settings. The wider question of explaining terrain and scale before a change remains with Powers.
+
+## Room for the model · 3B and 6B
+
+At 390 × 844 the [first revision](changes/first-390.jpg) showed 37 controls in Shape, two partially visible, and 385 px of canvas height. [Putting the everyday choices first](changes/shape-390.jpg) leaves 33 visible controls, none partially exposed, and 452 px for the model. Keep the existing scroll and one-tap specialist actions. Another disclosure would slow down drawing. The 480 layout kept 33 controls.
+
+With a long name and text enlarged to 20 px, [the 480 landscape preview](changes/large-before.jpg) clipped labels. The first layout correction also let Try it cross Painted side. The next version passed 32 browser checks, including changing thickness on three models, switching through Paint, Parts and Powers and undoing the edit. Both engines cleared the button and select overflow scan across six sizes. Review identified two further checks. A camera label cannot prove that the model stayed framed. The temporary hint after Focus must also fit when just the buttons enlarge.
+
+## Building in landscape · 5C and 6A
+
+| Reproduced at 844 × 390 | Decision |
+| --- | --- |
+| [Add action crossed Save](changes/logic-blocks-before.png) by 24 px. | [Keep both targets clear](changes/logic-844.png). Use compact gaps on short screens. Remove the stale 52 px top offset. Check the edges of both buttons. |
+| [Stop](changes/world-effects-before.png) was outside the viewport. | [Scroll the instruction](changes/stop-844.png) above the measured sticky bar on selection. Check keyboard focus separately. |
+| Just 21% of [Rain](changes/template-before.png) appeared. | [Reveal the selected sample](changes/rain-choice-844.png) with the weather control. |
+
+All three cases failed on the earlier preview and passed on the revision. Eighteen checks covered all three projects including the repeated landscape variants. Six additional checks covered [tracing a crane](changes/crane.png), [following a belt](changes/belt-steps.png), trial exit, rule changes and [visiting a world](changes/visiting.png). These separate checks leave the combined machine and companion journey open for a dedicated replay.
+
+### Review replay for Shape and world effects
+
+Keyboard activation hid Rain entirely and left only 36% of Warmth visible. [Keep the keyboard choice in view](changes/warmth.png) while taps show the instructions. With enlarged buttons the Focus hint crossed its control by 17 px. Increasing root text as well pushed the hint 15.5 px beyond the canvas. [Share the available width](changes/focus.png) and shorten the visible hint when space runs out. Keep the full accessible name. The [enlarged workshop](changes/large-after.jpg) also passed the primary placement fit check.
+
+The three failing checks passed after correction. The 27-case replay and three additional activation checks passed. Comparing images before and after switching tools gave identical final bounds for the trout (273 × 105), car (273 × 155) and house (273 × 204). While the canvas resized, the model moved less than 10 px from centre and changed scale by less than 10%.

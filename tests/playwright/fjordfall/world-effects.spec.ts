@@ -1,4 +1,8 @@
-import { expect, test } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 import sharp from 'sharp';
 
 import {
@@ -9,12 +13,15 @@ import {
 } from './studio-controls.ts';
 import { openEditorSettings } from './worlds-controls.ts';
 
-test('the full Stop instruction stays above the sticky actions for Call companion', async ({ page }) => {
-    await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
-    await place(page);
+async function checkCompanionInstructions(page: Page) {
     await button(page, 'World effect').click();
-    await button(page, 'Call companion').click();
+    const companion = button(page, 'Call companion');
+    if (test.info().project.use.hasTouch) {
+        await companion.tap();
+    }
+    else {
+        await companion.click();
+    }
     const instructions = page.getByText(/4 m radius.*Stop/);
     await expect(instructions).toBeInViewport({ ratio: 1 });
     expect(
@@ -23,6 +30,35 @@ test('the full Stop instruction stays above the sticky actions for Call companio
             return document.elementFromPoint(left + 2, bottom - 2) === paragraph;
         })
     ).toBe(true);
+    await picture(page, 'stop-' + page.viewportSize()?.width);
+}
+
+test('the full Stop instruction stays above the sticky actions for Call companion', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await checkCompanionInstructions(page);
+    if (test.info().project.name === 'phone') {
+        await button(page, 'Close settings').click();
+        await page.setViewportSize({ width: 844, height: 390 });
+        await checkCompanionInstructions(page);
+    }
+});
+
+test('selecting weather with Space keeps the focused choice visible in landscape', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await button(page, 'World effect').click();
+    for (const name of ['Rain', 'Warmth']) {
+        const choice = button(page, name);
+        await choice.press('Space');
+        await expect(choice).toHaveAttribute('aria-pressed', 'true');
+        await expect(choice).toBeFocused();
+        await expect.soft(choice).toBeInViewport({ ratio: .99, timeout: 500 });
+        await picture(page, name);
+    }
 });
 
 test('undoing Free play closes the effect editor when the race returns', async ({ page }) => {

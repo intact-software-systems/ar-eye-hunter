@@ -251,7 +251,7 @@ function SkyControls({ terrain, design, change }: DesignControls & { readonly te
                     change={(light) => change({ ...design, light })}
                 />
             )}
-            <div className="sky-choice">
+            <div className="sky-choice" onChange={(event) => event.currentTarget.scrollIntoView({ block: 'nearest' })}>
                 <div className="sky-sample" role="img" aria-label={terrain.weather + ' sample'}>
                     <div aria-hidden="true">
                         <WeatherPreview weather={terrain.weather} seconds={0} night />
