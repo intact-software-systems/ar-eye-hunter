@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { createDefaultRallarServer } from './composition/create-default-rallar-server.ts';
 import { readApiV1Configuration } from './configuration/read-api-v1-configuration.ts';
 import { reportApiV1Configuration } from './configuration/report-api-v1-configuration.ts';
-import { createDefaultApiV1DatabaseLifecycle } from './db/api-v1-database-lifecycle.ts';
+import { createDefaultApiV1DatabaseLifecycle, type ApiV1DatabaseLifecycle } from './db/api-v1-database-lifecycle.ts';
+import { startExperimentRtcSignalLink } from './db/experiment-rtc-signal-link.ts';
 import { myServerId } from './runtime/runtime-identity.ts';
 import { serveApiApplication } from './runtime/serve-api-application.ts';
 import { installApiHttpMiddleware } from './services/install-api-http-middleware.ts';
@@ -25,11 +26,13 @@ const configuration = await readApiV1Configuration({
 });
 reportApiV1Configuration(configuration, console);
 const timing = createApiTimingSink(configuration.observability);
-const databaseLifecycle = await createDefaultApiV1DatabaseLifecycle({
-    database: configuration.database,
-    pgliteEvidence: configuration.blackBox.pgliteEvidence,
-    statementCensus: configuration.observability.timingLogs ? { timing, serviceId: myServerId } : undefined
-});
+const databaseLifecycle = withExperimentRtcSignalLink(
+    await createDefaultApiV1DatabaseLifecycle({
+        database: configuration.database,
+        pgliteEvidence: configuration.blackBox.pgliteEvidence,
+        statementCensus: configuration.observability.timingLogs ? { timing, serviceId: myServerId } : undefined
+    })
+);
 const rallar = await createDefaultRallarServer({
     configuration,
     databaseLifecycle
@@ -43,3 +46,25 @@ installApiHttpMiddleware(app, {
 
 await serveApiApplication({ app, rallar, configuration });
 console.log(`Server started on port ${configuration.http.port}. http://localhost:${configuration.http.port}/api/docs`);
+
+/** EXPERIMENT, NEVER MERGE: each process's link listens at its HTTP port + 1000; the variable lists all three. */
+function withExperimentRtcSignalLink(lifecycle: ApiV1DatabaseLifecycle): ApiV1DatabaseLifecycle {
+    const ports = process.env.RALLAR_EXPERIMENT_RTC_SIGNAL_LINK_PORTS;
+    if (ports === undefined || lifecycle.notification === null) {
+        return lifecycle;
+    }
+    const link = startExperimentRtcSignalLink({
+        notification: lifecycle.notification,
+        listenPort: configuration.http.port + 1000,
+        peerPorts: ports.split(',').map(Number)
+    });
+    void link.connected.then(() => console.log('Experiment RTC signal link connected to every peer.'));
+    return {
+        ...lifecycle,
+        notification: link.notification,
+        close: async () => {
+            await link.stop();
+            await lifecycle.close();
+        }
+    };
+}
