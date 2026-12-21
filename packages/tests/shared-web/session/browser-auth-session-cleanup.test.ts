@@ -477,7 +477,10 @@ describe('Rallar auth logout and transport cleanup contract', () => {
 // Another tab of the origin logs in: the shared `auth.session` key changes under this tab, which is not told (#1222).
 // Each test leaves open how the tab should learn of it; it states only what must not happen before it does.
 describe('a second login in another tab of the origin', () => {
-    beforeEach(resetAuthSessionContractMocks);
+    beforeEach(async () => {
+        await resetAuthSessionContractMocks();
+        vi.resetModules();
+    });
 
     it('tells a connected tab before its next connect goes out as the session another tab stored', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
@@ -490,6 +493,7 @@ describe('a second login in another tab of the origin', () => {
 
         await facade.connect().catch(() => undefined);
 
+        expect(events).not.toEqual([]);
         expect(toEventsActedBeforeTold(events, 'connect:session-2')).toEqual([]);
     });
 
@@ -504,6 +508,7 @@ describe('a second login in another tab of the origin', () => {
 
         await facade.rooms.create({ displayName: 'made in tab A' }).catch(() => undefined);
 
+        expect(events).not.toEqual([]);
         expect(toEventsActedBeforeTold(events, 'create:principal-2/session-2')).toEqual([]);
     });
 
@@ -521,8 +526,7 @@ describe('a second login in another tab of the origin', () => {
         expect(steps.filter((step) => step.startsWith('purge:'))).toEqual([]);
     });
 
-    // D120: a login over a session no tab holds any longer purges it.
-    it('purges the stored session\'s rows when a tab logs in over it and no tab holds it', async () => {
+    it('purges the stored session\'s rows when a tab logs in over it and no tab holds it (D120)', async () => {
         const steps = recordDisconnectAndPurgeSteps();
         const stored = storeSessionInSharedKey(mocks.ctx.session);
 
