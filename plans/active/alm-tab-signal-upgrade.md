@@ -75,8 +75,9 @@ What is left:
 - Found, shown at unit level in #1223 and open for the maintainer: #1195 changed an owned buffered slot's stored shape
   (`delivery.untilMs`) without a schema change, and it is live. A page holding such a slot refuses every later copy on
   that ordered track with no notice until the expiry sweep deletes the slot after its end (up to its end plus 60 s);
-  then the app is told `gave-up` for the dropped copies and, falsely, `held-message-expired` for the delivered one. "Drop
-  it and tell the app" does not cover it. It is the second such change, after `copyCarriers`. The questions: is
+  then the app is told `gave-up` for the dropped copies and, falsely, `held-message-expired` for the delivered one. The WS
+  carrier answers the server nothing for a refused copy (shown), so a Relic round transition is lost and a state-sync
+  event is delayed until the gap NACK after the sweep (read). "Drop it and tell the app" does not cover it. It is the second such change, after `copyCarriers`. The questions: is
   anything needed now, and should a review-time check catch a stored-row shape change without a schema change? A fifth
   run, with no schema change (`--same-schema`), showed no reclaim, no failing health and every send acknowledged, but
   wrote no buffered slot (limits page, "Upgrade skew").
