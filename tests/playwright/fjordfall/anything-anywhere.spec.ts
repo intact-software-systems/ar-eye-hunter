@@ -9,7 +9,7 @@ for (const subject of ['new drawing', 'plain resident']) {
             await button(page, name).click();
         }
         if (subject === 'plain resident') {
-            for (const name of ['Place in world', 'Place', 'Edit tools', 'Edit creation']) {
+            for (const name of ['Place in world', 'Place', 'Build tools', 'Edit creation']) {
                 await button(page, name).click();
             }
             await expect(button(page, 'Apply changes')).toBeVisible();

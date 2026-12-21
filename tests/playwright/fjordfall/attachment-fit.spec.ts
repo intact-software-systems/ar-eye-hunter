@@ -75,7 +75,7 @@ test('the wing hint leaves room for the original drawing reminder when editing',
             'Make 3D',
             'Place in world',
             'Place',
-            'Edit tools',
+            'Build tools',
             'Edit creation',
             'Parts',
             'Combine'
@@ -117,7 +117,7 @@ test('fit a saved wing and test its pivot before attaching', async ({ page }) =>
     await bar(page, 'horizontal');
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
     await bar(page, 'vertical');
     await button(page, 'Parts').click();
@@ -203,7 +203,7 @@ test('equip a trout with wings and wheels offline', async ({ page, browserName }
     await button(page, 'Place').click();
     const before = (await worldFile(page)).world.objects[0];
     await button(page, 'Close').click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await button(page, 'Edit creation').click();
     await button(page, 'Parts').click();
     await button(page, 'Wings').click();

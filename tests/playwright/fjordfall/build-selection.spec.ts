@@ -9,7 +9,7 @@ for (const [width, height] of sizes) {
         async ({ page }) => {
             await page.setViewportSize({ width, height });
             await page.goto('/#studio');
-            for (const step of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Edit tools']) {
+            for (const step of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Build tools']) {
                 await button(page, step).click();
             }
 

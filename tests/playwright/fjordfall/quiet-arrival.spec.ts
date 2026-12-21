@@ -25,7 +25,7 @@ test('keeping a drawing leaves room to see it until I ask to edit', async ({ pag
                 'Draw another',
                 'Undo placement',
                 'Move again',
-                'Edit tools',
+                'Build tools',
                 'Guide',
                 'Back one stage'
             ]
@@ -40,13 +40,25 @@ test('keeping a drawing leaves room to see it until I ask to edit', async ({ pag
         ).toBeGreaterThan(height < 400 ? .55 : .70);
         await page.screenshot({ path: test.info().outputPath('arrival-' + width + '.jpg'), quality: 78 });
     }
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await expect(button(page, 'Abilities')).toBeVisible();
     for (const name of modes) {
         await expect(navigation.getByRole('button', { name, exact: true })).toBeVisible();
     }
     await expect(button(page, 'Move again')).toBeHidden();
     await expect(button(page, 'Reposition')).toBeFocused({ timeout: 1200 });
+    for (const [width, height] of [[320, 568], [480, 320], [844, 390], [1366, 768]]) {
+        await page.setViewportSize({ width, height });
+        const visit = button(page, 'Visit nearby');
+        await expect(visit).toBeInViewport({ ratio: .98 });
+        expect(
+            await visit.evaluate((node) =>
+                node.scrollHeight <= node.clientHeight && node.scrollWidth <= node.clientWidth
+            ),
+            'Header at ' + width
+        ).toBe(true);
+        await page.screenshot({ path: test.info().outputPath('inspected-' + width + '.jpg') });
+    }
     await button(page, 'Reposition').click();
     await button(page, 'Cancel').click();
     const { world } = await worldFile(page);
@@ -160,16 +172,48 @@ test('a drawing made from Play can learn to fly directly after placement', async
         }
     }
     await expect(button(page, 'Resume play')).toHaveAccessibleName('Resume exploring', { timeout: 1000 });
-    await expect(button(page, 'Enter world')).toHaveAccessibleName('Play with it', { timeout: 1000 });
+    await expect(button(page, 'Enter world')).toHaveAccessibleName('Visit nearby', { timeout: 1000 });
     await expect(button(page, 'Resume play')).not.toHaveClass(/primary/);
-    await expect(button(page, 'Play with it')).toHaveText('Play with it');
+    await expect(button(page, 'Visit nearby')).toHaveText('Visit nearby');
     await powers.press('Enter');
     await button(page, 'Fly').click();
     await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Apply changes').click();
     await expect(powers).toHaveAccessibleDescription('Fly');
     await expect(powers.getByText('Fly', { exact: true })).toBeVisible();
-    await button(page, 'Play with it').click();
+    await button(page, 'Steer it').click();
     await expect(button(page, 'Ascend')).toBeVisible({ timeout: 2500 });
     await expect(button(page, 'Exit Creation 1')).toBeVisible({ timeout: 2500 });
+});
+
+test('visiting a stationary trout leaves the explorer in control and the same resident offline', async ({ page, context }) => {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Place in world', 'Place here']) {
+        await button(page, name).click();
+    }
+    const before = (await worldFile(page)).world;
+    await button(page, 'Close').click();
+    await page.screenshot({ path: test.info().outputPath('visit.jpg') });
+    await expect(button(page, 'Visit nearby')).toBeInViewport({ ratio: .98, timeout: 2000 });
+    await button(page, 'Visit nearby').click();
+    await button(page, 'Actions for Creation 1').click();
+    const menu = page.getByRole('dialog', { name: 'Creation 1 actions' });
+    await expect(menu).toContainText('You’re nearby');
+    await expect(menu.getByRole('button', { name: /^(Play|Visit nearby|Steer it|Swim as it)$/ })).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath('nearby.jpg') });
+    await menu.getByRole('button', { name: 'Close' }).click();
+    const nearby = button(page, 'Actions for Creation 1');
+    await expect(nearby).toBeVisible();
+    await page.keyboard.down('s');
+    await expect(nearby).toBeHidden();
+    await page.keyboard.up('s');
+    await button(page, 'Edit world').click();
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await context.setOffline(true);
+    await page.reload();
+    const after = (await worldFile(page)).world;
+    expect(after.id).toBe(before.id);
+    expect(after.objects).toEqual(before.objects);
 });

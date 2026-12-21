@@ -28,7 +28,7 @@ export function beginCollection(session: StudioSession, items: readonly WorldObj
 export function beginPlacement(
     session: StudioSession,
     kind: PlacementKind,
-    search?: { surface: 'Water'; gridSnap: boolean; }
+    source?: 'arrival' | { readonly surface: 'Water'; readonly gridSnap: boolean; }
 ) {
     if (session.view.editing) {
         session.message('Finish editing in Create before starting another placement.');
@@ -63,6 +63,7 @@ export function beginPlacement(
         }
         return;
     }
+    const search = source === 'arrival' ? undefined : source;
     const spot = search && !item.group && !session.room && !world.game
         ? findSpot(world, { pending: item, gridSnap: search.gridSnap }, search.surface)
         : undefined;
@@ -74,6 +75,7 @@ export function beginPlacement(
     const preview = computePlacementPreview(world, kind, { ...proposal, shared: !!session.room });
     session.publish({
         selected: proposal.pending.id,
+        arrivalReturn: source === 'arrival' && preview.pending ? session.view.arrival : undefined,
         placement: kind,
         tool: 'Move',
         ...preview,
@@ -85,8 +87,11 @@ export function cancelPlacement(session: StudioSession) {
     if (session.archiving && session.view.placement === 'move') {
         return;
     }
-    const { draft, pending, selected } = session.view;
+    const { draft, pending, selected, arrivalReturn } = session.view;
     select(session, selected);
+    if (arrivalReturn && pending && arrivalReturn === session.selection) {
+        session.publish({ arrival: arrivalReturn, arrivalFocus: 'move' }, 'transient');
+    }
     if (session.view.editing || (draft && draft.id === pending?.id)) {
         mode(session, 'Create');
     }

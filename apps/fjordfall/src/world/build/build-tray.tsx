@@ -1,7 +1,3 @@
-import { PowersButton } from '../../abilities/power-picker.tsx';
-import { EnterWorld } from '../../controls/actions/enter-world.tsx';
-import { PaperSwitch } from '../../controls/actions/studio-header.tsx';
-import type { SoundBank } from '../../controls/sound-bank.ts';
 import {
     useContext,
     useLayoutEffect,
@@ -9,6 +5,10 @@ import {
     type ReactNode
 } from 'react';
 
+import { PowersButton } from '../../abilities/power-picker.tsx';
+import { EnterWorld } from '../../controls/actions/enter-world.tsx';
+import { PaperSwitch } from '../../controls/actions/studio-header.tsx';
+import type { SoundBank } from '../../controls/sound-bank.ts';
 import {
     observeToolTray,
     ToolTrayHeader,
@@ -86,7 +86,7 @@ interface ArrivalProps {
 }
 
 function Arrival({ studio, item, edit, audio }: ArrivalProps) {
-    const { world, status, pending, editing } = studio.snapshot();
+    const { status, pending, editing, arrivalFocus } = studio.snapshot();
     return (
         <aside className="placement-arrival" aria-label="Placed creation">
             <small role={status === 'Saved' || status === 'Saving' ? 'status' : 'alert'}>
@@ -98,34 +98,52 @@ function Arrival({ studio, item, edit, audio }: ArrivalProps) {
                     ? 'World changed · Check save'
                     : 'Couldn\'t save · Retry above'}
             </small>
-            <EnterWorld studio={studio} audio={audio} entry="Arrival" />
+            <EnterWorld studio={studio} audio={audio} entry="Play" />
             {!editing && !pending && (
                 <PowersButton item={item} disabled={status !== 'Saved'} open={() => void studio.editPowers()} />
             )}
-            <button disabled={status !== 'Saved'} onClick={() => void studio.editCreation()}>Edit creation</button>
-            <button disabled={status !== 'Saved'} onClick={() => studio.beginPlacement('move')}>Move again</button>
+            <button
+                autoFocus={arrivalFocus === 'edit'}
+                disabled={status !== 'Saved'}
+                onClick={() => void studio.editCreation('arrival')}
+            >
+                Edit creation
+            </button>
+            <button
+                autoFocus={arrivalFocus === 'move'}
+                disabled={status !== 'Saved'}
+                onClick={() => studio.beginPlacement('move', 'arrival')}
+            >
+                Move again
+            </button>
             <PaperSwitch studio={studio} />
-            {studio.canUndo && (
-                <button
-                    onClick={(event) => {
-                        if (studio.snapshot().world === world && studio.canUndo) {
-                            const editor = event.currentTarget.closest('.studio');
-                            studio.history(false);
-                            if (event.detail !== 0) {
-                                return;
-                            }
-                            requestAnimationFrame(() => {
-                                if (document.activeElement === document.body) {
-                                    editor?.querySelector<HTMLButtonElement>('.inspector .sheet button')?.focus();
-                                }
-                            });
-                        }
-                    }}
-                >
-                    Undo placement
-                </button>
-            )}
-            <button onClick={edit}>Edit tools</button>
+            {studio.canUndo && <UndoPlacement studio={studio} />}
+            <button onClick={edit}>Build tools</button>
         </aside>
+    );
+}
+
+function UndoPlacement({ studio }: { readonly studio: Studio; }) {
+    const { world } = studio.snapshot();
+    return (
+        <button
+            onClick={(event) => {
+                if (studio.snapshot().world !== world || !studio.canUndo) {
+                    return;
+                }
+                const editor = event.currentTarget.closest('.studio');
+                studio.history(false);
+                if (event.detail !== 0) {
+                    return;
+                }
+                requestAnimationFrame(() => {
+                    if (document.activeElement === document.body) {
+                        editor?.querySelector<HTMLButtonElement>('.inspector .sheet button')?.focus();
+                    }
+                });
+            }}
+        >
+            Undo placement
+        </button>
     );
 }

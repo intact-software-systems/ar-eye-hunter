@@ -19,12 +19,12 @@ test('a resident swims, then walks ashore without losing its identity or its nei
             'Place in world',
             'Land',
             'Place here',
-            'Edit tools',
+            'Build tools',
             'Shape',
             'Make a copy',
             'Land',
             'Place here',
-            'Edit tools'
+            'Build tools'
         ]
     ) {
         if (name === 'Make a copy') {
@@ -58,7 +58,7 @@ test('a resident swims, then walks ashore without losing its identity or its nei
     expect(swimmer.swim).toBeDefined();
     expect([swimmer.x, swimmer.z]).not.toEqual([original.x, original.z]);
 
-    for (const name of ['Close', 'Edit tools', 'Edit creation', 'Powers']) {
+    for (const name of ['Close', 'Build tools', 'Edit creation', 'Powers']) {
         await button(page, name).click();
     }
     await movement.getByRole('button', { name: 'Walk', exact: true }).click();
@@ -132,7 +132,7 @@ test('Build shows how to walk a swimmer ashore and Undo restores the swimmer', a
     await expect(button(page, 'Land')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Move here').click();
     await expect(powers).toContainText('Walk');
-    await button(page, 'Play with it').click();
+    await button(page, 'Steer it').click();
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
     await page.keyboard.down('w');
     await expect(page.getByText(/^[1-9][0-9]* km\/h$/)).toBeVisible({ timeout: 4000 });

@@ -26,7 +26,7 @@ test('snap a second drawing to a side, cancel, attach and move the pair as one',
     }
     await picture(page, 'attach');
     await button(page, 'Attach & place').click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await expect(button(page, 'Ungroup')).toBeVisible();
     await button(page, 'Undo').click();
     await expect(page.getByRole('heading', { name: 'Objects · 1', exact: true })).toBeVisible();

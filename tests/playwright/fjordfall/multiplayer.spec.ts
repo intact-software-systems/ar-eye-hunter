@@ -355,7 +355,7 @@ test('play together allows a designer promotion without giving placement authori
     await placementPrecision(page);
     await page.getByRole('spinbutton', { name: 'Z', exact: true }).fill('4');
     await button(page, 'Place').click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await expect(button(page, 'Drive')).toBeAttached();
     await expect(button(page, 'Saved')).toBeVisible();
     await together(guest, await share(host, 'Play together'));

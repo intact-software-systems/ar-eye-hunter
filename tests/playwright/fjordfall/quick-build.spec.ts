@@ -70,7 +70,7 @@ test('preview a library copy ahead, cancel and retry without losing the original
         await z.fill('3');
         await button(page, action).click();
         if (action === 'Place') {
-            await button(page, 'Edit tools').click();
+            await button(page, 'Build tools').click();
         }
         await expect(page.getByRole('heading', { name: action === 'Cancel' ? 'Objects · 1' : 'Objects · 2' }))
             .toBeAttached();

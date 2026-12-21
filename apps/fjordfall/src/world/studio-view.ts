@@ -14,6 +14,7 @@ import type {
     WorldObject
 } from './fjord-world.ts';
 import { residentSurfaceIssue, type PlacementProposal } from './placement/resident-surface.ts';
+import { resolveArrivalReturn } from './placement/resolve-arrival-return.ts';
 import type { Surface } from './release/find-spot.ts';
 import type { WorldPortal } from './storage/workspace-slot.ts';
 import type { OutlinePreview } from './studio/outline-preview.ts';
@@ -53,6 +54,8 @@ export interface StudioView {
     } | undefined;
     readonly selected: string;
     readonly arrival?: WorldObject;
+    readonly arrivalReturn?: WorldObject;
+    readonly arrivalFocus?: 'move' | 'edit';
     readonly multi?: readonly string[];
     readonly companions?: readonly WorldObject[];
     readonly mode: StudioMode;
@@ -164,23 +167,25 @@ export function computePlacementPreview(
     return { pending: proposal.pending, companions: proposal.companions, invalid, notice: '' };
 }
 export function updateStudioView(view: StudioView, change: Partial<StudioView>) {
-    const clearTarget = change.world || change.mode || change.tool || change.selected !== undefined;
+    const sceneChanged = change.world || change.mode;
+    const clearTarget = sceneChanged || change.tool || change.selected !== undefined;
     const revision = clearTarget || change.pending || change.draft ? undefined : view.revision;
-    const multi = change.world || change.mode ? undefined : view.multi;
+    const multi = sceneChanged ? undefined : view.multi;
     const companions = 'pending' in change ? undefined : view.companions;
-    const missingSurface = 'pending' in change && change.pending?.id !== view.pending?.id
-        ? undefined
-        : view.missingSurface;
+    const placementChanged = 'pending' in change && change.pending?.id !== view.pending?.id;
     const draftCopyOf = 'draft' in change && change.draft?.id !== view.draft?.id ? undefined : view.draftCopyOf;
     const next = {
         ...view,
-        arrival: clearTarget || change.pending || change.multi || change.target ? undefined : view.arrival,
+        ...(clearTarget || change.pending || change.multi || change.target
+            ? { arrival: undefined, arrivalFocus: undefined }
+            : {}),
+        arrivalReturn: resolveArrivalReturn(view, change, placementChanged),
         noticeKind: change.notice === undefined ? view.noticeKind : change.noticeKind,
         revision,
         outline: resolveOutlinePreview(view, change),
         multi,
         companions,
-        missingSurface,
+        missingSurface: placementChanged ? undefined : view.missingSurface,
         draftCopyOf,
         target: clearTarget ? undefined : view.target,
         ...change
@@ -189,7 +194,7 @@ export function updateStudioView(view: StudioView, change: Partial<StudioView>) 
         next.dragBrush && (
             next.mode !== 'Build' || next.busy || next.selected !== view.selected || next.pending ||
             next.partTool || next.multi || next.target || next.revision ||
-            (next.tool !== 'Add' && next.tool !== 'Remove' && next.tool !== 'Paint')
+            !['Add', 'Remove', 'Paint'].includes(next.tool)
         )
     ) {
         next.dragBrush = undefined;
@@ -210,7 +215,7 @@ function resolveOutlinePreview(view: StudioView, change: Partial<StudioView>): O
     const { outline, draft } = view;
     if (
         !outline || change.world || change.mode || change.selected !== undefined || change.pending ||
-        change.revision || change.partTool || (change.tool && change.tool !== 'Orbit' && change.tool !== 'Pan')
+        change.revision || change.partTool || !['Orbit', 'Pan'].includes(change.tool ?? 'Orbit')
     ) {
         return;
     }

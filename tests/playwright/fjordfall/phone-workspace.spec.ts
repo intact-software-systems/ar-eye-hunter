@@ -88,7 +88,7 @@ test('keep navigation at the screen edge after placing an inert copy', async ({ 
     await checkModes(page, 'Build');
     await picture(page, 'bottom-landscape');
     await button(page, 'Place').click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
     await button(page, 'More tools').click();
     await checkModes(page, 'Draw');
@@ -147,7 +147,7 @@ test('explain disabled placement next to the action even when the phone sheet is
     await expect(reason).toHaveCount(0);
     await button(page, 'Hide tools').click();
     await button(page, 'Place').click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await expect(button(page, 'Creation 1')).toBeVisible();
 });
 

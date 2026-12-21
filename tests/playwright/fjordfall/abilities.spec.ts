@@ -15,7 +15,7 @@ test('a car can keep Float after a trial then choose a real water home', async (
     await button(page, 'Move to water').click();
     await button(page, 'Move here').click();
     await expect(button(page, 'Saved')).toBeVisible();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await expect(button(page, 'Reposition')).toBeVisible();
     const { world } = await worldFile(page);
     expect(world.objects).toMatchObject([{ abilities: { enabled: ['Drive', 'Float'] } }]);

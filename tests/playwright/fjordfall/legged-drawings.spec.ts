@@ -156,7 +156,7 @@ test('removing proposed wheels in Parts restores painted legs and keeps wings', 
     for (
         const name of [
             'Close',
-            'Edit tools',
+            'Build tools',
             'Edit creation',
             'Parts',
             'Wheels',

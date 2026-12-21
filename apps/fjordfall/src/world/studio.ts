@@ -69,6 +69,13 @@ import {
 import type { WorldLibrary } from './world-library.ts';
 
 export namespace Studio {
+    export interface ResidentPlay {
+        readonly entry: NonNullable<StudioSession['released']>;
+        readonly actor: 'Explorer' | 'Resident';
+        readonly label: 'Visit nearby' | 'Steer it' | 'Swim as it';
+        readonly separateView: boolean;
+    }
+
     export type WorkshopSelection = 'Shape' | 'Parts' | 'Powers' | 'Animate' | 'Abilities';
 
     export interface WorkshopTray {
@@ -249,17 +256,28 @@ export class Studio {
     get selection() {
         return this.session.selection;
     }
-    playResident(item: WorldObject) {
-        const { world, status, pending, editing } = this.snapshot();
-        if (this.room || world.game || status !== 'Saved' || pending || editing || !world.objects.includes(item)) {
-            return;
+    resolveResidentPlay(item: WorldObject): Studio.ResidentPlay {
+        const steer = item.abilities?.enabled.some(controlsMotion);
+        const entry = steer ? item.id : { visit: item.id, action: item.swim ? 'Become' : 'Nearby' } as const;
+
+        // A companion meeting takes precedence over steering or swimming at session entry.
+        const { bond } = this.companion.snapshot();
+        const meeting = bond?.world === this.snapshot().world.id && bond.object === item.id;
+        if (meeting || (!steer && !item.swim)) {
+            return { entry, actor: 'Explorer', label: 'Visit nearby', separateView: !meeting };
         }
-        this.mode(
-            'Play',
-            item.abilities?.enabled.some(controlsMotion)
-                ? item.id
-                : { visit: item.id, action: item.swim ? 'Become' : 'Nearby' }
-        );
+        return { entry, actor: 'Resident', label: steer ? 'Steer it' : 'Swim as it', separateView: !steer };
+    }
+    canPlayResident(item: WorldObject) {
+        const { world, status, pending, editing } = this.snapshot();
+        return !this.room && !world.game && status === 'Saved' && !pending && !editing && world.objects.includes(item);
+    }
+    playResident(item: WorldObject) {
+        if (!this.canPlayResident(item)) {
+            return false;
+        }
+        this.mode('Play', this.resolveResidentPlay(item).entry);
+        return true;
     }
     editPowers() {
         const resident = this.selection;

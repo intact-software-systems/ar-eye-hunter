@@ -870,7 +870,7 @@ test('paint a face and a face pattern, reopen the placed model and recover the e
     expect(Object.values(item.sketch.faceInks ?? {}).sort()).toEqual([56, 8]);
     expect(item.sketch.overrides).toEqual({});
     await button(page, 'Close').click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await button(page, 'Edit creation').click();
     await expect(page.getByLabel('Creation workshop')).toBeVisible();
     await expect(button(page, 'Saved')).toBeVisible();

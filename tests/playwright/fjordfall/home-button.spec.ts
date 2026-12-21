@@ -140,7 +140,7 @@ test('Home leaves room for Enter world beside camera tools on a landscape phone'
     for (const name of ['Try the trout', 'Make 3D', 'Place in world', 'Place']) {
         await button(page, name).click();
     }
-    await expect(button(page, 'Edit tools')).toBeVisible();
+    await expect(button(page, 'Build tools')).toBeVisible();
     await button(page, 'Enter world').click({ timeout: 5000 });
     await expect(button(page, 'Play menu')).toBeVisible();
     await goHome(page);

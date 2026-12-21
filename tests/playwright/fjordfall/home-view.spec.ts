@@ -102,7 +102,7 @@ test('a missing landmark falls back to the world and a fresh choice', async ({ p
     const resume = button(page, 'Continue');
     await expect(resume).toContainText('Creation 1');
     await resume.click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await button(page, 'Shape').click();
     await page.getByText('More actions', { exact: true }).click();
     await button(page, 'Delete').click();

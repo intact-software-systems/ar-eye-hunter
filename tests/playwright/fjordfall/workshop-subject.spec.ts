@@ -11,7 +11,7 @@ test('the workshop identifies the resident’s world while editing and leaves th
     await expect(world).toBeInViewport({ ratio: 0.98 });
     await expect(button(page, 'Change world · Fjordfall')).toBeVisible();
 
-    for (const name of ['Place in world', 'Place', 'Edit tools', 'Edit creation']) {
+    for (const name of ['Place in world', 'Place', 'Build tools', 'Edit creation']) {
         await button(page, name).click();
     }
     const apply = button(page, 'Apply changes');
@@ -102,7 +102,7 @@ test('same-named worlds keep the current save number in sight for new drawings a
 
     for (const stage of ['new', 'edit']) {
         if (stage === 'edit') {
-            for (const name of ['Place in world', 'Place', 'Edit tools', 'Edit creation']) {
+            for (const name of ['Place in world', 'Place', 'Build tools', 'Edit creation']) {
                 await button(page, name).click();
             }
             await expect(button(page, 'Apply changes')).toBeVisible();

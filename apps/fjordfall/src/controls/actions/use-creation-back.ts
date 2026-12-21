@@ -27,6 +27,15 @@ export function useCreationBack(studio: Studio, home: () => void) {
             studio.cancelPlacement();
             return;
         }
+        if (current.arrivalReturn && current.editing === current.arrivalReturn) {
+            if (current.draft === current.editing && !studio.canUndo && !studio.canRedo) {
+                studio.cancelEdit();
+            }
+            else {
+                studio.mode('Build');
+            }
+            return;
+        }
         if (current.mode === 'Draw') {
             home();
             return;

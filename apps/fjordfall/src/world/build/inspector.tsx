@@ -24,6 +24,7 @@ import {
 import { signalPick, TraceSignal } from './trace-signal.tsx';
 
 interface InspectorProps {
+    readonly headerPlaysSelection: boolean;
     readonly buildSpot?: GroundPoint;
     readonly studio: Studio;
     readonly audio: SoundBank;
@@ -57,7 +58,7 @@ export function Inspector(props: InspectorProps) {
     );
 }
 
-function WorkspaceTools({ studio, audio, list, chooseList, focusSelection }: WorkspaceToolsProps) {
+function WorkspaceTools({ studio, audio, list, chooseList, focusSelection, headerPlaysSelection }: WorkspaceToolsProps) {
     const { multi, terrainTool, target, world } = studio.snapshot();
     const item = studio.selection;
     const [games, showGames] = useState(false);
@@ -103,7 +104,16 @@ function WorkspaceTools({ studio, audio, list, chooseList, focusSelection }: Wor
             <BuildTools studio={studio} intent={intent} chooseIntent={chooseIntent} />
             {choosingTool && choices}
             {(showObjects || item) && <GroupTools studio={studio} />}
-            {!multi && item && <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} intent={intent} />}
+            {!multi && item && (
+                <ObjectPanel
+                    audio={audio}
+                    key={item.id}
+                    item={item}
+                    studio={studio}
+                    intent={intent}
+                    headerPlaysSelection={headerPlaysSelection}
+                />
+            )}
             {!terrainTool && <ObjectActions studio={studio} showObjects={showObjects} />}
             {!choosingTool && choices}
         </div>

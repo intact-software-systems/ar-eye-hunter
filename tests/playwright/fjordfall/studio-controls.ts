@@ -13,16 +13,15 @@ export function button(page: Page, name: string) {
         ? 'Guide'
         : name === 'Create'
         ? 'Create 3D'
-        : name === 'Enter world'
-        ? 'Play · Enter world'
         : name;
     const control = page.getByRole('button', { name: label, exact: true });
-    if (name === 'Enter world' || name === 'Resume play') {
-        const arrival = name === 'Enter world' ? 'Play with it' : 'Resume exploring';
-        const entry = control.or(page.getByRole('button', { name: arrival, exact: true }));
-        return name === 'Enter world'
-            ? entry.or(page.getByRole('button', { name: 'Explore world', exact: true }))
-            : entry;
+    if (name === 'Enter world') {
+        return page.getByRole('button', {
+            name: /^(Play · Enter world|Explore world|Visit nearby|Steer it|Swim as it)$/
+        });
+    }
+    if (name === 'Resume play') {
+        return control.or(page.getByRole('button', { name: 'Resume exploring', exact: true }));
     }
     if (name === 'Start drawing' || name === 'Draw new' || name === 'Choose world') {
         const label = name === 'Choose world' ? 'Play Choose world or adventure' : 'Create ' + name;
@@ -75,7 +74,7 @@ export async function place(page: Page) {
     await button(page, 'Place in world').click();
     await expect(page.getByText('Place Creation 1')).toBeVisible();
     await button(page, 'Place').click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await expect(button(page, 'Drive')).toBeAttached();
 }
 export async function worldFile(page: Page) {

@@ -36,7 +36,7 @@ test('step ashore with a moving boot and keep both drawing tables independent', 
     await name.fill('Lagoon boot');
     await name.press('Enter');
     await button(page, 'Apply changes').click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     const draw = page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true });
     await draw.click();
     await expect(page.getByLabel('Drawing canvas')).toBeVisible();

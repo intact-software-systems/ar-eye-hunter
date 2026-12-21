@@ -5,6 +5,7 @@ import {
     useState,
     type ReactNode
 } from 'react';
+
 import { currentMovements } from '../../abilities/movement-power.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { ActionLabelEditor, useActionLabel } from '../build/action-label-editor.tsx';
@@ -16,7 +17,7 @@ export interface CreationContext {
     readonly item: WorldObject;
     readonly worldId: string;
     readonly parked: boolean;
-    readonly play?: () => void;
+    readonly play?: 'nearby' | { readonly label: string; readonly start: () => void; };
     readonly powers?: () => void;
     readonly place?: (kind: 'move' | 'copy') => void;
     readonly selection?: CreationChoiceProps;
@@ -46,7 +47,8 @@ function useActionsTrigger(trigger: React.RefObject<HTMLButtonElement | null>) {
     }, []);
 }
 
-function useActionDialog({ item, input, prompt, edit, shape, play, place, powers, selection, storageKey }: Props) {
+function useActionDialog(props: Props) {
+    const { input, prompt, selection, storageKey } = props;
     const { label, loading, setLabel, error } = useActionLabel(prompt ? storageKey : '');
     const [panel, show] = useState<'menu' | 'editor' | 'return'>('menu');
     const title = label ? label.icon + ' ' + label.name : prompt;
@@ -79,30 +81,34 @@ function useActionDialog({ item, input, prompt, edit, shape, play, place, powers
         selection?.close();
         input.previewing = false;
         trigger.current?.focus();
-        if (action === 'primary') {
-            input.press('KeyE');
-            input.release('KeyE');
-        }
-        else if (action === 'guide') {
-            input.navigation.target = { object: item.id, name: item.name, x: item.x, z: item.z };
-        }
-        else if (action === 'shape') {
-            shape?.();
-        }
-        else if (action === 'move' || action === 'copy') {
-            place?.(action);
-        }
-        else if (action === 'play') {
-            play?.();
-        }
-        else if (action === 'powers') {
-            powers?.();
-        }
-        else if (action === 'edit') {
-            edit();
-        }
+        runCreationAction(props, action);
     }
     return { label, loading, setLabel, error, panel, show, title, trigger, dialog, open, finish };
+}
+
+function runCreationAction({ item, input, edit, shape, play, place, powers }: Props, action: string) {
+    if (action === 'primary') {
+        input.press('KeyE');
+        input.release('KeyE');
+    }
+    else if (action === 'guide') {
+        input.navigation.target = { object: item.id, name: item.name, x: item.x, z: item.z };
+    }
+    else if (action === 'shape') {
+        shape?.();
+    }
+    else if (action === 'move' || action === 'copy') {
+        place?.(action);
+    }
+    else if (action === 'play' && play !== 'nearby') {
+        play?.start();
+    }
+    else if (action === 'powers') {
+        powers?.();
+    }
+    else if (action === 'edit') {
+        edit();
+    }
 }
 
 interface CreationActionsProps extends CreationContext {
@@ -120,7 +126,9 @@ function CreationActions({ item, prompt, title, shape, play, powers, place, park
             <button onClick={() => close('')}>Close</button>
             {prompt
                 ? <button className="primary" onClick={() => close('primary')}>{title}</button>
-                : play && <button className="primary" onClick={() => close('play')}>Play</button>}
+                : play === 'nearby'
+                ? <span>You’re nearby</span>
+                : play && <button className="primary" onClick={() => close('play')}>{play.label}</button>}
             {powers && <button onClick={() => close('powers')}>Powers</button>}
             <button onClick={() => close('edit')}>{parked ? 'Back to placement' : 'Edit creation'}</button>
             {place && <button onClick={() => close('move')}>Move</button>}

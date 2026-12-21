@@ -52,7 +52,7 @@ test('walk my blinking teapot and recover its wagging handle offline', async ({ 
     await button(page, 'Keep for later').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await button(page, 'Parts').click();
     await button(page, 'Rectangle').click();
     const field = page.getByLabel('Select painted columns');

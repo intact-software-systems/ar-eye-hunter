@@ -132,7 +132,7 @@ test('arrival keeps creation actions together and Play controls the swimmer besi
             await button(page, action).click();
         }
         await expect(arrival).toContainText('Creation ' + number + ' lives here', { timeout: 2000 });
-        for (const name of ['Play with it', 'Edit creation', 'Move again', 'Draw another']) {
+        for (const name of ['Swim as it', 'Edit creation', 'Move again', 'Draw another']) {
             await expect(arrival.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: .98 });
         }
         if (number === 1) {

@@ -51,7 +51,7 @@ for (const mode of ['Create', 'Build']) {
         if (mode === 'Build') {
             await button(page, 'Place in world').click();
             await button(page, 'Place').click();
-            await button(page, 'Edit tools').click();
+            await button(page, 'Build tools').click();
             await button(page, 'Hide tools').click();
         }
         const toggle = button(page, mode === 'Create' ? 'Paint' : 'Show tools');
@@ -85,7 +85,7 @@ test('keep the scene available beside expanded landscape tools', async ({ page }
 });
 
 test('keep Amount and Save rule reachable together when the keyboard reduces available height', async ({ page }) => {
-    for (const name of ['Place in world', 'Place', 'Edit tools', 'Advanced rules · 0', 'Add rule']) {
+    for (const name of ['Place in world', 'Place', 'Build tools', 'Advanced rules · 0', 'Add rule']) {
         await button(page, name).click();
     }
     await page.getByLabel('When').selectOption('Touch begins');

@@ -53,7 +53,7 @@
     .build > .placement-arrival small { text-align: center; }
 }
 
-/* Edit tools restores the full editor, including the three mode tabs. */
+/* Build tools restores the full editor, including the three mode tabs. */
 .studio.build:has(> .placement-arrival) > header > nav > button[aria-pressed] {
     display: none;
 }
@@ -91,6 +91,15 @@
 }
 @media (max-width:700px), (max-height:560px) and (orientation:landscape) {
     .studio.build .studio-bar > .resume-play.exploring { flex-basis:60px; }
+}
+@media (max-width:1300px), (max-height:560px) {
+    .studio.build .studio-bar > .resident-play {
+        font-size:12px;
+        line-height:1.1;
+        white-space:normal;
+        letter-spacing:normal;
+        padding:0;
+    }
 }
 @media (min-width:440px) and (max-height:560px) and (orientation:landscape) {
     .studio.build:has(> .placement-arrival) > header:has(.resume-play):not(:has(.challenge)) {

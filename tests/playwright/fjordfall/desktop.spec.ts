@@ -44,7 +44,7 @@ test('a touch rule opens another object and lets the fish through a closed gate'
     await button(page, 'Keep ability').click();
     await drawBarrier(page, 4);
     // Entering immediately would start beside the new barrier, away from the driver.
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await button(page, 'Creation 1').click();
     await button(page, 'Enter world').click();
     await button(page, 'Drive Creation 1').click();
@@ -54,7 +54,7 @@ test('a touch rule opens another object and lets the fish through a closed gate'
     await page.keyboard.up('w');
     await button(page, 'Edit world').click();
     await drawBarrier(page, 6);
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await button(page, 'Shape').click();
     await page.getByText('Advanced', { exact: true }).click();
     await page.getByText('Properties', { exact: true }).click();
@@ -202,7 +202,7 @@ test('deleting a portal destination explains the linked rule and undo restores i
     await button(page, 'Try the trout').click();
     await place(page);
     await drawBarrier(page, 4);
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await button(page, 'Creation 1').click();
     await button(page, 'Teleport').click();
     await page.getByLabel('Destination').selectOption({ label: 'Creation 2' });

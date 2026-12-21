@@ -95,7 +95,7 @@ test('draw and correct a route on the landscape before enabling Move', async ({ 
     await expect(page.getByText('Place your creation to draw a path.')).toBeVisible();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await button(page, 'Animate').click();
     await button(page, 'Draw path').click();
     const surface = page.getByLabel('Motion surface');
@@ -365,7 +365,7 @@ test('board a platform from the workshop and step off without vehicle pedals', a
 
 test('show the trout a route, step through it and change just one stop', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Edit tools', 'Animate', 'Draw path']) {
+    for (const name of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Build tools', 'Animate', 'Draw path']) {
         await button(page, name).click();
     }
     const surface = page.getByLabel('Motion surface');

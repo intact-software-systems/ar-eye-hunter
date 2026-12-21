@@ -1,20 +1,20 @@
-import { CreationChoice } from '../actions/creation-choice.tsx';
 import { useEffect, useRef } from 'react';
+
 import type { FjordScene } from '../../scene/fjord-scene.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { Studio } from '../../world/studio.ts';
+import { CreationChoice } from '../actions/creation-choice.tsx';
 
 interface Props {
-    studio: Studio;
-    scene: FjordScene;
-    item: WorldObject;
+    readonly studio: Studio;
+    readonly scene: FjordScene;
+    readonly item: WorldObject;
     dismiss(): void;
 }
 
 export function CreationActions({ studio, scene, item, dismiss }: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const { mode, partTool, editing } = studio.snapshot();
-    const leased = studio.room?.leases.list.some((entry) => entry.object === item.id && !entry.mine);
     useEffect(() => {
         const modal = dialog.current!;
         modal.showModal();
@@ -42,23 +42,7 @@ export function CreationActions({ studio, scene, item, dismiss }: Props) {
                 <button onClick={() => scene.focus(item)}>Focus</button>
                 <button onClick={orbit}>Orbit</button>
             </div>
-            {mode === 'Build' && !partTool && !editing && (
-                <>
-                    {!studio.room && !studio.snapshot().world.game && (
-                        <div className="row">
-                            <button onClick={() => studio.playResident(item)}>Play</button>
-                            <button onClick={() => void studio.editPowers()}>Powers</button>
-                        </div>
-                    )}
-                    <button className="primary" disabled={leased} onClick={() => void studio.editCreation()}>
-                        Edit creation
-                    </button>
-                    <div className="row">
-                        <button disabled={leased} onClick={() => studio.beginPlacement('move')}>Move</button>
-                        <button onClick={() => studio.beginPlacement('copy')}>Make a copy</button>
-                    </div>
-                </>
-            )}
+            {mode === 'Build' && !partTool && !editing && <BuildActions studio={studio} item={item} />}
             {mode === 'Create' && !partTool && (
                 <div className="row">
                     {(['Add', 'Paint', 'Remove'] as const).map((tool) => (
@@ -71,8 +55,32 @@ export function CreationActions({ studio, scene, item, dismiss }: Props) {
                     ))}
                 </div>
             )}
-            <button onClick={dismiss}>Close</button>
+            <button>Close</button>
         </dialog>
+    );
+}
+
+function BuildActions({ studio, item }: Pick<Props, 'studio' | 'item'>) {
+    const { world, status } = studio.snapshot();
+    const leased = studio.room?.leases.list.some((entry) => entry.object === item.id && !entry.mine);
+    return (
+        <>
+            {!studio.room && !world.game && (
+                <div className="row">
+                    <button disabled={status !== 'Saved'} onClick={() => studio.playResident(item)}>
+                        {studio.resolveResidentPlay(item).label}
+                    </button>
+                    <button onClick={() => void studio.editPowers()}>Powers</button>
+                </div>
+            )}
+            <button className="primary" disabled={leased} onClick={() => void studio.editCreation()}>
+                Edit creation
+            </button>
+            <div className="row">
+                <button disabled={leased} onClick={() => studio.beginPlacement('move')}>Move</button>
+                <button onClick={() => studio.beginPlacement('copy')}>Make a copy</button>
+            </div>
+        </>
     );
 }
 

@@ -47,7 +47,7 @@ test(
             await button(page, name).click();
         }
 
-        await button(page, 'Edit tools').click();
+        await button(page, 'Build tools').click();
         await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
         await button(page, 'Make 3D').click();
         await button(page, 'Place in world').click();
@@ -56,7 +56,7 @@ test(
         await page.getByLabel('Target face').selectOption('Front');
         await button(page, 'Preview snap').click();
         await button(page, 'Attach & place').click();
-        await button(page, 'Edit tools').click();
+        await button(page, 'Build tools').click();
         await expect(button(page, 'Ungroup')).toBeVisible();
         await button(page, 'Undo').click();
         await expect(page.getByRole('heading', { name: 'Objects · 1', exact: true })).toBeVisible();

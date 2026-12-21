@@ -270,7 +270,7 @@ test('place above ground, revise privately and apply in place', async ({ page })
     const before = (await worldFile(page)).world.objects[0];
     await button(page, 'Close').click();
     expect(before).toMatchObject({ height: 2, x: 3 });
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await button(page, 'Edit creation').click();
     await button(page, 'Shape').click();
     await page.getByRole('slider', { name: 'Thickness', exact: true }).press('End');
@@ -293,11 +293,11 @@ test('group two creations and place a separate library collection', async ({ pag
         await page.getByRole('spinbutton', { name: 'X', exact: true }).fill(x);
         await button(page, 'Place').click();
         if (x === '-5') {
-            await button(page, 'Edit tools').click();
+            await button(page, 'Build tools').click();
             await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
         }
     }
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await button(page, 'Select multiple').click();
     await button(page, 'Creation 1').click();
     await button(page, 'Group').click();
@@ -350,7 +350,7 @@ test('place with a disabled external rule and choose its new target', async ({ p
     });
     await button(page, 'Place a copy').click();
     await button(page, 'Place').click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     const field = page.getByRole('group', { name: 'Interact · Disabled' });
     await field.getByRole('combobox').selectOption(world.objects[0].id);
     await expect(field).toHaveCount(0);

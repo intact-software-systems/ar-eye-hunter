@@ -152,7 +152,7 @@ test('keep the layered drawing in My library after placement and reopen a fresh 
     await page.getByLabel('Object name').press('Enter');
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await expect(button(page, 'Edit creation')).toBeVisible();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
@@ -183,7 +183,7 @@ async function saveDeeperTroutRevision(page: Page) {
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await expect(button(page, 'Edit creation')).toBeVisible();
     await expect(button(page, 'Saved')).toBeVisible();
     await button(page, 'Worlds').click();

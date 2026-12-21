@@ -50,8 +50,14 @@ export function Properties({ studio, item }: RuleFocus) {
     );
 }
 
-export function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; readonly intent: BuildIntent; }) {
-    const { studio, item, audio } = focus;
+interface ObjectPanelProps extends RuleFocus {
+    readonly audio: SoundBank;
+    readonly intent: BuildIntent;
+    readonly headerPlaysSelection: boolean;
+}
+
+export function ObjectPanel(focus: ObjectPanelProps) {
+    const { studio, item } = focus;
     const { target, partTool, world, editing, mode } = studio.snapshot();
     const locked = !!target || !!partTool?.gesture;
     const launch = !studio.room && !world.game && !item.group && !item.height &&
@@ -63,10 +69,6 @@ export function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; read
     function tab(name: string) {
         studio.tool('Orbit');
         openTab(name);
-    }
-    function visit() {
-        audio.unlock();
-        studio.mode('Play', { visit: item.id, action: 'Visit' });
     }
     return (
         <>
@@ -92,7 +94,7 @@ export function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; read
                     </button>
                 )}
                 {tabName !== 'Rules' && !studio.room && !world.game && !editing && mode === 'Build' && (
-                    <button aria-label="Visit creation" disabled={locked} onClick={visit}>Visit</button>
+                    <VisitCreation {...focus} locked={locked} />
                 )}
             </div>
             {showObjectTools && <Reconnect studio={studio} item={focus.item} />}
@@ -105,6 +107,28 @@ export function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; read
                 ? <RuleEditor {...focus} />
                 : <AbilityEditor {...focus} />}
         </>
+    );
+}
+
+function VisitCreation({ studio, item, audio, headerPlaysSelection, locked }: ObjectPanelProps & { readonly locked: boolean; }) {
+    const { separateView, actor } = studio.resolveResidentPlay(item);
+    if (headerPlaysSelection && !separateView) {
+        return null;
+    }
+    const label = headerPlaysSelection ? 'Watch' : actor === 'Resident' && !separateView ? 'Steer' : 'Visit';
+    function visit() {
+        audio.unlock();
+        studio.mode('Play', { visit: item.id, action: 'Visit' });
+    }
+    return (
+        <button
+            aria-label={label === 'Visit' ? 'Visit creation' : undefined}
+            aria-description={headerPlaysSelection ? 'Enter the world with ' + item.name + ' in view from farther away' : undefined}
+            disabled={locked}
+            onClick={visit}
+        >
+            {label}
+        </button>
     );
 }
 

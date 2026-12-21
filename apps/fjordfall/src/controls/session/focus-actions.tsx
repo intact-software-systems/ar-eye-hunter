@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { ActionButtons } from '../actions/action-buttons.tsx';
+import type { CreationContext } from '../actions/context-actions.tsx';
 import type { PlayControls } from '../play-session.tsx';
 import { usePlaySelection } from './use-play-selection.ts';
 
@@ -69,6 +70,24 @@ export function FocusActions(
     const { input, hud } = session;
     const { world } = props.demo ?? props.studio.snapshot();
     const { focus, items, select, available, editable, parked, quick, shape, edit } = actions;
+    function resolvePlay(item: WorldObject): CreationContext['play'] {
+        if (!available || !props.studio.canPlayResident(item)) {
+            return;
+        }
+        const { actor, label } = props.studio.resolveResidentPlay(item);
+        if (actor === 'Explorer' && item.id === hud.focus) {
+            return 'nearby';
+        }
+        return {
+            label,
+            start() {
+                if (props.studio.playResident(item)) {
+                    session.restart();
+                }
+            }
+        };
+    }
+
     return (
         <ActionButtons
             input={input}
@@ -88,12 +107,7 @@ export function FocusActions(
                     place: editable ? (kind) => edit(focus.id, kind) : undefined,
                     powers: editable ? () => edit(focus.id, 'powers') : undefined,
                     parked,
-                    play: available && props.studio.snapshot().status === 'Saved'
-                        ? () => {
-                            props.studio.playResident(focus);
-                            session.restart();
-                        }
-                        : undefined,
+                    play: resolvePlay(focus),
                     edit: () => edit(focus.id)
                 }
                 : undefined}

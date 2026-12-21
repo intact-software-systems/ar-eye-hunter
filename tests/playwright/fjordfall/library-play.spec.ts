@@ -93,7 +93,7 @@ test('drive a saved creation and return to a different draft without changing ei
             'Make 3D',
             'Place in world',
             'Place',
-            'Edit tools',
+            'Build tools',
             'Drive',
             'Try Drive',
             'Keep ability'
@@ -452,7 +452,7 @@ test('edit a resident from Home without placing a third fish or losing unfinishe
 
 test('a blocked copy reopens the unfinished edit from Draw and Build in one tap', async ({ page }) => {
     await page.goto('/#studio');
-    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Edit tools', 'Edit creation']) {
+    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Build tools', 'Edit creation']) {
         await button(page, action).click();
     }
     await button(page, 'Draw').click();
@@ -475,7 +475,7 @@ test('a blocked copy reopens the unfinished edit from Draw and Build in one tap'
 
 test('a resident in another world has a route to visit alongside placing a copy', async ({ page }) => {
     await page.goto('/#studio');
-    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Edit tools']) {
+    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Build tools']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Saved')).toBeVisible();
@@ -504,7 +504,7 @@ test('a past version does not claim the latest drawing’s gallery number', asyn
 
 test('placing from Draw preserves a pending Build placement', async ({ page }) => {
     await page.goto('/#studio');
-    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Edit tools']) {
+    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Build tools']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Saved')).toBeVisible();
@@ -526,7 +526,7 @@ test('placing from Draw preserves a pending Build placement', async ({ page }) =
 
 test('choose between residents of one drawing and return to a pending placement', async ({ page }) => {
     await page.goto('/#studio');
-    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Edit tools']) {
+    for (const action of ['Try the trout', 'Make 3D', 'Place in world', 'Place', 'Build tools']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Saved')).toBeVisible();

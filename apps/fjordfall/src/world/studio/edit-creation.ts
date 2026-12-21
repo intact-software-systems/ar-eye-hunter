@@ -1,11 +1,12 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import { duplicateCreations } from '../collection.ts';
 import { withPlacement } from '../history/build-workspace.ts';
 import { placeRevision } from '../placement/place-revision.ts';
 import { mode } from './creation-mode.ts';
 import type { StudioSession } from './studio-session.ts';
 
-export async function editCreation(session: StudioSession) {
+export async function editCreation(session: StudioSession, source?: 'arrival') {
     const item = session.selection;
     if (!item || session.view.mode !== 'Build' || session.view.pending || session.tabs.submittedDraft) {
         return;
@@ -39,16 +40,21 @@ export async function editCreation(session: StudioSession) {
             return;
         }
     }
-    session.publish(session.tabs.editCreation(session.view, item));
+    session.publish({
+        ...session.tabs.editCreation(session.view, item),
+        arrivalReturn: source === 'arrival' ? session.view.arrival : undefined
+    });
 }
 export function cancelEdit(session: StudioSession) {
-    const { editing, world } = session.view;
+    const { editing, world, arrivalReturn } = session.view;
     if (!editing || session.tabs.submittedDraft) {
         return;
     }
     session.publish({
         ...session.tabs.open('Build', session.view),
         ...session.tabs.finishCreation(),
+        arrival: arrivalReturn,
+        arrivalFocus: arrivalReturn ? 'edit' : undefined,
         pending: undefined,
         selected: world.objects.some((item) => item.id === editing.id) ? editing.id : '',
         tool: 'Orbit',

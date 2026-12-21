@@ -251,6 +251,6 @@ test('send just a trout creation and place it without sending the source world',
     await button(other, 'Restore versions').click();
     await button(other, 'Place a copy').click();
     await button(other, 'Place').click();
-    await button(other, 'Edit tools').click();
+    await button(other, 'Build tools').click();
     await expect(button(other, 'Edit creation')).toBeVisible();
 });

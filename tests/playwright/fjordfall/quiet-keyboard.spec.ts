@@ -37,7 +37,7 @@ test('keyboard and larger text leave room to back out and place a drawing', asyn
     await expect(confirm).toBeInViewport({ ratio: .98 });
     await expect(confirm).toBeEnabled();
     await confirm.press('Enter');
-    await button(page, 'Edit tools').press('Enter');
+    await button(page, 'Build tools').press('Enter');
     await button(page, 'Shape').press('Enter');
     const remember = page.getByRole('checkbox', { name: 'Remember Advanced' });
     for (const exit of ['Escape', 'Back']) {

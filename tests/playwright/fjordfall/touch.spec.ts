@@ -42,7 +42,7 @@ test('collapsed placement remains accessible after rotation', async ({ page }) =
     await page.setViewportSize({ width: 844, height: 390 });
     await button(page, 'More tools').tap();
     await button(page, 'Place').tap();
-    await button(page, 'Edit tools').tap();
+    await button(page, 'Build tools').tap();
     await expect(button(page, 'Creation 1')).toBeVisible();
 });
 
@@ -103,7 +103,7 @@ test('a visible vehicle can be driven through the gap in a sparse drawing', asyn
     await placementPrecision(page);
     await page.getByRole('spinbutton', { name: 'Z' }).fill('8.5');
     await button(page, 'Place').tap();
-    await button(page, 'Edit tools').tap();
+    await button(page, 'Build tools').tap();
     await button(page, 'Drive').tap();
     await button(page, 'Keep ability').tap();
     await button(page, 'Enter world').tap();
@@ -121,7 +121,7 @@ test('interaction follows the visible landscape when rotating during play', asyn
     await placementPrecision(page);
     await page.getByRole('spinbutton', { name: 'X' }).fill('1.6');
     await button(page, 'Place').tap();
-    await button(page, 'Edit tools').tap();
+    await button(page, 'Build tools').tap();
     await button(page, 'Drive').tap();
     await button(page, 'Keep ability').tap();
     await button(page, 'Enter world').tap();

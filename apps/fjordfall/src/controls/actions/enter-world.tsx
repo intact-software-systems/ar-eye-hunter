@@ -6,7 +6,7 @@ import type { SoundBank } from '../sound-bank.ts';
 interface EnterWorldProps {
     readonly studio: Studio;
     readonly audio: SoundBank;
-    readonly entry: 'Play' | 'Resume' | 'Arrival';
+    readonly entry: 'Play' | 'Resume';
 }
 
 export function EnterWorld({ studio, audio, entry }: EnterWorldProps) {
@@ -23,31 +23,34 @@ export function EnterWorld({ studio, audio, entry }: EnterWorldProps) {
         : ['Enter world', 'Play', 'Play · Enter world'];
     const arrival = studio.arrival;
     const exploring = resume && !!arrival;
-    const description = arrival && !resume ? 'Play with ' + arrival.name : undefined;
+    const resident = arrival && !resume ? studio.resolveResidentPlay(arrival) : undefined;
+    const description = resume ? undefined : arrival?.name;
+
+    function enter() {
+        audio.unlock();
+        if (!resume && !room && !world.game && mode === 'Create' && editing?.swim) {
+            studio.mode('Play', { visit: editing.id, action: 'Visit' });
+        }
+        else if (arrival && !resume) {
+            studio.playResident(arrival);
+        }
+        else {
+            studio.mode('Play');
+        }
+    }
+
     return (
         <button
             className={'enter-world' + (mode === 'Build' && !pending && !exploring ? ' primary' : '') +
-                (exploring ? ' resume-play exploring' : resume ? ' resume-play' : '')}
-            aria-label={entry === 'Arrival' || exploring ? undefined : action}
+                (exploring ? ' resume-play exploring' : resume ? ' resume-play' : resident ? ' resident-play' : '')}
+            aria-label={resident || exploring ? undefined : action}
             aria-description={description}
-            title={exploring ? 'Resume exploring' : description ?? label}
+            title={exploring ? 'Resume exploring' : resident ? resident.label + ' · ' + description : label}
             disabled={!!pending || !!arrival && status !== 'Saved' ||
                 room && (!room.host || room.offline || room.edits.saving)}
-            onClick={() => {
-                audio.unlock();
-                if (!resume && !room && !world.game && mode === 'Create' && editing?.swim) {
-                    studio.mode('Play', { visit: editing.id, action: 'Visit' });
-                    return;
-                }
-                if (resume || !arrival) {
-                    studio.mode('Play');
-                }
-                else {
-                    studio.playResident(arrival);
-                }
-            }}
+            onClick={enter}
         >
-            {entry === 'Arrival' ? 'Play with it' : exploring
+            {resident ? resident.label : exploring
                 ? (
                     <>
                         <span>Resume</span> exploring

@@ -71,7 +71,7 @@ test('compose in silence without overriding mute and undo the tune', async ({ pa
 test('restore the saved song after trying a bell in sound settings', async ({ page }) => {
     await page.goto('/#studio');
     await compose(page);
-    for (const name of ['Keep tune', 'Place in world', 'Place', 'Edit tools', 'Play sound']) {
+    for (const name of ['Keep tune', 'Place in world', 'Place', 'Build tools', 'Play sound']) {
         await button(page, name).click();
     }
     const sound = page.getByRole('combobox', { name: 'Sound', exact: true });

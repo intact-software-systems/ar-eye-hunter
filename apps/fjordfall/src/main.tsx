@@ -142,6 +142,9 @@ interface WorkspaceProps {
 }
 
 function Workspace({ studio, audio, view, returnToPlay, challengeState, home }: WorkspaceProps) {
+    const resume = !studio.room && (view.mode === 'Draw'
+        ? !!returnToPlay.buildSpot(view.world)
+        : returnToPlay.available(view.world));
     return (
         <ChallengeGuide goal={resolveChallengeGoal(view, challengeState)}>
             <div
@@ -154,10 +157,7 @@ function Workspace({ studio, audio, view, returnToPlay, challengeState, home }: 
             >
                 {view.mode !== 'Play' && (
                     <StudioHeader
-                        resume={!studio.room &&
-                            (view.mode === 'Draw'
-                                ? !!returnToPlay.buildSpot(view.world)
-                                : returnToPlay.available(view.world))}
+                        resume={resume}
                         home={home}
                         studio={studio}
                         audio={audio}
@@ -169,6 +169,7 @@ function Workspace({ studio, audio, view, returnToPlay, challengeState, home }: 
                     : <Stage home={home} returnToPlay={returnToPlay} studio={studio} view={view} audio={audio} />}
                 {(view.mode === 'Build' || view.mode === 'Create' || view.testing) && (
                     <Inspector
+                        headerPlaysSelection={!resume && !!studio.arrival}
                         key={view.world.id}
                         studio={studio}
                         audio={audio}

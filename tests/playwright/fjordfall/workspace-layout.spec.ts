@@ -104,7 +104,7 @@ test('use the build preset and suspend shortcuts during placement', async ({ pag
     await page.keyboard.press('1');
     await expect(button(page, 'Place')).toBeVisible();
     await button(page, 'Place').click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await button(page, 'Shortcut 1 Games').click();
     await expect(button(page, 'Create game')).toBeVisible();
     await expect(button(page, 'Creation 1')).toHaveCount(0);
@@ -222,7 +222,7 @@ test('explorer can select, clear and reselect an object without starting placeme
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
-    await button(page, 'Edit tools').click();
+    await button(page, 'Build tools').click();
     await button(page, 'Shortcut 3 Deselect').click();
     await expect(button(page, 'Shortcut 3 Deselect')).toBeDisabled();
     await button(page, 'Shortcut 2 Previous').click();
