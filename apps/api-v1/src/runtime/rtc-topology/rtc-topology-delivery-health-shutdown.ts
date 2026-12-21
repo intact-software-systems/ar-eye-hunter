@@ -9,7 +9,10 @@ export type RtcTopologyDeliveryShutdownStep =
 interface RtcTopologyDeliveryHealthShutdownOptions {
     readonly healthFailure: Promise<never>;
     readonly onHealthFailure: (error: Error) => void;
-    /** Drops the other processes' cluster notices that arrive from now on; one already received runs on. */
+    /**
+     * Drops each QueueBox cluster notice that arrives from now on; one already received runs on. The live WS notice and
+     * AppInbox completion-notice subscriptions are not stopped.
+     */
     readonly stopReceivingClusterNotices: () => void;
     readonly stopQueueWorkers: () => void | Promise<void>;
     readonly closeWebSockets: () => void;

@@ -98,8 +98,8 @@ export interface QueueBoxPubSubOutboxPublisher {
      */
     readonly heldSends: HeldSendChain;
     readonly publish: WsQueueBoxServerClusterPublication.Publisher;
-    /** Stops the subscription receiving the other instances' notices, as a fenced process does before it shuts down. */
-    stopReceiving(): void;
+    /** Makes the subscription drop each notice that arrives from now on, as a fenced process does before it shuts down. */
+    readonly stopReceiving: () => void;
 }
 
 export interface InstallQueueBoxPubSubBridgeOptions {
