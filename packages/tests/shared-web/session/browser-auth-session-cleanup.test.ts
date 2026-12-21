@@ -3,13 +3,14 @@ import {
     describe,
     expect,
     it,
+    onTestFinished,
     vi
 } from 'vitest';
 
 import { toBrowserSessionALRuntimeStoreIds } from '@shared-web/browser/al-runtime/browser-al-runtime-identity.ts';
 import type { BrowserConnectedMiddleware } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
-import type { RallarAuthFacade } from '@shared-web/browser/session/rallar-auth-facade.ts';
+import type { RallarAuthFacade, RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import { ALStorageSchemaMismatchError } from '@shared/alm/open-indexed-db-admission-database.ts';
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 
@@ -526,6 +527,59 @@ describe('a second login in another tab of the origin', () => {
         expect(steps.filter((step) => step.startsWith('purge:'))).toEqual([]);
     });
 
+    // D1135: the stopped tab ends locally only; the stored session is the other tab's, and its own stays valid.
+    it('stops once as its own session, and connects, creates, clears, revokes and purges nothing after it', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const steps = recordDisconnectAndPurgeSteps();
+        const stored = storeSessionInSharedKey(mocks.ctx.session);
+        const facade = createRallarFacade();
+        await facade.connect();
+        const states: RallarAuthState[] = [];
+        facade.auth.onChange((state) => {
+            states.push(state);
+        }, { emitCurrent: false });
+        const sent = recordTabEvents(facade);
+        stored.write(OTHER_TAB_SESSION);
+
+        await facade.connect().catch(() => undefined);
+        await facade.rooms.create({ displayName: 'made in tab A' }).catch(() => undefined);
+        await facade.auth.logout().catch(() => undefined);
+
+        expect({
+            states,
+            sent: sent.filter((event) => event !== 'told'),
+            purges: steps.filter((step) => step.startsWith('purge:')),
+            cleared: mocks.clearSession.mock.calls.length,
+            revoked: mocks.logoutFromApi.mock.calls.length,
+            session: facade.session(),
+            loggedIn: facade.auth.isLoggedIn(),
+            connected: facade.isConnected()
+        }).toEqual({
+            states: [{ authenticated: false, reason: 'replaced', session: undefined }],
+            sent: [],
+            purges: [],
+            cleared: 0,
+            revoked: 0,
+            session: undefined,
+            loggedIn: false,
+            connected: false
+        });
+    });
+
+    it('purges a live tab\'s rows when another tab logs in where the runtime has no Web Locks', async () => {
+        const locks = Object.getOwnPropertyDescriptor(globalThis.navigator, 'locks')!;
+        Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, get: () => undefined });
+        onTestFinished(() => Object.defineProperty(globalThis.navigator, 'locks', locks));
+        const tabA = await import('@shared-web/browser/rallar.ts');
+        const steps = recordDisconnectAndPurgeSteps();
+        const stored = storeSessionInSharedKey(mocks.ctx.session);
+        await tabA.createRallarFacade().connect();
+
+        await loginInAnotherTab(stored, OTHER_TAB_SESSION);
+
+        expect(steps.filter((step) => step.startsWith('purge:'))).toEqual(['purge:session-1 in rallar-server:default']);
+    });
+
     it('purges the stored session\'s rows when a tab logs in over it and no tab holds it (D120)', async () => {
         const steps = recordDisconnectAndPurgeSteps();
         const stored = storeSessionInSharedKey(mocks.ctx.session);
@@ -533,6 +587,63 @@ describe('a second login in another tab of the origin', () => {
         await loginInAnotherTab(stored, OTHER_TAB_SESSION);
 
         expect(steps.filter((step) => step.startsWith('purge:'))).toEqual(['purge:session-1 in rallar-server:default']);
+    });
+});
+
+// D1135: an app that obtains a session elsewhere, or drops its own, does it through the tab's facade, not the key.
+describe('a session the app activates in, or ends locally from, its tab', () => {
+    beforeEach(async () => {
+        await resetAuthSessionContractMocks();
+        vi.resetModules();
+    });
+
+    it('runs the tab as a session it activates, and purges the session it ran as before', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const steps = recordDisconnectAndPurgeSteps();
+        storeSessionInSharedKey(mocks.ctx.session);
+        const facade = createRallarFacade();
+        await facade.connect();
+        const states: RallarAuthState[] = [];
+        facade.auth.onChange((state) => {
+            states.push(state);
+        }, { emitCurrent: false });
+
+        await facade.auth.activateSession(OTHER_TAB_SESSION);
+
+        expect({ session: facade.session(), states, purges: steps.filter((step) => step.startsWith('purge:')) }).toEqual({
+            session: OTHER_TAB_SESSION,
+            states: [{ authenticated: true, reason: 'login', session: OTHER_TAB_SESSION }],
+            purges: ['purge:session-1 in rallar-server:default']
+        });
+    });
+
+    it('ends the tab\'s session locally, clearing it without revoking it at the server', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        recordDisconnectAndPurgeSteps();
+        storeSessionInSharedKey(mocks.ctx.session);
+        mocks.clearSession.mockImplementation(() => mocks.readSession.mockReturnValue(undefined));
+        const facade = createRallarFacade();
+        await facade.connect();
+        const states: RallarAuthState[] = [];
+        facade.auth.onChange((state) => {
+            states.push(state);
+        }, { emitCurrent: false });
+
+        await facade.auth.endLocalSession();
+
+        expect({
+            session: facade.session(),
+            states,
+            cleared: mocks.clearSession.mock.calls.length,
+            revoked: mocks.logoutFromApi.mock.calls.length,
+            connected: facade.isConnected()
+        }).toEqual({
+            session: undefined,
+            states: [{ authenticated: false, reason: 'logout', session: undefined }],
+            cleared: 1,
+            revoked: 0,
+            connected: false
+        });
     });
 });
 

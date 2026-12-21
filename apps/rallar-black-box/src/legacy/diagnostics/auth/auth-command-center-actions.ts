@@ -1,5 +1,4 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
-import { clearSession } from '@shared/api/auth.ts';
 import type * as React from 'react';
 import { authenticateRallarBlackBox, authErrorMessage, bootstrapPatchFromAuthSession } from '../../../auth-flow.ts';
 import type {
@@ -87,8 +86,9 @@ export class AuthCommandCenterActions implements AuthCommandCenterOperations {
         });
     };
 
-    readonly clearLocal = (): void => {
-        clearSession();
+    /** Ends the tab's own session through its facade, without a revoke; the stored key is the facade's (D1135). */
+    readonly clearLocal = async (): Promise<void> => {
+        await (await loadBrowserRallarFacade()).auth.endLocalSession();
         this.input.setTicket(undefined);
         this.input.onAuthenticated(undefined);
         const atEpochMs = this.input.nowMs();

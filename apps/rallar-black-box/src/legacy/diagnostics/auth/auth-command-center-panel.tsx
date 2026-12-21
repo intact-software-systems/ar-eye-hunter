@@ -78,7 +78,7 @@ function AuthActionButtons({ model, authSession, onLogout }: AuthActionButtonsPr
         { label: 'Register and login', disabled: busy, onClick: () => void model.registerAndLogin() },
         { label: 'Restore session', disabled: busy, onClick: model.restore },
         { label: 'Logout', disabled: busy || !authSession, onClick: () => void onLogout() },
-        { label: 'Clear local session', disabled: busy, onClick: model.clearLocal },
+        { label: 'Clear local session', disabled: busy, onClick: () => void model.clearLocal() },
         { label: 'Create WS ticket', disabled: busy || !authSession, onClick: () => void model.createWsTicket() },
         { label: 'Bad credentials', disabled: busy, onClick: () => void model.negativeLogin() },
         { label: 'Missing auth ticket', disabled: busy, onClick: () => void model.negativeWsTicket() },

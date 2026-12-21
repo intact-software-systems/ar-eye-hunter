@@ -1,7 +1,12 @@
-import { BrowserTabSession, toAuthSessionHoldName } from '@shared-web/browser/session/browser-tab-session.ts';
+import {
+    BrowserTabSession,
+    createDefaultBrowserTabSession,
+    toAuthSessionHoldName
+} from '@shared-web/browser/session/browser-tab-session.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { AUTH_SESSION_STORAGE_KEY } from '@shared/api/auth-session-storage-key.ts';
-import { describe, expect, it } from 'vitest';
+import { writeSession } from '@shared/api/auth.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { InMemoryPublicationKeyLocks } from '../../shared/signature/publication-key-store-fixtures.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
@@ -10,6 +15,17 @@ const OWN = createDefaultApiMiddlewareTestDouble().session;
 const OTHER = { ...OWN, clientId: 'principal-2', sessionId: 'session-2', accessToken: 'token-2' };
 
 describe('the session a tab runs as (D1135)', () => {
+    beforeEach(() => {
+        const storage = new Map<string, string>();
+        vi.stubGlobal('localStorage', {
+            getItem: (key: string) => storage.get(key) ?? null,
+            setItem: (key: string, value: string) => storage.set(key, value),
+            removeItem: (key: string) => storage.delete(key)
+        });
+    });
+
+    afterEach(() => vi.unstubAllGlobals());
+
     it('adopts the stored session at its first read and holds it for the tab', async () => {
         const tab = createTab(OWN);
 
@@ -64,6 +80,23 @@ describe('the session a tab runs as (D1135)', () => {
         page.dispatchEvent(toStorageEvent(AUTH_SESSION_STORAGE_KEY));
 
         expect({ beforeSessionKeyEvent, after: tab.replaced }).toEqual({ beforeSessionKeyEvent: [], after: [OWN] });
+    });
+
+    it('watches the page\'s storage events where the page has a window', () => {
+        const page = new EventTarget();
+        vi.stubGlobal('window', page);
+        writeSession(OWN);
+        const tabSession = createDefaultBrowserTabSession();
+        const replaced: AuthSession[] = [];
+        tabSession.onReplaced((session) => {
+            replaced.push(session);
+        });
+        tabSession.read();
+        writeSession(OTHER);
+
+        page.dispatchEvent(toStorageEvent(AUTH_SESSION_STORAGE_KEY));
+
+        expect(replaced).toEqual([OWN]);
     });
 
     it('does not adopt at a storage event while it runs as no session', () => {

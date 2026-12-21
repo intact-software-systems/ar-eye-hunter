@@ -55,6 +55,13 @@ export interface RallarAuthFacade {
         options?: RallarRegisterOptions
     ): Promise<LoginResponse>;
     logout(options?: RallarOperationOptions): Promise<void>;
+    /**
+     * Runs this tab as a session the app obtained elsewhere, such as from an agent ticket, as the tab's own login does.
+     * Use it instead of writing the stored session: another tab's write stops this tab (D1135).
+     */
+    activateSession(session: AuthSession): Promise<void>;
+    /** Ends this tab's own session here, as logout does, but without revoking it at the server (D1135). */
+    endLocalSession(): Promise<void>;
     restore(): AuthSession | undefined;
     isLoggedIn(): boolean;
     onChange(

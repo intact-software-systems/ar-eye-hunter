@@ -1,5 +1,4 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
-import { clearSession, writeSession } from '@shared/api/auth.ts';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { isOperatorReloadSafePoint } from './app/is-operator-reload-safe-point.ts';
 import {
@@ -8,7 +7,7 @@ import {
 } from './app/recipe-console-url-guard.ts';
 import { useExperienceRoute } from './app/use-experience-route.ts';
 import { useOperatorPageReload } from './app/use-operator-page-reload.ts';
-import { authErrorMessage, bootstrapPatchFromAuthSession } from './auth-flow.ts';
+import { activateRallarBlackBoxAgentSession, authErrorMessage, bootstrapPatchFromAuthSession } from './auth-flow.ts';
 import { readAuthSessionFromRallarAuthState } from './auth-lifecycle.ts';
 import {
     consumeBootstrapAgentSessionTicket,
@@ -125,16 +124,18 @@ export default function App() {
         void (async () => {
             const facade = await loadBrowserRallarFacade();
             facade.configure({ apiBaseUrl: bootstrap.apiBaseUrl });
-            clearSession();
-            const session = await consumeBootstrapAgentSessionTicket(
-                bootstrap.rallarAgentSessionTicket ?? '',
-                bootstrap.apiBaseUrl
-            );
-            if (cancelled) {
+            const session = await activateRallarBlackBoxAgentSession(facade, {
+                consume: () =>
+                    consumeBootstrapAgentSessionTicket(
+                        bootstrap.rallarAgentSessionTicket ?? '',
+                        bootstrap.apiBaseUrl
+                    ),
+                isCancelled: () => cancelled
+            });
+            if (!session) {
                 return;
             }
 
-            writeSession(session);
             setAuthSession(session);
             setAuthBusy(false);
             rallarBlackBoxRuntimeStore.updateBootstrapConfig(

@@ -152,6 +152,9 @@ describe('auth command-center panel preservation', () => {
                 registerAndLogin: async (request: LoginRequest) => {
                     logins.push(`register ${request.username}`);
                     return { ...authSession, sessionId: 'registered-session', username: request.username };
+                },
+                endLocalSession: async () => {
+                    logins.push('end local session');
                 }
             }
         });
@@ -311,6 +314,19 @@ describe('auth command-center panel preservation', () => {
             rows: ['Clear local session 200', 'Restore session 200'],
             logouts: 1,
             patches: 1
+        });
+    });
+
+    // D1135: the tab ends its own session through its facade; a write to the stored key would read as another tab's.
+    it('clears the local session through the tab\'s facade, leaving the stored key to it', async () => {
+        localStorage.setItem('auth.session', JSON.stringify(authSession));
+        await render();
+
+        await click('Clear local session');
+
+        expect({ ended: logins, stored: localStorage.getItem('auth.session') !== null }).toEqual({
+            ended: ['end local session'],
+            stored: true
         });
     });
 
