@@ -5253,6 +5253,16 @@ The question and its options, word for word as put to the maintainer:
     hand-over), `page-reload-at-safe-point.test.ts`,
     `packages/tests/shared-web/game/room-director-succession-runtime.test.ts`.
   - The rehearsal (Q5) is not built in #1205; its follow-up is `plans/active/alm-tab-signal-upgrade.md`.
+  - Q5's local script, the follow-up pull request's calls (2026-12-21; builder's calls, not maintainer rulings): the
+    previous build is `main` `595cec6b41`; the new build is that commit with `AL_ADMISSION_SCHEMA_ID` changed, made for
+    the rehearsal and never merged. The SPA is served as the deploy builds it (`vite build`, `vite preview`); the ALM in
+    its tab is the build's browser runtime bundled from the same checkout with the same page build and injected into
+    the tab, because the SPA's bundle exposes no handle to its facade, and the Vite dev server reloads every tab when it
+    comes back. Each engine runs two contexts, the new tab logged in as another user or on the old tab's stored
+    session, since the plan named neither. The record is held to eight checks (seven when the first two runs were made;
+    `tabs-present`, that the record is complete, was added after); the other seven restate the upgrade rule or #1070
+    (`tests/playwright/alm-upgrade-rehearsal/compute-alm-upgrade-rehearsal-checks.ts`); the plan set no pass criteria
+    of its own. Result in `docs/rallar-alm-upgrade-rule.md`, "The rehearsal".
 - Source: the maintainer's answers in the session of 2026-12-19, relayed by the coordinating session; #1205.
 
 The questions were drafted with a plain explanation, the options and their costs as recorded in #1205's plan entry
