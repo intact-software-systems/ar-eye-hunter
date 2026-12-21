@@ -53,6 +53,13 @@ import {
     type RehearsalTabStep,
     type RehearsalVariant
 } from './compute-alm-upgrade-rehearsal-checks.ts';
+import {
+    computeRehearsalInterruptStep,
+    REHEARSAL_INTERRUPT_EXIT_CODES,
+    RehearsalInterrupted,
+    toRehearsalInterruptedStart,
+    type RehearsalInterruptSignal
+} from './rehearsal-interrupt.ts';
 
 /** One checkout the rehearsal serves: its root, and the build it states, read from its HEAD commit. */
 /** One string per build of the pair, such as its checkout root or schema id. */
@@ -94,10 +101,6 @@ interface RehearsalProcesses {
     readonly browsers: Browser[];
     interruptedBy: RehearsalInterruptSignal | null;
 }
-
-const INTERRUPT_EXIT_CODES = { SIGINT: 130, SIGTERM: 143 } as const;
-
-type RehearsalInterruptSignal = keyof typeof INTERRUPT_EXIT_CODES;
 
 const BROWSER_TYPES: ReadonlyMap<string, BrowserType> = new Map([
     ['chromium', chromium],
@@ -160,7 +163,7 @@ async function startApi(
     processes: RehearsalProcesses,
     serving: Readonly<{ build: RehearsalBuild; url: string; label: string; }>
 ): Promise<ManagedApiServer> {
-    assertNotInterrupted(processes, `the ${serving.label} API`);
+    refuseStartWhenInterrupted(processes, `the ${serving.label} API`);
     const logPath = join(input.artifactDir, `api-${serving.label}.log`);
     const api = startManagedApiServer(['bun', '--no-env-file', 'run', 'apps/api-v1/src/main.ts'], {
         port: input.apiPort,
@@ -239,7 +242,7 @@ async function startSpa(
     processes: RehearsalProcesses,
     serving: Readonly<{ build: RehearsalBuild; label: string; }>
 ): Promise<ChildProcess> {
-    assertNotInterrupted(processes, `the ${serving.label} SPA`);
+    refuseStartWhenInterrupted(processes, `the ${serving.label} SPA`);
     const log = openSync(join(input.artifactDir, `spa-${serving.label}.log`), 'a');
     const args = ['vite', 'preview', '--host', '127.0.0.1', '--port', String(input.spaPort), '--strictPort'];
     const child = spawn('npx', args, {
@@ -327,21 +330,37 @@ async function stopRehearsalProcesses(processes: RehearsalProcesses): Promise<vo
  * run's database is dropped. A second signal exits at once.
  */
 function initInterruptStop(processes: RehearsalProcesses): void {
-    for (const signal of Object.keys(INTERRUPT_EXIT_CODES) as RehearsalInterruptSignal[]) {
+    for (const signal of Object.keys(REHEARSAL_INTERRUPT_EXIT_CODES) as RehearsalInterruptSignal[]) {
         process.on(signal, () => {
-            if (processes.interruptedBy !== null) {
-                process.exit(INTERRUPT_EXIT_CODES[signal]);
+            const { interruptedBy, step } = computeRehearsalInterruptStep(processes.interruptedBy, signal);
+            processes.interruptedBy = interruptedBy;
+            if (step === 'stop') {
+                console.error(`${signal}: stopping what the rehearsal started; send it again to kill what is left.`);
+                void stopRehearsalProcesses(processes);
+                return;
             }
-            processes.interruptedBy = signal;
-            console.error(`${signal}: stopping what the rehearsal started; send it again to exit at once.`);
-            void stopRehearsalProcesses(processes);
+            console.error(`${signal}: killing what the rehearsal started; the run database is still dropped.`);
+            killRehearsalProcesses(processes);
         });
     }
 }
 
-function assertNotInterrupted(processes: RehearsalProcesses, what: string): void {
-    if (processes.interruptedBy !== null) {
-        throw new Error(`The rehearsal was interrupted by ${processes.interruptedBy}; ${what} does not start.`);
+/** A second interrupt: kills every SPA group and API at once, so the run unwinds without waiting on a stop bound. */
+function killRehearsalProcesses(processes: RehearsalProcesses): void {
+    for (const spa of processes.spas) {
+        if (spa.pid !== undefined && !isExited(spa)) {
+            signalSpaGroup(spa.pid, 'SIGKILL');
+        }
+    }
+    for (const api of processes.apis) {
+        api.child.kill('SIGKILL');
+    }
+}
+
+function refuseStartWhenInterrupted(processes: RehearsalProcesses, what: string): void {
+    const refusal = toRehearsalInterruptedStart(processes.interruptedBy, what);
+    if (refusal !== null) {
+        throw refusal;
     }
 }
 
@@ -470,7 +489,7 @@ async function openTabsAndSend(
 ): Promise<Readonly<{ tabs: readonly OldTab[]; beforeDeploy: readonly RehearsalTabStep[]; }>> {
     const tabs: OldTab[] = [];
     for (const name of input.browsers) {
-        assertNotInterrupted(processes, name);
+        refuseStartWhenInterrupted(processes, name);
         // The script's own interrupt stop closes each browser; Playwright's own handlers would race it.
         const browser = await BROWSER_TYPES.get(name)!.launch({
             handleSIGINT: false,
@@ -648,7 +667,7 @@ const processes: RehearsalProcesses = { apis: [], spas: [], browsers: [], interr
 initInterruptStop(processes);
 try {
     const run = await withManagedPostgresRunDatabase(input.databaseUrl, 'alm-upgrade-rehearsal', async (url) => {
-        assertNotInterrupted(processes, 'the previous migration');
+        refuseStartWhenInterrupted(processes, 'the previous migration');
         writeDatabaseMigrations(input.previous, url);
         return await runRehearsal(input, processes, url);
     });
@@ -660,9 +679,11 @@ catch (error) {
     if (processes.interruptedBy === null) {
         throw error;
     }
-    console.error(`Failure while interrupted (the run database may remain): ${String(error)}`);
+    if (!(error instanceof RehearsalInterrupted)) {
+        console.error(`Failure while interrupted (the run database may remain): ${String(error)}`);
+    }
 }
 if (processes.interruptedBy !== null) {
     console.error(`Interrupted by ${processes.interruptedBy}; no record written. Logs: ${input.artifactDir}`);
-    process.exitCode = INTERRUPT_EXIT_CODES[processes.interruptedBy];
+    process.exitCode = REHEARSAL_INTERRUPT_EXIT_CODES[processes.interruptedBy];
 }

@@ -53,8 +53,16 @@ Builder's calls, not rulings (D1116 records them):
   server comes back, which a deploy does not do.
 - Two contexts per engine: the new tab logs in as another user, or connects on the session the origin already stores.
   The plan named neither.
-- Not run: the platform's own apps reloading at their safe points, a new page against the previous API, a cluster or
-  rolling deploy, a rollback.
+- What the rehearsal does not prove:
+  - the platform's own apps reloading at their safe points (the injected runtime ran; the SPA's own facade was never
+    logged in);
+  - a page of the new build against the previous API (the window between the Cloudflare publish and the Hetzner
+    rollout);
+  - more than one API process, a rolling deploy, or a rollback;
+  - D733's `copyCarriers` and `al.control.nack.v5` windows and the other "Upgrade skew" entries;
+  - the real #1205-merge-to-`main` pair (not yet run);
+  - Safari, a real network, a CDN or a phone;
+  - the final script, which has not yet run against servers.
 
 What is left:
 
@@ -65,5 +73,6 @@ What is left:
   `copyCarriers` and `al.control.nack.v5` windows stay stated limits, which no build carrying #1205's signal can
   precede; and whether the local script should also run the pair #1205 merge (`84b353ee88`) to `main` with the
   schema id changed.
-- Observed and not assessed: in the other-login context, the old tab's facade named the new tab's session as its own
-  after the new tab's login on the same origin.
+- Found, not ALM's: in the other-login context the old tab's facade named the new tab's session as its own. An open
+  tab follows the login another tab of its origin stores, without being told; this predates #1205 and needs no
+  upgrade. Draft #1222 holds red tests and the question for the maintainer; #1221 does not wait for it.

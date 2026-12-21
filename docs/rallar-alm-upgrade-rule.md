@@ -347,7 +347,9 @@ cleanup on failure and on Ctrl-C, and the schema id read from each checkout's mo
 - An old tab whose new tab logged in as another user: its next durable send failed
   `storage-unavailable` with cause `superseded`, a store stated `health` `failing` with cause
   `superseded`, and it signalled `storage-reclaimed` once. After the new tab's login the old tab's
-  facade named the new tab's session as its own.
+  facade named the new tab's session as its own: a platform session behaviour older than #1205 and
+  not caused by the upgrade, in which an open tab follows the login another tab of its origin
+  stores without being told. It is taken up in #1222.
 - An old tab whose new tab connected on its own session was replaced (#1070): its send was refused
   at the call ("Rallar is not connected"), and it heard no `storage-reclaimed`. It had been signalled
   `server-build-newer` before.
