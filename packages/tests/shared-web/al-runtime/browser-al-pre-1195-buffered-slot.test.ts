@@ -1,6 +1,6 @@
 import '../../setup-browser-indexeddb.ts';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { evictExpiredBrowserALRuntimeEntries } from '@shared-web/browser/al-runtime/browser-al-runtime-cleanup.ts';
 import { toBrowserALRuntimeDbName } from '@shared-web/browser/al-runtime/browser-al-runtime-identity.ts';
@@ -11,23 +11,33 @@ import {
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AL_CONTROL_NACK_TYPE_ID, AL_CONTROL_REPAIR_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
+import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import { AL_INBOUND_WORK_LEASE_MS } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
+import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
+import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
+import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import {
     createInboundTestBackendStores,
     createInboundTestMessage,
     createInboundTestRuntime,
+    INBOUND_TEST_SELF_PEER_ID,
     INBOUND_TEST_SOURCE,
     runInboundWorkDueNow,
     toInboundTestAdmissionOutcomes,
     type InboundTestRuntime
 } from '../../shared/alm/inbound-runtime-test-fixture.ts';
+import { waitForSettledALInboundWork } from '../../shared/wait-for-al-inbound-work.ts';
+import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 
 const SCOPE = defaultStateScope();
 const START_MS = Date.parse('2026-01-01T00:00:00.000Z');
@@ -131,7 +141,108 @@ describe('characterisation: a buffered slot from before #1195 (no delivery.until
         expect(hearing.storage.slice(storageHeardBefore).filter((event) => !COUNTING_STORAGE_EVENTS.has(event.kind))).toEqual([]);
         expect(logged).toEqual(corruptRecordLogged);
     });
+
+    // The carrier's side of the same slot, through the real WS client and socket: what the page answers its server for a
+    // copy whose admission throws, and what a copy the server sends again after the sweep meets. The server's own re-sends
+    // are not here: a receipted copy is re-sent at its 2 s receipt windows, three times, long before any sweep.
+    it('answers its server nothing for a WS copy the slot refuses; after the sweep a 60 s copy sent with the slot\'s own is expired', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(START_MS);
+        const sessionId = `pre-1195-slot-ws-${crypto.randomUUID()}`;
+        const diagnosticsPorts = toRallarDiagnosticsPorts({ storage: () => {} });
+        configureBrowserALRuntimeStores(sessionId, { scope: SCOPE, diagnosticsPorts });
+        const stores = resolveBrowserSessionALInboundRuntimeStores(sessionId);
+        const slotEndMs = await writeSlotBeforeTheFix(stores, toMessage(1));
+        const listenerErrors: (Error | undefined)[] = [];
+        vi.spyOn(console, 'error').mockImplementation((message?: string, error?: Error) => {
+            if (message === 'Callback onMessage failed:') {
+                listenerErrors.push(error);
+            }
+        });
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        const page = await createWsPage(stores);
+        await expect.poll(() => page.delivered.map((msg) => msg.id.msgId)).toEqual(['m-1']);
+
+        // Both copies are receipted room copies with the fixture's 60 s, as a Relic round transition is. The first is sent
+        // with the slot's own message, so it dies before the slot ends; the second 5 s before the slot ends, so it lives on.
+        const shortLived = toReceiptedRoomMessage(2);
+        vi.setSystemTime(slotEndMs - 5_000);
+        const longLived = toReceiptedRoomMessage(3);
+        for (const msg of [shortLived, longLived]) {
+            await expect(page.service.acceptIncomingMessage(msg)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+            // The socket's own listener swallows the throw into one log line: no ACK, no NACK, no close.
+            page.socket.receive(JSON.stringify(msg));
+            await expect.poll(() => listenerErrors.length).toBe(msg === shortLived ? 1 : 2);
+        }
+        await waitForSettledALInboundWork(stores.workQueue);
+        expect(page.socket.sent).toEqual([]);
+        expect(page.socket.readyState).toBe(TestWebSocket.OPEN);
+        expect(listenerErrors).toEqual([expect.any(ALAdmissionCorruptionError), expect.any(ALAdmissionCorruptionError)]);
+
+        // The sweep deletes the slot; the same copies, sent again now, meet each its own expiry.
+        vi.setSystemTime(slotEndMs + 1);
+        await evictExpiredBrowserALRuntimeEntries({ currentScope: SCOPE, storage: diagnosticsPorts.storage });
+        expect((await page.service.acceptIncomingMessage(shortLived)).right).toEqual({ kind: 'not-admitted', reason: 'expired' });
+        expect((await page.service.acceptIncomingMessage(longLived)).right).toEqual({ kind: 'admitted' });
+        // The live copy waits behind 2, so it draws no ACK yet: the page asks its server for 2, whose 60 s have passed.
+        await waitForSettledALInboundWork(stores.workQueue);
+        expect(readSentControls(page.socket)).toEqual([
+            { typeId: AL_CONTROL_NACK_TYPE_ID, reason: 'gap', missingRanges: [{ from: 2, to: 2 }] },
+            { typeId: AL_CONTROL_REPAIR_TYPE_ID, reason: 'missing-seq', missingRanges: [{ from: 2, to: 2 }] }
+        ]);
+        expect(page.delivered.map((msg) => msg.id.msgId)).toEqual(['m-1']);
+    });
 });
+
+interface WsPage {
+    readonly service: WsQueueBoxClientService;
+    readonly socket: TestWebSocket;
+    readonly delivered: ALMessage[];
+}
+
+/** The page's real WS client over the session's stores, its socket open, with one consumer of everything it delivers. */
+async function createWsPage(stores: ALInboundRuntimeStores): Promise<WsPage> {
+    vi.stubGlobal('WebSocket', TestWebSocket);
+    const client = new JsonWebSocketClient('ws://configured-server', createPassThroughTransportFaultPort());
+    const connected = client.connect();
+    await Promise.resolve();
+    const socket = TestWebSocket.instances.at(-1)!;
+    socket.open();
+    await connected;
+    const service = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
+        qosProvider: {},
+        outbox: new InMemoryQueueBox(new Map()),
+        socket: client,
+        sessionId: INBOUND_TEST_SELF_PEER_ID,
+        serverPeerId: 'server',
+        inboundStores: stores,
+        outboundStores: createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeALOutboundTransportMessage })
+    }).enableDefaultCallbacks();
+    const delivered: ALMessage[] = [];
+    service.onAnyInboxMessageDo('pre-1195-slot', { onMessage: async (msg) => void delivered.push(msg) });
+    onTestFinished(async () => {
+        await service.close();
+        vi.unstubAllGlobals();
+        TestWebSocket.instances.length = 0;
+    });
+    return { service, socket, delivered };
+}
+
+interface SentControl {
+    readonly typeId: string;
+    readonly reason: string;
+    readonly missingRanges: readonly { readonly from: number; readonly to: number; }[];
+}
+
+/** Each frame the page wrote to its server, as far as the case reads it: its control type, reason and missing ranges. */
+function readSentControls(socket: TestWebSocket): readonly SentControl[] {
+    return socket.sent.map((serialized) => {
+        const { payload } = JSON.parse(serialized) as ALMessage;
+        const { reason, missingRanges } = JSON.parse(payload.resource) as Omit<SentControl, 'typeId'>;
+        return { typeId: payload.typeId, reason, missingRanges };
+    });
+}
 
 /**
  * A build before #1195 left `msg` in-order with its delivery unfinished, as a page closed while its app held the copy:
@@ -187,4 +298,14 @@ async function admit(session: InboundTestRuntime, msg: ALMessage) {
 
 function toMessage(seq: number): ALMessage {
     return createInboundTestMessage({ msgId: `m-${seq}`, seq });
+}
+
+/** A server's room copy on the same track that asks its receivers' receipt, as a Relic round transition does. */
+function toReceiptedRoomMessage(seq: number): ALMessage {
+    const room = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room' };
+    return {
+        ...toMessage(seq),
+        targets: { mode: 'broadcast', scope: 'room', groupRef: room },
+        delivery: { reliability: 'at-least-once', ack: 'receiver' }
+    };
 }
