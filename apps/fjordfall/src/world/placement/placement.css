@@ -1,58 +1,94 @@
 .snap-tools summary{cursor:pointer;}
-.snap-tools[open]{gap:8px;}
+.snap-tools[open]{gap:var(--group-gap);}
 .snap-tools label{justify-content:space-between;}
-.snap-tools select{max-width:62%;min-width:0;min-height:44px;}
-.snap-point{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));}
+.snap-tools select{max-width:62%;min-width:0;min-height:var(--tool-size);}
+.snap-point{display:grid;gap:var(--group-gap);grid-template-columns:repeat(2,minmax(0,1fr));}
 .snap-point label{display:grid;grid-template-columns:minmax(0,1fr);}
 .snap-point select{max-width:100%;width:100%;}
 
 .placement-tools {
     display:flex;
     flex-direction:column;
-    gap:12px;
+    gap:var(--panel-gap);
     min-height:0;
     overflow:auto;
     overscroll-behavior:contain;
-    scroll-padding-block:4px;
-    padding:4px;
+    scroll-padding-block:var(--tool-gap);
+    padding:var(--tool-gap);
     margin:-4px;
 }
 .placement-tools > * { flex:none; }
 .placement-adjustments { display:grid; gap:var(--group-gap); }
 .placement-adjustments:has(details:not([open])) { grid-template-columns:minmax(0,1fr) auto; }
-.placement-adjustments summary { padding-inline:6px; font-size:14px; }
-.placement-adjustments > label select { padding-inline:4px; }
+.placement-adjustments summary { padding-inline:6px; font-size: var(--editor-action); }
+.placement-adjustments > label select { padding-left:var(--tool-gap); }
 .build .inspector:has(.placement-tools):not(.collapsed) {
     overflow:hidden;
     padding-bottom:10px;
 }
 .build .inspector > .placement-tools { flex:1 1 auto; }
+.build:has(.placement-tools) .view-tools {
+    left: var(--tool-gap);
+    top: var(--tool-gap);
+    max-width: calc(100% - 2 * var(--tool-gap));
+    flex-wrap: wrap;
+    gap: var(--tool-gap);
+    padding: var(--tool-gap);
+    font-size: var(--editor-action);
+}
+.build:has(.placement-tools) .view-tools > :is(button, select) {
+    padding-inline: 2px;
+}
 .build .view-tools select[aria-label="Placement angle"] {
-    min-height:44px;
-    padding:0 3px;
-    width:76px;
-    color:var(--mint);
+    min-width: 4em;
+    appearance: none;
+    height: var(--tool-size);
+    text-align: center;
+    color: var(--mint);
+}
+.build .view-tools select:focus-visible,
+.build .inspector:has(.placement-tools) :focus-visible {
+    outline-offset: -4px;
+}
+/* The open tray can leave less than one camera row beside it. Keep the centre draggable. */
+.build:has(.placement-tools) .stage { container-type: inline-size; }
+@container (max-width: 270px) {
+    .build:has(.placement-tools) .view-tools {
+        inset: var(--tool-gap);
+        align-content: space-between;
+        justify-content: center;
+        padding: 0;
+        background: none;
+        box-shadow: none;
+        pointer-events: none;
+    }
+    .build:has(.placement-tools) .view-tools > * { pointer-events: auto; }
+    .build:has(.placement-tools) .view-tools > button:nth-child(-n+2) {
+        flex: 1 0 40%;
+    }
+    .build:has(.placement-tools) .view-tools > button:not(:hover) {
+        background: var(--ui-control, #1c2834);
+    }
 }
 .build .selection-title:has(button:nth-of-type(3)) {flex-wrap:wrap;}
 .build .selection-title:has(button:nth-of-type(3)) strong {overflow-wrap:anywhere;}
-.build .selection-title:has(button:nth-of-type(3)) button {padding-inline:4px;}
+.build .selection-title:has(button:nth-of-type(3)) button {padding-inline:var(--tool-gap);}
 .placement-recovery {margin-bottom:6px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
 .placement-recovery small:first-child:nth-last-child(3) {grid-column:1/-1;}
 .placement-recovery small {flex:1;line-height:1.25;}
 .placement-recovery button {width:100%;overflow-wrap:anywhere;}
-.build .view-tools select[aria-label="Placement angle"] {appearance:none;height:44px;text-align:center;}
 
 .studio-bar .save[data-preview=true] button::before { display:none; }
 .studio-bar .save[data-preview=true] button { color:var(--soft); }
-.placement-world { flex:1; min-width:0; font-size:14px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.studio-bar .creation-back { min-width:44px; padding:2px; }
+.placement-world { flex:1; min-width:0; font-size: var(--editor-action); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.studio-bar .creation-back { min-width:var(--tool-size); padding:2px; }
 .studio.build:has(.collapsed .placement-tools) > header nav:not(:has(dialog[open], .challenge)) { display:none; }
 .build .inspector:has(.placement-tools) { gap:var(--group-gap); }
 .inspector:has(.placement-tools) button {
-    min-width:44px;
-    min-height:44px;
+    min-width:var(--tool-size);
+    min-height:var(--tool-size);
     padding:2px;
-    font-size:14px;
+    font-size: var(--editor-action);
 }
 .inspector:has(.placement-tools) .row button { flex:1; }
 .spot-tools, .spot-options { display:grid; gap:var(--tool-gap); }
@@ -76,7 +112,7 @@
     /* Keep the camera row clear of the tray as a keyboard shrinks the visual viewport. */
     .build:has(.placement-tools) .stage { min-height:64px; }
     .studio.build .inspector.collapsed:has(.placement-tools) { max-height:60dvh; }
-    .build .inspector:has(.placement-tools):not(.collapsed,.expanded) { height:44dvh; max-height:44dvh; }
+    .build .inspector:has(.placement-tools):not(.collapsed,.expanded) { height:49dvh; max-height:49dvh; }
     .build .inspector.expanded:has(.placement-tools) { height:72dvh; }
 }
 @media (orientation:landscape), (min-width:701px) {
@@ -100,7 +136,7 @@
     .collapsed .spot-options { grid-template-columns:repeat(2,minmax(44px,1fr)) 44px; }
     .collapsed .spot-options button:last-child { grid-area:1/3/3; }
     .collapsed .placement-recovery { margin-bottom:0; }
-    .collapsed .placement-recovery button { font-size:13px; }
+    .collapsed .placement-recovery button { font-size: var(--editor-detail); }
 }
 .studio.build > header:has(.placement-world) { align-items:flex-start; }
 .studio-bar:has(.placement-world) .brand .world-name { display:none; }
@@ -109,13 +145,13 @@
 .placement-world small { color:var(--soft); }
 .collapsed .spot-tools[data-submerged=true] > :not(.spot-options) { display:none; }
 .spot-options[data-solo=true] { grid-template-columns:repeat(4,minmax(44px,1fr)); }
-.water-choice { display:flex; gap:4px; align-items:center; flex-wrap:wrap; }
-.water-choice span { color:var(--mint); font-size:14px; }
+.water-choice { display:flex; gap:var(--tool-gap); align-items:center; flex-wrap:wrap; }
+.water-choice span { color:var(--mint); font-size: var(--editor-action); }
 .water-choice button { flex:auto; }
 @media (orientation:landscape) and (max-width:700px) {
     .studio.build:has(.collapsed .spot-options[data-solo=true]) { grid-template-columns:minmax(0,1fr) 200px; }
     .collapsed .spot-options[data-solo=true] { gap:2px; }
-    .collapsed .spot-options[data-solo=true] button { grid-area:auto; font-size:13px; }
+    .collapsed .spot-options[data-solo=true] button { grid-area:auto; font-size: var(--editor-detail); }
 }
 .spot-tools:has(.power-change) .placement-back { display:none; }
 @media (orientation:landscape) and (max-height:480px) {
@@ -125,11 +161,11 @@
     .studio.build .inspector.collapsed:has(.placement-tools) { overflow-y:auto; }
     .collapsed .placement-actions .row { order:-3; }
     .collapsed .placement-recovery { order:-2; }
-    .collapsed .spot-tools { gap:4px; }
+    .collapsed .spot-tools { gap:var(--tool-gap); }
 }
 @media (orientation:portrait) and (max-width:700px) {
     .collapsed .spot-options[data-solo=true] { grid-template-columns:repeat(8,minmax(44px,1fr)); gap:2px; }
-    .collapsed .spot-options[data-solo=true] button { font-size:13px; padding:0; }
+    .collapsed .spot-options[data-solo=true] button { font-size: var(--editor-detail); padding:0; }
 }
 @media (orientation:portrait) and (max-width:379px) {
     .studio.build .inspector.collapsed:has(.spot-options[data-solo=true]) { padding-inline:2px; }
@@ -153,7 +189,6 @@
     }
 }
 @media (max-width:700px) and (orientation:portrait) {
-    .inspector:not(.collapsed) .placement-tools { gap:4px; }
+    .inspector:not(.collapsed) .placement-tools { gap:var(--tool-gap); }
     .inspector:not(.collapsed) .spot-tools, .inspector:not(.collapsed) .spot-options { gap:2px; }
-    .build .inspector:has(.placement-tools):not(.collapsed,.expanded) { height:49dvh; max-height:49dvh; }
 }

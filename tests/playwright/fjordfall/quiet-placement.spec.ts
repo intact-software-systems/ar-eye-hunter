@@ -43,7 +43,9 @@ async function checkTarget(action: Locator, name: string) {
     expect(
         await action.evaluate((node) => {
             const { x, y, width, height } = node.getBoundingClientRect();
-            return node.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+            return [x + 2, x + width / 2, x + width - 2].every((column) =>
+                node.contains(document.elementFromPoint(column, y + height / 2))
+            );
         }),
         name
     ).toBe(true);
@@ -122,4 +124,36 @@ test('precision stays optional until requested and saves the chosen turn and pos
     await button(page, 'Place here').click();
     await expect(button(page, 'Saved')).toBeVisible();
     expect((await worldFile(page)).world.objects).toMatchObject([{ x: 6, height: 4, turns: 1 }]);
+});
+
+test('placement camera stays clear of Cancel when rotating a short phone', async ({ page }) => {
+    await openPlacement(page);
+    const angle = page.getByRole('combobox', { name: 'Placement angle' });
+    const cancel = button(page, 'Cancel');
+    for (const [width, height] of [[320, 480], [568, 320], [480, 320]]) {
+        await page.setViewportSize({ width, height });
+        await angle.press('ArrowDown');
+        await expect(angle).toBeFocused();
+        await angle.selectOption('3D');
+        await page.screenshot({ path: test.info().outputPath('angle-' + width + '.png') });
+        await checkTarget(angle, 'Angle');
+        await checkTarget(cancel, 'Cancel');
+        const stage = (await page.getByLabel('Fjordfall landscape', { exact: true }).boundingBox())!;
+        const box = (await angle.boundingBox())!;
+        expect.soft(box.x + box.width).toBeLessThanOrEqual(stage.x + stage.width);
+        if (width > height) {
+            for (const action of ['More tools', 'Expand tools', 'Shrink tools', 'Hide tools']) {
+                await button(page, action).click();
+                await checkStage(page, .25);
+                await checkTarget(angle, 'Angle');
+                await checkTarget(cancel, 'Cancel');
+                if (action === 'Expand tools') {
+                    await checkTarget(page.getByRole('combobox', { name: 'Creation size' }), 'Creation size');
+                }
+                await page.screenshot({ path: test.info().outputPath(action + '-' + width + '.png') });
+            }
+        }
+    }
+    await cancel.click({ position: { x: 2, y: 22 }, timeout: 2000 });
+    await expect(page.getByLabel('Creation workshop', { exact: true })).toBeVisible();
 });

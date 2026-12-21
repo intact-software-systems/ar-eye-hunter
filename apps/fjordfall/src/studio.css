@@ -60,11 +60,11 @@ button, input, select, summary {
     max-width: 100%;
 }
 
-.room-setup select,
+.room-setup select, .placement-adjustments > label select,
 .workshop-tools > label select, .sculpt-settings select, .reshape-title select, .workshop-tools > .swatches select,
 .explorer-choices select, .rules select, .game-objective select, .game-rounds select, .generation select, select.day-cycle {
     appearance: none;
-    height: 44px;
+    height: var(--tool-size);
     padding-right: 30px;
     background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
         linear-gradient(135deg, currentColor 50%, transparent 50%);
@@ -932,7 +932,6 @@ dialog input {
 }
 .rules .sentence {color:var(--mint);padding:10px;background:var(--ui-selected, #122f32);border-radius:8px}
 .rules .rule-controls {display:flex;gap:4px}
-.hud.bottom {flex-wrap:wrap}
 
 .inspector:has(.object-tabs) .object-heading {order:2}
 .inspector:has(.object-tabs) .objects {order:3}

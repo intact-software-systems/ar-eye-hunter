@@ -3,13 +3,14 @@ import { expect, test } from '@playwright/test';
 import { button } from './studio-controls.ts';
 
 test('shape a trout before opening precise measurements', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Shape']) {
         await button(page, name).click();
     }
     const thickness = page.getByRole('slider', { name: 'Thickness', exact: true });
     const preset = page.getByLabel('Shape preset');
-    for (const [width, height] of [[320, 568], [390, 844], [568, 320], [1366, 768]]) {
+    for (const [width, height] of [[320, 568], [390, 844], [844, 390], [568, 320], [480, 320], [1366, 768]]) {
         await page.setViewportSize({ width, height });
         await page.screenshot({ path: test.info().outputPath('shape-' + width + '.jpg'), quality: 80 });
         await expect.soft(page.getByText(/blocks · .*footprint/)).toBeHidden({ timeout: 350 });
@@ -17,12 +18,17 @@ test('shape a trout before opening precise measurements', async ({ page }) => {
             const control of [
                 thickness,
                 preset,
+                button(page, 'Blocky'),
+                button(page, 'Smooth'),
+                button(page, 'Try round body'),
                 button(page, 'Shape by touch'),
                 button(page, 'Stretch'),
                 button(page, 'Sculpt')
             ]
         ) {
             await expect.soft(control).toBeInViewport({ ratio: .98, timeout: 400 });
+            const box = (await control.boundingBox())!;
+            expect.soft(Math.min(box.width, box.height), control.toString()).toBeGreaterThanOrEqual(44);
         }
     }
     await expect(page.getByText('Properties', { exact: true })).toBeHidden();
