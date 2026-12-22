@@ -188,8 +188,20 @@ What the count shows beyond the two cells row 6 names:
   the product's own bounds on this path (a recipient holds a gap 7 to 10.5 s; a hand-over holds its track up to
   10.5 s) reach past the cell's 10 s budget. So whether it is a loss or a budget is not established, and #1204 itself
   lists a hosted run of the hand-over cells as not verified.
-- `ws`, the required carrier, had `buffered-track-drains` red once after #1195 in the observation. D1129 reads the
-  `ws` run of that cell as not affected. One run; its cause is not read.
+- `buffered-track-drains` (job logs and the cell's code read for this block). The cell asks for 66 deliveries and
+  allows no told skip. Since #1195 a browser receiver gives a gap up after 7 to 10.5 s and refuses the late copies as
+  stale, and #1195 changed the cell on every carrier: the sender now holds seqs 3 to 66 as one backlog, where before
+  it held seq 2 only. Over `rtc` the cell is red in each run since #1195 at 2.9 ms an operation or more (six) and
+  green in the two under 2 ms; before #1195 it was green at 7.8 and 11.7 ms. So its red is the cell's count against
+  what the product does since #1195, on slower storage: neither a slow runner alone nor a new loss. D1129's reading
+  of one run's artifact is that every missing sequence was told as a skip; the logs of the other five carry the count
+  only. The maintainer ruled the cell kept as it is (D1120), and the sender change that would have turned it green,
+  #1214, is paused (D1129).
+- Over `ws`, the required carrier, the same cell was red once after #1195 (run 50696159744, 43 of 66, at 3.55 ms an
+  operation, among green `ws` runs at 3.2 to 4.2). D1129 says the `ws` run of the cell is not affected; that does not
+  hold as written, since #1195 put the held backlog on the `ws` sender too. Whether the 23 were late, told or lost is
+  not in the log. The WS server in between asks again and does not skip, so late is the likeliest, not established.
+  The other `ws` red (48779755769, before #1195) is a different failure: the sender's own `send-65` timed out.
 - Under D702's second condition, two cells red in the window have no entry in the ledger's causes at all
   (`edge-order-late-join` over `rtc`, `hand-over-left-out`), and the `ws` reds of `buffered-track-drains` fall under
   an entry marked fixed by #882.
