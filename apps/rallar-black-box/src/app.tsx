@@ -175,9 +175,12 @@ export default function App() {
         setAuthBusy(true);
         setAuthError(undefined);
         try {
-            const facade = await loadBrowserRallarFacade();
-            facade.configure({ apiBaseUrl: bootstrap.apiBaseUrl });
-            await logoutRallarBlackBoxSession(facade, setAuthSession);
+            await logoutRallarBlackBoxSession({
+                loadFacade: loadBrowserRallarFacade,
+                apiBaseUrl: bootstrap.apiBaseUrl,
+                readStoredSession: readCurrentAuthSession,
+                onSessionRead: setAuthSession
+            });
         }
         catch (error) {
             setAuthError(authErrorMessage(error));

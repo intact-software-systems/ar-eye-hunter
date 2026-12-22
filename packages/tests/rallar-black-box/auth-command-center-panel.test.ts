@@ -342,6 +342,19 @@ describe('auth command-center panel preservation', () => {
         });
     });
 
+    it.each(['Restore session', 'Clear local session'])('shows a facade that fails to load as a visible error from %s', async (button) => {
+        loadFacade.mockRejectedValueOnce(new Error('The facade module failed to load.'));
+        await render();
+
+        await click(button);
+
+        expect({ error: container.querySelector('.workbench-error')?.textContent, authenticated, rows: actionRows() }).toEqual({
+            error: 'The facade module failed to load.',
+            authenticated: [],
+            rows: []
+        });
+    });
+
     it('follows the global API base URL and copies redacted diagnostics and a strict recipe', async () => {
         await render();
         await render(authSession, 'http://localhost:18090');

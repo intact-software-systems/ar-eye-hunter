@@ -164,6 +164,23 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
         });
     });
 
+    it('reports a guest session it could not end when guest access ends', async () => {
+        respond = () => new Response('{}', { status: 404 });
+        const warnings: string[] = [];
+        const warn = vi.spyOn(console, 'warn').mockImplementation((...parts) => {
+            warnings.push(parts.join(' '));
+        });
+        const endLocalSession = vi.spyOn(rallar.auth, 'endLocalSession').mockRejectedValueOnce(new Error('rows are locked'));
+        onTestFinished(() => {
+            warn.mockRestore();
+            endLocalSession.mockRestore();
+        });
+
+        opened = await openGuestPage();
+
+        await vi.waitFor(() => expect(warnings).toEqual(['Guest session cleanup incomplete: rows are locked']));
+    });
+
     // D120, D1135: the guest's entry is a login over the stored account, which no tab then runs as.
     it('purges the stored account\'s browser AL runtime rows when no other tab holds its session', async () => {
         localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(ACCOUNT));

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import type { RoomClockObservation, RoomDeadlineObservation } from '@shared-web/browser/rallar.ts';
+import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
 
 import { installFakeBroadcastChannelPerTest } from '../../data/rallar-data-test-runtime.ts';
 import { createRoomSnapshot, getRoomWorkflowMocks, resetRoomWorkflowTestRuntime } from '../room-workflow-test-runtime.ts';
@@ -102,6 +103,26 @@ it.each(['read', 'set'] as const)('rejects an obsolete session and a wrong-room 
         return groupResponse([deadline]);
     });
     await expect(run()).rejects.toThrow(/obsolete session/i);
+});
+
+// D1135: another user's session, stored by another tab while the request is in flight, stops the tab.
+it.each(['read', 'set'] as const)('publishes no %s result once another tab stored another user\'s session, and tells the tab once', async (method) => {
+    const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+    const { rooms, auth } = createRallarFacade();
+    const { session, readSession } = getRoomWorkflowMocks();
+    const authStates: RallarAuthState[] = [];
+    auth.onChange((state) => {
+        authStates.push(state);
+    }, { emitCurrent: false });
+    vi.stubGlobal('fetch', () => {
+        readSession.mockReturnValue({ ...session, clientId: 'other-principal', sessionId: 'other-session' });
+        return Promise.resolve(groupResponse([deadline]));
+    });
+
+    const result = method === 'read' ? rooms.readDeadline(room, change.name) : rooms.setDeadline(room, change, 'poll-create-request-0001');
+
+    await expect(result).rejects.toThrow('Rallar requires an auth session.');
+    expect(authStates).toEqual([{ authenticated: false, reason: 'replaced', session: undefined }]);
 });
 
 it('rejects cached authority and a mismatched write acknowledgement', async () => {

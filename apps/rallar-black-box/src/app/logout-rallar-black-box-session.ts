@@ -1,23 +1,32 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 
 /** The facade operations a logout runs, and the read of the session the tab still runs as. */
-export type RallarBlackBoxLogoutFacade = Readonly<{
+export interface RallarBlackBoxLogoutFacade {
+    configure(config: { readonly apiBaseUrl: string; }): void;
     disconnect(): Promise<void>;
     session(): AuthSession | undefined;
-    auth: Readonly<{
+    readonly auth: {
         logout(): Promise<void>;
-    }>;
-}>;
+    };
+}
+
+export interface RallarBlackBoxLogoutInput {
+    readonly loadFacade: () => Promise<RallarBlackBoxLogoutFacade>;
+    readonly apiBaseUrl: string;
+    /** The origin's stored session: what a tab whose facade never loaded, and so pinned none, would run as. */
+    readonly readStoredSession: () => AuthSession | undefined;
+    readonly onSessionRead: (session: AuthSession | undefined) => void;
+}
 
 /**
- * Disconnects and logs the tab out, then reports the session the tab runs as, whether or not either failed. The read
+ * Disconnects and logs the tab out, then reports the session the tab runs as, whether or not a step failed. The read
  * goes through the facade: in a tab another tab's login stopped, the stored key is the other tab's session (D1135).
  */
-export async function logoutRallarBlackBoxSession(
-    facade: RallarBlackBoxLogoutFacade,
-    onSessionRead: (session: AuthSession | undefined) => void
-): Promise<void> {
+export async function logoutRallarBlackBoxSession(input: RallarBlackBoxLogoutInput): Promise<void> {
+    let facade: RallarBlackBoxLogoutFacade | undefined;
     try {
+        facade = await input.loadFacade();
+        facade.configure({ apiBaseUrl: input.apiBaseUrl });
         try {
             await facade.disconnect();
         }
@@ -26,6 +35,6 @@ export async function logoutRallarBlackBoxSession(
         }
     }
     finally {
-        onSessionRead(facade.session());
+        input.onSessionRead(facade ? facade.session() : input.readStoredSession());
     }
 }

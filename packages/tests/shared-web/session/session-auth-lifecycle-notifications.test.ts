@@ -118,6 +118,24 @@ describe('Rallar auth state notifications', () => {
         expect(handle.lifecycle().state).toBe('unobservable');
     });
 
+    it('ends the old session\'s observations when the tab disconnects after following the same user\'s newer session', async () => {
+        const fixture = createDefaultAuthFixture(() => {});
+        const followed = { ...fixture.middleware.session, sessionId: 'followed' };
+        writeSession(fixture.middleware.session);
+        await fixture.lifecycle.connect();
+        vi.spyOn(fixture.transportRuntime, 'readMiddleware').mockReturnValue(fixture.middleware);
+        const handle = openObservedMessage(fixture, 'sent-as-the-old-session');
+        writeSession(followed);
+        const sessionAfterFollow = fixture.lifecycle.readSession();
+
+        await fixture.lifecycle.disconnect();
+
+        expect({ sessionAfterFollow, state: handle.lifecycle().state }).toEqual({
+            sessionAfterFollow: followed,
+            state: 'unobservable'
+        });
+    });
+
     it('ends current-session observations when its auth-aware operation rejects unauthorized', async () => {
         const fixture = createDefaultAuthFixture(() => {});
         writeSession(fixture.middleware.session);

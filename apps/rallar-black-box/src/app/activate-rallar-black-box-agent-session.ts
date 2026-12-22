@@ -1,12 +1,12 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 
 /** The facade operations an agent ticket's session enters the tab through. */
-export type RallarBlackBoxSessionFacade = Readonly<{
-    auth: Readonly<{
+export interface RallarBlackBoxSessionFacade {
+    readonly auth: {
         endLocalSession(): Promise<void>;
         activateSession(session: AuthSession): Promise<void>;
-    }>;
-}>;
+    };
+}
 
 export interface RallarBlackBoxAgentSessionInput {
     readonly consume: () => Promise<AuthSession>;

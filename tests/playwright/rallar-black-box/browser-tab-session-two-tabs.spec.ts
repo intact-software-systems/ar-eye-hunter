@@ -7,7 +7,10 @@ type Fixture = typeof import('./browser-tab-session-two-tabs-fixture.ts');
 
 const FIXTURE_URL = `/@fs${path.resolve('tests/playwright/rallar-black-box/browser-tab-session-two-tabs-fixture.ts')}`;
 
-/** A page of the app's origin that loads no app, so the only tab session on it is the one the test starts. */
+/**
+ * A page of the app's origin that loads no app. Importing the fixture also creates the module's own page tab session,
+ * which nothing reads or pins, so it holds no session and stops on none; the tests drive the fixture's probe only.
+ */
 const BARE_PAGE_PATH = '/browser-tab-session-two-tabs.html';
 
 test.describe('a second login in another tab of the origin, in a real browser (D1135)', () => {
@@ -84,7 +87,7 @@ function newSession(username: string): AuthSession {
 async function logIn(page: Page, session: AuthSession): Promise<void> {
     await page.evaluate(async ([url, stored]) => {
         const fixture: Fixture = await import(url);
-        await fixture.logInAsTabSession(stored);
+        fixture.logInAsTabSession(stored);
     }, [FIXTURE_URL, session] as const);
 }
 

@@ -21,9 +21,9 @@ interface ProbeWindow {
 const probeWindow = globalThis as ProbeWindow;
 
 /** The tab's own login, in the order production takes: the origin's stored session first, then the tab's pin. */
-export async function logInAsTabSession(session: AuthSession): Promise<void> {
+export function logInAsTabSession(session: AuthSession): void {
     writeSession(session);
-    await requireTabSession().pin(session);
+    requireTabSession().pin(session);
 }
 
 export function readWatchedTabSession(): WatchedTabSession {

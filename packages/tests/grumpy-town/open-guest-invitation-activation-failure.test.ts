@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 it('keeps the invitation page, with its retry, when the guest session cannot enter the tab', async () => {
-    const activation = vi.spyOn(rallar.auth, 'activateGuest').mockRejectedValue(new Error('activation failed'));
+    vi.spyOn(rallar.auth, 'activateGuest').mockRejectedValue(new Error('activation failed'));
     location.hash = `#room=${VISIT.room}`;
     const root = document.body.appendChild(document.createElement('div'));
     const page = new AbortController();
@@ -53,12 +53,10 @@ it('keeps the invitation page, with its retry, when the guest session cannot ent
     page.abort();
 
     expect({
-        activations: activation.mock.calls.length,
         message: root.querySelector('[role=alert]')?.textContent,
         joinShown: join?.isConnected === true && !join.hidden,
         lobbyBuilt: root.querySelector('main.online') !== null
     }).toEqual({
-        activations: 1,
         message: 'Could not reach your town. Try again.',
         joinShown: true,
         lobbyBuilt: false

@@ -108,8 +108,7 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
         stopRoomAccess?.();
         stopAuth();
         match.stop();
-        // A leaving page keeps its guest session, whose rows a reload resumes; ended access ends the session here.
-        void (lifetime.signal.aborted ? rallar.auth.endLocalSession() : rallar.disconnect());
+        void closeGuestSession(lifetime.signal.aborted);
     }, { once: true });
     retry.addEventListener('click', () => {
         cancelRecovery();
@@ -190,5 +189,20 @@ export async function openGuestMatch({ root, visit, snapshot, pageSignal }: Open
             status.textContent = 'Your seat is saved. Reconnect to play.';
             retry.hidden = false;
         }
+    }
+}
+
+/** A leaving page keeps its guest session, whose rows a reload resumes; ended access ends the session here. */
+async function closeGuestSession(accessEnded: boolean): Promise<void> {
+    try {
+        if (accessEnded) {
+            await rallar.auth.endLocalSession();
+        }
+        else {
+            await rallar.disconnect();
+        }
+    }
+    catch (error) {
+        console.warn('Guest session cleanup incomplete:', error instanceof Error ? error.message : 'Reload to retry.');
     }
 }

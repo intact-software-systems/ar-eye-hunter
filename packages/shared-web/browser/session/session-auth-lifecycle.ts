@@ -37,7 +37,6 @@ import {
 import type { StateScope } from '@shared/api/state-types.ts';
 import { Command } from '@shared/cache/Command.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
-import { Try } from '@shared/resilience/Either.ts';
 import { createDefaultTimers, type Timers } from '@shared/resilience/timers.ts';
 import { scheduleAtDeadline } from '@shared/resilience/timing/schedule-at-deadline.ts';
 import { resolveRtcCaptureConfiguration } from '@shared/webrtc/rtc-capture-configuration.ts';
@@ -184,9 +183,32 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
     }
 
     public disconnect(): Promise<void> {
+        return this.disconnectAs(this.input.tabSession.readPinned());
+    }
+
+    /**
+     * A connection still running as an earlier session than `session`, which the tab followed away from (D1135), also
+     * ends that session's deliveries, and its rows are purged unless another tab holds it.
+     */
+    private async disconnectAs(session: AuthSession | undefined): Promise<void> {
         this.guestExpiry?.stop();
         this.guestExpiry = undefined;
-        return this.input.connectionLifecycle.disconnect();
+        const followedFrom = this.readFollowedFromSession(session);
+        if (followedFrom) {
+            this.input.sessionDeliveries.endSession(followedFrom);
+        }
+        await this.input.connectionLifecycle.disconnect();
+        if (followedFrom && session) {
+            await this.deleteReplacedSessionALRuntimeEntries(followedFrom, session);
+        }
+    }
+
+    /** The session the connection still runs as, when it is not `session`. */
+    private readFollowedFromSession(session: AuthSession | undefined): AuthSession | undefined {
+        const connected = this.input.connectionRuntime.readMiddleware()?.session;
+        return connected && session && toAuthSessionKey(connected) !== toAuthSessionKey(session)
+            ? connected
+            : undefined;
     }
 
     public requireSession(): AuthSession {
@@ -217,7 +239,8 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
         this.input.sessionDeliveries.beginSession(session);
         writeSession(session, session.guestRoom ? 'memory' : undefined);
         this.input.tabSession.pin(session);
-        // The pin let go of this tab's hold, so the purge asks about the other tabs only; it never fails the login.
+        // The pin let go of this tab's hold, so the purge asks about the other tabs only. A failed purge or hold read
+        // never fails the login; a failed close of the previous session's data scopes, above, does.
         for (const previousSession of previousSessions) {
             await this.deleteReplacedSessionALRuntimeEntries(previousSession, session);
         }
@@ -333,14 +356,8 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
                 session: activeMiddleware.session
             });
         }
-        else if (
-            activeMiddleware &&
-            session &&
-            toAuthSessionKey(activeMiddleware.session) !== toAuthSessionKey(session)
-        ) {
-            this.input.sessionDeliveries.endSession(activeMiddleware.session);
-            await this.disconnect();
-            await this.deleteReplacedSessionALRuntimeEntries(activeMiddleware.session, session);
+        else if (this.readFollowedFromSession(session)) {
+            await this.disconnectAs(session);
         }
     }
 
@@ -444,15 +461,14 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
         if (session) {
             await this.input.tabSession.end(session);
         }
-        const disconnectError = await captureError(() => this.disconnectEndedSession(session));
+        const disconnectError = await captureError(() => this.disconnectAs(session));
         const revokeError = options.revoke && session
             ? await captureError(() => revokeAuthSession(session, this.input.newRequestId(), options.operationOptions))
             : undefined;
         const dataCleanupError = session
             ? await this.cleanupEndedSession(session)
             : undefined;
-        // A failed state emit must not hide sign-out; replacement login during
-        // cleanup or state emission must not be overwritten by old teardown.
+        // A failed state emit must not hide sign-out.
         const stateEmitError = captureSyncError(() => this.input.emitState());
         const authReadError = this.publishAuthSessionEnd(reason, loginGeneration);
 
@@ -462,6 +478,10 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
         }
     }
 
+    /**
+     * The tab's own end is its app's to hear, whatever another tab stored meanwhile (D1135). Only this tab's own login
+     * during the teardown replaces the notice, with its own. A store that cannot be read is still reported.
+     */
     private publishAuthSessionEnd(
         reason: Exclude<RallarAuthChangeReason, 'current' | 'login'>,
         loginGeneration: number
@@ -469,11 +489,8 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
         if (loginGeneration !== this.loginGeneration) {
             return undefined;
         }
-        const sessionPresent = Try.compute(() => readSession() !== undefined);
-        if (sessionPresent.right !== true) {
-            this.emitAuthState(reason, undefined);
-        }
-        return sessionPresent.left;
+        this.emitAuthState(reason, undefined);
+        return captureSyncError(() => void readSession());
     }
 
     /** Resolved where it is used, so a session that ends without a connect() still reports a reset. */
@@ -538,14 +555,6 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
      */
     private readSessionForEnd(session?: AuthSession): AuthSession | undefined {
         return session ?? this.readSession() ?? this.input.connectionRuntime.readMiddleware()?.session;
-    }
-
-    /** A follow leaves the connection the earlier session's; an end closes it as the next connect would have. */
-    private async disconnectEndedSession(session: AuthSession | undefined): Promise<void> {
-        if (session) {
-            await this.reconcileActiveMiddleware(session);
-        }
-        await this.disconnect();
     }
 
     /** The tab's own session, as it ran before any stop, and the stored one, which a login replaces both of. */

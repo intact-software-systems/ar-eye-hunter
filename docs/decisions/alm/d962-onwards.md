@@ -7120,12 +7120,19 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Second question, the same day, as the coordinating session put it: "When the same user logs in
   again in a second tab, should the first tab stop as ruled, or quietly follow to the new session
   since the user is the same?" The maintainer, in person, 2026-12-21: "Follow quietly".
+- Third question, 2026-12-22, as the coordinating session put it: "Should #1222 move Grumpy Town's
+  guest entry onto the auth facade: option 1, 2 or 3?", with three options: 1 "Move it onto the
+  facade (Recommended)", the guest enters with `rallar.auth.activateGuest`, as Dropworks does; 2
+  "Leave Grumpy Town as on main", the direct write to the session store stays, safe only while no
+  code on the guest page reads the session first; 3 change the platform so a guest activation does
+  not count the stored account as replaced, then move Grumpy Town onto it. The maintainer, relayed
+  by the coordinating session: "Move to facade".
 - What it means in code, worded by the coordinating and building sessions, not said by the
   maintainer:
   - One decision, high in the call path: `resolveTabSessionChange(pinned, stored)`
     (`packages/shared-web/browser/session/resolve-tab-session-change.ts`) returns `keep` for the
-    same `clientId:sessionId` key (a token renewal); `follow` for another session of the same
-    `clientId`, the user's id the server issues at login, when neither session is a room guest's
+    same `clientId` and the same `sessionId`, compared as two fields (a token renewal); `follow`
+    for another session of the same `clientId`, the user's id the server issues at login, when neither session is a room guest's
     (`guestRoom` unset on both); and `stop` for anything else: another `clientId`, a room guest on
     either side, an empty key. A display name (`username`) is never compared. It is called from one
     place, `BrowserTabSession.read` (`browser-tab-session.ts`).
@@ -7151,18 +7158,46 @@ option texts were the drafted options with their costs. The shortened wording sh
     re-pin a stopped tab, because apps call it as a getter (Relic's runtime polls it), and a re-pin
     there would make the tab follow, the option not picked. This departs from the design's "its
     login or restore re-pins it".
-  - Two fail-closed comparisons stay on the raw store: `initialise-browser-middleware.ts:614, 1002`
-    and `create-browser-web-socket-queue-box.ts:105, 118, 146` compare the stored session with the
+  - Fail-closed comparisons at five sites in two files stay on the raw store:
+    `initialise-browser-middleware.ts:614, 1002` and
+    `create-browser-web-socket-queue-box.ts:105, 118, 146` compare the stored session with the
     connection's own and refuse on a mismatch; none sends as another session.
   - Relic's HTTP calls (`apps/relic-hunters-v1/src/game/api.ts`) pass `rallar.session()`, the tab's
     session, instead of the raw `readSession()` (con 6 of the pull request).
   - The black box takes an agent ticket's session through `rallar.auth.endLocalSession()` and
     `rallar.auth.activateSession(session)`, and its "Clear local session" action ends the tab's
     session through the facade (con 5). Both methods are new public facade members.
+  - A logout or local end in a stopped tab sends nothing and leaves the stored session, also when
+    it is the tab's first read after the other tab's login. A logout in a tab that followed ends
+    the session it runs as, the newer one: it clears and revokes that session and disconnects the
+    old session's connection.
+  - The tab's own end always tells its app (`logout`, `expired`, `unauthorized`), also when
+    another tab logs in while the end's revoke is awaited; only the tab's own login in between
+    replaces the notice.
+  - A connection the tab still has as a session it followed away from is cleaned where it is
+    disconnected, at the next connect, a disconnect, a login, a logout or a stop: the old
+    session's deliveries end and its rows are purged unless another tab holds it. A followed tab
+    that has no such connection leaves the old session's rows to the expiry sweep.
+  - A login or end whose read of a session's hold fails (`navigator.locks.query()` rejects)
+    completes, and keeps that session's rows: an unanswered hold reads as held.
+  - Grumpy Town's guest page enters with `rallar.auth.activateGuest` and ends ended access with
+    `rallar.auth.endLocalSession()`; it no longer writes the session store. A guest entry is a
+    login in its tab: a stored account session stays stored, and its unsent local messages are
+    deleted unless another open tab runs as it. `packages/shared-web/browser/rooms/README.md`
+    states this for application developers.
+  - The black box's "Restore session" and its read after a logout take the tab's session through
+    the facade. Its recipe runtime still fills `{auth.*}` placeholders from the stored session
+    (`create-rallar-black-box-browser-test-runtime.ts`), a stated limit of that test tool.
 - Tests: `session-auth-lifecycle-notifications.test.ts`, "uses current auth for an operation even
   while cached middleware belongs to the previous session", is unchanged: its replacement is the
   same user's, which the tab follows. Tests whose assertions pinned a tab following another user,
-  or an emptied key, are left failing and listed in #1222.
+  or acting on an emptied key, now state the ruled behaviour and keep what they protected:
+  `browser-ice-config-refresh.test.ts` (a late response is fenced after the tab's own end and
+  after another tab empties the key), `room-membership.test.ts` (an obsolete result is not
+  published, for a follow and for a stop), `room-deadlines.test.ts`, `join-room.test.ts`,
+  `browser-auth-session-contract.test.ts` (its mock no longer empties the key at expiry, which
+  the real store never does), and `recipe-rtc-capture-application.test.ts` (the refusal keeps the
+  capture receipt; the stopped tab has disconnected by then).
 - Reason: the maintainer's ruling above.
 - Code and tests: `packages/shared-web/browser/session/browser-tab-session.ts`,
   `resolve-tab-session-change.ts`, `session-auth-lifecycle.ts`,
@@ -7172,7 +7207,10 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared/web-locks/shared-lock-holds.test.ts`,
   `packages/tests/shared-web/api/send-api-http-request.test.ts`,
   `packages/tests/relic-hunters/relic-web-api.test.ts`,
-  `packages/tests/rallar-black-box/auth-flow.test.ts`,
-  `packages/tests/rallar-black-box/auth-command-center-panel.test.ts`.
+  `packages/tests/rallar-black-box/auth-command-center-panel.test.ts`,
+  `packages/tests/rallar-black-box/logout-rallar-black-box-session.test.ts`,
+  `packages/tests/grumpy-town/open-guest-match-session.test.ts`,
+  `packages/tests/grumpy-town/open-guest-invitation-activation-failure.test.ts`, and, in a real
+  browser with two tabs, `tests/playwright/rallar-black-box/browser-tab-session-two-tabs.spec.ts`.
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
-  relayed by it; #1222.
+  relayed by it; the third answer on 2026-12-22, relayed by the coordinating session; #1222.

@@ -288,12 +288,16 @@ describe('Rallar auth logout and transport cleanup contract', () => {
             mocks.webSocket.close(code, reason);
             return Promise.resolve();
         });
-        mocks.initialiseMiddleware.mockReturnValueOnce(deferred.promise);
+        const connecting = Promise.withResolvers<void>();
+        mocks.initialiseMiddleware.mockImplementationOnce(() => {
+            connecting.resolve();
+            return deferred.promise;
+        });
         const facade = createRallarFacade();
 
         const connectPromise = facade.connect();
         // The logout clears the stored session, so it must find the connect already under way as that session.
-        await vi.waitFor(() => expect(mocks.initialiseMiddleware).toHaveBeenCalled());
+        await connecting.promise;
 
         await facade.auth.logout();
         const expectation = expect(connectPromise).rejects.toThrow(
@@ -588,6 +592,27 @@ describe('a second login in another tab of the origin', () => {
         });
     });
 
+    // The tab's own end is its app's to hear, whatever another tab stores while the revoke is awaited.
+    it('tells its app of its own logout when another tab logs in while the revoke is awaited', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const stored = storeSessionInSharedKey(mocks.ctx.session);
+        const revoke = deferRevoke();
+        const facade = createRallarFacade();
+        facade.auth.restore();
+        const states = recordAuthStates(facade);
+
+        const logout = facade.auth.logout();
+        await revoke.started;
+        stored.write(OTHER_TAB_SESSION);
+        revoke.finish();
+        await logout;
+
+        expect({ states, stored: mocks.readSession() }).toEqual({
+            states: [{ authenticated: false, reason: 'logout', session: undefined }],
+            stored: OTHER_TAB_SESSION
+        });
+    });
+
     // D1135, ruled "Follow quietly": the same user's newer session is the tab's from then on.
     it('follows the same user\'s newer session quietly, reconnecting as it at the next connect', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
@@ -608,6 +633,24 @@ describe('a second login in another tab of the origin', () => {
         });
     });
 
+    // The app may disconnect before it connects again (the black box's logout does): the follow's cleanup is then due.
+    it('purges the old session\'s rows when the app disconnects the connection it still had as the old one', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const steps = recordDisconnectAndPurgeSteps();
+        const stored = storeSessionInSharedKey(mocks.ctx.session);
+        const facade = createRallarFacade();
+        await facade.connect();
+        stored.write(SAME_USER_AGAIN);
+        const followed = facade.session();
+
+        await facade.disconnect();
+
+        expect({ followed, steps }).toEqual({
+            followed: SAME_USER_AGAIN,
+            steps: ['disconnect', 'purge:session-1 in rallar-server:default']
+        });
+    });
+
     it('logs out of the session it followed, ending the connection it still had as the old one', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const steps = recordDisconnectAndPurgeSteps();
@@ -623,14 +666,12 @@ describe('a second login in another tab of the origin', () => {
         expect({
             states,
             ended,
-            revoked: mocks.logoutFromApi.mock.calls.map(([options]) => options?.authSession),
             steps,
             session: facade.session(),
             connected: facade.isConnected()
         }).toEqual({
             states: [{ authenticated: false, reason: 'logout', session: undefined }],
-            ended: ['clear', 'revoke'],
-            revoked: [SAME_USER_AGAIN],
+            ended: ['clear', 'revoke:session-2'],
             steps: ['disconnect', 'purge:session-1 in rallar-server:default', 'purge:session-2 in rallar-server:default'],
             session: undefined,
             connected: false
@@ -696,7 +737,7 @@ describe('a login or end whose read of a session\'s hold fails', () => {
         const states = recordAuthStates(facade);
         mocks.loginToApi.mockResolvedValue(OTHER_TAB_SESSION);
 
-        const login = await facade.auth.login({ username: 'principal-2', password: 'password-2' }).catch((error: unknown) => error);
+        const login = await facade.auth.login({ username: 'principal-2', password: 'password-2' }).catch((error: Error) => error);
 
         expect({ login, states, session: facade.session(), steps, logged: failure.logged() }).toEqual({
             login: OTHER_TAB_SESSION,
@@ -717,12 +758,12 @@ describe('a login or end whose read of a session\'s hold fails', () => {
         await facade.connect();
         const states = recordAuthStates(facade);
 
-        const logout = await facade.auth.logout().catch((error: unknown) => error);
+        const logout = await facade.auth.logout().catch((error: Error) => error);
 
         expect({ logout, states, ended, steps, connected: facade.isConnected(), logged: failure.logged() }).toEqual({
             logout: undefined,
             states: [{ authenticated: false, reason: 'logout', session: undefined }],
-            ended: ['clear', 'revoke'],
+            ended: ['clear', 'revoke:session-1'],
             steps: ['disconnect'],
             connected: false,
             logged: [failure.error]
@@ -813,11 +854,31 @@ function storeSessionInSharedKey(initial: typeof mocks.ctx.session): SharedSessi
     mocks.writeSession.mockImplementation((session) => {
         current = session;
     });
+    mocks.clearSession.mockImplementation(() => {
+        current = undefined;
+    });
     return {
         write(session) {
             current = session;
         }
     };
+}
+
+interface DeferredRevoke {
+    /** Settles when the page's revoke request has gone out. */
+    readonly started: Promise<void>;
+    finish(): void;
+}
+
+/** Holds the page's revoke request open, as a slow server would, until `finish`. */
+function deferRevoke(): DeferredRevoke {
+    const started = createDeferred<void>();
+    const result = createDeferred<{ loggedOut: boolean; }>();
+    mocks.logoutFromApi.mockImplementation(() => {
+        started.resolve();
+        return result.promise;
+    });
+    return { started: started.promise, finish: () => result.resolve({ loggedOut: true }) };
 }
 
 /** A second tab: its own module graph over the same shared key. */
@@ -841,7 +902,7 @@ function recordAuthStates(facade: { auth: Pick<RallarAuthFacade, 'onChange'>; })
 interface FailingHoldReads {
     readonly error: Error;
     /** The errors the page logged. */
-    logged(): readonly unknown[];
+    logged(): readonly Error[];
 }
 
 /** From now on the runtime takes holds but fails to list them. Call it before the page's modules load. */
@@ -851,12 +912,15 @@ function failHoldReads(): FailingHoldReads {
     const { request } = globalThis.navigator.locks;
     const failing = { request, query: () => Promise.reject(error) };
     Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, get: () => failing });
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logged: Error[] = [];
+    const consoleError = vi.spyOn(console, 'error').mockImplementation((...logLine: Error[]) => {
+        logged.push(logLine[logLine.length - 1]);
+    });
     onTestFinished(() => {
         Object.defineProperty(globalThis.navigator, 'locks', locks);
         consoleError.mockRestore();
     });
-    return { error, logged: () => consoleError.mock.calls.map((call) => call.at(-1)) };
+    return { error, logged: () => logged };
 }
 
 /** Auth changes this tab heard (`told`), in order with the connects and room creates it sent. */
@@ -891,8 +955,8 @@ function recordSessionEnds(): string[] {
         ended.push('clear');
         mocks.readSession.mockReturnValue(undefined);
     });
-    mocks.logoutFromApi.mockImplementation(async () => {
-        ended.push('revoke');
+    mocks.logoutFromApi.mockImplementation(async (options) => {
+        ended.push(`revoke:${options?.authSession?.sessionId}`);
         return { loggedOut: true };
     });
     return ended;

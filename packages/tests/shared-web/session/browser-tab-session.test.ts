@@ -150,17 +150,25 @@ describe('the session a tab runs as (D1135)', () => {
         const next = { ...OWN, sessionId: 'session-3' };
         tab.store(next);
 
-        const pinnedInTheSameTurn = tab.session.pin(next);
+        tab.session.pin(next);
+        // Read with no await after the pin: a login tells its app in the turn it pins, and the app reads the session there.
+        const inTheSameTurn = { pinned: tab.session.readPinned(), replaced: tab.session.isReplaced() };
 
         // The tab's own hold read waits for the old hold's release.
         const ownHeld = await tab.session.readHeld(OWN.sessionId);
         expect({
-            pinnedInTheSameTurn,
+            inTheSameTurn,
             read: tab.session.read(),
             ownHeld,
             ownHeldByAnyTab: await tab.holds.readHeld(toAuthSessionHoldName(OWN.sessionId)),
             nextHeld: await tab.holds.readHeld(toAuthSessionHoldName(next.sessionId))
-        }).toEqual({ pinnedInTheSameTurn: undefined, read: next, ownHeld: false, ownHeldByAnyTab: false, nextHeld: true });
+        }).toEqual({
+            inTheSameTurn: { pinned: next, replaced: false },
+            read: next,
+            ownHeld: false,
+            ownHeldByAnyTab: false,
+            nextHeld: true
+        });
     });
 
     it('releases its session at its own end and adopts the stored session after it', async () => {
