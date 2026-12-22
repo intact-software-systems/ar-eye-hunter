@@ -173,7 +173,13 @@ it('retains the restored room original until actual scoped presence authorizes i
     if (retirementFailure?.status === 'rejected') {
         throw retirementFailure.reason;
     }
-    const fresh = await openRecoveryOwner({ sessionId, principalId, faults: createScriptedTransportFaultPort(), beforeOpenDelayMs: 0 });
+    const fresh = await openRecoveryOwner({
+        sessionId,
+        principalId,
+        faults: createScriptedTransportFaultPort(),
+        beforeOpenDelayMs: 0,
+        ownWsConnectionGeneration: { readKnown: () => 'ws-fresh-document' }
+    });
     const authorizationInput = {
         message: original,
         topic: { participation: 'members' } as const,
@@ -340,6 +346,58 @@ it('rechecks current room presence and auth after same-document reopen without l
     await owner.drain();
     expect(reopened.sent).toEqual([]);
     writeSession(auth);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await owner.drain();
+    expect(reopened.sent.map((frame) => decodePersistedALMessage(frame).id.msgId)).toEqual([original.id.msgId]);
+});
+
+it('holds a room send after a reconnect until the room shows the new connection', async () => {
+    vi.setSystemTime(1_000);
+    vi.stubGlobal('WebSocket', TestWebSocket);
+    const sessionId = crypto.randomUUID();
+    writeSession(createTestAuthSession(sessionId, sessionId));
+    const ref = { applicationId: 'app', workspaceId: 'A', groupId: 'reconnect' };
+    const closedConnectionSnapshot = createGroupSnapshotFixture({ ...ref, sessionIds: [sessionId] });
+    setGroupStateSnapshot(closedConnectionSnapshot);
+    let openGeneration: string | undefined = `ws-generation-${sessionId}`;
+    const owner = await openRecoveryOwner({
+        sessionId,
+        principalId: sessionId,
+        faults: createScriptedTransportFaultPort(),
+        beforeOpenDelayMs: 0,
+        ownWsConnectionGeneration: { readKnown: () => openGeneration }
+    });
+    owner.service.disableReconnect();
+    owner.native.disconnect(1006, 'network-loss');
+    openGeneration = undefined;
+    const original = createRoomOriginal(sessionId, ref);
+    await owner.service.enqueueOutboxIfAbsent(original);
+
+    const connecting = owner.service.socket.connect();
+    await vi.advanceTimersByTimeAsync(0);
+    const reopened = TestWebSocket.instances.at(-1);
+    if (!reopened || reopened === owner.native) {
+        throw new Error('Reconnect must open a new native socket');
+    }
+    reopened.open();
+    await connecting;
+    await vi.advanceTimersByTimeAsync(2_000);
+    await owner.drain();
+    expect(reopened.sent).toEqual([]);
+
+    openGeneration = 'ws-generation-reopened';
+    await vi.advanceTimersByTimeAsync(2_000);
+    await owner.drain();
+    expect(reopened.sent).toEqual([]);
+
+    setGroupStateSnapshot({
+        ...closedConnectionSnapshot,
+        causalRevision: { ...closedConnectionSnapshot.causalRevision, presenceRevision: closedConnectionSnapshot.causalRevision.presenceRevision + 1 },
+        activeSessions: closedConnectionSnapshot.activeSessions.map((session) => ({
+            ...session,
+            connectionGenerationId: 'ws-generation-reopened'
+        }))
+    });
     await vi.advanceTimersByTimeAsync(2_000);
     await owner.drain();
     expect(reopened.sent.map((frame) => decodePersistedALMessage(frame).id.msgId)).toEqual([original.id.msgId]);

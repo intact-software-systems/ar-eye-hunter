@@ -1,4 +1,5 @@
 import { resolveBrowserWsClientALOutboundRuntimeStores } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
+import type { BrowserOwnWsConnectionGeneration } from '@shared-web/browser/connection/browser-own-ws-connection-generation.ts';
 import { reportBrowserConnectionCleanupFailure } from '@shared-web/browser/connection/close-browser-transport-resources.ts';
 import { readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
@@ -46,6 +47,7 @@ export namespace CreateBrowserWebSocketQueueBox {
         readonly outboundSettlements: ALDeliverySettlementSink;
         readonly qboxEngine: InboxOutboxEngine;
         readonly socket: JsonWebSocketClient;
+        readonly ownWsConnectionGeneration: Pick<BrowserOwnWsConnectionGeneration, 'readKnown'>;
         readonly clientData: ClientInfo;
         /** The WS server's peer id from `/api/config`; undefined when the server names none. */
         readonly serverPeerId: string | undefined;
@@ -117,6 +119,7 @@ function createBrowserWebSocketQueueBoxService(
                 client: clientData,
                 currentSession: readSession(),
                 snapshot: ref ? findGroupStateSnapshotByRef(ref) : undefined,
+                connectionGenerationId: input.ownWsConnectionGeneration.readKnown(),
                 nowMs: input.nowEpochMs()
             });
         },
