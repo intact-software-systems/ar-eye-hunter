@@ -1,4 +1,4 @@
-import { hasResourceEntryRowId } from '@shared/queuebox/has-resource-entry-row-id.ts';
+import { hasResourceEntryRowId } from '@shared/queuebox/resource-entry-observations.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
 /**
