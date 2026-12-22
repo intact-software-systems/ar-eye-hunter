@@ -107,6 +107,40 @@ describe('the way back of a page the platform disconnected', () => {
         expect(attempts).toHaveLength(6);
     });
 
+    it.each([
+        { refusedAt: 'the attempt itself', toFailure: (refusal: ApiHttpError) => refusal },
+        {
+            refusedAt: 'a cause of its failure',
+            toFailure: (refusal: ApiHttpError) => new Error('Not in.', { cause: new Error('Partly in.', { cause: refusal }) })
+        }
+    ])('waits as long as a rate limit at $refusedAt states, and up to a second more', async ({ toFailure }) => {
+        const refusal = new ApiHttpError('PUT', '/join', 429, 'too many', new Headers({ 'Retry-After': '3' }));
+        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        results = [() => Promise.reject(toFailure(refusal))];
+        await disconnect(SUSPENDED);
+
+        await vi.advanceTimersByTimeAsync(3_499);
+        expect(attempts).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(attempts).toHaveLength(2);
+        expect(told).toEqual(['suspended']);
+    });
+
+    it('waits as long as a rate limit states when the page was hidden during that attempt', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0);
+        results = [async () => {
+            visibility = 'hidden';
+            throw new ApiHttpError('PUT', '/join', 429, 'too many', new Headers({ 'Retry-After': '3' }));
+        }];
+        await disconnect(SUSPENDED);
+        await showPage('visible');
+
+        await vi.advanceTimersByTimeAsync(2_999);
+        expect(attempts).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(attempts).toHaveLength(2);
+    });
+
     it('spends no attempt on one the page was hidden during', async () => {
         results = Array.from({ length: 10 }, () => async () => {
             visibility = 'hidden';

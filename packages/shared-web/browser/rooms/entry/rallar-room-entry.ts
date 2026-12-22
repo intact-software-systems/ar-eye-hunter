@@ -52,6 +52,8 @@ export namespace RallarRoomEntry {
         readonly kind: 'invalid-destination' | 'storage' | 'denied' | 'transport' | 'partial' | 'account-mismatch';
         readonly message: string;
         readonly admittedRoom: GroupRef | null;
+        /** The error of the room operation, which can state a wait; null where none was made. */
+        readonly cause: Error | null;
     }
 
     export interface State {
@@ -206,7 +208,8 @@ export class RallarRoomEntry {
             return Either.ofLeft({
                 kind: 'account-mismatch',
                 message: 'Sign in with the account that visited this room.',
-                admittedRoom: null
+                admittedRoom: null,
+                cause: null
             });
         }
         return decodeScopedDestination(
@@ -254,7 +257,8 @@ export class RallarRoomEntry {
                 failure: {
                     kind: 'account-mismatch',
                     message: 'Sign in with the account that joined this room, or open a new invitation.',
-                    admittedRoom: null
+                    admittedRoom: null,
+                    cause: null
                 }
             }));
         }
@@ -625,7 +629,8 @@ function storageFailure(admittedRoom: GroupRef | null): RallarRoomEntry.Failure 
     return {
         kind: 'storage',
         message: 'Could not save the room destination in this tab. Keep the invitation and retry.',
-        admittedRoom
+        admittedRoom,
+        cause: null
     };
 }
 
@@ -648,7 +653,8 @@ function toEntryFailure(error: Error, destination: RallarRoomEntry.Destination):
                 message: error.name === 'RallarRoomSwitchPartialFailureError'
                     ? 'You entered this room, but leaving the previous room failed. Membership there may remain.'
                     : 'Room admission succeeded, but finishing entry failed. Retry to reconnect.',
-                admittedRoom: admitted.roomRef
+                admittedRoom: admitted.roomRef,
+                cause: error
             };
         }
     }
@@ -656,19 +662,22 @@ function toEntryFailure(error: Error, destination: RallarRoomEntry.Destination):
         return {
             kind: 'transport',
             message: 'The server is taking no more entries right now. Wait a moment and retry.',
-            admittedRoom: null
+            admittedRoom: null,
+            cause: error
         };
     }
     if (error instanceof ApiHttpError && error.status >= 400 && error.status < 500 && error.status !== 408) {
         return {
             kind: 'denied',
             message: 'Room entry was denied. Check that the room and invitation or code are still valid.',
-            admittedRoom: null
+            admittedRoom: null,
+            cause: error
         };
     }
     return {
         kind: 'transport',
         message: 'Could not enter the room. Check your connection and retry.',
-        admittedRoom: null
+        admittedRoom: null,
+        cause: error
     };
 }

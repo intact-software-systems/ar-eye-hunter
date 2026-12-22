@@ -1,12 +1,13 @@
 import { sleepWithAbortReason } from '@shared/resilience/timing/sleep-with-abort-reason.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { computeRateLimitRetryDelayMs } from '../../api/compute-rate-limit-retry-delay-ms.ts';
 import { ApiHttpError } from '../../api/http-error.ts';
 import { BrowserActivity } from '../../browser-activity.ts';
 import type { RallarWsFacade } from '../../rallar-realtime-facade.ts';
 import { SERVER_CLOCK_ENDED_REASON_PREFIX } from '../../session/rallar-lifecycle-coordinator.ts';
 
-/** The waits before each attempt, 15.5 s in all; a page just shown can be ahead of its network. */
+/** The waits before each attempt, longer where a rate limit states it; a page just shown can be ahead of its network. */
 const ATTEMPT_DELAYS_MS = [0, 500, 1_000, 2_000, 4_000, 8_000] as const;
 /** Longer than a connect takes on a slow device; a request stalled by a network change would otherwise never end. */
 const ATTEMPT_TIMEOUT_MS = 30_000;
@@ -18,7 +19,8 @@ export interface RejoinAfterSuspensionInput {
     /** The connection is gone, or `resume` was called; the app stops sending until `rejoin` resolves. */
     suspended(): void;
     /**
-     * Connects and enters the page's room again, and rejects when it could not. The signal aborts once the attempt no
+     * Connects and enters the page's room again, and rejects when it could not. After a rate limit, as the error or a
+     * cause of it, the next attempt waits as long as the server states. The signal aborts once the attempt no
      * longer counts: another tab took the connection, the page was suspended again, 30 s passed, or stop. An attempt that
      * goes on after it must change nothing.
      */
@@ -91,12 +93,17 @@ async function attemptRejoins(
     signal: AbortSignal
 ): Promise<Error | undefined> {
     let failure: Error | undefined;
+    let failures = 0;
     for (const delayMs of ATTEMPT_DELAYS_MS) {
-        await sleepWithAbortReason(delayMs, signal, () => signal.reason);
+        let waitMs: number = delayMs;
         do {
+            const statedMs = failure ? computeStatedWaitMs(failure, failures) : 0;
+            await sleepWithAbortReason(Math.max(waitMs, statedMs), signal, () => signal.reason);
             await waitUntilActive(activity, signal);
             failure = await attemptRejoin(input, signal);
             signal.throwIfAborted();
+            failures += 1;
+            waitMs = 0;
         }
         while (failure && !activity.isActive());
         if (!failure || (failure instanceof ApiHttpError && FINAL_STATUSES.includes(failure.status))) {
@@ -104,6 +111,15 @@ async function attemptRejoins(
         }
     }
     return failure;
+}
+
+/** An app's own error can name the refusal as its cause. */
+function computeStatedWaitMs(failure: Error, attempt: number): number {
+    let error = failure;
+    while (!(error instanceof ApiHttpError) && error.cause instanceof Error) {
+        error = error.cause;
+    }
+    return computeRateLimitRetryDelayMs({ error, attempt, random: Math.random(), nowMs: Date.now() });
 }
 
 async function attemptRejoin(input: RejoinAfterSuspensionInput, signal: AbortSignal): Promise<Error | undefined> {

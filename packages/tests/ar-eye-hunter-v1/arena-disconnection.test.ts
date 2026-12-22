@@ -455,6 +455,24 @@ describe('an arena tab the platform disconnected', () => {
         expect(entered).toEqual(['arena-1', 'arena-1']);
     });
 
+    it('waits as long as the server says when the arena takes no more entries', async () => {
+        const entered = await renderInArena();
+        await hidePage();
+        mockRallar.rooms.join.mockRejectedValueOnce(
+            new ApiHttpError('PUT', '/groups/arena-1', 429, 'Too many requests', new Headers({ 'Retry-After': '5' }))
+        );
+        vi.useFakeTimers();
+        await setVisibility('visible');
+        await act(async () => vi.advanceTimersByTimeAsync(4_900));
+        expect(arena.current?.connectionState).toBe('rejoining');
+        expect(entered).toEqual(['arena-1']);
+
+        await act(async () => vi.advanceTimersByTimeAsync(1_200));
+        vi.useRealTimers();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        expect(entered).toEqual(['arena-1', 'arena-1']);
+    });
+
     it('shows a first connect that failed in view as an error', async () => {
         mockRallar.start.mockRejectedValueOnce(new Error('Server unreachable'));
         await arena.render();
