@@ -785,6 +785,18 @@ who looks for it finds where it went.
   be lost after the session reconnected to another process, because the relay read the socket's
   currentness from a cache. The relay now reads it uncached, so the signal reaches the process
   that holds the session (`rtc-signaling-cluster-delivery.test.ts`).
+- **Closed by #1236.** An RTC signal relayed to a socket this API process held was written to that
+  socket again each time its relay failed after the write: at the uncached currentness read, or at
+  the cluster notice of a signal a stale socket took. A process that lost the database wrote each
+  signal once per retry of the inbound lane, 1, 2, 4, 8 and 16 ms and then 1, 2, 4 and 8 s apart,
+  until it closed its sockets. The relay now remembers the connection it wrote a signal to, and a
+  copy handed again repeats only the read and the publication
+  (`rtc-signaling-relay-read-failure.test.ts`;
+  [D1142](decisions/alm/d962-onwards.md#d1142): "Own PR now, test first (Recommended)"). What is
+  left: the process remembers its last 4,096 written signals, in memory, and a copy of one it
+  forgot is written again when handed again; and while a currentness read never answers, the
+  relay's worker holds that one signal, written once, and relays no other signal until the read
+  settles or the process stops.
 - **Closed by #1004.** A crashed server's sessions stayed in room presence; the presence entry
   under [Delivery and repeats](#delivery-and-repeats) states what is left. [R3]
 - **Closed by #1011.** Over `rtc`, a member that relayed live frames and left the room closed its
