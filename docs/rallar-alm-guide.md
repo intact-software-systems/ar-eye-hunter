@@ -360,6 +360,10 @@ The two orders are different promises
   maintainer ruled on 2026-12-22 "Keep the limit for 1.0 (Recommended)"
   ([D1173](decisions/alm/d962-onwards.md#d1173)).
 
+  After a connection loss it also loses almost everything the page sent meanwhile, because the server
+  admits only 2 such sends a second on a track: 42 of 45 unreceipted sends at a 2 s outage
+  ([limits page](rallar-alm-limits.md#delivery-and-repeats)).
+
   Values that replace each other (`supersedenceKey`) leave their sequences behind on any hop-ordered
   track: the receiving app is told `gave-up` for replaced values it was never sent, and the newest
   value can wait about 7 s for them. Send such values without an `orderingKey`. An `orderingKey` of
