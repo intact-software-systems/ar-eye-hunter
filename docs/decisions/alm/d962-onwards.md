@@ -7515,3 +7515,33 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: none.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
+
+### D1157
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1148 (what counts toward the criteria).
+- Question: as the coordinating session showed it on a question card: "ALM 1.0's second criterion says
+  no silent loss is known in the 1.0 modes, and that every remaining item is "either closed or
+  printed in a limits page an application developer reads". The limits page in #1240 has 30 entries
+  marked "Stated; not ruled": described to developers, but never accepted by you. At least 2 of them
+  are in sections outside 1.0. Do such entries satisfy the criterion? Some are harmless, such as a
+  retry ending one try early. Others describe a message that is lost or held back, for example: an
+  unordered WebSocket send without a receipt that the server refuses for capacity is lost, with only
+  an error on the wire to show it. I read the entries' text; I have not sorted all 30."
+- Options, word for word, in the order shown:
+  - "Printed counts, except losses (Recommended)": "Being printed is enough for entries where nothing
+    is lost or stuck. Any entry that says a 1.0 message can be lost, repeated or held back needs your
+    ruling first. The session sorts them and I bring you that shorter list."
+  - "Printed is enough": "Follows the second sentence as written; no more rulings needed for it. Known
+    losses could then ship without you having accepted each one."
+  - "Every entry needs a ruling": "All that apply to 1.0 come to you, up to 28. Strictest, and the
+    slowest."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Printed counts, except
+  losses (Recommended)". No criterion's wording changes. The sort is in section 1 of
+  `plans/active/alm-v1-production-readiness.md`: of the 30, three were already ruled with A7, two are
+  outside 1.0, four lose, repeat or hold nothing, and 21 need a ruling.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1240.
