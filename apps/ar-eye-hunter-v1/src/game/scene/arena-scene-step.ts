@@ -130,7 +130,8 @@ function renderTournamentFrame(input: ArenaSceneStepInput, now: number): void {
 }
 
 function reconcileSceneObservations(input: ArenaSceneStepInput): void {
-    const { runtime, arenaSnapshot, authority, remoteEvents } = input;
+    const { runtime, authority, remoteEvents } = input;
+    const arenaSnapshot = input.getArenaSnapshot();
     if (runtime.simulation.reconcile({ snapshot: arenaSnapshot, authority }) && arenaSnapshot) {
         if (!input.spectating) {
             syncLocalPlayerFromSnapshot(runtime, input.localSessionId, arenaSnapshot);
@@ -480,6 +481,10 @@ function detectLocalPickup(input: ArenaSceneStepInput): void {
     triggerHaptic(runtime, 28);
 }
 
+/**
+ * The live arena can have lost a hit to a pose or snapshot sent before it, or hold a newer hit than React has rendered,
+ * so the local player takes what the arena holds after the hit, not the hit's own copy.
+ */
 function syncRemotePlayerHits(
     runtime: ArenaSceneRuntime,
     remotePlayerHits: readonly PlayerHitAccepted[],
@@ -494,22 +499,18 @@ function syncRemotePlayerHits(
         runtime.remoteHitIds.add(id);
         runtime.acceptedHitCount += 1;
         runtime.arenaState = applyPlayerHitAccepted(runtime.arenaState, accepted);
-        if (accepted.target.sessionId === localSessionId) {
+        const heldPlayer = runtime.arenaState.players.find((player) => player.sessionId === localSessionId);
+        if (heldPlayer && accepted.attacker.sessionId === localSessionId) {
+            runtime.localPlayer = { ...runtime.localPlayer, vitals: heldPlayer.vitals };
+        }
+        if (heldPlayer && accepted.target.sessionId === localSessionId) {
             runtime.localPlayer = {
                 ...runtime.localPlayer,
-                vitals: accepted.target.vitals,
-                loadout: accepted.target.loadout,
-                position: accepted.eliminated
-                    ? runtime.localPlayer.position
-                    : accepted.target.position
+                vitals: heldPlayer.vitals,
+                loadout: heldPlayer.loadout,
+                position: accepted.eliminated ? runtime.localPlayer.position : accepted.target.position
             };
             runtime.audio.play({ kind: 'damage' });
-        }
-        if (accepted.attacker.sessionId === localSessionId) {
-            runtime.localPlayer = {
-                ...runtime.localPlayer,
-                vitals: accepted.attacker.vitals
-            };
         }
         createImpact({
             runtime: runtime,

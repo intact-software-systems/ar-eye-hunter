@@ -23,7 +23,7 @@ const BROWSER_RALLAR_AI_CONFIG = resolveArenaBrowserAiConfig();
 export interface ArenaAiDirectorScheduleInput {
     readonly nowMs: () => number;
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
-    readonly arenaSnapshotRef: RefObject<ArenaSnapshot | undefined>;
+    readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     readonly connectionState: ArenaConnectionState;
     readonly directorStatus: RallarDirectorStatus;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
