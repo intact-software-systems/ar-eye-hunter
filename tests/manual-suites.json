@@ -20,7 +20,7 @@
     ],
     "owner": "Knut-Helge Vik",
     "command": "RALLAR_ARENA_FULL_STACK=1 npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts tests/playwright/ar-eye-hunter/pickup-claim.spec.ts --project=desktop-delivery",
-    "reason": "Proves the arena pickup's exclusive claim from a real walk in two browsers. It awaits a stability reading outside the authoring container before the AR Eye game lane selects it."
+    "reason": "Proves the arena pickup's exclusive claim from a real walk in two browsers. It fails while the RTC input lane can stick at open; the AR Eye game lane selects it once that fix (D1162) is on main."
   },
   {
     "paths": [
