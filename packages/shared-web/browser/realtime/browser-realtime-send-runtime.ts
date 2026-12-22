@@ -9,6 +9,7 @@ import type {
     RallarRealtimeSendResult
 } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
+import type { BrowserRealtimeWaitingSends } from '@shared-web/browser/realtime/browser-realtime-waiting-sends.ts';
 import type { BrowserRoomTransportTarget } from '@shared-web/browser/rooms/room-group-state-translation.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
@@ -28,6 +29,7 @@ export namespace BrowserRealtimeSendRuntime {
         resolveRoomTransportTarget(room: string | GroupRef): BrowserRoomTransportTarget;
         resolveRoomRef(room: string | GroupRef): GroupRef | undefined;
         resolveLaneId(laneId?: string): string;
+        readonly waitingSends: BrowserRealtimeWaitingSends;
         resolveOpenTimeoutMs(openTimeoutMs?: number): number;
         onJson<T>(laneId: string, listener: RallarRealtimeListener<T>): RallarUnsubscribe;
     }
@@ -48,8 +50,7 @@ export namespace BrowserRealtimeSendRuntime {
         readonly laneId: string;
         readonly target: Target;
         readonly sendOptions: RallarRealtimeSendOptions;
-        /** When the application asked for the send, which its `maxAgeMs` counts from. */
-        readonly requestedAtMs: number;
+        readonly request: BrowserRealtimeWaitingSends.Request;
         submit(channel: QRtcDataChannel, options: RtcDataChannelSendOptions): RtcDataChannelSendResult;
     }
 }
@@ -57,8 +58,6 @@ export namespace BrowserRealtimeSendRuntime {
 /** Owns realtime peer selection, RTC lane opening, and JSON/binary sends. */
 export class BrowserRealtimeSendRuntime {
     private readonly input: BrowserRealtimeSendRuntime.Input;
-    /** The newest send of each peer, lane and key whose lane has not opened yet. */
-    private readonly openingSends = new Map<string, AbortController>();
 
     constructor(input: BrowserRealtimeSendRuntime.Input) {
         this.input = input;
@@ -67,13 +66,25 @@ export class BrowserRealtimeSendRuntime {
     async sendJson<T>(
         input: RallarRealtimeJsonSendInput<T>
     ): Promise<readonly RallarRealtimeSendResult[]> {
-        return await this.sendToPeers(input, (channel, options) => channel.sendJson(input.data, options));
+        return await this.sendRequestedJson(this.createRequest(input), input);
+    }
+
+    /** Sends JSON for a request that may already have waited for its room. */
+    async sendRequestedJson<T>(
+        request: BrowserRealtimeWaitingSends.Request,
+        input: RallarRealtimeJsonSendInput<T>
+    ): Promise<readonly RallarRealtimeSendResult[]> {
+        return await this.sendToPeers(request, input, (channel, options) => channel.sendJson(input.data, options));
     }
 
     async sendBinary(
         input: RallarRealtimeBinarySendInput
     ): Promise<readonly RallarRealtimeSendResult[]> {
-        return await this.sendToPeers(input, (channel, options) => channel.sendBinary(input.data, options));
+        return await this.sendToPeers(
+            this.createRequest(input),
+            input,
+            (channel, options) => channel.sendBinary(input.data, options)
+        );
     }
 
     createJsonLane<T>(defaults: RallarRealtimeSendOptions): RallarRealtimeJsonLane<T> {
@@ -92,40 +103,65 @@ export class BrowserRealtimeSendRuntime {
         };
     }
 
+    private createRequest(sendOptions: RallarRealtimeSendOptions): BrowserRealtimeWaitingSends.Request {
+        return this.input.waitingSends.createRequest((sendOptions.now ?? Date.now)());
+    }
+
     private async sendToPeers(
+        request: BrowserRealtimeWaitingSends.Request,
         sendOptions: RallarRealtimeSendOptions,
         submit: BrowserRealtimeSendRuntime.PeerSend['submit']
     ): Promise<readonly RallarRealtimeSendResult[]> {
-        const requestedAtMs = (sendOptions.now ?? Date.now)();
         const room = this.resolveRoom(sendOptions);
         const context = await this.input.connect();
         const laneId = this.input.resolveLaneId(sendOptions.laneId);
         const target = this.resolveTarget(sendOptions, room);
         return await Promise.all(
-            target.peerIds.map(async (peerId) => ({
-                peerId,
-                laneId,
-                result: await this.sendToPeer({ context, peerId, laneId, target, sendOptions, requestedAtMs, submit })
-            }))
+            target.peerIds.map(async (peerId) => {
+                const send = { context, peerId, laneId, target, sendOptions, request, submit };
+                const isLaneOpen = context.middleware.webRtcConnectionService.readPeer(peerId)?.channels.get(laneId)
+                    ?.isOpen();
+                const result = !sendOptions.key || isLaneOpen
+                    ? await this.sendToPeer(send)
+                    : await this.input.waitingSends.waitDuring(
+                        request,
+                        [{ peerId, laneId, key: sendOptions.key }],
+                        async () => await this.sendToPeer(send)
+                    );
+                return { peerId, laneId, result };
+            })
         );
     }
 
     private async sendToPeer(send: BrowserRealtimeSendRuntime.PeerSend): Promise<RtcDataChannelSendResult> {
-        const { key, maxAgeMs, now } = send.sendOptions;
-        const laneOpen = await this.waitForLaneOpen(send);
-        if (!this.isCurrentTarget(send.target, send.peerId)) {
+        const { peerId, laneId, request } = send;
+        const { key, maxAgeMs, now, openTimeoutMs } = send.sendOptions;
+        const { status, channel } = await send.context.middleware.webRtcConnectionService.ensurePeerLaneOpen(
+            peerId,
+            laneId,
+            { timeoutMs: this.input.resolveOpenTimeoutMs(openTimeoutMs) }
+        );
+        if (!this.isCurrentTarget(send.target, peerId)) {
             return toUnsentResult('closed', 'Room realtime target is no longer authorized');
         }
-        if (laneOpen.status === 'aborted') {
-            return toUnsentResult('dropped', 'Replaced by a newer value of its key before the lane opened', key);
-        }
-        if (laneOpen.status !== 'open' || !laneOpen.channel) {
+        if (status !== 'open' || !channel) {
             return toUnsentResult('closed', 'Realtime lane not connected');
         }
-        if (maxAgeMs !== undefined && (now ?? Date.now)() - send.requestedAtMs > maxAgeMs) {
+        const waitingTarget = key ? { peerId, laneId, key } : undefined;
+        if (
+            waitingTarget && channel.input.flowControl?.overflow === 'replace-by-key' &&
+            this.input.waitingSends.isReplaced(request, waitingTarget)
+        ) {
+            return toUnsentResult('dropped', 'Replaced by a newer value of its key before the lane opened', key);
+        }
+        if (maxAgeMs !== undefined && (now ?? Date.now)() - request.requestedAtMs > maxAgeMs) {
             return toUnsentResult('expired', 'Expired before the lane opened', key);
         }
-        return send.submit(laneOpen.channel, { key, maxAgeMs, now: () => send.requestedAtMs });
+        const result = send.submit(channel, { key, maxAgeMs, now: () => request.requestedAtMs });
+        if (waitingTarget && isAcceptedDataChannelResult(result)) {
+            this.input.waitingSends.recordSent(request, waitingTarget);
+        }
+        return result;
     }
 
     private resolveRoom(input: RallarRealtimeSendOptions): BrowserRealtimeSendRuntime.RoomSelection {
@@ -169,40 +205,14 @@ export class BrowserRealtimeSendRuntime {
         const authority = this.input.resolveRoomTransportTarget(target.roomRef);
         return authority.transportState !== 'halted' && authority.peerIds.includes(peerId);
     }
-
-    /** While a `replace-by-key` lane opens, a newer send ends the wait of the older one of its key as `aborted`. */
-    private async waitForLaneOpen(
-        send: BrowserRealtimeSendRuntime.PeerSend
-    ): Promise<WebRtcConnectionService.PeerLaneOpenResult> {
-        const { peerId, laneId, sendOptions } = send;
-        const service = send.context.middleware.webRtcConnectionService;
-        const timeoutMs = this.input.resolveOpenTimeoutMs(sendOptions.openTimeoutMs);
-        const lane = service.readPeer(peerId)?.channels.get(laneId);
-        if (!sendOptions.key || lane?.isOpen()) {
-            return await service.ensurePeerLaneOpen(peerId, laneId, { timeoutMs });
-        }
-        const openingKey = JSON.stringify([peerId, laneId, sendOptions.key]);
-        if (lane?.input.flowControl?.overflow === 'replace-by-key') {
-            this.openingSends.get(openingKey)?.abort();
-        }
-        const opening = new AbortController();
-        this.openingSends.set(openingKey, opening);
-        try {
-            return await service.ensurePeerLaneOpen(peerId, laneId, { timeoutMs, signal: opening.signal });
-        }
-        finally {
-            if (this.openingSends.get(openingKey) === opening) {
-                this.openingSends.delete(openingKey);
-            }
-        }
-    }
 }
 
-export function isAcceptedRealtimeSendResult(
-    result: RallarRealtimeSendResult
-): boolean {
-    return result.result.status === 'sent' || result.result.status === 'queued' ||
-        result.result.status === 'replaced';
+export function isAcceptedRealtimeSendResult(result: RallarRealtimeSendResult): boolean {
+    return isAcceptedDataChannelResult(result.result);
+}
+
+function isAcceptedDataChannelResult({ status }: RtcDataChannelSendResult): boolean {
+    return status === 'sent' || status === 'queued' || status === 'replaced';
 }
 
 /** The result of a send that never reached its channel, so it holds nothing of the channel's buffer. */

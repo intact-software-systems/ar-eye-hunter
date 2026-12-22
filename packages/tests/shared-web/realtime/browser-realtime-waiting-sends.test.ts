@@ -1,4 +1,5 @@
 import { BrowserRealtimeSendRuntime } from '@shared-web/browser/realtime/browser-realtime-send-runtime.ts';
+import { BrowserRealtimeWaitingSends } from '@shared-web/browser/realtime/browser-realtime-waiting-sends.ts';
 import type {
     RtcDataChannelFlowControlPolicy,
     RtcDataChannelSendOptions,
@@ -37,6 +38,8 @@ describe('realtime sends that wait for their lane to open', () => {
             lane.send({ x: 3 }, { key: 'alice' }),
             lane.send({ x: 4 }, { key: 'alice' })
         ];
+        await lane.open();
+
         const replaced = {
             status: 'dropped',
             reason: 'Replaced by a newer value of its key before the lane opened',
@@ -45,12 +48,19 @@ describe('realtime sends that wait for their lane to open', () => {
         };
         expect(await sends[0]).toEqual(replaced);
         expect(await sends[2]).toEqual(replaced);
-
-        await lane.open();
-
         expect(await sends[1]).toMatchObject({ status: 'sent', key: 'bob' });
         expect(await sends[3]).toMatchObject({ status: 'sent', key: 'alice' });
         expect(lane.readSent()).toEqual(['{"x":2}', '{"x":4}']);
+    });
+
+    it('sends the older value when the newer one of its key gave up waiting', async () => {
+        const lane = createWaitingLane({ overflow: 'replace-by-key' });
+        const patient = lane.send({ x: 1 }, { key: 'alice' });
+        const impatient = await lane.send({ x: 2 }, { key: 'alice', openTimeoutMs: 1 });
+        expect(impatient).toMatchObject({ status: 'closed' });
+        await lane.open();
+        expect(await patient).toMatchObject({ status: 'sent' });
+        expect(lane.readSent()).toEqual(['{"x":1}']);
     });
 
     it.each(['queue', 'drop-old', 'drop-new'] as const)('keeps every waiting value of a %s lane, in order', async (overflow) => {
@@ -103,7 +113,7 @@ describe('realtime sends that wait for their lane to open', () => {
 interface WaitingLane {
     readonly send: (
         data: { readonly x: number; },
-        options: RtcDataChannelSendOptions
+        options: RtcDataChannelSendOptions & { readonly openTimeoutMs?: number; }
     ) => Promise<RtcDataChannelSendResult | undefined>;
     readonly open: (bufferedAmount?: number) => Promise<void>;
     readonly readNative: () => SimulatedNativeRtcDataChannel;
@@ -125,7 +135,8 @@ function createWaitingLane(flowControl: RtcDataChannelFlowControlPolicy): Waitin
         },
         resolveRoomRef: () => undefined,
         resolveLaneId: () => LANE_ID,
-        resolveOpenTimeoutMs: () => 5_000,
+        resolveOpenTimeoutMs: (openTimeoutMs) => openTimeoutMs ?? 5_000,
+        waitingSends: new BrowserRealtimeWaitingSends(),
         onJson: () => () => {}
     });
     const readNative = () => {

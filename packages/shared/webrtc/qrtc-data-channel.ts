@@ -553,7 +553,9 @@ export class QRtcDataChannel {
      */
     private async openAcceptedDataChannel(dataChannel: RTCDataChannel): Promise<void> {
         await waitForNextTask();
-        await this.openDataChannel(dataChannel);
+        if (dataChannel.readyState === 'open' && !this.isOpen()) {
+            await this.openDataChannel(dataChannel);
+        }
     }
 
     private setupDataChannelCallbacks(
@@ -717,6 +719,10 @@ export class QRtcDataChannel {
     ): Promise<void> {
         if (this.status.dc !== dataChannel) {
             return;
+        }
+        if (!this.isOpen()) {
+            // A message is a task of its own, so the lane need not wait for the one its open event posted.
+            void this.openDataChannel(dataChannel);
         }
         const isRawDelivered = await this.dispatchRawMessage(event);
         this.countReceived(event);

@@ -18,6 +18,7 @@ import type { RallarRtcFacade } from '@shared-web/browser/rallar-rtc-facade.ts';
 import { BrowserRealtimeHealthRuntime } from '@shared-web/browser/realtime/browser-realtime-health-runtime.ts';
 import { BrowserRealtimeReceiveRuntime } from '@shared-web/browser/realtime/browser-realtime-receive-runtime.ts';
 import { BrowserRealtimeSendRuntime } from '@shared-web/browser/realtime/browser-realtime-send-runtime.ts';
+import { BrowserRealtimeWaitingSends } from '@shared-web/browser/realtime/browser-realtime-waiting-sends.ts';
 import { BrowserRoomRealtimeRuntime } from '@shared-web/browser/realtime/browser-room-realtime-runtime.ts';
 import { BrowserTargetedRealtimeRuntime } from '@shared-web/browser/realtime/browser-targeted-realtime-runtime.ts';
 import { BrowserRallarRtcController } from '@shared-web/browser/rtc/browser-rallar-rtc-controller.ts';
@@ -312,7 +313,8 @@ function createBrowserRealtimeChannelComposition(
             openTimeoutMs ??
                 input.state.readDefaults()?.realtime?.openTimeoutMs ??
                 DEFAULT_RALLAR_REALTIME_OPEN_TIMEOUT_MS,
-        rtc: input.rtc
+        rtc: input.rtc,
+        waitingSends: new BrowserRealtimeWaitingSends()
     };
     const realtimeReceive = new BrowserRealtimeReceiveRuntime(ownerInput);
     const realtimeHealth = new BrowserRealtimeHealthRuntime({
@@ -324,7 +326,7 @@ function createBrowserRealtimeChannelComposition(
     });
     const realtimeRoom = new BrowserRoomRealtimeRuntime({
         ...ownerInput,
-        sendJson: async (sendInput) => await realtimeSend.sendJson(sendInput),
+        sendRequestedJson: async (request, sendInput) => await realtimeSend.sendRequestedJson(request, sendInput),
         onJson: (laneId, listener) => realtimeReceive.onJson(laneId, listener)
     });
     const realtimeTargeted = new BrowserTargetedRealtimeRuntime({

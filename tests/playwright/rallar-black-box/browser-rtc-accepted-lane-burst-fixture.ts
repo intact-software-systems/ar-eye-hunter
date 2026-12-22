@@ -29,7 +29,10 @@ const DRAIN_MS = 1_000;
 export async function runAcceptedLaneBurst(burst: AcceptedLaneBurst): Promise<AcceptedLaneBurstResult> {
     const peers = new Map<string, QRtcPeerConnection>();
     const signaling: QRtcSignalingSender = {
-        send: async (message) => await peers.get(message.toId)?.receiveSignal(message)
+        send: async (message) => {
+            // Not awaited, as over a socket: an answer waits for the offer's send to end.
+            void peers.get(message.toId)?.receiveSignal(message);
+        }
     };
     let offerSequence = 0;
     const createPeer = (sessionId: string, peerSessionId: string, isPolite: boolean) => {

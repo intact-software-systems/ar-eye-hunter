@@ -7505,9 +7505,9 @@ option texts were the drafted options with their costs. The shortened wording sh
     claims. The game keeps the fault."
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Own PR now
   (Recommended)". As built, it is two rules. A lane whose channel this page accepted opens to its
-  senders one task after the channel's own `open` event. While a lane opens, a newer send takes the
-  place of the older one of its key on a `replace-by-key` lane, and a send's max age counts from the
-  call.
+  senders one task after the channel's own `open` event. What waited for a lane follows the
+  lane's own rules when it opens: on a `replace-by-key` lane only the newest value of a key is sent,
+  and a send's max age counts from the call, for room sends and direct sends alike.
 - Reason, as measured in the pull request that carries this entry: Chromium leaves bytes sent inside
   the task of an accepted channel's `datachannel` and `open` events in `bufferedAmount` until a later
   send, and a lane at its high watermark makes none. Keeping the newest value of each key does not
@@ -7515,9 +7515,12 @@ option texts were the drafted options with their costs. The shortened wording sh
   needs no timer that looks for a stuck lane.
 - Code and tests: `packages/shared/webrtc/qrtc-data-channel.ts`,
   `packages/shared/resilience/timing/wait-for-next-task.ts`,
+  `packages/shared-web/browser/realtime/browser-realtime-waiting-sends.ts`,
   `packages/shared-web/browser/realtime/browser-realtime-send-runtime.ts`,
+  `packages/shared-web/browser/realtime/browser-room-realtime-runtime.ts`,
   `packages/tests/shared/webrtc/rtc-accepted-channel-open.test.ts`,
   `packages/tests/shared-web/realtime/browser-realtime-waiting-sends.test.ts`,
+  `packages/tests/shared-web/realtime/browser-room-realtime-runtime.test.ts`,
   `tests/playwright/rallar-black-box/browser-rtc-accepted-lane-burst.spec.ts`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.

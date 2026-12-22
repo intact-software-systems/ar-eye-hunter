@@ -90,6 +90,70 @@ describe('a lane that accepted its channel', () => {
         expect(channel.sent).toEqual(['from-open']);
     });
 
+    it('answers a message that arrives before the task it opens in', async () => {
+        const lane = createLane({});
+        const answers: string[] = [];
+        const opened: string[] = [];
+        lane.onRtcCallbacksDo('observer', {
+            onOpen: async () => {
+                opened.push('open');
+            }
+        });
+        lane.onRawMessageDo('observer', {
+            onMessage: async () => {
+                answers.push(lane.sendRaw('answer').status);
+            }
+        });
+        lane.connect(false);
+        const channel = await receiveChromiumChannel();
+        const opening = channel.open();
+        await channel.receive('question');
+        await opening;
+        await readTaskEnd();
+
+        expect(answers).toEqual(['sent']);
+        expect(opened).toEqual(['open']);
+    });
+
+    it('delivers messages in order while its open callbacks still run', async () => {
+        const lane = createLane({});
+        const received: unknown[] = [];
+        const opening = Promise.withResolvers<void>();
+        lane.onRtcCallbacksDo('observer', { onOpen: async () => await opening.promise });
+        lane.onRawMessageDo('observer', {
+            onMessage: async (data) => {
+                received.push(data);
+            }
+        });
+        lane.connect(false);
+        const channel = await receiveChromiumChannel();
+        void channel.open();
+        void channel.receive('first');
+        void channel.receive('second');
+        await readTaskEnd();
+        expect(received).toEqual(['first', 'second']);
+        opening.resolve();
+    });
+
+    it('does not open when its channel is closing by the task it would open in', async () => {
+        const lane = createLane({});
+        const opened: string[] = [];
+        lane.onRtcCallbacksDo('observer', {
+            onOpen: async () => {
+                opened.push('open');
+            }
+        });
+        lane.connect(false);
+        const channel = await receiveChromiumChannel();
+        const opening = channel.open();
+        channel.readyState = 'closing';
+        await opening;
+        await readTaskEnd();
+
+        expect(opened).toEqual([]);
+        expect(lane.readHealth().state).toBe('Connecting');
+    });
+
     it('waits again when the peer replaces its open channel', async () => {
         const lane = createLane({});
         lane.connect(false);
