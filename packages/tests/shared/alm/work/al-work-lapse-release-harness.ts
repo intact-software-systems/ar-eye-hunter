@@ -25,12 +25,18 @@ const AL_TEST_TYPES: ReadonlySet<string> = new Set(['AL_TEST']);
 export const LAPSE_RELEASE_LEASE_MS = 10_000;
 /** What each release write that names rows takes on the work clock, with no timer running on the way. */
 export const LAPSE_RELEASE_WRITE_MS = 7;
+/** How long after its first run a `not-ready-once` row asks to be run again. */
+export const LAPSE_RELEASE_NOT_READY_MS = 50;
 
 /** How one row's claim answers. */
 export interface LapseReleaseRow {
     /** Whether its run answers only once `finish(row)` or `open(row)` is called, instead of at once. */
     readonly held: boolean;
-    readonly answer: 'completed' | 'retry' | 'throws';
+    /**
+     * `not-ready-once` answers the row's first run at once as `not-ready` for `LAPSE_RELEASE_NOT_READY_MS` later,
+     * whatever `held` says, and every later run as `completed`.
+     */
+    readonly answer: 'completed' | 'retry' | 'throws' | 'not-ready-once';
     /** The row's expiry, this long after the harness started; undefined leaves the row its own. */
     readonly expiresAfterMs: number | undefined;
 }
@@ -302,13 +308,16 @@ function createLapseReleaseLoop(
         const row = claim.entry.key.contextId;
         state.runs.push(row);
         const answer = state.rows.get(row) ?? FINISHED_ROW;
+        if (answer.answer === 'not-ready-once' && state.runs.filter((ran) => ran === row).length === 1) {
+            return { status: 'not-ready', readyAtMs: readNowMs(state) + LAPSE_RELEASE_NOT_READY_MS };
+        }
         if (answer.held) {
             await getGate(state, row).promise;
         }
         if (answer.answer === 'throws') {
             throw new Error('The claim threw');
         }
-        return { status: answer.answer };
+        return { status: answer.answer === 'not-ready-once' ? 'completed' : answer.answer };
     };
     return new ALWorkLoop({
         timers: state.timers,

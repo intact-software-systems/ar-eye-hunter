@@ -8,6 +8,12 @@ import { AL_WORK_UNDESCRIBED_COMMIT } from '@shared/alm/work/al-work-readiness-m
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 
 import { createManualTimers } from '../../resilience/manual-timers.ts';
+import {
+    NOT_READY_BATCH_DEFAULTS,
+    runNotReadyBatch,
+    toNotReadyBatchRows,
+    type NotReadyBatch
+} from './al-work-not-ready-batch-harness.ts';
 import { createEngine, newWorkEntry, readTestALWorkReadyAtMs, toTestALWorkReadySelection } from './al-work-test-entries.ts';
 
 const AL_TEST_TYPES: ReadonlySet<string> = new Set(['AL_TEST']);
@@ -104,5 +110,201 @@ describe('a row its claim answered not-ready for 50 ms later', () => {
 
         // On the batch-end release it is 1,250 ms: the row stays reserved until all 13 claims behind it have run.
         expect(run.secondRunAtMs - run.readyAtMs).toBe(SLOW_CLAIM_MS - NOT_READY_RETRY_MS);
+    });
+});
+
+const SHORT_LEASE_MS = 400;
+
+function toReleasedRows(batch: NotReadyBatch): string[][] {
+    return batch.flushes.map((flush) => flush.map((release) => `${release.claim.entry.key.contextId}:${release.outcome.status}`));
+}
+
+describe('a batch that runs a due not-ready row again', () => {
+    it('runs one waiting row again between two claims, the earliest due, and none once its own claims ran', async () => {
+        const rows = toNotReadyBatchRows('r', 5);
+        const batch = await runNotReadyBatch({
+            ...NOT_READY_BATCH_DEFAULTS,
+            rows,
+            runClaim: async (_claim, { timers }) => {
+                await timers.advance(10);
+                return { status: 'not-ready', readyAtMs: timers.nowMs() };
+            }
+        });
+
+        expect(batch.runs).toEqual(['r-01', 'r-01', 'r-02', 'r-01', 'r-03', 'r-02', 'r-04', 'r-01', 'r-05']);
+        expect(toReleasedRows(batch).map((flush) => flush.sort())).toEqual([rows.map((row) => `${row}:not-ready`)]);
+        expect(batch.otherQueueCalls).toEqual([]);
+        expect(batch.ended).toMatchObject({
+            claimedCount: 5,
+            completedCount: 0,
+            rescheduledCount: 5,
+            rejectedCount: 0,
+            end: 'drained',
+            runDurationMs: 90
+        });
+    });
+
+    it('releases a row once, as completed, when its second run in the batch completes, and states that run as its second', async () => {
+        const batch = await runNotReadyBatch({
+            ...NOT_READY_BATCH_DEFAULTS,
+            rows: [NOT_READY_ROW, 'w-01', 'w-02'],
+            runClaim: async (claim, { runs, timers }) => {
+                if (claim.entry.key.contextId !== NOT_READY_ROW) {
+                    await timers.advance(SLOW_CLAIM_MS);
+                    return { status: 'completed' };
+                }
+                return runs.filter((row) => row === NOT_READY_ROW).length === 1
+                    ? { status: 'not-ready', readyAtMs: timers.nowMs() + NOT_READY_RETRY_MS }
+                    : { status: 'completed' };
+            }
+        });
+
+        expect(batch.claimRuns).toEqual([
+            `${NOT_READY_ROW}:claimed:1`,
+            'w-01:claimed:1',
+            `${NOT_READY_ROW}:claimed:2`,
+            'w-02:claimed:1'
+        ]);
+        expect(toReleasedRows(batch)).toEqual([['w-01:completed', `${NOT_READY_ROW}:completed`, 'w-02:completed']]);
+        expect(batch.otherQueueCalls).toEqual([]);
+        expect(batch.ended).toMatchObject({ claimedCount: 3, completedCount: 3, rescheduledCount: 0, end: 'drained' });
+    });
+
+    it('runs a row again ahead of each successor a completion hands its place to, and counts it once', async () => {
+        const chain = toNotReadyBatchRows('d', 15);
+        const batch = await runNotReadyBatch({
+            ...NOT_READY_BATCH_DEFAULTS,
+            rows: ['a-not-ready', chain[0]],
+            runClaim: async (claim, { queue, timers }) => {
+                const row = claim.entry.key.contextId;
+                await timers.advance(10);
+                if (row === 'a-not-ready') {
+                    return { status: 'not-ready', readyAtMs: timers.nowMs() };
+                }
+                const next = chain.at(chain.indexOf(row) + 1);
+                if (next === undefined) {
+                    return { status: 'completed' };
+                }
+                await queue.enqueueIfAbsent(newWorkEntry('AL_TEST', next));
+                return { status: 'completed-with-succession', succession: next };
+            }
+        });
+
+        // Its own run, then one more ahead of each of the 15 rows the batch runs behind it.
+        expect(batch.runs.filter((row) => row === 'a-not-ready')).toHaveLength(16);
+        expect(batch.runs.at(-1)).toBe('d-15');
+        expect(batch.ended).toMatchObject({ claimedCount: 16, completedCount: 15, rescheduledCount: 1, end: 'drained' });
+    });
+
+    it('does not run a row again through its own run when its claim ran in a claim group', async () => {
+        const batch = await runNotReadyBatch({
+            ...NOT_READY_BATCH_DEFAULTS,
+            rows: [NOT_READY_ROW, 'w-01', 'w-02'],
+            groupedRows: [NOT_READY_ROW],
+            runClaim: async (claim, { timers }) => {
+                if (claim.entry.key.contextId === NOT_READY_ROW) {
+                    return { status: 'not-ready', readyAtMs: timers.nowMs() };
+                }
+                await timers.advance(SLOW_CLAIM_MS);
+                return { status: 'completed' };
+            }
+        });
+
+        expect(batch.runs).toEqual([NOT_READY_ROW, 'w-01', 'w-02']);
+        expect(toReleasedRows(batch)).toEqual([[`${NOT_READY_ROW}:not-ready`, 'w-01:completed', 'w-02:completed']]);
+        expect(batch.ended).toMatchObject({ claimedCount: 3, completedCount: 2, rescheduledCount: 1, runDurationMs: 200 });
+    });
+
+    it('does not run a row again whose claim a renewal found lost before it fell due', async () => {
+        const batch = await runNotReadyBatch({
+            ...NOT_READY_BATCH_DEFAULTS,
+            rows: [NOT_READY_ROW, 'w-01', 'w-02', 'w-03', 'w-04'],
+            leaseMs: SHORT_LEASE_MS,
+            lostRow: NOT_READY_ROW,
+            runClaim: async (claim, { timers }) => {
+                if (claim.entry.key.contextId !== NOT_READY_ROW) {
+                    await timers.advance(SLOW_CLAIM_MS);
+                    return { status: 'completed' };
+                }
+                // Due after the renewal half a lease in, which answers this row as lost.
+                return { status: 'not-ready', readyAtMs: timers.nowMs() + SHORT_LEASE_MS / 2 + NOT_READY_RETRY_MS };
+            }
+        });
+
+        expect(batch.runs).toEqual([NOT_READY_ROW, 'w-01', 'w-02', 'w-03', 'w-04']);
+        // The renewal's own release names no row, as the row it read back had ended: the batch's release is the one write.
+        expect(toReleasedRows(batch)).toEqual([[], ['w-01:completed', 'w-02:completed', 'w-03:completed', 'w-04:completed']]);
+        expect(batch.ended).toMatchObject({ claimedCount: 5, completedCount: 4, rescheduledCount: 0, lostClaimCount: 1 });
+    });
+
+    it('runs nothing again once the loop is disposed mid-batch, and releases the row for the time it asked', async () => {
+        let readyAtMs = Number.NaN;
+        let disposing: Promise<void> | undefined;
+        const batch = await runNotReadyBatch({
+            ...NOT_READY_BATCH_DEFAULTS,
+            rows: [NOT_READY_ROW, 'w-01', 'w-02'],
+            runClaim: async (claim, { timers, workLoop }) => {
+                if (claim.entry.key.contextId === NOT_READY_ROW) {
+                    readyAtMs = timers.nowMs() + NOT_READY_RETRY_MS;
+                    return { status: 'not-ready', readyAtMs };
+                }
+                disposing = workLoop.dispose();
+                await timers.advance(SLOW_CLAIM_MS);
+                return { status: 'completed' };
+            }
+        });
+        await disposing;
+
+        expect(batch.runs).toEqual([NOT_READY_ROW, 'w-01']);
+        expect(batch.flushes.map((flush) => flush.map((release) => [release.claim.entry.key.contextId, release.outcome])))
+            .toEqual([[
+                [NOT_READY_ROW, { status: 'not-ready', readyAtMs }],
+                ['w-01', { status: 'completed' }],
+                ['w-02', { status: 'not-ready', readyAtMs: batch.timers.nowMs() }]
+            ]]);
+        expect(batch.ended).toMatchObject({ claimedCount: 3, completedCount: 1, rescheduledCount: 2, end: 'aborted' });
+    });
+});
+
+describe('a not-ready row beside a turn that waits between two claims', () => {
+    it.each([
+        {
+            due: 'before the turn runs, ahead of it, and not again behind it',
+            retryMs: NOT_READY_RETRY_MS,
+            events: ['a-not-ready@0', 'w-01@0', 'a-not-ready@100', 'turn@100', 'w-02@1100']
+        },
+        {
+            due: 'while the turn runs, behind it and ahead of the next claim',
+            retryMs: 150,
+            events: ['a-not-ready@0', 'w-01@0', 'turn@100', 'a-not-ready@1100', 'w-02@1100']
+        }
+    ])('runs again once in that gap when it falls due $due', async ({ retryMs, events: expected }) => {
+        const events: string[] = [];
+        let startMs = 0;
+        let turn: Promise<void> | undefined;
+        const batch = await runNotReadyBatch({
+            ...NOT_READY_BATCH_DEFAULTS,
+            rows: ['a-not-ready', 'w-01', 'w-02'],
+            runClaim: async (claim, { timers, workLoop }) => {
+                startMs ||= timers.nowMs();
+                const row = claim.entry.key.contextId;
+                events.push(`${row}@${timers.nowMs() - startMs}`);
+                if (row === 'a-not-ready') {
+                    return { status: 'not-ready', readyAtMs: timers.nowMs() + retryMs };
+                }
+                if (row === 'w-01') {
+                    // A control admission arrives while this claim runs and takes one second of the batch.
+                    turn = workLoop.runInTurn(async () => {
+                        events.push(`turn@${timers.nowMs() - startMs}`);
+                        await timers.advance(1_000);
+                    });
+                }
+                await timers.advance(SLOW_CLAIM_MS);
+                return { status: 'completed' };
+            }
+        });
+        await turn;
+
+        expect({ events, flushes: batch.flushes.length }).toEqual({ events: expected, flushes: 1 });
     });
 });

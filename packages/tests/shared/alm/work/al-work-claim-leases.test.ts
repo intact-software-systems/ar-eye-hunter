@@ -568,6 +568,20 @@ describe('the live claims of a work loop', () => {
         });
     });
 
+    it('keeps the release a newer claim of the row owes when an older claim of it is disowned', async () => {
+        const run = startClaimLeases({ answers: Array.from({ length: 10 }, () => 'renew') });
+        const older = toTestClaim('a', LEASE_MS);
+        const release = { claim: toTestClaim('a', LEASE_MS), outcome: { status: 'completed' } } as const;
+        run.hold([older]);
+        run.hold([release.claim]);
+        run.claims.owe(release);
+
+        const disowned = run.claims.disown(older);
+        await run.timers.advance(AL_WORK_CLAIM_HOLD_CEILING_MS - HALF_LEASE_MS);
+
+        expect({ disowned, releases: run.releases }).toEqual({ disowned: false, releases: [{ atMs: 55_000, rows: 'a' }] });
+    });
+
     it.each([
         { reserved: 'as pending work', recovered: false, taken: { owed: 0, lost: 0, released: 1 }, lost: 0, aborted: false },
         { reserved: 'from a lease that ran out', recovered: true, taken: { owed: 0, lost: 1, released: 0 }, lost: 1, aborted: true }
