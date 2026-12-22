@@ -176,9 +176,12 @@ function createLaneFrameCounter(records: PageCaptureRecords): (frame: RtcLaneFra
     };
 }
 
-/** Calls `record` for every frame of every data channel the page opens or is offered. */
+/**
+ * Calls `record` for every frame of every data channel the page opens or is offered. A received frame `record`
+ * answers `withhold` to goes no further: the page's own handlers never see it.
+ */
 export function observeRtcChannels(
-    record: (channel: RTCDataChannel, direction: 'sent' | 'received', payload: RtcFramePayload) => void
+    record: (channel: RTCDataChannel, direction: 'sent' | 'received', payload: RtcFramePayload) => 'withhold' | void
 ): void {
     const observed = new WeakSet<RTCDataChannel>();
     const observe = (channel: RTCDataChannel): void => {
@@ -186,7 +189,11 @@ export function observeRtcChannels(
             return;
         }
         observed.add(channel);
-        channel.addEventListener('message', (event) => record(channel, 'received', event.data));
+        channel.addEventListener('message', (event) => {
+            if (record(channel, 'received', event.data) === 'withhold') {
+                event.stopImmediatePropagation();
+            }
+        });
     };
     const send = RTCDataChannel.prototype.send;
     RTCDataChannel.prototype.send = function (this: RTCDataChannel, payload: never) {
