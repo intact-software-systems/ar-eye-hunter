@@ -150,6 +150,13 @@ export class WorkshopHostDrawing {
         return catchUpWorkshopDrawing(this.requireDrawing(), sequence, this.dependencies.rejected);
     }
 
+    /** Reads the drawing again when a player saw a later attempt, which the room can hold once a given-up save commits. */
+    async catchUpAttempt(attempt: number): Promise<void> {
+        if (this.connected && attempt > this.requireDrawing().state.attempt) {
+            await this.refreshDrawing();
+        }
+    }
+
     async apply(seat: GroupPresenceSession, command: WorkshopCommand): Promise<WorkshopHostDrawing.Applied> {
         const sender = seat.sessionId;
         const round = this.dependencies.round;

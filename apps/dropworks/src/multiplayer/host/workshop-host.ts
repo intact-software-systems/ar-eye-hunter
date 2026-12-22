@@ -138,7 +138,7 @@ export class WorkshopHost implements WorkshopRole {
 
     /** The host applies its own commands in the same order as every player's. */
     async submit(command: WorkshopCommand): Promise<Either<WorkshopRole.CommandRejection, null>> {
-        await this.dependencies.enqueue(() => this.accept(this.dependencies.own, command));
+        await this.dependencies.enqueueAction(() => this.accept(this.dependencies.own, command));
         return Either.ofRight(null);
     }
 
@@ -181,6 +181,7 @@ export class WorkshopHost implements WorkshopRole {
             return;
         }
         this.incompatiblePeers.delete(sender);
+        await this.drawing.catchUpAttempt(packet.epoch);
         if (packet.epoch === this.drawing.getDrawingAttempt() && !await this.admitJoin(packet, sender)) {
             return;
         }

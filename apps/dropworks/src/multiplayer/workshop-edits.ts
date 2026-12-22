@@ -78,12 +78,12 @@ export class WorkshopEdits {
     }
 
     /**
-     * Whether what failed is tried again unasked: a kept edit is. Without an action of its own under way, the seat failed
-     * at another player's edit or at its own upkeep, which are too.
+     * Whether what failed is tried again unasked: a kept edit is, and so is what no action of this seat's player asked
+     * for, which is another player's edit or the seat's own upkeep.
      */
-    isRetried(strokeId: string | undefined, isActing: boolean): boolean {
+    isRetried(strokeId: string | undefined, isAction: boolean): boolean {
         return strokeId === undefined
-            ? !isActing || this.getKept().length > 0
+            ? !isAction || this.getKept().length > 0
             : this.getKeptStrokeIds().includes(strokeId);
     }
 

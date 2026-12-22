@@ -297,6 +297,7 @@ export class WorkshopConnection {
             session,
             transport,
             enqueue: (operation) => this.enqueue(operation),
+            enqueueAction: (operation) => this.enqueue(operation, true),
             clock: this.dependencies.timers,
             signal: this.signal,
             rendered: (state, changed) => this.showState(state, changed),
@@ -452,7 +453,7 @@ export class WorkshopConnection {
     }
 
     /** Runs one operation after every operation queued before it; a failure is told to the player. */
-    private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    private enqueue<T>(operation: () => Promise<T>, isAction = false): Promise<T> {
         const signal = this.signal;
         const queued = this.serial.run('workshop', () => {
             signal.throwIfAborted();
@@ -460,15 +461,15 @@ export class WorkshopConnection {
         });
         queued.catch((error) => {
             if (!signal.aborted) {
-                this.showProblem(toError(error).message, undefined);
+                this.showProblem(toError(error).message, undefined, isAction);
             }
         });
         return queued;
     }
 
     /** A stroke the board was still drawing when it failed is cleared from the other players' boards too. */
-    private showProblem(message: string, strokeId: string | undefined): void {
-        const isRetried = this.edits.isRetried(strokeId, this.input.pending !== null);
+    private showProblem(message: string, strokeId: string | undefined, isAction = this.input.pending !== null): void {
+        const isRetried = this.edits.isRetried(strokeId, isAction);
         if (this.events.showProblem({ message, strokeId, isRetried })) {
             this.sendPreview(null);
         }
