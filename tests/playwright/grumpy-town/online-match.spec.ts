@@ -305,7 +305,7 @@ for (const outcome of ['active', 'observer', 'solo', 'interrupted-solo'] as cons
     });
 }
 
-test('a briefly disconnected host settles its outstanding proposal after returning to the same appointment', async ({ browser }) => {
+test('the same match continues after its host briefly disconnects with a proposal outstanding', async ({ browser }) => {
     test.setTimeout(60000);
     const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
     const pages = await Promise.all(contexts.map((context) => context.newPage()));
@@ -317,7 +317,6 @@ test('a briefly disconnected host settles its outstanding proposal after returni
     let baselineTick = 0;
     let unfinished: TownMatchFrame | undefined;
     let acknowledgementWithheld = false;
-    let resent = false;
     await contexts[0].routeWebSocket(/\/api\/ws\//, (socket) => {
         sockets += 1;
         const server = socket.connectToServer();
@@ -330,9 +329,6 @@ test('a briefly disconnected host settles its outstanding proposal after returni
                 const snapshot = decodeTownMatchSnapshot(frame.action.snapshot).right;
                 if (withholdAcknowledgement && snapshot && snapshot.tick > baselineTick) {
                     unfinished ??= frame;
-                }
-                if (sockets > 1 && frame.epoch === unfinished?.epoch && frame.sequence === unfinished.sequence) {
-                    resent = true;
                 }
             }
             server.send(message);
@@ -351,16 +347,12 @@ test('a briefly disconnected host settles its outstanding proposal after returni
         await startTownMatch(pages);
         const matchId = await alice.locator('#online-game').getAttribute('data-match-id');
         baselineTick = Number(await alice.locator('#online-game').getAttribute('data-tick'));
-        for (const context of contexts) {
-            await context.route('**/director/appoint/requests/*', (route) => route.abort());
-        }
         withholdAcknowledgement = true;
         await expect.poll(() => acknowledgementWithheld).toBe(true);
         expect(disconnect).toBeDefined();
         await disconnect!();
         withholdAcknowledgement = false;
         await expect.poll(() => sockets, { timeout: 10000 }).toBeGreaterThan(1);
-        await expect.poll(() => resent, { timeout: 10000 }).toBe(true);
         for (const page of pages) {
             await expect(page.locator('#round-status')).toContainText('Dash to make trouble', { timeout: 10000 });
             await expect(page.locator('#online-game')).toHaveAttribute('data-match-id', matchId!);
@@ -368,6 +360,10 @@ test('a briefly disconnected host settles its outstanding proposal after returni
                 .toBeGreaterThan(baselineTick + 30);
             await expect(page.locator('#round-results')).toBeHidden();
         }
+        // Either the returning host or the other player may run the match (D1156), never both or neither.
+        await expect.poll(async () =>
+            (await Promise.all(pages.map((page) => page.locator('#online-game').getAttribute('data-director')))).sort()
+        ).toEqual(['false', 'true']);
     }
     finally {
         await writeMatchTraffic(traffic);
