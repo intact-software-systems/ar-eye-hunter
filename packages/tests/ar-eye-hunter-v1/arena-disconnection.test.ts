@@ -57,6 +57,12 @@ describe('an arena tab the platform disconnected', () => {
         });
     }
 
+    function toNotInArenaNotices(): readonly string[] {
+        return (arena.current?.presenceNotices ?? [])
+            .filter((notice) => notice.message.startsWith('You are not in an arena.'))
+            .map((notice) => notice.id);
+    }
+
     async function setVisibility(next: DocumentVisibilityState): Promise<void> {
         visibility = next;
         await act(async () => {
@@ -313,6 +319,12 @@ describe('an arena tab the platform disconnected', () => {
     });
 
     it('stays out of an arena its player was leaving when the page was hidden', async () => {
+        const roomListeners = new Set<(state: ReturnType<typeof mockRallar.rooms.state>) => void>();
+        mockRallar.rooms.onChange.mockImplementation((listener) => {
+            roomListeners.add(listener);
+            return () => roomListeners.delete(listener);
+        });
+        arenaRoomEntry.stop();
         const entered = await renderInArena();
         const leaving = Promise.withResolvers<void>();
         mockRallar.rooms.leave.mockReturnValueOnce(leaving.promise);
@@ -320,7 +332,13 @@ describe('an arena tab the platform disconnected', () => {
         await act(async () => {
             left = arena.current?.leaveRoom();
         });
-        await hidePage();
+        await setVisibility('hidden');
+        // The platform tells of its rooms, still with the arena being left, before it tells of the end.
+        await act(async () => {
+            const rooms = { ...mockRallar.rooms.state(), currentRoomRef: { ...arenaRoomRef, workspaceId: 'default' } };
+            roomListeners.forEach((listener) => listener(rooms));
+        });
+        await emitSocketLifecycle(SUSPENDED);
         await act(async () => {
             leaving.resolve();
             await left;
@@ -347,6 +365,63 @@ describe('an arena tab the platform disconnected', () => {
         expect(arena.current?.presenceNotices.map((notice) => notice.message)).toContainEqual(
             expect.stringContaining('You are not in an arena.')
         );
+    });
+
+    it('says once that its arena is closed', async () => {
+        await renderInArena();
+        await hidePage();
+        mockRallar.rooms.join.mockRejectedValue(new ApiHttpError('PUT', '/groups/arena-1', 404, 'Group not found'));
+        mockRallar.start.mockResolvedValue({ ...await mockRallar.start(), roomState: { rooms: [], currentRoomId: undefined } });
+        await setVisibility('visible');
+        await waitForState(() => toNotInArenaNotices().length === 1);
+        const told = toNotInArenaNotices();
+
+        await hidePage();
+        await setVisibility('visible');
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(toNotInArenaNotices()).toEqual(told);
+    });
+
+    it('tells a new account nothing of the arena of the one before it', async () => {
+        await renderInArena();
+        await emitAuthState({ authenticated: false, reason: 'logout' });
+        const other = { ...session, clientId: 'other-client', sessionId: 'other-session' };
+        mockRallar.session.mockReturnValue(other);
+        mockRallar.auth.restore.mockReturnValue(other);
+        mockRallar.start.mockResolvedValue({
+            ...await mockRallar.start(),
+            session: other,
+            roomState: { rooms: [], currentRoomId: undefined }
+        });
+        await emitAuthState({ authenticated: true, reason: 'login', session: other });
+        await act(async () => arena.current?.login('player', 'secret'));
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        await hidePage();
+        await setVisibility('visible');
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(toNotInArenaNotices()).toEqual([]);
+    });
+
+    it('tries again when it connected but could not reach its arena', async () => {
+        const entered = await renderInArena();
+        await hidePage();
+        mockRallar.rooms.join.mockRejectedValueOnce(new Error('Failed to fetch'));
+        await setVisibility('visible');
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(arena.current?.roomId).toBe('arena-1');
+        expect(entered).toEqual(['arena-1', 'arena-1']);
+    });
+
+    it('shows a first connect that failed in view as an error', async () => {
+        mockRallar.start.mockRejectedValueOnce(new Error('Server unreachable'));
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'error');
+
+        expect(arena.current?.error).toBe('Server unreachable');
     });
 
     it('ends its rejoin at a sign-out, so a later sign-in connects once', async () => {

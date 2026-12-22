@@ -233,7 +233,7 @@ The platform disconnects a page as soon as it is hidden, frozen or left, and whe
 
 `startRejoinAfterSuspension({ ws, suspended, rejoin, failed })`, from `@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`, is the shared way back, which an app chooses to use. It returns `{ resume, stop }`.
 
-- **`suspended()`** is called at once when the page is disconnected this way. The app stops sending until `rejoin` resolves.
+- **`suspended()`** is called at once when the page is disconnected this way, and by `resume()`. The app stops sending until `rejoin` resolves.
 - **`rejoin(signal)`** is called once the page is both visible and online. It must connect and enter the page's room, and reject when it could not. If the room is gone, the app shows that and resolves. The signal aborts when the attempt no longer counts, because another tab took the connection, the page was suspended again, 30 seconds passed, or `stop()` was called. The next attempt can start while an aborted one still runs, so the aborted one must change nothing more.
 - **`failed(error)`** is called with the last failure after six attempts, spread over 15.5 s of waiting, or at once after an `ApiHttpError` of 401, 403 or 404. Nothing more is attempted; offer the player a button that calls `resume()`. An attempt that fails while the page is hidden or offline is not counted.
 

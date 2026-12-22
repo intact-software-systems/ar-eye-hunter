@@ -15,7 +15,7 @@ const FINAL_STATUSES: readonly number[] = [401, 403, 404];
 
 export interface RejoinAfterSuspensionInput {
     readonly ws: Pick<RallarWsFacade, 'onLifecycle'>;
-    /** The connection is gone; the app stops sending until `rejoin` resolves. */
+    /** The connection is gone, or `resume` was called; the app stops sending until `rejoin` resolves. */
     suspended(): void;
     /**
      * Connects and enters the page's room again, and rejects when it could not. The signal aborts once the attempt no

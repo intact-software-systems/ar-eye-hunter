@@ -187,7 +187,9 @@ async function enterArenaAgain(input: ArenaConnectionSessionLifecycleInput): Pro
         showArenaLeft(input);
     }
     showArenaStart(input, start);
-    if (failure) {
+    // Another account's arena is none of this player's; a closed one is told once, so it is forgotten.
+    if (failure && failure.kind !== 'account-mismatch') {
+        arenaRoomEntry.cancel();
         const createdAtEpochMs = input.nowMs();
         input.setPresenceNotices([{
             id: `rejoin:${createdAtEpochMs}`,

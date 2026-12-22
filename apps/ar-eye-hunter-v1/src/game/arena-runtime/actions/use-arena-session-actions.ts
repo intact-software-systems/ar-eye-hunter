@@ -362,10 +362,12 @@ async function leaveArenaRoom(
         return;
     }
     input.setError(undefined);
-    // A connection that ends meanwhile must not bring its player back.
-    arenaRoomEntry.cancel();
     try {
         await rallar.rooms.leave(roomId);
+        // Room entry hears of no leave once the page was hidden, and would return its player to the arena.
+        if (arenaRoomEntry.getState().destination?.roomRef.groupId === roomId) {
+            arenaRoomEntry.cancel();
+        }
         await refreshRooms();
     }
     catch (error) {
