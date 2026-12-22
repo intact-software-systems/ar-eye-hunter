@@ -3282,6 +3282,11 @@ A receiver judges a room send against the room snapshot it holds:
   left owing nobody but recipients that refused, naming every refusal it
   holds. The server's own terminal NACK ends the whole send and names the
   server alone.
+- After a dropped WebSocket reconnects, a room send over WS waits until the
+  room shows the page's presence on the new connection, and then goes out in
+  its own time to live (D1176). A page that is not restored to the room, such
+  as a member removed while it was offline, sends nothing there: the send ends
+  `expired`.
 - On RTC a sender whose session is absent while its member is present waits as
   `not-yet-in-sync` at its own roster (presence is not the roster) and is fenced
   in a roster beyond its stamp; the WS server, whose presence is its own

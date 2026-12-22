@@ -7930,3 +7930,39 @@ Card G, a dead tab's message, asked on its own after the six:
   written. The run's scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
+
+### D1176
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D145 and D146 (the WS server fences every missing live session), which stand unchanged; D1177 (a page
+  restores every room it was in after a reconnect).
+- Question: as the coordinating session relayed it from its question card: "Room messages that are waiting when the
+  connection drops are refused and lost, because the browser sends them before it is back in the room. Fix it in the
+  browser? This is on main today and even a momentary drop causes it. In real Chrome it happened in 8 of 8 runs in
+  memory and 6 of 8 on PostgreSQL. An app that asked for a receipt is told; otherwise nobody is. Shared documents
+  (CRDT) suffer most: after one refused edit, the other person sees no further edits until the page syncs by hand (2 of
+  2 runs). Relic Hunters lost nothing in 2 of 2 runs. AR Eye Hunter looks exposed from the code, but was not run. The
+  cause is known: the browser does wait for its place in the room, but it checks an old record that still names the
+  closed connection. The trial fix removed it: 0 refusals in 64 runs on PostgreSQL, against 754 in 64 runs without it.
+  No duplicates in 2,871 messages."
+- Options, word for word, in the order shown:
+  - "Fix it in the browser (Recommended)": "3 files, no server change, no database write. A player really removed from
+    the room still gets nothing through, but their app hears "expired" at the deadline instead of "rejected" at once. 1
+    of 64 trial runs never got back into the room; that must be explained before merging."
+  - "State it as a limit": "No code. Waiting messages stay lost at a drop, and shared documents stay blocked until
+    synced by hand."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Fix it in the browser (Recommended)". A
+  room send over the WS server waits until the page's own presence row in that room names the socket that is open now
+  (`connectionGenerationId`). While that socket's generation is not known, it waits too. The cached room snapshot is the
+  one owner of "the page is back in this room": the check reads it for each message's own room and keeps no state of its
+  own. A send to a room the page is not restored to waits and ends `expired`.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `packages/shared-web/browser/websocket/compute-browser-ws-room-submission-ineligibility.ts`,
+  `packages/shared-web/browser/websocket/create-browser-web-socket-queue-box.ts`,
+  `packages/shared-web/browser/connection/initialise-browser-middleware.ts`;
+  `packages/tests/shared-web/websocket/ws-durable-owner-recovery.test.ts`,
+  `packages/tests/shared-web/websocket/ws-room-submission-readiness.test.ts`,
+  `packages/tests/shared-web/connection/initialise-browser-middleware.test.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session, relayed by it; #1255,
+  whose description holds the runs.
