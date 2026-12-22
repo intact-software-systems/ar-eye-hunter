@@ -19,6 +19,7 @@ import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
+import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
@@ -50,6 +51,8 @@ interface LogoutFixture extends LogoutDeliveryFixture {
     readonly logout: () => Promise<ResourceEntry>;
 }
 
+const LOGOUT_CLOSE = { code: 1000, reason: 'auth-logout' };
+
 describe('auth logout exact-session cluster delivery', () => {
     it.each([false, true])('uses the exact prepared session and fences local replacement=%s', async (replace) => {
         const fixture = await createFixture(false);
@@ -70,6 +73,9 @@ describe('auth logout exact-session cluster delivery', () => {
         expect(fixture.target.sent).toHaveLength(replace ? 0 : 1);
         expect(replacement.sent).toEqual([]);
         expect(fixture.outsider.sent).toEqual([]);
+        expect(fixture.target.closedWith).toEqual(replace ? CONNECTION_REPLACED_CLOSE : LOGOUT_CLOSE);
+        expect(replacement.closedWith).toBeUndefined();
+        expect(fixture.outsider.closedWith).toBeUndefined();
     });
     it('delivers the committed invalidation from A to only its session on B', async () => {
         const fixture = await createFixture();
@@ -83,6 +89,8 @@ describe('auth logout exact-session cluster delivery', () => {
         await fixture.remoteBridge.subscriber?.(toPubSubMessage({ channel: 'events', publisherId: 'A', entry, droppedSessionIds: undefined }));
         expect(fixture.target.sent).toHaveLength(1);
         expect(fixture.outsider.sent).toEqual([]);
+        expect(fixture.target.closedWith).toEqual(LOGOUT_CLOSE);
+        expect(fixture.outsider.closedWith).toBeUndefined();
         expect(await fixture.sessions.findBySessionId(fixture.session.sessionId)).toBeUndefined();
         for (const result of fixture.auth.results.allEntries()) {
             expect(result.audit.date.toString()).toBe(result.audit.createdTs.toPlainTime().toString());
@@ -106,6 +114,47 @@ describe('auth logout exact-session cluster delivery', () => {
         expect(fixture.target.sent).toEqual([]);
         expect(replacement.sent).toEqual([]);
         expect(fixture.outsider.sent).toEqual([]);
+        expect(fixture.target.closedWith).toEqual(CONNECTION_REPLACED_CLOSE);
+        expect(replacement.closedWith).toBeUndefined();
+    });
+
+    it.each([
+        { holder: 'the dequeuing process', cluster: false },
+        { holder: 'a peer process', cluster: true }
+    ])('writes no frame and closes nothing on $holder when the session socket is not open', async ({ cluster }) => {
+        const fixture = await createFixture(cluster);
+        const entry = await fixture.logout();
+        fixture.target.readyState = TestWebSocket.CONNECTING;
+        await deliverLogoutRow(fixture, entry, cluster);
+        expect(fixture.target.sent).toEqual([]);
+        expect(fixture.target.closedWith).toBeUndefined();
+        expect(fixture.outsider.closedWith).toBeUndefined();
+    });
+
+    it.each([
+        { holder: 'the dequeuing process', cluster: false },
+        { holder: 'a peer process', cluster: true }
+    ])('writes no frame and closes nothing on $holder once the invalidation expired', async ({ cluster }) => {
+        // The services read the clock they were constructed with, so the spy precedes the fixture.
+        const now = vi.spyOn(Date, 'now');
+        const fixture = await createFixture(cluster);
+        const entry = await fixture.logout();
+        if (cluster) {
+            await fixture.stores.workQueue.enqueue(entry);
+            await fixture.engine.runOnce();
+            await expect.poll(() => fixture.bridge.published.length).toBe(1);
+        }
+        now.mockReturnValue(fixture.session.expiresAtEpochMs);
+        if (cluster) {
+            await fixture.remoteBridge.subscriber?.(toPubSubMessage({ channel: 'events', publisherId: 'A', entry, droppedSessionIds: undefined }));
+        }
+        else {
+            await fixture.stores.workQueue.enqueue(entry);
+            await fixture.engine.runOnce();
+            await expect.poll(async () => (await fixture.stores.workQueue.getItem(entry.key))?.status).not.toBe('NEW');
+        }
+        expect(fixture.target.sent).toEqual([]);
+        expect(fixture.target.closedWith).toBeUndefined();
     });
 
     it('replays auth completion without another notice and delivers captured authority after producer proof removal', async () => {
@@ -122,6 +171,7 @@ describe('auth logout exact-session cluster delivery', () => {
         await fixture.remoteBridge.subscriber?.(toPubSubMessage({ channel: 'events', publisherId: 'A', entry, droppedSessionIds: undefined }));
         expect(fixture.target.sent).toHaveLength(1);
         expect(fixture.outsider.sent).toEqual([]);
+        expect(fixture.target.closedWith).toEqual(LOGOUT_CLOSE);
     });
 
     it('rolls back the session deletion, exact row and proof when commit fails', async () => {
@@ -184,8 +234,21 @@ describe('auth logout exact-session cluster delivery', () => {
         await expect.poll(async () => (await fixture.stores.workQueue.getItem(entry.key))?.status).toBe('NON_RETRYABLE');
         expect(fixture.bridge.published).toEqual([]);
         expect(fixture.target.sent).toEqual([]);
+        expect(fixture.target.closedWith).toBeUndefined();
     });
 });
+
+/** Hands the committed logout row to the process that holds the session socket: its own dequeue, or the bridge from A. */
+async function deliverLogoutRow(fixture: LogoutDeliveryFixture, entry: ResourceEntry, cluster: boolean): Promise<void> {
+    await fixture.stores.workQueue.enqueue(entry);
+    await fixture.engine.runOnce();
+    if (!cluster) {
+        await expect.poll(async () => (await fixture.stores.workQueue.getItem(entry.key))?.dequeueAudit.attempts).toBeGreaterThan(0);
+        return;
+    }
+    await expect.poll(() => fixture.bridge.published.length).toBe(1);
+    await fixture.remoteBridge.subscriber?.(toPubSubMessage({ channel: 'events', publisherId: 'A', entry, droppedSessionIds: undefined }));
+}
 
 async function createFixture(cluster = true): Promise<LogoutFixture> {
     const repository = new FakeRuntimeStateRepository();

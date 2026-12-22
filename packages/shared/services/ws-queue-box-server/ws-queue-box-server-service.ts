@@ -1175,6 +1175,9 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             }
             this.socket.sendEncoded(prepared.connectionId, encoded, transport);
             this.recordPreparedRecipientSent(message, encoded.text.length);
+            if (prepared.kind === 'invalidated-session') {
+                this.liveDelivery.closeInvalidatedSession(prepared.sessionInvalidation);
+            }
             return { status: 'sent', submissionAttempted: true };
         }
         catch (error) {

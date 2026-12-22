@@ -1,10 +1,15 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { resolveALMessageEffectiveExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { validateALOutboundRecipientScope } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
+import {
+    AL_SESSION_INVALIDATION_CLOSE,
+    type ALSessionInvalidationAuthority
+} from '../../alm/outbound/admission/al-session-invalidation-authority.ts';
 import type { ALOutboundMessageRuntime } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import type { StateScope } from '../../api/state-types.ts';
 import { hasServerPushedViewTopic } from '../../api/views/view-invalidation.ts';
 import { Either } from '../../resilience/Either.ts';
+import { toError } from '../../resilience/to-error.ts';
 import type { EncodedJsonWebSocketMessage, JsonWebSocketServer } from '../../websocket/json-web-socket-server.ts';
 import { requiresWsQueueBoxServerRecipientScope } from './scope/requires-ws-queue-box-server-recipient-scope.ts';
 import { resolveWsQueueBoxServerProvenScope } from './scope/resolve-ws-queue-box-server-recipient-scope.ts';
@@ -125,7 +130,19 @@ export class WsQueueBoxServerLiveDelivery {
         if (input.roomSessionGenerations !== undefined) {
             this.#recipientSelection.closeFailedRoomSnapshotConnections(result.failures, input.roomSessionGenerations);
         }
+        if (input.sessionInvalidation !== undefined && result.sentCount > 0) {
+            this.closeInvalidatedSession(input.sessionInvalidation);
+        }
         return result;
+    }
+
+    /** For the caller that has just written this invalidation's logout frame to the session's current socket. */
+    closeInvalidatedSession(sessionInvalidation: ALSessionInvalidationAuthority): void {
+        this.#socket.closeConnection(
+            sessionInvalidation.sessionId,
+            AL_SESSION_INVALIDATION_CLOSE.code,
+            AL_SESSION_INVALIDATION_CLOSE.reason
+        );
     }
 
     private writeLiveRecipients(
@@ -267,7 +284,7 @@ export class WsQueueBoxServerLiveDelivery {
             return { encoded: this.#socket.encode(message), failureReason: null };
         }
         catch (error) {
-            const runtimeError = error instanceof Error ? error : new Error(String(error));
+            const runtimeError = toError(error);
             console.error(`Error encoding WS server message ${message.id.msgId}`, runtimeError);
             return { encoded: null, failureReason: runtimeError.message };
         }
@@ -343,7 +360,7 @@ export class WsQueueBoxServerLiveDelivery {
             return undefined;
         }
         catch (error) {
-            const runtimeError = error instanceof Error ? error : new Error(String(error));
+            const runtimeError = toError(error);
             console.error(`Error sending WS server message to ${connectionId}`, runtimeError);
             return { peerId: recipient.peerId, connectionId, reason: runtimeError.message };
         }

@@ -15,6 +15,9 @@ export interface ALSessionInvalidationAuthority {
     readonly expiresAtMs: number;
 }
 
+/** The close the logout frame names, and the one the server gives the session's socket once it has written that frame. */
+export const AL_SESSION_INVALIDATION_CLOSE = Object.freeze({ code: 1000, reason: 'auth-logout' } as const);
+
 export function decodeALSessionInvalidationAuthority(value: unknown): ALSessionInvalidationAuthority {
     const authority = decodeALAdmissionRecord(value, [
         'kind',
@@ -52,7 +55,11 @@ export function validateALSessionInvalidationMessage(
             message.id.ts === authority.invalidatedAtMs && message.constraints?.expiresAtMs === authority.expiresAtMs &&
             message.payload.typeId === 'auth.session.logout.v1' && message.payload.contentType === 'application/json' &&
             message.payload.resource ===
-                JSON.stringify({ sessionId: authority.sessionId, closeCode: 1000, reason: 'auth-logout' })
+                JSON.stringify({
+                    sessionId: authority.sessionId,
+                    closeCode: AL_SESSION_INVALIDATION_CLOSE.code,
+                    reason: AL_SESSION_INVALIDATION_CLOSE.reason
+                })
         ? []
         : ['Logout row differs from its exact session invalidation'];
 }
