@@ -23,14 +23,15 @@ export interface Match<P extends TurnState> {
     readonly revision: number;
     readonly result?: Outcome;
 }
-export function createMatch<P extends TurnState, A>(rules: TableRules<P, A>, id: string): Match<P> {
-    return { id, position: rules.initial(), history: [], revision: 0 };
-}
 export interface Turn<A> {
     readonly id: string;
     readonly revision: number;
     readonly seat: Seat;
     readonly action: A;
+}
+export function createMatch<P extends TurnState, A>(rules: TableRules<P, A>, id: string): Match<P> {
+    const position = rules.initial();
+    return { id, position, history: [], revision: 0, result: position.result };
 }
 export function playTurn<P extends TurnState, A>(rules: TableRules<P, A>, match: Match<P>, turn: Turn<A>): Match<P> {
     if (match.result || match.id !== turn.id || match.revision !== turn.revision || match.position.side !== turn.seat) {

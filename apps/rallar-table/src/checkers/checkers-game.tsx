@@ -5,8 +5,7 @@ import { createMatch, playTurn, resign, type Match, type Seat, type TableRules, 
 
 import { CheckersBoard } from './checkers-board.tsx';
 import { applyTurn, createPosition, type Position } from './checkers.ts';
-import type { SearchRequest } from './computer.worker.ts';
-import type { Difficulty } from './search.ts';
+import type { Difficulty, SearchRequest } from './search.ts';
 
 export const checkers: TableRules<Position, readonly string[]> = {
     id: 'checkers',
@@ -176,9 +175,18 @@ function useComputerTurn({ match, thinking, failed, setFailed, setMatch, level }
             setFailed(true);
             return;
         }
-        worker.onerror = () => setFailed(true);
-        worker.onmessageerror = () => setFailed(true);
+        let active = true;
+        const fail = () => {
+            if (active) {
+                setFailed(true);
+            }
+        };
+        worker.onerror = fail;
+        worker.onmessageerror = fail;
         worker.onmessage = ({ data }: MessageEvent<Turn<readonly string[]>>) => {
+            if (!active) {
+                return;
+            }
             const next = playTurn(checkers, match, data);
             if (next === match) {
                 setFailed(true);
@@ -189,6 +197,9 @@ function useComputerTurn({ match, thinking, failed, setFailed, setMatch, level }
         worker.postMessage(
             { id: match.id, revision: match.revision, position: match.position, level } satisfies SearchRequest
         );
-        return () => worker.terminate();
+        return () => {
+            active = false;
+            worker.terminate();
+        };
     }, [match, level, thinking, failed]);
 }

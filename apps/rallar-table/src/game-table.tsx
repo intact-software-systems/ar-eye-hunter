@@ -19,6 +19,7 @@ export function GameTable(props: GameTableProps) {
     const { match, seat, players, status } = props;
     const [confirm, setConfirm] = useState(false);
     const result = match.result;
+    const lastMove = match.history.at(-1);
     const headline = result
         ? (result.winner === 'draw' ? 'Draw' : result.winner === seat ? 'You won' : 'You lost')
         : status;
@@ -41,6 +42,7 @@ export function GameTable(props: GameTableProps) {
                 <div role="status">
                     <strong>{headline}</strong>
                     {result && <p>{result.reason}</p>}
+                    {lastMove && <p>Last move: {lastMove}</p>}
                 </div>
                 {props.controls}
                 <History match={match} />

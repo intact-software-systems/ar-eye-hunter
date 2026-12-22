@@ -1,6 +1,12 @@
 import { applyTurn, legalTurns, type Position, type Side } from './checkers.ts';
 
 export type Difficulty = 'Easy' | 'Medium' | 'Hard';
+export interface SearchRequest {
+    readonly id: string;
+    readonly revision: number;
+    readonly position: Position;
+    readonly level: Difficulty;
+}
 
 interface Search {
     readonly side: Side;

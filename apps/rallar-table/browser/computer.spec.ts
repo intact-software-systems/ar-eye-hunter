@@ -1,4 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+import type { SearchRequest } from '../src/checkers/search.ts';
 
 test('play by keyboard, recover the board, resign and swap sides', async ({ page }) => {
     await page.goto('/');
@@ -10,25 +12,40 @@ test('play by keyboard, recover the board, resign and swap sides', async ({ page
     await square('d4').press('Space');
     await expect(page.getByRole('listitem')).toHaveCount(2);
     await expect(page.getByText('Your turn')).toBeVisible();
+    const lastMove = await page.getByRole('listitem').last().innerText();
+    await expect(page.getByRole('status')).toContainText('Last move: ' + lastMove);
     const canvas = page.locator('canvas');
     await expect(canvas).toBeVisible();
-    await canvas.evaluate((node) => node.dispatchEvent(new Event('webglcontextlost', { cancelable: true })));
+    await canvas.evaluate((node) => {
+        const extension = (node as HTMLCanvasElement).getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
+        node.addEventListener('test-restore-context', () => extension.restoreContext(), { once: true });
+        extension.loseContext();
+    });
     await expect(canvas).toBeHidden();
-    await canvas.evaluate((node) => node.dispatchEvent(new Event('webglcontextrestored')));
+    await canvas.evaluate((node) => {
+        node.dispatchEvent(new Event('test-restore-context'));
+    });
     await expect(canvas).toBeVisible();
     await page.getByRole('button', { name: 'Resign', exact: true }).click();
     await page.getByText('Confirm resignation').click();
     await page.getByText('Rematch').click();
     await expect(page.getByRole('listitem')).toHaveCount(1);
     await expect(page.getByText('You · Ivory')).toBeVisible();
+    await expect(page.getByText('Your turn')).toBeVisible();
+    await page.getByRole('button', { name: /ivory available$/ }).first().click();
+    await page.getByRole('button', { name: /empty available$/ }).first().click();
+    await expect(page.getByRole('listitem')).toHaveCount(3);
 });
 test('touch play and leaving during computer search', async ({ browser }) => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await holdWorkerRequests(page, 1);
     await page.goto('/');
     await page.getByRole('button', { name: /Checkers/ }).tap();
     await page.getByText('Hard', { exact: true }).tap();
     await page.getByText('Ivory', { exact: true }).tap();
     await page.getByRole('button', { name: /Start game/ }).tap();
+    await expect(page.getByText('Thinking…')).toBeVisible();
+    await expect(page.locator('body')).toHaveAttribute('data-held-worker', '1');
     await page.getByRole('button', { name: 'Game library' }).tap();
     await page.getByRole('button', { name: /Checkers/ }).tap();
     await page.getByRole('button', { name: /Start game/ }).tap();
@@ -60,3 +77,49 @@ test('finish a full game with only the accessible board', async ({ page }) => {
     await expect(result).toBeVisible();
     await expect(page.getByRole('status')).toContainText(/You won|You lost|Draw/);
 });
+
+test('retry a failed search and ignore a queued worker error after rematch', async ({ page }) => {
+    await holdWorkerRequests(page, 2);
+    await page.goto('/');
+    await page.getByRole('button', { name: /Checkers/ }).click();
+    await page.getByRole('button', { name: 'Easy' }).click();
+    await page.getByRole('button', { name: /Start game/ }).click();
+    await page.getByRole('button', { name: /^c3 / }).click();
+    await page.getByRole('button', { name: /^d4 / }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-held-worker', '1');
+    await page.evaluate(() => window.dispatchEvent(new Event('worker-error-1')));
+    await expect(page.getByText('Search interrupted')).toBeVisible();
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-held-worker', '2');
+    await expect(page.getByText('Thinking…')).toBeVisible();
+    await page.getByRole('button', { name: 'Resign', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirm resignation' }).click();
+    await page.getByRole('button', { name: 'Rematch' }).click();
+    await expect(page.getByRole('listitem')).toHaveCount(1);
+    await expect(page.getByText('Your turn')).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event('worker-error-2')));
+    await expect(page.getByText('Your turn')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+});
+
+async function holdWorkerRequests(page: Page, count: number) {
+    await page.addInitScript((count) => {
+        let created = 0;
+        const NativeWorker = window.Worker;
+        window.Worker = class extends NativeWorker {
+            readonly sequence = ++created;
+
+            override postMessage(message: SearchRequest) {
+                if (this.sequence > count) {
+                    super.postMessage(message);
+                    return;
+                }
+                const queuedError = this.onerror;
+                window.addEventListener('worker-error-' + this.sequence, () => {
+                    queuedError?.call(this, new ErrorEvent('error'));
+                }, { once: true });
+                document.body.dataset.heldWorker = String(this.sequence);
+            }
+        };
+    }, count);
+}
