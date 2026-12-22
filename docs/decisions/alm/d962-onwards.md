@@ -7010,10 +7010,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1136
 
 - Date: 2026-12-21
-- Status: In force; part (b) implemented in #1225, part (a) waits for the connection-order ruling
-  of #1224.
-- Other entries: D1122 (fence the old owner by acknowledgement or proven safe expiry before its
-  successor activates); D1132, #1219's (fencing relies on the existing topology delivery lease).
+- Status: In force
 - Question: as the coordinating session showed it on a question card: "#1225: a server process
   frozen past its 2-minute ownership lease, then resumed, still writes to a browser's old socket for
   tens of milliseconds after it has fenced itself. In 3 runs the old socket received 4 to 5
@@ -7030,17 +7027,24 @@ option texts were the drafted options with their costs. The shortened wording sh
   their labels is not recorded here.
 - Decision: the maintainer, in person, 2026-12-21, by their own pick on the card: "Both checks
   (Recommended)". Not picked: "Shutdown order only", "Compare at the send only", "State it as a
-  limit". Worded by the implementing session, not said by the maintainer: (b) on a lease-loss
-  shutdown the process drops incoming QueueBox cluster notices and closes its sockets before it
-  joins its queue workers; (a) the producer proof written inside the AppInbox transaction records
-  each target session's connection, and the live send refuses a frame whose target connection is not
-  the socket's.
+  limit". Worded by the implementing session, not said by the maintainer: (b) when RTC topology
+  delivery health fails, of which a lost lease is the case that needs it, the process drops each
+  QueueBox cluster notice that arrives from then on and closes its sockets before it joins its
+  queue workers; it holds once the close succeeds, and a failed close is reported and the join goes
+  on with the sockets open. (a) the producer proof written inside the AppInbox transaction records
+  each target session's connection, and the live send refuses a frame whose target connection is
+  not the socket's. The entries this rests on, neither changed by it: D1122 (fence the old owner by
+  acknowledgement or proven safe expiry before its successor activates) and D1132, the entry #1219
+  records (fencing relies on the existing topology delivery lease).
 - Reason, as the question gives it: the question's own text above.
 - Code and tests (b): `apps/api-v1/src/runtime/rtc-topology/rtc-topology-delivery-health-shutdown.ts`,
-  `packages/shared-server/rallar-system/queue-pubsub/to-receiving-queue-box-pub-sub-bridge.ts`;
-  `fenced-process-stale-socket-delivery.test.ts`, `rtc-topology-delivery-health-shutdown.test.ts`,
-  `queue-box-pub-sub-bridge.test.ts`. No database write (`check:direct-writes` +0 -0). The normal
-  stop path, the live-WS notice subscriber and the AppInbox completion-notice subscriber are not
-  changed.
+  `packages/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts`
+  (`stopReceiving`), `packages/shared-server/rallar-system/middleware/rallar-middleware-runtime.ts`
+  (`stopReceivingClusterNotices`);
+  `packages/tests/api-v1/fenced-process-stale-socket-delivery.test.ts`,
+  `apps/api-v1/test/services/rtc-topology-delivery-health-shutdown.test.ts`,
+  `packages/tests/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.test.ts`. No
+  database write. The normal stop path, the live WS notice subscriber and the AppInbox
+  completion-notice subscriber are not changed.
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1225.

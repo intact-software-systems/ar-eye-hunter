@@ -9,10 +9,6 @@ export type RtcTopologyDeliveryShutdownStep =
 interface RtcTopologyDeliveryHealthShutdownOptions {
     readonly healthFailure: Promise<never>;
     readonly onHealthFailure: (error: Error) => void;
-    /**
-     * Drops each QueueBox cluster notice that arrives from now on; one already received runs on. The live WS notice and
-     * AppInbox completion-notice subscriptions are not stopped.
-     */
     readonly stopReceivingClusterNotices: () => void;
     readonly stopQueueWorkers: () => void | Promise<void>;
     readonly closeWebSockets: () => void;
@@ -37,14 +33,15 @@ export async function stopApiOnRtcTopologyDeliveryHealthFailure(
             ? error
             : new Error('RTC topology delivery health failed', { cause: error });
     }
-    await stopFencedApiProcess(options, healthError);
+    await stopApiProcess(options, healthError);
 }
 
 /**
- * After its fence a process stops receiving QueueBox cluster notices and closes its sockets before it joins the queue
- * work in flight, which may still commit but then finds no open socket. A failed close is logged and the join goes on.
+ * Stops receiving QueueBox cluster notices and closes the sockets before joining the queue work in flight, which may
+ * still commit but then finds no open socket. A process that lost its lease needs that order; every health failure
+ * gets it. A failed step is reported and the next one runs.
  */
-async function stopFencedApiProcess(
+async function stopApiProcess(
     options: RtcTopologyDeliveryHealthShutdownOptions,
     healthError: Error
 ): Promise<void> {

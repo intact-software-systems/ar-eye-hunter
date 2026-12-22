@@ -51,7 +51,6 @@ import {
 } from './queue-box-pub-sub-contracts.ts';
 import { readCapturedSendEligibility, toCapturedSendDrops } from './read-captured-send-eligibility.ts';
 import { requeueRemoteWsOutboxDeliveryFailure } from './requeue-remote-ws-outbox-delivery-failure.ts';
-import { toReceivingQueueBoxPubSubBridge } from './to-receiving-queue-box-pub-sub-bridge.ts';
 
 /** The WS service the subscription delivers the other instances' rows through, beyond what a publication reaches. */
 export interface QueueBoxPubSubWsService extends WsQueueBoxServerClusterPublication.LocalDelivery {
@@ -98,7 +97,8 @@ export interface QueueBoxPubSubOutboxPublisher {
      */
     readonly heldSends: HeldSendChain;
     readonly publish: WsQueueBoxServerClusterPublication.Publisher;
-    /** Makes the subscription drop each notice that arrives from now on, as a fenced process does before it shuts down. */
+    /** False once `stopReceiving` ran: the subscription then drops a notice before it loads the notice's row. */
+    readonly isReceiving: () => boolean;
     readonly stopReceiving: () => void;
 }
 
@@ -118,7 +118,8 @@ export interface InstallQueueBoxPubSubBridgeOptions {
 }
 
 /** A publication's options: the publisher's, with the service that passed itself as this publication's local delivery. */
-interface QueueBoxOutboxPublicationOptions extends Omit<QueueBoxPubSubOutboxPublisher, 'publish' | 'stopReceiving'> {
+interface QueueBoxOutboxPublicationOptions
+    extends Omit<QueueBoxPubSubOutboxPublisher, 'publish' | 'isReceiving' | 'stopReceiving'> {
     readonly wsQBoxServerService: WsQueueBoxServerClusterPublication.LocalDelivery;
 }
 
@@ -200,7 +201,7 @@ export function createQueueBoxPubSubOutboxPublisher(
 ): QueueBoxPubSubOutboxPublisher {
     const receiving = new AbortController();
     const publisher = {
-        bridge: toReceivingQueueBoxPubSubBridge(options.bridge, receiving.signal),
+        bridge: options.bridge,
         channel: options.channel,
         publisherId: options.publisherId,
         timing: options.timing,
@@ -213,13 +214,12 @@ export function createQueueBoxPubSubOutboxPublisher(
         ...publisher,
         publish: (publication, localDelivery) =>
             writeQueueBoxOutboxPublication(publication, { ...publisher, wsQBoxServerService: localDelivery }),
+        isReceiving: () => !receiving.signal.aborted,
         stopReceiving: () => receiving.abort()
     };
 }
 
-export function installQueueBoxPubSubBridge(
-    options: InstallQueueBoxPubSubBridgeOptions
-): Promise<void> {
+export function installQueueBoxPubSubBridge(options: InstallQueueBoxPubSubBridgeOptions): Promise<void> {
     const {
         publisher,
         wsQBoxServerService,
@@ -230,13 +230,12 @@ export function installQueueBoxPubSubBridge(
     const { bridge, channel, publisherId, timing } = publisher;
     const readiness = timeRallarAsync(
         timing,
-        {
-            component: 'queuebox-pubsub',
-            operation: 'listener-subscribe',
-            details: { channel }
-        },
+        { component: 'queuebox-pubsub', operation: 'listener-subscribe', details: { channel } },
         async () => {
             await bridge.subscribe(channel, async (message) => {
+                if (!publisher.isReceiving()) {
+                    return;
+                }
                 await receiveQueueBoxPubSubMessage(message, {
                     clock,
                     wsQBoxServerService,

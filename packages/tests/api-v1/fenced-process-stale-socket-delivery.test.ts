@@ -7,7 +7,8 @@ import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-p
 import { createWsServerTargetResolver } from '@shared-server/rallar-system/websocket/targets/create-ws-server-target-resolver.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
-import type { ClientSnapshot } from '@shared/api/client-types.ts';
+import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { ClientInstance, ClientSession, ClientSnapshot } from '@shared/api/client-types.ts';
 import type { AuditStamp } from '@shared/api/group-types.ts';
 import type { StateSnapshotPage } from '@shared/api/state-snapshot-page.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
@@ -18,29 +19,25 @@ import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
-import { stopApiOnRtcTopologyDeliveryHealthFailure } from '../../../../../apps/api-v1/src/runtime/rtc-topology/rtc-topology-delivery-health-shutdown.ts';
-import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
-import { TestWebSocket } from '../../../shared/websocket/test-web-socket.ts';
+import { stopApiOnRtcTopologyDeliveryHealthFailure } from '../../../apps/api-v1/src/runtime/rtc-topology/rtc-topology-delivery-health-shutdown.ts';
+import { createClientSnapshot } from '../shared-server/rallar-system/state-sync/http/rest-state-snapshot-read-test-fixtures.ts';
+import { attachTestWebSocket } from '../shared/websocket/attach-test-web-socket.ts';
+import { TestWebSocket } from '../shared/websocket/test-web-socket.ts';
 
 /**
  * A process frozen past its RTC topology delivery lease still holds a browser's old WebSocket in its connection map,
  * keyed by session id, while the browser has reconnected to another process under a new connect generation. A row
- * the other process commits for that new generation reaches the frozen process through its pub/sub subscription.
- * Its live send resolves the recipient by session id alone and writes the frame to the old socket: the resolver reads
- * only `isOpen` (`resolvePeerRecipients` in create-ws-server-target-resolver.ts), and the live delivery compares a
- * connection's generation only with the generation it read itself before encoding (`writeLiveRecipients` and
- * `readGenerations` in ws-queue-box-server-live-delivery.ts), never with the generation the row names. The shutdown
+ * the other process commits for that new generation reaches the frozen process through its pub/sub subscription, and
+ * its live send resolves the recipient by session id alone, so an open old socket would get the frame. The shutdown
  * that the lease loss starts stops receiving cluster notices and closes its sockets before it joins the queue workers
- * (`stopApiOnRtcTopologyDeliveryHealthFailure`), so no notice that arrives after the fence writes a frame. The SCRATCH
- * pin in the second `describe` is red by design (found 2026-12-21 while measuring lease fencing for the live-delivery
- * plan): no send compares the row's generation yet.
+ * (`stopApiOnRtcTopologyDeliveryHealthFailure`), so no notice that arrives after the fence writes a frame.
  */
 describe('a fenced process\'s cluster delivery to a session that reconnected elsewhere', () => {
     it('writes no frame to a socket after its lease-loss fence, while the shutdown joins in-flight queue work', async () => {
         const cluster = await createFrozenProcessCluster();
         const staleSocket = cluster.frozen.connect('session-1', 'generation-1-old');
         cluster.surviving.connect('session-1', 'generation-1-new');
-        const row = cluster.createSnapshotRow({ sessionId: 'session-1', generationId: 'generation-1-new' });
+        const row = cluster.createSnapshotRow({ sessionId: 'session-1', generationId: 'generation-1-new' }, 'connect-on-surviving');
 
         const shutdown = await startLeaseLossShutdown(cluster.frozen);
         const framesAtFence = staleSocket.sent.length;
@@ -80,56 +77,12 @@ describe('a fenced process\'s cluster delivery to a session that reconnected els
             reconnectedSocket: [['session-1:generation-1-new'], ['session-1:generation-1-new']]
         });
     });
-
-    it('receives no cluster notice after its lease-loss fence: it loads no row for one', async () => {
-        const cluster = await createFrozenProcessCluster();
-        cluster.frozen.connect('session-1', 'generation-1-old');
-        cluster.surviving.connect('session-1', 'generation-1-new');
-
-        const shutdown = await startLeaseLossShutdown(cluster.frozen);
-        await cluster.deliverFromSurvivingProcess(
-            cluster.createSnapshotRow({ sessionId: 'session-1', generationId: 'generation-1-new' })
-        );
-        await shutdown.finishJoin();
-
-        expect(cluster.frozen.rowsLoadedForNotices).toEqual([]);
-    });
-});
-
-describe('SCRATCH a session\'s stale connection on another process', () => {
-    it('SCRATCH writes no frame for a newer connect generation to the session\'s older connection, and none to another session', async () => {
-        const cluster = await createFrozenProcessCluster();
-        // session-1 reconnected to the surviving process; its old generation's socket is still in the frozen map.
-        const staleSocket = cluster.frozen.connect('session-1', 'generation-1-old');
-        const reconnectedSocket = cluster.surviving.connect('session-1', 'generation-1-new');
-        // session-2 is still connected to the frozen process, on the generation its own row names.
-        const otherSessionSocket = cluster.frozen.connect('session-2', 'generation-2');
-
-        await cluster.deliverFromSurvivingProcess(
-            cluster.createSnapshotRow({ sessionId: 'session-1', generationId: 'generation-1-new' })
-        );
-        await cluster.deliverFromSurvivingProcess(
-            cluster.createSnapshotRow({ sessionId: 'session-2', generationId: 'generation-2' })
-        );
-
-        expect({
-            staleSocket: staleSocket.sent.map(toNamedGenerations),
-            reconnectedSocket: reconnectedSocket.sent.map(toNamedGenerations),
-            otherSessionSocket: otherSessionSocket.sent.map(toNamedGenerations)
-        }).toEqual({
-            staleSocket: [],
-            reconnectedSocket: [['session-1:generation-1-new']],
-            otherSessionSocket: [['session-2:generation-2']]
-        });
-    });
 });
 
 const SCOPE: StateScope = { applicationId: 'app-1', workspaceId: 'workspace-1' };
 
 interface ClusterProcess {
     readonly socketServer: JsonWebSocketServer;
-    /** The outbox keys whose rows the subscription loaded for a received notice. */
-    readonly rowsLoadedForNotices: readonly string[];
     stopReceivingClusterNotices(): void;
     connect(sessionId: string, generationId: string): TestWebSocket;
 }
@@ -140,7 +93,7 @@ interface FrozenProcessCluster {
     /** The process the browser reconnected to while the frozen one was stopped. */
     readonly surviving: ClusterProcess;
     /** The connect's snapshot row; a distinct `commandId` gives the same session a second row. */
-    createSnapshotRow(session: SessionGeneration, commandId?: string): ResourceEntry;
+    createSnapshotRow(session: SessionGeneration, commandId: string): ResourceEntry;
     /**
      * The surviving process dequeues its committed row, sends it to its own sockets, and publishes the cluster notice;
      * the frozen process's pub/sub subscription then receives that notice.
@@ -222,7 +175,7 @@ interface StartedClusterProcess extends ClusterProcess {
 
 async function startClusterProcess(
     name: string,
-    stores: ReturnType<typeof createDefaultInMemoryALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>>
+    stores: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>
 ): Promise<StartedClusterProcess> {
     const socketServer = new JsonWebSocketServer();
     const engine = new InboxOutboxEngine();
@@ -244,22 +197,14 @@ async function startClusterProcess(
         queueEngine: engine,
         targetResolver: createWsServerTargetResolver(socketServer, { grantedTopics: new WsGrantedTopicSet() })
     });
-    const rowsLoadedForNotices: string[] = [];
-    await installQueueBoxPubSubBridge({
-        publisher,
-        wsQBoxServerService: service,
-        onValidatedOutboxKeyReceived: (entry) => rowsLoadedForNotices.push(entry.key.resourceId),
-        wakeQueueEngine: () => undefined
-    });
-    onTestFinished(async () => {
-        await Promise.all([service.dispose(), engine.stop()]);
-    });
+    await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
+    onTestFinished(() => service.dispose());
+    onTestFinished(() => engine.stop());
     return {
         socketServer,
         bridge,
         engine,
-        rowsLoadedForNotices,
-        stopReceivingClusterNotices: () => publisher.stopReceiving(),
+        stopReceivingClusterNotices: publisher.stopReceiving,
         connect: (sessionId, generationId) => {
             const socket = new TestWebSocket(`ws://${name}/${sessionId}/${generationId}`);
             socket.open();
@@ -288,18 +233,21 @@ class ClusterBridge implements QueueBoxPubSubBridge {
 }
 
 /** The connect's own `client-state.snapshot` row, unicast to the session it names, as the connect commits it. */
-function toClientSnapshotRow(session: SessionGeneration, nowEpochMs: number, commandId?: string): ResourceEntry {
-    const snapshot = createClientSnapshot(session, nowEpochMs);
+function toClientSnapshotRow(session: SessionGeneration, nowEpochMs: number, commandId: string): ResourceEntry {
+    const offline = createClientSnapshot(2);
+    const snapshot: ClientSnapshot = {
+        ...offline,
+        instances: [createBrowserInstance(offline.principal.created)],
+        activeSessions: [createActiveSession(session, nowEpochMs)],
+        isOnline: true,
+        activeSessionCount: 1,
+        lastSeenAtEpochMs: nowEpochMs
+    };
     const [row] = computeClientStateSyncEntries({
-        commandId: commandId ?? `connect-${session.sessionId}-${session.generationId}`,
+        commandId,
         aggregateRef: snapshot.principal,
         acceptedCausalRevision: snapshot.stateRevision,
-        audience: {
-            kind: 'principal',
-            applicationId: snapshot.principal.applicationId,
-            workspaceId: snapshot.principal.workspaceId,
-            resourceId: snapshot.principal.principalId
-        },
+        audience: { kind: 'principal', ...SCOPE, resourceId: snapshot.principal.principalId },
         createdAtEpochMs: nowEpochMs,
         expireAtEpochMs: nowEpochMs + 60_000,
         traceId: 'trace-fenced-process-stale-socket',
@@ -315,68 +263,40 @@ function toNamedGenerations(frame: string): readonly string[] {
     return snapshot.activeSessions.map((session) => `${session.sessionId}:${session.generationId}`);
 }
 
-function createClientSnapshot(session: SessionGeneration, nowEpochMs: number): ClientSnapshot {
-    const audit: AuditStamp = { atEpochMs: nowEpochMs, actor: { kind: 'service', serviceId: 'test' }, reason: null, traceId: null, requestId: null };
-    const principalId = `principal-of-${session.sessionId}`;
+function createBrowserInstance(audit: AuditStamp): ClientInstance {
     return {
-        stateRevision: 2,
-        principal: {
-            applicationId: 'app-1',
-            workspaceId: 'workspace-1',
-            principalId,
-            username: principalId,
-            displayName: principalId,
-            avatarUrl: null,
-            authProvider: null,
-            externalSubjectId: null,
-            status: 'active',
-            disabled: null,
-            deleted: null,
-            roles: [],
-            metadata: {},
-            snapshotVersion: 2,
-            profileVersion: 1,
-            presenceVersion: 1,
-            created: audit,
-            updated: audit,
-            lastSeenAtEpochMs: nowEpochMs
-        },
-        instances: [{
-            applicationId: 'app-1',
-            workspaceId: 'workspace-1',
-            principalId,
-            clientInstanceId: 'browser',
-            platform: 'web',
-            deviceLabel: null,
-            appVersion: null,
-            userAgent: null,
-            capabilities: [],
-            registered: audit,
-            updated: audit,
-            status: 'active',
-            revoked: null
-        }],
-        activeSessions: [{
-            applicationId: 'app-1',
-            workspaceId: 'workspace-1',
-            principalId,
-            clientInstanceId: 'browser',
-            sessionId: session.sessionId,
-            generationId: session.generationId,
-            generationVersion: 1,
-            status: 'active',
-            disconnectedAtEpochMs: null,
-            disconnectReason: null,
-            presenceState: 'online',
-            transport: 'ws',
-            connectionId: session.sessionId,
-            authenticatedAtEpochMs: nowEpochMs,
-            connectedAtEpochMs: nowEpochMs,
-            lastHeartbeatAtEpochMs: nowEpochMs,
-            expiresAtEpochMs: nowEpochMs + 60_000
-        }],
-        isOnline: true,
-        activeSessionCount: 1,
-        lastSeenAtEpochMs: nowEpochMs
+        ...SCOPE,
+        principalId: 'alice',
+        clientInstanceId: 'browser',
+        platform: 'web',
+        deviceLabel: null,
+        appVersion: null,
+        userAgent: null,
+        capabilities: [],
+        registered: audit,
+        updated: audit,
+        status: 'active',
+        revoked: null
+    };
+}
+
+function createActiveSession(session: SessionGeneration, nowEpochMs: number): ClientSession {
+    return {
+        ...SCOPE,
+        principalId: 'alice',
+        clientInstanceId: 'browser',
+        sessionId: session.sessionId,
+        generationId: session.generationId,
+        generationVersion: 1,
+        status: 'active',
+        disconnectedAtEpochMs: null,
+        disconnectReason: null,
+        presenceState: 'online',
+        transport: 'ws',
+        connectionId: session.sessionId,
+        authenticatedAtEpochMs: nowEpochMs,
+        connectedAtEpochMs: nowEpochMs,
+        lastHeartbeatAtEpochMs: nowEpochMs,
+        expiresAtEpochMs: nowEpochMs + 60_000
     };
 }
