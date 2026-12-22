@@ -204,8 +204,9 @@ async function proveRestart(trial: SessionOwnershipTrial): Promise<readonly stri
  * proof's relay refusing B: B's reads throw. A silent partition, where reads hang, is not covered.
  *
  * At once a second sender on B itself sends to the recipient's socket on B, which no signal may reach twice.
- * Today one can, and the scenario stays red until the fix the maintainer ruled its own pull request lands: the relay sends to the local socket, then awaits the currentness read, a read that throws
- * rethrows, and the inbound lane hands the failed copy to the relay again. Then the recipient connects on C and
+ * Before 470e525 (#1236, D1142) one did: the relay sent to the local socket, then awaited the currentness read, a
+ * read that threw rethrew, and the inbound lane handed the failed copy to the relay again, so the socket took 34
+ * to 45 frames for 5 signals. Since then it takes each signal once. Then the recipient connects on C and
  * the sender on A sends, held only to at-most-once. Once the loss bound has passed since the cut, B is past its
  * own deadline to fail closed, so it has closed the socket, and settled batches from A arrive whole on C.
  */
