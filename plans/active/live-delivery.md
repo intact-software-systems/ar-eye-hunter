@@ -307,6 +307,12 @@ Still to be asked, each when its slice has the evidence:
   lane only.
 - **The lane.** A page that sends only unstored, unordered traffic must make no admission-store
   operation; the `volatile-default` cell checks it. Immediate delivery keeps that cell green.
+- **#1225, a fenced process's stale socket (D1136).** When topology delivery health fails, the
+  process now drops incoming QueueBox cluster notices and closes its sockets before it joins queue
+  work, so once the close succeeds a fenced process writes no frame to an old socket after its
+  fence. The send-time connection check, D1136's part (a), follows in its own pull request after
+  #1224's per-session counter (the maintainer, 2026-12-22: "Split 1225"); until it lands, a frame
+  written between a frozen process's resume and its fence is not refused.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
   to D1124 and D1132.
 

@@ -1154,6 +1154,41 @@ describe('QueueBoxPubSubBridge', () => {
         ]);
     });
 
+    it('receives no notice once its publisher stops receiving, and loads no row for one', async () => {
+        const bridge = createBridge();
+        const entry = createWsOutboxEntry();
+        const outbox = new InMemoryQueueBox();
+        await persistCanonicalEntry(outbox, entry);
+        const loadedKeys: string[] = [];
+        const outboxLoads = Object.assign(Object.create(outbox) as InMemoryQueueBox, {
+            getItem: async (key: Parameters<InMemoryQueueBox['getItem']>[0]) => {
+                loadedKeys.push(key.resourceId);
+                return await outbox.getItem(key);
+            }
+        });
+        const delivered: ALMessage[] = [];
+        const wsQBoxServerService = createTestQueueBoxPubSubWsService({
+            outbox: outboxLoads,
+            sendToTargetsWithResult: (message) => {
+                delivered.push(message);
+                return sentLiveResult(message);
+            }
+        });
+        const { publisher } = installTestQueueBoxPubSubBridge({
+            wsQBoxServerService,
+            bridge,
+            channel: 'queuebox-events',
+            publisherId: 'publisher-1'
+        });
+
+        publisher.stopReceiving();
+        await bridge.subscriber?.(
+            toPubSubMessage({ channel: 'queuebox-events', publisherId: 'publisher-2', entry, droppedSessionIds: undefined })
+        );
+
+        expect({ loadedKeys, delivered }).toEqual({ loadedKeys: [], delivered: [] });
+    });
+
     it('announces a requeued row as an external write, because the requeue runs outside every runtime', async () => {
         const bridge = createBridge();
         // A remote process reserved the row; delivery on this one is what fails below.

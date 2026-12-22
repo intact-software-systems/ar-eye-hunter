@@ -125,6 +125,7 @@ export function createRallarMiddlewareInfrastructure(
         appOutboxResilience: options.resilience.appOutbox,
         queuePubSubBridgeReadiness,
         liveWsNoticeSubscriberReadiness,
+        stopReceivingClusterNotices: () => queuePubSub?.publisher.stopReceiving(),
         wakeQueueEngine: () => queueEngine.wakeAfterExternalWrite(APP_INBOX_PIPELINE_TYPES)
     };
 }
