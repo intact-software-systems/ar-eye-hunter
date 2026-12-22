@@ -300,7 +300,8 @@
               "expiredOpenReceipts": "integer",
               "unstoredTerminalReceipts": "integer",
               "absentEndedHeads": "integer",
-              "abandonedEndedReceipts": "integer"
+              "abandonedEndedReceipts": "integer",
+              "failedEnds": "integer"
             }
           },
           "almCapacity": {

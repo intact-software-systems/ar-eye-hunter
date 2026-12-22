@@ -119,7 +119,10 @@ export interface AdminOperationsAlmReceiptDiagnostics {
     readonly messages: readonly AdminOperationsAlmReceiptEntry[];
 }
 
-/** The receipts the WS server's receipt aggregation lost in this process since it started; none is retried. */
+/**
+ * The receipts the WS server's receipt aggregation lost in this process since it started. None is retried by the path
+ * that counted it; only a `failedEnds` receipt can still end, by a later `end`.
+ */
 export interface AdminOperationsAlmReceiptLosses {
     /**
      * Confirmation count attempts the receipt record answered `conflict`, one per conflict, from every caller in this
@@ -140,6 +143,14 @@ export interface AdminOperationsAlmReceiptLosses {
      * on it, or a claim that ended non-retryable. A row that expires before a claim delivers it is not counted.
      */
     readonly abandonedEndedReceipts: number;
+    /**
+     * `end` calls of the receipt record that the aggregation made and that rejected, one per call, from every caller in
+     * this process; `conflict`, `head-absent` and `not-due` are answers and are not counted. The head stays as it
+     * stood and the failure still reaches the caller. A later `end` may still end the receipt: a re-sent copy or ACK
+     * that reads the set complete, the repair planning at a retry window, or the deadline work. It includes an `end` a
+     * work row started, which that row's retry may repeat, so one receipt can be counted more than once.
+     */
+    readonly failedEnds: number;
 }
 
 /** What the WS server's inbound runtime lost in this process since it started. */
