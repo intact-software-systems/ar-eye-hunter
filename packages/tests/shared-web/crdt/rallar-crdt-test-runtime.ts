@@ -60,6 +60,7 @@ interface FakeCrdtTransportNetworkOptions {
 interface FakeCrdtSentMessage {
     transport: RallarCrdtTransportKind;
     typeId: string;
+    contextId: string;
     scope: RallarCrdtTransportSendInput<never>['scope'];
 }
 
@@ -274,6 +275,7 @@ export class FakeCrdtTransportNetwork {
         this.sent.push({
             transport,
             typeId: input.typeId,
+            contextId: input.contextId,
             scope: input.scope
         });
         const status = transport === 'rtc' ? (this.rtcStatuses.shift() ?? 'sent') : 'sent';
@@ -305,6 +307,11 @@ export class FakeCrdtTransportNetwork {
     /** The audience scope of every message one carrier sent, in send order. */
     public sentScopes(transport: RallarCrdtTransportKind): RallarCrdtTransportSendInput<never>['scope'][] {
         return this.sent.filter((entry) => entry.transport === transport).map((entry) => entry.scope);
+    }
+
+    /** The route context of every message sent on a transport, in send order. */
+    public sentContextIds(transport: RallarCrdtTransportKind): string[] {
+        return this.sent.filter((entry) => entry.transport === transport).map((entry) => entry.contextId);
     }
 
     /** The audience scope of every message of one type, in send order. */

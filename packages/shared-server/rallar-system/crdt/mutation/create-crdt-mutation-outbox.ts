@@ -169,7 +169,7 @@ function toTargets(command: CrdtAppendCommand, effect: 'reply' | 'fanout'): ALTa
     if (effect === 'reply' || command.responseAudience.kind === 'principal') {
         return {
             mode: 'unicast' as const,
-            toPeerId: effect === 'reply' ? command.responseAudience.senderSessionId : command.actor.principalId
+            toPeerId: effect === 'reply' ? command.responseAudience.senderSessionId : command.responseAudience.contextId
         };
     }
     if (command.responseAudience.kind === 'room' && command.document.roomRef) {

@@ -7954,7 +7954,56 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: `apps/api-v1/src/crdt/create-api-crdt-document-authorizer.ts` finds the room
   member by the session's client id. `apps/api-v1/test/crdt/inbox/crdt-document-authority.test.ts`
   and the black-box recipe `api-v1-crdt-room-self-registered` failed before the change.
-  #1181's second line, for documents outside rooms, is not taken: alone it makes a self-registered
-  account's own principal document fail in the server, because the fan-out still targets the username.
+- Second question, the same day: "The fix for self-registered players' lost shared edits: how much
+  of your draft #1181 should it take? The fault is confirmed on real servers with PostgreSQL.
+  Self-registered players' room edits were stored in 0 of 5 runs, and in 5 of 5 with the first of
+  #1181's two lines. Outsiders and removed members stay refused. You approved taking both lines,
+  but the second one, for shared documents outside a room, isn't safe alone. In 5 of 5 runs, edits
+  to a player's own document were let in and then failed inside the server, with nothing stored.
+  It needs further changes that are only in #1181. One more line there is needed for rooms: when
+  the page has to read a room document over plain HTTP, self-registered members are refused too (5
+  of 5)."
+- Its options, word for word, in the order shown:
+  - "Room edits and room reads (Recommended)": "The first line plus the HTTP read line.
+    Self-registered players can edit and read shared room documents. Documents outside a room stay
+    refused as today, until #1181 merges."
+  - "Room edits only": "The HTTP read stays refused for them. The page tries its live connection
+    first, which works."
+  - "Also outside rooms": "Takes both lines plus another file from #1181. App-wide documents from
+    our own browser code would still be refused until #1181 merges."
+- Second decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Do all
+  necessary changes including if anything is needed from 1181. Do not wait for merge."
+- Reason: not recorded.
+- Code and tests for it: `create-api-crdt-document-authorizer.ts` matches every scope by the
+  session's client id; `create-crdt-mutation-outbox.ts` fans a principal document out to its own
+  principal; `browser-crdt-transport.ts` names the application as an app document's context. All
+  three come from #1181. Its HTTP read line is in the pull request of D1184. The black-box recipe
+  `api-v1-crdt-client-scopes-self-registered` failed before the change.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
+
+### D1182
+
+- Date: 2026-12-22
+- Status: In force
+- Question: "When the server refuses a shared-document edit because the player isn't allowed to
+  make it, should the page be told? Today the server stays silent on purpose for this kind of
+  refusal, while other refusals are answered. The edit then stays "pending" in the page with no
+  error (5 of 5 runs). Our own guide says the opposite: "Rejected updates are acknowledged as
+  rejected". That silence is part of why the lost edits went unnoticed. I found no recorded reason
+  for it, and I haven't checked whether an answer could reveal something to an outsider."
+- Options, word for word, in the order shown:
+  - "Design an answer first (Recommended)": "Find out why it is silent and who could receive an
+    answer, and check it reveals nothing to outsiders. Then I ask you again with a tested
+    proposal, in its own pull request. The guide is corrected now."
+  - "Keep it silent": "Only the guide is corrected. An app can't tell a refused edit from a slow
+    one."
+  - "Answer it now": "The page is told "rejected" for every refusal, as the guide says. Built
+    without checking first what it may reveal."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Design an answer
+  first (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `docs/rallar-crdt-guide.md` now says which refusals are answered. The behaviour
+  is unchanged: `compute-crdt-mutation-outcome.ts`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.

@@ -1759,6 +1759,32 @@
       "description": "Pins shared-document edits in a room for self-registered accounts, whose username differs from their client id: a member's edit is stored under the member and reaches another member live and on catch-up, while a member of another room, a non-member whose username is the member's client id, and a removed member are refused."
     },
     {
+      "id": "api-v1-crdt-client-scopes-self-registered",
+      "recipe": "tests/api-v1/api-v1-crdt-client-scopes-self-registered.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-crdt-client-scopes-self-registered",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "Stores and reads a self-registered account's edits of an app document and of its own principal document, delivers them to the application and to its second device, and keeps out another account and another application."
+    },
+    {
       "id": "api-v1-rtc-topology-convergence",
       "recipe": "tests/api-v1/api-v1-rtc-topology-convergence.json",
       "category": "api-v1-black-box",
