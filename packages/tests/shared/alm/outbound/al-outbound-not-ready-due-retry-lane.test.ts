@@ -56,13 +56,8 @@ async function runNotReadyBesideSlowSends(input: NotReadyLaneInput): Promise<Not
     const resourceIds = new Map<string, string>();
     let replacements = 0;
     let measured = false;
-    const admit = async (resourceId: string): Promise<string> => {
-        const ttlMs = resourceId === NOT_READY_MSG ? input.notReadyTtlMs : 120_000;
-        const msg = createOutboundMessage(resourceId, { ttlMs });
-        resourceIds.set(msg.id.msgId, resourceId);
-        expect((await runtime.enqueueIfAbsent(msg)).verdict.kind).toBe('admitted');
-        return msg.id.msgId;
-    };
+    const dueAdmissions: string[] = [];
+    const dueHandOvers: string[] = [];
     const runtime = createDefaultOutboundTestRuntime({
         planOutgoingMessage: (msg) => ({
             msg,
@@ -77,7 +72,7 @@ async function runNotReadyBesideSlowSends(input: NotReadyLaneInput): Promise<Not
             if (fact.kind === 'attempt-settled' && fact.outcome === 'not-ready') {
                 notReadyAt.push(Date.now());
                 if (notReadyAt.length === input.handOverAfter) {
-                    void runtime.handOver(fact.msgId);
+                    dueHandOvers.push(fact.msgId);
                 }
             }
             else if (fact.kind !== 'attempt-started' && fact.kind !== 'admission') {
@@ -102,12 +97,19 @@ async function runNotReadyBesideSlowSends(input: NotReadyLaneInput): Promise<Not
             }
             if (sustained && !measured && replacements < 60) {
                 replacements += 1;
-                await admit(`r-${String(replacements).padStart(2, '0')}`);
+                dueAdmissions.push(`r-${String(replacements).padStart(2, '0')}`);
             }
             await new Promise((resolve) => setTimeout(resolve, SLOW_SEND_MS));
             return { status: 'sent', submissionAttempted: true };
         }
     });
+    const admit = async (resourceId: string): Promise<string> => {
+        const ttlMs = resourceId === NOT_READY_MSG ? input.notReadyTtlMs : 120_000;
+        const msg = createOutboundMessage(resourceId, { ttlMs });
+        resourceIds.set(msg.id.msgId, resourceId);
+        expect((await runtime.enqueueIfAbsent(msg)).verdict.kind).toBe('admitted');
+        return msg.id.msgId;
+    };
     await runtime.ready();
     // The gate's send holds the first batch open while the 14 rows commit, so one batch claims them all.
     await admit(GATE_MSG);
@@ -125,6 +127,12 @@ async function runNotReadyBesideSlowSends(input: NotReadyLaneInput): Promise<Not
         elapsedMs += 10
     ) {
         await vi.advanceTimersByTimeAsync(10);
+        for (const msgId of dueHandOvers.splice(0)) {
+            void runtime.handOver(msgId);
+        }
+        for (const resourceId of dueAdmissions.splice(0)) {
+            await admit(resourceId);
+        }
     }
     measured = true;
     const run = {
