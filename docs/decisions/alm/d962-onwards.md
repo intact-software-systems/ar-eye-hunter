@@ -7362,7 +7362,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 
 - Date: 2026-12-22
 - Status: In force
-- Question: three, each as the coordinating session showed it on a question card. First: "Logout on
+- Question: four, each as the coordinating session showed it on a question card. First: "Logout on
   main today: a client that ignores the logout frame keeps receiving live frames and can still send
   signals that get relayed (test with a real API process fails 3 of 3). Both fixes were prototyped
   and turn the three tests green with no new database write. What should the server do with a
@@ -7379,6 +7379,15 @@ option texts were the drafted options with their costs. The shortened wording sh
   another device with the same token); in four two-tab runs the other tab stopped within 40 ms by
   itself. In that window the socket is closed, reconnect is off, and any HTTP call gets 401 and ends
   the session sooner. Should the page end its session at the close?"
+  Fourth, on the same day: "Logout (#1234): a logged-out session's socket on another API process
+  closes only when that process's work queue is next handled. When the serving process is idle that
+  is 3.0 to 6.2 s after the logout's 200 (median 3.4 s, 20 logouts), and meanwhile RTC signals still
+  reach and leave that socket (3 of 3 each way). Should the auth handler wake the queue after its
+  commit, as the group-state and client-state handlers already do? A 4-line prototype brought the
+  idle delay to 28 to 45 ms (median 33 ms, 14 logouts). It writes no row. It also wakes on every
+  login and ticket: about 8 % more database transactions in a login burst; throughput and p95
+  differences were inside the run-to-run spread on a loaded machine, so a cost of up to about 10 %
+  on ticket bursts is neither shown nor excluded."
 - Options: for the first question, four, in the order shown. "Server closes, plus hook
   (Recommended)": the server stops delivering and closes the session's sockets when the logout
   frame is written (41 production lines, prototyped), plus an immediate in-memory stop on the
@@ -7403,9 +7412,15 @@ option texts were the drafted options with their costs. The shortened wording sh
   receives the auth-logout close. Read from code only, not prototyped: a new branch in the session
   connection lifecycle and a callback into the auth lifecycle; clearing the shared stored session
   stops sibling tabs as 'replaced'. Built test first, in #1234 or its own pull request."
+  For the fourth question, three, each quoted as shown. "Add it in #1234 (Recommended)": "Built test
+  first before #1234 goes to the gate. The stated limit shrinks from seconds to tens of
+  milliseconds. It does not help a process cut off from the cluster channel. Not measured: a cluster
+  under burst, logout bursts." "Its own pull request": "#1234 goes to the gate now with the delay of
+  up to about 6 s stated as a limit; the wake follows separately, with room for a measurement on a
+  quiet machine." "Leave it": "No wake. The delay stays on the limits page as measured."
 - Decision: the maintainer, 2026-12-22, by their own pick on each card, relayed by the coordinating
   session: "Server closes, plus hook (Recommended)", then "Close at once (Recommended)", then "Leave it,
-  state it as a limit (Recommended)". Worded by
+  state it as a limit (Recommended)", then "Add it in #1234 (Recommended)". Worded by
   the implementing session, not said by the maintainer: a process that handles a session's
   `auth.session.logout` row closes the socket it holds for that session with `1000 'auth-logout'`
   after its attempt to write the frame, whether or not the frame was written, and also when the
@@ -7414,7 +7429,16 @@ option texts were the drafted options with their costs. The shortened wording sh
   in hand, without waiting for the frame, so a client connected there receives the close and no
   logout frame. Neither close writes to the database beyond what every socket close already
   enqueues through AppInbox.
-- Reason, as the question or the chosen option gives it: the three questions' own text and the picked
+  Also worded by the implementing session, the mechanism behind the fourth question: the queue in
+  question is that of the process whose worker runs the logout, not of the process that holds the
+  socket. The logout's transaction stores the session's `WS_OUTBOX` row, and nothing told that
+  process's outbound worker, which may answer "no work" from memory for up to 3 s
+  (`AL_WORK_READINESS_MEMORY_MS`) before it reads storage again. The auth handler now wakes the
+  queue after the commit, and only when the commit stored that row. This is narrower than the
+  prototype the question describes: a login, a ticket and a logout of a session that is already gone
+  store no outbound row, so they make no further wake, and the cost measured for them does not
+  arise.
+- Reason, as the question or the chosen option gives it: the four questions' own text and the picked
   options' text above.
 - Code and tests: `packages/shared/websocket/is-session-invalidation-close.ts`
   (`SESSION_INVALIDATION_CLOSE`, `isSessionInvalidationClose`),
@@ -7422,10 +7446,11 @@ option texts were the drafted options with their costs. The shortened wording sh
   (`sendToTargetsWithResult`, `closeLoggedOutSessionSocket`),
   `packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts`
   (`writePreparedRecipient`), `packages/shared/websocket/ws-client-reconnect.ts`,
-  `apps/api-v1/src/routes/auth/register-auth-credential-mutation-routes.ts`;
+  `apps/api-v1/src/routes/auth/register-auth-credential-mutation-routes.ts`,
+  `packages/shared-server/rallar-system/auth/inbox/auth-inbox-handler.ts` (`completeAuthMutation`);
   `packages/tests/shared-server/rallar-system/auth/auth-logout-cluster-delivery.test.ts`,
   `apps/api-v1/test/runtime/auth-logout-live-delivery.test.ts`,
   `apps/api-v1/test/config-route-auth-logout.test.ts`,
   `packages/shared-test/black-box-runner/cluster-proofs/api-v1-auth-logout-cluster-proof.mts`.
-- Source: the maintainer, 2026-12-22, by three question cards of the coordinating session, relayed
+- Source: the maintainer, 2026-12-22, by four question cards of the coordinating session, relayed
   by it; #1234. The id was given by the coordinating session.

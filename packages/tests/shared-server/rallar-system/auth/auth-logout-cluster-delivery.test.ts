@@ -44,12 +44,19 @@ interface LogoutDeliveryFixture {
     readonly outsider: TestWebSocket;
 }
 
+interface QueueWake {
+    readonly storedRows: number;
+    readonly inTransaction: boolean;
+}
+
 interface LogoutFixture extends LogoutDeliveryFixture {
     readonly auth: AuthInboxTestRuntime;
     readonly repository: FakeRuntimeStateRepository;
     readonly failure: { failCommit: boolean; proofSeen: boolean; inTransaction: boolean; };
     readonly session: IssuedAuthSession;
     readonly sessions: AuthSessionRepository;
+    /** Every wake of the process's queue since the fixture began, with what the wake would find. */
+    readonly wakes: QueueWake[];
     readonly logout: () => Promise<ResourceEntry>;
 }
 
@@ -244,6 +251,15 @@ describe('auth logout exact-session cluster delivery', () => {
         expect(fixture.target.closedWith).toEqual(LOGOUT_CLOSE);
     });
 
+    it('wakes its queue once a logout committed the row, which its outbound worker would else find seconds later', async () => {
+        const fixture = await createFixture();
+        const enqueued = { storedRows: 0, inTransaction: false };
+        // A login stores no outbound row, so only its enqueue woke the queue.
+        expect(fixture.wakes).toEqual([enqueued]);
+        await fixture.logout();
+        expect(fixture.wakes).toEqual([enqueued, enqueued, { storedRows: 1, inTransaction: false }]);
+    });
+
     it('rolls back the session deletion, exact row and proof when commit fails', async () => {
         const fixture = await createFixture();
         fixture.failure.failCommit = true;
@@ -257,6 +273,7 @@ describe('auth logout exact-session cluster delivery', () => {
         expect(await fixture.sessions.findBySessionId(fixture.session.sessionId)).toBeDefined();
         expect([...fixture.auth.database.outboxEntries.values()]).toEqual([]);
         expect(await fixture.repository.findAllEntries(WS_OUTBOX_PROVENANCE_NAMESPACE)).toEqual([]);
+        expect(fixture.wakes).toHaveLength(2);
     });
 
     it('computes the proof before the write transaction and refuses a proof collision atomically', async () => {
@@ -341,9 +358,11 @@ async function readLogoutLiveSend(fixture: LogoutFixture): Promise<WsServerLiveS
 async function createFixture(cluster = true): Promise<LogoutFixture> {
     const repository = new FakeRuntimeStateRepository();
     const failure = { failCommit: false, proofSeen: false, inTransaction: false };
+    const wakes: QueueWake[] = [];
     const auth = createAuthInboxTestRuntime({
         runtimeRepository: repository,
         serviceId: 'A',
+        wakeOwningQueue: () => wakes.push({ storedRows: auth.database.outboxEntries.size, inTransaction: failure.inTransaction }),
         credentialSecret: 'logout-proof-secret-0123456789abcdef',
         databaseOptions: {
             withTransaction: async (write) => {
@@ -371,6 +390,7 @@ async function createFixture(cluster = true): Promise<LogoutFixture> {
         auth,
         repository,
         failure,
+        wakes,
         session,
         sessions: new AuthSessionRepository(repository),
         logout: async (): Promise<ResourceEntry> => {
