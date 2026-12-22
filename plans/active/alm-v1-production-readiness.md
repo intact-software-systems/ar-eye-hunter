@@ -209,10 +209,19 @@ What the count shows beyond the two cells row 6 names:
   messages, 35 to 38 s after the sender connected. The ledger's entry for the cell, marked fixed by #1204, records
   another cause, a refused local RTC offer that fails at connect; this signature has no recorded cause. All nine reds
   ran at 2 to 11 ms an operation, where 9 of 15 runs were red; none of the 28 runs under 2 ms was. The logs do not
-  say whether the sends were lost or late: the cell gave up while they had 9 to 16 s of their 30 s lifetime left, and
-  the product's own bounds on this path (a recipient holds a gap 7 to 10.5 s; a hand-over holds its track up to
-  10.5 s) reach past the cell's 10 s budget. So whether it is a loss or a budget is not established, and #1204 itself
-  lists a hosted run of the hand-over cells as not verified.
+  say whether the sends were lost or late, so one red's artifact was read (run 50691621379, the agents' snapshot; it
+  holds no server record). In that run it is a loss, not a budget. Sends 4 to 6 were held on RTC and their first RTC
+  attempts, at 27.5 to 27.8 s into the cell, ended `not-ready` with a retry due about 60 ms later. The retries came
+  at 35.2 s: the sender's outbound drain works its claims one after another, and the batch in front took 6.2 s. The
+  hand-over to WS was stored at 35.2 s for send 4, 36.2 s for 5 and 39.3 s for 6. The recipients, which had send 7
+  from 27.9 s, gave up on the gap first (`ordering_track_break`, `gave-up`: sends 4 to 6 at 35.8 s on one, 5 and 6 at
+  37.0 s on the other) and then refused the WS copies of 4 and 5 as stale. Send 6 did not arrive before the cell
+  ended. The sends had about 15 s of lifetime left. So a `not-ready` RTC leg's retry waited a whole serial drain batch
+  where its schedule says 50 ms, the hand-over took 11 to 15 s, and the recipients' gap repair gives up after 7.5 to
+  9 s. A longer budget in the cell would not have made the run green. This reads as a product defect that shows on a
+  slow runner; it is one run of nine, the cause of the gaps between claims inside the drain (processor or storage) is
+  not established, and no test reproduces it yet. #1204 itself lists a hosted run of the hand-over cells as not
+  verified.
 - `buffered-track-drains` (job logs and the cell's code read for this block). The cell asks for 66 deliveries and
   allows no told skip. Since #1195 a browser receiver gives a gap up after 7 to 10.5 s and refuses the late copies as
   stale, and #1195 changed the cell on every carrier: the sender now holds seqs 3 to 66 as one backlog, where before
