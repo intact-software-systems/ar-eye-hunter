@@ -190,14 +190,18 @@ describe('Rallar room realtime channel', () => {
         const ready = await createNativeRealtimeLaneFixture('peer-ready', 'motion', { flowControl: { overflow: 'replace-by-key' } });
         mockRoomMembers(['session-1', 'peer-ready']);
         const opening = Promise.withResolvers<WebRtcConnectionService.PeerLaneOpenResult>();
-        connection.ensurePeerLaneOpen.mockReturnValue(opening.promise);
+        const waitingPeerIds: string[] = [];
+        connection.ensurePeerLaneOpen.mockImplementation(async (peerId) => {
+            waitingPeerIds.push(peerId);
+            return await opening.promise;
+        });
         const channel = createRallarFacade().realtime.room<PositionUpdate>({ roomId: 'room-1', laneId: 'motion', maxAgeMs: 250 });
         let nowMs = 0;
         const now = () => nowMs;
         const sends = [channel.send({ x: 1 }, { key: 'other', now })];
         nowMs = 200;
         sends.push(channel.send({ x: 2 }, { key: 'pose', now }), channel.send({ x: 3 }, { key: 'pose', now }));
-        await vi.waitFor(() => expect(connection.ensurePeerLaneOpen).toHaveBeenCalledTimes(3));
+        await vi.waitUntil(() => waitingPeerIds.length === sends.length);
         nowMs = 251;
         mockReadyPeer(ready);
         opening.resolve({ status: 'open', peerId: 'peer-ready', laneId: 'motion', channel: ready.channel });
@@ -214,13 +218,18 @@ describe('Rallar room realtime channel', () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const ready = await createNativeRealtimeLaneFixture('peer-ready', 'motion', { flowControl: { overflow: 'replace-by-key' } });
         mockRoomMembers(['session-1', 'peer-ready', 'peer-slow']);
+        const slowStarted = Promise.withResolvers<void>();
         const slow = Promise.withResolvers<WebRtcConnectionService.PeerLaneOpenResult>();
-        connection.ensurePeerLaneOpen.mockImplementation(async (peerId, laneId = 'motion') =>
-            peerId === 'peer-slow' ? await slow.promise : { status: 'open', peerId, laneId, channel: ready.channel }
-        );
+        connection.ensurePeerLaneOpen.mockImplementation(async (peerId, laneId = 'motion') => {
+            if (peerId === 'peer-slow') {
+                slowStarted.resolve();
+                return await slow.promise;
+            }
+            return { status: 'open', peerId, laneId, channel: ready.channel };
+        });
         const channel = createRallarFacade().realtime.room<PositionUpdate>({ roomId: 'room-1', laneId: 'motion', key: 'pose' });
         const waiting = channel.send({ x: 1 });
-        await vi.waitFor(() => expect(connection.ensurePeerLaneOpen).toHaveBeenCalledTimes(2));
+        await slowStarted.promise;
         mockReadyPeer(ready);
         expect((await channel.send({ x: 2 })).results).toMatchObject([{ result: { status: 'sent' } }]);
         slow.resolve({ status: 'timeout', peerId: 'peer-slow', laneId: 'motion', error: new Error('timeout') });

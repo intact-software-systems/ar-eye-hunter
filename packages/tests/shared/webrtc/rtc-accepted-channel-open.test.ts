@@ -8,7 +8,7 @@ import {
 } from 'vitest';
 
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
-import { QRtcDataChannel, type RtcDataChannelFlowControlPolicy } from '@shared/webrtc/qrtc-data-channel.ts';
+import { QRtcDataChannel, type RtcDataChannelFlowControlPolicy, type RtcDataChannelPayload } from '@shared/webrtc/qrtc-data-channel.ts';
 import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
 
 import {
@@ -117,7 +117,7 @@ describe('a lane that accepted its channel', () => {
 
     it('delivers messages in order while its open callbacks still run', async () => {
         const lane = createLane({});
-        const received: unknown[] = [];
+        const received: RtcDataChannelPayload[] = [];
         const opening = Promise.withResolvers<void>();
         lane.onRtcCallbacksDo('observer', { onOpen: async () => await opening.promise });
         lane.onRawMessageDo('observer', {
