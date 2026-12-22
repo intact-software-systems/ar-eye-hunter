@@ -171,6 +171,10 @@ title.
   with them, not checked here: a hosted run creates no server and its runner minutes are unbilled, so a run costs
   runner time and, for manifests 07, 09 or any with a topology key, a restart of all three production API replicas of
   about 8 s; and the day's rollout log shows the API in metered ICE mode.
+- The work loop's late retry, found while this block was written (the fallback carrier's bullet under "Row 6 against
+  criterion 3" below): ruled its own pull request, test first, with evidence that it can be solved without harming
+  performance (D1146, as relayed; branch `claude/alm-work-loop-due-retry-release`). It is not one of the eighteen
+  rows; whether it becomes one under criterion 2 or row 1 has not been asked.
 - The logged-out session's socket (#1234, draft, D1141): "Server closes, plus hook (Recommended)", then "Close at
   once (Recommended)".
 - The relayed signal delivered twice (#1236, draft, D1142): "Own PR now, test first (Recommended)". A second finding
