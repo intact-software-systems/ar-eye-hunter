@@ -7930,3 +7930,31 @@ Card G, a dead tab's message, asked on its own after the six:
   written. The run's scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
+
+### D1172
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1160, whose cards did not cover this case; D1159 (messages stuck behind a gap),
+  whose work may change the waiting part.
+- Question: as the coordinating session relayed it from its question card: "An ordered WebSocket
+  message sent with a receipt is given up about 8 seconds after sending if every copy is lost. If the
+  connection only recovers after that, the receiver never gets it. Is that acceptable for ALM 1.0?"
+  The card gave the run's figures: missed in 24 of 24 runs; in 19 asked for after the end and not
+  served; in the 12 runs where the sender stopped, the next message had not arrived after 12.5 s; not
+  run: PostgreSQL, a real browser, the fallback.
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "The limits page says the sender is told and can send again,
+    and that the receiver gets no notice. No code. Updated if the work on stuck messages changes the
+    waiting part."
+  - "Serve late requests": "The sender keeps the message after reporting it failed. An app that
+    already sent it again could deliver it twice. Not designed or measured."
+  - "Tell the receiver too": "A new notice about the missing message. May overlap with the work on
+    stuck messages. Not designed or measured."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "State it as a limit
+  (Recommended)". The entry stands under "Receipts" on the limits page.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none. The run is recorded in section 9 of
+  `plans/active/alm-ws-ordered-hold-bound.md` on #1243.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; the pull request that adds this entry.

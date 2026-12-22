@@ -364,10 +364,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws` and the WS leg of `rtc-with-ws-fallback`; receipted sends.
   - Removed by: Nothing ruled; it goes to the design of the receipt rules below (decision 10).
   - Source: `ALOutboundFirstHopWait` in [`al-outbound-first-hop-wait.ts`](../packages/shared/alm/outbound/first-hop/al-outbound-first-hop-wait.ts); [outbound README, "Server receipts on WS"](../packages/shared/alm/outbound/README.md#server-receipts-on-ws). [R10]
-- **Stated; not ruled.** A gap renewal can come after the first-hop wait ran out (about 8 s): it finds the message ended and is served nothing, so the receiver that asked can miss the message.
+- **Stated limit for 1.0.** An ordered send with a receipt is given up about 8 s after it was sent when no copy of it is answered. If the connection recovers only after that, the server still asks for the message, is served nothing, and the receiver never gets it. The sender is told: its receipt ends `receipt-exhausted`, and the application can send again. The receiver is told nothing, and a message held behind the missing one waits until the sender sends again; it is then delivered with no notice of the gap.
   - Applies to: `ws` and the WS leg of `rtc-with-ws-fallback`, whose WS client owns the first-hop wait; receipted hop-ordered sends.
-  - Removed by: Nothing ruled.
-  - Source: [API reference](rallar-api-reference.md#ordering-repair-and-resynchronization) ("An in-window gap is repaired by the sender"). [R10]
+  - Removed by: Nothing planned.
+  - Source: [API reference](rallar-api-reference.md#ordering-repair-and-resynchronization) ("An in-window gap is repaired by the sender"). Run on 2026-12-22 in memory with real sender, server and receiver runtimes, not kept: every frame lost for 8.3 s, the message missed in 24 of 24 receipted runs, and in the 19 where the server's last request came after the end none was served (#1243). Not run: PostgreSQL, a browser, the fallback, `group-leader`. Ruled 2026-12-22 ([D1172](decisions/alm/d962-onwards.md#d1172)): "State it as a limit (Recommended)". [R10]
 
 - **Stated limit for 1.0.** A request past one receiver's repair budget (4 by default) ends the message `repair-exhausted` for every receiver, and its other receivers lose their remaining receipt retries.
   - Applies to: Every carrier; receipted hop-ordered sends.
