@@ -7313,6 +7313,51 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; the third answer on 2026-12-22, relayed by the coordinating session; #1222.
 
+### D1142
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1132 (live delivery slice 1, whose plan removes the read after the send; not
+  changed by this entry).
+- Question: as the coordinating session put it: "Found on main, now deterministic (5 of 5 runs on
+  PostgreSQL): when one API process loses the database, each RTC signal it relays to a local socket
+  is delivered 7 to 9 times (35 to 45 frames for 5 signals) until the process closes its sockets
+  about 9.5 s after the cut. Cause as read in code: the relay sends locally, then awaits a database
+  read; when the read throws, the failed copy is handed on again. Not covered: a partition where
+  reads hang. No fix is prototyped. Live delivery slice 1 removes that read after the send, but it
+  waits on #1224. When should this be fixed?"
+- Options: three, in the order shown: "Own PR now, test first (Recommended)"; "Let slice 1 remove
+  it"; "State as a limit". The picked option, as the coordinating session described it to the
+  implementing session, not the card's own text: a separate small pull request: the red proof, then
+  the fix at the level the evidence shows; the session prototypes before building and brings the
+  design back if it changes a contract; slice 1 later keeps the proof green. The text of the
+  options beyond their labels is not recorded here.
+- Decision: the maintainer, 2026-12-22: "Own PR now, test first (Recommended)". Not picked: "Let
+  slice 1 remove it", "State as a limit". Worded by the implementing session, not said by the
+  maintainer: the RTC signaling relay remembers which connection generation it wrote each signal
+  to, and a copy the inbound lane hands again after a failed currentness read or a failed cluster
+  publication is not written to that connection again; the read and the publication are repeated,
+  so a signal only a stale socket took is still published when the read or the transport returns,
+  and a session that reconnected to the same process is written on its new socket. The memory is
+  the shared `AtMostOnceRuns`, 4,096 writes, in the process's memory; past it the oldest write is
+  forgotten and a copy of that signal handed again is written again. The inbound lane's rule, that
+  a handler that throws is handed its copy again, is unchanged, and so are the relay's contract and
+  every stored shape. A copy handed again for any other reason, such as a later handler of the
+  same message that throws after the relay returned, is not written twice either. The timing row
+  of a copy handed again names the one socket that took the signal (one recipient, one sent), as
+  the row of its first hand-over does. A read that never answers holds one hand-over and writes
+  one frame, before and after.
+- Reason, as the question and the chosen option give it: the question's own text above; the fix
+  goes "at the level the evidence shows".
+- Code and tests: `packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts`;
+  `packages/tests/shared-server/rallar-system/communication/rtc-signaling-relay-copy-handed-again.test.ts`.
+  `docs/rallar-alm-limits.md`, `plans/active/live-delivery.md`.
+- Source: the maintainer, 2026-12-22, by a question of the coordinating session, relayed by it;
+  #1236, whose description holds the implementing session's comparison of the candidates it
+  prototyped and did not keep, and its runs on PostgreSQL. Those runs measured 8 writes a signal
+  and a close about 6 s after the cut, where the question says 7 to 9 and about 9.5 s; the limits
+  page carries the measured figures.
+
 ### D1145
 
 - Date: 2026-12-22

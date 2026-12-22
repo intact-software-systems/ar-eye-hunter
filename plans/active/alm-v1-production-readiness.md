@@ -185,9 +185,9 @@ title, except D1144 on #1233's branch.
   criterion 2 or row 1 has not been asked.
 - The logged-out session's socket (#1234, draft, D1141): "Server closes, plus hook (Recommended)", then "Close at
   once (Recommended)".
-- The relayed signal delivered twice (#1236, draft, D1142): "Own PR now, test first (Recommended)". A second finding
-  there, as reported: a database that hangs stops all RTC signal relay on that process, which closes its sockets
-  only at its lease deadline, about 116 s.
+- The relayed signal delivered twice (#1236, D1142; merged on 2026-12-22 after this block's read, and not re-read
+  here): "Own PR now, test first (Recommended)". A second finding there, as reported: a database that hangs stops all
+  RTC signal relay on that process, which closes its sockets only at its lease deadline, about 116 s.
 - #1224 (D1137): the ticket number comes from the inbox row number. #1222: "Keep, state as a limit"; it merged on
   2026-12-22 with D1135, after this block's read of `main` at `6979daa`, and was not re-read here.
 
