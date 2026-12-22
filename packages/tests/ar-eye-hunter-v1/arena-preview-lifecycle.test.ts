@@ -332,7 +332,7 @@ function previewProps(): BabylonArenaProps {
         remoteShots: [],
         remotePlayerHits: [],
         remoteEvents: [],
-        readArenaSnapshot: () => snapshot,
+        getArenaSnapshot: () => snapshot,
         onLocalPose: () => {},
         onLocalShot: () => {},
         onPlayerHitIntent: () => {},

@@ -138,7 +138,7 @@ function toPreviewSceneProps(props: BabylonArenaProps, preview: boolean): Babylo
             roomId: undefined,
             roomReady: true,
             networkEnabled: false,
-            readArenaSnapshot: () => undefined,
+            getArenaSnapshot: () => undefined,
             authority: { roomId: undefined, sessionId: undefined, epoch: undefined, local: false, fresh: false, freshUntilEpochMs: 0 }
         }
         : props;
@@ -234,7 +234,7 @@ function createFixtureSceneProps({ snapshot, sessionId, onShot, onSnapshot }: Fi
         remoteShots: [],
         remotePlayerHits: [],
         remoteEvents: [],
-        readArenaSnapshot: () => snapshot,
+        getArenaSnapshot: () => snapshot,
         onLocalPose: () => {},
         onPlayerHitIntent: () => {},
         onPickupIntent: () => {},

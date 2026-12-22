@@ -564,7 +564,7 @@ const arenaConnectionDefaults: Omit<ArenaConnection, 'session' | 'rooms' | 'conn
     setRematchReady: vi.fn(),
     startRematch: vi.fn(),
     setRematchDuration: vi.fn(),
-    readArenaSnapshot: () => undefined,
+    getArenaSnapshot: () => undefined,
     publishArenaSnapshot: vi.fn()
 };
 

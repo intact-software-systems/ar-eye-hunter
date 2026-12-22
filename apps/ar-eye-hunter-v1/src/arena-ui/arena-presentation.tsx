@@ -122,7 +122,7 @@ export function ArenaScene({ arena, presentation, diagnosticsAttributes }: Arena
             remoteShots={arena.remoteShots}
             remotePlayerHits={arena.remotePlayerHits}
             remoteEvents={arena.remoteEvents}
-            readArenaSnapshot={arena.readArenaSnapshot}
+            getArenaSnapshot={arena.getArenaSnapshot}
             onLocalPose={arena.sendPose}
             onLocalShot={arena.sendShot}
             onPlayerHitIntent={arena.sendPlayerHit}

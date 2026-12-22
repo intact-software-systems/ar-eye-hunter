@@ -17,9 +17,19 @@ import {
     waitForState
 } from './arena-runtime-test-harness.ts';
 
-import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
+import type {
+    ArenaSimulationState,
+    PlayerArenaState,
+    PlayerHitAccepted,
+    PlayerHitIntent
+} from '@ar-eye-hunter/arena-contracts.ts';
+import {
+    createInitialArenaState,
+    toArenaSnapshot,
+    upsertPlayerPose
+} from '@ar-eye-hunter/simulation.ts';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
-import { createRallarGameEnvelope } from '@shared-web/game/mod.ts';
+import { createRallarGameEnvelope, type RallarGameEnvelope } from '@shared-web/game/mod.ts';
 import { createDefaultArenaAudioSettings } from '../../../apps/ar-eye-hunter-v1/src/game/arena-audio.ts';
 import { createDefaultMobileControlSettings } from '../../../apps/ar-eye-hunter-v1/src/game/mobile-input.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
@@ -28,41 +38,141 @@ import { ArenaSceneRuntime } from '../../../apps/ar-eye-hunter-v1/src/game/scene
 import { runFrame } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts';
 import { createPlayerPoseFixture } from './player-pose-fixture.ts';
 
+type ArenaMatchConfig = Parameters<typeof createArenaRallarGameMatch>[0];
+
+interface ArenaSceneFixture {
+    readonly config: ArenaMatchConfig;
+    readonly runtime: ArenaSceneRuntime;
+}
+
+const GUEST = 'peer-1';
+const ATTACKER = 'peer-b';
+
 const arena = new ArenaRuntimeTestHarness();
-beforeEach(() => arena.reset());
+let now = 1_000;
+let mounted: Readonly<{ runtime: ArenaSceneRuntime; engine: NullEngine; }> | undefined;
+beforeEach(() => {
+    arena.reset();
+    now = 1_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+});
 afterEach(async () => {
+    mounted?.runtime.stop();
+    mounted?.engine.dispose();
+    mounted = undefined;
     await arena.dispose();
     mockMatch.sendInput.mockReset();
 });
 
 it('completes an accepted minute after renderer pause while a guest pose precedes and a local pose follows every frame', async () => {
-    let now = 1_000;
-    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const { config, runtime } = await mountDirectorScene(createInitialArenaState(44, now));
+    now += 12_000;
+    await act(async () =>
+        config.onIntent?.(toArenaEnvelope('intent', session.sessionId, {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'match-start-intent',
+            intent: {
+                matchId: 'paused-minute',
+                directorSessionId: session.sessionId,
+                durationMs: 60_000,
+                sentAtEpochMs: now
+            }
+        }))
+    );
+    expect(arena.current!.arenaSnapshot!.match?.status).toBe('active');
+    const endsAt = arena.current!.arenaSnapshot!.match!.endsAtEpochMs;
+    let guestSeq = 0;
+    for (const frameTime of [now + 100, endsAt, endsAt + 100]) {
+        now = frameTime;
+        const props = frameProps();
+        // React has not rendered this pose when the frame runs, as when poses arrive faster than it renders.
+        await act(async () => receiveGuestPose(config, ++guestSeq));
+        await act(async () => runFrame({ ...props, runtime }));
+    }
+    expect(runtime.arenaState.match?.status).toBe('complete');
+    expect(arena.current!.arenaSnapshot!.players.find((player) => player.sessionId === session.sessionId)?.seq).toBe(3);
+    expect(arena.current!.arenaSnapshot!.players.find((player) => player.sessionId === GUEST)?.seq).toBe(3);
+    expect(arena.current!.arenaSnapshot!.match).toMatchObject({ matchId: 'paused-minute', status: 'complete' });
+    expect(arena.current!.arenaSnapshot!.match!.results).toEqual(expect.arrayContaining([expect.objectContaining({ sessionId: GUEST, scoreDelta: 7 })]));
+    expect(mockMatch.publishEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'director-match-ended' }), { ack: 'all-logical-recipients' });
+});
+
+it.each([
+    { player: 'a guest', targetSessionId: GUEST },
+    { player: 'the director\'s own player', targetSessionId: session.sessionId }
+])('keeps the damage of a second hit on $player that React has not rendered when the frame runs', async ({ targetSessionId }) => {
+    const { config, runtime } = await mountDirectorScene(createArenaWithPlayers([ATTACKER, GUEST]));
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    now += 8;
+    await act(async () => receiveHitIntent(config, targetSessionId, 1));
+    expect(getLiveHealth(targetSessionId)).toBe(96.4);
+
+    now += 8;
+    const firstHitProps = frameProps();
+    await act(async () => {
+        receiveHitIntent(config, targetSessionId, 2);
+        runFrame({ ...firstHitProps, runtime });
+    });
+    expect(getLiveHealth(targetSessionId)).toBe(92.8);
+
+    now += 16;
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    expect(getLiveHealth(targetSessionId)).toBe(92.8);
+    expect(runtime.arenaState.players.find((player) => player.sessionId === targetSessionId)?.vitals.health).toBe(92.8);
+    expect(runtime.localPlayer.vitals.health).toBe(targetSessionId === session.sessionId ? 92.8 : 100);
+    expect(runtime.acceptedHitCount).toBe(2);
+});
+
+it('shows a hit guest the vitals, weapon and position its director accepted', async () => {
+    const initial = createArenaWithPlayers([ATTACKER, session.sessionId]);
+    const { config, runtime } = await mountGuestScene(initial);
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+
+    now += 16;
+    await act(async () =>
+        config.onEvent?.(toArenaEnvelope('event', 'director-session', {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'director-player-hit-accepted',
+            accepted: createAcceptedHit(initial)
+        }))
+    );
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+
+    expect(runtime.localPlayer.vitals).toMatchObject({ health: 60, lastDamagedAtEpochMs: now });
+    expect(runtime.localPlayer.loadout.weaponKind).toBe('rail-lance');
+    expect(runtime.localPlayer.position).toEqual([3, 1.72, 0]);
+    expect(runtime.acceptedHitCount).toBe(1);
+});
+
+async function mountDirectorScene(initial: ArenaSimulationState): Promise<ArenaSceneFixture> {
     mockRallar.director.status.mockReturnValue(freshDirectorStatus());
     mockMatch.status.mockReturnValue({ ...mockMatch.status(), directorPeerId: session.sessionId, directorIsFresh: true });
-    await arena.render();
-    await waitForState(() => arena.current?.connectionState === 'connected');
+    const config = await connectArena();
     await act(async () => {
-        arena.current!.publishArenaSnapshot(toArenaSnapshot(createInitialArenaState(44, now), 'arena-1', now), undefined);
+        arena.current!.publishArenaSnapshot(toArenaSnapshot(initial, 'arena-1', now), undefined);
     });
-    const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)![0];
-    let seq = 0;
-    let guestSeq = 0;
     // The local-director transport invokes the registered input handler before its first await.
     mockMatch.sendInput.mockImplementation(async (payload) => {
-        await config.onInput?.(createRallarGameEnvelope({
-            protocol: 'ar-eye-hunter.v1',
-            kind: 'input',
-            roomRef: arenaRoomRef,
-            senderId: session.sessionId,
-            senderGenerationId: 'generation-session-1',
-            seq: ++seq,
-            directorEpoch: 1,
-            sentAtEpochMs: now,
-            payload
-        }));
+        await config.onInput?.(toArenaEnvelope('input', session.sessionId, payload));
         return { status: 'sent', transport: 'local' };
     });
+    return { config, runtime: createScene() };
+}
+
+async function mountGuestScene(initial: ArenaSimulationState): Promise<ArenaSceneFixture> {
+    mockMatch.sendInput.mockResolvedValue({ status: 'sent' });
+    const config = await connectArena();
+    await act(async () => config.onSnapshot?.(toArenaEnvelope('snapshot', 'director-session', toArenaSnapshot(initial, 'arena-1', now))));
+    return { config, runtime: createScene() };
+}
+
+async function connectArena(): Promise<ArenaMatchConfig> {
+    await arena.render();
+    await waitForState(() => arena.current?.connectionState === 'connected');
+    return vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)![0];
+}
+
+function createScene(): ArenaSceneRuntime {
     installRasterCanvas();
     const engine = new NullEngine();
     const runtime = new ArenaSceneRuntime({
@@ -73,70 +183,101 @@ it('completes an accepted minute after renderer pause while a guest pose precede
         audioSettings: createDefaultArenaAudioSettings(),
         clock: { nowEpochMs: () => now, nowMonotonicMs: () => now }
     });
-    try {
-        now += 12_000;
-        await act(async () =>
-            config.onIntent?.(createRallarGameEnvelope({
-                protocol: 'ar-eye-hunter.v1',
-                kind: 'intent',
-                roomRef: arenaRoomRef,
-                senderId: session.sessionId,
-                senderGenerationId: 'generation-session-1',
-                seq: ++seq,
-                directorEpoch: 1,
-                sentAtEpochMs: now,
-                payload: {
-                    protocol: 'ar-eye-hunter.v1',
-                    kind: 'match-start-intent',
-                    intent: {
-                        matchId: 'paused-minute',
-                        directorSessionId: session.sessionId,
-                        durationMs: 60_000,
-                        sentAtEpochMs: now
-                    }
-                }
-            }))
-        );
-        expect(arena.current!.arenaSnapshot!.match?.status).toBe('active');
-        const endsAt = arena.current!.arenaSnapshot!.match!.endsAtEpochMs;
-        for (const frameTime of [now + 100, endsAt, endsAt + 100]) {
-            now = frameTime;
-            const props = frameProps();
-            // React has not rendered this pose when the frame runs, as when poses arrive faster than it renders.
-            await act(async () => receiveGuestPose(config, ++guestSeq, now));
-            await act(async () => runFrame({ ...props, runtime }));
-        }
-        expect(runtime.arenaState.match?.status).toBe('complete');
-        expect(arena.current!.arenaSnapshot!.players.find((player) => player.sessionId === session.sessionId)?.seq).toBe(3);
-        expect(arena.current!.arenaSnapshot!.players.find((player) => player.sessionId === 'peer-1')?.seq).toBe(3);
-        expect(arena.current!.arenaSnapshot!.match).toMatchObject({ matchId: 'paused-minute', status: 'complete' });
-        expect(arena.current!.arenaSnapshot!.match!.results).toEqual(expect.arrayContaining([expect.objectContaining({ sessionId: 'peer-1', scoreDelta: 7 })]));
-        expect(mockMatch.publishEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'director-match-ended' }), { ack: 'all-logical-recipients' });
-    }
-    finally {
-        runtime.stop();
-        engine.dispose();
-    }
-});
+    mounted = { runtime, engine };
+    return runtime;
+}
 
-function receiveGuestPose(config: Parameters<typeof createArenaRallarGameMatch>[0], seq: number, nowEpochMs: number): void {
-    void config.onInput?.(createRallarGameEnvelope({
+function createArenaWithPlayers(sessionIds: readonly string[]): ArenaSimulationState {
+    return sessionIds.reduce(
+        (state, sessionId) => upsertPlayerPose(state, createPlayerPoseFixture(sessionId, 0, now), now),
+        createInitialArenaState(44, now)
+    );
+}
+
+function toArenaEnvelope<TPayload>(kind: RallarGameEnvelope<TPayload>['kind'], senderId: string, payload: TPayload): RallarGameEnvelope<TPayload> {
+    return createRallarGameEnvelope({
         protocol: 'ar-eye-hunter.v1',
-        kind: 'input',
+        kind,
         roomRef: arenaRoomRef,
-        senderId: 'peer-1',
-        senderGenerationId: 'generation-peer-1',
-        seq,
+        senderId,
+        senderGenerationId: `generation-${senderId}`,
+        seq: 1,
         directorEpoch: 1,
-        sentAtEpochMs: nowEpochMs,
-        payload: {
-            protocol: 'ar-eye-hunter.v1',
-            kind: 'player-pose-intent',
-            pose: { ...createPlayerPoseFixture('peer-1', seq, nowEpochMs), score: 7 }
-        }
+        sentAtEpochMs: now,
+        payload
+    });
+}
+
+function receiveGuestPose(config: ArenaMatchConfig, seq: number): void {
+    void config.onInput?.(toArenaEnvelope('input', GUEST, {
+        protocol: 'ar-eye-hunter.v1',
+        kind: 'player-pose-intent',
+        pose: { ...createPlayerPoseFixture(GUEST, seq, now), score: 7 }
     }));
 }
 
+function receiveHitIntent(config: ArenaMatchConfig, targetSessionId: string, seq: number): void {
+    void config.onIntent?.(toArenaEnvelope('intent', ATTACKER, {
+        protocol: 'ar-eye-hunter.v1',
+        kind: 'player-hit-intent',
+        intent: createHitIntent(getLivePlayer(targetSessionId)!, seq)
+    }));
+}
+
+/** The attacker fires a default pulse rifle from two metres away, straight at where the arena holds the target. */
+function createHitIntent(target: PlayerArenaState, seq: number): PlayerHitIntent {
+    const [x, y, z] = target.position;
+    return {
+        shot: {
+            sessionId: ATTACKER,
+            username: ATTACKER,
+            color: '#00ffaa',
+            origin: [x, y, z - 2],
+            direction: [0, 0, 1],
+            weaponKind: 'pulse-rifle',
+            seq,
+            sentAtEpochMs: now
+        },
+        targetSessionId: target.sessionId,
+        predictedImpact: target.position,
+        sentAtEpochMs: now
+    };
+}
+
+/** A hit on the local player, whose position in the director's arena is not where the player's own page shows it. */
+function createAcceptedHit(state: ArenaSimulationState): PlayerHitAccepted {
+    const attacker = state.players.find((player) => player.sessionId === ATTACKER)!;
+    const target: PlayerArenaState = {
+        ...state.players.find((player) => player.sessionId === session.sessionId)!,
+        position: [3, 1.72, 0]
+    };
+    return {
+        intent: createHitIntent(target, 1),
+        hit: true,
+        impact: target.position,
+        damage: 40,
+        weaponKind: 'pulse-rifle',
+        target: {
+            ...target,
+            vitals: { ...target.vitals, health: 60, lastDamagedAtEpochMs: now },
+            loadout: { weaponKind: 'rail-lance', tier: 3, pickedAtEpochMs: now }
+        },
+        attacker,
+        eliminated: false,
+        revision: state.revision + 1,
+        acceptedAtEpochMs: now
+    };
+}
+
+function getLivePlayer(sessionId: string): PlayerArenaState | undefined {
+    return arena.current!.getArenaSnapshot()?.players.find((player) => player.sessionId === sessionId);
+}
+
+function getLiveHealth(sessionId: string): number | undefined {
+    return getLivePlayer(sessionId)?.vitals.health;
+}
+
+/** The scene's props as the last React render left them. */
 function frameProps(): BabylonArenaProps {
     const current = arena.current!;
     return {
@@ -147,14 +288,21 @@ function frameProps(): BabylonArenaProps {
         roomReady: true,
         networkEnabled: true,
         spectating: false,
-        authority: { roomId: 'arena-1', sessionId: session.sessionId, epoch: 1, local: true, fresh: true, freshUntilEpochMs: Infinity },
+        authority: {
+            roomId: 'arena-1',
+            sessionId: session.sessionId,
+            epoch: 1,
+            local: current.directorStatus.isDirector,
+            fresh: true,
+            freshUntilEpochMs: Infinity
+        },
         linkState: current.linkState,
         presenceNotices: [],
         remotePlayers: new Map(),
         remoteShots: [],
-        remotePlayerHits: [],
+        remotePlayerHits: current.remotePlayerHits,
         remoteEvents: [],
-        readArenaSnapshot: current.readArenaSnapshot,
+        getArenaSnapshot: current.getArenaSnapshot,
         onLocalPose: current.sendPose,
         onLocalShot: current.sendShot,
         onPlayerHitIntent: current.sendPlayerHit,

@@ -420,7 +420,7 @@ function toArenaConnectionView(input: ArenaConnectionViewInput): ArenaConnection
         aiError: state.aiError,
         activeEvent: state.activeEvent,
         arenaSnapshot,
-        readArenaSnapshot: () => tournament.mode === 'casual' ? state.arenaSnapshotRef.current : arenaSnapshot,
+        getArenaSnapshot: () => tournament.mode === 'casual' ? state.arenaSnapshotRef.current : arenaSnapshot,
         remoteEvents: state.remoteEvents,
         remotePlayers: state.remotePlayers,
         remoteShots: state.remoteShots,
