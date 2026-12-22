@@ -120,12 +120,12 @@ Every entry states `main` as of #1011, except an entry whose source names a late
 
 The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
 
-- **Stated; not ruled.** Over RTC, on a hop-ordered latest-wins track, a recipient can wait on a sequence it was never sent. It takes three sends: the recipient's copy of one frame is still unsent when a newer frame replaces it, that newer frame's audience leaves the recipient out, and a later frame includes it again. The later frame tells the recipient to expect the unsent sequence, so it reads a gap where there is none. The backlog states that it then asks for the sequence and waits until resync or expiry; that part was not run. Keep one audience on a latest-wins track.
+- **Stated; not ruled.** Over RTC, on a hop-ordered latest-wins track, a recipient can wait on a sequence it was never sent. It takes three sends: the recipient's copy of one frame is still unsent when a newer frame replaces it, that newer frame's audience leaves the recipient out, and a later frame includes it again. The later frame tells the recipient to expect the unsent sequence, so it reads a gap where there is none. It asks for that sequence three times, gets no copy because the frame was replaced, and delivers the later frame when it gives the gap up, 7 to 10.5 s after it opened, as the entry on how a browser session ends every gap describes. No value it was owed is lost: ignore the `gave-up` notice for the replaced one. To avoid the wait, keep one audience on a latest-wins track.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; hop-ordered latest-wins room sends whose audience changes. In production no browser opens a hop-ordered room track ([D1129](decisions/alm/d962-onwards.md#d1129)).
   - Removed by: Nothing planned. `plans/backlog.md` names the fix: read the replaced message at the recipient's recorded sequence.
-  - Source: `toALOutboundPriorsPastSuperseded` in [`to-al-outbound-priors-past-superseded.ts`](../packages/shared/alm/outbound/admission/sequencing/to-al-outbound-priors-past-superseded.ts), which reads only the messages the new frame itself replaces (D795). A scratch test on 2026-12-22 (#1240), not kept, showed it on the outbound store in memory: the recipient held 1, was told its prior was 2 and read `gap`; with the recipient in the middle frame it did not. No test in the repository covers it. [R7]
-- **Stated; not ruled.** In one probe at +5 ms of database latency, admissions on one sender's ordered track conflicted, and retained admissions stopped being retried well short of their 20 allowed attempts: 4 of 22 in that run. The cause was not found, and the probe has not been repeated since #885 changed how a lost write is retried. Stay within the ordered-track rate above, and read each send's outcome from its handle.
-  - Applies to: Hop-ordered sends on one track under database latency; one probe, on a tree before #885.
+  - Source: `toALOutboundPriorsPastSuperseded` in [`to-al-outbound-priors-past-superseded.ts`](../packages/shared/alm/outbound/admission/sequencing/to-al-outbound-priors-past-superseded.ts), which reads only the messages the new frame itself replaces (item 29 of the ALM 1.0 plan). Scratch tests on 2026-12-22 (#1240), not kept: on the outbound store in memory the recipient held 1, was told its prior was 2 and read `gap`; on the RTC mesh fixture with fake timers it sent three gap NACKs and delivered the later frame about 7.6 s (`none`) and 10.1 s (`receiver`) after its send. With the recipient in the middle frame neither showed a gap. No test in the repository covers it. [R7]
+- **Stated; not ruled.** In one probe at +5 ms of database latency, admissions on one sender's ordered track conflicted, and retained admissions stopped being retried well short of their 20 allowed attempts: 4 of 22 in that run. The cause was not found, and the probe has not been repeated since #885 changed how a lost write is retried. A retained send that is never admitted is never handed to the application at the other end. Stay within the ordered-track rate above, and ask a `receiver` receipt when you must know that a send arrived: an unreceipted send reports nothing.
+  - Applies to: `ws`; hop-ordered room sends that the WS server admits, on PostgreSQL under database latency; one probe, on a tree before #885.
   - Removed by: Nothing planned. Repeating the probe on `main` would show whether it still happens.
   - Source: #927's probe; the ALM 1.0 plan, R18, which that plan classes with the ordered-track ceiling (R1). [R18]
 
@@ -345,10 +345,6 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier; the unsent messages of a browser tab whose user logs in again in another tab of the same browser.
   - Removed by: Nothing planned. Carrying the unsent messages over to the new session can be queued later.
   - Source: "follows the same user's newer session quietly, reconnecting as it at the next connect" and "keeps the old session's rows when it follows while another tab still runs as the old session" in [`browser-auth-session-cleanup.test.ts`](../packages/tests/shared-web/session/browser-auth-session-cleanup.test.ts); [D1135](decisions/alm/d962-onwards.md#d1135); #1222.
-- **Stated limit for 1.0.** Over RTC, before a room has a server layout (a bootstrap overlay), the retry for a missing recipient goes back to a relay that already completed only once no other next hop still owes its answer. If that relay's end-of-subtree answer was counted but the recipient's own was lost, the recipient waits on the unrelated hop, until the receipt's retry budget or deadline ends.
-  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; room sends with a `receiver` or `leader` receipt through a relay, over a bootstrap overlay.
-  - Removed by: Nothing planned.
-  - Source: [D25](decisions/alm/d1-d476.md#d25) as amended by #1198 and [D1118](decisions/alm/d962-onwards.md#d1118); "addresses no complete hop while another hop still owes ..." and "addresses every complete hop over a bootstrap overlay when no hop still owes the missing recipient" in [`web-rtc-overlay-missing-recipient-repair.test.ts`](../packages/tests/shared/multicast/web-rtc-overlay-missing-recipient-repair.test.ts). Ruled 2026-12-18: "Keep as a stated limit (Recommended)".
 
 ## Receipts
 
@@ -416,6 +412,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `rtc`, `rtc-with-ws-fallback`; granted topics (preview).
   - Removed by: Nothing planned.
   - Source: [API reference, WS And RTC Messages](rallar-api-reference.md#ws-and-rtc-messages), the **Limits:** paragraph on receipted peer sends (#992). Ruled 2026-11-27: state the other three as limits. [T2]
+- **Stated limit for 1.0.** Over RTC, before a room has a server layout (a bootstrap overlay), the retry for a missing recipient goes back to a relay that already completed only once no other next hop still owes its answer. So when a recipient behind that relay got the message but its answer was lost, the receipt can end with that recipient unconfirmed. Read an unconfirmed recipient as unknown, not as lost, and send again only what is safe to receive twice.
+  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; room sends with a `receiver` or `leader` receipt through a relay, over a bootstrap overlay.
+  - Removed by: Nothing planned.
+  - Source: [D25](decisions/alm/d1-d476.md#d25) as amended by #1198 and [D1118](decisions/alm/d962-onwards.md#d1118); "addresses no complete hop while another hop still owes ..." and "addresses every complete hop over a bootstrap overlay when no hop still owes the missing recipient" in [`web-rtc-overlay-missing-recipient-repair.test.ts`](../packages/tests/shared/multicast/web-rtc-overlay-missing-recipient-repair.test.ts). Ruled 2026-12-18: "Keep as a stated limit (Recommended)".
 
 ## Capacity
 
@@ -483,10 +483,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every deployment.
   - Removed by: The first hosted rung, passed (1.0 criterion 5).
   - Source: [P1; 1.0 criterion 5]
-- **Stated limit for 1.0.** Four kinds of outbound commit still compete for one row per sender, whichever message they are about: a message's end, each ACK window, the first-hop wait's own commits and a repair hint's follow-up. When two of one sender's commits meet there, one loses and is tried again. This costs speed, not messages: the one measurement, on the browser's ordered-send path, saw a commit lost this way in 2 of 40 hold windows. What it costs the server is not measured.
+- **Stated limit for 1.0.** Many receipted messages from one sender at once slow each other down. Four kinds of commit still compete for one row per sender, although each is about one message: a message's end, each ACK window, the first-hop wait's own commits and a repair hint's follow-up. When two of one sender's commits meet there, one loses and is tried again. No lost message is attributed to it. The one measurement, on the browser's ordered-send path, saw a commit lost this way in 2 of 40 hold windows. What it costs the server is not measured. An application has nothing to do about it.
   - Applies to: Every carrier; browser senders and the WS server's own publications.
   - Removed by: Nothing planned. A measurement that shows the fence costing a production path reopens it.
-  - Source: [D1145](decisions/alm/d962-onwards.md#d1145); [`to-al-outbound-message-end-bundle.ts`](../packages/shared/alm/outbound/message-end/to-al-outbound-message-end-bundle.ts) (the message end, the only one of the four read in code for the ruling); #1231. Ruled 2026-12-22: "Not 1.0 work, state as a limit (Recommended)". [item 24]
+  - Source: [D1145](decisions/alm/d962-onwards.md#d1145); [`to-al-outbound-message-end-bundle.ts`](../packages/shared/alm/outbound/message-end/to-al-outbound-message-end-bundle.ts) (the message end); the inventory in [`alm-sender-control-path.md`](../plans/active/alm-sender-control-path.md), "Queue item 24"; #1231. Ruled 2026-12-22: "Not 1.0 work, state as a limit (Recommended)". [item 24]
 
 ## Carriers
 
@@ -591,10 +591,10 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: RTC signalling through the server (`rtc`, `rtc-with-ws-fallback`); two or more API processes on PostgreSQL.
   - Removed by: #1229's ownership view, which is not built yet and waits for #1224.
   - Source: #1229's stale-socket and simultaneous-reconnect scenarios, red on `main` as that pull request states them, not re-run here. Ruled 2026-12-22 ([D1148](decisions/alm/d962-onwards.md#d1148)): "Split: (a),(b) rows; (c),(d) limits (Recommended)".
-- **Stated limit for 1.0.** On several API processes, a state frame meant for a session's new connection can also be written to its old socket on another process, because the live send picks a socket by session and not by connection. Only that same session's old connection can get it. Since #1225 a process that has fenced itself writes no such frame once its sockets are closed; what is left is a process that was frozen and has resumed but not yet fenced itself, and one that runs late without failing its health check.
+- **Stated limit for 1.0.** On several API processes, a state frame meant for a session's new connection can also be written to its old socket on another process, because the live send picks a socket by session and not by connection. Only that same session's old connection can get it. Since #1225 a process that has fenced itself writes no such frame once its sockets are closed; what is left is every process that still holds the old socket open: a healthy one after a reconnect elsewhere (the entry above), one that was frozen and has resumed but not yet fenced itself, and one that runs late without failing its health check. A client that has reconnected should close its old socket and ignore what still arrives on it.
   - Applies to: `ws`; server state frames; two or more API processes on PostgreSQL.
-  - Removed by: The send-time connection check, part (a) of [D1136](decisions/alm/d962-onwards.md#d1136): ruled, not built. #1230 holds its readers; the writer waits for #1224 and a release of those readers.
-  - Source: `resolveLiveRecipients` in [`ws-queue-box-server-recipient-selection.ts`](../packages/shared/services/ws-queue-box-server/ws-queue-box-server-recipient-selection.ts); [`fenced-process-stale-socket-delivery.test.ts`](../packages/tests/api-v1/fenced-process-stale-socket-delivery.test.ts) (the part #1225 closed). Before #1225 the old socket got 4 to 5 messages in each of 3 runs, 2 of them state updates; none was seen before the fence. Ruled 2026-12-22 ([D1148](decisions/alm/d962-onwards.md#d1148)): "Split: (a),(b) rows; (c),(d) limits (Recommended)".
+  - Removed by: The send-time connection check, part (a) of [D1136](decisions/alm/d962-onwards.md#d1136): ruled, not built. Its readers are on `main` (#1230, [D1140](decisions/alm/d962-onwards.md#d1140)) and refuse nothing; the writer waits for #1224 and a release that carries the readers.
+  - Source: `resolveLiveRecipients` in [`ws-queue-box-server-recipient-selection.ts`](../packages/shared/services/ws-queue-box-server/ws-queue-box-server-recipient-selection.ts); [`fenced-process-stale-socket-delivery.test.ts`](../packages/tests/api-v1/fenced-process-stale-socket-delivery.test.ts) (the part #1225 closed). A scratch case of that test on 2026-12-22 (#1240), not kept, with two healthy processes: the old open socket and the new one both got the state frame. Before #1225 the old socket got 4 to 5 messages in each of 3 runs, 2 of them state updates; none was seen before the fence. Ruled 2026-12-22 ([D1148](decisions/alm/d962-onwards.md#d1148)): "Split: (a),(b) rows; (c),(d) limits (Recommended)".
 
 ## Upgrade skew
 
@@ -962,6 +962,7 @@ Each line names the open pull request and the entries on this page it changes. N
   counted too.
 - #1234 adds the entries on a logged-out session's socket under
   [Delivery and repeats](#delivery-and-repeats).
+- #1237 changes the claim-renewal entry too.
 - #1229's ownership view, not built yet, is to remove the entry under [Carriers](#carriers) on a
   signal that reaches every socket of one session.
 

@@ -1158,9 +1158,10 @@ and it has no status list.
 - A latest-wins recipient left out of the frame that superseded its last
   recorded sequence keeps that prior at its next frame: the RTC origin's
   admission reads only the messages it newly supersedes (item 29, D795 (a)), so
-  if its copy of that sequence was never sent it asks the gap and stalls until
-  resync or expiry. It needs an audience change on a latest-wins track; a
-  scratch test on 2026-12-22 showed the false gap, and no test is kept. It is
+  if its copy of that sequence was never sent it asks the gap three times and
+  waits out its bounded hold, 7 to 10.5 s. It needs an audience change on a latest-wins track; a
+  scratch test on 2026-12-22 showed the false gap and the wait (7.6 and
+  10.1 s), and no test is kept. It is
   on the limits page ("Ordering"), "Stated; not ruled". A fix reads the
   superseded message at the recipient's recorded sequence through the track's message rows.
 - A server-originated send whose latest-wins comes only from server QoS provider
@@ -1194,13 +1195,8 @@ and it has no status list.
   through the message-end bundle, each ACK window, a first-hop wait's own
   commits and a repair hint's follow-up (stated as a limit, D1145; #1200 took
   the fence off the not-yet-in-sync retry schedule). A server publication's own
-  receipt windows so keep competing for the server's version row. The lever: the same read-derived rule for those commits.
-- A stray `nack-retry`: the not-yet-in-sync schedule is fenced against an end
-  only through the sender's version, and an end made by a control, or by a
-  dispatch that completes its receipt and fences no sender, does not move it.
-  So one retry can be scheduled for a message that just ended; its dispatch
-  answers `message-ended`, writes nothing, and the retry record expires.
-  Accepted; the lever is the schedule fenced on the message's version.
+  receipt windows so keep competing for the server's version row. The lever:
+  the same read-derived rule for those commits.
 - Three levers for the receipts' delivery measured or weighed and set aside:
   delivering receipts from the receipt record's own work rows, which needs a
   cluster notice and an at-least-once rule of its own for the ended work row;
