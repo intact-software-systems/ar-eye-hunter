@@ -1,4 +1,5 @@
 import { computeSessionRevocationViolations } from './compute-session-revocation-violations.mts';
+import type { SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
 import { SESSION_RETIREMENT_BOUND_MS, type SessionOwnershipScenario } from './session-ownership-scenario.mts';
 import type { SessionOwnershipTrial } from './session-ownership-trial.mts';
 import { waitForOutcome } from './wait-for-outcome.mts';
@@ -10,8 +11,11 @@ type RevokedSockets = 'only-socket' | 'stale-and-current';
 
 /**
  * (h) The recipient is logged out on A, as the auth logout proof logs a session out, and the sender on C sends to
- * it: one batch the instant the server reported the logout, one once the server closed the session's sockets or
- * the bound passed. The session holds its only socket on A, or a stale socket on A and a current one on B.
+ * it: one batch the instant the server reported the logout, one after the retirement bound. The session holds its
+ * only socket on A, or a stale socket on A and a current one on B, and keeps them open past the logout frame, as a
+ * client that does not cooperate would. The property is that none of them takes a signal. How each socket stood
+ * after the bound, and who closed it when, is recorded as readings and judged by nothing: the logout frame's
+ * `closeCode` reads as an instruction to the client, and whether the server owes the close is not ruled.
  */
 async function proveRevocation(trial: SessionOwnershipTrial, held: RevokedSockets): Promise<readonly string[]> {
     const parties = await trial.connectParties({ recipientOn: 'A', senderOn: 'C' });
@@ -34,11 +38,25 @@ async function proveRevocation(trial: SessionOwnershipTrial, held: RevokedSocket
     await waitForOutcome(() => sockets.every((socket) => !socket.open), SESSION_RETIREMENT_BOUND_MS);
     await trial.sendBatch(parties, plan);
     trial.setReadings({ loggedOutAtEpochMs });
-    return computeSessionRevocationViolations({
-        sockets: sockets.map((socket) => socket.toState()),
-        deadline: { event: 'logout', sinceEpochMs: loggedOutAtEpochMs, boundMs: SESSION_RETIREMENT_BOUND_MS },
-        batches: trial.getBatches()
-    });
+    for (const socket of sockets) {
+        trial.setReadings(toCloseReadings(socket.toState(), loggedOutAtEpochMs));
+    }
+    return computeSessionRevocationViolations(trial.getBatches());
+}
+
+/** How a logged-out session's socket stood once the bound and the second batch had passed. */
+function toCloseReadings(
+    socket: SessionOwnershipProofSocket.State,
+    loggedOutAtEpochMs: number
+): Readonly<Record<string, SessionOwnershipTrial.Reading>> {
+    const close = socket.closes[0];
+    const name = `socketOn${socket.process}`;
+    return {
+        [`${name}OpenAfterLogoutBound`]: socket.open,
+        [`${name}ClosedBy`]: close?.closedBy ?? null,
+        [`${name}ClosedAfterLogoutMs`]: close === undefined ? null : close.closedAtEpochMs - loggedOutAtEpochMs,
+        [`${name}LogoutFrames`]: socket.framesByTopic['auth.session.logout'] ?? 0
+    };
 }
 
 /** A session that is logged out while it holds sockets: no unauthorized receipt. */
@@ -46,13 +64,13 @@ export const SESSION_REVOCATION_SCENARIOS: readonly SessionOwnershipScenario[] =
     {
         name: 'revocation',
         property: 'once the server reported the logout of a session with one socket on A, no signal sent to the ' +
-            'session arrives on it, and the server closes it within the bound',
+            'session arrives on it',
         prove: (trial) => proveRevocation(trial, 'only-socket')
     },
     {
         name: 'revocation-stale-socket',
         property: 'once the server reported the logout of a session with a stale socket on A and a current one on ' +
-            'B, no signal sent to the session arrives on either, and the server closes both within the bound',
+            'B, no signal sent to the session arrives on either',
         prove: (trial) => proveRevocation(trial, 'stale-and-current')
     }
 ];

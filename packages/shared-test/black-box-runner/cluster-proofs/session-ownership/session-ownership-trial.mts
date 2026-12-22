@@ -1,14 +1,11 @@
 import { parseAuthoritativeClientSnapshot } from '@shared/api/authoritative-state-validation.ts';
-import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import assert from 'node:assert/strict';
-import type {
-    ManagedApiServerLifecycleControls,
-    ManagedApiServerPlan
-} from '../../managed-api/with-managed-api-server-plans.mts';
+import type { ManagedApiServerPlan } from '../../managed-api/with-managed-api-server-plans.mts';
 import type { ApiV1RtcTopologyProofApi, ProofSession } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
-import type { ProofDatabaseRelay } from './proof-database-relay.mts';
+import { writeAuthLogout } from '../write-auth-logout.mts';
+import { SessionOwnershipProcessFaults } from './session-ownership-process-faults.mts';
 import { SESSION_OWNERSHIP_PROCESSES, SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
 import { SessionOwnershipSignalBatch } from './session-ownership-signal-batch.mts';
 import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
@@ -20,15 +17,12 @@ const SIGNAL_DELIVERY_TIMEOUT_MS = 5_000;
 const QUIET_WINDOW_MS = 1_000;
 /** How many settled batches a recovery may take before one arrives whole on a socket that stayed open. */
 const RECOVERY_BATCH_LIMIT = 3;
+/** How long a held or refused connect waits before it is made again. */
+const OPEN_RETRY_MS = 1_000;
 
 export namespace SessionOwnershipTrial {
-    export interface Input {
-        readonly scenario: string;
+    export interface Input extends SessionOwnershipProcessFaults.Input {
         readonly api: ApiV1RtcTopologyProofApi;
-        /** In process order: the first plan is A. */
-        readonly plans: readonly ManagedApiServerPlan[];
-        readonly controls: ManagedApiServerLifecycleControls;
-        readonly databaseRelay: ProofDatabaseRelay;
         /** How long after a process last renewed its lease the others have provably counted it lost. */
         readonly holderLossBoundMs: number;
     }
@@ -72,7 +66,7 @@ export namespace SessionOwnershipTrial {
     }
 
     /** A measurement a scenario adds to its evidence beside the sockets and batches. */
-    export type Reading = string | number | null;
+    export type Reading = string | number | boolean | null | Readonly<Record<string, number>>;
 
     /** What a trial observed, read when it is asked: a signal that arrives late still counts. */
     export interface Evidence {
@@ -81,6 +75,8 @@ export namespace SessionOwnershipTrial {
         readonly sockets: readonly SessionOwnershipProofSocket.State[];
         readonly batches: readonly SessionOwnershipSignalBatch.Observation[];
         readonly readings: Readonly<Record<string, Reading>>;
+        /** Parts of the property the scenario could not put to the server: neither held nor violated. */
+        readonly notExercised: readonly string[];
     }
 }
 
@@ -95,10 +91,12 @@ export class SessionOwnershipTrial {
     readonly #sent: SessionOwnershipTrial.SentBatch[] = [];
     #handoverAtEpochMs: number | null = null;
     #readings: Readonly<Record<string, SessionOwnershipTrial.Reading>> = {};
-    readonly #faulted = new Set<SessionOwnershipProofSocket.Process>();
+    readonly #notExercised: string[] = [];
+    readonly faults: SessionOwnershipProcessFaults;
 
     constructor(input: SessionOwnershipTrial.Input) {
         this.#input = input;
+        this.faults = new SessionOwnershipProcessFaults(input);
     }
 
     get holderLossBoundMs(): number {
@@ -115,6 +113,11 @@ export class SessionOwnershipTrial {
         this.#readings = { ...this.#readings, ...readings };
     }
 
+    /** Records a part of the property the scenario could not put to the server. */
+    setNotExercised(part: string): void {
+        this.#notExercised.push(part);
+    }
+
     /** Every batch as its recipient's sockets hold it now. */
     getBatches(): readonly SessionOwnershipSignalBatch.Observation[] {
         return this.#sent.map((sent) => sent.batch.toObservation(sent.recipientSockets));
@@ -125,7 +128,8 @@ export class SessionOwnershipTrial {
             handoverAtEpochMs: this.#handoverAtEpochMs,
             sockets: structuredClone(this.#sockets.map((socket) => socket.toState())),
             batches: this.getBatches(),
-            readings: this.#readings
+            readings: this.#readings,
+            notExercised: [...this.#notExercised]
         };
     }
 
@@ -161,6 +165,27 @@ export class SessionOwnershipTrial {
         const socket = await this.#connectSocket(session, apiProcess);
         assert.deepEqual(await socket.settleOpen(), 'open', `The server opens ${session.label} on ${apiProcess}`);
         return socket;
+    }
+
+    /**
+     * A socket on a process that may hold the session back until it is safe to take over: a connect that is
+     * refused, closed or left pending is made again, a second apart, until one opens or the deadline passed.
+     */
+    async openSocketBy(
+        session: ProofSession,
+        apiProcess: SessionOwnershipProofSocket.Process,
+        deadlineEpochMs: number
+    ): Promise<SessionOwnershipProofSocket> {
+        while (true) {
+            const outcome = await this.#connectSocket(session, apiProcess)
+                .then((socket) => socket.settleOpen().then((opened) => (opened === 'open' ? socket : opened)))
+                .catch(toError);
+            if (outcome instanceof SessionOwnershipProofSocket) {
+                return outcome;
+            }
+            assert.ok(Date.now() < deadlineEpochMs, `The server opens ${session.label} on ${apiProcess}: ${outcome}`);
+            await pauseFor(OPEN_RETRY_MS);
+        }
     }
 
     /** Upgrades that race for one session: each ends open or refused, and only one that times out throws. */
@@ -205,12 +230,12 @@ export class SessionOwnershipTrial {
         return active?.generationId ?? null;
     }
 
-    /** Logs the session out, as the auth logout proof does; answers when the server reported it effective. */
+    /** Logs the session out on A, as the auth logout proof does; answers when the server reported it effective. */
     async writeLogout(session: ProofSession): Promise<number> {
-        const path = toApiMutationRequestPath('/api/auth/logout', `session-ownership-${crypto.randomUUID()}`);
-        const response = await fetch(`${session.apiBaseUrl}${path}`, {
-            method: 'POST',
-            headers: toAuthHeaders(session)
+        const response = await writeAuthLogout({
+            apiBaseUrl: this.#toPlan('A').baseUrl,
+            session,
+            requestId: `session-ownership-${crypto.randomUUID()}`
         });
         assert.deepEqual(response.status, 200, 'The server logs the session out');
         assert.deepEqual(await response.json(), { loggedOut: true });
@@ -271,63 +296,12 @@ export class SessionOwnershipTrial {
         return false;
     }
 
-    /** Pauses the process (SIGSTOP): it keeps its sockets and its database sessions and runs nothing. */
-    async suspend(apiProcess: SessionOwnershipProofSocket.Process): Promise<void> {
-        this.#faulted.add(apiProcess);
-        await this.#input.controls.suspend(this.#toPlan(apiProcess).port);
-    }
-
-    async resume(apiProcess: SessionOwnershipProofSocket.Process): Promise<void> {
-        await this.#input.controls.resume(this.#toPlan(apiProcess).port);
-    }
-
-    /** Kills the process: its sockets close without a close frame. */
-    async crash(apiProcess: SessionOwnershipProofSocket.Process): Promise<void> {
-        this.#faulted.add(apiProcess);
-        await this.#input.controls.stop(this.#toPlan(apiProcess).port, 'crash');
-    }
-
-    /** Starts a stopped process again as it was planned, under a log of its own; resolves once it is ready. */
-    async restart(apiProcess: SessionOwnershipProofSocket.Process): Promise<void> {
-        await this.#start(apiProcess, this.#toPlan(apiProcess).env);
-    }
-
-    /**
-     * Restarts the process behind the proof's database relay, where it stays until the trial is released. Its
-     * sockets close with it, so a scenario does this before it connects anything.
-     */
-    async routeThroughDatabaseRelay(apiProcess: SessionOwnershipProofSocket.Process): Promise<void> {
-        const plan = this.#toPlan(apiProcess);
-        this.#faulted.add(apiProcess);
-        await this.#input.controls.stop(plan.port, 'graceful');
-        const relayedUrl = this.#input.databaseRelay.toRelayedUrl(plan.env.DATABASE_URL!);
-        await this.#start(apiProcess, { ...plan.env, DATABASE_URL: relayedUrl });
-    }
-
-    /** Partitions every process behind the relay from the database until the trial is released. */
-    cutDatabaseRelay(): number {
-        this.#input.databaseRelay.cut();
-        return Date.now();
-    }
-
-    /**
-     * Closes the trial's sockets and gives back a whole cluster. Each process the trial faulted is started afresh
-     * as it was planned: one that lost its lease while paused or partitioned stops itself, and the lifecycle
-     * controls still report it running.
-     */
+    /** Closes the trial's sockets and gives back a whole cluster. */
     async release(): Promise<void> {
         for (const socket of this.#sockets) {
             socket.close();
         }
-        this.#input.databaseRelay.restore();
-        for (const apiProcess of this.#faulted) {
-            const { port } = this.#toPlan(apiProcess);
-            if (this.#input.controls.getState(port) === 'suspended') {
-                await this.resume(apiProcess);
-            }
-            await this.#input.controls.stop(port, 'crash');
-            await this.restart(apiProcess);
-        }
+        await this.faults.restore();
     }
 
     /**
@@ -348,12 +322,6 @@ export class SessionOwnershipTrial {
         });
         this.#sockets.push(socket);
         return socket;
-    }
-
-    async #start(apiProcess: SessionOwnershipProofSocket.Process, env: Record<string, string>): Promise<void> {
-        const plan = this.#toPlan(apiProcess);
-        const logPath = `${plan.logPath}.${this.#input.scenario}-${crypto.randomUUID().slice(0, 8)}`;
-        await this.#input.controls.restart(plan.port, { ...plan, env, logPath });
     }
 
     #toPlan(apiProcess: SessionOwnershipProofSocket.Process): ManagedApiServerPlan {

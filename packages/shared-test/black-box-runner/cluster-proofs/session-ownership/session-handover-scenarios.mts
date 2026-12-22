@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { computeSessionOwnershipViolations } from './compute-session-ownership-violations.mts';
 import { readSessionGeneration } from './read-session-generation.mts';
+import type { SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
 import { SESSION_RETIREMENT_BOUND_MS, type SessionOwnershipScenario } from './session-ownership-scenario.mts';
 import type { SessionOwnershipTrial } from './session-ownership-trial.mts';
 import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
@@ -85,7 +86,8 @@ async function proveDelayedClose(trial: SessionOwnershipTrial): Promise<readonly
         trial,
         session,
         readOn: 'A',
-        earlierGeneration: null
+        earlierGeneration: null,
+        deadlineEpochMs: Date.now() + SESSION_RETIREMENT_BOUND_MS
     });
     const successor = await trial.openSocket(session, 'B');
     const handoverAtEpochMs = trial.setHandover();
@@ -93,17 +95,10 @@ async function proveDelayedClose(trial: SessionOwnershipTrial): Promise<readonly
         trial,
         session,
         readOn: 'A',
-        earlierGeneration: activeGenerationOnPredecessor
+        earlierGeneration: activeGenerationOnPredecessor,
+        deadlineEpochMs: handoverAtEpochMs + SESSION_RETIREMENT_BOUND_MS
     });
-    predecessor.close('session-ownership-late-close');
-    const closed = await waitForOutcome(() => predecessor.closes.length > 0, LATE_CLOSE_EVENT_TIMEOUT_MS);
-    assert.ok(closed, 'The late close of the socket on A reaches the proof');
-    assert.deepEqual(
-        predecessor.closes[0]?.closedBy,
-        'proof',
-        'The proof, not the server, closes the socket on A late'
-    );
-    await pauseFor(LATE_CLOSE_SETTLE_MS);
+    await closeLate(predecessor);
     const lateClose = {
         activeGenerationOnPredecessor,
         activeGenerationBeforeClose,
@@ -120,6 +115,19 @@ async function proveDelayedClose(trial: SessionOwnershipTrial): Promise<readonly
         recovered,
         lateClose
     });
+}
+
+/** The proof's own close of the earlier socket, and the time the server has to run its disconnect. */
+async function closeLate(predecessor: SessionOwnershipProofSocket): Promise<void> {
+    predecessor.close('session-ownership-late-close');
+    const closed = await waitForOutcome(() => predecessor.closes.length > 0, LATE_CLOSE_EVENT_TIMEOUT_MS);
+    assert.ok(closed, 'The late close of the socket on A reaches the proof');
+    assert.deepEqual(
+        predecessor.closes[0]?.closedBy,
+        'proof',
+        'The proof, not the server, closes the socket on A late'
+    );
+    await pauseFor(LATE_CLOSE_SETTLE_MS);
 }
 
 /** A session that moves between running processes: nothing is faulted, only the client's sockets move. */

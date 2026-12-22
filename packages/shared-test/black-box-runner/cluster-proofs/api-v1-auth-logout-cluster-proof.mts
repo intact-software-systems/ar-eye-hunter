@@ -8,7 +8,6 @@ import {
     decodeWsOutboxProvenance,
     type WsOutboxProvenance
 } from '@shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts';
-import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 import {
     parseApiV1BlackBoxArgs,
     toApiV1BlackBoxEnvironment,
@@ -21,6 +20,7 @@ import { startManagedApiServer, stopManagedApiServer } from '../managed-api/api-
 import { withManagedApiServerPlans, type ManagedApiServerPlan } from '../managed-api/with-managed-api-server-plans.mts';
 import { ApiV1RtcTopologyProofApi, type ProofSession } from '../topology-replay/api-v1-rtc-topology-proof-api.mts';
 import { PlainClusterProofSocket, writeClusterProofSocketTarget } from './cluster-proof-socket.mts';
+import { writeAuthLogout } from './write-auth-logout.mts';
 
 interface LogoutClusterScenario {
     readonly plans: readonly ManagedApiServerPlan[];
@@ -96,10 +96,7 @@ async function assertLogoutClusterDelivery(scenario: LogoutClusterScenario): Pro
     const requestId = `auth-logout-proof-${crypto.randomUUID()}`;
     try {
         const delivery = target.waitForFrame((frame) => frame.route.topicId === 'auth.session.logout');
-        const response = await fetch(`${primary.baseUrl}${toApiMutationRequestPath('/api/auth/logout', requestId)}`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${recipient.accessToken}`, 'x-client-id': recipient.clientId }
-        });
+        const response = await writeAuthLogout({ apiBaseUrl: primary.baseUrl, session: recipient, requestId });
         assert.deepEqual(response.status, 200);
         assert.deepEqual(await response.json(), { loggedOut: true });
         const frame = await delivery;

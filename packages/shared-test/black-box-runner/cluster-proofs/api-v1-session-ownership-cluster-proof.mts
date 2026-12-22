@@ -4,6 +4,8 @@ import { SessionOwnershipClusterScenario } from './session-ownership/session-own
 async function runSessionOwnershipClusterProof(): Promise<void> {
     const artifactDir = await runManagedClusterProof({
         applicationNamePrefix: 'session-ownership-proof',
+        // The faulted process must hold the work a production process holds: see the process fault scenarios.
+        queueWorkers: 'every-process',
         runScenario: (scenario) => new SessionOwnershipClusterScenario(scenario).run()
     });
     console.log(

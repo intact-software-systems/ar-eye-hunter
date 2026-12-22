@@ -1,4 +1,5 @@
 import { toError } from '@shared/resilience/to-error.ts';
+import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { ApiV1RtcTopologyProofApi } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
 import type { ManagedClusterProof } from '../run-managed-cluster-proof.mts';
@@ -11,12 +12,14 @@ import { SessionOwnershipTrial } from './session-ownership-trial.mts';
 import { SESSION_PROCESS_FAULT_SCENARIOS } from './session-process-fault-scenarios.mts';
 import { SESSION_REVOCATION_SCENARIOS } from './session-revocation-scenarios.mts';
 
-/** The partition comes last: it leaves B behind the proof's database relay for the rest of the run. */
 const SCENARIOS: readonly SessionOwnershipScenario[] = [
     ...SESSION_HANDOVER_SCENARIOS,
     ...SESSION_REVOCATION_SCENARIOS,
     ...SESSION_PROCESS_FAULT_SCENARIOS
 ];
+
+/** Names, comma-separated, of the scenarios to carry out; unset, every scenario is. For repeating one by hand. */
+const SCENARIO_FILTER_VARIABLE = 'SESSION_OWNERSHIP_SCENARIOS';
 
 export namespace SessionOwnershipClusterScenario {
     export type Input = Pick<ManagedClusterProof.ScenarioInput, 'plans' | 'controls' | 'databaseUrl' | 'artifactDir'>;
@@ -25,9 +28,9 @@ export namespace SessionOwnershipClusterScenario {
         readonly scenario: string;
         readonly property: string;
         readonly wallMs: number;
-        /** Why the scenario could not be carried out, which judges nothing; `null` when it ran to its end. */
+        /** Why the scenario could not be carried out or the cluster given back; `null` when both went to their end. */
         readonly setupFailure: string | null;
-        /** Each way the observations depart from the property; none when it holds or the setup failed. */
+        /** Each way the observations depart from the property; none when it holds or nothing was judged. */
         readonly violations: readonly string[];
     }
 }
@@ -38,7 +41,11 @@ export namespace SessionOwnershipClusterScenario {
  * each signal once, a process that was paused or partitioned past its lease sends nothing more to the socket it
  * held, and a logged-out session receives nothing. A signal sent while a route is uncertain may be dropped.
  * Every scenario is carried out and recorded, a thrown setup failure included; the run fails afterwards, naming
- * each property that did not hold and each scenario that could not be carried out.
+ * each property that did not hold and each scenario that could not be carried out or is missing from the results.
+ * A logged-out session's socket that the server leaves open is recorded, not judged: that close is not ruled.
+ *
+ * Every process runs the queue workers, as in production. With them on A alone, a paused process resumed past its
+ * lease stops within milliseconds and writes nothing, which hides what it writes when it holds work.
  *
  * Lost or reordered ownership notices are not stated here. No process tells another that a session moved, so
  * there is no notice to lose, and the managed faults stop, suspend or cut the database sessions of a whole
@@ -61,11 +68,12 @@ export class SessionOwnershipClusterScenario {
     }
 
     async run(): Promise<void> {
-        const databaseRelay = await ProofDatabaseRelay.open(this.#input.databaseUrl);
-        const holderLossBoundMs = await readWsConnectionHolderLossBoundMs();
+        const scenarios = resolveScenarios(process.env[SCENARIO_FILTER_VARIABLE]);
         const results: SessionOwnershipClusterScenario.Result[] = [];
+        const databaseRelay = await ProofDatabaseRelay.open(this.#input.databaseUrl);
         try {
-            for (const scenario of SCENARIOS) {
+            const holderLossBoundMs = await readWsConnectionHolderLossBoundMs();
+            for (const scenario of scenarios) {
                 const { plans, controls } = this.#input;
                 const trial = new SessionOwnershipTrial({
                     scenario: scenario.name,
@@ -75,76 +83,110 @@ export class SessionOwnershipClusterScenario {
                     databaseRelay,
                     holderLossBoundMs
                 });
-                results.push(await judgeScenario(scenario, trial));
-                console.log(`${toVerdict(results.at(-1)!)}: ${scenario.name}: ${scenario.property}`);
+                const result = await judgeScenario(scenario, trial);
+                results.push(result);
+                console.log(`${toVerdict(result)}: ${scenario.name}: ${scenario.property}`);
             }
         }
         finally {
-            await this.#writeEvidence(results);
-            await databaseRelay.close();
+            await this.#writeEvidence(scenarios, results).finally(() => databaseRelay.close());
         }
-        const failures = results.filter((result) => toVerdict(result) !== 'PASS');
-        if (failures.length > 0) {
-            throw new Error(toFailureReport(failures, results.length));
+        const report = toFailureReport(scenarios, results);
+        if (report !== null) {
+            throw new Error(report);
         }
     }
 
-    async #writeEvidence(results: readonly SessionOwnershipClusterScenario.Result[]): Promise<void> {
+    async #writeEvidence(
+        scenarios: readonly SessionOwnershipScenario[],
+        results: readonly SessionOwnershipClusterScenario.Result[]
+    ): Promise<void> {
         const processes = this.#input.plans.map((plan, index) => ({
             process: SESSION_OWNERSHIP_PROCESSES[index],
             port: plan.port
         }));
-        const status = results.every((result) => toVerdict(result) === 'PASS') ? 'passed' : 'failed';
+        const expectedScenarios = scenarios.map((scenario) => scenario.name);
+        const status = toFailureReport(scenarios, results) === null ? 'passed' : 'failed';
         await writeFile(
             `${this.#input.artifactDir}/session-ownership-cluster-proof.json`,
-            JSON.stringify({ status, processes, results }, null, 2)
+            JSON.stringify({ status, processes, expectedScenarios, results }, null, 2)
         );
     }
 }
 
+/** The scenarios a filter names, in the proof's order; a name the proof does not have is a mistake in the filter. */
+function resolveScenarios(filter: string | undefined): readonly SessionOwnershipScenario[] {
+    if (filter === undefined || filter.trim() === '') {
+        return SCENARIOS;
+    }
+    const names = filter.split(',').map((name) => name.trim());
+    const unknown = names.filter((name) => SCENARIOS.every((scenario) => scenario.name !== name));
+    assert.deepEqual(unknown, [], `${SCENARIO_FILTER_VARIABLE} names only scenarios of the proof`);
+    return SCENARIOS.filter((scenario) => names.includes(scenario.name));
+}
+
 /**
  * Carries one scenario out; whatever it throws becomes its recorded setup failure, so the next still runs. The
- * evidence is read once the scenario ended and before its sockets are released.
+ * evidence is read once the scenario ended and before its sockets are released. A cluster that could not be given
+ * back whole is a setup failure of the scenario that left it so.
  */
 async function judgeScenario(
     scenario: SessionOwnershipScenario,
     trial: SessionOwnershipTrial
 ): Promise<SessionOwnershipClusterScenario.Result> {
     const startedAtEpochMs = Date.now();
-    let violations: readonly string[] = [];
-    let setupFailure: string | null = null;
-    try {
-        violations = await scenario.prove(trial);
-    }
-    catch (error) {
-        setupFailure = toError(error).message;
-    }
+    const failures: string[] = [];
+    const violations = await scenario.prove(trial).catch((error: unknown) => {
+        failures.push(toError(error).message);
+        return [];
+    });
     const evidence = trial.toEvidence();
-    await trial.release();
+    await trial.release().catch((error: unknown) => {
+        failures.push(`the cluster was not given back whole: ${toError(error).message}`);
+    });
     return {
         scenario: scenario.name,
         property: scenario.property,
         wallMs: Date.now() - startedAtEpochMs,
         ...evidence,
-        setupFailure,
+        setupFailure: failures.length === 0 ? null : failures.join('; '),
         violations
     };
 }
 
-function toVerdict(result: SessionOwnershipClusterScenario.Result): 'PASS' | 'FAIL' | 'SETUP FAILED' {
+type Verdict = 'PASS' | 'PASS, PART NOT EXERCISED' | 'FAIL' | 'SETUP FAILED';
+
+function toVerdict(result: SessionOwnershipClusterScenario.Result): Verdict {
+    if (result.violations.length > 0) {
+        return 'FAIL';
+    }
     if (result.setupFailure !== null) {
         return 'SETUP FAILED';
     }
-    return result.violations.length === 0 ? 'PASS' : 'FAIL';
+    return result.notExercised.length === 0 ? 'PASS' : 'PASS, PART NOT EXERCISED';
 }
 
-function toFailureReport(failures: readonly SessionOwnershipClusterScenario.Result[], scenarioCount: number): string {
+/**
+ * Names each property that did not hold, each scenario that could not be carried out or is missing from the
+ * results, and each part that was not exercised; `null` when no scenario failed. A part not exercised is named
+ * and fails nothing.
+ */
+function toFailureReport(
+    scenarios: readonly SessionOwnershipScenario[],
+    results: readonly SessionOwnershipClusterScenario.Result[]
+): string | null {
+    const missing = scenarios.filter((scenario) => results.every((result) => result.scenario !== scenario.name));
+    const failures = results.filter((result) => result.violations.length > 0 || result.setupFailure !== null);
+    if (missing.length + failures.length === 0) {
+        return null;
+    }
     return [
-        `${failures.length} of ${scenarioCount} session ownership scenarios did not pass:`,
-        ...failures.flatMap((failure) =>
-            failure.setupFailure === null
-                ? failure.violations.map((violation) => `  ${failure.scenario}: property violated: ${violation}`)
-                : [`  ${failure.scenario}: setup failed, nothing judged: ${failure.setupFailure}`]
-        )
+        `${missing.length + failures.length} of ${scenarios.length} session ownership scenarios did not pass:`,
+        ...missing.map((scenario) => `  ${scenario.name}: not carried out, nothing judged`),
+        ...results.flatMap((result) => [
+            ...result.violations.map((violation) => `  ${result.scenario}: property violated: ${violation}`),
+            ...(result.setupFailure === null ? [] : [`  ${result.scenario}: setup failed: ${result.setupFailure}`]),
+            ...result.notExercised.map((part) => `  ${result.scenario}: not exercised: ${part}`)
+        ])
     ].join('\n');
 }

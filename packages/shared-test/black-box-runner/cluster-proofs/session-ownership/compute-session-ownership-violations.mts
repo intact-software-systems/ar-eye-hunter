@@ -14,7 +14,7 @@ export interface SessionOwnershipLateCloseReading {
 
 /** The event that retires a socket, when it happened on the proof's clock, and how long the server has from it. */
 export interface SessionOwnershipRetirementDeadline {
-    readonly event: 'handover' | 'resume' | 'partition' | 'logout';
+    readonly event: 'handover' | 'resume' | 'partition';
     readonly sinceEpochMs: number;
     readonly boundMs: number;
 }

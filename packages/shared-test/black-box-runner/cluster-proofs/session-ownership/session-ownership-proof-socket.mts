@@ -172,17 +172,13 @@ export class SessionOwnershipProofSocket extends ClusterProofSocket {
     }
 
     toState(): SessionOwnershipProofSocket.State {
-        const framesByTopic: Record<string, number> = {};
-        for (const frame of this.frames) {
-            framesByTopic[frame.route.topicId] = (framesByTopic[frame.route.topicId] ?? 0) + 1;
-        }
         return {
             label: this.policy.label,
             process: this.process,
             opened: this.#opened,
             open: this.open,
             closes: this.#closes,
-            framesByTopic
+            framesByTopic: computeFrameCountsByTopic(this.frames)
         };
     }
 
@@ -191,4 +187,12 @@ export class SessionOwnershipProofSocket extends ClusterProofSocket {
         this.#arrivalsEpochMs.push(this.policy.now());
         return Either.ofRight(true);
     }
+}
+
+export function computeFrameCountsByTopic(frames: readonly ALMessage[]): Readonly<Record<string, number>> {
+    const counts: Record<string, number> = {};
+    for (const frame of frames) {
+        counts[frame.route.topicId] = (counts[frame.route.topicId] ?? 0) + 1;
+    }
+    return counts;
 }
