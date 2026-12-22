@@ -7957,4 +7957,4 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none. The run is recorded in section 9 of
   `plans/active/alm-ws-ordered-hold-bound.md` on #1243.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
-  relayed by it; the pull request that adds this entry.
+  relayed by it; #1254.
