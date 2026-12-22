@@ -13,7 +13,7 @@ import { createPostgresSqlCall } from '../test-support/create-postgres-sql-call.
 import {
     createReceiptEndAppInbox,
     type ReceiptEndAppInbox,
-    type ReceiptEndOutcome
+    type ReceiptOutcome
 } from './receipt-end-app-inbox-prototype.ts';
 
 export const RECEIPT_END_INSTANCE_COUNT = 3;
@@ -27,7 +27,7 @@ export interface PostgresRoundTripCounts {
     transactions: number;
 }
 
-/** The rows of the three tables an `end` touches: live rows, and inserts and updates since the database was made. */
+/** The rows of the three tables a receipt command touches: live rows, and inserts and updates since the database was made. */
 export interface ReceiptEndRowCounts {
     readonly resourceInboxRows: number;
     readonly resourceInboxResultRows: number;
@@ -53,7 +53,7 @@ export interface ReceiptEndCluster {
 
 export interface ReceiptEndClusterInput {
     readonly delayMs: number;
-    readonly onAppInboxCommitted: (msgId: string, outcome: ReceiptEndOutcome) => void;
+    readonly onAppInboxCommitted: (msgId: string, outcome: ReceiptOutcome) => void;
     readonly onBackgroundCommitted: (commandId: string) => void;
     /** Wraps one instance's undelayed handle, for a statement trace; the identity elsewhere. */
     readonly toInstanceSql: (sql: PSqlSql) => PSqlSql;

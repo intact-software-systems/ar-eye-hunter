@@ -14,9 +14,11 @@ import {
 } from '@shared-server/rallar-system/app-inbox/handler/app-inbox-completion-computation.ts';
 import { createAppInboxHandlerRuntime } from '@shared-server/rallar-system/app-inbox/handler/app-inbox-handler-runtime.ts';
 import { registerApplicationQueueReaderTasks } from '@shared-server/rallar-system/middleware/rallar-middleware-queue-registration.ts';
-import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
+import { decodeJsonWireValue, type JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import type { ALReceiptRecordRef } from '@shared/alm/receipt-record/al-receipt-record-keys.ts';
+import type { ALReceiptRecordOpening } from '@shared/alm/receipt-record/al-receipt-record-rows.ts';
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
+import type { ALReceiptRecordConfirmationDto } from '@shared/alm/receipt-record/validate-al-receipt-record-confirmation.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { ResourceInboxCompletionNotifications } from '@shared/queuebox/resource-inbox/resource-inbox-completion-notifications.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
@@ -28,7 +30,11 @@ import { createApiV1MiddlewareResilience } from '../../../../../../apps/api-v1/s
 import { createPostgresSqlCall } from '../test-support/create-postgres-sql-call.ts';
 
 /** At most 36 characters; the low-level client requires the topic to equal an `app:` type. */
-const RECEIPT_END_TYPE = 'app:alm-receipt:end';
+const OPERATION_TYPES = {
+    open: 'app:alm-receipt:open',
+    count: 'app:alm-receipt:count',
+    end: 'app:alm-receipt:end'
+} as const satisfies Readonly<Record<ReceiptOperation, string>>;
 const BACKGROUND_TYPE = 'app:alm-receipt:background';
 const SERVICE_ID = 'receipt-end-measurement';
 
@@ -41,22 +47,38 @@ export const RECEIPT_END_APP_INBOX_DEFAULTS = {
     circuitBreaker: { failureThreshold: 10, openDurationMs: 10_000, resetDurationMs: 10_000, samplingDurationMs: 10_000 }
 } as const;
 
-export type ReceiptEndOutcome = 'ended' | 'head-absent' | 'not-due' | 'conflict';
+/** The record's three writes. */
+export type ReceiptOperation = 'open' | 'count' | 'end';
+
+export type ReceiptCommand =
+    | Readonly<{ operation: 'open'; opening: ALReceiptRecordOpening; }>
+    | Readonly<{ operation: 'count'; confirmation: ALReceiptRecordConfirmationDto; }>
+    | Readonly<{ operation: 'end'; ref: ALReceiptRecordRef; }>;
+
+export type ReceiptOutcome =
+    | 'opened'
+    | 'counted'
+    | 'ended'
+    | 'head-absent'
+    | 'not-due'
+    | 'conflict'
+    | 'invalid-opening'
+    | 'invalid-confirmation';
 
 export interface ReceiptEndAppInboxInput {
     /** The instance's handle: the record's reads, the queue and the AppInbox transaction all go through it. */
     readonly sql: PSqlSql;
     readonly namespace: string;
     readonly nowMs: () => number;
-    /** Called once the AppInbox transaction that ran a message's `end` has committed, on the instance that ran it. */
-    readonly onCommitted: (msgId: string, outcome: ReceiptEndOutcome) => void;
+    /** Called once a receipt command's transaction has committed and its operation has answered, on the instance that ran it. */
+    readonly onCommitted: (msgId: string, outcome: ReceiptOutcome) => void;
     /** Called once a background command's transaction has committed, on the instance that ran it. */
     readonly onBackgroundCommitted: (commandId: string) => void;
 }
 
 export interface ReceiptEndAppInbox {
-    /** One AppInbox command for one message's `end`; resolves when the command's queue row is committed. */
-    enqueue(ref: ALReceiptRecordRef): Promise<void>;
+    /** One AppInbox command for one write; resolves when the command's queue row is committed. */
+    enqueue(command: ReceiptCommand): Promise<void>;
     /**
      * One command of another kind on the same AppInbox, in a context of its own: a stand-in for the other mutations
      * that share its lane. It reads once outside its transaction and sends one statement inside it, which is less
@@ -68,13 +90,13 @@ export interface ReceiptEndAppInbox {
 }
 
 /**
- * A measurement prototype, not a product path: the receipt record's `end` as one AppInbox command per message, on
+ * A measurement prototype, not a product path: each of the receipt record's writes as one AppInbox command, on
  * AppInbox as api-v1 composes it (standing flight, engine wake on enqueue, retryable-conflict classification).
  *
- * The command's context is the message, so a message's commands run one at a time and messages run side by side. Its
- * request key is the message ref, so a second enqueue of the same `end` is the queue's duplicate. The handler reads
- * and computes outside the transaction with the record's own code, and the statements that code computed (the fenced
- * head and its `AL_RECEIPT_ENDED` work row) run inside AppInbox's transaction, with its result row and finalization.
+ * An `open`'s or an `end`'s context and request key are the message, a `count`'s the message and its recipient, so
+ * messages, and the recipients of one message, run side by side, and a second enqueue of the same write is the queue's
+ * duplicate. The handler runs the record's own code: its reads and its computation outside the transaction, and the
+ * statements it computed inside AppInbox's transaction, with the result row and the finalization.
  */
 export function createReceiptEndAppInbox(input: ReceiptEndAppInboxInput): ReceiptEndAppInbox {
     const { sql, namespace, nowMs } = input;
@@ -99,7 +121,7 @@ export function createReceiptEndAppInbox(input: ReceiptEndAppInboxInput): Receip
         resourceInboxRepository: queueInbox.entries,
         resourceInboxResultsRepository: results,
         serviceId: SERVICE_ID,
-        defaultTopicId: RECEIPT_END_TYPE,
+        defaultTopicId: OPERATION_TYPES.end,
         wakeOwningQueue
     });
     const handlerRuntime = createAppInboxHandlerRuntime({
@@ -109,31 +131,30 @@ export function createReceiptEndAppInbox(input: ReceiptEndAppInboxInput): Receip
         database: sql,
         serviceId: SERVICE_ID
     });
-    handlerRuntime.registry.registerHandler<ALReceiptRecordRef, JsonWireValue>({
-        type: RECEIPT_END_TYPE,
-        decodeCommand: decodeReceiptEndCommand,
-        encodeResult: (result) => result,
-        writeQueuedCommand: async (ref, context) => {
-            const computed = await computeReceiptEnd({ sql, namespace, nowMs }, ref);
-            const completionInput = {
-                ...handlerRuntime.transactionWriter.readCompletionFacts(context),
-                status: EntityStatus.COMPLETED,
-                durableResult: { outcome: computed.outcome }
-            } as const;
-            const completion = computeAppInboxCompletion(completionInput);
-            const issues = validateAppInboxCompletion(completionInput, completion);
-            if (issues.length > 0) {
-                throw new TypeError(`Receipt end completion is invalid: ${JSON.stringify(issues)}`);
+    for (const type of Object.values(OPERATION_TYPES)) {
+        handlerRuntime.registry.registerHandler<ReceiptCommand, JsonWireValue>({
+            type,
+            decodeCommand: decodeReceiptCommand,
+            encodeResult: (result) => result,
+            writeQueuedCommand: async (command, context) => {
+                const completionInput = {
+                    ...handlerRuntime.transactionWriter.readCompletionFacts(context),
+                    status: EntityStatus.COMPLETED,
+                    durableResult: { accepted: true }
+                } as const;
+                const completion = computeAppInboxCompletion(completionInput);
+                const issues = validateAppInboxCompletion(completionInput, completion);
+                if (issues.length > 0) {
+                    throw new TypeError(`Receipt command completion is invalid: ${JSON.stringify(issues)}`);
+                }
+                const outcome = await writeInAppInboxTransaction({ sql, namespace, nowMs }, command, async (write) => {
+                    await handlerRuntime.transactionWriter.writeComputedMutation(context, completion, write);
+                });
+                input.onCommitted(toReceiptCommandRef(command).msgId, outcome);
+                return completion.durableResult;
             }
-            const result = await handlerRuntime.transactionWriter.writeComputedMutation(
-                context,
-                completion,
-                async (transaction) => await computed.write?.(transaction)
-            );
-            input.onCommitted(ref.msgId, computed.outcome);
-            return result;
-        }
-    });
+        });
+    }
     handlerRuntime.registry.registerHandler<string, JsonWireValue>({
         type: BACKGROUND_TYPE,
         decodeCommand: (value) => String(value),
@@ -167,14 +188,17 @@ export function createReceiptEndAppInbox(input: ReceiptEndAppInboxInput): Receip
         appOutboxResilience: resilience.appOutbox
     });
     return {
-        enqueue: async (ref) => {
+        enqueue: async (command) => {
+            const { msgId } = toReceiptCommandRef(command);
+            const id = command.operation === 'count' ? `${msgId}:${command.confirmation.recipientPeerId}` : msgId;
+            const type = OPERATION_TYPES[command.operation];
             await queueEntryWriter.enqueue({
-                type: RECEIPT_END_TYPE,
-                topicId: RECEIPT_END_TYPE,
-                traceId: ref.msgId,
-                resourceId: ref.msgId,
-                contextId: ref.msgId,
-                data: { originPeerId: ref.originPeerId, msgId: ref.msgId }
+                type,
+                topicId: type,
+                traceId: msgId,
+                resourceId: id,
+                contextId: id,
+                data: decodeJsonWireValue(command)
             });
         },
         enqueueBackground: async (commandId) => {
@@ -192,41 +216,76 @@ export function createReceiptEndAppInbox(input: ReceiptEndAppInboxInput): Receip
     };
 }
 
-interface ComputedReceiptEnd {
-    readonly outcome: ReceiptEndOutcome;
-    /** The record's computed commit; absent when the record decided to write nothing. */
-    readonly write: PSqlTransactionWrite<void> | undefined;
-}
-
 /**
- * Runs the record's own `end` against a handle that answers its reads and keeps its one transaction instead of
- * opening it, so the caller runs exactly those statements in a transaction of its own. The record does nothing after
- * its write, so keeping the write back changes no read.
+ * Runs the record's own operation against a handle whose one transaction is AppInbox's: what the operation reads
+ * before its write it reads outside that transaction, its statements run inside it, and what it reads after its commit
+ * (the confirmations an `open` or a `count` answers with) it reads after that commit. An operation that writes nothing
+ * still completes its command. A write that failed is thrown past the record, which would answer it as a `conflict`,
+ * so AppInbox classifies it.
  */
-async function computeReceiptEnd(
+async function writeInAppInboxTransaction(
     dependencies: Pick<ReceiptEndAppInboxInput, 'sql' | 'namespace' | 'nowMs'>,
-    ref: ALReceiptRecordRef
-): Promise<ComputedReceiptEnd> {
+    command: ReceiptCommand,
+    writeMutation: (write: PSqlTransactionWrite<void>) => Promise<void>
+): Promise<ReceiptOutcome> {
     const { sql, namespace, nowMs } = dependencies;
-    const kept: PSqlTransactionWrite<void>[] = [];
-    const keeping: PSqlSql = Object.assign(createPostgresSqlCall(sql, sql), {
+    let written = false;
+    let failure: Error | undefined;
+    const handle: PSqlSql = Object.assign(createPostgresSqlCall(sql, sql), {
         begin: async <T>(write: PSqlTransactionWrite<T>): Promise<T> => {
-            kept.push(async (transaction) => void await write(transaction));
-            return undefined as T;
+            let value: T | undefined;
+            try {
+                await writeMutation(async (transaction) => {
+                    value = await write(transaction);
+                });
+            }
+            catch (error) {
+                failure = error as Error;
+                throw error;
+            }
+            written = true;
+            return value as T;
         }
     });
-    const backend = new PSqlAdmissionWorkBackend({ sql: keeping, namespace, nowMs });
-    const ended = await new ALReceiptRecord({ backend, namespace, nowMs }).end(ref);
-    return { outcome: ended.left === undefined ? 'ended' : ended.left.kind, write: kept[0] };
+    const backend = new PSqlAdmissionWorkBackend({ sql: handle, namespace, nowMs });
+    const outcome = await writeReceiptCommand(new ALReceiptRecord({ backend, namespace, nowMs }), command);
+    if (failure !== undefined) {
+        throw failure;
+    }
+    if (!written) {
+        await writeMutation(async () => {});
+    }
+    return outcome;
 }
 
-function decodeReceiptEndCommand(value: JsonWireValue): ALReceiptRecordRef {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-        throw new TypeError('Receipt end command must be an object');
+/** One operation on the record, as `main` runs it; both variants go through here. */
+export async function writeReceiptCommand(record: ALReceiptRecord, command: ReceiptCommand): Promise<ReceiptOutcome> {
+    switch (command.operation) {
+        case 'open':
+            return (await record.open(command.opening)).left?.kind ?? 'opened';
+        case 'count':
+            return (await record.count(command.confirmation)).left?.kind ?? 'counted';
+        case 'end':
+            return (await record.end(command.ref)).left?.kind ?? 'ended';
     }
-    const { originPeerId, msgId } = value as Readonly<Record<string, JsonWireValue>>;
-    if (typeof originPeerId !== 'string' || typeof msgId !== 'string') {
-        throw new TypeError('Receipt end command must name its origin and message');
+}
+
+export function toReceiptCommandRef(command: ReceiptCommand): ALReceiptRecordRef {
+    switch (command.operation) {
+        case 'open':
+            return command.opening;
+        case 'count':
+            return command.confirmation;
+        case 'end':
+            return command.ref;
     }
-    return { originPeerId, msgId };
+}
+
+/** The harness is the only writer of these commands, so the operation alone tells the shape. */
+function decodeReceiptCommand(value: JsonWireValue): ReceiptCommand {
+    const command = value as unknown as ReceiptCommand;
+    if (typeof value !== 'object' || value === null || !Object.hasOwn(OPERATION_TYPES, command.operation)) {
+        throw new TypeError('Receipt command must name its operation');
+    }
+    return command;
 }
