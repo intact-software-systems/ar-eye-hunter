@@ -103,9 +103,10 @@ processes and release the run database.
     client-state frames of the new generation must have been committed during the pause, and the socket then
     takes no frame. It was red before 6979daa (#1225), when resumed B wrote 7 frames to it (5 signals, the new
     generation's snapshot and event) up to 65 ms after the resume and closed it after 101 to 116 ms; it is green
-    since, with no frame and a close within 25 ms. Partition guards at-most-once on a process that lost the database: a signal
-    from a sender on the cut-off process reaches the socket there once. It was red before 470e525 (#1236,
-    D1142), when that socket took 34 to 45 frames for 5 signals; it is green since, with 5 frames for 5. The partition is a TCP relay of the proof's own between B and PostgreSQL
+    since, with no frame and a close within 25 ms. Partition guards at-most-once on a process that lost the
+    database: a signal from a sender on the cut-off process reaches the socket there once. It was red before
+    470e525 (#1236, D1142), when that socket took 34 to 45 frames for 5 signals; it is green since, with 5 frames
+    for 5. The partition is a TCP relay of the proof's own between B and PostgreSQL
     (`proof-database-relay.mts`) that refuses B, so B's reads throw; a partition in which reads hang is not
     covered. The managed `cut-database-sessions` fault ends the sessions once and does not stop the pool
     reconnecting, so it sustains no partition.
