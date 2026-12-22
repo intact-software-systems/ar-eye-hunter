@@ -129,7 +129,11 @@ Nothing here can be reset ([Where to read](#where-to-read)). Compare two reads o
   - The user sees: usually nothing but a later terminal receipt. A re-sent copy or ACK, the repair
     planning at a retry window, or the deadline work ends the receipt; when the deadline work does,
     the receipt ends at its deadline instead of at the last confirmation.
-  - Over-counting: an `end` a work row started is counted at each failed retry of that row.
+  - It counts more than D1147's condition names. The condition is "a failed `end` on an incoming
+    path is counted"; the counter takes every `end` the WS server's receipt aggregation asks for,
+    so also the two a server work row starts (a server publication at its dequeue, the ACK-window
+    repair), and one receipt can be counted more than once. The deadline work's own `end` is not
+    counted here.
   - A rising rate means the record's writes fail. Check database availability and latency.
 
 A loss counter that rises on one instance and not on the others points at that instance: its
