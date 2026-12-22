@@ -1,22 +1,29 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
+import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
+import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import { toAuthorisedWsClientConnection } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
 import {
     CLIENT_STATE_SESSIONS_NAMESPACE,
     CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE
 } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
+import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
-import { delayEntry, dequeueNext, releaseEntry, requireQueuedType } from './test-support/app-inbox-queue-entry-test-helpers.ts';
+import { putAuthorisedWsTestTicket } from '../client-state/authorised-ws-test-ticket.ts';
+import { TEST_WS_CONNECTION_HOLDER_ID } from '../client-state/connection-holder/test-support/test-ws-connection-holder.ts';
+import { delayEntry, dequeueNext, releaseEntry, requireQueuedType, waitForQueuedType } from './test-support/app-inbox-queue-entry-test-helpers.ts';
 import {
     createAppInboxWsCloseHarness as createHarness,
+    toWsCloseHarnessTicket,
     type AppInboxWsCloseHarness,
     type AuthorisedWsCloseFacts
 } from './test-support/app-inbox-ws-close-test-harness.ts';
 import { enqueueClientClose, enqueueConnectAbandon, readHeldGenerations } from './test-support/app-inbox-ws-close-test-steps.ts';
 
 const SCOPE = { applicationId: 'ar-eye-hunter', workspaceId: 'default' } as const;
-const DAY_MS = 24 * 60 * 60_000;
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -136,6 +143,57 @@ describe('a connect processed after its connection ended', () => {
     });
 });
 
+// A ticket is derived from its request id and session, so the same request id issues the same ticket again once its
+// finished row expired. Queued rows have no expiry, so a connect can wait past that.
+describe('a ticket issued again under its own request id after an hour', () => {
+    it('does not admit the abandoned connect that presented the ticket it replaces', async () => {
+        const { harness, dead, entry } = await openWaitingConnect();
+        await enqueueConnectAbandon(harness.client, dead);
+        await dequeueNext(harness.secondReader);
+        advanceClock(harness, 2 * HOUR_MS);
+        await issueDeadTicketAgain(harness);
+
+        await releaseEntry(harness.queue, entry);
+        await dequeueNext(harness.reader);
+
+        expect((await harness.readAuthorisedWsConnectResult(dead.generationId)).right?.status).toBe('ticket-rejected');
+        expect(await readActiveGenerations(harness)).toEqual([]);
+        expect(await connectWithTicketIssuedAgain(harness)).toBe('ok');
+        expect(await readActiveGenerations(harness)).toEqual(['next']);
+    });
+
+    it('is not spent by the abandon of the connect that presented the ticket it replaces', async () => {
+        const { harness, dead, entry } = await openWaitingConnect();
+        advanceClock(harness, 2 * HOUR_MS);
+        await issueDeadTicketAgain(harness);
+
+        await enqueueConnectAbandon(harness.client, dead);
+        await dequeueNext(harness.secondReader);
+
+        expect(await connectWithTicketIssuedAgain(harness)).toBe('ok');
+        await releaseEntry(harness.queue, entry);
+        await dequeueNext(harness.reader);
+        expect((await harness.readAuthorisedWsConnectResult(dead.generationId)).right?.status).toBe('ticket-rejected');
+        expect(await readActiveGenerations(harness)).toEqual(['next']);
+    });
+
+    it('leaves the late abandon to close the generation whose connect did commit', async () => {
+        const { harness, dead, entry } = await openWaitingConnect();
+        await releaseEntry(harness.queue, entry);
+        await dequeueNext(harness.reader);
+        expect(await readActiveGenerations(harness)).toEqual([dead.generationId]);
+        advanceClock(harness, 2 * HOUR_MS);
+        await issueDeadTicketAgain(harness);
+
+        await enqueueConnectAbandon(harness.client, dead);
+        await dequeueNext(harness.secondReader);
+
+        expect(await readActiveGenerations(harness)).toEqual([]);
+        expect(await readHeldGenerations(harness)).toEqual([]);
+        expect(await connectWithTicketIssuedAgain(harness)).toBe('ok');
+    });
+});
+
 // The API deploys by stopping every process, then starting the new build, while an auth session outlives it.
 describe('rows an earlier build stored', () => {
     it('opens a returning session past the client close guard the earlier build kept', async () => {
@@ -182,6 +240,46 @@ describe('rows an earlier build stored', () => {
         expect(await readHeldGenerations(harness, holderId)).toEqual([facts.generationId]);
     });
 });
+
+interface WaitingConnect {
+    readonly harness: AppInboxWsCloseHarness;
+    readonly dead: AuthorisedWsCloseFacts;
+    readonly entry: ResourceEntry;
+}
+
+/** The connect of a login that outlives the retention window, queued but not yet run. */
+async function openWaitingConnect(): Promise<WaitingConnect> {
+    const harness = await createHarness({ authSessionExpiresAtEpochMs: Date.now() + 30 * DAY_MS });
+    const facts = connectionOf(harness, { generationId: 'dead', ticket: 11, clockOffsetMs: 0 });
+    const dead = { ...facts, input: { ...facts.input, expiresAtEpochMs: harness.authSession.expiresAtEpochMs } };
+    const entry = await harness.startAuthorisedWsConnect(dead);
+    await delayEntry(harness.queue, entry);
+    return { harness, dead, entry };
+}
+
+async function issueDeadTicketAgain(harness: AppInboxWsCloseHarness): Promise<void> {
+    await putAuthorisedWsTestTicket(new AuthSessionRepository(harness.runtimeRepository), {
+        session: harness.authSession,
+        ticket: toWsCloseHarnessTicket('dead'),
+        generationVersion: 12
+    });
+}
+
+/** The client's next upgrade, presenting the ticket its repeated request was answered with. */
+async function connectWithTicketIssuedAgain(harness: AppInboxWsCloseHarness): Promise<string | undefined> {
+    const ticketDigest = await hashAuthSecret(toWsCloseHarnessTicket('dead'));
+    const pending = harness.client.writeAuthorisedWsClientConnect({
+        authSession: harness.authSession,
+        generationId: 'next',
+        ticketDigest,
+        holderId: TEST_WS_CONNECTION_HOLDER_ID,
+        traceId: 'trace-ticket-issued-again',
+        input: { ...SCOPE, connectedAtEpochMs: Date.now(), expiresAtEpochMs: harness.authSession.expiresAtEpochMs }
+    });
+    await waitForQueuedType(harness.queue, AppInboxType.CLIENT_AUTHORISED_WS_CONNECT);
+    await dequeueNext(harness.reader);
+    return (await pending).right?.status;
+}
 
 interface ConnectionOfInput {
     readonly generationId: string;
