@@ -203,7 +203,8 @@ metadata for browser tests.
 
 Browser coverage includes REST snapshot hydration, Rallar WS bootstrap, server HTTP APIs,
 and visible controls. `full-stack-propagation.spec.ts` exercises two-browser gameplay,
-reset, and reload. `full-stack-private-room-entry.spec.ts` exercises signed-out entry,
+reset, and reload, and a third hunter's entry during a round: the server's first ordered round
+transition to that page states that it was sent none before. `full-stack-private-room-entry.spec.ts` exercises signed-out entry,
 code sharing and rotation, participation, invitation revocation, destination replacement,
 and reload. Both use the paired Relic server when `RELIC_HUNTERS_FULL_STACK=1`.
 

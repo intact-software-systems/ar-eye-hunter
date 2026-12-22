@@ -69,6 +69,23 @@ interface RelicCommandHold {
     heldCount(): number;
 }
 
+interface RoundTransitionOrdering {
+    readonly orderingKey: string;
+    readonly epoch: number;
+    readonly seq: number;
+    readonly priorSeqByRecipient: Readonly<Record<string, number>>;
+}
+
+interface RoundTransitionWireFrame {
+    readonly targets: { readonly recipientPeerIds: readonly string[]; };
+    readonly ordering: RoundTransitionOrdering;
+}
+
+interface RoundTransitionFrame {
+    readonly recipientPeerIds: readonly string[];
+    readonly ordering: RoundTransitionOrdering;
+}
+
 const fullStackEnabled = process.env.RELIC_HUNTERS_FULL_STACK === '1' ||
     process.env.RELIC_HUNTERS_FULL_STACK === 'true';
 
@@ -228,6 +245,82 @@ test.describe('full-stack Relic Hunters two-client propagation', () => {
             ]);
         }
     });
+
+    // A hunter who enters the room during round 1 was never sent its start, so the server states that on the wire.
+    test('a hunter who enters during a round is cued from that round\'s resolution, its first ordered transition', async ({ browser }) => {
+        test.setTimeout(180_000);
+
+        const suffix = `${Date.now()}-${crypto.randomUUID()}`;
+        const contextA = await browser.newContext();
+        const contextB = await browser.newContext();
+        const contextJoiner = await browser.newContext();
+        const pageA = await contextA.newPage();
+        const pageB = await contextB.newPage();
+        const joiner = await contextJoiner.newPage();
+        const transitionFrames = observeRoundTransitionFrames(joiner);
+
+        try {
+            await enterLobbyWithTwoHunters(pageA, pageB, suffix);
+            await pageA.locator('.lobby-begin-btn').click();
+            const started = await expectConverged(pageA, pageB, {
+                phase: 'planning',
+                round: 1,
+                playerCount: 2,
+                submittedCount: 0
+            });
+            await expectRoundTransitionCues(pageA, pageB, ['1:round-started']);
+
+            await registerHunter(joiner, {
+                username: `carol-${suffix}`,
+                displayName: 'Carol',
+                password: `carol-pass-${suffix}`
+            });
+            await joiner.getByRole('button', { name: 'Refresh', exact: true }).click();
+            await joiner.locator(`button.room-row[data-room-id="${started.roomId}"]`).click();
+            await waitForRuntime(
+                joiner,
+                (runtime) =>
+                    runtime.roomId === started.roomId && runtime.snapshot?.phase === 'planning' &&
+                    runtime.snapshot.round === 1
+            );
+
+            await pageA.getByRole('button', { name: 'Submit Plan' }).click();
+            await pageB.getByRole('button', { name: 'Submit Plan' }).click();
+            await expectConverged(pageA, joiner, {
+                phase: 'planning',
+                round: 2,
+                playerCount: 2,
+                submittedCount: 0,
+                minEventCount: 3
+            });
+            await expectRoundTransitionCues(pageA, pageB, [
+                '1:round-started',
+                '1:round-resolved',
+                '2:review-continued'
+            ]);
+            await expect.poll(async () => (await readRuntime(joiner))?.diagnostics.roundTransitionCues ?? [], {
+                timeout: 30_000
+            }).toEqual(['1:round-resolved', '2:review-continued']);
+
+            const [entry, next] = transitionFrames;
+            const joinerSessionIds = (entry?.recipientPeerIds ?? []).filter((id) => !started.playerIds.includes(id));
+            expect(joinerSessionIds).toHaveLength(1);
+            expect(entry?.ordering).toEqual({
+                orderingKey: next?.ordering.orderingKey,
+                epoch: 1,
+                seq: 2,
+                priorSeqByRecipient: { [joinerSessionIds[0] ?? '']: 0 }
+            });
+            expect(next?.ordering).toMatchObject({ epoch: 2, seq: 1, priorSeqByRecipient: {} });
+        }
+        finally {
+            await Promise.all([
+                contextA.close(),
+                contextB.close(),
+                contextJoiner.close()
+            ]);
+        }
+    });
 });
 
 /**
@@ -258,6 +351,20 @@ async function routeRelicCommandHold(context: BrowserContext): Promise<RelicComm
         },
         heldCount: () => held
     };
+}
+
+/** Every round transition the server sent this page, in arrival order, as its WS frames stated it. */
+function observeRoundTransitionFrames(page: Page): RoundTransitionFrame[] {
+    const frames: RoundTransitionFrame[] = [];
+    page.on('websocket', (socket) => {
+        socket.on('framereceived', ({ payload }) => {
+            if (typeof payload === 'string' && payload.includes(RELIC_TYPES.event)) {
+                const frame = JSON.parse(payload) as RoundTransitionWireFrame;
+                frames.push({ recipientPeerIds: frame.targets.recipientPeerIds, ordering: frame.ordering });
+            }
+        });
+    });
+    return frames;
 }
 
 /** Two hunters register, Alice opens a room, both join it, and both pages agree on the lobby. */
