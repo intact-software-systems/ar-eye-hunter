@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createPSqlResourceInboxRepository } from '@shared-server/queuebox/postgres/create-p-sql-resource-inbox-repository.ts';
 import { PSqlQueueBox } from '@shared-server/queuebox/postgres/p-sql-queue-box.ts';
 import { ResourceInboxResultsRepository } from '@shared-server/queuebox/postgres/resource-inbox-results-repository.ts';
+import type { AppAuthInboxService } from '@shared-server/rallar-system/auth/inbox/app-auth-inbox-service.ts';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import { createClientStateService } from '@shared-server/rallar-system/client-state/client-state-service.ts';
@@ -20,7 +21,9 @@ import { JsonWebSocketServer, type ConnectionContext } from '@shared/websocket/j
 import { WSContext, type WSEvents } from 'hono/ws';
 
 import { pauseNextAuthorisedWsConnectRead } from '../../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/app-inbox-ws-close-test-harness.ts';
+import { expireFinishedCommand } from '../../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/expire-finished-command.ts';
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/test-app-inbox-finished-retention.ts';
+import { createSqlAuthInboxTestService } from '../../../../packages/tests/shared-server/rallar-system/auth/create-sql-auth-inbox-test-service.ts';
 import { putAuthorisedWsTestTicket } from '../../../../packages/tests/shared-server/rallar-system/client-state/authorised-ws-test-ticket.ts';
 import { TEST_WS_CONNECTION_HOLDER_ID } from '../../../../packages/tests/shared-server/rallar-system/client-state/connection-holder/test-support/test-ws-connection-holder.ts';
 import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/client-state/test-disconnected-session-retention.ts';
@@ -49,6 +52,7 @@ const SESSION: IssuedAuthSession = {
 interface WsConnectFixture {
     readonly sql: PGliteSql;
     readonly sessions: AuthSessionRepository;
+    readonly auth: AppAuthInboxService;
     readonly reader: InboxQueueReader;
     readonly socketServer: JsonWebSocketServer;
     readonly clients: ClientStateRepository;
@@ -125,6 +129,7 @@ async function createWsConnectFixture(
     return {
         sql,
         sessions,
+        auth: createSqlAuthInboxTestService({ sql, inbox: reader, resourceInbox, resourceInboxResults: results }),
         reader,
         socketServer,
         clients: new ClientStateRepository(runtime, events),
@@ -134,19 +139,36 @@ async function createWsConnectFixture(
     };
 }
 
-/** Drives the lane the way the server's queue engine does while the upgrade request waits for its connect. */
 async function requestUpgrade(fixture: WsConnectFixture, ticket: string): Promise<Response> {
+    return await dequeueUntilSettled(
+        fixture,
+        Promise.resolve(fixture.app.request(`http://localhost/api/ws/${SESSION.sessionId}?ticket=${ticket}`, {
+            headers: { upgrade: 'websocket', 'x-request-id': UPGRADE_TRACE_ID }
+        }))
+    );
+}
+
+/** Issues the session's ticket through the auth inbox, so the row of its request numbers it. */
+async function issueTicket(fixture: WsConnectFixture, requestId: string): Promise<string> {
+    const issued = await dequeueUntilSettled(
+        fixture,
+        fixture.auth.issueWebSocketTicket({ requestId, traceId: 'trace-ws-ticket-issue', session: SESSION, ttlMs: 30_000 })
+    );
+    assert.ok(issued.right, issued.left?.message);
+    return issued.right.ticket;
+}
+
+/** Drives the lane the way the server's queue engine does while a request waits for its command. */
+async function dequeueUntilSettled<T>(fixture: WsConnectFixture, pending: Promise<T>): Promise<T> {
     let settled = false;
-    const response = Promise.resolve(fixture.app.request(`http://localhost/api/ws/${SESSION.sessionId}?ticket=${ticket}`, {
-        headers: { upgrade: 'websocket', 'x-request-id': UPGRADE_TRACE_ID }
-    })).finally(() => {
+    const observed = pending.finally(() => {
         settled = true;
     });
     while (!settled) {
         await fixture.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createApiV1TestQueueResilience());
         await new Promise((resolve) => setTimeout(resolve, 2));
     }
-    return await response;
+    return await observed;
 }
 
 /** `hono/bun` fires the upgrade's open event once the handshake completes; the test fires it after the upgrade. */
@@ -243,6 +265,31 @@ test('an upgrade whose process no longer holds its liveness lease is answered 40
             expiredEntry: undefined
         });
         assert.deepEqual(await readActiveSessionIds(fixture), []);
+    });
+});
+
+test('an upgrade with a ticket issued again over its own expired request is answered 409 beside a later connection', async () => {
+    await withPGliteSql(async (sql) => {
+        const fixture = await createWsConnectFixture(sql);
+        assert.equal((await requestUpgrade(fixture, await issueTicket(fixture, 'ticket-request-r'))).status, 101);
+        assert.equal((await requestUpgrade(fixture, await issueTicket(fixture, 'ticket-request-s'))).status, 101);
+        openUpgradedSocket(fixture);
+        const current = fixture.socketServer.connections.get(SESSION.sessionId);
+        await expireFinishedCommand(sql, 'ticket-request-r');
+        const reissued = await issueTicket(fixture, 'ticket-request-r');
+
+        const refused = await requestUpgrade(fixture, reissued);
+
+        // The accepted limit: until the sweep removes the expired row, the request keeps the number of its first life.
+        assert.equal(refused.status, 409);
+        assert.deepEqual(await refused.json(), { error: 'WebSocket generation is no longer active' });
+        assert.equal(fixture.upgradedSockets.length, 2);
+        assert.equal(fixture.socketServer.connections.get(SESSION.sessionId), current);
+        assert.equal((await requestUpgrade(fixture, reissued)).status, 401);
+
+        assert.equal((await requestUpgrade(fixture, await issueTicket(fixture, 'ticket-request-t'))).status, 101);
+        assert.equal(fixture.upgradedSockets.length, 3);
+        releaseRegisteredFacts(fixture);
     });
 });
 
