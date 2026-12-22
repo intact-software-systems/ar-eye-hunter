@@ -1,5 +1,6 @@
 import {
     ArenaSimulationState,
+    type ArenaMatchAwaitedBaseline,
     type ArenaMatchDurationMs,
     type ArenaMatchPlayerBaseline,
     type ArenaMatchStanding,
@@ -159,20 +160,44 @@ function isArenaMatchDuration(value: number): value is ArenaMatchDurationMs {
     return value === 60_000 || value === 180_000 || value === 300_000;
 }
 
+/**
+ * An active match that awaits the player's start values takes them from this first pose. The arena moves to a new
+ * revision, so its director publishes the values and a later director prefers the arena that holds them.
+ */
+export function setAwaitedMatchBaseline(state: ArenaSimulationState, player: PlayerArenaState): ArenaSimulationState {
+    const match = state.match;
+    const awaited = match?.baseline[player.sessionId];
+    if (match?.status !== 'active' || !awaited || !isAwaitedBaseline(awaited)) {
+        return state;
+    }
+    const baseline = {
+        ...match.baseline,
+        [player.sessionId]: toMatchPlayerBaseline(player, awaited.joinedOrder)
+    };
+    return { ...state, revision: state.revision + 1, match: { ...match, baseline } };
+}
+
 function createArenaMatchBaseline(
     players: readonly PlayerArenaState[]
 ): Readonly<Record<string, ArenaMatchPlayerBaseline>> {
-    return Object.fromEntries(players.map((player, index) => [
-        player.sessionId,
-        {
-            sessionId: player.sessionId,
-            username: player.username,
-            score: round2(player.score),
-            kills: player.vitals.kills,
-            deaths: player.vitals.deaths,
-            joinedOrder: index
-        }
-    ]));
+    return Object.fromEntries(players.map((player, index) => [player.sessionId, toMatchPlayerBaseline(player, index)]));
+}
+
+function toMatchPlayerBaseline(player: PlayerArenaState, joinedOrder: number): ArenaMatchPlayerBaseline {
+    return {
+        sessionId: player.sessionId,
+        username: player.username,
+        score: round2(player.score),
+        kills: player.vitals.kills,
+        deaths: player.vitals.deaths,
+        joinedOrder
+    };
+}
+
+function isAwaitedBaseline(
+    baseline: ArenaMatchPlayerBaseline | ArenaMatchAwaitedBaseline
+): baseline is ArenaMatchAwaitedBaseline {
+    return 'startValues' in baseline;
 }
 
 function rankArenaMatchPlayers(
@@ -180,7 +205,9 @@ function rankArenaMatchPlayers(
     players: readonly PlayerArenaState[]
 ): readonly ArenaMatchStanding[] {
     const active = players.filter((player) =>
-        match.enrollment === 'open' || Object.hasOwn(match.baseline, player.sessionId)
+        Object.hasOwn(match.baseline, player.sessionId)
+            ? !isAwaitedBaseline(match.baseline[player.sessionId])
+            : match.enrollment === 'open'
     ).map((player, index) => {
         const baseline = match.baseline[player.sessionId] ?? {
             sessionId: player.sessionId,
@@ -200,7 +227,9 @@ function rankArenaMatchPlayers(
         };
     });
     const historical = Object.values(match.baseline)
-        .filter((baseline) => !players.some((player) => player.sessionId === baseline.sessionId))
+        .filter((baseline) =>
+            isAwaitedBaseline(baseline) || !players.some((player) => player.sessionId === baseline.sessionId)
+        )
         .map((baseline) => ({
             sessionId: baseline.sessionId,
             username: baseline.username,

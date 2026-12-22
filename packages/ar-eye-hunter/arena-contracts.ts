@@ -67,6 +67,14 @@ export interface ArenaMatchPlayerBaseline {
     readonly joinedOrder: number;
 }
 
+/**
+ * The baseline of a player the arena did not hold when the match started. Its zeros stand in until the player's first
+ * pose replaces it (`setAwaitedMatchBaseline`): a reloaded page counts from zero, a page that kept its scene does not.
+ */
+export interface ArenaMatchAwaitedBaseline extends ArenaMatchPlayerBaseline {
+    readonly startValues: 'awaiting-first-pose';
+}
+
 export interface ArenaMatchStanding {
     readonly sessionId: string;
     readonly username: string;
@@ -84,7 +92,7 @@ export interface ArenaMatchState {
     readonly directorSessionId: string;
     readonly startedAtEpochMs: number;
     readonly endsAtEpochMs: number;
-    readonly baseline: Readonly<Record<string, ArenaMatchPlayerBaseline>>;
+    readonly baseline: Readonly<Record<string, ArenaMatchPlayerBaseline | ArenaMatchAwaitedBaseline>>;
     readonly results?: readonly ArenaMatchStanding[];
     readonly completedAtEpochMs?: number;
     readonly rematch?: ArenaRematch;

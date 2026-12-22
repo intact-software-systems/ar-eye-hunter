@@ -1,19 +1,23 @@
-import { finishArenaMatchIfDue, startArenaMatch } from '@ar-eye-hunter/arena-match.ts';
+import type { ArenaSimulationState } from '@ar-eye-hunter/arena-contracts.ts';
+import { finishArenaMatchIfDue, resolveNewestArenaAnswer, startArenaMatch } from '@ar-eye-hunter/arena-match.ts';
 import { createInitialVitalsState } from '@ar-eye-hunter/arena-player-state.ts';
 import { applyArenaRematchCommand, createArenaRematch } from '@ar-eye-hunter/arena-rematch.ts';
 import { createInitialLoadoutState } from '@ar-eye-hunter/arena-weapons.ts';
 import {
     createInitialArenaState,
+    toArenaSnapshot,
     upsertPlayerPose
 } from '@ar-eye-hunter/simulation.ts';
 import { describe, expect, it } from 'vitest';
+
+const usernames: Readonly<Record<string, string>> = { alice: 'Alice', bob: 'Bob' };
 
 function completedMatch() {
     let state = createInitialArenaState(12, 1_000);
     for (const sessionId of ['alice', 'bob']) {
         state = upsertPlayerPose(state, {
             sessionId,
-            username: sessionId,
+            username: usernames[sessionId],
             color: '#ffffff',
             position: [0, 1.72, 0],
             rotation: [0, 0, 0],
@@ -92,39 +96,106 @@ describe('AR Eye play again together', () => {
         expect(applyArenaRematchCommand(prepared, { ...bobReady, participationKey: 'obsolete' }, authority).left?.code).toBe('stale-participation');
     });
 
-    it('starts with a ready player whose reload took them out of the arena, and ranks them from zero', () => {
-        const next = startAfterBobReloads();
-        expect(next.match?.status).toBe('active');
-        const played = upsertPlayerPose(next, {
+    it.each([
+        { path: 'reloaded page, which counts from zero', first: { score: 0, kills: 0, deaths: 0 } },
+        { path: 'page that kept its totals, such as a hidden tab', first: { score: 1_400, kills: 4, deaths: 3 } }
+    ])('ranks a player who was away at the start from the first pose of a $path', ({ first }) => {
+        const started = startWithout(['bob']);
+        expect(started.match?.status).toBe('active');
+        const returned = withPose(started, { sessionId: 'bob', seq: 1, ...first });
+        const played = withPose(returned, {
             sessionId: 'bob',
-            username: 'bob',
-            color: '#ffffff',
-            position: [0, 1.72, 0],
-            rotation: [0, 0, 0],
-            vitals: { ...createInitialVitalsState(), kills: 2, deaths: 1 },
-            loadout: createInitialLoadoutState(),
-            score: 40,
-            seq: 1,
-            sentAtEpochMs: 90_000
-        }, 90_000);
+            seq: 2,
+            score: first.score + 40,
+            kills: first.kills + 2,
+            deaths: first.deaths + 1
+        });
         expect(finishArenaMatchIfDue(played, 122_000).match?.results).toEqual([
-            { sessionId: 'bob', username: 'bob', scoreDelta: 40, killsDelta: 2, deathsDelta: 1, rank: 1 },
-            { sessionId: 'alice', username: 'alice', scoreDelta: 0, killsDelta: 0, deathsDelta: 0, rank: 2 }
+            { sessionId: 'bob', username: 'Bob', scoreDelta: 40, killsDelta: 2, deathsDelta: 1, rank: 1 },
+            { sessionId: 'alice', username: 'Alice', scoreDelta: 0, killsDelta: 0, deathsDelta: 0, rank: 2 }
         ]);
     });
 
-    it('keeps a reloaded player who never sends a pose in the standings and in the next preparation', () => {
-        const completed = finishArenaMatchIfDue(startAfterBobReloads(), 122_000);
+    it('credits nothing to a page that kept its totals and scores nothing', () => {
+        const returned = withPose(startWithout(['bob']), { sessionId: 'bob', seq: 1, score: 1_400, kills: 4, deaths: 3 });
+        expect(finishArenaMatchIfDue(returned, 122_000).match?.results?.map((entry) => entry.scoreDelta)).toEqual([0, 0]);
+    });
+
+    it('takes the start values of each of two absent players from their own first pose', () => {
+        const alice = withPose(startWithout(['alice', 'bob']), { sessionId: 'alice', seq: 1, score: 300, kills: 1, deaths: 0 });
+        const both = withPose(alice, { sessionId: 'bob', seq: 1, score: 1_400, kills: 4, deaths: 3 });
+        const played = withPose(both, { sessionId: 'alice', seq: 2, score: 310, kills: 1, deaths: 0 });
+        expect(finishArenaMatchIfDue(played, 122_000).match?.results).toMatchObject([
+            { sessionId: 'alice', scoreDelta: 10, killsDelta: 0 },
+            { sessionId: 'bob', scoreDelta: 0, killsDelta: 0, deathsDelta: 0 }
+        ]);
+    });
+
+    it('makes the arena that holds the start values the newest one, so a new director keeps them', () => {
+        const started = startWithout(['bob']);
+        const returned = withPose(started, { sessionId: 'bob', seq: 1, score: 1_400, kills: 4, deaths: 3 });
+        const answer = toArenaSnapshot(returned, 'room', 63_000);
+        const held = toArenaSnapshot(started, 'room', 63_000);
+        expect(resolveNewestArenaAnswer(held, new Map([['carol', answer]]))).toBe('carol');
+        const later = withPose(returned, { sessionId: 'bob', seq: 2, score: 1_440, kills: 4, deaths: 3 });
+        expect(later.revision).toBe(returned.revision);
+    });
+
+    it('keeps a player who never sends a pose in the standings by name, and in the next preparation', () => {
+        const completed = finishArenaMatchIfDue(startWithout(['bob']), 122_000);
         expect(completed.match?.results).toEqual([
-            { sessionId: 'alice', username: 'alice', scoreDelta: 0, killsDelta: 0, deathsDelta: 0, rank: 1 },
-            { sessionId: 'bob', username: 'bob', scoreDelta: 0, killsDelta: 0, deathsDelta: 0, rank: 2 }
+            { sessionId: 'alice', username: 'Alice', scoreDelta: 0, killsDelta: 0, deathsDelta: 0, rank: 1 },
+            { sessionId: 'bob', username: 'Bob', scoreDelta: 0, killsDelta: 0, deathsDelta: 0, rank: 2 }
         ]);
         expect(createArenaRematch(completed.match!).right?.preparation.players.map((entry) => entry.sessionId)).toEqual(['alice', 'bob']);
     });
+
+    it('measures the match after next from its own start when the absent player returns between them', () => {
+        const completed = finishArenaMatchIfDue(startWithout(['bob']), 122_000);
+        const returned = withPose(completed, { sessionId: 'bob', seq: 1, score: 1_400, kills: 4, deaths: 3 });
+        const next = startNext(returned);
+        const played = withPose(next, { sessionId: 'bob', seq: 2, score: 1_420, kills: 5, deaths: 3 });
+        expect(finishArenaMatchIfDue(played, 190_000).match?.results).toMatchObject([
+            { sessionId: 'bob', scoreDelta: 20, killsDelta: 1, deathsDelta: 0 },
+            { sessionId: 'alice', scoreDelta: 0 }
+        ]);
+    });
 });
 
-function startAfterBobReloads() {
+interface PoseTotals {
+    readonly sessionId: string;
+    readonly seq: number;
+    readonly score: number;
+    readonly kills: number;
+    readonly deaths: number;
+}
+
+function withPose(state: ArenaSimulationState, totals: PoseTotals): ArenaSimulationState {
+    return upsertPlayerPose(state, {
+        sessionId: totals.sessionId,
+        username: usernames[totals.sessionId],
+        color: '#ffffff',
+        position: [0, 1.72, 0],
+        rotation: [0, 0, 0],
+        vitals: { ...createInitialVitalsState(), kills: totals.kills, deaths: totals.deaths },
+        loadout: createInitialLoadoutState(),
+        score: totals.score,
+        seq: totals.seq,
+        sentAtEpochMs: 63_000
+    }, 63_000);
+}
+
+/** The next match starts while the room shows `absent` present and ready, and the arena does not hold them. */
+function startWithout(absent: readonly string[]): ArenaSimulationState {
     const prepared = confirmedMatch();
-    const reloaded = { ...prepared, players: prepared.players.filter((player) => player.sessionId !== 'bob') };
-    return applyArenaRematchCommand(reloaded, start, authority).right!.state;
+    const arena = { ...prepared, players: prepared.players.filter((player) => !absent.includes(player.sessionId)) };
+    return applyArenaRematchCommand(arena, start, authority).right!.state;
+}
+
+function startNext(completed: ArenaSimulationState): ArenaSimulationState {
+    const next = { completedGameId: completed.match!.matchId };
+    const later = { ...authority, nowEpochMs: 123_000 };
+    const alice = applyArenaRematchCommand(completed, { ...aliceReady, ...next }, later).right!.state;
+    const bob = applyArenaRematchCommand(alice, { ...bobReady, ...next }, later).right!.state;
+    return applyArenaRematchCommand(bob, { ...start, ...next }, later).right!.state;
 }

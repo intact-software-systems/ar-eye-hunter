@@ -8,7 +8,12 @@ import {
     type RallarGameRematch
 } from '@shared/rallar-game/rematch.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import type { ArenaMatchDurationMs, ArenaMatchState, MatchStartedAccepted } from './arena-contracts.ts';
+import type {
+    ArenaMatchAwaitedBaseline,
+    ArenaMatchDurationMs,
+    ArenaMatchState,
+    MatchStartedAccepted
+} from './arena-contracts.ts';
 import { type ArenaSimulationState } from './arena-contracts.ts';
 import { startArenaMatch } from './arena-match.ts';
 
@@ -121,7 +126,7 @@ function startPreparedArenaMatch(
             enrollment: 'confirmed' as const,
             baseline: {
                 ...result.acceptedMatch.match.baseline,
-                ...toReloadedPlayerBaselines(state, absent, players.length)
+                ...toAwaitedBaselines(state, absent, players.length)
             }
         };
         return Either.ofRight({
@@ -132,21 +137,22 @@ function startPreparedArenaMatch(
 }
 
 /**
- * A reload takes a player out of the arena until the new page's first pose, and that page counts from zero. The room
- * already shows them present and ready, so the match starts without waiting for the pose.
+ * A player who reloads or leaves the room for a moment is out of the arena until their page's next pose. The room
+ * already shows them present and ready, so the match starts without that pose and awaits their start values.
  */
-function toReloadedPlayerBaselines(
+function toAwaitedBaselines(
     state: ArenaSimulationState,
     sessionIds: readonly string[],
     firstJoinedOrder: number
-): ArenaMatchState['baseline'] {
+): Readonly<Record<string, ArenaMatchAwaitedBaseline>> {
     return Object.fromEntries(sessionIds.map((sessionId, index) => [sessionId, {
         sessionId,
         username: state.match?.results?.find((standing) => standing.sessionId === sessionId)?.username ?? sessionId,
         score: 0,
         kills: 0,
         deaths: 0,
-        joinedOrder: firstJoinedOrder + index
+        joinedOrder: firstJoinedOrder + index,
+        startValues: 'awaiting-first-pose'
     }]));
 }
 
