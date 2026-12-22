@@ -188,7 +188,8 @@ title, except D1144 on #1233's branch.
 - The relayed signal delivered twice (#1236, draft, D1142): "Own PR now, test first (Recommended)". A second finding
   there, as reported: a database that hangs stops all RTC signal relay on that process, which closes its sockets
   only at its lease deadline, about 116 s.
-- #1224 (D1137): the ticket number comes from the inbox row number. #1222: "Keep, state as a limit".
+- #1224 (D1137): the ticket number comes from the inbox row number. #1222: "Keep, state as a limit"; it merged on
+  2026-12-22 with D1135, after this block's read of `main` at `6979daa`, and was not re-read here.
 
 **Row 6 against criterion 3: stated here, and ruled on 2026-12-22 to return after the work loop fix has runs.**
 Criterion 3 asks for the full scope required on all three carriers under D702's rule: a carrier's last ten counted
@@ -330,7 +331,7 @@ Can start now, each beside the others:
 
 Already under way in other sessions: #1227's fix (row 3), the receipt record's `end` measurement (row 16), the
 evidence for a game consumer per 1.0 mode (row 15), the logout close (D1141), the work loop's late retry (D1146), and
-#1222, #1224, #1229 and #1230.
+#1224, #1229 and #1230.
 
 Waits:
 
