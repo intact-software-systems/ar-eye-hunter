@@ -132,7 +132,14 @@ export function toGroupSessionCleanupEnqueue(
             .join(':'),
         contextId: connection.authSession.sessionId,
         senderId: serviceId,
-        data: encodeAppInboxCommand(input, 'Group presence cleanup AppInbox command')
+        data: encodeAppInboxCommand(
+            {
+                connection,
+                disconnectedAtEpochMs: input.disconnectedAtEpochMs,
+                reason: input.reason
+            } satisfies GroupPresenceSessionCleanupAppInboxPayload,
+            'Group presence cleanup AppInbox command'
+        )
     };
 }
 

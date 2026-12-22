@@ -232,7 +232,7 @@ test('the installed websocket route answers a socket clock request with the inst
     assert.deepEqual(JSON.parse(reply?.slice(prefix.length) ?? 'null')?.build, INSTALLED_BUILD);
     const connection = runtime.wsQBoxServerService.socket.connections.get('session-1');
     assert.ok(connection);
-    releaseAuthorisedWsCloseFacts({ ...connection, sessionId: connection.id, disconnectedAtEpochMs: 2, reason: 'test-finished' });
+    releaseAuthorisedWsCloseFacts({ ...connection, sessionId: connection.id, generationVersion: 1, disconnectedAtEpochMs: 2, reason: 'test-finished' });
 });
 
 const INSTALLED_HOLDER_ID = '00000000-0000-4000-8000-0000000000b2';

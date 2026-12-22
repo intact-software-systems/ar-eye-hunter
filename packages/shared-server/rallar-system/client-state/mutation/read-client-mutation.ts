@@ -33,20 +33,19 @@ import {
     computeAudiencePrincipalIds,
     type PrincipalAudienceSessions
 } from '../../state-sync/state-sync-principal-audience.ts';
-import {
-    toWsSessionLifecycleKey,
-    WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
-    type WsSessionHighWaterIdentity
-} from '../../websocket/ws-session-generation-computation.ts';
-import { toWsSessionGenerationLifecycleRead } from '../../websocket/ws-session-generation-lifecycle.ts';
 import { timeClientStateReadPhase, type ClientStateMutationTiming } from '../client-state-service-timing.ts';
+import { decodeWsConnectionCloseGuardEntry } from '../connection-close-guard/ws-connection-close-guard.ts';
 import {
     decodeWsConnectionHolderRecordEntry,
     toWsConnectionHolderRecordKey,
     type WsConnectionHolderRecordRef
 } from '../connection-holder/ws-connection-holder-record.ts';
 import { ClientStateRepository } from '../persistence/client-state-repository.ts';
-import { CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE } from '../persistence/client-state-runtime-namespaces.ts';
+import {
+    CLIENT_STATE_WS_CONNECTION_CLOSE_GUARDS_NAMESPACE,
+    CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE
+} from '../persistence/client-state-runtime-namespaces.ts';
+import { clientStateSessionStorageKey } from '../persistence/client-state-session-storage-key.ts';
 import { ClientMutationRejectedError } from '../validation/client-mutation-rejection.ts';
 import type {
     ClientAuthorisedWsConnectRead,
@@ -118,11 +117,11 @@ export async function readClientMutation(
     return await readClientMutationAudience(input, state, social);
 }
 
-/** The connect's ticket, its session, close high-water and holder record join the mutation's own point statement. */
+/** The connect's ticket, its session, close guard and holder record join the mutation's own point statement. */
 export async function readAuthorisedWsConnectMutation(
     input: ReadAuthorisedWsConnectMutationInput
 ): Promise<ClientAuthorisedWsConnectRead> {
-    const { ticketClaim, lifecycle, holder } = input;
+    const { ticketClaim, session, holder } = input;
     const { state, authSessions, companions, social } = await timeClientStateReadPhase(
         { timing: input.timing, command: input.command, operation: 'mutation.read-state' },
         () =>
@@ -130,24 +129,22 @@ export async function readAuthorisedWsConnectMutation(
                 authSessionIds: [ticketClaim.sessionId],
                 selectors: [
                     toWsTicketSelector(ticketClaim),
-                    toWsSessionHighWaterSelector(lifecycle),
+                    toWsConnectionCloseGuardSelector(session),
                     toWsConnectionHolderSelector(holder)
                 ]
             })
     );
-    const [ticket, highWater, holderRecord] = companions;
+    const [ticket, closeGuard, holderRecord] = companions;
     const [storedTicket] = ticket.entries;
     const [storedHolder] = holderRecord.entries;
+    const storedCloseGuard = closeGuard.entries[0]?.entry ?? closeGuard.expiredEntries[0];
     const liveTicket = storedTicket
         ? decodeWebSocketTicketByDigestEntry(ticketClaim.ticketDigest, storedTicket)
         : null;
     const mutation = await readClientMutationAudience(input, state, social);
     return {
         ticket: { ticket: liveTicket, session: authSessions.get(ticketClaim.sessionId) ?? null },
-        lifecycle: toWsSessionGenerationLifecycleRead(
-            lifecycle,
-            highWater.entries[0]?.entry ?? highWater.expiredEntries[0]
-        ),
+        closeGuard: storedCloseGuard ? decodeWsConnectionCloseGuardEntry(storedCloseGuard) : null,
         holder: storedHolder ? decodeWsConnectionHolderRecordEntry(storedHolder.entry) : null,
         mutation
     };
@@ -298,12 +295,12 @@ function toWsTicketSelector(claim: AuthWsTicketConsumptionClaim): RuntimeStateRe
     };
 }
 
-function toWsSessionHighWaterSelector(identity: WsSessionHighWaterIdentity): RuntimeStateReadBatchSelector {
+function toWsConnectionCloseGuardSelector(session: ClientSessionRef): RuntimeStateReadBatchSelector {
     return {
-        selectorId: 'ws-session-high-water',
+        selectorId: 'ws-connection-close-guard',
         kind: 'key',
-        namespace: WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
-        key: toWsSessionLifecycleKey(identity)
+        namespace: CLIENT_STATE_WS_CONNECTION_CLOSE_GUARDS_NAMESPACE,
+        key: clientStateSessionStorageKey(session)
     };
 }
 

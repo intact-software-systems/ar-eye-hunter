@@ -9,6 +9,7 @@ import type {
     ClientPrincipalRef,
     ClientPrincipalStatus,
     ClientSession,
+    ClientSessionRef,
     ClientSnapshot,
     ClientTransport
 } from '@shared/api/client-types.ts';
@@ -29,10 +30,7 @@ import type { ComputedClientStateSync } from '../../state-sync/state-sync-entry-
 import type { PrincipalAudienceSessions } from '../../state-sync/state-sync-principal-audience.ts';
 import type { ViewWatchSessionCleanupRead } from '../../view-watch/view-watch-session-cleanup.ts';
 import type { GuardedViewPublication } from '../../websocket/outbox/guarded-view-publication.ts';
-import type {
-    WsSessionGenerationLifecycleRead,
-    WsSessionHighWaterIdentity
-} from '../../websocket/ws-session-generation-computation.ts';
+import type { WsConnectionCloseGuardEntry } from '../connection-close-guard/ws-connection-close-guard.ts';
 import type {
     WsConnectionHolderRecordEntry,
     WsConnectionHolderRecordRef
@@ -250,17 +248,17 @@ export type ClientMutationRead = Readonly<{
 export type ClientAuthorisedWsConnectReadInput = Readonly<{
     command: ClientMutationCommand;
     ticketClaim: AuthWsTicketConsumptionClaim;
-    lifecycle: WsSessionHighWaterIdentity;
+    session: ClientSessionRef;
     holder: WsConnectionHolderRecordRef;
 }>;
 
 /**
- * An authorised WebSocket connect's ticket, close high-water, holder record and mutation rows, read by one point
+ * An authorised WebSocket connect's ticket, close guard, holder record and mutation rows, read by one point
  * statement. The holder record is the live one under the command's holder, or null.
  */
 export type ClientAuthorisedWsConnectRead = Readonly<{
     ticket: AuthWsTicketConsumptionRead;
-    lifecycle: WsSessionGenerationLifecycleRead;
+    closeGuard: WsConnectionCloseGuardEntry | null;
     holder: WsConnectionHolderRecordEntry | null;
     mutation: ClientMutationRead;
 }>;

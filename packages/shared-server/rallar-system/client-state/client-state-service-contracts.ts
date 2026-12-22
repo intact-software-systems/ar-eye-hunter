@@ -16,7 +16,7 @@ import type { GroupStateMembershipCache } from '../group-state/snapshot/group-st
 import type { ClientSessionExpiryCandidate } from '../presence/session-expiry.ts';
 import type { ClientStateEventStore } from '../state-events/client-state-event-store.ts';
 import type { StateEventListQuery } from '../state-events/state-event-listing.ts';
-import type { WsSessionGenerationLifecycleService } from '../websocket/ws-session-generation-lifecycle.ts';
+import type { WsConnectionCloseGuardReader } from './connection-close-guard/ws-connection-close-guard-reader.ts';
 import type { WsConnectionHolderRecordReader } from './connection-holder/ws-connection-holder-record-reader.ts';
 import type {
     ClientAuthorisedWsConnectRead,
@@ -65,7 +65,8 @@ export type ClientStateWritten = Readonly<{
 }>;
 
 export type ClientStateService = Readonly<{
-    sessionGenerationLifecycle: WsSessionGenerationLifecycleService;
+    /** The row all of a session's WebSocket connects and closes write, read outside any transaction. */
+    connectionCloseGuards: WsConnectionCloseGuardReader;
     /** The record of which process holds each socket generation, read outside any transaction. */
     connectionHolders: WsConnectionHolderRecordReader;
     listSnapshots(scope: ClientScope): Promise<readonly ClientSnapshot[]>;

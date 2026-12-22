@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 
 import {
     toAuthorisedWsClientConnection,
-    type ToAuthorisedWsClientConnectEnqueueInput
+    type ToAuthorisedWsClientConnectEnqueueInput,
+    type ToAuthorisedWsClientDisconnectEnqueueInput
 } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
 import { toResourceEntryWithKey } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -122,13 +123,14 @@ test('websocket route keeps the generation version its written connect gave the 
     try {
         assert.equal(response.status, 101);
         assert.equal(readAuthorisedWsConnectionGenerationVersion(context), 41);
-        assert.deepEqual(route.disconnectReasons, []);
+        assert.deepEqual(route.disconnects, []);
     }
     finally {
         releaseAuthorisedWsCloseFacts({
             sessionId: 'session-1',
             generationId: connection.generationId,
             generationStartedAtEpochMs: connection.generationStartedAtEpochMs,
+            generationVersion: 41,
             disconnectedAtEpochMs: connection.generationStartedAtEpochMs,
             reason: 'test'
         });
@@ -145,12 +147,14 @@ test('websocket route registers no socket for a written connect whose result nam
     const connection = toAuthorisedWsClientConnection(route.enqueued[0]!);
     assert.equal(response.status, 503);
     assert.equal(route.upgrades.length, 0);
-    assert.deepEqual(route.disconnectReasons, ['websocket-connect-failed']);
+    // The ticket's own version, not the active generation's: the disconnect closes this connect and no newer one.
+    assert.deepEqual(route.disconnects, [{ reason: 'websocket-connect-failed', generationVersion: 41 }]);
     assert.equal(
         hasAuthorisedWsCloseFacts({
             sessionId: 'session-1',
             generationId: connection.generationId,
             generationStartedAtEpochMs: connection.generationStartedAtEpochMs,
+            generationVersion: 41,
             disconnectedAtEpochMs: connection.generationStartedAtEpochMs,
             reason: 'test'
         }),
@@ -162,7 +166,7 @@ interface WrittenConnectRoute {
     readonly app: ReturnType<typeof createTracedApiTestApp>;
     readonly enqueued: ToAuthorisedWsClientConnectEnqueueInput[];
     readonly upgrades: WSEvents<ConnectionContext.Socket>[];
-    readonly disconnectReasons: string[];
+    readonly disconnects: Pick<ToAuthorisedWsClientDisconnectEnqueueInput, 'reason' | 'generationVersion'>[];
 }
 
 /** A route whose connects all come back written, naming the generation `toActiveGenerationId` picks as active. */
@@ -170,7 +174,7 @@ function createWrittenConnectRouteApp(
     toActiveGenerationId: (connect: ToAuthorisedWsClientConnectEnqueueInput) => string,
     generationVersion: number
 ): WrittenConnectRoute {
-    const route: WrittenConnectRoute = { app: createTracedApiTestApp(), enqueued: [], upgrades: [], disconnectReasons: [] };
+    const route: WrittenConnectRoute = { app: createTracedApiTestApp(), enqueued: [], upgrades: [], disconnects: [] };
     registerWsRoutes(route.app, {
         ...ROUTE_INPUT,
         readiness: Promise.resolve(),
@@ -185,7 +189,7 @@ function createWrittenConnectRouteApp(
                 });
             },
             enqueueAuthorisedWsClientDisconnect: async (input) => {
-                route.disconnectReasons.push(input.reason);
+                route.disconnects.push({ reason: input.reason, generationVersion: input.generationVersion });
                 return toResourceEntryWithKey({ topicId: 'disconnect', contextId: 'context', resourceId: input.reason }, 'APP_INBOX', {});
             }
         },

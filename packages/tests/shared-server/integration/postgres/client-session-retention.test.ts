@@ -11,7 +11,7 @@ import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgre
 import type { ClientSession } from '@shared/api/client-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
-import { putAuthorisedWsTestTicket } from '../../rallar-system/client-state/authorised-ws-test-ticket.ts';
+import { putNumberedAuthorisedWsTestTicket } from '../../rallar-system/client-state/authorised-ws-test-ticket.ts';
 import { TEST_WS_CONNECTION_HOLDER_ID } from '../../rallar-system/client-state/connection-holder/test-support/test-ws-connection-holder.ts';
 import {
     createRuntimeStatePostgresSql,
@@ -32,6 +32,8 @@ import {
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
 const DAY_MS = 24 * 60 * 60 * 1_000;
+/** The number of the ticket a session's closed connection opened with. */
+const TICKET_GENERATION_VERSION = 11;
 
 interface RetentionHarness {
     /** Carried by every scope, session and ticket this test writes, so its rows can be found and removed. */
@@ -40,6 +42,11 @@ interface RetentionHarness {
     readonly runtime: PostgresAppInboxWorkerRuntime;
     readonly scope: StateScope;
     readonly nowEpochMs: number;
+}
+
+interface ConnectOrder {
+    readonly generationVersion: number;
+    readonly connectedAtEpochMs: number;
 }
 
 interface StoredClientSession {
@@ -68,15 +75,20 @@ describe('Postgres disconnected client session retention', () => {
             const disconnectedAtEpochMs = harness.nowEpochMs - 6 * DAY_MS;
             const connection = await connectAndDisconnect(harness, 'fenced', disconnectedAtEpochMs);
 
-            await connect(harness, { ...connection, generationId: 'stale-generation' }, disconnectedAtEpochMs - 2_000);
+            await connect(harness, { ...connection, generationId: 'stale-generation' }, {
+                generationVersion: TICKET_GENERATION_VERSION - 1,
+                connectedAtEpochMs: disconnectedAtEpochMs - 2_000
+            });
             const fenced = await readStoredSession(harness, connection);
             expect(fenced?.session).toMatchObject({ generationId: connection.generationId, status: 'disconnected' });
 
-            await connect(harness, { ...connection, generationId: 'newer-generation' }, harness.nowEpochMs);
+            await connect(harness, { ...connection, generationId: 'newer-generation' }, {
+                generationVersion: TICKET_GENERATION_VERSION + 1,
+                connectedAtEpochMs: harness.nowEpochMs
+            });
             const replaced = await readStoredSession(harness, connection);
             expect(replaced?.session).toMatchObject({ generationId: 'newer-generation', status: 'active' });
-            // The newer connection's ticket was issued later, so it holds a greater version, not the next integer.
-            expect(replaced!.session.generationVersion).toBeGreaterThan(fenced!.session.generationVersion);
+            expect(replaced?.session.generationVersion).toBe(TICKET_GENERATION_VERSION + 1);
             expect(replaced?.expireAtEpochMs).toBe(toSessionPurgeAfterEpochMs(connection.authSession.expiresAtEpochMs, null));
         });
     }, 60_000);
@@ -133,9 +145,13 @@ async function connectAndDisconnect(
         generationId: `${principalId}-generation`,
         input: { ...harness.scope, clientInstanceId: 'browser', connectedAtEpochMs: disconnectedAtEpochMs - 1_000 }
     });
-    await connect(harness, connection, disconnectedAtEpochMs - 1_000);
+    await connect(harness, connection, {
+        generationVersion: TICKET_GENERATION_VERSION,
+        connectedAtEpochMs: disconnectedAtEpochMs - 1_000
+    });
     await harness.runtime.client.enqueueAuthorisedWsClientDisconnect({
         connection,
+        generationVersion: TICKET_GENERATION_VERSION,
         disconnectedAtEpochMs,
         reason: 'closed'
     });
@@ -146,14 +162,14 @@ async function connectAndDisconnect(
 async function connect(
     harness: RetentionHarness,
     connection: ClientAuthorisedWsSessionConnectAppInboxPayload,
-    connectedAtEpochMs: number
+    { generationVersion, connectedAtEpochMs }: ConnectOrder
 ): Promise<void> {
     const authSession = { ...connection.authSession, accessToken: `${connection.principalId}-retention-token` };
-    const ticketDigest = await putAuthorisedWsTestTicket(
-        harness.runtime.authSessions,
-        authSession,
-        `${connection.generationId}-${harness.runId}`
-    );
+    const ticketDigest = await putNumberedAuthorisedWsTestTicket(harness.runtime.authSessions, {
+        session: authSession,
+        ticket: `${connection.generationId}-${harness.runId}`,
+        generationVersion
+    });
     await harness.runtime.runUntilCompletion(() =>
         harness.runtime.client.writeAuthorisedWsClientConnect({
             authSession,

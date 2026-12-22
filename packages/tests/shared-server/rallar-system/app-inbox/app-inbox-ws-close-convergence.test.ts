@@ -39,7 +39,7 @@ const SCOPE: StateScope = {
 };
 
 describe('AppInbox websocket close convergence', () => {
-    it('rolls back a client connect when close commits after its lifecycle read', async () => {
+    it('rolls back a client connect when close commits after its close guard read', async () => {
         let rollbacks = 0;
         const authoritativeWrites: string[] = [];
         const harness = await createHarness({
@@ -51,11 +51,7 @@ describe('AppInbox websocket close convergence', () => {
         const facts = closeFacts(harness.authSession, 'client-interleaved-close', 5);
         const pause = pauseNextAuthorisedWsConnectRead(harness.clientState);
 
-        const connectEntry = await harness.startAuthorisedWsConnect({
-            authSession: facts.authSession,
-            generationId: facts.generationId,
-            input: facts.input
-        });
+        const connectEntry = await harness.startAuthorisedWsConnect(facts);
         const staleConnect = dequeueNext(harness.reader);
         await pause.reached;
         await enqueueClientClose(harness.client, facts);
@@ -64,12 +60,12 @@ describe('AppInbox websocket close convergence', () => {
         pause.resume();
         await staleConnect;
 
-        // One guarded batch: the principal guard, then the ticket delete and the lifecycle row, which conflicts and
+        // One guarded batch: the principal guard, then the ticket delete and the close guard, which conflicts and
         // rolls the whole batch back.
         expect(authoritativeWrites.slice(0, 3)).toEqual([
             'client-state:principals',
             'auth-sessions:ws-tickets',
-            'ws-session-close-high-water'
+            'client-state:ws-connection-close-guards'
         ]);
         expect(rollbacks).toBe(1);
         expect(
@@ -145,11 +141,7 @@ describe('AppInbox websocket close convergence', () => {
         const harness = await createHarness();
         const facts = closeFacts(harness.authSession, 'client-connect-first', 10);
 
-        await harness.startAuthorisedWsConnect({
-            authSession: facts.authSession,
-            generationId: facts.generationId,
-            input: facts.input
-        });
+        await harness.startAuthorisedWsConnect(facts);
         await dequeueNext(harness.reader);
         const heldWhileOpen = await readHeldGenerations(harness);
         await enqueueClientClose(harness.client, facts);
@@ -175,11 +167,7 @@ describe('AppInbox websocket close convergence', () => {
         const harness = await createHarness();
         const facts = closeFacts(harness.authSession, 'client-disconnect-first', 20);
 
-        await harness.startAuthorisedWsConnect({
-            authSession: facts.authSession,
-            generationId: facts.generationId,
-            input: facts.input
-        });
+        await harness.startAuthorisedWsConnect(facts);
         const connect = await requireQueuedType(
             harness.queue,
             AppInboxType.CLIENT_AUTHORISED_WS_CONNECT
@@ -424,16 +412,8 @@ describe('AppInbox websocket close convergence', () => {
             const harness = await createHarness();
             const older = closeFacts(harness.authSession, 'client-generation-a', 50);
             const newer = closeFacts(harness.authSession, 'client-generation-b', 60);
-            const olderConnect = await harness.startAuthorisedWsConnect({
-                authSession: older.authSession,
-                generationId: older.generationId,
-                input: older.input
-            });
-            const newerConnect = await harness.startAuthorisedWsConnect({
-                authSession: newer.authSession,
-                generationId: newer.generationId,
-                input: newer.input
-            });
+            const olderConnect = await harness.startAuthorisedWsConnect(older);
+            const newerConnect = await harness.startAuthorisedWsConnect(newer);
             await delayEntry(harness.queue, olderConnect);
             await delayEntry(harness.queue, newerConnect);
 
@@ -458,11 +438,7 @@ describe('AppInbox websocket close convergence', () => {
         const newer = closeFacts(harness.authSession, 'client-holder-b', 100);
 
         for (const facts of [older, newer]) {
-            await harness.startAuthorisedWsConnect({
-                authSession: facts.authSession,
-                generationId: facts.generationId,
-                input: facts.input
-            });
+            await harness.startAuthorisedWsConnect(facts);
             await dequeueNext(harness.reader);
         }
         await enqueueClientClose(harness.client, older);
@@ -476,11 +452,7 @@ describe('AppInbox websocket close convergence', () => {
         const older = closeFacts(harness.authSession, 'client-generation-a', 70);
         const newer = closeFacts(harness.authSession, 'client-generation-b', 80);
 
-        await harness.startAuthorisedWsConnect({
-            authSession: newer.authSession,
-            generationId: newer.generationId,
-            input: newer.input
-        });
+        await harness.startAuthorisedWsConnect(newer);
         await dequeueNext(harness.reader);
         await enqueueClientClose(harness.client, older);
         await dequeueNext(harness.reader);

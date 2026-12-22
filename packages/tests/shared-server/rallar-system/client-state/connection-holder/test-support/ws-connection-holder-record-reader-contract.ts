@@ -16,7 +16,7 @@ import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgre
 
 import { toTestWsConnectionHolderRecord, writeTestWsConnectionHolderRecord } from './test-ws-connection-holder.ts';
 
-const NAMESPACE = 'client-state:ws-connection-holders';
+const NAMESPACE = 'client-state:ws-generation-holders';
 
 export interface WsConnectionHolderRecordStore {
     readonly sql: PSqlSql;

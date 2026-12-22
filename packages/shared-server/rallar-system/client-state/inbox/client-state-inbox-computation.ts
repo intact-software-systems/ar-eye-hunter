@@ -4,7 +4,10 @@ import { EnqueuedType } from '@shared/api/api-config.ts';
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
 import { toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
-import { resourceInboxRetryExpiryAtEpochMs } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
+import {
+    computeRuntimeStateConditionalWrite,
+    type RuntimeStateConditionalWrite
+} from '../../../runtime-state/compute-runtime-state-conditional-write.ts';
 import type {
     RuntimeStateGuardedBatchDelete,
     RuntimeStateGuardedBatchWrite
@@ -34,22 +37,19 @@ import {
     type GuardedViewPublication
 } from '../../websocket/outbox/guarded-view-publication.ts';
 import {
-    computeWsSessionConnectGuard,
-    computeWsSessionGenerationClosed,
-    isWsSessionGenerationClosed,
-    type WsSessionGenerationCloseFacts,
-    type WsSessionGenerationFacts,
-    type WsSessionGenerationGuardFacts,
-    type WsSessionGenerationLifecycleComputed,
-    type WsSessionGenerationLifecycleRead
-} from '../../websocket/ws-session-generation-computation.ts';
-import {
     requiresClientWrite,
     toClientStateWritten,
     type ClientExpiredSessionPage,
     type ClientExpiredSessionPageInput,
     type ClientStateWritten
 } from '../client-state-service-contracts.ts';
+import {
+    computeWsConnectionGuardClosed,
+    computeWsConnectionGuardOpened,
+    isWsConnectionClosed,
+    type WsConnectionCloseGuardEntry,
+    type WsConnectionOpened
+} from '../connection-close-guard/ws-connection-close-guard.ts';
 import type { WsConnectionHolderLease } from '../connection-holder/ws-connection-holder-lease.ts';
 import {
     computeWsConnectionHolderRecorded,
@@ -83,19 +83,21 @@ import {
     resolveAuthorisedWsConnectGenerationVersion,
     type AuthorisedWsConnectGeneration
 } from './resolve-authorised-ws-connect-generation-version.ts';
+import { toWsConnectionClosed, toWsConnectionOpened } from './ws-connection-close-guard-facts.ts';
 
-/** An authorised WebSocket disconnect's close high-water and the holder record it releases. */
-interface ClientMutationDisconnectLifecycleInput {
-    readonly facts: WsSessionGenerationCloseFacts;
-    readonly read: WsSessionGenerationLifecycleRead;
+/** An authorised WebSocket disconnect, the close guard it writes and the holder record it releases. */
+interface ClientMutationDisconnectInput {
+    readonly commandInput: ClientAuthorisedWsSessionDisconnectAppInboxPayload;
+    readonly closeGuard: WsConnectionCloseGuardEntry | null;
     readonly holderRead: WsConnectionHolderRecordEntry | null;
 }
 
 export interface CompletedClientMutationOperationComputed {
     readonly outcome: 'completed';
     readonly mutation: Exclude<ClientMutationComputed, { outcome: 'idempotency-conflict'; }>;
-    readonly lifecycleComputed: WsSessionGenerationLifecycleComputed | undefined;
-    /** The disconnect's delete of its generation's holder record, written after the lifecycle row. */
+    /** A disconnect's close guard, its transaction's first write, or null when it records nothing new. */
+    readonly closeGuardWrite: RuntimeStateConditionalWrite | null;
+    /** The disconnect's delete of its generation's holder record, written after the close guard. */
     readonly holderRelease: RuntimeStateGuardedBatchDelete | null;
     readonly durableResult: ClientStateWritten;
     readonly completion: AppInboxCompletionComputed<ClientStateWritten>;
@@ -113,10 +115,10 @@ export type ClientMutationOperationComputed =
 export type AuthorisedWsConnectOperationComputed =
     | Extract<ClientMutationOperationComputed, { outcome: 'idempotency-conflict'; }>
     | Readonly<
-        & Omit<Extract<ClientMutationOperationComputed, { outcome: 'completed'; }>, 'holderRelease'>
+        & Omit<Extract<ClientMutationOperationComputed, { outcome: 'completed'; }>, 'closeGuardWrite' | 'holderRelease'>
         & {
             ticketConsumption: AuthWsTicketConsumption;
-            /** The ticket, lifecycle, holder-record and client rows, all written by this one statement. */
+            /** The ticket, close guard, holder-record and client rows, all written by this one statement. */
             runtimeBatch: RuntimeStateGuardedBatchWrite;
         }
     >
@@ -140,7 +142,7 @@ export interface TicketRejectedAuthorisedWsConnectComputed {
 }
 
 export interface MissingSessionDisconnectComputed {
-    readonly lifecycleComputed: WsSessionGenerationLifecycleComputed;
+    readonly closeGuardWrite: RuntimeStateConditionalWrite | null;
     readonly holderRelease: RuntimeStateGuardedBatchDelete | null;
     readonly durableResult: InactiveAuthorisedWsSessionResult;
     readonly completion: AppInboxCompletionComputed<InactiveAuthorisedWsSessionResult>;
@@ -171,14 +173,14 @@ export interface ComputeClientMutationOperationInput {
     readonly command: ClientMutationCommand;
     readonly read: ClientMutationRead;
     readonly completionFacts: AppInboxCompletionFacts;
-    readonly lifecycle: ClientMutationDisconnectLifecycleInput | undefined;
+    readonly disconnect: ClientMutationDisconnectInput | undefined;
 }
 
 interface AssertClientMutationOperationInput {
     readonly command: ClientMutationCommand;
     readonly read: ClientMutationRead;
     readonly completionFacts: AppInboxCompletionFacts;
-    readonly lifecycle: ClientMutationDisconnectLifecycleInput | undefined;
+    readonly disconnect: ClientMutationDisconnectInput | undefined;
     readonly computed: ClientMutationOperationComputed;
 }
 
@@ -188,8 +190,7 @@ export interface ComputeAuthorisedWsConnectOperationInput {
     readonly ticketRead: AuthWsTicketConsumptionRead;
     readonly command: ClientMutationCommand;
     readonly read: ClientMutationRead;
-    readonly lifecycleFacts: WsSessionGenerationFacts;
-    readonly lifecycleRead: WsSessionGenerationLifecycleRead;
+    readonly closeGuard: WsConnectionCloseGuardEntry | null;
     readonly holderId: string;
     readonly holderLease: WsConnectionHolderLease;
     readonly holderRead: WsConnectionHolderRecordEntry | null;
@@ -202,8 +203,7 @@ interface AssertAuthorisedWsConnectOperationInput {
     readonly ticketRead: AuthWsTicketConsumptionRead;
     readonly command: ClientMutationCommand;
     readonly read: ClientMutationRead;
-    readonly lifecycleFacts: WsSessionGenerationFacts;
-    readonly lifecycleRead: WsSessionGenerationLifecycleRead;
+    readonly closeGuard: WsConnectionCloseGuardEntry | null;
     readonly holderId: string;
     readonly holderLease: WsConnectionHolderLease;
     readonly holderRead: WsConnectionHolderRecordEntry | null;
@@ -213,16 +213,14 @@ interface AssertAuthorisedWsConnectOperationInput {
 
 export interface ComputeMissingSessionDisconnectInput {
     readonly commandInput: ClientAuthorisedWsSessionDisconnectAppInboxPayload;
-    readonly lifecycleFacts: WsSessionGenerationCloseFacts;
-    readonly lifecycleRead: WsSessionGenerationLifecycleRead;
+    readonly closeGuard: WsConnectionCloseGuardEntry | null;
     readonly holderRead: WsConnectionHolderRecordEntry | null;
     readonly completionFacts: AppInboxCompletionFacts;
 }
 
 interface AssertMissingSessionDisconnectInput {
     readonly commandInput: ClientAuthorisedWsSessionDisconnectAppInboxPayload;
-    readonly lifecycleFacts: WsSessionGenerationCloseFacts;
-    readonly lifecycleRead: WsSessionGenerationLifecycleRead;
+    readonly closeGuard: WsConnectionCloseGuardEntry | null;
     readonly holderRead: WsConnectionHolderRecordEntry | null;
     readonly completionFacts: AppInboxCompletionFacts;
     readonly computed: MissingSessionDisconnectComputed;
@@ -254,15 +252,12 @@ export function computeClientMutationOperation(
             ? computeEndedGenerationDisconnect(input)
             : { outcome: 'idempotency-conflict', mutation };
     }
-    const lifecycleComputed = input.lifecycle === undefined
-        ? undefined
-        : computeWsSessionGenerationClosed(input.lifecycle.facts, input.lifecycle.read);
     const durableResult = toClientStateWritten(mutation);
     return {
         outcome: 'completed',
         mutation,
-        lifecycleComputed,
-        holderRelease: computeWsConnectionHolderReleased(input.lifecycle?.holderRead ?? null),
+        closeGuardWrite: input.disconnect === undefined ? null : computeCloseGuardWrite(input.disconnect),
+        holderRelease: computeWsConnectionHolderReleased(input.disconnect?.holderRead ?? null),
         durableResult,
         completion: computeCompletion(input.completionFacts, durableResult),
         writes: requiresClientWrite(mutation) ? [mutation] : [],
@@ -272,7 +267,7 @@ export function computeClientMutationOperation(
 
 /**
  * A close of a generation an earlier close already ended, by the maintainer's ruling "Already closed = no-op": it ends
- * no row and writes no client row, event, idempotency record or lifecycle guard, so the first close's instant stands.
+ * no row and writes no client row, event, idempotency record or close guard, so the first close's instant stands.
  * The first close released the generation's holder record; a record still there would be released as by any close.
  */
 function computeEndedGenerationDisconnect(
@@ -283,8 +278,8 @@ function computeEndedGenerationDisconnect(
     return {
         outcome: 'completed',
         mutation,
-        lifecycleComputed: undefined,
-        holderRelease: computeWsConnectionHolderReleased(input.lifecycle?.holderRead ?? null),
+        closeGuardWrite: null,
+        holderRelease: computeWsConnectionHolderReleased(input.disconnect?.holderRead ?? null),
         durableResult,
         completion: computeCompletion(input.completionFacts, durableResult),
         writes: [],
@@ -317,7 +312,7 @@ export function computeAuthorisedWsConnectOperation(
         return computeTicketRejectedConnect(input, issues);
     }
     const ticketConsumption = computeAuthWsTicketConsumption(ticket);
-    if (isWsSessionGenerationClosed(input.lifecycleFacts, input.lifecycleRead)) {
+    if (isWsConnectionClosed(ticket.value.generationVersion, input.closeGuard)) {
         return computeInactiveConnect(input, { reason: 'generation-closed', ticketConsumption });
     }
     if (!isHolderLeaseLive(input)) {
@@ -336,10 +331,16 @@ export function computeAuthorisedWsConnectOperation(
         // A newer connection of this session is already stored: this connect opens nothing, and its socket must not stay.
         return computeInactiveConnect(input, { reason: 'generation-superseded', ticketConsumption });
     }
-    return computeOpenedConnect(input, { mutation, durableResult, ticketConsumption });
+    return computeOpenedConnect(input, {
+        opened: toWsConnectionOpened(input.connection, ticket.value.generationVersion),
+        mutation,
+        durableResult,
+        ticketConsumption
+    });
 }
 
 interface OpenedConnect {
+    readonly opened: WsConnectionOpened;
     readonly mutation: Exclude<ClientMutationComputed, { outcome: 'idempotency-conflict'; }>;
     readonly durableResult: ClientStateWritten;
     readonly ticketConsumption: AuthWsTicketConsumption;
@@ -348,15 +349,12 @@ interface OpenedConnect {
 /** A connect whose result names its generation active: the guard, holder record and client rows its batch writes. */
 function computeOpenedConnect(
     input: ComputeAuthorisedWsConnectOperationInput,
-    { mutation, durableResult, ticketConsumption }: OpenedConnect
+    { opened, mutation, durableResult, ticketConsumption }: OpenedConnect
 ): AuthorisedWsConnectOperationComputed {
-    const lifecycleGuardFacts = toWsSessionGenerationGuardFacts(input.connection, input.lifecycleFacts);
-    const lifecycleComputed = computeWsSessionConnectGuard(lifecycleGuardFacts, input.lifecycleRead);
     const writes = requiresClientWrite(mutation) ? [mutation] : [];
     return {
         outcome: 'completed',
         mutation,
-        lifecycleComputed,
         durableResult,
         completion: computeCompletion(input.completionFacts, durableResult),
         writes,
@@ -364,11 +362,12 @@ function computeOpenedConnect(
         ticketConsumption,
         runtimeBatch: computeAuthorisedWsConnectRuntimeBatch({
             ticketConsumption,
-            lifecycleComputed,
+            closeGuardWrite: computeWsConnectionGuardOpened(opened, input.closeGuard),
             holderRecorded: computeWsConnectionHolderRecorded({
                 holderId: input.holderId,
                 connection: input.connection,
-                expireAtEpochMs: lifecycleGuardFacts.expireAtEpochMs,
+                generationVersion: opened.generationVersion,
+                expireAtEpochMs: opened.expireAtEpochMs,
                 current: input.holderRead
             }),
             writes
@@ -451,17 +450,13 @@ export function assertAuthorisedWsConnectOperation(
 export function computeMissingSessionDisconnect(
     input: ComputeMissingSessionDisconnectInput
 ): MissingSessionDisconnectComputed {
-    const lifecycleComputed = computeWsSessionGenerationClosed(
-        input.lifecycleFacts,
-        input.lifecycleRead
-    );
     const durableResult = {
         status: 'inactive',
         sessionId: input.commandInput.connection.authSession.sessionId,
         generationId: input.commandInput.connection.generationId
     } as const;
     return {
-        lifecycleComputed,
+        closeGuardWrite: computeCloseGuardWrite(input),
         holderRelease: computeWsConnectionHolderReleased(input.holderRead),
         durableResult,
         completion: computeCompletion(input.completionFacts, durableResult)
@@ -565,17 +560,11 @@ function assertExactOperationComputed<Expected, Candidate>(
     }
 }
 
-function toWsSessionGenerationGuardFacts(
-    connection: ClientAuthorisedWsSessionConnectAppInboxPayload,
-    lifecycleFacts: WsSessionGenerationFacts
-): WsSessionGenerationGuardFacts {
-    return {
-        ...lifecycleFacts,
-        expireAtEpochMs: resourceInboxRetryExpiryAtEpochMs(
-            connection.generationStartedAtEpochMs,
-            connection.expiresAtEpochMs
-        )
-    };
+function computeCloseGuardWrite(
+    { commandInput, closeGuard }: Pick<ClientMutationDisconnectInput, 'commandInput' | 'closeGuard'>
+): RuntimeStateConditionalWrite | null {
+    const row = computeWsConnectionGuardClosed(toWsConnectionClosed(commandInput), closeGuard);
+    return row === null ? null : computeRuntimeStateConditionalWrite(row);
 }
 
 interface ComputeExpiredSessionSuccessorEntryInput {

@@ -31,6 +31,7 @@ test('a socket is current only while its session entry names its own connection 
             sessionId: 'session-1',
             generationId: 'generation-old',
             generationStartedAtEpochMs: 100,
+            generationVersion: 1,
             disconnectedAtEpochMs: 200,
             reason: 'test'
         });
@@ -49,6 +50,7 @@ test('the registry keeps the generation version a socket was registered with', (
         sessionId: 'session-versioned',
         generationId: 'generation-1',
         generationStartedAtEpochMs: 100,
+        generationVersion: 41,
         disconnectedAtEpochMs: 200,
         reason: 'test'
     };

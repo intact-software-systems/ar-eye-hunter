@@ -3,6 +3,7 @@ import {
     requireExactKeys,
     requireExactOptionalKeys,
     requireOneOf,
+    requirePositiveInteger,
     requireString
 } from '@shared/api/exact-object-decoding.ts';
 import type {
@@ -170,12 +171,16 @@ export function decodeClientAuthorisedWsSessionDisconnectAppInboxPayload(
     );
     requireExactKeys(
         payload,
-        ['connection', 'disconnectedAtEpochMs', 'reason'],
+        ['connection', 'generationVersion', 'disconnectedAtEpochMs', 'reason'],
         'Authorised WebSocket disconnect AppInbox payload'
     );
     return {
         connection: decodeClientAuthorisedWsSessionConnectAppInboxPayload(
             requireJsonWireValue(payload.connection, 'Authorised WebSocket connection')
+        ),
+        generationVersion: decodePositiveInteger(
+            payload.generationVersion,
+            'Authorised WebSocket disconnect generation version'
         ),
         disconnectedAtEpochMs: decodeEpoch(
             payload.disconnectedAtEpochMs,
@@ -415,6 +420,11 @@ function decodeNullableString(value: JsonWireValue | undefined, label: string): 
 function decodeEpoch(value: JsonWireValue | undefined, label: string): number {
     requireEpoch(value, label);
     return Number(value);
+}
+
+function decodePositiveInteger(value: JsonWireValue | undefined, label: string): number {
+    requirePositiveInteger(value, label);
+    return value;
 }
 
 function decodeStringArray(value: JsonWireValue | undefined, label: string): readonly string[] {

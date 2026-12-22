@@ -56,10 +56,18 @@ describe('the stored authorised WebSocket connect command', () => {
     });
 
     it('leaves the disconnect and the group cleanup of a socket close without a holder', () => {
-        const close = { connection: CONNECTION, disconnectedAtEpochMs: 1_700_000_002_000, reason: 'socket-closed' };
+        const cleanup = { connection: CONNECTION, disconnectedAtEpochMs: 1_700_000_002_000, reason: 'socket-closed' };
+        const disconnect = { ...cleanup, generationVersion: 11 };
 
-        expect(decodeClientAuthorisedWsSessionDisconnectAppInboxPayload(close)).toEqual(close);
-        expect(decodeGroupPresenceSessionCleanupAppInboxPayload(close)).toEqual(close);
+        expect(decodeClientAuthorisedWsSessionDisconnectAppInboxPayload(disconnect)).toEqual(disconnect);
+        expect(decodeGroupPresenceSessionCleanupAppInboxPayload(cleanup)).toEqual(cleanup);
+    });
+
+    it('refuses a previous build\'s disconnect without a generation version, or one that is no row number', () => {
+        const previousBuild = { connection: CONNECTION, disconnectedAtEpochMs: 1_700_000_002_000, reason: 'socket-closed' };
+        for (const stored of [previousBuild, { ...previousBuild, generationVersion: 0 }]) {
+            expect(() => decodeClientAuthorisedWsSessionDisconnectAppInboxPayload(stored)).toThrow(TypeError);
+        }
     });
 });
 

@@ -28,6 +28,7 @@ export interface ToAuthorisedWsClientConnectEnqueueInput extends ToAuthorisedWsC
 
 export interface ToAuthorisedWsClientDisconnectEnqueueInput {
     readonly connection: ClientAuthorisedWsSessionConnectAppInboxPayload;
+    readonly generationVersion: number;
     readonly disconnectedAtEpochMs: number;
     readonly reason: string;
 }
@@ -85,6 +86,7 @@ export function toAuthorisedWsClientDisconnectEnqueue(
         data: encodeAppInboxCommand(
             {
                 connection,
+                generationVersion: input.generationVersion,
                 disconnectedAtEpochMs: input.disconnectedAtEpochMs,
                 reason: input.reason
             } satisfies ClientAuthorisedWsSessionDisconnectAppInboxPayload,

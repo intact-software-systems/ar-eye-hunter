@@ -89,7 +89,7 @@ export async function createClientMutationTransactionBoundaryFixture(
             actions,
             computedSnapshots
         }),
-        sessionGenerationLifecycle: durable.sessionGenerationLifecycle,
+        connectionCloseGuards: durable.connectionCloseGuards,
         connectionHolders: durable.connectionHolders,
         holderLeases: LIVE_WS_CONNECTION_HOLDER_LEASES,
         expiryCandidates: durable,

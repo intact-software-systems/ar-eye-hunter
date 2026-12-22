@@ -7,7 +7,7 @@ import type {
 } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import { validateRuntimeStateGuardedBatch } from '../../../runtime-state/guarded-batch/validate-runtime-state-guarded-batch.ts';
 import type { AuthWsTicketConsumption } from '../../auth/ws-ticket/auth-ws-ticket-consumption.ts';
-import type { WsSessionGenerationLifecycleComputed } from '../../websocket/ws-session-generation-computation.ts';
+import type { WsConnectionCloseGuardRow } from '../connection-close-guard/ws-connection-close-guard.ts';
 import type {
     ClientMutationComputedWrite,
     ClientRuntimePersistenceOperation
@@ -16,7 +16,7 @@ import { CLIENT_STATE_PRINCIPALS_NAMESPACE } from '../persistence/client-state-r
 
 export interface ComputeAuthorisedWsConnectRuntimeBatchInput {
     readonly ticketConsumption: AuthWsTicketConsumption;
-    readonly lifecycleComputed: WsSessionGenerationLifecycleComputed;
+    readonly closeGuardWrite: WsConnectionCloseGuardRow;
     /** The holder record's insert, or null when the same record is already live. */
     readonly holderRecorded: RuntimeStateGuardedBatchInsert | null;
     readonly writes: readonly ClientMutationComputedWrite[];
@@ -25,7 +25,7 @@ export interface ComputeAuthorisedWsConnectRuntimeBatchInput {
 /**
  * Every runtime row an authorised connect writes, as one guarded batch: the principal's compare-and-set guards it
  * when the connect writes the principal, otherwise the ticket's guarded delete does; every other row is an effect,
- * the holder record directly after the lifecycle row.
+ * the holder record directly after the close guard.
  */
 export function computeAuthorisedWsConnectRuntimeBatch(
     input: ComputeAuthorisedWsConnectRuntimeBatchInput
@@ -38,10 +38,9 @@ export function computeAuthorisedWsConnectRuntimeBatch(
         key: input.ticketConsumption.key,
         expectedRevision: input.ticketConsumption.expectedRevision
     };
-    const lifecycle = input.lifecycleComputed.row;
     const effects: RuntimeStateGuardedBatchEffect[] = [
         ...(principal === undefined ? [] : [{ ...ticket, effectId: 'ws-ticket' }]),
-        ...(lifecycle === null ? [] : [{ ...lifecycle.descriptor, effectId: 'ws-session-lifecycle' }]),
+        { ...input.closeGuardWrite, effectId: 'ws-connection-close-guard' },
         ...(input.holderRecorded === null ? [] : [{ ...input.holderRecorded, effectId: 'ws-connection-holder' }]),
         ...clientRows
             .filter((row) => row !== principal)

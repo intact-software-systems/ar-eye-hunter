@@ -6,20 +6,12 @@ import type {
 import { validateComputedProjection } from '../computed-data-validation.ts';
 import type { JsonWireObject, JsonWireValue } from '../protocol/json-wire-identity.ts';
 
-export type WsSessionHighWaterScope =
-    | Readonly<{
-        kind: 'client';
-        applicationId: string;
-        workspaceId: string;
-        principalId: string;
-        clientInstanceId: string;
-    }>
-    | Readonly<{
-        kind: 'group';
-        applicationId: string;
-        workspaceId: string;
-        principalId: string;
-    }>;
+export type WsSessionHighWaterScope = Readonly<{
+    kind: 'group';
+    applicationId: string;
+    workspaceId: string;
+    principalId: string;
+}>;
 
 export interface WsSessionHighWaterIdentity {
     readonly scope: WsSessionHighWaterScope;
@@ -101,21 +93,12 @@ export type WsSessionGenerationLifecycleComputed =
     );
 
 /** Orders generations by start, then id: negative when `left` is the older, zero only for the same generation. */
-export function compareWsSessionGeneration(
+function compareWsSessionGeneration(
     left: WsSessionGenerationStart,
     right: WsSessionGenerationStart
 ): number {
     return left.generationStartedAtEpochMs - right.generationStartedAtEpochMs ||
         left.generationId.localeCompare(right.generationId);
-}
-
-export function isWsSessionGenerationClosed(
-    facts: WsSessionGenerationFacts,
-    read: WsSessionGenerationLifecycleRead
-): boolean {
-    requireGenerationFacts(facts);
-    requireLifecycleRead(facts, read);
-    return read.state?.status === 'closed' && compareWsSessionGeneration(facts, read.state) <= 0;
 }
 
 /**
@@ -291,44 +274,24 @@ function decodeOpenHighWater(generation: WsSessionGenerationFacts, expireAtEpoch
 export function toWsSessionLifecycleKey(identity: WsSessionHighWaterIdentity): string {
     requireIdentity(identity);
     const scope = identity.scope;
-    const values = scope.kind === 'client'
-        ? [
-            scope.kind,
-            scope.applicationId,
-            scope.workspaceId,
-            scope.principalId,
-            scope.clientInstanceId,
-            identity.sessionId
-        ]
-        : [scope.kind, scope.applicationId, scope.workspaceId, scope.principalId, identity.sessionId];
-    return values.map(encodeURIComponent).join(':');
+    return [scope.kind, scope.applicationId, scope.workspaceId, scope.principalId, identity.sessionId]
+        .map(encodeURIComponent)
+        .join(':');
 }
 
 function decodeWsSessionHighWaterScope(value: JsonWireValue): WsSessionHighWaterScope {
     const scope = requireJsonWireObject(value, 'WebSocket session high-water scope');
-    if (scope.kind !== 'client' && scope.kind !== 'group') {
+    if (scope.kind !== 'group') {
         throw invalidHighWaterState();
     }
     requireExactKeys(
         scope,
-        scope.kind === 'client'
-            ? ['kind', 'applicationId', 'workspaceId', 'principalId', 'clientInstanceId']
-            : ['kind', 'applicationId', 'workspaceId', 'principalId'],
+        ['kind', 'applicationId', 'workspaceId', 'principalId'],
         'WebSocket session high-water scope'
     );
     requireString(scope.applicationId, 'WebSocket session application id');
     requireString(scope.workspaceId, 'WebSocket session workspace id');
     requireString(scope.principalId, 'WebSocket session principal id');
-    if (scope.kind === 'client') {
-        requireString(scope.clientInstanceId, 'WebSocket session client instance id');
-        return {
-            kind: 'client',
-            applicationId: scope.applicationId,
-            workspaceId: scope.workspaceId,
-            principalId: scope.principalId,
-            clientInstanceId: scope.clientInstanceId
-        };
-    }
     return {
         kind: 'group',
         applicationId: scope.applicationId,
@@ -475,9 +438,6 @@ function requireIdentity(identity: WsSessionHighWaterIdentity): void {
     requireString(identity.scope.applicationId, 'WebSocket session application id');
     requireString(identity.scope.workspaceId, 'WebSocket session workspace id');
     requireString(identity.scope.principalId, 'WebSocket session principal id');
-    if (identity.scope.kind === 'client') {
-        requireString(identity.scope.clientInstanceId, 'WebSocket session client instance id');
-    }
 }
 
 function sameIdentity(

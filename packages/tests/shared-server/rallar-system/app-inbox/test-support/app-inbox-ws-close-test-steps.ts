@@ -38,6 +38,7 @@ export async function enqueueClientClose(
             generationId: facts.generationId,
             input: facts.input
         }),
+        generationVersion: facts.ticketGenerationVersion,
         disconnectedAtEpochMs: facts.disconnectedAtEpochMs,
         reason: facts.reason
     });

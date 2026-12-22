@@ -155,6 +155,7 @@ for (
                 sessionId: recipient.sessionId,
                 generationId: 'generation',
                 generationStartedAtEpochMs: recipient.now,
+                generationVersion: 1,
                 disconnectedAtEpochMs: Date.now(),
                 reason: 'test-finished'
             });

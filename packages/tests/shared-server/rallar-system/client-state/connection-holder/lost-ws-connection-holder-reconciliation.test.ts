@@ -13,7 +13,7 @@ import {
     type WsConnectionHolderRecordReader
 } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record-reader.ts';
 import type { WsConnectionHolderRecord } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record.ts';
-import type { ClientAuthorisedWsSessionDisconnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
+import type { GroupPresenceSessionCleanupAppInboxPayload } from '@shared-server/rallar-system/group-state/presence/group-presence-session-cleanup-app-inbox-payload.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { toResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
@@ -39,7 +39,7 @@ type CloseCommand = 'cleanup' | 'disconnect';
 interface CapturedClose {
     /** A cleanup is captured once its enqueue has stored it, a disconnect as its enqueue is called. */
     readonly command: CloseCommand;
-    readonly close: ClientAuthorisedWsSessionDisconnectAppInboxPayload;
+    readonly close: GroupPresenceSessionCleanupAppInboxPayload;
 }
 
 interface PollFixture {
@@ -55,7 +55,7 @@ interface PollFixture {
 interface StartPollInput {
     readonly leases?: WsConnectionHolderLeaseReader;
     /** Runs before each cleanup enqueue stores its command; a rejection is that enqueue's failure. */
-    readonly beforeCleanupStored?: (close: ClientAuthorisedWsSessionDisconnectAppInboxPayload) => Promise<void>;
+    readonly beforeCleanupStored?: (close: GroupPresenceSessionCleanupAppInboxPayload) => Promise<void>;
 }
 
 interface RunningPoll {
@@ -78,6 +78,7 @@ describe('the poll that closes a lost holder\'s WebSocket generations', () => {
             const poll = await startPoll(fixture);
             const expected = records.map((stored) => ({
                 connection: stored.connection,
+                generationVersion: stored.generationVersion,
                 disconnectedAtEpochMs: lapsedAtEpochMs,
                 reason: 'server-lost'
             }));
@@ -298,7 +299,7 @@ function toPollInput(
 /** The two enqueue entry points a clean close calls, capturing what each stores. */
 function createCapturedCloses(
     captured: CapturedClose[],
-    beforeCleanupStored: (close: ClientAuthorisedWsSessionDisconnectAppInboxPayload) => Promise<void>
+    beforeCleanupStored: (close: GroupPresenceSessionCleanupAppInboxPayload) => Promise<void>
 ): LostWsConnectionHolderCloseServices {
     return {
         groupStateInboxService: {
@@ -339,13 +340,13 @@ async function readHolderSessionIds(fixture: PollFixture, holderId: string): Pro
     return page.records.map((entry) => entry.record.connection.authSession.sessionId);
 }
 
-function capturedOf(fixture: PollFixture, command: CloseCommand): readonly ClientAuthorisedWsSessionDisconnectAppInboxPayload[] {
+function capturedOf(fixture: PollFixture, command: CloseCommand): readonly GroupPresenceSessionCleanupAppInboxPayload[] {
     return fixture.captured.filter((entry) => entry.command === command).map((entry) => entry.close);
 }
 
 function toSessionOrder(
-    closes: readonly ClientAuthorisedWsSessionDisconnectAppInboxPayload[]
-): readonly ClientAuthorisedWsSessionDisconnectAppInboxPayload[] {
+    closes: readonly GroupPresenceSessionCleanupAppInboxPayload[]
+): readonly GroupPresenceSessionCleanupAppInboxPayload[] {
     return closes.toSorted((left, right) => left.connection.authSession.sessionId.localeCompare(right.connection.authSession.sessionId));
 }
 

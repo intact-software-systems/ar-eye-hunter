@@ -73,6 +73,11 @@ export type ClientAuthorisedWsTicketConnectAppInboxPayload = Readonly<{
 
 export type ClientAuthorisedWsSessionDisconnectAppInboxPayload = Readonly<{
     connection: ClientAuthorisedWsSessionConnectAppInboxPayload;
+    /**
+     * The version of the ticket the connection was opened with, which orders this close among the session's connections.
+     * The close carries it because it may run for a connection whose connect wrote no row, or has not yet.
+     */
+    generationVersion: number;
     disconnectedAtEpochMs: number;
     reason: string;
 }>;

@@ -760,11 +760,11 @@ export const GROWTH_SURFACES: readonly GrowthSurface[] = [
     },
     {
         id: 91,
-        name: 'runtime_state_store client-state ws-connection-holders (not in the survey)',
+        name: 'runtime_state_store client-state ws-generation-holders (not in the survey)',
         owner: 'packages/shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record.ts',
         // A disconnect deletes its record; the record of a process lost without closing waits for its generation's expiry.
         classification: { growthClass: 'ttl-beyond-run', ttlMs: 30 * DAY_MS },
-        readers: [toNamespaceCount('client-state:ws-connection-holders')]
+        readers: [toNamespaceCount('client-state:ws-generation-holders')]
     },
     {
         id: 92,
@@ -773,5 +773,12 @@ export const GROWTH_SURFACES: readonly GrowthSurface[] = [
         // The group current-snapshot cache's entry cap sizes this cache too.
         classification: { growthClass: 'count-capped', cap: { source: 'workload-group-current-snapshot-cache' } },
         readers: [toRealtimeReading('caches', 'groupAudienceMemberships')]
+    },
+    {
+        id: 93,
+        name: 'runtime_state_store client-state ws-connection-close-guards (not in the survey)',
+        owner: 'packages/shared-server/rallar-system/client-state/connection-close-guard/ws-connection-close-guard.ts',
+        classification: { growthClass: 'ttl-beyond-run', ttlMs: 30 * DAY_MS },
+        readers: [toNamespaceCount('client-state:ws-connection-close-guards')]
     }
 ];

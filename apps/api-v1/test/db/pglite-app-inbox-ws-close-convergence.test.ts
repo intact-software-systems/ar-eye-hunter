@@ -35,7 +35,10 @@ import {
 
 const SCOPE: StateScope = { applicationId: 'ar-eye-hunter', workspaceId: 'default' };
 
-test('PGlite client connect conflicts when close commits after lifecycle read', async () => {
+// The number of a test's one ticket, which its connect and its close both carry.
+const TICKET_GENERATION_VERSION = 11;
+
+test('PGlite client connect conflicts when close commits after close guard read', async () => {
     await withPGliteSql(async (sql) => {
         const harness = await createPGliteAppInboxWsCloseHarness(sql);
         const generationId = 'pglite-client-interleaved';
@@ -43,6 +46,7 @@ test('PGlite client connect conflicts when close commits after lifecycle read', 
         const connectInput = {
             authSession: harness.authority,
             generationId,
+            ticketGenerationVersion: TICKET_GENERATION_VERSION,
             input: { ...SCOPE, connectedAtEpochMs, expiresAtEpochMs: FUTURE_MS }
         } as const;
         const pause = pauseNextAuthorisedWsConnectRead(harness.clientState);
@@ -52,6 +56,7 @@ test('PGlite client connect conflicts when close commits after lifecycle read', 
 
         await harness.client.enqueueAuthorisedWsClientDisconnect({
             connection: toAuthorisedWsClientConnection(connectInput),
+            generationVersion: TICKET_GENERATION_VERSION,
             disconnectedAtEpochMs: connectedAtEpochMs + 1,
             reason: 'socket-closed'
         });
@@ -232,6 +237,7 @@ test('PGlite client close tombstone suppresses a delayed AppInbox connect row', 
         const connectInput = {
             authSession: harness.authority,
             generationId,
+            ticketGenerationVersion: TICKET_GENERATION_VERSION,
             input: { ...SCOPE, connectedAtEpochMs, expiresAtEpochMs: FUTURE_MS }
         } as const;
 
@@ -239,6 +245,7 @@ test('PGlite client close tombstone suppresses a delayed AppInbox connect row', 
         await delay(sql, connectEntry.key);
         await harness.client.enqueueAuthorisedWsClientDisconnect({
             connection: toAuthorisedWsClientConnection(connectInput),
+            generationVersion: TICKET_GENERATION_VERSION,
             disconnectedAtEpochMs: connectedAtEpochMs + 1,
             reason: 'socket-closed'
         });

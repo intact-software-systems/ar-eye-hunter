@@ -26,13 +26,13 @@ import {
 } from '@shared-server/rallar-system/client-state/inbox/client-state-inbox-result-codec.ts';
 import {
     CLIENT_STATE_SESSIONS_NAMESPACE,
+    CLIENT_STATE_WS_CONNECTION_CLOSE_GUARDS_NAMESPACE,
     CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE
 } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
 import {
     GROUPS_NAMESPACE,
     MEMBERS_NAMESPACE
 } from '@shared-server/rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
-import { WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE } from '@shared-server/rallar-system/websocket/ws-session-generation-computation.ts';
 import type {
     RuntimeStateReadBatchSelection,
     RuntimeStateReadBatchSelector
@@ -51,7 +51,7 @@ import { createAppInboxTestResilience, TestResourceInbox, TestResourceInboxResul
 import { createAppInboxTestDatabase } from '../app-inbox/test-support/app-inbox-test-database.ts';
 import { readCompletedAppInboxResult } from '../app-inbox/test-support/read-completed-app-inbox-result.ts';
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../app-inbox/test-support/test-app-inbox-finished-retention.ts';
-import { putAuthorisedWsTestTicket } from './authorised-ws-test-ticket.ts';
+import { putAuthorisedWsTestTicket, putNumberedAuthorisedWsTestTicket } from './authorised-ws-test-ticket.ts';
 import { TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from './client-state-test-runtime.ts';
 import {
     LIVE_WS_CONNECTION_HOLDER_LEASES,
@@ -65,6 +65,8 @@ const CONNECT_TRACE_ID = 'trace-app-client-inbox-authorised-ws';
 const SERVICE_ID = 'server-12345678';
 const HOLDER_ID = '00000000-0000-4000-8000-0000000000a1';
 const OTHER_HOLDER_ID = '00000000-0000-4000-8000-0000000000b2';
+/** The number of the ticket a test's one closed connection opens with, which its close carries. */
+const TICKET_GENERATION_VERSION = 11;
 const AUDIENCE_SCOPE = { applicationId: 'ar-eye-hunter', workspaceId: 'default' } as const;
 
 const groupSnapshotValidationCounts = vi.hoisted(() => new Map<string, number>());
@@ -148,7 +150,7 @@ it('keys a clean close and a server-lost close of one generation apart, each by 
         authSession: issuedSession('alice', 'alice-ws:session'),
         generationId: 'generation-1'
     });
-    const close = { connection, disconnectedAtEpochMs: 1_700_000_030_000 };
+    const close = { connection, generationVersion: TICKET_GENERATION_VERSION, disconnectedAtEpochMs: 1_700_000_030_000 };
 
     const clean = toAuthorisedWsClientDisconnectEnqueue({ ...close, reason: 'socket-closed' });
     const lost = toAuthorisedWsClientDisconnectEnqueue({ ...close, reason: 'server-lost' });
@@ -168,6 +170,7 @@ it('stores one server-lost close of a generation however many servers enqueue it
     ) as [AppClientInboxService, AppClientInboxService];
     const close = {
         connection: toAuthorisedWsClientConnection({ authSession: issuedSession('alice', 'alice-ws-session'), generationId: 'g1' }),
+        generationVersion: TICKET_GENERATION_VERSION,
         disconnectedAtEpochMs: 1_700_000_030_000,
         reason: 'server-lost'
     };
@@ -298,7 +301,7 @@ it('answers a connect whose holder holds no live lease inactive, spending its ti
     expect(fenced.right?.status).toBe('inactive');
     expect(again.right?.status).toBe('ticket-rejected');
     expect(await runtimeRepository.findAllEntries(CLIENT_STATE_SESSIONS_NAMESPACE)).toEqual([]);
-    expect(await runtimeRepository.findAllEntries(WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE)).toEqual([]);
+    expect(await runtimeRepository.findAllEntries(CLIENT_STATE_WS_CONNECTION_CLOSE_GUARDS_NAMESPACE)).toEqual([]);
     expect(await readHeldConnections(runtimeRepository, TEST_WS_CONNECTION_HOLDER_ID)).toEqual([]);
 });
 
@@ -473,7 +476,7 @@ it('ends an authorised websocket session whose login was logged out before its s
     const connectInput = { authSession, generationId: 'generation-1', input: AUDIENCE_SCOPE } as const;
     await connectAuthorisedWs({ queue, reader, service }, {
         ...connectInput,
-        ticketDigest: await putAuthorisedWsTestTicket(authSessions, authSession)
+        ticketDigest: await putClosingTicket(authSessions, authSession)
     });
     await authSessions.deleteSession(authSession);
 
@@ -513,7 +516,7 @@ it('serves an authorised websocket disconnect after its own connect behind a bac
     const closingConnect = { authSession: closing, generationId: 'generation-1' } as const;
     const closingConnected = service.writeAuthorisedWsClientConnect({
         ...closingConnect,
-        ticketDigest: await putAuthorisedWsTestTicket(authSessions, closing),
+        ticketDigest: await putClosingTicket(authSessions, closing),
         holderId: TEST_WS_CONNECTION_HOLDER_ID,
         traceId: CONNECT_TRACE_ID
     });
@@ -521,6 +524,7 @@ it('serves an authorised websocket disconnect after its own connect behind a bac
     const connect = requireQueuedConnect(await queue.readEntries(), closing.sessionId);
     const disconnect = await service.enqueueAuthorisedWsClientDisconnect({
         connection: toAuthorisedWsClientConnection(closingConnect),
+        generationVersion: TICKET_GENERATION_VERSION,
         disconnectedAtEpochMs: Date.now(),
         reason: 'socket-closed'
     });
@@ -677,11 +681,12 @@ it(
         } as const;
         await connectAuthorisedWs({ queue, reader, service }, {
             ...connectInput,
-            ticketDigest: await putAuthorisedWsTestTicket(new AuthSessionRepository(runtimeRepository), authSession)
+            ticketDigest: await putClosingTicket(new AuthSessionRepository(runtimeRepository), authSession)
         });
         const disconnected = await drainAuthorisedWsEntry({ queue, reader, results }, () =>
             service.enqueueAuthorisedWsClientDisconnect({
                 connection: toAuthorisedWsClientConnection(connectInput),
+                generationVersion: TICKET_GENERATION_VERSION,
                 disconnectedAtEpochMs: Date.now(),
                 reason: 'socket-closed'
             }));
@@ -803,7 +808,7 @@ async function createReleaseFixture(): Promise<ReleaseFixture> {
             const input = { authSession, generationId, input: AUDIENCE_SCOPE } as const;
             const connected = await connectAuthorisedWs({ queue, reader, service }, {
                 ...input,
-                ticketDigest: await putAuthorisedWsTestTicket(authSessions, authSession, `${generationId}-ticket`)
+                ticketDigest: await putClosingTicket(authSessions, authSession)
             });
             expect(connected.right?.status).toBe('ok');
             return toAuthorisedWsClientConnection(input);
@@ -947,6 +952,15 @@ async function drainAuthorisedWsEntry(
     });
 }
 
+/** The ticket of a connection the test closes. */
+async function putClosingTicket(authSessions: AuthSessionRepository, session: IssuedAuthSession): Promise<string> {
+    return await putNumberedAuthorisedWsTestTicket(authSessions, {
+        session,
+        ticket: `${session.sessionId}-closing-ticket`,
+        generationVersion: TICKET_GENERATION_VERSION
+    });
+}
+
 interface AuthorisedWsConnectQueue {
     readonly queue: TestResourceInbox;
     readonly reader: InboxQueueReader;
@@ -976,6 +990,7 @@ async function disconnectAuthorisedWs(
 ): Promise<Either<AppInboxFailure, AuthorisedWsClientMutationResult>> {
     const entry = await service.enqueueAuthorisedWsClientDisconnect({
         connection,
+        generationVersion: TICKET_GENERATION_VERSION,
         disconnectedAtEpochMs: Date.now(),
         reason: 'socket-closed'
     });

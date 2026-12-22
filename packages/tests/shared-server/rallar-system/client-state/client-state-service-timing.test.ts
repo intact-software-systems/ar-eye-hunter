@@ -7,12 +7,12 @@ import {
 } from '@shared-server/rallar-system/client-state/client-state-service-timing.ts';
 import { computeClientMutation } from '@shared-server/rallar-system/client-state/mutation/compute/compute-client-mutation.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
-import { createWsSessionGenerationLifecycleService } from '@shared-server/rallar-system/websocket/ws-session-generation-lifecycle.ts';
 
 import type { ClientStateService } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
 import type { ClientMutationCommand } from '@shared-server/rallar-system/client-state/mutation/client-mutation-contracts.ts';
 import { toUpsertClientPrincipalMutationInput } from '@shared-server/rallar-system/client-state/mutation/command-input/to-upsert-client-principal-mutation-input.ts';
 
+import { createWsConnectionCloseGuardReader } from '@shared-server/rallar-system/client-state/connection-close-guard/ws-connection-close-guard-reader.ts';
 import { createWsConnectionHolderRecordReader } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record-reader.ts';
 import { FakeRuntimeStateRepository } from '../../runtime-state/test-support/fake-runtime-state-repository.ts';
 import { emptyRead, requireWrite } from './client-mutation-compute-test-fixtures.ts';
@@ -111,9 +111,7 @@ function createTimedClientStateServiceFixture(): TimedClientStateServiceFixture 
     const readResult = TIMED_READ;
     const writeFailure = new Error('write failure must propagate');
     const service: ClientStateService = {
-        sessionGenerationLifecycle: createWsSessionGenerationLifecycleService(
-            new FakeRuntimeStateRepository()
-        ),
+        connectionCloseGuards: createWsConnectionCloseGuardReader(new FakeRuntimeStateRepository()),
         connectionHolders: createWsConnectionHolderRecordReader({
             repository: new FakeRuntimeStateRepository(),
             nowMs: Date.now

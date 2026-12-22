@@ -475,7 +475,7 @@ describe('client snapshot provenance computation', () => {
             command,
             read: emptyRead(command),
             completionFacts: { entry: completionEntry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
-            lifecycle: undefined
+            disconnect: undefined
         });
 
         // Every page build re-serializes the whole principal snapshot; one build per compute is the cost contract.

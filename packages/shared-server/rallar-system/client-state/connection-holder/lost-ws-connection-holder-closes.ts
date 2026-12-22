@@ -28,6 +28,7 @@ export function computeLostWsConnectionHolderCloses(
         }
         return {
             connection: record.connection,
+            generationVersion: record.generationVersion,
             disconnectedAtEpochMs: Math.max(lease.lapsedAtEpochMs, record.connection.generationStartedAtEpochMs),
             reason: LOST_WS_CONNECTION_HOLDER_CLOSE_REASON
         };

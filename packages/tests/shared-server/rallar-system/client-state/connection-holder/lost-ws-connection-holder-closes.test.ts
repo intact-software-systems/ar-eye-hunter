@@ -10,7 +10,7 @@ const LAPSED_AT_EPOCH_MS = 1_700_000_030_000;
 
 const EARLY = connection('session-1', 'generation-1', 1_700_000_001_000);
 const SKEWED = connection('session-2', 'generation-2', 1_700_000_031_500);
-const RECORDS = [recordEntry(EARLY), recordEntry(SKEWED)];
+const RECORDS = [recordEntry(EARLY, 11), recordEntry(SKEWED, 12)];
 
 describe('the closes a lost connection holder could not write', () => {
     it.each(['live', 'lapsing', 'absent'] as const)('are none while the holder lease reads %s', (state) => {
@@ -22,9 +22,9 @@ describe('the closes a lost connection holder could not write', () => {
         const lease: WsConnectionHolderLease = { holderId: HOLDER_ID, state: 'lapsed', lapsedAtEpochMs: LAPSED_AT_EPOCH_MS };
 
         expect(computeLostWsConnectionHolderCloses({ lease, records: RECORDS })).toEqual([
-            { connection: EARLY, disconnectedAtEpochMs: 1_700_000_030_000, reason: 'server-lost' },
+            { connection: EARLY, generationVersion: 11, disconnectedAtEpochMs: 1_700_000_030_000, reason: 'server-lost' },
             // A process clock skewed ahead stamped this generation's start after the lapse the database clock read.
-            { connection: SKEWED, disconnectedAtEpochMs: 1_700_000_031_500, reason: 'server-lost' }
+            { connection: SKEWED, generationVersion: 12, disconnectedAtEpochMs: 1_700_000_031_500, reason: 'server-lost' }
         ]);
     });
 
@@ -44,17 +44,20 @@ describe('the closes a lost connection holder could not write', () => {
 
     it('refuses a record that names another holder than the lease it is closed under', () => {
         const lease: WsConnectionHolderLease = { holderId: HOLDER_ID, state: 'lapsed', lapsedAtEpochMs: LAPSED_AT_EPOCH_MS };
-        const foreign = { ...recordEntry(EARLY), record: { ...recordEntry(EARLY).record, holderId: 'another-holder' } };
+        const foreign = { ...recordEntry(EARLY, 11), record: { ...recordEntry(EARLY, 11).record, holderId: 'another-holder' } };
 
         expect(() => computeLostWsConnectionHolderCloses({ lease, records: [foreign] })).toThrow(TypeError);
     });
 });
 
-function recordEntry(held: ClientAuthorisedWsSessionConnectAppInboxPayload): WsConnectionHolderRecordEntry {
+function recordEntry(
+    held: ClientAuthorisedWsSessionConnectAppInboxPayload,
+    generationVersion: number
+): WsConnectionHolderRecordEntry {
     return {
         key: `holder=${HOLDER_ID}:session=${held.authSession.sessionId}:generation=${held.generationId}`,
         revision: 0,
-        record: { version: 1, holderId: HOLDER_ID, connection: held, expireAtEpochMs: 1_700_000_090_000 }
+        record: { version: 2, holderId: HOLDER_ID, connection: held, generationVersion, expireAtEpochMs: 1_700_000_090_000 }
     };
 }
 

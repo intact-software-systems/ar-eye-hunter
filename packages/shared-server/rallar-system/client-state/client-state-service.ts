@@ -5,13 +5,13 @@ import { ViewWatchRepository } from '../view-watch/view-watch-repository.ts';
 import { FriendsRepository } from '../friends/friends-repository.ts';
 import { PartyRepository } from '../parties/persistence/party-repository.ts';
 import { toClientSessionExpiryCandidate } from '../presence/session-expiry.ts';
-import { createWsSessionGenerationLifecycleService } from '../websocket/ws-session-generation-lifecycle.ts';
 import {
     CLIENT_EXPIRED_SESSION_PAGE_SIZE,
     type ClientStateService,
     type ClientStateServiceDependencies
 } from './client-state-service-contracts.ts';
 import { createTimedClientStateService } from './client-state-service-timing.ts';
+import { createWsConnectionCloseGuardReader } from './connection-close-guard/ws-connection-close-guard-reader.ts';
 import { createWsConnectionHolderRecordReader } from './connection-holder/ws-connection-holder-record-reader.ts';
 import type { ClientMutationCommand } from './mutation/client-mutation-contracts.ts';
 import {
@@ -42,7 +42,7 @@ export function createClientStateService(
         groupMemberships: dependencies.groupMemberships
     });
     const service: ClientStateService = {
-        sessionGenerationLifecycle: createWsSessionGenerationLifecycleService(runtimeRepository),
+        connectionCloseGuards: createWsConnectionCloseGuardReader(runtimeRepository),
         connectionHolders: createWsConnectionHolderRecordReader({ repository: runtimeRepository, nowMs }),
         listSnapshots: async (scope) => await repositoryFor(runtimeRepository).listSnapshots(scope),
         readSnapshot: async (ref) => await repositoryFor(runtimeRepository).readSnapshot(ref),

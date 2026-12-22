@@ -22,7 +22,6 @@ import { toExpireClientSessionMutationInput } from '@shared-server/rallar-system
 import { toHeartbeatClientSessionMutationInput } from '@shared-server/rallar-system/client-state/mutation/command-input/to-heartbeat-client-session-mutation-input.ts';
 import { toUpsertClientInstanceMutationInput } from '@shared-server/rallar-system/client-state/mutation/command-input/to-upsert-client-instance-mutation-input.ts';
 import { toUpsertClientPrincipalMutationInput } from '@shared-server/rallar-system/client-state/mutation/command-input/to-upsert-client-principal-mutation-input.ts';
-import { toWsSessionLifecycleKey } from '@shared-server/rallar-system/websocket/ws-session-generation-computation.ts';
 import type { RuntimeStateEntryValue } from '@shared-server/runtime-state/runtime-state-json-store.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import type {
@@ -231,10 +230,6 @@ export function authorisedConnectOperationInput(): ComputeAuthorisedWsConnectOpe
         input: { ...TEST_SCOPE, clientInstanceId: 'browser', connectedAtEpochMs: 2_000, expiresAtEpochMs: 8_000 }
     });
     const command = authorisedConnectCommand(connection, authSession);
-    const identity = {
-        scope: { kind: 'client', ...TEST_SCOPE, principalId: 'alice', clientInstanceId: 'browser' },
-        sessionId: authSession.sessionId
-    } as const;
     const ticket = {
         ticketDigest: 'alice-ticket-digest',
         accessTokenDigest: 'alice-access-digest',
@@ -268,18 +263,7 @@ export function authorisedConnectOperationInput(): ComputeAuthorisedWsConnectOpe
         },
         command,
         read: emptyRead(command),
-        lifecycleFacts: {
-            ...identity,
-            generationId: connection.generationId,
-            generationStartedAtEpochMs: connection.generationStartedAtEpochMs
-        },
-        lifecycleRead: {
-            identity,
-            key: toWsSessionLifecycleKey(identity),
-            revision: null,
-            persistedExpireAtEpochMs: null,
-            state: null
-        },
+        closeGuard: null,
         holderId: TEST_WS_CONNECTION_HOLDER_ID,
         holderLease: { holderId: TEST_WS_CONNECTION_HOLDER_ID, state: 'live' },
         holderRead: null,

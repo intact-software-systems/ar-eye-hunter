@@ -60,6 +60,8 @@ export interface RegisterWsRoutesInput {
 
 interface AuthorisedWsConnect {
     readonly enqueue: ToAuthorisedWsClientConnectEnqueueInput;
+    /** The ticket's version, so that a connect whose outcome the route never saw can still be closed in order. */
+    readonly generationVersion: number;
     readonly generation: JsonWebSocketServer.ConnectionGeneration;
     readonly expected: ExpectedConnectionHolds.Expectation;
 }
@@ -83,10 +85,11 @@ async function upgradeAuthorisedWebSocket(
     const requestUrl = new URL(context.req.url);
     const ticket = requestUrl.searchParams.get('ticket');
     const ticketDigest = ticket ? await hashAuthSecret(ticket) : undefined;
-    const session = ticketDigest ? await readTicketedWsSession(input, { sessionId, ticketDigest }) : undefined;
-    if (!ticketDigest || session === undefined) {
+    const ticketed = ticketDigest ? await readTicketedWsSession(input, { sessionId, ticketDigest }) : undefined;
+    if (!ticketDigest || ticketed === undefined) {
         return toWsTicketRejectionResponse(context, { sessionId, generationId: null });
     }
+    const { session, generationVersion: ticketGenerationVersion } = ticketed;
     const guest = await authorizeGuestSocket(input, { session, requestUrl });
     if (guest.status === 'rejected') {
         return toWsTicketRejectionResponse(context, { sessionId, generationId: null });
@@ -94,6 +97,7 @@ async function upgradeAuthorisedWebSocket(
     await input.readiness;
     const connect = createAuthorisedWsConnect(input, {
         session,
+        generationVersion: ticketGenerationVersion,
         ticketDigest,
         traceId: readApiRequestTraceId(context),
         requestUrl,
@@ -153,6 +157,8 @@ interface TicketedWsSessionRead {
     readonly ticketDigest: string;
 }
 
+type TicketedWsSession = Pick<CreateAuthorisedWsConnectInput, 'session' | 'generationVersion'>;
+
 /**
  * Session ids are visible to every room peer, so only a live ticket bound to the path's session reaches the
  * session read and the session's lane; the connect's guarded delete still decides whether the ticket is spent.
@@ -160,7 +166,7 @@ interface TicketedWsSessionRead {
 async function readTicketedWsSession(
     input: RegisterWsRoutesInput,
     request: TicketedWsSessionRead
-): Promise<PersistedAuthSession | undefined> {
+): Promise<TicketedWsSession | undefined> {
     const ticket = await input.readWsConnectTicket(request.ticketDigest);
     if (
         ticket === undefined || ticket.sessionId !== request.sessionId ||
@@ -169,11 +175,14 @@ async function readTicketedWsSession(
         return undefined;
     }
     const session = await input.readWsConnectSession(request.sessionId);
-    return session?.sessionId === ticket.sessionId && session.clientId === ticket.clientId ? session : undefined;
+    return session?.sessionId === ticket.sessionId && session.clientId === ticket.clientId
+        ? { session, generationVersion: ticket.generationVersion }
+        : undefined;
 }
 
 interface CreateAuthorisedWsConnectInput {
     readonly session: PersistedAuthSession;
+    readonly generationVersion: number;
     readonly ticketDigest: string;
     readonly traceId: string;
     readonly requestUrl: URL;
@@ -198,6 +207,7 @@ function createAuthorisedWsConnect(
                 generation.generationStartedAtEpochMs
             )
         },
+        generationVersion: request.generationVersion,
         generation,
         expected: {
             id: request.session.sessionId,
@@ -328,6 +338,7 @@ async function enqueueGenerationDisconnect(
     try {
         await input.appClientInboxService.enqueueAuthorisedWsClientDisconnect({
             connection: toAuthorisedWsClientConnection(connect.enqueue),
+            generationVersion: connect.generationVersion,
             disconnectedAtEpochMs: Math.max(input.nowEpochMs(), connect.generation.generationStartedAtEpochMs),
             reason
         });
@@ -373,6 +384,7 @@ export function toAuthorisedWsClientDisconnectInput(
 ): ToAuthorisedWsClientDisconnectEnqueueInput {
     return {
         connection: readAuthorisedWsConnection(input),
+        generationVersion: input.generationVersion,
         disconnectedAtEpochMs: input.disconnectedAtEpochMs,
         reason: input.reason
     };

@@ -49,6 +49,7 @@ export function connectRoomSendSession(input: ConnectRoomSendSessionInput): Room
             sessionId: sessionPeerId,
             generationId: connection.generationId,
             generationStartedAtEpochMs: connection.generationStartedAtEpochMs,
+            generationVersion: 1,
             disconnectedAtEpochMs,
             reason: 'room-send-run-ended'
         });

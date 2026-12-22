@@ -31,7 +31,7 @@ import {
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/test-app-inbox-finished-retention.ts';
-import { putAuthorisedWsTestTicket } from '../../../../packages/tests/shared-server/rallar-system/client-state/authorised-ws-test-ticket.ts';
+import { putNumberedAuthorisedWsTestTicket } from '../../../../packages/tests/shared-server/rallar-system/client-state/authorised-ws-test-ticket.ts';
 import {
     LIVE_WS_CONNECTION_HOLDER_LEASES,
     TEST_WS_CONNECTION_HOLDER_ID
@@ -56,7 +56,11 @@ export interface PGliteAppInboxWsCloseHarness {
     readonly clients: ClientStateRepository;
     readonly groups: GroupStateRepository;
     /** Starts an upgrade's connect with a fresh ticket; it waits for its result while the test drives the queue. */
-    startAuthorisedWsConnect(input: ToAuthorisedWsClientConnectionInput): Promise<ResourceEntry>;
+    startAuthorisedWsConnect(input: PGliteAuthorisedWsConnect): Promise<ResourceEntry>;
+}
+interface PGliteAuthorisedWsConnect extends ToAuthorisedWsClientConnectionInput {
+    /** The number of the ticket the connect presents, which a close of the connection carries too. */
+    readonly ticketGenerationVersion: number;
 }
 interface PGliteStateInboxConsumerInput {
     readonly sql: PGliteSql;
@@ -122,11 +126,11 @@ export async function createPGliteAppInboxWsCloseHarness(sql: PGliteSql): Promis
         clients: new ClientStateRepository(runtime, new PSqlClientStateEventRepository(sql)),
         groups,
         startAuthorisedWsConnect: async (input) => {
-            const ticketDigest = await putAuthorisedWsTestTicket(
-                authSessions,
-                input.authSession,
-                `${input.generationId}-ticket`
-            );
+            const ticketDigest = await putNumberedAuthorisedWsTestTicket(authSessions, {
+                session: input.authSession,
+                ticket: `${input.generationId}-ticket`,
+                generationVersion: input.ticketGenerationVersion
+            });
             const queued = await readPGliteQueuedKeys(sql);
             void client.writeAuthorisedWsClientConnect({
                 ...input,

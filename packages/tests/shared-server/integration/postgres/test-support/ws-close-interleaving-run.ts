@@ -7,16 +7,18 @@ import {
     toAuthorisedWsClientConnectEnqueue,
     toAuthorisedWsClientConnection
 } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
-import { CLIENT_STATE_SESSIONS_NAMESPACE } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
+import {
+    CLIENT_STATE_SESSIONS_NAMESPACE,
+    CLIENT_STATE_WS_CONNECTION_CLOSE_GUARDS_NAMESPACE
+} from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
 import {
     toWsSessionLifecycleKey,
-    WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
-    type WsSessionHighWaterScope
+    WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE
 } from '@shared-server/rallar-system/websocket/ws-session-generation-computation.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
 import { createWorkerHold, type WorkerHold } from '../../../../shared/alm/create-worker-hold.ts';
-import { putAuthorisedWsTestTicket } from '../../../rallar-system/client-state/authorised-ws-test-ticket.ts';
+import { putNumberedAuthorisedWsTestTicket } from '../../../rallar-system/client-state/authorised-ws-test-ticket.ts';
 import {
     createRuntimeStatePostgresSql,
     requirePostgresClient,
@@ -116,6 +118,11 @@ export function toWsCloseInterleavingConnection(
     });
 }
 
+/** The number of a socket's ticket: a run's later socket also starts later, so its start serves as a rising number. */
+function toWsCloseInterleavingGenerationVersion(connection: ClientAuthorisedWsSessionConnectAppInboxPayload): number {
+    return connection.generationStartedAtEpochMs;
+}
+
 /** Stores the socket's ticket and writes its connect through the runtime's worker, answering its status and resource id. */
 export async function writeWsCloseInterleavingConnect(
     runtime: PostgresAppInboxWorkerRuntime,
@@ -125,7 +132,11 @@ export async function writeWsCloseInterleavingConnect(
     const request = {
         authSession: run.authSession,
         generationId: connection.generationId,
-        ticketDigest: await putAuthorisedWsTestTicket(runtime.authSessions, run.authSession, connection.generationId),
+        ticketDigest: await putNumberedAuthorisedWsTestTicket(runtime.authSessions, {
+            session: run.authSession,
+            ticket: connection.generationId,
+            generationVersion: toWsCloseInterleavingGenerationVersion(connection)
+        }),
         holderId: run.runId,
         traceId: 'trace-ws-close-interleaving',
         input: { ...run.scope, clientInstanceId: connection.clientInstanceId, connectedAtEpochMs: connection.generationStartedAtEpochMs }
@@ -153,12 +164,18 @@ export async function writeWsCloseInterleavingClientClose(
     connection: ClientAuthorisedWsSessionConnectAppInboxPayload,
     disconnectedAtEpochMs: number
 ): Promise<void> {
-    await run.closing.client.enqueueAuthorisedWsClientDisconnect({ connection, disconnectedAtEpochMs, reason: 'socket-closed' });
-    await run.closing.dequeueUntilSettled(waitForClosedHighWater(run, connection.generationId, {
-        kind: 'client',
-        ...run.scope,
-        principalId: connection.principalId,
-        clientInstanceId: connection.clientInstanceId
+    await run.closing.client.enqueueAuthorisedWsClientDisconnect({
+        connection,
+        generationVersion: toWsCloseInterleavingGenerationVersion(connection),
+        disconnectedAtEpochMs,
+        reason: 'socket-closed'
+    });
+    await run.closing.dequeueUntilSettled(waitForPostgresRunRowStatus({
+        sql: run.setupSql,
+        namespace: CLIENT_STATE_WS_CONNECTION_CLOSE_GUARDS_NAMESPACE,
+        keyFragment: run.authSession.sessionId,
+        status: 'closed',
+        generationId: connection.generationId
     }));
 }
 
@@ -169,10 +186,15 @@ export async function writeWsCloseInterleavingGroupCleanup(
     disconnectedAtEpochMs: number
 ): Promise<void> {
     await run.closing.group.enqueueGroupSessionCleanup({ connection, disconnectedAtEpochMs, reason: 'socket-closed' });
-    await run.closing.dequeueUntilSettled(waitForClosedHighWater(run, connection.generationId, {
-        kind: 'group',
-        ...run.scope,
-        principalId: connection.principalId
+    await run.closing.dequeueUntilSettled(waitForPostgresRunRowStatus({
+        sql: run.setupSql,
+        namespace: WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
+        keyFragment: toWsSessionLifecycleKey({
+            scope: { kind: 'group', ...run.scope, principalId: connection.principalId },
+            sessionId: run.authSession.sessionId
+        }),
+        status: 'closed',
+        generationId: connection.generationId
     }));
 }
 
@@ -203,20 +225,5 @@ function createWorkerRuntime(input: CreateWorkerRuntimeInput): PostgresAppInboxW
         atEpochMs: Date.now(),
         beforeMutationTransaction: hold === null ? undefined : () => hold.arrive(),
         trace: input.trace
-    });
-}
-
-/** Waits until the scope's close row records this generation's close, not merely any close. */
-async function waitForClosedHighWater(
-    run: WsCloseInterleavingRun,
-    generationId: string,
-    scope: WsSessionHighWaterScope
-): Promise<void> {
-    await waitForPostgresRunRowStatus({
-        sql: run.setupSql,
-        namespace: WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
-        keyFragment: toWsSessionLifecycleKey({ scope, sessionId: run.authSession.sessionId }),
-        status: 'closed',
-        generationId
     });
 }

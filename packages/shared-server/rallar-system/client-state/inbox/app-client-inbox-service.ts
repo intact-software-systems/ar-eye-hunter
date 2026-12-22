@@ -133,7 +133,7 @@ export class AppClientInboxService {
         this.clientStateService = dependencies.clientStateService;
         this.handler = new ClientStateInboxHandler({
             mutationService: dependencies.clientStateService,
-            sessionGenerationLifecycle: dependencies.clientStateService.sessionGenerationLifecycle,
+            connectionCloseGuards: dependencies.clientStateService.connectionCloseGuards,
             connectionHolders: dependencies.clientStateService.connectionHolders,
             holderLeases: dependencies.holderLeases,
             expiryCandidates: dependencies.clientStateService,

@@ -27,9 +27,41 @@ value, and expiry behavior. Do not use `runtime_state_store` as an untyped
 application-data table. Application data enters through
 `RallarServerAppData.open(...)` and `app_data_store`.
 
+### WebSocket connection close guards
+
+`client-state:ws-connection-close-guards` records, per client session, that a
+connection of it closed, so a connect that commits after its own close, or
+after a newer connection's close, stays closed. Its owner is
+`rallar-system/client-state/connection-close-guard/`.
+
+- **Key:** the client session's own storage key.
+- **Value:** `{ version: 1, status: 'open' | 'closed', session, generationId,
+  generationVersion, expireAtEpochMs }`, and `disconnectedAtEpochMs` and
+  `reason` when closed. A row whose key, value and expiry do not name one
+  session's guard is client-state corruption.
+- **Order:** connections of one session are ordered by `generationVersion`
+  alone, the AppInbox row number of the request that issued the connection's
+  ticket. No instant and no generation id decides which connection is newer:
+  each comes from the process that holds the socket, and process clocks
+  differ. A connection is closed when the guard is `closed` and the
+  connection's number is not greater than the guard's.
+- **Source of the number:** the ticket. The connect reads it from the ticket row
+  it consumes. Each close carries it: the holding process keeps it with the
+  registered socket, the upgrade route keeps it for a connect it abandons, and
+  the holder record keeps it for a survivor.
+- **Writers:** only AppInbox, in the transaction of the connect or disconnect
+  itself. A `closed` guard never becomes `open`; a newer connection passes it by
+  its greater number.
+- **Changed shapes:** a guard or a holder record whose shape changes takes a new
+  namespace. Rows under an earlier name are not read, and the runtime-state
+  expiry worker removes them.
+
+Room presence keeps its own close guard, `ws-session-close-high-water`, ordered
+by the generation's start.
+
 ### WebSocket connection holders
 
-`client-state:ws-connection-holders` records which API process holds each
+`client-state:ws-generation-holders` records which API process holds each
 authorised socket generation. Its owner is
 `rallar-system/client-state/connection-holder/`.
 
@@ -39,9 +71,10 @@ authorised socket generation. Its owner is
   found by its key's suffix with `readGenerationRecord`. `readNextHolderId`
   walks the holders that have records, one one-row read per holder, by reading
   after the end of the previous holder's range.
-- **Value:** `{ version: 1, holderId, connection, expireAtEpochMs }`, where
-  `connection` is the authorised connect payload the holding process keeps in
-  memory. A row whose key, value and expiry do not name one record is
+- **Value:** `{ version: 2, holderId, connection, generationVersion,
+  expireAtEpochMs }`, where `connection` is the authorised connect payload the
+  holding process keeps in memory and `generationVersion` is the number of the
+  ticket the connection opened with, which a survivor's close carries. A row whose key, value and expiry do not name one record is
   client-state corruption.
 - **Writers:** only AppInbox. `CLIENT_AUTHORISED_WS_CONNECT` inserts the record
   as one effect of the guarded batch its completed connect already writes,

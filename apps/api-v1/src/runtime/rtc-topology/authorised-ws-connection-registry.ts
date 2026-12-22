@@ -4,12 +4,6 @@ import type { RallarWsLifecycleCloseInput } from '@shared-server/rallar-system/w
 import type { ClientPrincipalRef, ClientSnapshot } from '@shared/api/client-types.ts';
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
-interface AuthorisedWsClientDisconnectInput {
-    readonly connection: ClientAuthorisedWsSessionConnectAppInboxPayload;
-    readonly disconnectedAtEpochMs: number;
-    readonly reason: string;
-}
-
 /** What this process keeps of a socket it registered. */
 export interface AuthorisedWsConnectionRecord {
     readonly connection: ClientAuthorisedWsSessionConnectAppInboxPayload;
@@ -98,16 +92,6 @@ export function createCurrentAuthorisedWsConnectionReader(
 ): (connection: ConnectionContext) => Promise<boolean> {
     return async (connection) =>
         await readAuthorisedWsConnectionCurrentness(connection, (ref) => clientStates.readCurrentSnapshot(ref));
-}
-
-export function toAuthorisedWsClientDisconnectInput(
-    input: RallarWsLifecycleCloseInput
-): AuthorisedWsClientDisconnectInput {
-    return {
-        connection: readAuthorisedWsConnection(input),
-        disconnectedAtEpochMs: input.disconnectedAtEpochMs,
-        reason: input.reason
-    };
 }
 
 export function releaseAuthorisedWsCloseFacts(
