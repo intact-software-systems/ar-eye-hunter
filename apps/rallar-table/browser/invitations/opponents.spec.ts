@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { play, reconnect, startTable } from '../players.ts';
+import { play, readInvitationQr, reconnect, startTable } from '../players.ts';
 
 async function remember(page: Page) {
     await page.getByText('Remember opponent on this device').click();
@@ -8,15 +8,19 @@ async function remember(page: Page) {
     await expect(page.getByText('Remembered Robin')).toBeVisible();
 }
 
-test('Remember an opponent, choose a fresh game, decline then accept after reload', async ({ browser }) => {
-    test.setTimeout(130000);
-    const host = await browser.newPage();
-    const guest = await browser.newPage();
+async function rememberAfterCheckers(host: Page, guest: Page) {
     await startTable(host, guest);
     await expect(host.getByText('Remember opponent on this device')).toHaveCount(0);
     await guest.getByRole('button', { name: 'Resign', exact: true }).click();
     await guest.getByRole('button', { name: 'Confirm resignation' }).click();
     await remember(host);
+}
+
+test('Remember an opponent, choose a fresh game, decline then accept after reload', async ({ browser }) => {
+    test.setTimeout(130000);
+    const host = await browser.newPage();
+    const guest = await browser.newPage();
+    await rememberAfterCheckers(host, guest);
     for (const page of [guest, host]) {
         await page.getByRole('button', { name: 'Game library' }).click();
         await page.reload();
@@ -81,5 +85,24 @@ test('Remember a private opponent, cancel, recover a fresh battle and forget', a
     await guest.getByRole('button', { name: 'Play with friends' }).click();
     await guest.getByRole('button', { name: 'Forget Robin' }).click();
     await expect(guest.getByRole('button', { name: 'Invite Robin' })).toHaveCount(0);
+    await Promise.all([host.close(), guest.close()]);
+});
+
+test('An unavailable invitation keeps the selected game for the QR table', async ({ browser }) => {
+    test.setTimeout(60000);
+    const host = await browser.newPage();
+    const guest = await browser.newPage();
+    await rememberAfterCheckers(host, guest);
+    await host.getByRole('button', { name: 'Game library' }).click();
+    await host.routeWebSocket('**/table-offers', (socket) => {
+        socket.onMessage(() => socket.send(JSON.stringify({ state: 'unavailable', offers: [] })));
+    });
+    await host.getByRole('button', { name: 'Play with friends' }).click();
+    await host.getByLabel('Game to invite Robin to').selectOption({ label: 'Reversi' });
+    await host.getByRole('button', { name: 'Invite Robin' }).click();
+    await expect(host.getByText('Invitation unavailable. Share a QR table instead.')).toBeVisible();
+    await host.getByRole('button', { name: 'Create QR table' }).click();
+    const link = await readInvitationQr(host);
+    expect(new URL(link).searchParams.get('game')).toBe('reversi');
     await Promise.all([host.close(), guest.close()]);
 });

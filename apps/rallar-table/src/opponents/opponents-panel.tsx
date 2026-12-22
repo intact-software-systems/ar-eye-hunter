@@ -50,44 +50,44 @@ export function OpponentsPanel({ busy, enter }: PanelProps) {
             setFailed(true);
         }
     }
-    if (waiting && busy) {
-        return (
-            <div role="status">
-                <p>Waiting for {waiting.name}</p>
-                <button onClick={() => waiting.cancel.abort()}>Cancel invitation</button>
-            </div>
-        );
-    }
     return (
-        <section className="opponents">
-            <Incoming busy={busy} enter={enter} />
-            <h2>Recent opponents</h2>
-            {failed && <p role="alert">Unable to access saved opponents.</p>}
-            {!saved.length && <p>After playing a friend, remember them here for your next game.</p>}
-            <fieldset disabled={busy}>
-                {saved.map(([id, name]) => (
-                    <Challenge
-                        key={id}
-                        name={name}
-                        forget={() => void forget(id)}
-                        send={(game) => {
-                            const cancel = new AbortController();
-                            setWaiting({ name, cancel });
-                            enter(async (signal) => {
-                                try {
-                                    return await invite(game, id, cancel.signal)(signal);
-                                }
-                                finally {
-                                    setWaiting(undefined);
-                                }
-                            });
-                        }}
-                        share={enter}
-                    />
-                ))}
-                {saved.length > 0 && <button onClick={() => void forget()}>Clear opponents</button>}
-            </fieldset>
-        </section>
+        <>
+            {waiting && (
+                <div role="status">
+                    <p>Waiting for {waiting.name}</p>
+                    <button onClick={() => waiting.cancel.abort()}>Cancel invitation</button>
+                </div>
+            )}
+            <section className="opponents" hidden={!!waiting}>
+                <Incoming busy={busy} enter={enter} />
+                <h2>Recent opponents</h2>
+                {failed && <p role="alert">Unable to access saved opponents.</p>}
+                {!saved.length && <p>After playing a friend, remember them here for your next game.</p>}
+                <fieldset disabled={busy}>
+                    {saved.map(([id, name]) => (
+                        <Challenge
+                            key={id}
+                            name={name}
+                            forget={() => void forget(id)}
+                            send={(game) => {
+                                const cancel = new AbortController();
+                                setWaiting({ name, cancel });
+                                enter(async (signal) => {
+                                    try {
+                                        return await invite(game, id, cancel.signal)(signal);
+                                    }
+                                    finally {
+                                        setWaiting(undefined);
+                                    }
+                                });
+                            }}
+                            share={enter}
+                        />
+                    ))}
+                    {saved.length > 0 && <button onClick={() => void forget()}>Clear opponents</button>}
+                </fieldset>
+            </section>
+        </>
     );
 }
 
