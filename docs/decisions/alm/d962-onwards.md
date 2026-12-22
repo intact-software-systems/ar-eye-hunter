@@ -7982,10 +7982,11 @@ Card G, a dead tab's message, asked on its own after the six:
   - "Only state it": "The limits page explains it; each app writes its own recovery."
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "State it, offer the
   part (Recommended)". The entry stands under "Carriers" on the limits page. It names the shared part
-  as the standard way back once #1246 is on `main`.
+  as the standard way back since #1246 merged (`205727a`).
 - Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: none here; the part is `startRejoinAfterSuspension` of #1246 (D1158). The run's
-  scripts are not kept.
+- Code and tests: `startRejoinAfterSuspension` in
+  `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`, built by #1246
+  (D1158, which lists its tests). The run's scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
 
