@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
+
 import { toOwnedAppInboxResourceIds } from '../../rallar-system/app-inbox/postgres/read-owned-app-inbox-resource-ids.ts';
 import { findSingleRetriedAppInboxAttemptSequence } from './test-support/postgres-app-inbox-attempt-observation.ts';
 import { racePastHeldCommit } from './test-support/race-past-held-commit.ts';
@@ -10,6 +12,7 @@ import {
     readActiveClientSessionGenerations,
     toWsCloseInterleavingConnection,
     withWsCloseInterleavingRun,
+    writeWsCloseInterleavingClientClose,
     writeWsCloseInterleavingConnect,
     writeWsCloseInterleavingConnectAbandon,
     type WsCloseInterleavingRun
@@ -50,16 +53,50 @@ describe('Postgres authorised WebSocket connect and close interleaving', () => {
         },
         60_000
     );
+
+    postgresIt(
+        'retries a reconnect past the disconnect of the socket that connected before it, and ends only that socket',
+        async () => {
+            await withWsCloseInterleavingRun(async (run) => {
+                const earlier = toWsCloseInterleavingConnection(run, `${run.runId}-earlier`, Date.now() - 500);
+                await connectWsCloseInterleavingSocket(run, earlier);
+
+                const reconnected = await connectPastEnd(
+                    run,
+                    `${run.runId}-later`,
+                    async () => await writeWsCloseInterleavingClientClose(run, earlier, Date.now())
+                );
+
+                expect(reconnected).toBe('ok');
+                expect(await readActiveClientSessionGenerations(run)).toEqual([`${run.runId}-later`]);
+                expect(await readPostgresHeldGenerations(run.setupSql, run.runId)).toEqual([`${run.runId}-later`]);
+            });
+        },
+        60_000
+    );
 });
 
 /** The connect reads, its route's abandon commits on the other worker, then the connect's transaction runs. */
 async function connectPastAbandon(run: WsCloseInterleavingRun, generationId: string): Promise<string | undefined> {
+    return await connectPastEnd(
+        run,
+        generationId,
+        async (connection) => await writeWsCloseInterleavingConnectAbandon(run, connection)
+    );
+}
+
+/** The connect reads, an end of a generation commits on the other worker, then the connect's transaction runs. */
+async function connectPastEnd(
+    run: WsCloseInterleavingRun,
+    generationId: string,
+    writeEnd: (connection: ClientAuthorisedWsSessionConnectAppInboxPayload) => Promise<void>
+): Promise<string | undefined> {
     const connection = toWsCloseInterleavingConnection(run, generationId, Date.now());
     run.connecting.armBarrier();
     const race = await racePastHeldCommit({
         hold: run.hold,
         startHeld: async () => await run.connecting.runUntilCompletion(async () => await writeWsCloseInterleavingConnect(run.connecting, run, connection)),
-        startRaced: async () => await writeWsCloseInterleavingConnectAbandon(run, connection),
+        startRaced: async () => await writeEnd(connection),
         blockedAfterMs: CLOSE_BLOCKED_AFTER_MS
     });
     expect(race.raced).toBe('finished');
