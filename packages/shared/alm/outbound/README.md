@@ -1277,18 +1277,14 @@ them (`toALOutboundCopyAtSend` in [`al-outbound-message-effects.ts`](./al-outbou
 
 The decoder requires both fields or neither, each below the copy's `seq`. The read costs one WS first admission three
 list reads (the RTC pair's positions, for a fresh send only, and both pairs' index rows of the track), one sent-row
-read per WS sequence the record names, and the carrier-prior walk: one sent row per lower WS sequence from the highest
-down, plus its receipt row when it tracks one, stopping at the first the server may still wait for and after 32 sends
-at most (`AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT`, one repair page). A server's `admitted` receipt does not say its
-position passed the send, since a copy it holds behind a gap is admitted too, so a confirmed send does not end the walk.
-A walk that reads 32 sends without an awaited one names the highest servable send it read: a server that kept the
-track holds or passed it and waits behind it as it would behind the one below, and one that lost the track asks for
-it, which the pair can still write. Naming `0` there instead, even with all 32 confirmed, is not safe: a confirmed send
-may sit buffered behind an unconfirmed one the walk never read, and a server that kept the track would read `0` as a
-prior at its own position and deliver the new copy ahead of those buffered copies. The cost falls on a server that lost
-the track while more than 32 confirmed sends are still servable: each re-sent copy names the next one down, so it walks
-that chain one gap round per send, highest first, until a walk reaches the track's lowest send within 32 or meets an
-awaited one, within its bounded hold (D713); past the hold it gives the rest up. The server owes
+read per WS sequence the record names, and the carrier-prior walk (`readHighestAwaitedSeq`): one sent row per lower WS
+sequence from the highest down, plus its receipt row when it tracks one, stopping at the first the server may still wait
+for. The first live send of a `supersedenceKey` below the key's newest also costs its supersedence reads; once one is
+read superseded, a lower one of that key is too, so it costs its sent row alone. The walk has no limit of its own: what
+bounds it is the track's live sends, about 60 at the browser's 2 sends a second and the default 30 s lifetime. A
+server's `admitted` receipt does not say its position passed the send, since a copy it holds behind a gap is admitted
+too, so a confirmed send does not end the walk. Until D1174 the walk stopped after 32 sends and stated `0` when it had
+read none awaited, and the server passed an older send still on its way, which was then lost. The server owes
 such a copy's track the start at `carrierPriorSeq` and asks for that one send per gap round
 ([the inbound README](../inbound/README.md)).
 
