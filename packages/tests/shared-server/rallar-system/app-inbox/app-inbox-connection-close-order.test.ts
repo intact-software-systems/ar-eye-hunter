@@ -116,15 +116,16 @@ describe('a connect processed after its connection ended', () => {
         const closed = connectionOf(harness, { generationId: 'closed', ticket: 11, clockOffsetMs: 0 });
         await connect(harness, closed);
         await close(harness, closed);
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const warnings: unknown[][] = [];
+        vi.spyOn(console, 'warn').mockImplementation((...logged) => void warnings.push(logged));
 
         await releaseEntry(harness.queue, await requireQueuedType(harness.queue, AppInboxType.CLIENT_AUTHORISED_WS_CONNECT));
         await dequeueNext(harness.reader);
 
-        expect(warn).toHaveBeenCalledExactlyOnceWith(
+        expect(warnings).toEqual([[
             'Authorised WebSocket connect rejected its ticket',
             expect.objectContaining({ generationId: closed.generationId, issues: ['ticket-missing'] })
-        );
+        ]]);
         expect(await readActiveGenerations(harness)).toEqual([]);
         expect(await readHeldGenerations(harness)).toEqual([]);
     });

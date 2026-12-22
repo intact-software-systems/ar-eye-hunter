@@ -1,7 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it } from 'vitest';
 
-import type { AppInboxEnqueueInput } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
+import type { AppInboxEnqueue } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import {
     createAppInboxResourceEntry,
     createDefaultAppInboxQueueMessage
@@ -26,6 +26,7 @@ const CONNECT: ToAuthorisedWsClientConnectEnqueueInput = {
         clientId: 'alice',
         username: 'alice',
         sessionId: 'alice-session',
+        accessToken: 'secret',
         issuedAtEpochMs: NOW_EPOCH_MS - 1_000,
         expiresAtEpochMs: NOW_EPOCH_MS + 60_000
     },
@@ -37,7 +38,7 @@ const CONNECT: ToAuthorisedWsClientConnectEnqueueInput = {
     input: { applicationId: 'app-1', workspaceId: 'workspace-1', connectedAtEpochMs: NOW_EPOCH_MS }
 };
 const DISCONNECT = { connection: toAuthorisedWsClientConnection(CONNECT), disconnectedAtEpochMs: NOW_EPOCH_MS, reason: 'socket-closed' };
-const COMMANDS: Readonly<Record<'connect' | 'disconnect' | 'abandon', AppInboxEnqueueInput>> = {
+const COMMANDS: Readonly<Record<'connect' | 'disconnect' | 'abandon', AppInboxEnqueue>> = {
     connect: toAuthorisedWsClientConnectEnqueue(CONNECT),
     disconnect: toAuthorisedWsClientDisconnectEnqueue(DISCONNECT),
     abandon: toAuthorisedWsClientConnectAbandonEnqueue({
@@ -95,11 +96,19 @@ describe('authorised WebSocket write evidence', () => {
     });
 });
 
-function toCompletedRow(command: AppInboxEnqueueInput, result: object) {
-    const entry = createAppInboxResourceEntry({ ...command, topicId: CLIENT_STATE_APP_INBOX_TOPIC }, 'evidence-service', {
-        creationNow: () => Temporal.Instant.fromEpochMilliseconds(NOW_EPOCH_MS),
-        createMessage: createDefaultAppInboxQueueMessage
-    });
+function toCompletedRow(command: AppInboxEnqueue, result: object) {
+    const entry = createAppInboxResourceEntry(
+        {
+            ...command,
+            topicId: CLIENT_STATE_APP_INBOX_TOPIC,
+            traceId: CONNECT.traceId
+        },
+        'evidence-service',
+        {
+            creationNow: () => Temporal.Instant.fromEpochMilliseconds(NOW_EPOCH_MS),
+            createMessage: createDefaultAppInboxQueueMessage
+        }
+    );
     return {
         ri_row_id: 1,
         ri_resource_id: entry.key.resourceId,

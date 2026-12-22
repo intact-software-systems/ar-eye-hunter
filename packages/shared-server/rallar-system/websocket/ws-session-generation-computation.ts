@@ -6,7 +6,7 @@ import type {
 import { validateComputedProjection } from '../computed-data-validation.ts';
 import type { JsonWireObject, JsonWireValue } from '../protocol/json-wire-identity.ts';
 
-export interface WsSessionHighWaterScope {
+export interface WsSessionHighWaterScope extends JsonWireObject {
     readonly kind: 'group';
     readonly applicationId: string;
     readonly workspaceId: string;
