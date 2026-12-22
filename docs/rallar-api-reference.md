@@ -506,7 +506,10 @@ and the stated limits.
 ends after its socket was replaced or its presence expired, once per room and
 outcome: `{ roomRef, status, error }`. `restored`: the page is in the room again.
 `retrying`: a failure that may pass, tried again with a bounded backoff. `failed`:
-not tried again until the socket is next replaced; join the room to try sooner.
+a failure that asking again at once would not change, such as a refused presence
+write. It is tried again when the socket is next replaced and, with
+a `groupPresence` policy, after the same backoff on this one; join the room to try
+sooner.
 `ended`: the room no longer lists this member, or is gone, and the page does not
 return to it. `error` is set for `retrying` and `failed`. Each room costs about
 four to nine requests, so at the default 300 state requests a minute a page in
@@ -1512,12 +1515,13 @@ connection generation, so the reopened session is in the audience again.
 Presence commits before its summary, so the restore adopts the room only once a
 snapshot read floored at the write reply's revision lists the written
 generation, as entering a room does; a failure that may pass is retried on the
-same socket with a bounded backoff, and a room change waits for the restores'
-writes in flight. Each room is restored on its own, so one that fails holds up no
-other, and `rooms.onPresenceRestore(listener)` tells the app how each ended. The
-page does not return to a room it left, was removed from or moved out of, nor to
-one that only another page, or an earlier load of this page, entered. The rooms outlast a connection whose
-server clock ran out during a network outage: the next connection, which the
+same socket with a bounded backoff, and a room change waits for the restores
+in flight of the rooms it may leave or enter, not for any other room's. Each room
+is restored on its own, so one that fails holds up no other, and
+`rooms.onPresenceRestore(listener)` tells the app how each ended. The page does not
+return to a room it left, switched away from, was removed from or moved out of, nor
+to one that only another page, or an earlier load of this page, entered. The rooms
+outlast a connection whose server clock ran out during a network outage: the next connection, which the
 application or its next operation opens, restores them and makes the selected room
 current again. They do not outlast `rallar.disconnect()`, another page taking the
 session over, or this page being hidden, frozen or left. While the session holds a live
@@ -2938,7 +2942,7 @@ inbound diagnostics state every `entered`, `omitted`, `witnessed` and
 
 A reconnect is an exit and a re-entry: positions are kept per track and
 session, not per connection generation, and the reopened socket restores the
-session's presence in its current room (Subscriptions above), so a session that
+session's presence in the rooms it entered (Subscriptions above), so a session that
 missed sequences while its socket was down reads its next copy as `omitted`,
 never as loss. A recipient behind an RTC relay reports a gap to the relay, which
 forwards the recipient's own NACK toward the origin; the origin applies

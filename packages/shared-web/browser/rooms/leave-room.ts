@@ -31,7 +31,12 @@ export interface LeaveRoomInput {
     readonly sessionFence?: RoomSessionFence;
     readonly stateStore: Pick<
         RallarRoomStateStorePort,
-        'findGroupSnapshot' | 'resolveCurrentRoomRef' | 'clearCurrentRoomIfMatches' | 'departRoom' | 'onCacheChange'
+        | 'findGroupSnapshot'
+        | 'resolveCurrentRoomRef'
+        | 'clearCurrentRoomIfMatches'
+        | 'departRoom'
+        | 'selectedRoom'
+        | 'onCacheChange'
     >;
     readonly roomLayoutSlots: Pick<RallarRoomLayoutSlotsPort, 'readAccepted'>;
     readonly connect: (options?: RallarOperationOptions) => Promise<ApiMiddleware>;

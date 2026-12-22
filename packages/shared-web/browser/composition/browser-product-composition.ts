@@ -76,7 +76,12 @@ export function createBrowserRoomsComposition(
     input: CreateBrowserRoomsCompositionInput
 ): BrowserRoomsComposition {
     const recovery = new EnteredRoomRecovery({
-        selected: () => input.state.roomStateStore.selectedRoom(),
+        leaving: () =>
+            [
+                input.state.resolveDefaultRoomRef(),
+                input.state.roomStateStore.resolveCurrentRoomRef(),
+                input.state.roomStateStore.selectedRoom()
+            ].filter((room) => room !== undefined),
         entered: () => input.state.roomStateStore.enteredRooms(),
         depart: (room) => input.state.roomStateStore.departRoom(room),
         findSnapshot: (room) => input.state.roomStateStore.findGroupSnapshot(room),
@@ -102,7 +107,7 @@ export function createBrowserRoomsComposition(
         }
     });
     const rooms = createBrowserRallarRooms({
-        changeRoom: (operation) => recovery.changeRoom(operation),
+        changeRoom: (groupIds, operation) => recovery.changeRoom(groupIds, operation),
         onPresenceRestore: (listener) => recovery.onRestore(listener),
         stateStore: input.state.roomStateStore,
         roomEvents: input.stateEvents.roomEvents,

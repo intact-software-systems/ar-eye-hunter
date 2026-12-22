@@ -546,10 +546,7 @@ and it has no status list.
   and the `granted-rtc` cells (S2-ii, D505; S3, D521): the cells name each
   role's principal, which a static hosted manifest cannot, so today only the
   local lane runs them.
-- The reopened socket's presence limits (S4-ii, D531): the page restores
-  presence only in its current, explicitly selected room (#785's
-  `SelectedRoomRecovery`), so a retained room it has not selected keeps the
-  closed presence after a reconnect until the page enters it again; and the room
+- The reopened socket's presence limits (S4-ii, D531): the room
   presence connect (`connectPresence`) is refused once its socket's close is
   recorded (D793: a connect the generation policy admits that names the
   generation the session's group close high-water row records is `inactive`

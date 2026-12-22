@@ -103,9 +103,11 @@ export async function createAndSwitchRoom(input: CreateAndSwitchRoomInput): Prom
 async function createAndSwitchAuthenticatedRoom(input: CreateAndSwitchRoomInput): Promise<GroupSnapshot> {
     const createInput = typeof input.room === 'string' ? { displayName: input.room } : input.room;
     const previousRoomRef = input.stateStore.resolveCurrentRoomRef();
+    const selectedRoomRef = input.stateStore.selectedRoom();
     const leaveOptions = toRallarOperationOptions(input.resolveOperationOptions(createInput));
     const sessionFence = captureRoomSession(input.requireSession, leaveOptions.signal);
     const snapshot = await createAndJoinRoom({ ...input, sessionFence });
+    departSwitchedFromRooms(input.stateStore, snapshot, [previousRoomRef, selectedRoomRef]);
     if (previousRoomRef && !isSameGroupRef(previousRoomRef, snapshot.group)) {
         await leaveSwitchedFromRoom({
             operation: 'create-and-switch',
@@ -126,6 +128,22 @@ async function createAndSwitchAuthenticatedRoom(input: CreateAndSwitchRoomInput)
         });
     }
     return snapshot;
+}
+
+/**
+ * A switch ends the page's stay in the room it came from, whether or not the page's presence there was visible and
+ * whether or not the leave then succeeds, so a replaced socket never brings the page back to it.
+ */
+export function departSwitchedFromRooms(
+    stateStore: Pick<RallarRoomStateStorePort, 'departRoom'>,
+    joinedRoom: GroupSnapshot,
+    previousRooms: readonly (GroupRef | undefined)[]
+): void {
+    for (const room of previousRooms) {
+        if (room && !isSameGroupRef(room, joinedRoom.group)) {
+            stateStore.departRoom(room);
+        }
+    }
 }
 
 interface LeaveSwitchedFromRoomInput {

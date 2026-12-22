@@ -8,7 +8,6 @@ import {
 } from '../../connection/server-clock/browser-server-clock-session.ts';
 import { readGroupPresenceCreationEpochMs } from '../../session/group-presence-policy.ts';
 
-import { ApiHttpError } from '../../api/http-error.ts';
 import { isRetryableApiViewFailure } from '../../api/read-api-view.ts';
 import { toAuthSessionKey } from '../../auth/to-auth-session-key.ts';
 import type { ApiMiddleware } from '../../rallar-connection-facade.ts';
@@ -25,9 +24,11 @@ import { captureRoomSession } from '../room-session-fence.ts';
 import {
     isActiveMember,
     isConfirmedPresence,
+    isRoomRefusal,
     readRestoreSnapshot,
     RestoredPresenceExpiredError,
     sendPresenceReconnect,
+    toRefusedRoom,
     type PresenceReconnect,
     type PresenceRestore
 } from './presence-reconnect.ts';
@@ -72,6 +73,13 @@ export class EnteredRoomRestore {
         this.epoch = input.socket().epoch;
     }
 
+    /** The page keeps observing its presence missing: a restore that failed waits out its backoff before the next. */
+    observeAbsent(): void {
+        if (this.retries.getRetryAtMs(this.input.timers.nowMs()) === undefined) {
+            this.request();
+        }
+    }
+
     /** Asks for a restore, which starts once the socket is ready. */
     request(): void {
         this.requested = true;
@@ -114,7 +122,12 @@ export class EnteredRoomRestore {
     async confirmUnresolved(): Promise<void> {
         this.discardObsoletePresence();
         if (this.unconfirmed) {
-            await this.confirmPresence(this.unconfirmed);
+            await this.confirmPresence(this.unconfirmed).catch((error) => {
+                // A refused write committed nothing, which resolves it too.
+                if (!isRoomRefusal(error)) {
+                    throw error;
+                }
+            });
         }
     }
 
@@ -132,16 +145,17 @@ export class EnteredRoomRestore {
             return;
         }
         console.warn('Room presence restore failed', error);
+        const nowMs = this.input.timers.nowMs();
+        const retryAtMs = this.retries.recordFailure(nowMs);
         if (!isRetryableApiViewFailure(error)) {
             this.publish('failed', error);
             return;
         }
         this.requested = true;
-        const nowMs = this.input.timers.nowMs();
         this.cancelRetry = this.input.timers.schedule(() => {
             this.cancelRetry = undefined;
             this.resume();
-        }, this.retries.recordFailure(nowMs) - nowMs);
+        }, retryAtMs - nowMs);
         this.publish('retrying', error);
     }
 
@@ -246,42 +260,48 @@ export class EnteredRoomRestore {
 
     /** Resolve the original PUT before departure uses the recovered generation. */
     private async confirmPresence(reconnect: PresenceReconnect): Promise<'restored' | 'ended'> {
-        const { room, fence } = reconnect;
-        let outcome: 'restored' | 'ended' = 'restored';
         this.assertCurrent(reconnect);
         try {
-            const { snapshot } = await new Command(
-                (signal) =>
-                    readStateGroupSnapshot(room.groupId, reconnect.scope, { authSession: fence.session, signal }),
-                { timeoutMs: reconnect.context.middleware.heartbeat.groupPresence?.requestTimeoutMs ?? 15000 }
-            ).run();
+            const outcome = await this.confirmWrite(reconnect);
             this.assertCurrent(reconnect);
-            if (
-                isConfirmedPresence(reconnect, snapshot, readBrowserServerExpiryEpochMs(reconnect.context.serverTime))
-            ) {
-                await this.accept(reconnect, snapshot);
-            }
-            else if (isActiveMember(snapshot, fence.session)) {
-                await this.sendPresence(reconnect);
-            }
-            else {
-                outcome = 'ended';
-            }
+            this.resolveWrite(reconnect);
+            return outcome;
         }
         catch (error) {
-            if (error instanceof RestoredPresenceExpiredError && this.unconfirmed === reconnect) {
-                this.unconfirmed = undefined;
+            if (error instanceof RestoredPresenceExpiredError || isRoomRefusal(error)) {
+                this.resolveWrite(reconnect);
             }
-            if (!(error instanceof ApiHttpError && (error.status === 403 || error.status === 404))) {
-                throw error;
-            }
-            outcome = 'ended';
+            throw error;
         }
+    }
+
+    private async confirmWrite(reconnect: PresenceReconnect): Promise<'restored' | 'ended'> {
+        const { room, fence } = reconnect;
+        const snapshot = await new Command(
+            async (signal) =>
+                (await readStateGroupSnapshot(room.groupId, reconnect.scope, { authSession: fence.session, signal }))
+                    .snapshot,
+            { timeoutMs: reconnect.context.middleware.heartbeat.groupPresence?.requestTimeoutMs ?? 15000 }
+        ).run().catch(toRefusedRoom);
         this.assertCurrent(reconnect);
+        if (!snapshot) {
+            return 'ended';
+        }
+        if (isConfirmedPresence(reconnect, snapshot, readBrowserServerExpiryEpochMs(reconnect.context.serverTime))) {
+            await this.accept(reconnect, snapshot);
+            return 'restored';
+        }
+        if (!isActiveMember(snapshot, fence.session)) {
+            return 'ended';
+        }
+        await this.sendPresence(reconnect);
+        return 'restored';
+    }
+
+    private resolveWrite(reconnect: PresenceReconnect): void {
         if (this.unconfirmed === reconnect) {
             this.unconfirmed = undefined;
         }
-        return outcome;
     }
 
     private async accept(restore: PresenceRestore, snapshot: GroupSnapshot): Promise<void> {

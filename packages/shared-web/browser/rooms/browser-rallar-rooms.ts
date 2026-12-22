@@ -112,6 +112,7 @@ import { waitForRoomPresence } from './room-presence.ts';
 import { captureRoomSession } from './room-session-fence.ts';
 import { createRoomSession } from './room-session.ts';
 import type { RallarRoomStateStorePort } from './room-state-store.ts';
+import { toJoinRoomTarget } from './room-target.ts';
 import { createRoomTimeOperations, type RoomTimeOperations } from './time/room-time-operations.ts';
 import { grantRoomTopic, revokeRoomTopic } from './topic-grants/room-topic-grant-workflows.ts';
 import {
@@ -122,7 +123,8 @@ import {
 } from './update-room.ts';
 
 export interface CreateBrowserRallarRoomsInput {
-    readonly changeRoom: <T>(operation: () => Promise<T>) => Promise<T>;
+    /** Runs a change that enters or leaves the named groups, beside the rooms any change may leave unnamed. */
+    readonly changeRoom: <T>(groupIds: readonly string[], operation: () => Promise<T>) => Promise<T>;
     readonly onPresenceRestore: (listener: (event: RallarRoomPresenceRestoreEvent) => void) => RallarUnsubscribe;
     readonly stateStore: RallarRoomStateStorePort;
     readonly roomEvents: RallarRoomEventsPort;
@@ -290,7 +292,8 @@ export function createBrowserRallarRooms(
             stateStore: input.stateStore,
             messages: input.messages,
             realtime: input.realtime,
-            leaveRoom: (leaveInput) => input.changeRoom(() => leaveRoom({ ...input, input: leaveInput })),
+            leaveRoom: (leaveInput) =>
+                input.changeRoom(toLeftGroupIds(leaveInput), () => leaveRoom({ ...input, input: leaveInput })),
             refreshRoom: async (roomRef, options) => await refreshRoom(input, roomRef, options),
             createFormation,
             readPrincipalId: () => input.readSession()?.clientId
@@ -377,28 +380,34 @@ function createRoomEntryOperations(
 > {
     const { rooms } = input;
     const join: BrowserRallarRooms['join'] = (room, options = {}) =>
-        rooms.changeRoom(() =>
-            joinRoom({ ...rooms, ...input.presence, room, options, createRoomSession: input.createSession })
+        rooms.changeRoom(
+            toJoinedGroupIds(room, options),
+            () => joinRoom({ ...rooms, ...input.presence, room, options, createRoomSession: input.createSession })
         );
     return {
-        create: (room) => rooms.changeRoom(() => createAndJoinRoom({ ...rooms, newGroupId: input.newGroupId, room })),
+        create: (room) =>
+            rooms.changeRoom([], () => createAndJoinRoom({ ...rooms, newGroupId: input.newGroupId, room })),
         createAndSwitch: (room) =>
-            rooms.changeRoom(() =>
+            rooms.changeRoom([], () =>
                 createAndSwitchRoom({
                     ...rooms,
                     newGroupId: input.newGroupId,
                     room,
                     leaveRoomToEnd
-                })
-            ),
+                })),
         join,
         watch: (room, options = {}) => join(room, { ...options, participation: 'spectator' }),
-        activateMove: (move, options = {}) =>
-            rooms.changeRoom(() => activateGroupMove({ ...rooms, ...input.presence, move, options })),
-        quickJoin: (options = {}) => rooms.changeRoom(() => quickJoinRoom({ ...rooms, ...input.presence, options })),
+        activateMove: async (move, options = {}) =>
+            await rooms.changeRoom(
+                [move.source.groupId, move.destination.groupId],
+                () => activateGroupMove({ ...rooms, ...input.presence, move, options })
+            ),
+        quickJoin: (options = {}) =>
+            rooms.changeRoom([], () => quickJoinRoom({ ...rooms, ...input.presence, options })),
         enter: (room, options = {}) =>
-            rooms.changeRoom(() =>
-                enterRoom({ ...rooms, ...input.presence, room, options, createRoomSession: input.createSession })
+            rooms.changeRoom(
+                toJoinedGroupIds(room, options),
+                () => enterRoom({ ...rooms, ...input.presence, room, options, createRoomSession: input.createSession })
             ),
         session: (room) =>
             input.createSession(
@@ -408,7 +417,8 @@ function createRoomEntryOperations(
             input.createFormation(
                 resolveRoomSessionRef(input.rooms, room, input.resolveRoomRef)
             ),
-        leave: (leaveInput) => rooms.changeRoom(() => leaveRoom({ ...rooms, input: leaveInput })),
+        leave: (leaveInput) =>
+            rooms.changeRoom(toLeftGroupIds(leaveInput), () => leaveRoom({ ...rooms, input: leaveInput })),
         waitForPresence: async (room, options = {}) =>
             await waitForRoomPresence({
                 room,
@@ -441,7 +451,7 @@ function createRoomMembershipOperations(
         invite: async (room, principalId, options = {}) =>
             await createRoomInvite({ ...input, room, principalId, options }),
         acceptInvite: async (room, options = {}) =>
-            await input.changeRoom(async () => {
+            await input.changeRoom(toJoinedGroupIds(room, {}), async () => {
                 const snapshot = await acceptRoomInvite({ ...input, room, options });
                 input.stateStore.enterRoom(snapshot.group);
                 return snapshot;
@@ -625,6 +635,20 @@ async function acceptRefreshedRoom(
         await waitForGroupStateSnapshotChangesIdle();
         acceptance.assertCurrent();
     }
+}
+
+function toJoinedGroupIds(
+    room: string | GroupRef | RallarJoinRoomInput,
+    options: RallarJoinRoomOptions
+): readonly string[] {
+    const target = toJoinRoomTarget(room, options);
+    return [target.roomId, target.roomRef?.groupId].flatMap((groupId) => groupId ?? []);
+}
+
+function toLeftGroupIds(room: string | RallarLeaveRoomOptions | undefined): readonly string[] {
+    return (typeof room === 'string' ? [room] : [room?.roomId, room?.roomRef?.groupId]).flatMap((groupId) =>
+        groupId ?? []
+    );
 }
 
 function resolveRoomSessionRef(

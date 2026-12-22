@@ -153,6 +153,11 @@ export class RoomStateStore implements RallarRoomStateStorePort {
             return currentRoomSnapshot.group;
         }
 
+        const selected = this.selectedRoom();
+        if (selected && this.isEntered(selected)) {
+            // The page is on its way back to the selected room: another room it is in does not take its place.
+            return undefined;
+        }
         return this.findFirstGroupSnapshotRefForSession(session.sessionId);
     }
 
@@ -208,11 +213,17 @@ export class RoomStateStore implements RallarRoomStateStorePort {
             return undefined;
         }
         const current = this.input.runtime.currentRoomRef();
-        return current && isSameGroupRef(current, this.selection.room) ? this.selection.room : undefined;
+        // A connection that ended has no current room; the selection stands while the page is to return to it.
+        const stands = current ? isSameGroupRef(current, this.selection.room) : this.isEntered(this.selection.room);
+        return stands ? this.selection.room : undefined;
     }
 
     enteredRooms(): readonly GroupRef[] {
         return this.entered.list();
+    }
+
+    private isEntered(room: GroupRef): boolean {
+        return this.entered.list().some((entered) => isSameGroupRef(entered, room));
     }
 
     enterRoom(room: GroupRef): void {

@@ -1,4 +1,3 @@
-import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 
 import { toAuthSessionKey } from '../../auth/to-auth-session-key.ts';
@@ -14,7 +13,8 @@ import { isActiveMember, needsPresenceRestore } from './presence-reconnect.ts';
 
 export namespace EnteredRoomRecovery {
     export interface Input extends Omit<EnteredRoomRestore.Input, 'socket' | 'isEntered' | 'publish'> {
-        readonly selected: () => GroupRef | undefined;
+        /** The rooms a change may leave without naming them: the default, current and selected ones. */
+        readonly leaving: () => readonly GroupRef[];
         readonly entered: () => readonly GroupRef[];
         readonly findSnapshot: (room: GroupRef) => GroupSnapshot | undefined;
     }
@@ -33,7 +33,8 @@ export class EnteredRoomRecovery {
     private readonly restores = new Map<GroupRef, EnteredRoomRestore>();
     private epoch = 0;
     private open = false;
-    private changing = 0;
+    /** The group ids each running room change may leave or enter; their restores wait for it. */
+    private readonly changes = new Set<ReadonlySet<string>>();
 
     constructor(input: EnteredRoomRecovery.Input) {
         this.input = input;
@@ -56,7 +57,7 @@ export class EnteredRoomRecovery {
 
     observePresence(context: ApiMiddleware): void {
         const window = context.serverTime.readWindow().right;
-        if (!this.open || this.changing || !window) {
+        if (!this.open || !window) {
             return;
         }
         const session = this.input.requireSession();
@@ -64,7 +65,7 @@ export class EnteredRoomRecovery {
         for (const room of this.input.entered()) {
             const snapshot = this.input.findSnapshot(room);
             if (
-                needsPresenceRestore({
+                !this.isChanging(room) && needsPresenceRestore({
                     room,
                     session,
                     snapshot,
@@ -72,7 +73,7 @@ export class EnteredRoomRecovery {
                     connectionGenerationId
                 })
             ) {
-                this.restoreOf(room).request();
+                this.restoreOf(room).observeAbsent();
             }
         }
     }
@@ -108,39 +109,49 @@ export class EnteredRoomRecovery {
         this.forgetRooms();
     }
 
-    async changeRoom<T>(operation: () => Promise<T>): Promise<T> {
-        this.changing++;
+    /**
+     * Runs a change that enters or leaves the named groups. It waits only for the restores of those rooms and of the
+     * ones a change may leave unnamed, so a room that is slow to answer delays no other room's change.
+     */
+    async changeRoom<T>(groupIds: readonly string[], operation: () => Promise<T>): Promise<T> {
+        const change = new Set([...groupIds, ...this.input.leaving().map((room) => room.groupId)]);
+        this.changes.add(change);
         const epoch = this.epoch;
         try {
-            await this.settleIssuedPresence();
+            await this.settleIssuedPresence(change);
             return await operation();
         }
         finally {
-            this.changing--;
+            this.changes.delete(change);
             if (epoch !== this.epoch) {
-                // The operation may have entered a room over the socket that closed meanwhile.
-                this.requestAll();
+                this.requestUnasked();
             }
             this.resumeAll();
         }
     }
 
-    /** Finishes every issued presence write before the departure reads the old generation. */
-    private async settleIssuedPresence(): Promise<void> {
+    /** Finishes every issued presence write of the changed rooms before a departure reads the old generation. */
+    private async settleIssuedPresence(change: ReadonlySet<string>): Promise<void> {
         const fence = captureRoomSession(this.input.requireSession, undefined);
         const owner = toAuthSessionKey(fence.session);
-        const pending = [...this.restores.values()].flatMap((restore) => restore.readPending(owner) ?? []);
+        const changed = [...this.restores].flatMap(([room, restore]) => change.has(room.groupId) ? [restore] : []);
+        const pending = changed.flatMap((restore) => restore.readPending(owner) ?? []);
         if (pending.length > 0) {
             await Promise.all(pending);
             fence.assertCurrent();
         }
-        const selected = this.input.selected();
-        for (const [room, restore] of this.restores) {
-            // Only the selected room's departure must name its generation; another room's failure stays its own.
-            if (selected && isSameGroupRef(room, selected)) {
-                await restore.confirmUnresolved();
-            }
-        }
+        await Promise.all(changed.map(async (restore) => await restore.confirmUnresolved()));
+    }
+
+    private isChanging(room: GroupRef): boolean {
+        return [...this.changes].some((change) => change.has(room.groupId));
+    }
+
+    /** A room the operation entered over a socket that closed meanwhile was not on the list when that socket closed. */
+    private requestUnasked(): void {
+        this.input.entered()
+            .filter((room) => !this.restores.has(room))
+            .forEach((room) => this.restoreOf(room).request());
     }
 
     private endSocket(): void {
@@ -178,7 +189,7 @@ export class EnteredRoomRecovery {
         }
         const restore = new EnteredRoomRestore(room, {
             ...this.input,
-            socket: () => ({ epoch: this.epoch, ready: this.open && this.changing === 0 }),
+            socket: () => ({ epoch: this.epoch, ready: this.open && !this.isChanging(room) }),
             isEntered: () => this.input.entered().includes(room),
             publish: (event) => this.notifications.capture([event]).publish()
         });
