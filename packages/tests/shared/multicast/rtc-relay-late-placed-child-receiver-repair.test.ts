@@ -9,14 +9,17 @@ import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-
 import {
     acceptMeshLayout,
     createLatePlacedUMesh,
+    createLayoutMesh,
     exchangeInto,
     LATE_PLACED_U_SESSION_IDS,
     readCarryingEdges,
     readCopyCountTo,
+    toOpenEdgePeerIds,
     toPromotedLayout,
     U_BELOW_B,
     WHOLE_EXCHANGE,
     type LayoutMesh,
+    type SessionNextHops,
     type TransportCopy
 } from './rtc-layout-mesh-fixture.ts';
 import { createOriginSnapshot, ORIGIN_ROOM, toOriginDirectedSnapshot, useFakeClock } from './rtc-origin-overlay-fixture.ts';
@@ -144,7 +147,63 @@ describe('a logically receipted recipient a newer layout places below a relay th
         },
         60_000
     );
+
+    // Stated limit 1 (D1126), end to end: every member of a small room is a counted recipient, and one that was a leaf keeps no relay row.
+    it(
+        'pin: a counted relay that forwarded to nobody never passes the origin\'s resends down, and the receipt exhausts with the late-placed recipient unconfirmed',
+        async () => {
+            const mesh = createLatePlacedUMesh(createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4));
+            const sent: TransportCopy[] = [];
+            const message = await send(mesh, createReceiverSend(1, false, ['b', 'u']), sent);
+            await placeU(mesh, sent);
+            await exchangeInto(mesh, { totalMs: SETTLE_MS, stepMs: 50, carried: sent });
+
+            expect(mesh.peers.get('b')!.delivered.map((delivered) => delivered.id.msgId)).toEqual([message.id.msgId]);
+            expect(readCopyCountTo(sent, 'b', [message]), 'the first copy and every resend reach the relay').toBe(4);
+            expect(readCopyCountTo(sent, 'u', [message])).toBe(0);
+            expect(mesh.peers.get('u')!.delivered).toEqual([]);
+            expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([
+                expect.objectContaining({ msgId: message.id.msgId, unconfirmedPeerIds: ['u'] })
+            ]);
+        },
+        60_000
+    );
+
+    // Stated limit 2 (D1126), end to end: the origin itself becomes the parent, and nobody left the room.
+    it('pin: the resend that reparents a relay skips the late-placed recipient, and the origin\'s next resend reaches it', async () => {
+        const mesh = createReparentedRelayMesh();
+        const sent: TransportCopy[] = [];
+        const message = await send(mesh, createReceiverSend(1, false), sent);
+        expect(readCarryingEdges(sent, message, WHOLE_EXCHANGE)).toEqual(['a>d', 'd>b', 'b>c']);
+
+        for (const sessionId of LATE_PLACED_U_SESSION_IDS) {
+            acceptMeshLayout(mesh, sessionId, toPromotedLayout(U_BELOW_REPARENTED_B));
+        }
+        const deliveredAtMs = await exchangeUntilDelivered(mesh, 1, sent);
+
+        const resentAtMs = sent.filter((copy) => copy.fromPeerId === 'a' && copy.toPeerId === 'b' && copy.message.id.msgId === message.id.msgId)
+            .map((copy) => copy.carriedAtMs);
+        expect(resentAtMs).toHaveLength(2);
+        expect(deliveredAtMs).toBeGreaterThanOrEqual(resentAtMs[1]!);
+        expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
+        expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1))
+            .toMatchObject({ complete: true, confirmedRecipientPeerIds: ['c', 'u'], unconfirmedRecipientPeerIds: [] });
+    }, 60_000);
 });
+
+const B_BELOW_D: SessionNextHops = { a: ['d'], b: ['d', 'c'], c: ['b'], d: ['a', 'b'] };
+const U_BELOW_REPARENTED_B: SessionNextHops = { a: ['b', 'd'], b: ['a', 'c', 'u'], c: ['b'], d: ['a'], u: ['b'] };
+
+/** `b` relays for `d` until a newer layout makes the origin its parent and places `u` below it. */
+function createReparentedRelayMesh(): LayoutMesh {
+    return createLayoutMesh({
+        snapshot: createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4),
+        initialTree: B_BELOW_D,
+        sessionIds: LATE_PLACED_U_SESSION_IDS,
+        openEdgePeerIds: (sessionId) => toOpenEdgePeerIds(sessionId, [B_BELOW_D, U_BELOW_REPARENTED_B]),
+        copyBudget: 400
+    });
+}
 
 /**
  * Sends one unordered receiver message while `u` is unplaced, places `u` below `b`, and expects the origin's one
@@ -291,7 +350,7 @@ function readRelayTerminalAckOutcomes(mesh: LayoutMesh, sent: readonly Transport
     );
 }
 
-function createReceiverSend(seq: number, ordered: boolean): ALMessage {
+function createReceiverSend(seq: number, ordered: boolean, recipientPeerIds: readonly string[] = ['c', 'u']): ALMessage {
     return newALBroadcastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'a',
@@ -305,7 +364,7 @@ function createReceiverSend(seq: number, ordered: boolean): ALMessage {
             ttlMs: 30_000,
             traceId: `trace-feed-${seq}`,
             groupRef: ORIGIN_ROOM,
-            recipientPeerIds: ['c', 'u'],
+            recipientPeerIds,
             ...(ordered ? { ordering: { orderingKey: 'feed', seq } } : {})
         }
     });
