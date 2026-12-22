@@ -178,6 +178,20 @@ export class ALWorkClaimLeases {
         }
     }
 
+    /**
+     * Takes back the release a held claim's work owed, as that work runs again: a renewal that would let the claim
+     * lapse then loses it, as any claim at work. Answers false, with nothing taken back, for a claim not held, and
+     * while a renewal runs: it may be writing that release.
+     */
+    disown(claim: ALWorkClaim): boolean {
+        const live = this.live.get(toKeyAsString(claim.entry.key));
+        if (live?.claim !== claim || this.renewing !== undefined) {
+            return false;
+        }
+        live.owed = undefined;
+        return true;
+    }
+
     /** Aborts once the claim of the row at `key` is lost; already aborted for a row this loop holds no claim on. */
     getSignal(key: Key): AbortSignal {
         return this.live.get(toKeyAsString(key))?.lost.signal ?? AbortSignal.abort(AL_WORK_CLAIM_LOST);
