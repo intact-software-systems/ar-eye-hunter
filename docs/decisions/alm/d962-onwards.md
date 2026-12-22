@@ -7552,21 +7552,23 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Date: 2026-12-22
 - Status: In force
 - Other entries: D1157 (which entries need a ruling), D1120, D1126, D1129.
-- Question: seven question cards of the coordinating session, each quoted word for word below, on the
+- Question: eight question cards of the coordinating session, each quoted word for word below, on the
   limits page's entries that can lose, repeat or hold back a 1.0 message.
-- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: every case on the cards
-  is a stated limit for 1.0, eighteen entries in all, one of them split off for it. Each says so on the limits page.
-- Not covered: the two WS-server ordering entries (D1159), R18, R7, and a gap renewal that
-  comes after the first-hop wait ran out, which was on no card and shared an entry with card E's case.
-- Facts on card C that were wrong, found by the review of #1240 as the cards were answered: the member
-  under (1) is one that a newer layout moves below a relay, not a new joiner, and the hand-over to
-  WebSocket is inferred for one of its four cases and not checked for the other three; under (2) the
-  failed departure loses nothing by itself, only the drain frozen while the room connects can, and the
-  test the card names covers a relay's drain, not a failed departure, which was only read. No fact on
-  card F was found wrong.
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session. Every case on the cards
+  is a stated limit for 1.0, fourteen entries in all, except D1126's four: card C was put again with
+  its facts corrected, and the second answer, "Accept (2), prove (1) (Recommended)", replaces the
+  first. Those four stay "Stated; not ruled" until all of them are run end to end, on plain RTC and
+  with the fallback; then the question is put again.
+- Not covered: the two WS-server ordering entries (D1159), R18, R7, and a gap renewal that comes
+  after the first-hop wait ran out, which was on no card and shared an entry with card E's case.
+- What the review of #1240 found on the first card C as the cards were answered: the test it names for
+  the failed departure covers a relay's drain; the failed departure was only read, and its entry
+  states no lost frame. More exactly than the card says, the hand-over to WebSocket is inferred for
+  one of the four cases under (1) and not checked for the other three. Nothing on card F was found
+  wrong.
 - Reason, as each chosen option gives it: its text below.
 - Code and tests: none.
-- Source: the maintainer's answers of 2026-12-22 to seven question cards of the coordinating session,
+- Source: the maintainer's answers of 2026-12-22 to eight question cards of the coordinating session,
   relayed by it; #1240.
 
 Card A, refused for capacity:
@@ -7625,7 +7627,27 @@ Card C, D1126's four and the leaving relay's two:
 >     to end to show that the sender is told and that the fallback delivers; then I ask again."
 >   - "Fix before 1.0": "Needs a design for each case, and possibly storage changes at the relay.
 >     Not estimated. The criterion waits."
-> - Answer: "Yes, stated limits (Recommended)".
+> - Answer: "Yes, stated limits (Recommended)". Replaced by the answer below.
+
+Card C again, with its facts corrected; this answer replaces the first:
+
+> You accepted messages missed during an RTC layout change as stated limits, but my question had
+> facts wrong. Corrected: (1) When a new layout moves an existing member behind a relaying member,
+> it can miss a message that was sent with a receipt. The member isn't told; the sender's receipt
+> runs out in one case by inference. I said the fallback mode then delivers it over WebSocket: that
+> is inferred for one of the four cases and unchecked for the other three. On plain RTC the message
+> is simply missed. Tests pin the four cases themselves. (2) A relaying member that leaves while the
+> room is still connecting can cost members behind it live frames. This was only read. A failed
+> departure loses nothing by itself, and the test I cited does not cover it. Does your answer stand?
+>
+> - Options:
+>   - "Accept (2), prove (1) (Recommended)": "Live frames are accepted as a limit. A session runs
+>     all four cases end to end, on plain RTC and with the fallback, to show what the sender is told
+>     and what is delivered. Then I ask about (1) again. #1240 does not wait."
+>   - "Stands: both are limits": "The page says plainly that delivery through the fallback is not
+>     verified."
+>   - "Fix before 1.0": "Needs a design for each case; not estimated. The criterion waits."
+> - Answer: "Accept (2), prove (1) (Recommended)".
 
 Card D, a copy admitted twice:
 
