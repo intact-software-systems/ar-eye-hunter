@@ -9,6 +9,7 @@ import { racePastHeldCommit } from './test-support/race-past-held-commit.ts';
 import {
     CLOSE_BLOCKED_AFTER_MS,
     toWsCloseInterleavingConnection,
+    waitForCompletedInboxRow,
     withWsCloseInterleavingRun,
     type WsCloseInterleavingRun
 } from './test-support/ws-close-interleaving-run.ts';
@@ -31,7 +32,6 @@ interface Clocks {
 
 interface NumberedConnection {
     readonly connection: ClientAuthorisedWsSessionConnectAppInboxPayload;
-    readonly generationVersion: number;
     readonly ticketDigest: string;
 }
 
@@ -105,14 +105,12 @@ async function putNumberedConnection(
     process: Clocks[ConnectionName] & { readonly nowEpochMs: number; }
 ): Promise<NumberedConnection> {
     const generationId = `${process.idPrefix}-${run.runId}`;
-    const generationVersion = GENERATION_VERSION[name];
     return {
         connection: toWsCloseInterleavingConnection(run, generationId, process.nowEpochMs + process.offsetMs),
-        generationVersion,
         ticketDigest: await putAuthorisedWsTestTicket(run.closing.authSessions, {
             session: run.authSession,
             ticket: `${generationId}-ticket`,
-            generationVersion
+            generationVersion: GENERATION_VERSION[name]
         })
     };
 }
@@ -136,13 +134,16 @@ async function runOperation(
     if (operation.startsWith('connect-')) {
         return await worker.runUntilCompletion(async () => await writeConnect(worker, run, numbered));
     }
-    const disconnect = await worker.client.enqueueAuthorisedWsClientDisconnect({
+    // Whether the connect committed is not always known to its route, so every close here is the abandon; a registered
+    // socket's own disconnect always follows its connect, and the abandon is that disconnect once the ticket is spent.
+    const abandon = await worker.client.enqueueAuthorisedWsClientConnectAbandon({
         connection: numbered.connection,
-        generationVersion: numbered.generationVersion,
+        ticketDigest: numbered.ticketDigest,
         disconnectedAtEpochMs: numbered.connection.generationStartedAtEpochMs + 100,
-        reason: 'socket-closed'
+        reason: 'websocket-connect-failed'
     });
-    return await worker.dequeueUntilSettled(waitForCompleted(run, disconnect.key.resourceId));
+    await worker.dequeueUntilSettled(waitForCompletedInboxRow(run, abandon.key.resourceId));
+    return 'closed';
 }
 
 async function writeConnect(
@@ -165,32 +166,30 @@ async function writeConnect(
     return result.right?.status;
 }
 
-async function waitForCompleted(run: WsCloseInterleavingRun, resourceId: string): Promise<string> {
-    for (let attempt = 0; attempt < 2_000; attempt += 1) {
-        const [row] = await run.setupSql<Array<{ status: string; }>>`
-            select ri_status as status from resource_inbox where ri_resource_id = ${resourceId}
-        `;
-        if (row?.status === 'COMPLETED') {
-            return 'closed';
-        }
-        await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    throw new Error(`The disconnect ${resourceId} never completed`);
-}
-
-/** B is the session's one active connection; A opened only where its connect came before B's and before its own close. */
+/**
+ * B is the session's one active connection. A opened only where its connect came first; after its own close its ticket is
+ * spent, and after B's connect it is superseded.
+ */
 async function expectOnlyBActive(
     { run, connections }: OrderRun,
     committed: readonly Operation[],
     statuses: readonly (string | undefined)[]
 ): Promise<void> {
     expect(statuses[committed.indexOf('connect-b')]).toBe('ok');
-    expect(statuses[committed.indexOf('connect-a')]).toBe(committed[0] === 'connect-a' ? 'ok' : 'inactive');
+    expect(statuses[committed.indexOf('connect-a')]).toBe(toExpectedStatusOfA(committed));
     expect(await readStoredSessions(run)).toEqual([{
         generation_id: connections.b.connection.generationId,
         generation_version: String(GENERATION_VERSION.b),
         status: 'active'
     }]);
+}
+
+function toExpectedStatusOfA(committed: readonly Operation[]): string {
+    const connected = committed.indexOf('connect-a');
+    if (committed.indexOf('close-a') < connected) {
+        return 'ticket-rejected';
+    }
+    return committed.indexOf('connect-b') < connected ? 'inactive' : 'ok';
 }
 
 async function readStoredSessions(run: WsCloseInterleavingRun): Promise<readonly StoredSession[]> {

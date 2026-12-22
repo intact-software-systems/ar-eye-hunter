@@ -140,7 +140,6 @@ async function connectAndDisconnect(
     await connect(harness, connection, { ticketGenerationVersion: 2, connectedAtEpochMs: disconnectedAtEpochMs - 1_000 });
     await harness.runtime.client.enqueueAuthorisedWsClientDisconnect({
         connection,
-        generationVersion: 2,
         disconnectedAtEpochMs,
         reason: 'closed'
     });

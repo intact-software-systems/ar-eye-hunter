@@ -11,7 +11,6 @@ import {
     type ClientStateServiceDependencies
 } from './client-state-service-contracts.ts';
 import { createTimedClientStateService } from './client-state-service-timing.ts';
-import { createWsConnectionCloseGuardReader } from './connection-close-guard/ws-connection-close-guard-reader.ts';
 import { createWsConnectionHolderRecordReader } from './connection-holder/ws-connection-holder-record-reader.ts';
 import type { ClientMutationCommand } from './mutation/client-mutation-contracts.ts';
 import {
@@ -42,8 +41,11 @@ export function createClientStateService(
         groupMemberships: dependencies.groupMemberships
     });
     const service: ClientStateService = {
-        connectionCloseGuards: createWsConnectionCloseGuardReader(runtimeRepository),
         connectionHolders: createWsConnectionHolderRecordReader({ repository: runtimeRepository, nowMs }),
+        readStoredWsTicket: async (ticketDigest) => {
+            const read = await authSessionRepository.readWebSocketTicketByDigestEntry(ticketDigest);
+            return read.value?.entry ?? read.expiredEntry ?? null;
+        },
         listSnapshots: async (scope) => await repositoryFor(runtimeRepository).listSnapshots(scope),
         readSnapshot: async (ref) => await repositoryFor(runtimeRepository).readSnapshot(ref),
         readPresenceSnapshot: async (ref) => await repositoryFor(runtimeRepository).readPresenceSnapshot(ref),

@@ -263,7 +263,6 @@ export function authorisedConnectOperationInput(): ComputeAuthorisedWsConnectOpe
         },
         command,
         read: emptyRead(command),
-        closeGuard: null,
         holderId: TEST_WS_CONNECTION_HOLDER_ID,
         holderLease: { holderId: TEST_WS_CONNECTION_HOLDER_ID, state: 'live' },
         holderRead: null,

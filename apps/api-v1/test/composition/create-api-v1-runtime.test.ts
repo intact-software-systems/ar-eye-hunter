@@ -453,7 +453,6 @@ async function connectAccount(runtime: ApiV1Runtime, principalId: string, releas
             sessionId: session.sessionId,
             generationId,
             generationStartedAtEpochMs: now,
-            generationVersion: 1,
             disconnectedAtEpochMs: Date.now(),
             reason: 'test-cleanup'
         })

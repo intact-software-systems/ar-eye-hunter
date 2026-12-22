@@ -73,14 +73,17 @@ export type ClientAuthorisedWsTicketConnectAppInboxPayload = Readonly<{
 
 export type ClientAuthorisedWsSessionDisconnectAppInboxPayload = Readonly<{
     connection: ClientAuthorisedWsSessionConnectAppInboxPayload;
-    /**
-     * The version of the ticket the connection was opened with, which orders this close among the session's connections.
-     * The close carries it because it may run for a connection whose connect wrote no row, or has not yet.
-     */
-    generationVersion: number;
     disconnectedAtEpochMs: number;
     reason: string;
 }>;
+
+/**
+ * Ends the connect the upgrade route enqueued and never saw an outcome of. It names the connect's ticket, which is what
+ * an uncommitted connect still needs, so the abandon can end a generation that has no session row yet.
+ */
+export type ClientAuthorisedWsConnectAbandonAppInboxPayload =
+    & ClientAuthorisedWsSessionDisconnectAppInboxPayload
+    & Readonly<{ ticketDigest: string; }>;
 
 export const CLIENT_STATE_INBOX_REGISTRATION_TYPES = [
     AppInboxType.CLIENT_PRINCIPAL_UPSERT,
@@ -90,5 +93,6 @@ export const CLIENT_STATE_INBOX_REGISTRATION_TYPES = [
     AppInboxType.CLIENT_SESSION_DISCONNECT,
     AppInboxType.CLIENT_AUTHORISED_WS_CONNECT,
     AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT,
+    AppInboxType.CLIENT_AUTHORISED_WS_CONNECT_ABANDON,
     AppInboxType.CLIENT_EXPIRED_SESSIONS
 ] as const;

@@ -7,6 +7,7 @@ import { encodeAppInboxCommand } from '../../app-inbox/app-inbox-registration-co
 import type { RegisterAuthorisedWsClientInput } from '../client-state-service-contracts.ts';
 import { toClientMutationIssuedSessionAuthority } from '../mutation/client-mutation-authority.ts';
 import type {
+    ClientAuthorisedWsConnectAbandonAppInboxPayload,
     ClientAuthorisedWsSessionConnectAppInboxPayload,
     ClientAuthorisedWsSessionDisconnectAppInboxPayload,
     ClientAuthorisedWsTicketConnectAppInboxPayload
@@ -28,7 +29,6 @@ export interface ToAuthorisedWsClientConnectEnqueueInput extends ToAuthorisedWsC
 
 export interface ToAuthorisedWsClientDisconnectEnqueueInput {
     readonly connection: ClientAuthorisedWsSessionConnectAppInboxPayload;
-    readonly generationVersion: number;
     readonly disconnectedAtEpochMs: number;
     readonly reason: string;
 }
@@ -86,11 +86,40 @@ export function toAuthorisedWsClientDisconnectEnqueue(
         data: encodeAppInboxCommand(
             {
                 connection,
-                generationVersion: input.generationVersion,
                 disconnectedAtEpochMs: input.disconnectedAtEpochMs,
                 reason: input.reason
             } satisfies ClientAuthorisedWsSessionDisconnectAppInboxPayload,
             'Authorized WebSocket disconnect AppInbox command'
+        )
+    };
+}
+
+/** One abandon per connect; it shares the connect's context, so it is not claimed while that connect is still NEW. */
+export function toAuthorisedWsClientConnectAbandonEnqueue(
+    input: ClientAuthorisedWsConnectAbandonAppInboxPayload
+): AppInboxEnqueue {
+    const { connection } = input;
+    const { sessionId } = connection.authSession;
+    return {
+        type: AppInboxType.CLIENT_AUTHORISED_WS_CONNECT_ABANDON,
+        resourceId: ['authorised-ws-connect-abandon', sessionId, connection.generationId]
+            .map(encodeURIComponent)
+            .join(':'),
+        contextId: toClientAppInboxContextId(connection.scope, connection.principalId),
+        senderId: sessionId,
+        authority: toClientMutationIssuedSessionAuthority(
+            toIssuedAuthSession(connection.authSession),
+            connection.scope,
+            'disconnectAuthorisedWsSession'
+        ),
+        data: encodeAppInboxCommand(
+            {
+                connection,
+                ticketDigest: input.ticketDigest,
+                disconnectedAtEpochMs: input.disconnectedAtEpochMs,
+                reason: input.reason
+            } satisfies ClientAuthorisedWsConnectAbandonAppInboxPayload,
+            'Authorized WebSocket connect abandon AppInbox command'
         )
     };
 }

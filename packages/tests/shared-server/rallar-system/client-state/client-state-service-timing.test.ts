@@ -12,7 +12,6 @@ import type { ClientStateService } from '@shared-server/rallar-system/client-sta
 import type { ClientMutationCommand } from '@shared-server/rallar-system/client-state/mutation/client-mutation-contracts.ts';
 import { toUpsertClientPrincipalMutationInput } from '@shared-server/rallar-system/client-state/mutation/command-input/to-upsert-client-principal-mutation-input.ts';
 
-import { createWsConnectionCloseGuardReader } from '@shared-server/rallar-system/client-state/connection-close-guard/ws-connection-close-guard-reader.ts';
 import { createWsConnectionHolderRecordReader } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record-reader.ts';
 import { FakeRuntimeStateRepository } from '../../runtime-state/test-support/fake-runtime-state-repository.ts';
 import { emptyRead, requireWrite } from './client-mutation-compute-test-fixtures.ts';
@@ -111,11 +110,11 @@ function createTimedClientStateServiceFixture(): TimedClientStateServiceFixture 
     const readResult = TIMED_READ;
     const writeFailure = new Error('write failure must propagate');
     const service: ClientStateService = {
-        connectionCloseGuards: createWsConnectionCloseGuardReader(new FakeRuntimeStateRepository()),
         connectionHolders: createWsConnectionHolderRecordReader({
             repository: new FakeRuntimeStateRepository(),
             nowMs: Date.now
         }),
+        readStoredWsTicket: () => Promise.resolve(null),
         listSnapshots: async () => [],
         readSnapshot: async () => undefined,
         readPresenceSnapshot: async () => undefined,

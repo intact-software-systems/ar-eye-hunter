@@ -2,10 +2,11 @@ import { test } from 'bun:test';
 import type { WSEvents } from 'hono/ws';
 import assert from 'node:assert/strict';
 
+import { toUnexpectedAppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
+import type { AppClientInboxService } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts';
 import {
     toAuthorisedWsClientConnection,
-    type ToAuthorisedWsClientConnectEnqueueInput,
-    type ToAuthorisedWsClientDisconnectEnqueueInput
+    type ToAuthorisedWsClientConnectEnqueueInput
 } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
 import { toResourceEntryWithKey } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -123,14 +124,13 @@ test('websocket route keeps the generation version its written connect gave the 
     try {
         assert.equal(response.status, 101);
         assert.equal(readAuthorisedWsConnectionGenerationVersion(context), 41);
-        assert.deepEqual(route.disconnects, []);
+        assert.deepEqual(route.ends, []);
     }
     finally {
         releaseAuthorisedWsCloseFacts({
             sessionId: 'session-1',
             generationId: connection.generationId,
             generationStartedAtEpochMs: connection.generationStartedAtEpochMs,
-            generationVersion: 41,
             disconnectedAtEpochMs: connection.generationStartedAtEpochMs,
             reason: 'test'
         });
@@ -147,14 +147,16 @@ test('websocket route registers no socket for a written connect whose result nam
     const connection = toAuthorisedWsClientConnection(route.enqueued[0]!);
     assert.equal(response.status, 503);
     assert.equal(route.upgrades.length, 0);
-    // The ticket's own version, not the active generation's: the disconnect closes this connect and no newer one.
-    assert.deepEqual(route.disconnects, [{ reason: 'websocket-connect-failed', generationVersion: 41 }]);
+    assert.deepEqual(route.ends, [{
+        generationId: connection.generationId,
+        reason: 'websocket-connect-failed',
+        ticketDigest: route.enqueued[0]!.ticketDigest
+    }]);
     assert.equal(
         hasAuthorisedWsCloseFacts({
             sessionId: 'session-1',
             generationId: connection.generationId,
             generationStartedAtEpochMs: connection.generationStartedAtEpochMs,
-            generationVersion: 41,
             disconnectedAtEpochMs: connection.generationStartedAtEpochMs,
             reason: 'test'
         }),
@@ -162,11 +164,67 @@ test('websocket route registers no socket for a written connect whose result nam
     );
 });
 
+test.each<[outcome: string, writeConnect: () => ConnectOutcome]>([
+    ['a failure', () => Either.ofLeft(toUnexpectedAppInboxFailure())],
+    ['an error before its result', () => {
+        throw new Error('the connect result could not be read');
+    }]
+])('websocket route abandons a connect that ends in %s, by its ticket', async (_outcome, writeConnect) => {
+    const route = createConnectRouteApp({ writeConnect, upgrade: () => {} });
+
+    const response = await route.app.request('http://localhost/api/ws/session-1?ticket=ticket-1', { headers: { upgrade: 'websocket' } });
+
+    const connect = route.enqueued[0]!;
+    assert.ok(response.status >= 500);
+    assert.equal(route.upgrades.length, 0);
+    assert.deepEqual(route.ends, [{ generationId: connect.generationId, reason: 'websocket-connect-failed', ticketDigest: connect.ticketDigest }]);
+});
+
+test.each<[reason: string, arrange: (route: WrittenConnectRoute, client: AbortController) => void]>([
+    ['websocket-upgrade-abandoned', (_route, client) => client.abort()],
+    ['server-shutting-down', (route) => route.socketServer.stopAcceptingConnections(1001, 'server-shutting-down')],
+    ['websocket-upgrade-failed', () => {}]
+])('websocket route disconnects the generation of a committed connect it does not upgrade: %s', async (reason, arrange) => {
+    const client = new AbortController();
+    const route: WrittenConnectRoute = createConnectRouteApp({
+        writeConnect: (connect) => {
+            arrange(route, client);
+            return Either.ofRight({
+                status: 'ok',
+                result: {
+                    snapshot: { ...createClientSnapshot('player'), activeSessions: [createActiveClientSession('session-1', connect.generationId)] },
+                    event: null
+                }
+            });
+        },
+        upgrade: () => {
+            throw new TypeError('the client went away');
+        }
+    });
+
+    const response = await route.app.request(
+        new Request('http://localhost/api/ws/session-1?ticket=ticket-1', { headers: { upgrade: 'websocket' }, signal: client.signal })
+    );
+
+    assert.equal(response.status, 500);
+    assert.deepEqual(route.ends, [{ generationId: route.enqueued[0]!.generationId, reason, ticketDigest: null }]);
+});
+
+interface GenerationEnd {
+    readonly generationId: string;
+    readonly reason: string;
+    readonly ticketDigest: string | null;
+}
+
+type ConnectOutcome = Awaited<ReturnType<AppClientInboxService['writeAuthorisedWsClientConnect']>>;
+
 interface WrittenConnectRoute {
     readonly app: ReturnType<typeof createTracedApiTestApp>;
     readonly enqueued: ToAuthorisedWsClientConnectEnqueueInput[];
     readonly upgrades: WSEvents<ConnectionContext.Socket>[];
-    readonly disconnects: Pick<ToAuthorisedWsClientDisconnectEnqueueInput, 'reason' | 'generationVersion'>[];
+    readonly socketServer: JsonWebSocketServer;
+    /** Every end the route enqueued for a generation, in order; an abandon names its connect's ticket too. */
+    readonly ends: GenerationEnd[];
 }
 
 /** A route whose connects all come back written, naming the generation `toActiveGenerationId` picks as active. */
@@ -174,26 +232,46 @@ function createWrittenConnectRouteApp(
     toActiveGenerationId: (connect: ToAuthorisedWsClientConnectEnqueueInput) => string,
     generationVersion: number
 ): WrittenConnectRoute {
-    const route: WrittenConnectRoute = { app: createTracedApiTestApp(), enqueued: [], upgrades: [], disconnects: [] };
+    return createConnectRouteApp({
+        writeConnect: (input) => {
+            const active = { ...createActiveClientSession('session-1', toActiveGenerationId(input)), generationVersion };
+            return Either.ofRight({
+                status: 'ok',
+                result: { snapshot: { ...createClientSnapshot('player'), activeSessions: [active] }, event: null }
+            });
+        },
+        upgrade: () => {}
+    });
+}
+
+interface ConnectRouteInput {
+    readonly writeConnect: (connect: ToAuthorisedWsClientConnectEnqueueInput) => ConnectOutcome;
+    readonly upgrade: () => void;
+}
+
+function createConnectRouteApp({ writeConnect, upgrade }: ConnectRouteInput): WrittenConnectRoute {
+    const socketServer = new JsonWebSocketServer();
+    const route: WrittenConnectRoute = { app: createTracedApiTestApp(), enqueued: [], upgrades: [], socketServer, ends: [] };
     registerWsRoutes(route.app, {
         ...ROUTE_INPUT,
         readiness: Promise.resolve(),
-        socketServer: new JsonWebSocketServer(),
+        socketServer,
         appClientInboxService: {
             writeAuthorisedWsClientConnect: async (input) => {
                 route.enqueued.push(input);
-                const active = { ...createActiveClientSession('session-1', toActiveGenerationId(input)), generationVersion };
-                return Either.ofRight({
-                    status: 'ok',
-                    result: { snapshot: { ...createClientSnapshot('player'), activeSessions: [active] }, event: null }
-                });
+                return writeConnect(input);
             },
-            enqueueAuthorisedWsClientDisconnect: async (input) => {
-                route.disconnects.push({ reason: input.reason, generationVersion: input.generationVersion });
-                return toResourceEntryWithKey({ topicId: 'disconnect', contextId: 'context', resourceId: input.reason }, 'APP_INBOX', {});
+            enqueueAuthorisedWsClientDisconnect: async ({ connection, reason }) => {
+                route.ends.push({ generationId: connection.generationId, reason, ticketDigest: null });
+                return toResourceEntryWithKey({ topicId: 'disconnect', contextId: 'context', resourceId: reason }, 'APP_INBOX', {});
+            },
+            enqueueAuthorisedWsClientConnectAbandon: async ({ connection, reason, ticketDigest }) => {
+                route.ends.push({ generationId: connection.generationId, reason, ticketDigest });
+                return toResourceEntryWithKey({ topicId: 'abandon', contextId: 'context', resourceId: reason }, 'APP_INBOX', {});
             }
         },
         upgradeWebSocket: async (_context, events) => {
+            upgrade();
             route.upgrades.push(events);
             return new Response(null, { status: 200 });
         }
@@ -242,6 +320,9 @@ function createInactiveConnectRouteApp(
             },
             enqueueAuthorisedWsClientDisconnect: async () => {
                 throw new Error('An inactive connect enqueues no disconnect');
+            },
+            enqueueAuthorisedWsClientConnectAbandon: async () => {
+                throw new Error('An inactive connect is not abandoned');
             }
         },
         upgradeWebSocket: async () => {

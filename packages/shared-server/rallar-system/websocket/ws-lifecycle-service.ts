@@ -1,11 +1,9 @@
-import type { ConnectionContext, WebSocketServerCallbacks } from '@shared/websocket/json-web-socket-server.ts';
+import type { WebSocketServerCallbacks } from '@shared/websocket/json-web-socket-server.ts';
 
 export interface RallarWsLifecycleCloseInput {
     readonly sessionId: string;
     readonly generationId: string;
     readonly generationStartedAtEpochMs: number;
-    /** Orders the session's connections: this process can mint them in another order than their tickets were issued. */
-    readonly generationVersion: number;
     readonly disconnectedAtEpochMs: number;
     readonly reason: string;
 }
@@ -17,8 +15,6 @@ export interface RallarWsLifecycleRetryConfig {
 
 export interface RallarWsLifecycleDependencies {
     now(): number;
-    /** The version the socket was registered with, or undefined for one never registered: it has no close to write. */
-    readGenerationVersion(socket: ConnectionContext): number | undefined;
     /**
      * Enqueued only once the group cleanup is stored: the disconnect releases the holder record, the only trigger a
      * surviving process has to close the session, so a failed cleanup must leave the record in place.
@@ -86,15 +82,10 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         wsQBoxServerService.socket.onWebsocketCallbacksDo(WS_LIFECYCLE_CALLBACK_ID, {
             onClose: (socket) => {
                 console.log(`Websocket client disconnected: ${socket.id}`);
-                const generationVersion = dependencies.readGenerationVersion(socket);
-                if (generationVersion === undefined) {
-                    return;
-                }
                 this.observeClose({
                     sessionId: socket.id,
                     generationId: socket.generationId,
                     generationStartedAtEpochMs: socket.generationStartedAtEpochMs,
-                    generationVersion,
                     disconnectedAtEpochMs: Math.max(
                         dependencies.now(),
                         socket.generationStartedAtEpochMs
@@ -128,22 +119,9 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
     }
 
     private observeClose(input: RallarWsLifecycleCloseInput): void {
-        // A newer generation supersedes an older close only while that one waits for a scheduled retry. One in flight
-        // finishes: its disconnect is what releases its own holder record.
-        for (const existing of [...this.pending.values()]) {
-            if (
-                existing.input.sessionId === input.sessionId &&
-                existing.input.generationVersion < input.generationVersion &&
-                isWaitingForRetry(existing)
-            ) {
-                this.release(existing.input);
-            }
-        }
-        const existing = this.pending.get(closeKey(input));
-        if (existing || this.hasNewerGeneration(input)) {
-            if (!existing) {
-                this.dependencies.releaseCloseFacts(input);
-            }
+        // Every generation's close is written, whatever other closes of its session wait: each ends only the generation
+        // it names and is what releases that generation's holder record.
+        if (this.pending.has(closeKey(input))) {
             return;
         }
         const entry: PendingClose = {
@@ -154,13 +132,6 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         };
         this.pending.set(closeKey(input), entry);
         void this.startCloseWrite(input, entry.token);
-    }
-
-    private hasNewerGeneration(input: RallarWsLifecycleCloseInput): boolean {
-        return [...this.pending.values()].some((candidate) =>
-            candidate.input.sessionId === input.sessionId &&
-            candidate.input.generationVersion > input.generationVersion
-        );
     }
 
     private startCloseWrite(input: RallarWsLifecycleCloseInput, token: object): Promise<void> {

@@ -35,8 +35,6 @@ const NOW_EPOCH_MS = Date.now();
 const SCOPE: StateScope = { applicationId: 'ar-eye-hunter', workspaceId: 'default' };
 const SERVICE_ID = 'server-12345678';
 const SECOND_SERVICE_ID = 'server-87654321';
-// Above every row a test's own inbox numbers, and above the tickets the harness numbers itself.
-const FIRST_TICKET_GENERATION_VERSION = 2_000_000;
 
 interface AuthorisedWsConnectFacts extends StateScope {
     readonly connectedAtEpochMs: number;
@@ -90,14 +88,13 @@ interface PausedLifecycleRead {
 export interface AuthorisedWsCloseFacts {
     readonly authSession: IssuedAuthSession;
     readonly generationId: string;
-    /** The inbox row number of the ticket the connection opens with, which its connect and its close both carry. */
-    readonly ticketGenerationVersion: number;
     readonly input: AuthorisedWsConnectFacts;
     readonly disconnectedAtEpochMs: number;
     readonly reason: string;
+    /** As for a started connect: only a test that orders connections itself names the ticket's number. */
+    readonly ticketGenerationVersion?: number;
 }
 
-/** A connection at the offset from the seed clock, its ticket numbered in the same order as the offsets. */
 export function createAuthorisedWsCloseFacts(
     authSession: IssuedAuthSession,
     generationId: string,
@@ -107,7 +104,6 @@ export function createAuthorisedWsCloseFacts(
     return {
         authSession,
         generationId,
-        ticketGenerationVersion: FIRST_TICKET_GENERATION_VERSION + offset,
         input: {
             ...SCOPE,
             connectedAtEpochMs,
@@ -172,7 +168,7 @@ export async function createAppInboxWsCloseHarness(
         startAuthorisedWsConnect: async (input) => {
             const ticketDigest = await putAuthorisedWsTestTicket(authSessions, {
                 session: input.authSession,
-                ticket: `${input.generationId}-ticket`,
+                ticket: toWsCloseHarnessTicket(input.generationId),
                 generationVersion: input.ticketGenerationVersion ?? ticketRows.issueTicketGenerationVersion()
             });
             const queuedKeys = new Set((await queue.readEntries()).map((entry) => JSON.stringify(entry.key)));
@@ -197,6 +193,11 @@ export async function createAppInboxWsCloseHarness(
             return await result;
         }
     };
+}
+
+/** The ticket the harness issues for the connect of a generation. */
+export function toWsCloseHarnessTicket(generationId: string): string {
+    return `${generationId}-ticket`;
 }
 
 async function waitForNewQueuedEntry(queue: TestResourceInbox, queuedKeys: ReadonlySet<string>): Promise<ResourceEntry> {
@@ -268,7 +269,7 @@ export function pauseNextLifecycleRead(
     return paused;
 }
 
-/** Holds the next authorised connect after its one point read observed the ticket, the lifecycle and the client rows. */
+/** Holds the next authorised connect after its one point read observed the ticket and the client rows. */
 export function pauseNextAuthorisedWsConnectRead(
     state: Pick<ClientStateService, 'readAuthorisedWsConnect'>
 ): PausedLifecycleRead {

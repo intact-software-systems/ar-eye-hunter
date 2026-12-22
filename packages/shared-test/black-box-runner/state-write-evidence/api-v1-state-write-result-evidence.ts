@@ -120,7 +120,8 @@ export function validatePersistedAppInboxResult(
     }
     if (input.commandType.startsWith('CLIENT_')) {
         if (
-            input.commandType === 'CLIENT_AUTHORISED_WS_CONNECT' &&
+            (input.commandType === 'CLIENT_AUTHORISED_WS_CONNECT' ||
+                input.commandType === 'CLIENT_AUTHORISED_WS_CONNECT_ABANDON') &&
             exactKeys(result, ['status', 'sessionId', 'generationId']) &&
             result.status === 'inactive' &&
             nonEmptyString(result.sessionId) &&

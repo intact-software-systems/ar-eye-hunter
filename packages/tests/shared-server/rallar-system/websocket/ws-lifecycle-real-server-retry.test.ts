@@ -42,7 +42,6 @@ describe('real websocket close lifecycle retry ownership', () => {
         try {
             const runtime = initWsLifecycle(service, {
                 now: () => 1_100,
-                readGenerationVersion: (socket) => socket.generationId === 'generation-old' ? 11 : 12,
                 enqueueClientSessionDisconnect: async (input) => {
                     if (input.generationId === 'generation-old') {
                         oldStarted.resolve();
@@ -137,7 +136,6 @@ describe('real websocket close lifecycle retry ownership', () => {
         try {
             const runtime = initWsLifecycle(service, {
                 now: () => 1_001,
-                readGenerationVersion: (socket) => socket.generationId === 'generation-old' ? 11 : 12,
                 enqueueClientSessionDisconnect: (input) => {
                     expect(trusted.has(closeKey(input))).toBe(true);
                     clientAttempts += 1;
@@ -211,7 +209,6 @@ describe('real websocket close lifecycle retry ownership', () => {
         onTestFinished(() => service.dispose());
         const runtime = initWsLifecycle(service, {
             now: () => 1_100,
-            readGenerationVersion: (socket) => socket.generationId === 'generation-old' ? 11 : 12,
             enqueueClientSessionDisconnect: (input) => {
                 closed.push(`client:${input.generationId}`);
                 return Promise.resolve();

@@ -79,6 +79,7 @@ export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRunti
         ApiV1Runtime['appClientInboxService'],
         | 'writeAuthorisedWsClientConnect'
         | 'enqueueAuthorisedWsClientDisconnect'
+        | 'enqueueAuthorisedWsClientConnectAbandon'
         | 'writeAuthenticatedEntryUntilCompletion'
     >;
     readonly topologyInboxService: Pick<

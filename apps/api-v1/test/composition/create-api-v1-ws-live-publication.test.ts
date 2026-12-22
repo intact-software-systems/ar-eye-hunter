@@ -138,7 +138,6 @@ test('Postgres publisher reads a socket as current only while the uncached clien
             sessionId: 'session-1',
             generationId: 'generation-old',
             generationStartedAtEpochMs: 100,
-            generationVersion: 1,
             disconnectedAtEpochMs: 200,
             reason: 'test'
         });

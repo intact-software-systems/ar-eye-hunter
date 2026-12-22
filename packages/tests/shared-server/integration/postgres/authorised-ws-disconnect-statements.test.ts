@@ -5,7 +5,6 @@ import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-se
 import { toAuthorisedWsClientConnection } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
 import {
     CLIENT_STATE_SESSIONS_NAMESPACE,
-    CLIENT_STATE_WS_CONNECTION_CLOSE_GUARDS_NAMESPACE,
     CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE
 } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
@@ -38,9 +37,8 @@ import { waitForPostgresRunRowStatus } from './test-support/wait-for-postgres-ru
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
 /** What a disconnect of an active session issued before it released a holder record: its reads, and its transaction. */
-const UNRECORDED_DISCONNECT_RUNTIME_STATE_READS = 6;
-const UNRECORDED_DISCONNECT_TRANSACTION_STATEMENTS = 9;
-const TICKET_GENERATION_VERSION = 11;
+const UNRECORDED_DISCONNECT_RUNTIME_STATE_READS = 5;
+const UNRECORDED_DISCONNECT_TRANSACTION_STATEMENTS = 8;
 
 describe('Postgres authorised WebSocket disconnect statements', () => {
     postgresIt('releases the holder record with one read more and one statement more in its transaction', async () => {
@@ -78,7 +76,6 @@ async function measureDisconnect(setupSql: PSqlSql, sql: PSqlSql, runId: string)
 
     await runtime.client.enqueueAuthorisedWsClientDisconnect({
         connection,
-        generationVersion: TICKET_GENERATION_VERSION,
         disconnectedAtEpochMs: Date.now(),
         reason: 'socket-closed'
     });
@@ -116,11 +113,7 @@ async function connectMeasuredSocket(
         await runtime.client.writeAuthorisedWsClientConnect({
             authSession,
             generationId: connection.generationId,
-            ticketDigest: await putAuthorisedWsTestTicket(runtime.authSessions, {
-                session: authSession,
-                ticket: `${runId}-ticket`,
-                generationVersion: TICKET_GENERATION_VERSION
-            }),
+            ticketDigest: await putAuthorisedWsTestTicket(runtime.authSessions, { session: authSession, generationVersion: 1 }),
             holderId: runId,
             traceId: 'trace-authorised-ws-disconnect-statements',
             input
@@ -130,15 +123,13 @@ async function connectMeasuredSocket(
     return connection;
 }
 
-/** The disconnect's transaction is the one that writes the session's close guard. */
+/** The disconnect's transaction is the one that releases the generation's holder record. */
 function requireDisconnectTransaction(log: PostgresStatementLog): readonly RecordedPostgresStatement[] {
-    const closeWrite = log.statements.find((statement) =>
-        statement.transaction !== null && namesValue(statement, CLIENT_STATE_WS_CONNECTION_CLOSE_GUARDS_NAMESPACE)
-    );
-    if (closeWrite === undefined) {
-        throw new Error('The disconnect wrote no close guard inside a transaction');
+    const release = log.statements.find((statement) => statement.transaction !== null && namesValue(statement, CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE));
+    if (release === undefined) {
+        throw new Error('The disconnect released no holder record inside a transaction');
     }
-    return log.statements.filter(({ transaction }) => transaction === closeWrite.transaction);
+    return log.statements.filter(({ transaction }) => transaction === release.transaction);
 }
 
 function namesValue(statement: RecordedPostgresStatement, value: string): boolean {

@@ -1,10 +1,4 @@
-import {
-    requireEpoch,
-    requireExactKeys,
-    requirePositiveInteger,
-    requireRecord,
-    requireString
-} from '@shared/api/exact-object-decoding.ts';
+import { requireEpoch, requireExactKeys, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
 import type {
     RuntimeStateGuardedBatchDelete,
     RuntimeStateGuardedBatchInsert
@@ -25,13 +19,11 @@ import {
     readDecodedClientStateStorageKeyPart
 } from '../persistence/client-state-storage-key-codec.ts';
 
-/** One socket generation and the process that holds it: what the process keeps in memory of the connection. */
+/** One socket generation and the process that holds it: the connection payload the process keeps in memory. */
 export interface WsConnectionHolderRecord {
-    readonly version: 2;
+    readonly version: 1;
     readonly holderId: string;
     readonly connection: ClientAuthorisedWsSessionConnectAppInboxPayload;
-    /** The version of the ticket the connect consumed: a survivor's close of the generation is ordered by it. */
-    readonly generationVersion: number;
     readonly expireAtEpochMs: number;
 }
 
@@ -54,7 +46,6 @@ export interface WsConnectionHolderRecordEntry {
 export interface ComputeWsConnectionHolderRecordedInput {
     readonly holderId: string;
     readonly connection: ClientAuthorisedWsSessionConnectAppInboxPayload;
-    readonly generationVersion: number;
     readonly expireAtEpochMs: number;
     /** The live record under the generation's key for this holder, as the connect read it. */
     readonly current: WsConnectionHolderRecordEntry | null;
@@ -63,7 +54,7 @@ export interface ComputeWsConnectionHolderRecordedInput {
 /** Every holder's records share it: the walk over the holders that have records starts there. */
 export const WS_CONNECTION_HOLDERS_KEY_PREFIX = 'holder=';
 
-const RECORD_FIELDS = ['version', 'holderId', 'connection', 'generationVersion', 'expireAtEpochMs'];
+const RECORD_FIELDS = ['version', 'holderId', 'connection', 'expireAtEpochMs'];
 
 /** The holder comes first so that one holder's records are one key range; the key ends with its generation. */
 export function toWsConnectionHolderRecordKey(ref: WsConnectionHolderRecordRef): string {
@@ -110,10 +101,9 @@ export function computeWsConnectionHolderRecorded(
     input: ComputeWsConnectionHolderRecordedInput
 ): RuntimeStateGuardedBatchInsert | null {
     const record: WsConnectionHolderRecord = {
-        version: 2,
+        version: 1,
         holderId: input.holderId,
         connection: input.connection,
-        generationVersion: input.generationVersion,
         expireAtEpochMs: input.expireAtEpochMs
     };
     const key = toWsConnectionHolderRecordKey({
@@ -169,19 +159,17 @@ function toGenerationKeyParts(ref: WsConnectionHolderGenerationRef): readonly st
 function decodeWsConnectionHolderRecord(value: JsonWireValue): WsConnectionHolderRecord {
     const stored = requireRecord(value, 'WebSocket connection holder record');
     requireExactKeys(stored, RECORD_FIELDS, 'WebSocket connection holder record');
-    if (stored.version !== 2) {
+    if (stored.version !== 1) {
         throw new TypeError('WebSocket connection holder record version is unknown');
     }
     requireString(stored.holderId, 'WebSocket connection holder id');
-    requirePositiveInteger(stored.generationVersion, 'WebSocket connection holder record generation version');
     requireEpoch(stored.expireAtEpochMs, 'WebSocket connection holder record expiry');
     return {
-        version: 2,
+        version: 1,
         holderId: stored.holderId,
         connection: decodeClientAuthorisedWsSessionConnectAppInboxPayload(
             decodeJsonWireValue(stored.connection, 'WebSocket connection holder connection')
         ),
-        generationVersion: stored.generationVersion,
         expireAtEpochMs: stored.expireAtEpochMs
     };
 }

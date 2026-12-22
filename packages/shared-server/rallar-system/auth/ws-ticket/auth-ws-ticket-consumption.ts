@@ -1,6 +1,7 @@
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
+import type { RuntimeStateEntry } from '../../../runtime-state/runtime-state-repository.ts';
 import type { AuthPersistenceOperation } from '../mutation/auth-mutation-contracts.ts';
 import { writeAuthPersistenceOperation } from '../mutation/write-auth-mutation.ts';
 import { WS_AUTH_TICKETS_NAMESPACE } from '../persistence/auth-storage-keys.ts';
@@ -67,17 +68,20 @@ export function validateAuthWsTicketConsumption(
 }
 
 export function computeAuthWsTicketConsumption(
-    ticket: RuntimeStateEntryValue<PersistedWebSocketTicket>
+    storedTicket: Pick<RuntimeStateEntry, 'key' | 'revision'>
 ): AuthWsTicketConsumption {
     return {
         kind: 'delete',
         namespace: WS_AUTH_TICKETS_NAMESPACE,
-        key: ticket.entry.key,
-        expectedRevision: ticket.entry.revision
+        key: storedTicket.key,
+        expectedRevision: storedTicket.revision
     };
 }
 
-/** The connect's first guard: a ticket consumed or replaced since the read is a write conflict, never a second use. */
+/**
+ * The first guard of a connect and of the abandon that ends an uncommitted one: a ticket consumed since the read is a
+ * write conflict, so exactly one of the two spends it.
+ */
 export async function writeAuthWsTicketConsumption(
     transaction: PSqlSql,
     consumption: AuthWsTicketConsumption

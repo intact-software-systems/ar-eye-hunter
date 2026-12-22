@@ -215,7 +215,6 @@ function releaseRegisteredFacts(fixture: WsConnectFixture): void {
             sessionId: connection.id,
             generationId: connection.generationId,
             generationStartedAtEpochMs: connection.generationStartedAtEpochMs,
-            generationVersion: 1,
             disconnectedAtEpochMs: Date.now(),
             reason: 'test-finished'
         });

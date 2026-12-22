@@ -18,9 +18,6 @@ export const TEST_WS_CONNECTION_HOLDER_ID = '00000000-0000-4000-8000-00000000c0d
 /** The lapse instant of a test's lapsed holder, when the test is not about when it lapsed. */
 export const TEST_WS_CONNECTION_HOLDER_LAPSED_AT_EPOCH_MS = 1_700_000_000_000;
 
-/** The version of a test record's generation when the test is not about the order of generations. */
-export const TEST_WS_CONNECTION_GENERATION_VERSION = 11;
-
 /** Every holder reads live: a test that does not name the fence keeps the meaning it had before the fence. */
 export const LIVE_WS_CONNECTION_HOLDER_LEASES: WsConnectionHolderLeaseReader = {
     readHolderLeases: async (holderIds) => holderIds.map((holderId) => toTestWsConnectionHolderLease(holderId, 'live'))
@@ -41,13 +38,7 @@ export function toTestWsConnectionHolderRecord(
     ref: WsConnectionHolderRecordRef,
     expireAtEpochMs: number
 ): WsConnectionHolderRecord {
-    return {
-        version: 2,
-        holderId: ref.holderId,
-        connection: toTestConnection(ref),
-        generationVersion: TEST_WS_CONNECTION_GENERATION_VERSION,
-        expireAtEpochMs
-    };
+    return { version: 1, holderId: ref.holderId, connection: toTestConnection(ref), expireAtEpochMs };
 }
 
 /** Writes the row a connect writes: the computed insert, here as the guard of its own guarded batch statement. */

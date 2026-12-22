@@ -36,7 +36,6 @@ import { toAuthorisedWsClientDisconnectInput, toGroupPresenceSessionCleanupInput
 import {
     createCurrentAuthorisedWsConnectionReader,
     hasAuthorisedWsCloseFacts,
-    readAuthorisedWsConnectionGenerationVersion,
     releaseAuthorisedWsCloseFacts
 } from '../runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import type { ApiV1Runtime } from './api-v1-runtime.ts';
@@ -204,7 +203,6 @@ function installApiV1WebSocketLifecycle(
     const ownHolderId = runtime.rtcTopologyDelivery.publisherStreamId;
     const lifecycle = initWsLifecycle(runtime.wsQBoxServerService, {
         now: input.nowEpochMs,
-        readGenerationVersion: readAuthorisedWsConnectionGenerationVersion,
         enqueueClientSessionDisconnect: async (close) => {
             await runtime.appClientInboxService.enqueueAuthorisedWsClientDisconnect(
                 toAuthorisedWsClientDisconnectInput(close)

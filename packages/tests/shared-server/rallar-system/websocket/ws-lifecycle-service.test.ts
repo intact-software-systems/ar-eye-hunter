@@ -19,15 +19,13 @@ const CLOSE_FACTS: RallarWsLifecycleCloseInput = {
     sessionId: 'session-1',
     generationId: 'generation-1',
     generationStartedAtEpochMs: 1_000,
-    generationVersion: 11,
     disconnectedAtEpochMs: 2_000,
     reason: 'socket-closed'
 };
 const NEWER_CLOSE_FACTS: RallarWsLifecycleCloseInput = {
     ...CLOSE_FACTS,
     generationId: 'generation-2',
-    generationStartedAtEpochMs: 1_001,
-    generationVersion: 12
+    generationStartedAtEpochMs: 1_001
 };
 const GROUP_CLEANUP = ['group-cleanup', CLOSE_FACTS] as const;
 const CLIENT_DISCONNECT = ['client-disconnect', CLOSE_FACTS] as const;
@@ -80,71 +78,38 @@ describe('ws lifecycle service', () => {
         expect(runtime.getPendingCloseCount()).toBe(0);
     });
 
-    it('drops an older close waiting on a scheduled retry when a newer generation of its session closes', async () => {
-        const scheduled: Array<() => Promise<void>> = [];
-        silenceCloseFailureLogs();
-        const disconnectStores = [failsToStore];
-        const { callbacks, runtime, effects } = startRecordingLifecycle({
-            readHoldsLease: readHoldsLiveLease,
-            storeGroupCleanup: storesEnqueue,
-            storeClientDisconnect: () => (disconnectStores.shift() ?? storesEnqueue)(),
-            scheduled
-        });
+    // Each close ends only the generation it names and releases that generation's holder record, so none stands in for
+    // another, in whichever order the session's sockets started.
+    it.each([
+        { waiting: 'generation-1', waitingStart: 1_000, closing: 'generation-2', closingStart: 1_001 },
+        { waiting: 'generation-2', waitingStart: 1_001, closing: 'generation-1', closingStart: 1_000 }
+    ])(
+        'still writes a close waiting on a scheduled retry when another generation of its session closes ($waiting waits)',
+        async ({ waiting, waitingStart, closing, closingStart }) => {
+            const scheduled: Array<() => Promise<void>> = [];
+            silenceCloseFailureLogs();
+            const disconnectStores = [failsToStore];
+            const { callbacks, runtime, effects } = startRecordingLifecycle({
+                readHoldsLease: readHoldsLiveLease,
+                storeGroupCleanup: storesEnqueue,
+                storeClientDisconnect: () => (disconnectStores.shift() ?? storesEnqueue)(),
+                scheduled
+            });
 
-        closeLifecycleSocket(callbacks, 'generation-1', 1_000);
-        await flushLifecycle();
-        expect(scheduled).toHaveLength(1);
-        closeLifecycleSocket(callbacks, 'generation-2', 1_001);
-        await flushLifecycle();
-        await scheduled.shift()?.();
+            closeLifecycleSocket(callbacks, waiting, waitingStart);
+            await flushLifecycle();
+            expect(scheduled).toHaveLength(1);
+            closeLifecycleSocket(callbacks, closing, closingStart);
+            await flushLifecycle();
+            await scheduled.shift()?.();
 
-        expect(enqueuedFor(effects, 'generation-1')).toEqual([GROUP_CLEANUP, CLIENT_DISCONNECT]);
-        expect(enqueuedFor(effects, 'generation-2')).toEqual([
-            ['group-cleanup', NEWER_CLOSE_FACTS],
-            ['client-disconnect', NEWER_CLOSE_FACTS]
-        ]);
-        expect(effects.released).toEqual([CLOSE_FACTS, NEWER_CLOSE_FACTS]);
-        expect(runtime.getPendingCloseCount()).toBe(0);
-    });
-
-    // The process mints a socket's start before its connect commits, so of two connects of one session the one with the
-    // earlier ticket can be given the later start.
-    it('keeps a newer generation\'s waiting close when an older generation with a later start closes', async () => {
-        const scheduled: Array<() => Promise<void>> = [];
-        silenceCloseFailureLogs();
-        const disconnectStores = [failsToStore];
-        const { callbacks, runtime, effects } = startRecordingLifecycle({
-            readHoldsLease: readHoldsLiveLease,
-            storeGroupCleanup: storesEnqueue,
-            storeClientDisconnect: () => (disconnectStores.shift() ?? storesEnqueue)(),
-            scheduled
-        });
-
-        closeLifecycleSocket(callbacks, 'generation-2', 1_000);
-        await flushLifecycle();
-        closeLifecycleSocket(callbacks, 'generation-1', 1_001);
-        await flushLifecycle();
-        await scheduled.shift()?.();
-
-        const enqueued = enqueuedFor(effects, 'generation-2').map(([command]) => command);
-        expect(enqueued).toEqual(['group-cleanup', 'client-disconnect', 'group-cleanup', 'client-disconnect']);
-        expect(runtime.getPendingCloseCount()).toBe(0);
-    });
-
-    it('has no close to write for a socket that was never registered', async () => {
-        const { callbacks, runtime, effects } = startRecordingLifecycle({
-            readHoldsLease: answerLeaseReads(),
-            storeGroupCleanup: storesEnqueue,
-            storeClientDisconnect: storesEnqueue,
-            scheduled: []
-        });
-
-        closeLifecycleSocket(callbacks, 'generation-unregistered', 1_000);
-        await flushLifecycle();
-
-        expect(effects).toEqual({ enqueued: [], released: [] });
-        expect(runtime.getPendingCloseCount()).toBe(0);
-    });
+            expect(enqueuedFor(effects, waiting).map(([command]) => command))
+                .toEqual(['group-cleanup', 'client-disconnect', 'group-cleanup', 'client-disconnect']);
+            expect(enqueuedFor(effects, closing).map(([command]) => command)).toEqual(['group-cleanup', 'client-disconnect']);
+            expect(effects.released.map((released) => released.generationId)).toEqual([closing, waiting]);
+            expect(runtime.getPendingCloseCount()).toBe(0);
+        }
+    );
 
     it('reads its own lease before enqueuing the closes of a socket it holds', async () => {
         const lease = Promise.withResolvers<boolean>();
@@ -331,7 +296,6 @@ describe('ws lifecycle service', () => {
         const captured: number[] = [];
         initWsLifecycle(createLifecycleSocketService(callbacks), {
             now: () => 900,
-            readGenerationVersion: readTestGenerationVersion,
             enqueueClientSessionDisconnect: (input) => {
                 captured.push(input.disconnectedAtEpochMs);
                 return Promise.resolve();
@@ -393,7 +357,6 @@ function startRecordingLifecycle(input: RecordingLifecycleInput): RecordingLifec
     };
     const runtime = initWsLifecycle(createLifecycleSocketService(callbacks), {
         now: () => 2_000,
-        readGenerationVersion: readTestGenerationVersion,
         enqueueClientSessionDisconnect: (close) => enqueue('client-disconnect', close, input.storeClientDisconnect),
         enqueueGroupSessionCleanup: (close) => enqueue('group-cleanup', close, input.storeGroupCleanup),
         hasCloseFacts,
@@ -460,13 +423,6 @@ function createLifecycleSocketService(
             removeWebsocketCallbackById: (id) => callbacks.delete(id)
         }
     };
-}
-
-/** The number each test socket registered with; a socket this map does not name was never registered. */
-const GENERATION_VERSIONS = new Map([['generation-1', 11], ['generation-2', 12], ['generation-a', 13], ['generation-b', 14]]);
-
-function readTestGenerationVersion(socket: ConnectionContext): number | undefined {
-    return GENERATION_VERSIONS.get(socket.generationId);
 }
 
 function closeLifecycleSocket(

@@ -14,10 +14,9 @@ import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-se
 import { ClientStateRepositoryInvariantCorruptionError } from '@shared-server/rallar-system/client-state/persistence/client-state-persistence-contracts.ts';
 import type { RuntimeStateEntry } from '@shared-server/runtime-state/runtime-state-repository.ts';
 
-const NAMESPACE = 'client-state:ws-generation-holders';
+const NAMESPACE = 'client-state:ws-connection-holders';
 const HOLDER_ID = '00000000-0000-4000-8000-0000000000a1';
 const EXPIRE_AT_EPOCH_MS = 1_700_000_090_000;
-const GENERATION_VERSION = 11;
 
 const CONNECTION: ClientAuthorisedWsSessionConnectAppInboxPayload = {
     authSession: {
@@ -40,10 +39,9 @@ const CONNECTION: ClientAuthorisedWsSessionConnectAppInboxPayload = {
 };
 
 const STORED_RECORD: WsConnectionHolderRecord = {
-    version: 2,
+    version: 1,
     holderId: HOLDER_ID,
     connection: CONNECTION,
-    generationVersion: GENERATION_VERSION,
     expireAtEpochMs: EXPIRE_AT_EPOCH_MS
 };
 
@@ -106,7 +104,7 @@ describe('a stored WebSocket connection holder record', () => {
         expect(decodeWsConnectionHolderRecordEntry(storedEntry())).toEqual({
             key: STORED_KEY,
             revision: 3,
-            record: STORED_RECORD
+            record: { version: 1, holderId: HOLDER_ID, connection: CONNECTION, expireAtEpochMs: EXPIRE_AT_EPOCH_MS }
         });
     });
 
@@ -118,11 +116,9 @@ describe('a stored WebSocket connection holder record', () => {
             { key: `holder=${HOLDER_ID}:session=session-1` },
             { key: `holder=${HOLDER_ID}:session=session%2D1:generation=generation-1` },
             { expireAtTimestamp: EXPIRE_AT_EPOCH_MS + 1 },
-            { value: JSON.stringify({ ...STORED_RECORD, version: 1 }) },
-            { value: JSON.stringify({ ...STORED_RECORD, generationVersion: undefined }) },
-            { value: JSON.stringify({ ...STORED_RECORD, generationVersion: 0 }) },
+            { value: JSON.stringify({ ...STORED_RECORD, version: 2 }) },
             { value: JSON.stringify({ ...STORED_RECORD, extra: true }) },
-            { value: JSON.stringify({ ...STORED_RECORD, expireAtEpochMs: undefined }) },
+            { value: JSON.stringify({ version: 1, holderId: HOLDER_ID, connection: CONNECTION }) },
             { value: JSON.stringify({ ...STORED_RECORD, connection: { ...CONNECTION, generationId: 7 } }) },
             { value: '[]' }
         ];
@@ -135,7 +131,7 @@ describe('a stored WebSocket connection holder record', () => {
 
 describe('the WebSocket connection holder record computations', () => {
     it('inserts the record where none is live, and writes nothing over the same record', () => {
-        const input = { holderId: HOLDER_ID, connection: CONNECTION, generationVersion: GENERATION_VERSION, expireAtEpochMs: EXPIRE_AT_EPOCH_MS };
+        const input = { holderId: HOLDER_ID, connection: CONNECTION, expireAtEpochMs: EXPIRE_AT_EPOCH_MS };
 
         expect(computeWsConnectionHolderRecorded({ ...input, current: null })).toEqual({
             operation: 'insert',
@@ -156,7 +152,6 @@ describe('the WebSocket connection holder record computations', () => {
             computeWsConnectionHolderRecorded({
                 holderId: HOLDER_ID,
                 connection: { ...CONNECTION, displayName: 'Mallory' },
-                generationVersion: GENERATION_VERSION,
                 expireAtEpochMs: EXPIRE_AT_EPOCH_MS,
                 current
             })
@@ -165,7 +160,6 @@ describe('the WebSocket connection holder record computations', () => {
             computeWsConnectionHolderRecorded({
                 holderId: HOLDER_ID,
                 connection: CONNECTION,
-                generationVersion: GENERATION_VERSION,
                 expireAtEpochMs: EXPIRE_AT_EPOCH_MS + 1,
                 current
             })

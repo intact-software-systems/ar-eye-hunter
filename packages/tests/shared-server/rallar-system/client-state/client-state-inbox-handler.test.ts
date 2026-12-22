@@ -22,16 +22,17 @@ import {
     type ClientExpiredSessionPageInput,
     type ClientStateWritten
 } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
-import type {
-    WsConnectionCloseGuard,
-    WsConnectionCloseGuardEntry
-} from '@shared-server/rallar-system/client-state/connection-close-guard/ws-connection-close-guard.ts';
 import type { WsConnectionHolderLease } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-lease.ts';
-import { decodeWsConnectionHolderRecordEntry } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record.ts';
+import {
+    decodeWsConnectionHolderRecordEntry,
+    type WsConnectionHolderRecordEntry
+} from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record.ts';
 import type {
+    ClientAuthorisedWsConnectAbandonAppInboxPayload,
     ClientAuthorisedWsSessionDisconnectAppInboxPayload
 } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
 import {
+    toAuthorisedWsClientConnectAbandonEnqueue,
     toAuthorisedWsClientConnectEnqueue,
     toAuthorisedWsClientConnection,
     toAuthorisedWsClientDisconnectEnqueue
@@ -40,7 +41,8 @@ import {
     assertAuthorisedWsConnectOperation,
     assertClientMutationOperation,
     computeAuthorisedWsConnectOperation,
-    computeClientMutationOperation
+    computeClientMutationOperation,
+    type AuthorisedWsConnectOperationComputed
 } from '@shared-server/rallar-system/client-state/inbox/client-state-inbox-computation.ts';
 import {
     ClientStateInboxHandler
@@ -58,11 +60,7 @@ import type {
 import { toUpsertClientPrincipalMutationInput } from '@shared-server/rallar-system/client-state/mutation/command-input/to-upsert-client-principal-mutation-input.ts';
 import { computeClientMutation } from '@shared-server/rallar-system/client-state/mutation/compute/compute-client-mutation.ts';
 import { ClientStateRepositoryInvariantCorruptionError } from '@shared-server/rallar-system/client-state/persistence/client-state-persistence-contracts.ts';
-import {
-    CLIENT_STATE_SESSIONS_NAMESPACE,
-    CLIENT_STATE_WS_CONNECTION_CLOSE_GUARDS_NAMESPACE
-} from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
-import { clientStateSessionStorageKey } from '@shared-server/rallar-system/client-state/persistence/client-state-session-storage-key.ts';
+import { CLIENT_STATE_SESSIONS_NAMESPACE } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
 import type { ClientSessionExpiryCandidate } from '@shared-server/rallar-system/presence/session-expiry.ts';
 import { RuntimeStateWriteConflictError } from '@shared-server/runtime-state/optimistic-runtime-state-write.ts';
 import type { RuntimeStateEntryValue } from '@shared-server/runtime-state/runtime-state-json-store.ts';
@@ -82,6 +80,7 @@ import {
     NEVER_EXPIRE_TS,
     type ResourceEntry
 } from '@shared/queuebox/ResourceEntry.ts';
+import { resourceInboxRetryExpiryAtEpochMs } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
 
 import { FakeRuntimeStateRepository } from '../../runtime-state/test-support/fake-runtime-state-repository.ts';
 import { TestResourceInbox, TestResourceInboxResults } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';
@@ -89,7 +88,6 @@ import { createAppInboxTestDatabase } from '../app-inbox/test-support/app-inbox-
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../app-inbox/test-support/test-app-inbox-finished-retention.ts';
 import { readClientExpiryTestEnqueueData } from './app-client-inbox-expiry-fixtures.ts';
 import {
-    AUTHORISED_CONNECT_TICKET_GENERATION_VERSION,
     authorisedConnectOperationInput,
     connectCommand,
     disconnectCommand,
@@ -127,6 +125,12 @@ const CONNECTION = toAuthorisedWsClientConnection({
 });
 const TICKET_DIGEST = 'alice-ticket-digest';
 const TICKET_GENERATION_VERSION = 41;
+const ABANDON: ClientAuthorisedWsConnectAbandonAppInboxPayload = {
+    connection: CONNECTION,
+    ticketDigest: TICKET_DIGEST,
+    disconnectedAtEpochMs: 800,
+    reason: 'websocket-connect-failed'
+};
 const FAR_FUTURE_EPOCH_MS = Date.parse('9999-12-31T23:59:59.999Z');
 const CURRENT_AUDIT: AuditStamp = {
     atEpochMs: 500,
@@ -137,7 +141,7 @@ const CURRENT_AUDIT: AuditStamp = {
 };
 
 describe('ClientStateInboxHandler phases', () => {
-    it('rejects a disconnect candidate whose close guard write is missing', () => {
+    it('rejects a disconnect candidate that leaves out the release of the holder record it read', () => {
         const connectedCommand = connectCommand();
         const connected = requireWrite(
             computeClientMutation({ command: connectedCommand, read: emptyRead(connectedCommand) })
@@ -146,71 +150,42 @@ describe('ClientStateInboxHandler phases', () => {
         const read = readAfterWrite(command, connected);
         const context = createContext<ClientStateWritten>({
             type: AppInboxType.CLIENT_SESSION_DISCONNECT,
-            resourceId: 'missing-close-guard-write',
+            resourceId: 'missing-holder-release',
             contextId: 'client-handler-test',
             data: {}
         });
-        const disconnect = {
-            commandInput: {
-                connection: CONNECTION,
-                generationVersion: TICKET_GENERATION_VERSION,
-                disconnectedAtEpochMs: 4_000,
-                reason: 'closed'
-            },
-            closeGuard: null,
-            holderRead: null
-        } as const;
         const completionFacts = { entry: context.entry, completedAtEpochMs: 4_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS };
-        const computed = computeClientMutationOperation({
-            command,
-            read,
-            completionFacts,
-            disconnect
-        });
+        const holderRead = recordedHolder(computeAuthorisedWsConnectOperation(authorisedConnectOperationInput()));
+        const input = { command, read, completionFacts, holderRead };
+        const computed = computeClientMutationOperation(input);
         if (computed.outcome !== 'completed') {
             throw new TypeError('Expected a completed disconnect computation');
         }
 
-        expect(() =>
-            assertClientMutationOperation({
-                command,
-                read,
-                completionFacts,
-                disconnect,
-                computed: { ...computed, closeGuardWrite: null }
-            })
-        ).toThrow(/closeGuardWrite/);
+        expect(() => assertClientMutationOperation({ ...input, computed: { ...computed, holderRelease: null } }))
+            .toThrow(/holderRelease/);
     });
 
-    it('records the holder as one effect after the close guard, nothing over the same record, and refuses another', () => {
+    it('records the holder as one effect after the ticket, nothing over the same record, and refuses another', () => {
         const input = authorisedConnectOperationInput();
         const recorded = computeAuthorisedWsConnectOperation(input);
         const effects = recorded.outcome === 'completed' ? recorded.runtimeBatch.effects : [];
-        const holderIndex = effects.findIndex((effect) => effect.effectId === 'ws-connection-holder');
-        const holder = effects[holderIndex];
-        if (holder === undefined || holder.operation !== 'insert') {
-            throw new Error('Expected the connect to insert its holder record');
-        }
-        const stored = decodeWsConnectionHolderRecordEntry({
-            key: holder.key,
-            value: holder.value,
-            expireAtTimestamp: holder.expireAtTimestamp,
-            updatedTimestamp: '2026-08-05T12:00:00.000Z',
-            revision: 0
-        });
+        const stored = recordedHolder(recorded);
         const replay = computeAuthorisedWsConnectOperation({ ...input, holderRead: stored });
         const otherConnection = { ...stored.record.connection, displayName: 'Mallory' };
 
-        expect(effects[holderIndex - 1]?.effectId).toBe('ws-connection-close-guard');
+        expect(effects.slice(0, 2).map((effect) => effect.effectId)).toEqual(['ws-ticket', 'ws-connection-holder']);
         expect(stored.record).toEqual({
-            version: 2,
+            version: 1,
             holderId: input.holderId,
             connection: input.connection,
-            generationVersion: AUTHORISED_CONNECT_TICKET_GENERATION_VERSION,
-            expireAtEpochMs: holder.expireAtTimestamp
+            expireAtEpochMs: resourceInboxRetryExpiryAtEpochMs(
+                input.connection.generationStartedAtEpochMs,
+                input.connection.expiresAtEpochMs
+            )
         });
         expect(replay.outcome === 'completed' ? replay.runtimeBatch.effects.map((effect) => effect.effectId) : [])
-            .toEqual(effects.filter((effect) => effect !== holder).map((effect) => effect.effectId));
+            .toEqual(effects.map((effect) => effect.effectId).filter((effectId) => effectId !== 'ws-connection-holder'));
         expect(() =>
             computeAuthorisedWsConnectOperation({
                 ...input,
@@ -240,38 +215,32 @@ describe('ClientStateInboxHandler phases', () => {
 
     it.each(
         [
-            { generationClosed: false, ticketPresent: true, holderLease: 'live', label: 'active', status: 'ok' },
-            { generationClosed: true, ticketPresent: true, holderLease: 'live', label: 'inactive', status: 'inactive' },
+            { ticketPresent: true, holderLease: 'live', label: 'active', status: 'ok' },
             {
-                generationClosed: false,
                 ticketPresent: true,
                 holderLease: 'lapsing',
                 label: 'lapsing-holder inactive',
                 status: 'inactive'
             },
             {
-                generationClosed: false,
                 ticketPresent: true,
                 holderLease: 'lapsed',
                 label: 'lost-holder inactive',
                 status: 'inactive'
             },
             {
-                generationClosed: false,
                 ticketPresent: true,
                 holderLease: 'absent',
                 label: 'unregistered-holder inactive',
                 status: 'inactive'
             },
             {
-                generationClosed: false,
                 ticketPresent: false,
                 holderLease: 'live',
                 label: 'ticket-rejected',
                 status: 'ticket-rejected'
             },
             {
-                generationClosed: false,
                 ticketPresent: false,
                 holderLease: 'lapsed',
                 label: 'lost-holder ticket-rejected',
@@ -279,12 +248,11 @@ describe('ClientStateInboxHandler phases', () => {
             }
         ] as const
     )('keeps every authorised connect $label path read-compute-validate-write ordered', async ({
-        generationClosed,
         ticketPresent,
         holderLease,
         status
     }) => {
-        const fixture = createHandlerFixture({ generationClosed, sessionPresent: true, ticketPresent, holderLease });
+        const fixture = createHandlerFixture({ sessionPresent: true, ticketPresent, holderLease });
         const context = createContext<AuthorisedWsClientMutationResult>(
             toAuthorisedWsClientConnectEnqueue({
                 authSession: SESSION,
@@ -316,7 +284,6 @@ describe('ClientStateInboxHandler phases', () => {
                     'mutation.compute',
                     'mutation.validate',
                     'transaction',
-                    'close-guard.write',
                     'commit',
                     'mutation.write',
                     'wake',
@@ -335,7 +302,7 @@ describe('ClientStateInboxHandler phases', () => {
         // The guarded delete is the transaction's first write for every connect that presented a live ticket.
         expect(await fixture.runtimeRepository.findEntry(WS_AUTH_TICKETS_NAMESPACE, authTicketDigestKey(TICKET_DIGEST)))
             .toBeUndefined();
-        // An active connect writes its close guard and client rows in the ticket's guarded batch, not through the ports.
+        // An active connect writes its client rows in the ticket's guarded batch, not through the ports.
         expect((await fixture.runtimeRepository.findAllEntries(CLIENT_STATE_SESSIONS_NAMESPACE)).length)
             .toBe(status === 'ok' ? 1 : 0);
     });
@@ -347,10 +314,9 @@ describe('ClientStateInboxHandler phases', () => {
         sessionPresent,
         writesDomain
     }) => {
-        const fixture = createHandlerFixture({ generationClosed: false, sessionPresent });
+        const fixture = createHandlerFixture({ sessionPresent });
         const input: ClientAuthorisedWsSessionDisconnectAppInboxPayload = {
             connection: CONNECTION,
-            generationVersion: TICKET_GENERATION_VERSION,
             disconnectedAtEpochMs: 800,
             reason: 'socket-closed'
         };
@@ -364,13 +330,11 @@ describe('ClientStateInboxHandler phases', () => {
             writesDomain
                 ? [
                     'completion.read',
-                    'close-guard.read',
                     'holder.read',
                     'domain.read',
                     'mutation.compute',
                     'mutation.validate',
                     'transaction',
-                    'close-guard.write',
                     'domain.write',
                     'commit',
                     'mutation.write',
@@ -378,22 +342,44 @@ describe('ClientStateInboxHandler phases', () => {
                 ]
                 : [
                     'completion.read',
-                    'close-guard.read',
                     'holder.read',
                     'domain.read',
                     'mutation.compute',
                     'mutation.validate',
                     'transaction',
-                    'close-guard.write',
                     'commit'
                 ]
         );
     });
 
+    it.each([
+        { ticket: 'live', expireAtEpochMs: FAR_FUTURE_EPOCH_MS },
+        { ticket: 'expired but not yet swept', expireAtEpochMs: NOW_EPOCH_MS - 1 }
+    ])('abandons a connect whose ticket row is $ticket by deleting that row, and reads no session', async ({ expireAtEpochMs }) => {
+        const fixture = createHandlerFixture({ sessionPresent: true });
+        const key = authTicketDigestKey(TICKET_DIGEST);
+        await fixture.runtimeRepository.upsert({ namespace: WS_AUTH_TICKETS_NAMESPACE, key, value: '{}', expireAtTimestamp: expireAtEpochMs });
+
+        const result = await fixture.handler.writeQueuedAuthorisedWsConnectAbandon(ABANDON, createAbandonContext());
+
+        expect(result).toEqual({ status: 'inactive', sessionId: SESSION.sessionId, generationId: CONNECTION.generationId });
+        expect(await fixture.runtimeRepository.findEntry(WS_AUTH_TICKETS_NAMESPACE, key)).toBeUndefined();
+        expect(fixture.actions).toEqual(['ticket.read', 'completion.read', 'transaction', 'commit']);
+    });
+
+    it('closes the generation of an abandoned connect whose ticket row is gone, reading the ticket before the session', async () => {
+        const fixture = createHandlerFixture({ sessionPresent: true });
+
+        const result = await fixture.handler.writeQueuedAuthorisedWsConnectAbandon(ABANDON, createAbandonContext());
+
+        expect(result.status).toBe('ok');
+        expect(fixture.actions.slice(0, 4)).toEqual(['ticket.read', 'completion.read', 'holder.read', 'domain.read']);
+        expect(fixture.actions).toContain('domain.write');
+    });
+
     it('reads every expiry candidate before computing and validates the aggregate before writing', async () => {
         const candidates = [expiryCandidate('session-1'), expiryCandidate('session-2')];
         const fixture = createHandlerFixture({
-            generationClosed: false,
             sessionPresent: true,
             expiryCandidates: candidates
         });
@@ -431,7 +417,6 @@ describe('ClientStateInboxHandler phases', () => {
 
     it('wakes the owning queue after an expiry page that writes its successor', async () => {
         const fixture = createHandlerFixture({
-            generationClosed: false,
             sessionPresent: true,
             expiryCandidates: [expiryCandidate('session-1')],
             nextAfterKey: 'next-session-page'
@@ -455,7 +440,6 @@ describe('ClientStateInboxHandler phases', () => {
     it('bounds expiry writes per outer attempt and performs no inner conflict retry', async () => {
         const pageSize = CLIENT_EXPIRED_SESSION_PAGE_SIZE;
         const fixture = createHandlerFixture({
-            generationClosed: false,
             sessionPresent: true,
             expiryCandidates: Array.from(
                 { length: pageSize },
@@ -510,7 +494,7 @@ describe('ClientStateInboxHandler phases', () => {
     });
 
     it('keeps the ordinary command path read-compute-validate-write ordered', async () => {
-        const fixture = createHandlerFixture({ generationClosed: false, sessionPresent: true });
+        const fixture = createHandlerFixture({ sessionPresent: true });
         const context = createContext<ClientStateWritten>({
             type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
             resourceId: 'upsert-alice',
@@ -561,7 +545,7 @@ describe('ClientStateInboxHandler phases', () => {
             message: 'Client mutation actor session differs from durable authority.'
         }
     ])('rejects $path at the handler policy boundary before writing', async ({ actorPrincipalId, actorSessionId, message }) => {
-        const fixture = createHandlerFixture({ generationClosed: false, sessionPresent: false });
+        const fixture = createHandlerFixture({ sessionPresent: false });
         const original = connectCommand('rejected-actor');
         if (original.operation !== 'connectSession') {
             throw new Error('Expected a connect command');
@@ -586,7 +570,6 @@ describe('ClientStateInboxHandler phases', () => {
     it('does not enter the transaction when mutation policy validation returns issues', async () => {
         const fixture = createHandlerFixture({
             authoritySessionClientId: 'mallory',
-            generationClosed: false,
             sessionPresent: true
         });
         const context = createContext<ClientStateWritten>({
@@ -629,7 +612,6 @@ interface HandlerFixtureOptions {
     readonly ticketPresent?: boolean;
     readonly expiryCandidates?: readonly ClientSessionExpiryCandidate[];
     readonly failFirstExpiryTransactionAtWrite?: number;
-    readonly generationClosed: boolean;
     /** The state of the connect's holder lease; every holder reads live unless the case names the fence. */
     readonly holderLease?: WsConnectionHolderLease['state'];
     readonly nextAfterKey?: string | null;
@@ -668,10 +650,10 @@ function createHandlerFixture(options: HandlerFixtureOptions): ClientHandlerFixt
                 return holderIds.map((holderId) => toTestWsConnectionHolderLease(holderId, options.holderLease ?? 'live'));
             }
         },
-        connectionCloseGuards: {
-            readCloseGuard: async () => {
-                actions.push('close-guard.read');
-                return closeGuardRead(options.generationClosed);
+        wsTickets: {
+            readStoredWsTicket: async (ticketDigest) => {
+                actions.push('ticket.read');
+                return await runtimeRepository.findEntry(WS_AUTH_TICKETS_NAMESPACE, authTicketDigestKey(ticketDigest)) ?? null;
             }
         },
         expiryCandidates: {
@@ -753,7 +735,6 @@ function createHandlerMutationService(
             const ticket = await readHandlerTicket(runtimeRepository, ticketClaim.ticketDigest, options.ticketPresent ?? true);
             return {
                 ticket,
-                closeGuard: closeGuardRead(options.generationClosed),
                 holder: null,
                 mutation: readMutation(command)
             };
@@ -823,11 +804,6 @@ function createHandlerTransactionWriter(
     const database = createAppInboxTestDatabase(new TestResourceInbox(), new TestResourceInboxResults(), {
         runtimeRepository
     });
-    runtimeRepository.beforeConditionalWrite = (_operation, namespace) => {
-        if (namespace === CLIENT_STATE_WS_CONNECTION_CLOSE_GUARDS_NAMESPACE) {
-            actions.push('close-guard.write');
-        }
-    };
     return {
         readCompletionFacts: (context) => {
             actions.push('completion.read');
@@ -1001,26 +977,25 @@ function persistedSession(command: ClientMutationCommand): PersistedAuthSession 
     };
 }
 
-function closeGuardRead(generationClosed: boolean): WsConnectionCloseGuardEntry | null {
-    if (!generationClosed) {
-        return null;
+function createAbandonContext(): AppInboxMessageContext<AuthorisedWsClientMutationResult> {
+    return createContext<AuthorisedWsClientMutationResult>(toAuthorisedWsClientConnectAbandonEnqueue(ABANDON));
+}
+
+/** The holder record a completed connect inserts, as the next read of its row finds it. */
+function recordedHolder(connected: AuthorisedWsConnectOperationComputed): WsConnectionHolderRecordEntry {
+    const holder = connected.outcome === 'completed'
+        ? connected.runtimeBatch.effects.find((effect) => effect.effectId === 'ws-connection-holder')
+        : undefined;
+    if (holder?.operation !== 'insert') {
+        throw new Error('Expected the connect to insert its holder record');
     }
-    const guard: WsConnectionCloseGuard = {
-        version: 1,
-        status: 'closed',
-        session: {
-            ...CONNECTION.scope,
-            principalId: CONNECTION.principalId,
-            clientInstanceId: CONNECTION.clientInstanceId,
-            sessionId: SESSION.sessionId
-        },
-        generationId: CONNECTION.generationId,
-        generationVersion: TICKET_GENERATION_VERSION,
-        disconnectedAtEpochMs: 800,
-        reason: 'already-closed',
-        expireAtEpochMs: CONNECTION.expiresAtEpochMs
-    };
-    return { key: clientStateSessionStorageKey(guard.session), revision: 0, guard };
+    return decodeWsConnectionHolderRecordEntry({
+        key: holder.key,
+        value: holder.value,
+        expireAtTimestamp: holder.expireAtTimestamp,
+        updatedTimestamp: '2026-08-05T12:00:00.000Z',
+        revision: 0
+    });
 }
 
 function expiryCandidate(sessionId: string): ClientSessionExpiryCandidate {

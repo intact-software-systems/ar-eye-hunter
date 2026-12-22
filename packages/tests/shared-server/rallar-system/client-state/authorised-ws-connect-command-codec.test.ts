@@ -6,6 +6,7 @@ import type {
     ClientAuthorisedWsTicketConnectAppInboxPayload
 } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
 import {
+    decodeClientAuthorisedWsConnectAbandonAppInboxPayload,
     decodeClientAuthorisedWsSessionDisconnectAppInboxPayload,
     decodeClientAuthorisedWsTicketConnectAppInboxPayload
 } from '@shared-server/rallar-system/client-state/inbox/client-state-inbox-command-codec.ts';
@@ -56,18 +57,19 @@ describe('the stored authorised WebSocket connect command', () => {
     });
 
     it('leaves the disconnect and the group cleanup of a socket close without a holder', () => {
-        const cleanup = { connection: CONNECTION, disconnectedAtEpochMs: 1_700_000_002_000, reason: 'socket-closed' };
-        const disconnect = { ...cleanup, generationVersion: 11 };
+        const close = { connection: CONNECTION, disconnectedAtEpochMs: 1_700_000_002_000, reason: 'socket-closed' };
 
-        expect(decodeClientAuthorisedWsSessionDisconnectAppInboxPayload(disconnect)).toEqual(disconnect);
-        expect(decodeGroupPresenceSessionCleanupAppInboxPayload(cleanup)).toEqual(cleanup);
+        expect(decodeClientAuthorisedWsSessionDisconnectAppInboxPayload(close)).toEqual(close);
+        expect(decodeGroupPresenceSessionCleanupAppInboxPayload(close)).toEqual(close);
     });
 
-    it('refuses a previous build\'s disconnect without a generation version, or one that is no row number', () => {
-        const previousBuild = { connection: CONNECTION, disconnectedAtEpochMs: 1_700_000_002_000, reason: 'socket-closed' };
-        for (const stored of [previousBuild, { ...previousBuild, generationVersion: 0 }]) {
-            expect(() => decodeClientAuthorisedWsSessionDisconnectAppInboxPayload(stored)).toThrow(TypeError);
-        }
+    it('names the ticket of the connect an abandon ends, and refuses one that names none', () => {
+        const close = { connection: CONNECTION, disconnectedAtEpochMs: 1_700_000_002_000, reason: 'websocket-connect-failed' };
+        const abandon = { ...close, ticketDigest: 'ticket-digest' };
+
+        expect(decodeClientAuthorisedWsConnectAbandonAppInboxPayload(abandon)).toEqual(abandon);
+        expect(() => decodeClientAuthorisedWsConnectAbandonAppInboxPayload(close)).toThrow(TypeError);
+        expect(() => decodeClientAuthorisedWsConnectAbandonAppInboxPayload({ ...close, ticketDigest: '' })).toThrow(TypeError);
     });
 });
 

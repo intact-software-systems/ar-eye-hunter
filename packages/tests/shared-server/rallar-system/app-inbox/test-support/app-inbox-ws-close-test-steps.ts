@@ -2,6 +2,7 @@ import { expect } from 'vitest';
 
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
+import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import { AppClientInboxService } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts';
 import { toAuthorisedWsClientConnection } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
 import { requireGroupStateWritten } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-result-codec.ts';
@@ -13,7 +14,11 @@ import type { Either } from '@shared/resilience/Either.ts';
 
 import { TEST_WS_CONNECTION_HOLDER_ID } from '../../client-state/connection-holder/test-support/test-ws-connection-holder.ts';
 import { dequeueNext, waitForQueuedType } from './app-inbox-queue-entry-test-helpers.ts';
-import type { AppInboxWsCloseHarness, AuthorisedWsCloseFacts } from './app-inbox-ws-close-test-harness.ts';
+import {
+    toWsCloseHarnessTicket,
+    type AppInboxWsCloseHarness,
+    type AuthorisedWsCloseFacts
+} from './app-inbox-ws-close-test-harness.ts';
 
 const SCOPE: StateScope = {
     applicationId: 'ar-eye-hunter',
@@ -38,9 +43,25 @@ export async function enqueueClientClose(
             generationId: facts.generationId,
             input: facts.input
         }),
-        generationVersion: facts.ticketGenerationVersion,
         disconnectedAtEpochMs: facts.disconnectedAtEpochMs,
         reason: facts.reason
+    });
+}
+
+/** What the upgrade route enqueues for a connect whose outcome it never saw. */
+export async function enqueueConnectAbandon(
+    service: AppClientInboxService,
+    facts: AuthorisedWsCloseFacts
+): Promise<ResourceEntry> {
+    return await service.enqueueAuthorisedWsClientConnectAbandon({
+        connection: toAuthorisedWsClientConnection({
+            authSession: facts.authSession,
+            generationId: facts.generationId,
+            input: facts.input
+        }),
+        ticketDigest: await hashAuthSecret(toWsCloseHarnessTicket(facts.generationId)),
+        disconnectedAtEpochMs: facts.disconnectedAtEpochMs,
+        reason: 'websocket-connect-failed'
     });
 }
 

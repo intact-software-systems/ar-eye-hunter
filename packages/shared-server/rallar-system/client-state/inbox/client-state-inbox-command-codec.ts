@@ -3,7 +3,6 @@ import {
     requireExactKeys,
     requireExactOptionalKeys,
     requireOneOf,
-    requirePositiveInteger,
     requireString
 } from '@shared/api/exact-object-decoding.ts';
 import type {
@@ -18,6 +17,7 @@ import type {
 import type { JsonWireObject, JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { ClientExpiredSessionPageInput } from '../client-state-service-contracts.ts';
 import type {
+    ClientAuthorisedWsConnectAbandonAppInboxPayload,
     ClientAuthorisedWsSessionConnectAppInboxPayload,
     ClientAuthorisedWsSessionDisconnectAppInboxPayload,
     ClientAuthorisedWsTicketConnectAppInboxPayload,
@@ -171,22 +171,40 @@ export function decodeClientAuthorisedWsSessionDisconnectAppInboxPayload(
     );
     requireExactKeys(
         payload,
-        ['connection', 'generationVersion', 'disconnectedAtEpochMs', 'reason'],
+        ['connection', 'disconnectedAtEpochMs', 'reason'],
         'Authorised WebSocket disconnect AppInbox payload'
     );
     return {
         connection: decodeClientAuthorisedWsSessionConnectAppInboxPayload(
             requireJsonWireValue(payload.connection, 'Authorised WebSocket connection')
         ),
-        generationVersion: decodePositiveInteger(
-            payload.generationVersion,
-            'Authorised WebSocket disconnect generation version'
-        ),
         disconnectedAtEpochMs: decodeEpoch(
             payload.disconnectedAtEpochMs,
             'Authorised WebSocket disconnect time'
         ),
         reason: decodeString(payload.reason, 'Authorised WebSocket disconnect reason')
+    };
+}
+
+export function decodeClientAuthorisedWsConnectAbandonAppInboxPayload(
+    value: JsonWireValue
+): ClientAuthorisedWsConnectAbandonAppInboxPayload {
+    const payload = requireJsonWireObject(value, 'Authorised WebSocket connect abandon AppInbox payload');
+    requireExactKeys(
+        payload,
+        ['connection', 'ticketDigest', 'disconnectedAtEpochMs', 'reason'],
+        'Authorised WebSocket connect abandon AppInbox payload'
+    );
+    return {
+        connection: decodeClientAuthorisedWsSessionConnectAppInboxPayload(
+            requireJsonWireValue(payload.connection, 'Authorised WebSocket connection')
+        ),
+        ticketDigest: decodeString(payload.ticketDigest, 'Authorised WebSocket ticket digest'),
+        disconnectedAtEpochMs: decodeEpoch(
+            payload.disconnectedAtEpochMs,
+            'Authorised WebSocket connect abandon time'
+        ),
+        reason: decodeString(payload.reason, 'Authorised WebSocket connect abandon reason')
     };
 }
 
@@ -420,11 +438,6 @@ function decodeNullableString(value: JsonWireValue | undefined, label: string): 
 function decodeEpoch(value: JsonWireValue | undefined, label: string): number {
     requireEpoch(value, label);
     return Number(value);
-}
-
-function decodePositiveInteger(value: JsonWireValue | undefined, label: string): number {
-    requirePositiveInteger(value, label);
-    return value;
 }
 
 function decodeStringArray(value: JsonWireValue | undefined, label: string): readonly string[] {

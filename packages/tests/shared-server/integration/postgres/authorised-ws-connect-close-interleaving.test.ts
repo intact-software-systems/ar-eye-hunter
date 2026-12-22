@@ -10,8 +10,8 @@ import {
     readActiveClientSessionGenerations,
     toWsCloseInterleavingConnection,
     withWsCloseInterleavingRun,
-    writeWsCloseInterleavingClientClose,
     writeWsCloseInterleavingConnect,
+    writeWsCloseInterleavingConnectAbandon,
     type WsCloseInterleavingRun
 } from './test-support/ws-close-interleaving-run.ts';
 
@@ -19,10 +19,10 @@ const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.ski
 
 describe('Postgres authorised WebSocket connect and close interleaving', () => {
     postgresIt(
-        'rolls back a connect whose close commits between its read and its commit, answers it inactive, and leaves no row under the dead generation',
+        'rolls back a connect whose abandon commits between its read and its commit, answers its ticket rejected, and leaves no row under the dead generation',
         async () => {
             await withWsCloseInterleavingRun(async (run) => {
-                expect(await connectPastClose(run, `${run.runId}-dead`)).toBe('inactive');
+                expect(await connectPastAbandon(run, `${run.runId}-dead`)).toBe('ticket-rejected');
 
                 expect(await readActiveClientSessionGenerations(run)).toEqual([]);
                 expect(await readPostgresHeldGenerations(run.setupSql, run.runId)).toEqual([]);
@@ -32,7 +32,7 @@ describe('Postgres authorised WebSocket connect and close interleaving', () => {
     );
 
     postgresIt(
-        'rolls back a reconnect whose close commits between its read and its commit, and leaves the earlier generation active',
+        'rolls back a reconnect whose abandon commits between its read and its commit, and leaves the earlier generation active',
         async () => {
             await withWsCloseInterleavingRun(async (run) => {
                 const earlierGenerationId = `${run.runId}-earlier`;
@@ -42,7 +42,7 @@ describe('Postgres authorised WebSocket connect and close interleaving', () => {
                     toWsCloseInterleavingConnection(run, earlierGenerationId, Date.now() - 500)
                 );
 
-                expect(await connectPastClose(run, `${run.runId}-dead`)).toBe('inactive');
+                expect(await connectPastAbandon(run, `${run.runId}-dead`)).toBe('ticket-rejected');
 
                 expect(await readActiveClientSessionGenerations(run)).toEqual([earlierGenerationId]);
                 expect(await readPostgresHeldGenerations(run.setupSql, run.runId)).toEqual([earlierGenerationId]);
@@ -52,14 +52,14 @@ describe('Postgres authorised WebSocket connect and close interleaving', () => {
     );
 });
 
-/** The connect reads, its socket's close commits on the other worker, then the connect's transaction runs. */
-async function connectPastClose(run: WsCloseInterleavingRun, generationId: string): Promise<string | undefined> {
+/** The connect reads, its route's abandon commits on the other worker, then the connect's transaction runs. */
+async function connectPastAbandon(run: WsCloseInterleavingRun, generationId: string): Promise<string | undefined> {
     const connection = toWsCloseInterleavingConnection(run, generationId, Date.now());
     run.connecting.armBarrier();
     const race = await racePastHeldCommit({
         hold: run.hold,
         startHeld: async () => await run.connecting.runUntilCompletion(async () => await writeWsCloseInterleavingConnect(run.connecting, run, connection)),
-        startRaced: async () => await writeWsCloseInterleavingClientClose(run, connection, Date.now()),
+        startRaced: async () => await writeWsCloseInterleavingConnectAbandon(run, connection),
         blockedAfterMs: CLOSE_BLOCKED_AFTER_MS
     });
     expect(race.raced).toBe('finished');

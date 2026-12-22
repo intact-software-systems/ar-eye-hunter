@@ -34,18 +34,13 @@ import {
     type PrincipalAudienceSessions
 } from '../../state-sync/state-sync-principal-audience.ts';
 import { timeClientStateReadPhase, type ClientStateMutationTiming } from '../client-state-service-timing.ts';
-import { decodeWsConnectionCloseGuardEntry } from '../connection-close-guard/ws-connection-close-guard.ts';
 import {
     decodeWsConnectionHolderRecordEntry,
     toWsConnectionHolderRecordKey,
     type WsConnectionHolderRecordRef
 } from '../connection-holder/ws-connection-holder-record.ts';
 import { ClientStateRepository } from '../persistence/client-state-repository.ts';
-import {
-    CLIENT_STATE_WS_CONNECTION_CLOSE_GUARDS_NAMESPACE,
-    CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE
-} from '../persistence/client-state-runtime-namespaces.ts';
-import { clientStateSessionStorageKey } from '../persistence/client-state-session-storage-key.ts';
+import { CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE } from '../persistence/client-state-runtime-namespaces.ts';
 import { ClientMutationRejectedError } from '../validation/client-mutation-rejection.ts';
 import type {
     ClientAuthorisedWsConnectRead,
@@ -117,11 +112,11 @@ export async function readClientMutation(
     return await readClientMutationAudience(input, state, social);
 }
 
-/** The connect's ticket, its session, close guard and holder record join the mutation's own point statement. */
+/** The connect's ticket, its session and holder record join the mutation's own point statement. */
 export async function readAuthorisedWsConnectMutation(
     input: ReadAuthorisedWsConnectMutationInput
 ): Promise<ClientAuthorisedWsConnectRead> {
-    const { ticketClaim, session, holder } = input;
+    const { ticketClaim, holder } = input;
     const { state, authSessions, companions, social } = await timeClientStateReadPhase(
         { timing: input.timing, command: input.command, operation: 'mutation.read-state' },
         () =>
@@ -129,22 +124,19 @@ export async function readAuthorisedWsConnectMutation(
                 authSessionIds: [ticketClaim.sessionId],
                 selectors: [
                     toWsTicketSelector(ticketClaim),
-                    toWsConnectionCloseGuardSelector(session),
                     toWsConnectionHolderSelector(holder)
                 ]
             })
     );
-    const [ticket, closeGuard, holderRecord] = companions;
+    const [ticket, holderRecord] = companions;
     const [storedTicket] = ticket.entries;
     const [storedHolder] = holderRecord.entries;
-    const storedCloseGuard = closeGuard.entries[0]?.entry ?? closeGuard.expiredEntries[0];
     const liveTicket = storedTicket
         ? decodeWebSocketTicketByDigestEntry(ticketClaim.ticketDigest, storedTicket)
         : null;
     const mutation = await readClientMutationAudience(input, state, social);
     return {
         ticket: { ticket: liveTicket, session: authSessions.get(ticketClaim.sessionId) ?? null },
-        closeGuard: storedCloseGuard ? decodeWsConnectionCloseGuardEntry(storedCloseGuard) : null,
         holder: storedHolder ? decodeWsConnectionHolderRecordEntry(storedHolder.entry) : null,
         mutation
     };
@@ -292,15 +284,6 @@ function toWsTicketSelector(claim: AuthWsTicketConsumptionClaim): RuntimeStateRe
         kind: 'key',
         namespace: WS_AUTH_TICKETS_NAMESPACE,
         key: authTicketDigestKey(claim.ticketDigest)
-    };
-}
-
-function toWsConnectionCloseGuardSelector(session: ClientSessionRef): RuntimeStateReadBatchSelector {
-    return {
-        selectorId: 'ws-connection-close-guard',
-        kind: 'key',
-        namespace: CLIENT_STATE_WS_CONNECTION_CLOSE_GUARDS_NAMESPACE,
-        key: clientStateSessionStorageKey(session)
     };
 }
 

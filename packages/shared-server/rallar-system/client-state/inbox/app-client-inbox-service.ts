@@ -37,6 +37,7 @@ import { toUpsertClientInstanceMutationInput } from '../mutation/command-input/t
 import { toUpsertClientPrincipalMutationInput } from '../mutation/command-input/to-upsert-client-principal-mutation-input.ts';
 import {
     CLIENT_STATE_INBOX_REGISTRATION_TYPES,
+    type ClientAuthorisedWsConnectAbandonAppInboxPayload,
     type ClientInstanceUpsertAppInboxPayload,
     type ClientPrincipalUpsertAppInboxPayload,
     type ClientSessionConnectAppInboxPayload,
@@ -49,12 +50,14 @@ import {
     validateIssuedClientMutationIngress
 } from './authenticated-client-mutation-ingress.ts';
 import {
+    toAuthorisedWsClientConnectAbandonEnqueue,
     toAuthorisedWsClientConnectEnqueue,
     toAuthorisedWsClientDisconnectEnqueue,
     type ToAuthorisedWsClientConnectEnqueueInput,
     type ToAuthorisedWsClientDisconnectEnqueueInput
 } from './authorised-ws-client-app-inbox.ts';
 import {
+    decodeClientAuthorisedWsConnectAbandonAppInboxPayload,
     decodeClientAuthorisedWsSessionDisconnectAppInboxPayload,
     decodeClientAuthorisedWsTicketConnectAppInboxPayload,
     decodeClientExpiredSessionsAppInboxPayload,
@@ -133,8 +136,8 @@ export class AppClientInboxService {
         this.clientStateService = dependencies.clientStateService;
         this.handler = new ClientStateInboxHandler({
             mutationService: dependencies.clientStateService,
-            connectionCloseGuards: dependencies.clientStateService.connectionCloseGuards,
             connectionHolders: dependencies.clientStateService.connectionHolders,
+            wsTickets: dependencies.clientStateService,
             holderLeases: dependencies.holderLeases,
             expiryCandidates: dependencies.clientStateService,
             expiryContinuationWriter: {
@@ -195,6 +198,16 @@ export class AppClientInboxService {
         });
     }
 
+    /** Ends a connect whose outcome its route never saw, whether it committed, still may, or never can. */
+    public async enqueueAuthorisedWsClientConnectAbandon(
+        input: ClientAuthorisedWsConnectAbandonAppInboxPayload
+    ) {
+        return await this.queueEntryWriter.enqueue({
+            ...toAuthorisedWsClientConnectAbandonEnqueue(input),
+            traceId: newALTraceId()
+        });
+    }
+
     public async enqueueExpiredSessions(atEpochMs: number = Date.now()) {
         return await this.queueEntryWriter.enqueue({
             ...this.toExpiredSessionsEnqueue(
@@ -213,6 +226,7 @@ export class AppClientInboxService {
         this.registerClientSessionDisconnect();
         this.registerAuthorisedWsClientConnect();
         this.registerAuthorisedWsClientDisconnect();
+        this.registerAuthorisedWsClientConnectAbandon();
         this.registerExpiredClientSessions();
     }
 
@@ -333,6 +347,16 @@ export class AppClientInboxService {
             encodeResult: (result) => encodeAppInboxResult(result, 'Authorised WebSocket disconnect AppInbox result'),
             writeQueuedCommand: async (input, context) =>
                 await this.handler.writeQueuedAuthorisedWsDisconnect(input, context)
+        });
+    }
+
+    private registerAuthorisedWsClientConnectAbandon(): void {
+        this.handlers.registerHandler({
+            type: AppInboxType.CLIENT_AUTHORISED_WS_CONNECT_ABANDON,
+            decodeCommand: decodeClientAuthorisedWsConnectAbandonAppInboxPayload,
+            encodeResult: (result) => encodeAppInboxResult(result, 'Authorised WebSocket abandon AppInbox result'),
+            writeQueuedCommand: async (input, context) =>
+                await this.handler.writeQueuedAuthorisedWsConnectAbandon(input, context)
         });
     }
 
