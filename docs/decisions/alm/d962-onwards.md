@@ -7045,6 +7045,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   (`stopReceivingClusterNotices`);
   `packages/tests/api-v1/fenced-process-stale-socket-delivery.test.ts`,
   `apps/api-v1/test/services/rtc-topology-delivery-health-shutdown.test.ts`,
-  `packages/tests/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.test.ts`.
+  `packages/tests/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.test.ts`,
+  `packages/tests/shared-server/rallar-system/middleware/rallar-middleware-group-delta-delivery.test.ts`.
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1225.

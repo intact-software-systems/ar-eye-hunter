@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { stopApiOnRtcTopologyDeliveryHealthFailure } from '../../src/runtime/rtc-topology/rtc-topology-delivery-health-shutdown.ts';
 
-test('a worker stop failure still closes sockets, stops background tasks and waits for HTTP drain', async () => {
+test('a worker stop failure, after the sockets closed, still stops background tasks and waits for HTTP drain', async () => {
     const drain = Promise.withResolvers<void>();
     const stopped = Promise.withResolvers<void>();
     const failures: string[] = [];
