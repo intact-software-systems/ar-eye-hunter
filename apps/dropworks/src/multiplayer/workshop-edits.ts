@@ -77,6 +77,16 @@ export class WorkshopEdits {
         return this.getKept().filter((kept) => kept.kind === 'finish').map((kept) => kept.strokeId);
     }
 
+    /**
+     * Whether what failed is tried again unasked: a kept edit is. Without an action of its own under way, the seat failed
+     * at another player's edit or at its own upkeep, which are too.
+     */
+    isRetried(strokeId: string | undefined, isActing: boolean): boolean {
+        return strokeId === undefined
+            ? !isActing || this.getKept().length > 0
+            : this.getKeptStrokeIds().includes(strokeId);
+    }
+
     /** Keeps a stroke its player has finished, before the host has granted its place. */
     keepStroke(role: WorkshopRole | undefined, strokeId: string, ink: DrawingInk): DrawingContribution {
         const attempt = role?.getDrawingAttempt() ?? 0;

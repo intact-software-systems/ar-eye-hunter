@@ -7685,7 +7685,10 @@ option texts were the drafted options with their costs. The shortened wording sh
   - "Only "I'm here"": "Commands and round state stay confirmed. Little gain."
   - "Change nothing": "Saves stay slow, and the gate keeps failing now and then on this test."
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "All without
-  confirmation (Recommended)".
+  confirmation (Recommended)". Worded by the implementing session, not said by the maintainer: a
+  guest's hello goes to the host alone, the one seat that answers it. Added by the implementing
+  session on the coordinating session's request, not ruled: a save, a read-back, or a reconnect's
+  reads that the room has not answered after 15 s have failed, so nothing waits behind them for good.
 - Figures: four players draw one shape each, 4 cores, in-memory API, 3 runs and 24 saves per option.
   Today: median save 0.52 s, slowest 1.29 s, boards agree after 4.8 to 7.1 s. Only the hello: 0.45 s,
   1.01 s, 5.1 to 6.2 s. All: 0.13 s, 0.37 s, 2.8 to 2.9 s. The API's one thread was full in the first

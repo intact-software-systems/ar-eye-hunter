@@ -57,8 +57,8 @@ export namespace WorkshopView {
     }
 }
 
-/** A problem about a kept edit ends once nothing the seat drew waits to be saved. */
-interface ShownProblem extends Pick<WorkshopConnection.Problem, 'isKept'> {
+/** A problem about something tried again ends once a new round shows and nothing the seat drew waits to be saved. */
+interface ShownProblem extends Pick<WorkshopConnection.Problem, 'isRetried'> {
     readonly text: string;
 }
 
@@ -159,10 +159,10 @@ export class WorkshopView implements WorkshopConnection.Events {
         board.refresh(false);
     }
 
-    showProblem({ message, strokeId, isKept }: WorkshopConnection.Problem): boolean {
+    showProblem({ message, strokeId, isRetried }: WorkshopConnection.Problem): boolean {
         const { board } = this;
         const text = strokeId === undefined ? message : 'Shape not confirmed. ' + message;
-        this.drawingProblem = { text, isKept };
+        this.drawingProblem = { text, isRetried };
         const dropped = strokeId !== undefined && board.input.getReservation()?.strokeId === strokeId;
         if (dropped) {
             board.input.clearPointer();
@@ -200,7 +200,7 @@ export class WorkshopView implements WorkshopConnection.Events {
         board.page.surprise.disabled = true;
         if (board.input.pending.size > 0) {
             const text = 'Drawing interrupted. Checking the board for your shape.';
-            this.drawingProblem = { text, isKept: true };
+            this.drawingProblem = { text, isRetried: true };
             board.page.status.textContent = text;
         }
         board.input.reset();
@@ -260,7 +260,7 @@ export class WorkshopView implements WorkshopConnection.Events {
             }
         }
         this.board.input.paint();
-        if (kept.length === 0 && this.drawingProblem?.isKept) {
+        if (kept.length === 0 && this.drawingProblem?.isRetried) {
             this.clearProblem();
         }
     }

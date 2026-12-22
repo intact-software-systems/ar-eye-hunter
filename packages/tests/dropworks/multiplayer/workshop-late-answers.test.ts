@@ -51,7 +51,7 @@ describe('Dropworks saves the room commits after the host gave them up', () => {
         void draw(guest, 7);
         await passTime([host, guest], 6000);
         expect(readModes([host, guest])).toEqual(['running', 'running']);
-        host.connection.advance({ props: {}, ink: [] }, 'overflow');
+        host.connection.advance({ props: {}, ink: [[1, 2, 0, true]] }, 'sheltered');
         await passTime([host, guest], 3000);
         expect(readModes([host, guest])).toEqual(['finished', 'finished']);
     });

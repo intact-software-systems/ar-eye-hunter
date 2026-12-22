@@ -24,6 +24,7 @@ import type {
     DrawingSeat,
     DrawingState
 } from '../drawing/drawing-model.ts';
+import { requestWithAnswerLimit } from './request-with-answer-limit.ts';
 import type { WorkshopRound } from './workshop-round.ts';
 
 export namespace WorkshopDrawing {
@@ -46,9 +47,6 @@ export namespace WorkshopDrawing {
      */
     export type Rejection = DrawingRuleRejection | DrawingCheckpointRejection | 'director-changed';
 }
-
-/** A save or read the room has not answered by then has failed, so the edits waiting behind it go on. */
-const ROOM_ANSWER_LIMIT_MS = 15_000;
 
 /** One stored revision covers the board, confirmed ink and frozen physics input. */
 export class WorkshopDrawing {
@@ -80,8 +78,10 @@ export class WorkshopDrawing {
 
     /** Reads the room's checkpoint again; one this build cannot restore is answered and the drawing kept. */
     async refresh(): Promise<Either<DrawingCheckpointRejection, DrawingState>> {
-        const { rooms, roomRef } = this.dependencies;
-        return this.setCheckpoint(await rooms.readCheckpoint(roomRef, { signal: this.createAnswerLimit() }));
+        const { rooms, roomRef, signal } = this.dependencies;
+        return this.setCheckpoint(
+            await requestWithAnswerLimit(signal, (limited) => rooms.readCheckpoint(roomRef, { signal: limited }))
+        );
     }
 
     /** Starts a round on a fresh drawing; the host advances its round only on a right. */
@@ -112,17 +112,17 @@ export class WorkshopDrawing {
 
     /** The stored checkpoint after the save, as the reply or a recovering read gives it back. */
     private async writeCheckpoint(next: DrawingState): Promise<Either<WorkshopDrawing.Rejection, DrawingState>> {
-        const { rooms, roomRef } = this.dependencies;
+        const { rooms, roomRef, signal } = this.dependencies;
         const expectedRevision = this.revision;
+        const save = { expectedDirectorEpoch: this.director.epoch, expectedRevision, value: toDrawingCheckpoint(next) };
         let saved: RoomCheckpoint;
         try {
-            saved = await rooms.saveCheckpoint({
-                room: roomRef,
-                signal: this.createAnswerLimit(),
-                // A save is never retried: a lost reply is recovered by reading the checkpoint back.
-                requestId: crypto.randomUUID(),
-                save: { expectedDirectorEpoch: this.director.epoch, expectedRevision, value: toDrawingCheckpoint(next) }
-            });
+            // A save is never retried: a lost reply is recovered by reading the checkpoint back.
+            const requestId = crypto.randomUUID();
+            saved = await requestWithAnswerLimit(
+                signal,
+                (limited) => rooms.saveCheckpoint({ room: roomRef, signal: limited, requestId, save })
+            );
         }
         catch (error) {
             if (error instanceof ApiHttpError && error.mutationFailure?.code === 'room-director-changed') {
@@ -131,10 +131,6 @@ export class WorkshopDrawing {
             return await this.recoverLostReply(next, expectedRevision, toError(error));
         }
         return this.setCheckpoint(saved);
-    }
-
-    private createAnswerLimit(): AbortSignal {
-        return AbortSignal.any([this.dependencies.signal, AbortSignal.timeout(ROOM_ANSWER_LIMIT_MS)]);
     }
 
     /** Recovers a save that committed before its reply was lost; a save that did not commit fails as it did. */

@@ -24,6 +24,7 @@ import type { DrawingContribution } from '../drawing/drawing-event.ts';
 import type { DrawingInk, DrawingStroke } from '../drawing/ink.ts';
 import { WorkshopGuest } from './guest/workshop-guest.ts';
 import { WorkshopHost } from './host/workshop-host.ts';
+import { readWorkshopRestore } from './read-workshop-restore.ts';
 import { TimeSeededCounter } from './time-seeded-counter.ts';
 import type { WorkshopDrafts } from './workshop-drafts.ts';
 import { WorkshopDrawing } from './workshop-drawing.ts';
@@ -51,8 +52,8 @@ export namespace WorkshopConnection {
         readonly message: string;
         /** The stroke it is about, when it is about one. */
         readonly strokeId: string | undefined;
-        /** What it is about is kept and sent again, so the problem ends once nothing waits to be saved. */
-        readonly isKept: boolean;
+        /** What failed is tried again unasked, so the problem ends with a new round that leaves nothing waiting. */
+        readonly isRetried: boolean;
     }
 
     /** The round a seat shows, with what only the connection knows of it. */
@@ -323,13 +324,11 @@ export class WorkshopConnection {
         const { session, rallar } = this.dependencies;
         const signal = this.signal;
         const join = this.counter.next();
-        await session.refresh({ signal });
-        const claimed = await this.succession.refresh(signal);
-        if (claimed.left !== undefined) {
-            this.showProblem(claimed.left.reason, undefined);
+        const read = await readWorkshopRestore({ session, rooms: rallar.rooms, succession: this.succession, signal });
+        if (read.left !== undefined) {
+            this.showProblem(read.left.reason, undefined);
             return;
         }
-        const saved = await rallar.rooms.readCheckpoint(session.roomRef, { signal });
         // No await between taking the role and attaching it, so an appointment cannot land in between.
         const role = this.role;
         if (role === undefined) {
@@ -337,7 +336,7 @@ export class WorkshopConnection {
         }
         const roomRef = session.roomRef;
         const drawing = new WorkshopDrawing({ rooms: rallar.rooms, roomRef, director: role.director, signal });
-        const restored = drawing.setCheckpoint(saved);
+        const restored = drawing.setCheckpoint(read.right ?? null);
         if (restored.left !== undefined) {
             this.showRejection(restored.left);
             return;
@@ -469,10 +468,8 @@ export class WorkshopConnection {
 
     /** A stroke the board was still drawing when it failed is cleared from the other players' boards too. */
     private showProblem(message: string, strokeId: string | undefined): void {
-        const isKept = strokeId === undefined
-            ? this.edits.getKept().length > 0
-            : this.edits.getKeptStrokeIds().includes(strokeId);
-        if (this.events.showProblem({ message, strokeId, isKept })) {
+        const isRetried = this.edits.isRetried(strokeId, this.input.pending !== null);
+        if (this.events.showProblem({ message, strokeId, isRetried })) {
             this.sendPreview(null);
         }
     }

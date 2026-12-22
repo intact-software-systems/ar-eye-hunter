@@ -142,10 +142,15 @@ export class WorkshopHost implements WorkshopRole {
         return Either.ofRight(null);
     }
 
-    /** Commits a result that could not be saved yet and settles the roster again. */
+    /**
+     * Commits a result that could not be saved yet and settles the roster again. A round left behind its drawing is
+     * restored as after a lost connection: the host detaches, and the next heartbeat attaches it again.
+     */
     beat(): void {
         this.drawing.commitResult();
-        void this.dependencies.enqueue(() => this.reconcileRoster());
+        void this.dependencies.enqueue(async () =>
+            this.drawing.isRoundBehind() ? this.detach() : await this.reconcileRoster()
+        );
     }
 
     rosterChanged(): void {
@@ -255,16 +260,9 @@ export class WorkshopHost implements WorkshopRole {
     private pruneRoster(): string[] {
         const own = this.dependencies.own;
         const active = (this.dependencies.session.snapshot()?.activeSessions ?? []).map((seat) => seat.sessionId);
-        for (const member of this.members) {
-            if (!active.includes(member)) {
-                this.members.delete(member);
-            }
-        }
-        for (const peer of this.incompatiblePeers) {
-            if (!active.includes(peer)) {
-                this.incompatiblePeers.delete(peer);
-                this.render(false);
-            }
+        removeAbsent(this.members, active);
+        if (removeAbsent(this.incompatiblePeers, active)) {
+            this.render(false);
         }
         if (active.includes(own)) {
             this.members.add(own);
@@ -311,4 +309,11 @@ export class WorkshopHost implements WorkshopRole {
             this.dependencies.transport.sendControl(packet, recipients);
         }
     }
+}
+
+/** Drops the peers that left; answers whether any did. */
+function removeAbsent(peers: Set<string>, active: readonly string[]): boolean {
+    const absent = [...peers].filter((peer) => !active.includes(peer));
+    absent.forEach((peer) => peers.delete(peer));
+    return absent.length > 0;
 }

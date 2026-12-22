@@ -119,7 +119,8 @@ export class WorkshopHostDrawing {
         }
         this.drawingAttempt = drawing.state.attempt;
         round.restore(drawing.state);
-        round.state.revision = join;
+        // Guests keep the higher revision, so a host that attaches again never goes back to one they have seen.
+        round.state.revision = Math.max(round.state.revision, join);
         this.motion = drawing.state.motion;
         await this.releaseReservations(() => true);
         if (this.retired) {
@@ -127,6 +128,12 @@ export class WorkshopHostDrawing {
         }
         this.connected = true;
         return true;
+    }
+
+    /** The room holds a new attempt or a freeze whose save this host had given up. */
+    isRoundBehind(): boolean {
+        const drawing = this.attachment?.drawing;
+        return drawing !== undefined && this.dependencies.round.isBehind(drawing.state);
     }
 
     detach(): void {
