@@ -20,7 +20,9 @@ const PLACEMENT: SessionOwnershipTrial.Placement = { recipientOn: 'A', senderOn:
 /**
  * (a) The recipient connects on B while its socket on A stays open. The handover batch leaves at once and is held
  * only to at-most-once; settled batches leave once the server closed the socket on A, or, as today, once the bound
- * passed without that close, so what the socket on A then still takes is on record.
+ * passed without that close, so what the socket on A then still takes is on record. A view that answers the
+ * sender with a NACK for a signal it drops while the route is uncertain makes the handover batch a setup failure
+ * as written: that batch must then allow the sender's refusal.
  */
 async function proveStaleSocket(trial: SessionOwnershipTrial): Promise<readonly string[]> {
     const parties = await trial.connectParties(PLACEMENT);
@@ -104,8 +106,9 @@ async function proveDelayedClose(trial: SessionOwnershipTrial): Promise<readonly
         activeGenerationBeforeClose,
         activeGenerationAfterClose: await trial.readActiveGeneration(session, 'A')
     };
-    trial.setReadings(lateClose);
     const recovered = await trial.sendUntilWhole(parties, { survivors: [successor], retired: [predecessor] });
+    const activeGenerationAfterBatches = await trial.readActiveGeneration(session, 'A');
+    trial.setReadings({ ...lateClose, activeGenerationAfterBatches });
     return computeSessionOwnershipViolations({
         handoverAtEpochMs,
         boundMs: SESSION_RETIREMENT_BOUND_MS,
@@ -113,7 +116,8 @@ async function proveDelayedClose(trial: SessionOwnershipTrial): Promise<readonly
         successors: [successor.toState()],
         batches: trial.getBatches(),
         recovered,
-        lateClose
+        // The later reading is the one judged: a disconnect that ran after the settle pause still shows in it.
+        lateClose: { ...lateClose, activeGenerationAfterClose: activeGenerationAfterBatches }
     });
 }
 

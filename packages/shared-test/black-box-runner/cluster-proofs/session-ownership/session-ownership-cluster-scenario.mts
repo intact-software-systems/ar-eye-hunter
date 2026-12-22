@@ -22,8 +22,6 @@ const SCENARIOS: readonly SessionOwnershipScenario[] = [
 const SCENARIO_FILTER_VARIABLE = 'SESSION_OWNERSHIP_SCENARIOS';
 
 export namespace SessionOwnershipClusterScenario {
-    export type Input = Pick<ManagedClusterProof.ScenarioInput, 'plans' | 'controls' | 'databaseUrl' | 'artifactDir'>;
-
     export interface Result extends SessionOwnershipTrial.Evidence {
         readonly scenario: string;
         readonly property: string;
@@ -42,7 +40,8 @@ export namespace SessionOwnershipClusterScenario {
  * held, and a logged-out session receives nothing. A signal sent while a route is uncertain may be dropped.
  * Every scenario is carried out and recorded, a thrown setup failure included; the run fails afterwards, naming
  * each property that did not hold and each scenario that could not be carried out or is missing from the results.
- * The logout properties are decision D1141: the server closes a logged-out session's sockets and delivers nothing.
+ * The logout properties are the maintainer's logout ruling of 2026-12-22: the server closes a logged-out session's
+ * sockets and delivers nothing to them.
  *
  * Every process runs the queue workers, as in production. With them on A alone, a paused process resumed past its
  * lease stops within milliseconds and writes nothing, which hides what it writes when it holds work.
@@ -56,14 +55,14 @@ export namespace SessionOwnershipClusterScenario {
  * not stop the pool reconnecting; it is a relay of the proof's own between B and PostgreSQL that refuses B until restored.
  */
 export class SessionOwnershipClusterScenario {
-    readonly #input: SessionOwnershipClusterScenario.Input;
+    readonly #input: ManagedClusterProof.ScenarioInput;
     readonly #api = new ApiV1RtcTopologyProofApi({
         alice: { username: 'alice', password: 'secret' },
         bob: { username: 'bob', password: 'secret' },
         admin: { username: 'admin', password: 'admin' }
     });
 
-    constructor(input: SessionOwnershipClusterScenario.Input) {
+    constructor(input: ManagedClusterProof.ScenarioInput) {
         this.#input = input;
     }
 
@@ -91,10 +90,15 @@ export class SessionOwnershipClusterScenario {
         finally {
             await this.#writeEvidence(scenarios, results).finally(() => databaseRelay.close());
         }
+        const whole = scenarios.length === SCENARIOS.length;
+        const filterNotice = `FILTERED RUN: ${scenarios.length} of ${SCENARIOS.length} scenarios; not the whole proof.`;
         const report = toFailureReport(scenarios, results);
         if (report !== null) {
-            throw new Error(report);
+            throw new Error(whole ? report : `${filterNotice}\n${report}`);
         }
+        console.log(
+            whole ? 'PASS: a session has one owning socket across handover, process fault and logout.' : filterNotice
+        );
     }
 
     async #writeEvidence(
@@ -106,10 +110,11 @@ export class SessionOwnershipClusterScenario {
             port: plan.port
         }));
         const expectedScenarios = scenarios.map((scenario) => scenario.name);
+        const filtered = scenarios.length < SCENARIOS.length;
         const status = toFailureReport(scenarios, results) === null ? 'passed' : 'failed';
         await writeFile(
             `${this.#input.artifactDir}/session-ownership-cluster-proof.json`,
-            JSON.stringify({ status, processes, expectedScenarios, results }, null, 2)
+            JSON.stringify({ status, filtered, processes, expectedScenarios, results }, null, 2)
         );
     }
 }

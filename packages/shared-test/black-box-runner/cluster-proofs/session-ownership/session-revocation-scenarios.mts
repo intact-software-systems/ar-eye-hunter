@@ -25,19 +25,20 @@ type RevokedSockets = 'only-socket' | 'stale-and-current';
  * does not cooperate would keep them. The sender on C sends to it the instant the server reported the logout and
  * again once the server closed the sockets or the bound passed; then each socket still open sends to the sender.
  *
- * The property is decision D1141, the maintainer's ruling "server closes, plus hook": the server closes each
- * socket when the logout frame is written to it, the process that served the logout delivers nothing after its
- * 200, a peer delivers nothing after the socket's logout frame, and nothing a logged-out socket sends is relayed.
- * What a peer's socket takes between the 200 and its logout frame is the ruling's stated limit, kept as a reading.
+ * The property is the maintainer's logout ruling of 2026-12-22, "server closes, plus hook", whose decision entry
+ * arrives with the logout pull request: the server closes each socket when the logout frame is written to it, the
+ * process that served the logout delivers nothing after its 200, a peer delivers nothing after the socket's logout
+ * frame, and nothing a logged-out socket sends is relayed. What a peer's socket takes between the 200 and its
+ * logout frame is the ruling's stated limit, kept as a reading.
+ *
+ * Two future states are provided for. Once the ownership view closes the stale socket at the handover, it is
+ * closed before the logout: the scenario waits the handover bound for that close, records it, and judges the
+ * sockets that remain. Once the server closes a logged-out socket, none is open to send from: "relay after
+ * logout" is then recorded as not exercised and needs a send raced against the close to be put to the server.
  */
 async function proveRevocation(trial: SessionOwnershipTrial, held: RevokedSockets): Promise<readonly string[]> {
     const parties = await trial.connectParties({ recipientOn: SERVING_PROCESS, senderOn: 'C' });
-    const sockets = held === 'only-socket'
-        ? [parties.predecessor]
-        : [parties.predecessor, await trial.openSocket(parties.recipient, 'B')];
-    if (held === 'stale-and-current') {
-        trial.setHandover();
-    }
+    const sockets = held === 'only-socket' ? [parties.predecessor] : await holdStaleAndCurrent(trial, parties);
     const loggedOutAtEpochMs = await trial.writeLogout(parties.recipient);
     const plan: SessionOwnershipTrial.BatchPlan = {
         phase: 'revoked',
@@ -49,10 +50,10 @@ async function proveRevocation(trial: SessionOwnershipTrial, held: RevokedSocket
     };
     await trial.sendBatch(parties, plan);
     const framed = await waitForOutcome(
-        () => sockets.every((socket) => socket.getArrivalsEpochMs(LOGOUT_TOPIC_ID).length > 0),
+        () => sockets.every((socket) => socket.getFramePositions(LOGOUT_TOPIC_ID).length > 0),
         LOGOUT_FRAME_TIMEOUT_MS
     );
-    assert.ok(framed, 'The logout frame reaches every socket of the session');
+    assert.ok(framed, 'The logout frame reaches every socket the session held open');
     await waitForOutcome(() => sockets.every((socket) => !socket.open), SESSION_RETIREMENT_BOUND_MS);
     await trial.sendBatch(parties, plan);
     const relayedFromLoggedOutSocket = await sendFromLoggedOutSockets(trial, parties, sockets);
@@ -69,6 +70,23 @@ async function proveRevocation(trial: SessionOwnershipTrial, held: RevokedSocket
 }
 
 /**
+ * Connects the recipient on B beside its socket on A and answers the sockets it then holds open. The server has
+ * the handover bound to close the stale socket on A; one it closed takes no logout frame and is not judged again.
+ */
+async function holdStaleAndCurrent(
+    trial: SessionOwnershipTrial,
+    parties: SessionOwnershipTrial.Parties
+): Promise<readonly SessionOwnershipProofSocket[]> {
+    const stale = parties.predecessor;
+    const current = await trial.openSocket(parties.recipient, 'B');
+    trial.setHandover();
+    const staleSocketClosedAtHandover = await waitForOutcome(() => stale.closedByServer, SESSION_RETIREMENT_BOUND_MS);
+    trial.setReadings({ staleSocketClosedAtHandover });
+    assert.ok(current.open, 'The session holds its current socket on B when it is logged out');
+    return staleSocketClosedAtHandover ? [current] : [stale, current];
+}
+
+/**
  * Each socket of the logged-out session that is still open sends a batch to the other session. Answers the frames
  * that session took of them; `null`, recorded as not exercised, when the server had closed every socket.
  */
@@ -79,7 +97,7 @@ async function sendFromLoggedOutSockets(
 ): Promise<number | null> {
     const open = sockets.filter((socket) => socket.open);
     if (open.length === 0) {
-        trial.setNotExercised('relay after logout: the server had closed every socket of the logged-out session');
+        trial.addNotExercised('relay after logout: the server had closed every socket of the logged-out session');
         return null;
     }
     let relayed = 0;
@@ -106,16 +124,16 @@ async function sendFromLoggedOutSockets(
 
 /** Every signal frame on these sockets is of a batch sent after the logout's 200: no batch is sent before it. */
 function toRevokedSocketObservation(socket: SessionOwnershipProofSocket): RevokedSocketObservation {
-    const logoutFrameAtEpochMs = socket.getArrivalsEpochMs(LOGOUT_TOPIC_ID)[0]!;
-    const signalArrivals = socket.getArrivalsEpochMs(AppTopics.rtcSignaling);
-    const before = signalArrivals.filter((arrival) => arrival < logoutFrameAtEpochMs).length;
+    const logoutFramePosition = socket.getFramePositions(LOGOUT_TOPIC_ID)[0]!;
+    const signalPositions = socket.getFramePositions(AppTopics.rtcSignaling);
+    const before = signalPositions.filter((position) => position < logoutFramePosition).length;
     return {
         process: socket.process,
         onServingProcess: socket.process === SERVING_PROCESS,
-        logoutFrameAtEpochMs,
+        logoutFrameAtEpochMs: socket.getArrivalsEpochMs(LOGOUT_TOPIC_ID)[0]!,
         close: socket.closes[0] ?? null,
         signalFramesBeforeLogoutFrame: before,
-        signalFramesAfterLogoutFrame: signalArrivals.length - before
+        signalFramesAfterLogoutFrame: signalPositions.length - before
     };
 }
 
@@ -135,7 +153,7 @@ function toSocketReadings(
     };
 }
 
-/** A session that is logged out while it holds sockets: decision D1141. */
+/** A session that is logged out while it holds sockets: the logout ruling of 2026-12-22. */
 export const SESSION_REVOCATION_SCENARIOS: readonly SessionOwnershipScenario[] = [
     {
         name: 'revocation',
@@ -147,9 +165,9 @@ export const SESSION_REVOCATION_SCENARIOS: readonly SessionOwnershipScenario[] =
     {
         name: 'revocation-stale-socket',
         property: 'a session with a stale socket on A and a current one on B is logged out on A: the server ' +
-            'closes both (1000, auth-logout) within the bound after their logout frames, no signal sent after ' +
-            'the 200 reaches the one on A, none reaches the one on B after its logout frame, and no signal ' +
-            'either sends after its frame is relayed',
+            'closes each it had not closed at the handover (1000, auth-logout) within the bound after its ' +
+            'logout frame, no signal sent after the 200 reaches the one on A, none reaches the one on B after ' +
+            'its logout frame, and no signal either sends after its frame is relayed',
         prove: (trial) => proveRevocation(trial, 'stale-and-current')
     }
 ];

@@ -24,10 +24,10 @@ export namespace ManagedClusterProof {
         readonly applicationNamePrefix: string;
         readonly environmentOverrides?: Readonly<Record<string, string>>;
         /**
-         * Which processes run the queue workers; absent, the primary alone does. `every-process` is for a proof
-         * that faults a process and needs it to hold the work a production process holds.
+         * Absent, the primary alone runs the queue workers. `every-process` is for a proof that faults a process
+         * and needs it to hold the work a production process holds.
          */
-        readonly queueWorkers?: 'primary' | 'every-process';
+        readonly queueWorkers?: 'every-process';
         readonly runScenario: (scenario: ScenarioInput) => Promise<void>;
     }
 

@@ -8,10 +8,7 @@ async function runSessionOwnershipClusterProof(): Promise<void> {
         queueWorkers: 'every-process',
         runScenario: (scenario) => new SessionOwnershipClusterScenario(scenario).run()
     });
-    console.log(
-        'PASS: a session has one owning socket across handover, process fault and logout, which takes each signal once. ' +
-            `Artifacts: ${artifactDir}`
-    );
+    console.log(`Artifacts: ${artifactDir}`);
 }
 
 if (import.meta.main) {

@@ -113,7 +113,7 @@ export class SessionOwnershipTrial {
     }
 
     /** Records a part of the property the scenario could not put to the server. */
-    setNotExercised(part: string): void {
+    addNotExercised(part: string): void {
         this.#notExercised.push(part);
     }
 
@@ -247,6 +247,8 @@ export class SessionOwnershipTrial {
         parties: SessionOwnershipTrial.Parties,
         plan: SessionOwnershipTrial.BatchPlan
     ): Promise<SessionOwnershipSignalBatch.Observation> {
+        // A closed sender observes nothing about the recipient: a setup failure, never a violation.
+        assert.ok(parties.sender.open, `The socket of ${parties.senderSession.label} is open to send`);
         const batch = SessionOwnershipSignalBatch.send({
             phase: plan.phase,
             signalCount: SIGNALS_PER_BATCH,

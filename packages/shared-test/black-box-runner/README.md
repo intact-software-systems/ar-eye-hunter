@@ -71,11 +71,11 @@ processes and release the run database.
 - `npm run test:api-v1:black-box:postgres:session-ownership` runs
   [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states
   what the live-delivery plan's route view must provide (`plans/active/live-delivery.md`, slice 1) while a sender
-  relays batches of RTC signals to a session. It is no release lane, and one run takes about five minutes: two
+  relays batches of RTC signals to a session. It is no release lane, and one run takes about seven minutes: three
   scenarios each wait out the 126 s after which a process's lease is provably lost. Unlike the other cluster
   proofs it runs the queue workers on every process (`queueWorkers: 'every-process'`), so a faulted process holds
   the work a production process holds. `SESSION_OWNERSHIP_SCENARIOS=partition,restart` carries out only the named
-  scenarios. The scenarios, in three families:
+  scenarios; such a run prints `FILTERED RUN` and marks its evidence `filtered`. The scenarios, in three families:
   - handover (`session-handover-scenarios.mts`): the session reconnects on another process while its earlier socket
     is open, on two processes at once, and with a late close of the earlier socket. Within a bound the server closes
     each socket the session left, no signal arrives twice, and a batch sent after the handover arrives whole, once
@@ -83,23 +83,32 @@ processes and release the run database.
     dropped. Stale-socket and simultaneous-reconnect fail until the view exists; delayed-close passes.
   - revocation (`session-revocation-scenarios.mts`): the session is logged out on A holding one socket there, or a
     stale socket on A and a current one on B, and keeps them open past the `auth.session.logout` frame, as a client
-    that does not cooperate would. It states decision D1141 ("server closes, plus hook"), each part a named
-    violation: the server closes each socket (1000, `auth-logout`) within the bound after its logout frame
-    (`close`); A delivers no signal after the logout's 200 (`serving-process receipt`); B delivers none after the
-    socket's logout frame (`peer receipt`); a signal a logged-out socket sends after its frame is not relayed
-    (`relay after logout`). What B's socket takes between the 200 and its logout frame is the ruling's stated
-    limit, recorded as a reading. Both scenarios fail until the fix for D1141 lands.
+    that does not cooperate would. It states the maintainer's logout ruling of 2026-12-22, "server closes, plus
+    hook" (its decision entry arrives with the logout pull request), each part a named violation: the server
+    closes each socket (1000, `auth-logout`) within the bound after its logout frame (`close`); A delivers no
+    signal after the logout's 200 (`serving-process receipt`); B delivers none after the socket's logout frame,
+    by the order of the socket's frames (`peer receipt`); a signal a logged-out socket sends after its frame is
+    not relayed (`relay after logout`). What B's socket takes between the 200 and its logout frame is the
+    ruling's stated limit, recorded as a reading. Both scenarios fail until that pull request lands. A stale
+    socket the server closed at the handover, as the ownership view will, takes no logout frame: that close is
+    recorded and the remaining sockets are judged. Once the server closes logged-out sockets, none is open to
+    send from, and `relay after logout` is recorded as not exercised.
   - process faults (`session-process-fault-scenarios.mts`): process B, holding the session's socket, is paused past
     its lease and resumed, crashed and restarted, or partitioned from the database, and the session moves to C.
     Signals arrive at most once, a batch sent once the loss bound has passed arrives whole on the new socket, and
-    the faulted process sends nothing more to the socket it held and closes it. Until the loss bound has passed the
-    session's connect on C may be refused or held; it is made again until then. Pause-past-expiry fails today: the
-    resumed process writes frames to the socket it held, the new generation's among them, before it closes it.
-    Partition fails today: a signal from a sender on the cut-off process reaches the socket there several times.
-    The partition is a TCP relay of the proof's own between B and PostgreSQL (`proof-database-relay.mts`) that
-    refuses B, so B's reads throw; a partition in which reads hang is not covered. The managed
-    `cut-database-sessions` fault ends the sessions once and does not stop the pool reconnecting, so it sustains
-    no partition.
+    the faulted process sends nothing more to the socket it held and closes it. Until the loss bound has passed,
+    in all three, the session's connect on C may be refused or held (it is made again until then) and a batch is
+    held only to at-most-once: a restart of B proves nothing about the lease of the process that was killed.
+    Pause-past-expiry guards the fenced resume: the socket paused B held must be open at the resume, durable
+    client-state frames of the new generation must have been committed during the pause, and the socket then
+    takes no frame. It was red before 6979daa (#1225), when resumed B wrote 7 frames to it (5 signals, the new
+    generation's snapshot and event) up to 65 ms after the resume and closed it after 101 to 116 ms; it is green
+    since, with no frame and a close within 25 ms. Partition fails today, and stays red until the fix the
+    maintainer ruled its own pull request lands: a signal from a sender on the cut-off process reaches the
+    socket there several times. The partition is a TCP relay of the proof's own between B and PostgreSQL
+    (`proof-database-relay.mts`) that refuses B, so B's reads throw; a partition in which reads hang is not
+    covered. The managed `cut-database-sessions` fault ends the sessions once and does not stop the pool
+    reconnecting, so it sustains no partition.
 
   Every scenario is carried out, a setup failure is recorded apart from a property violation, and
   `session-ownership-cluster-proof.json` records the scenarios expected and, per scenario, its wall time, each
