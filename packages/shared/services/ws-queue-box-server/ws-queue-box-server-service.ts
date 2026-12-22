@@ -123,7 +123,7 @@ import {
 } from './ws-queue-box-server-dequeue-authority.ts';
 import { WsQueueBoxServerInboundAuthority } from './ws-queue-box-server-inbound-authority.ts';
 import { WsQueueBoxServerInboundDelivery } from './ws-queue-box-server-inbound-delivery.ts';
-import { WsQueueBoxServerLiveDelivery } from './ws-queue-box-server-live-delivery.ts';
+import { closeLoggedOutSessionSocket, WsQueueBoxServerLiveDelivery } from './ws-queue-box-server-live-delivery.ts';
 import {
     WsQueueBoxServerOutboundPlanning,
     type WsQueueBoxServerOutboundPhase,
@@ -1174,7 +1174,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         }
         finally {
             if (prepared.kind === 'invalidated-session') {
-                this.liveDelivery.closeInvalidatedSession(message, prepared.sessionInvalidation);
+                closeLoggedOutSessionSocket(this.socket, prepared.sessionInvalidation.sessionId);
             }
         }
     }

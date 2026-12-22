@@ -212,6 +212,19 @@ describe('WsQueueBoxClientService reconnect lifecycle', () => {
         expect(TestWebSocket.instances).toHaveLength(1);
     });
 
+    it('keeps reading replaced when a logged-out close follows the replacement on the same connection', async () => {
+        const client = new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort());
+        const service = createDefaultReconnectService(client);
+        const socket = await openInitialConnection(client);
+        service.enableReconnect();
+
+        socket.disconnect(1000, 'connection-replaced');
+        socket.disconnect(1000, 'auth-logout');
+
+        expect(service.readHealth()).toMatchObject({ reconnectEnabled: false, replaced: true });
+        expect(TestWebSocket.instances).toHaveLength(1);
+    });
+
     it('does not reconnect after an intentional service close', async () => {
         vi.useFakeTimers();
         const client = new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort());

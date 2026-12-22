@@ -1,9 +1,9 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { AL_MESSAGE_ENVELOPE_VERSION } from '@shared/al-contracts/al-contract.ts';
-import { AL_SESSION_INVALIDATION_CLOSE } from '@shared/alm/outbound/admission/al-session-invalidation-authority.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { toAppQueueCreatedBy } from '@shared/queuebox/AppQueueIdentity.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import { SESSION_INVALIDATION_CLOSE } from '@shared/websocket/is-session-invalidation-close.ts';
 
 import type { AuthMutationFacts, LogoutAuthSessionCommand } from '../auth-mutation-contracts.ts';
 
@@ -32,8 +32,8 @@ export function toAuthLogoutOutbox(
             contentType: 'application/json',
             resource: JSON.stringify({
                 sessionId: command.expected.sessionId,
-                closeCode: AL_SESSION_INVALIDATION_CLOSE.code,
-                reason: AL_SESSION_INVALIDATION_CLOSE.reason
+                closeCode: SESSION_INVALIDATION_CLOSE.code,
+                reason: SESSION_INVALIDATION_CLOSE.reason
             })
         },
         audit: { createdBy: serviceId, createdTs: command.capturedAtEpochMs }

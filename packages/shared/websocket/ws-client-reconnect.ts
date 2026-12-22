@@ -1,4 +1,3 @@
-import { AL_SESSION_INVALIDATION_CLOSE } from '../alm/outbound/admission/al-session-invalidation-authority.ts';
 import { Command } from '../cache/Command.ts';
 import {
     TryWithExhaustedError,
@@ -7,6 +6,7 @@ import {
 } from '../resilience/try-with-policy.ts';
 import type { WsQueueBoxClientService } from '../services/ws-queue-box-client-service.ts';
 import { isConnectionReplacedClose } from './is-connection-replaced-close.ts';
+import { isSessionInvalidationClose } from './is-session-invalidation-close.ts';
 import type { JsonWebSocketClient } from './json-web-socket-client.ts';
 
 export namespace WsClientReconnect {
@@ -68,9 +68,12 @@ export class WsClientReconnect {
                 {
                     onOpen: () => {},
                     onClose: (event) => {
-                        const replaced = isConnectionReplacedClose(event);
-                        if (replaced || isSessionInvalidationClose(event)) {
-                            this.reconnectStatus.replaced = replaced;
+                        if (isConnectionReplacedClose(event)) {
+                            this.reconnectStatus.replaced = true;
+                            this.disable();
+                            return;
+                        }
+                        if (isSessionInvalidationClose(event)) {
                             this.disable();
                             return;
                         }
@@ -216,9 +219,4 @@ export class WsClientReconnect {
 
         return true;
     }
-}
-
-/** Whether a close is the server's end of a logged-out session's socket, after which no ticket is issued for it. */
-function isSessionInvalidationClose(close: Pick<CloseEvent, 'code' | 'reason'>): boolean {
-    return close.code === AL_SESSION_INVALIDATION_CLOSE.code && close.reason === AL_SESSION_INVALIDATION_CLOSE.reason;
 }

@@ -37,7 +37,7 @@ test.each([
 
 test('a frame arriving after the server closed its socket gets no clock reply and reaches no message callback', async () => {
     const sent: string[] = [];
-    const dispatched: unknown[] = [];
+    const dispatched: string[] = [];
     const socket: ConnectionContext.Socket = {
         readyState: 1,
         send: (text) => sent.push(text),
@@ -46,7 +46,7 @@ test('a frame arriving after the server closed its socket gets no clock reply an
     const ws = { raw: socket } as WSContext<ConnectionContext.Socket>;
     const socketServer = new JsonWebSocketServer().onMessageDo('recorder', {
         onMessage: (_connection, message) => {
-            dispatched.push(message);
+            dispatched.push(JSON.stringify(message));
             return Promise.resolve();
         }
     });
@@ -63,5 +63,5 @@ test('a frame arriving after the server closed its socket gets no clock reply an
     await events.onMessage?.(new MessageEvent('message', { data: socketClockRequest(crypto.randomUUID()) }), ws);
     await events.onMessage?.(new MessageEvent('message', { data: '{"after":"close"}' }), ws);
 
-    assert.deepEqual({ sent, dispatched }, { sent: [], dispatched: [{ before: 'close' }] });
+    assert.deepEqual({ sent, dispatched }, { sent: [], dispatched: ['{"before":"close"}'] });
 });

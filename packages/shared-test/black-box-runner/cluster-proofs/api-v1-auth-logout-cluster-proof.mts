@@ -119,7 +119,6 @@ async function assertLogoutClusterDelivery(scenario: LogoutClusterScenario): Pro
             reason: 'auth-logout'
         });
         assert.deepEqual(target.closes, [{ code: 1000, reason: 'auth-logout' }]);
-        assert.ok(observation.answerToFrameMs <= observation.answerToCloseMs, 'B receives the notice before the close');
         const proof = await readLogoutProof(scenario.databaseUrl, requestId);
         assert.deepEqual(proof.messageId, frame.id.msgId);
         if (proof.target.kind !== 'exact-invalidated-session') {

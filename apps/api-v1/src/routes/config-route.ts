@@ -38,7 +38,7 @@ export interface ConfigRouteDependencies {
     /**
      * Closes the socket this process holds for a session whose logout has just committed, so nothing reaches it while
      * its logout frame waits to be delivered. A session whose socket is on another process is closed there, after that
-     * process writes the frame.
+     * process's attempt to write the frame.
      */
     readonly closeLoggedOutSessionSocket: (sessionId: string) => void;
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;

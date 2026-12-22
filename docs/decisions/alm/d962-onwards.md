@@ -7371,10 +7371,10 @@ option texts were the drafted options with their costs. The shortened wording sh
   enqueues through AppInbox.
 - Reason, as the question or the chosen option gives it: the three questions' own text and the picked
   options' text above.
-- Code and tests: `packages/shared/alm/outbound/admission/al-session-invalidation-authority.ts`
-  (`AL_SESSION_INVALIDATION_CLOSE`),
+- Code and tests: `packages/shared/websocket/is-session-invalidation-close.ts`
+  (`SESSION_INVALIDATION_CLOSE`, `isSessionInvalidationClose`),
   `packages/shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts`
-  (`closeInvalidatedSession`, `closeLoggedOutSessionSocket`),
+  (`sendToTargetsWithResult`, `closeLoggedOutSessionSocket`),
   `packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts`
   (`writePreparedRecipient`), `packages/shared/websocket/ws-client-reconnect.ts`,
   `apps/api-v1/src/routes/auth/register-auth-credential-mutation-routes.ts`;

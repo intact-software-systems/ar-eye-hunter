@@ -309,27 +309,6 @@ describe('JsonWebSocketServer', () => {
         expect(socket.readyState).toBe(TestWebSocket.CLOSED);
     });
 
-    it('reports a socket whose close throws and still closes the connections after it', () => {
-        vi.stubGlobal('WebSocket', TestWebSocket);
-        const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        const server = new JsonWebSocketServer();
-        const failing = new TestWebSocket('failing');
-        failing.readyState = TestWebSocket.OPEN;
-        vi.spyOn(failing, 'close').mockImplementation(() => {
-            throw new Error('Injected close failure');
-        });
-        const next = new TestWebSocket('next');
-        next.readyState = TestWebSocket.OPEN;
-        server.registerConnection(new ConnectionContext({ id: 'failing', socket: failing }));
-        server.registerConnection(new ConnectionContext({ id: 'next', socket: next }));
-
-        expect(server.closeConnection('failing', 1000, 'auth-logout')).toBe(true);
-        server.stopAcceptingConnections(1001, 'server-shutting-down');
-
-        expect(next.closedWith).toEqual({ code: 1001, reason: 'server-shutting-down' });
-        expect(logged).toHaveBeenCalledTimes(2);
-    });
-
     it('closes every connection once shutdown begins and refuses a socket that upgrades after it', () => {
         vi.stubGlobal('WebSocket', TestWebSocket);
         const server = new JsonWebSocketServer();

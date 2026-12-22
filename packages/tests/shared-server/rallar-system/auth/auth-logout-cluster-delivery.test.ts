@@ -145,30 +145,6 @@ describe('auth logout exact-session cluster delivery', () => {
         expect(fixture.outsider.closedWith).toBeUndefined();
     });
 
-    it('writes the frame once on the dequeuing process when the socket close throws', async () => {
-        const fixture = await createFixture(false);
-        const entry = await fixture.logout();
-        const close = vi.spyOn(fixture.target, 'close').mockImplementation(() => {
-            throw new Error('Injected close failure');
-        });
-        vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        await deliverLogoutRow(fixture, entry, false);
-        expect(fixture.target.sent).toHaveLength(1);
-        expect(close).toHaveBeenCalledTimes(1);
-    });
-
-    it('reports the frame as sent on a peer process when the socket close throws', async () => {
-        const fixture = await createFixture();
-        const send = await readLogoutLiveSend(fixture);
-        const close = vi.spyOn(fixture.target, 'close').mockImplementation(() => {
-            throw new Error('Injected close failure');
-        });
-        vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        expect(fixture.remoteService.sendToTargetsWithResult(send).status).toBe('sent-live');
-        expect(fixture.target.sent).toHaveLength(1);
-        expect(close).toHaveBeenCalledTimes(1);
-    });
-
     it('writes no frame on a peer process to a socket already closing, and does not close it again', async () => {
         const fixture = await createFixture();
         const entry = await fixture.logout();

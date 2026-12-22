@@ -1,16 +1,12 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { resolveALMessageEffectiveExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { validateALOutboundRecipientScope } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
-import {
-    AL_SESSION_INVALIDATION_CLOSE,
-    validateALSessionInvalidationMessage,
-    type ALSessionInvalidationAuthority
-} from '../../alm/outbound/admission/al-session-invalidation-authority.ts';
 import type { ALOutboundMessageRuntime } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import type { StateScope } from '../../api/state-types.ts';
 import { hasServerPushedViewTopic } from '../../api/views/view-invalidation.ts';
 import { Either } from '../../resilience/Either.ts';
 import { toError } from '../../resilience/to-error.ts';
+import { SESSION_INVALIDATION_CLOSE } from '../../websocket/is-session-invalidation-close.ts';
 import type { EncodedJsonWebSocketMessage, JsonWebSocketServer } from '../../websocket/json-web-socket-server.ts';
 import { requiresWsQueueBoxServerRecipientScope } from './scope/requires-ws-queue-box-server-recipient-scope.ts';
 import { resolveWsQueueBoxServerProvenScope } from './scope/resolve-ws-queue-box-server-recipient-scope.ts';
@@ -106,34 +102,11 @@ export class WsQueueBoxServerLiveDelivery {
     }
 
     /**
-     * A send that carries a session invalidation closes that session's socket after its write attempt, whatever the
-     * attempt did (D1141).
+     * Unicast scope is recipient policy, not proof that a local recipient exists. A send that carries a session
+     * invalidation closes that session's socket after its write attempt, whatever the attempt did (D1141): the
+     * authority is the one just validated, and a refused or expired send has returned before it.
      */
     sendToTargetsWithResult(input: WsServerLiveSendInputDto): WsServerLiveSendResult {
-        const result = this.sendToLiveRecipients(input);
-        if (input.sessionInvalidation !== undefined) {
-            this.closeInvalidatedSession(input.message, input.sessionInvalidation);
-        }
-        return result;
-    }
-
-    /**
-     * Closes the socket this process holds for the session `message` logs out, whether or not the logout frame was
-     * written to it (D1141). A message that is not the invalidation's own logout row closes nothing, and neither does
-     * an invalidation past its expiry, the session's own, after which the row is no longer delivered either.
-     */
-    closeInvalidatedSession(message: ALMessage, sessionInvalidation: ALSessionInvalidationAuthority): void {
-        if (
-            validateALSessionInvalidationMessage(message, sessionInvalidation).length > 0 ||
-            sessionInvalidation.expiresAtMs <= this.#clock.nowMs()
-        ) {
-            return;
-        }
-        closeLoggedOutSessionSocket(this.#socket, sessionInvalidation.sessionId);
-    }
-
-    /** Unicast scope is recipient policy, not proof that a local recipient exists. */
-    private sendToLiveRecipients(input: WsServerLiveSendInputDto): WsServerLiveSendResult {
         const { message } = input;
         if (validateLiveSendAuthority(input).length > 0) {
             return noRecipientResult(message);
@@ -143,6 +116,18 @@ export class WsQueueBoxServerLiveDelivery {
         if (expiresAtMs !== undefined && expiresAtMs <= this.#clock.nowMs()) {
             return toLiveSendResult(message, [], { sentCount: 0, failures: [], expired: true });
         }
+        const result = this.sendToLiveRecipients(input, expiresAtMs);
+        if (input.sessionInvalidation !== undefined) {
+            closeLoggedOutSessionSocket(this.#socket, input.sessionInvalidation.sessionId);
+        }
+        return result;
+    }
+
+    private sendToLiveRecipients(
+        input: WsServerLiveSendInputDto,
+        expiresAtMs: number | undefined
+    ): WsServerLiveSendResult {
+        const { message } = input;
         const recipients = input.sessionInvalidation === undefined
             ? this.#recipientSelection.resolveLiveRecipients(input)
             : this.#targetResolution.resolveCapturedSessionRecipients(message, [input.sessionInvalidation.sessionId]);
@@ -396,11 +381,11 @@ export class WsQueueBoxServerLiveDelivery {
 
 /**
  * The one close a logged-out session's socket gets on this process (D1141); a session with no socket here closes
- * nothing. It checks no authority: its caller holds the session's own logout row, as `closeInvalidatedSession` does,
+ * nothing. It checks no authority: its caller holds the session's own logout row, validated against its invalidation,
  * or the committed result of that session's logout.
  */
 export function closeLoggedOutSessionSocket(socket: JsonWebSocketServer, sessionId: string): void {
-    socket.closeConnection(sessionId, AL_SESSION_INVALIDATION_CLOSE.code, AL_SESSION_INVALIDATION_CLOSE.reason);
+    socket.closeConnection(sessionId, SESSION_INVALIDATION_CLOSE.code, SESSION_INVALIDATION_CLOSE.reason);
 }
 
 function noRecipientResult(message: ALMessage): WsServerLiveSendResult {

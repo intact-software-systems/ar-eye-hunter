@@ -1,4 +1,5 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
+import { SESSION_INVALIDATION_CLOSE } from '../../../websocket/is-session-invalidation-close.ts';
 import {
     decodeALAdmissionNumber,
     decodeALAdmissionRecord,
@@ -14,9 +15,6 @@ export interface ALSessionInvalidationAuthority {
     readonly issuedAtMs: number;
     readonly expiresAtMs: number;
 }
-
-/** The close the logout frame names, and the one the server gives the session's socket (D1141). */
-export const AL_SESSION_INVALIDATION_CLOSE = Object.freeze({ code: 1000, reason: 'auth-logout' } as const);
 
 export function decodeALSessionInvalidationAuthority(value: unknown): ALSessionInvalidationAuthority {
     const authority = decodeALAdmissionRecord(value, [
@@ -57,8 +55,8 @@ export function validateALSessionInvalidationMessage(
             message.payload.resource ===
                 JSON.stringify({
                     sessionId: authority.sessionId,
-                    closeCode: AL_SESSION_INVALIDATION_CLOSE.code,
-                    reason: AL_SESSION_INVALIDATION_CLOSE.reason
+                    closeCode: SESSION_INVALIDATION_CLOSE.code,
+                    reason: SESSION_INVALIDATION_CLOSE.reason
                 })
         ? []
         : ['Logout row differs from its exact session invalidation'];

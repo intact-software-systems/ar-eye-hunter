@@ -406,7 +406,11 @@ paths:
         - $ref: '#/components/parameters/XRequestId'
       tags: [Auth]
       summary: Logout current session
-      description: Revokes the authenticated server-side auth session.
+      description: |
+        Revokes the authenticated server-side auth session and closes its
+        WebSocket with close code `1000` and reason `auth-logout`: at once on
+        the API process that answered, and after the attempt to deliver the
+        session's logout notice on any other process that holds the socket.
       security:
         - bearerAuth: []
           clientIdHeader: []
