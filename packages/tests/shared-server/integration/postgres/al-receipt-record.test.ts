@@ -168,6 +168,76 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rec
             { verb: 'select', transaction: null }
         ]);
     }, 60_000);
+
+    // Pins what one `end` costs and that it is one fenced transaction: the head, the confirmations by prefix and the
+    // work slot in three autocommit reads, then the head's conditional update and the `AL_RECEIPT_ENDED` work row's
+    // insert in one transaction; seven round trips with BEGIN and COMMIT, whatever the number of recipients. A change
+    // that adds a statement or a transaction to every `end`, or moves a write out of the transaction, shows here.
+    it('ends a complete head in one transaction and a pinned number of round trips', async () => {
+        const scope = await createScope();
+        const recipients = ['r1', 'r2', 'r3'];
+        const opening = toOpening(scope, recipients);
+        const [a] = scope.instances;
+        expect((await a.record.open(opening)).right).toBeDefined();
+        for (const recipientPeerId of recipients) {
+            expect((await a.record.count({ ...opening, recipientPeerId, kind: 'confirmed' })).right).toBeDefined();
+        }
+        const { log } = scope.recorded;
+        log.statements.splice(0);
+        log.transactions = 0;
+
+        const ended = await scope.recorded.record.end(opening);
+
+        expect(ended.right?.phase).toBe('complete');
+        expect(log.transactions).toBe(1);
+        expect(log.statements.map(toRecordedPostgresStatementShape)).toEqual([
+            { verb: 'select', transaction: null },
+            { verb: 'select', transaction: null },
+            { verb: 'select', transaction: null },
+            { verb: 'update', transaction: 1 },
+            { verb: 'insert', transaction: 1 }
+        ]);
+        expect(log.statements.filter(({ transaction }) => transaction !== null).map(({ rowCount }) => rowCount))
+            .toEqual([1, 1]);
+    }, 60_000);
+
+    // The fence: an `end` that read the head open while another's `end` was written but uncommitted waits on the
+    // head's row, finds its revision moved and rolls back as a conflict. Its transaction holds the conditional update
+    // that matched no row and nothing else, so no second work row; an `end` after that reads the ended head and opens
+    // no transaction at all.
+    it('writes nothing for an end that loses the head\'s fence, or that finds the head ended', async () => {
+        const scope = await createScope();
+        const opening = toOpening(scope, ['r1']);
+        const [a] = scope.instances;
+        expect((await a.record.open(opening)).right).toBeDefined();
+        expect((await a.record.count({ ...opening, recipientPeerId: 'r1', kind: 'confirmed' })).right).toBeDefined();
+        const { log } = scope.recorded;
+        log.statements.splice(0);
+        log.transactions = 0;
+
+        const race = await racePastHeldCommit({
+            hold: scope.held.hold,
+            startHeld: () => scope.held.record.end(opening),
+            startRaced: () => scope.recorded.record.end(opening),
+            blockedAfterMs: BLOCKED_AFTER_MS
+        });
+
+        expect(race.raced).toBe('blocked');
+        expect(race.heldResult.right?.phase).toBe('complete');
+        expect(race.racedResult.left).toEqual({ kind: 'conflict' });
+        const written = log.statements.filter(({ transaction }) => transaction !== null);
+        expect(written.map(toRecordedPostgresStatementShape)).toEqual([{ verb: 'update', transaction: 1 }]);
+        expect(written.map(({ rowCount }) => rowCount)).toEqual([0]);
+        log.statements.splice(0);
+
+        expect((await scope.recorded.record.end(opening)).left).toEqual({ kind: 'conflict' });
+
+        expect(log.transactions).toBe(1);
+        expect(log.statements.map(toRecordedPostgresStatementShape)).toEqual([
+            { verb: 'select', transaction: null },
+            { verb: 'select', transaction: null }
+        ]);
+    }, 60_000);
 });
 
 /**
