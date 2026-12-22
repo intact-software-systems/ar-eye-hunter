@@ -316,7 +316,7 @@ async function writeClosedGeneration(
     { connect, reason }: ClosedGeneration
 ): Promise<void> {
     input.socketServer.expectedConnections.release(connect.expected);
-    await enqueueGenerationEnd(async () => {
+    await enqueueGenerationEnd('disconnect', async () => {
         await input.appClientInboxService.enqueueAuthorisedWsClientDisconnect(
             toGenerationDisconnect(input, connect, reason)
         );
@@ -345,7 +345,7 @@ async function writeUnwrittenConnectResponse(
     if (written?.right?.status === 'inactive') {
         return toInactiveGenerationResponse(context);
     }
-    await enqueueGenerationEnd(async () => {
+    await enqueueGenerationEnd('connect abandon', async () => {
         await input.appClientInboxService.enqueueAuthorisedWsClientConnectAbandon({
             ...toGenerationDisconnect(input, connect, 'websocket-connect-failed'),
             ticketDigest: connect.enqueue.ticketDigest,
@@ -371,12 +371,15 @@ function toGenerationDisconnect(
     };
 }
 
-async function enqueueGenerationEnd(enqueue: () => Promise<void>): Promise<void> {
+async function enqueueGenerationEnd(
+    command: 'disconnect' | 'connect abandon',
+    enqueue: () => Promise<void>
+): Promise<void> {
     try {
         await enqueue();
     }
     catch (error) {
-        console.error('WebSocket generation disconnect could not be enqueued', error);
+        console.error(`WebSocket generation ${command} could not be enqueued`, error);
     }
 }
 

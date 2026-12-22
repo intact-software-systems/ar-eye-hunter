@@ -81,11 +81,11 @@ describe('ws lifecycle service', () => {
     // Each close ends only the generation it names and releases that generation's holder record, so none stands in for
     // another, in whichever order the session's sockets started.
     it.each([
-        { waiting: 'generation-1', waitingStart: 1_000, closing: 'generation-2', closingStart: 1_001 },
-        { waiting: 'generation-2', waitingStart: 1_001, closing: 'generation-1', closingStart: 1_000 }
+        { waiting: CLOSE_FACTS, closing: NEWER_CLOSE_FACTS },
+        { waiting: NEWER_CLOSE_FACTS, closing: CLOSE_FACTS }
     ])(
-        'still writes a close waiting on a scheduled retry when another generation of its session closes ($waiting waits)',
-        async ({ waiting, waitingStart, closing, closingStart }) => {
+        'still writes a close waiting on a scheduled retry when another generation of its session closes ($waiting.generationId waits)',
+        async ({ waiting, closing }) => {
             const scheduled: Array<() => Promise<void>> = [];
             silenceCloseFailureLogs();
             const disconnectStores = [failsToStore];
@@ -96,17 +96,24 @@ describe('ws lifecycle service', () => {
                 scheduled
             });
 
-            closeLifecycleSocket(callbacks, waiting, waitingStart);
+            closeLifecycleSocket(callbacks, waiting.generationId, waiting.generationStartedAtEpochMs);
             await flushLifecycle();
             expect(scheduled).toHaveLength(1);
-            closeLifecycleSocket(callbacks, closing, closingStart);
+            closeLifecycleSocket(callbacks, closing.generationId, closing.generationStartedAtEpochMs);
             await flushLifecycle();
             await scheduled.shift()?.();
 
-            expect(enqueuedFor(effects, waiting).map(([command]) => command))
-                .toEqual(['group-cleanup', 'client-disconnect', 'group-cleanup', 'client-disconnect']);
-            expect(enqueuedFor(effects, closing).map(([command]) => command)).toEqual(['group-cleanup', 'client-disconnect']);
-            expect(effects.released.map((released) => released.generationId)).toEqual([closing, waiting]);
+            expect(enqueuedFor(effects, waiting.generationId)).toEqual([
+                ['group-cleanup', waiting],
+                ['client-disconnect', waiting],
+                ['group-cleanup', waiting],
+                ['client-disconnect', waiting]
+            ]);
+            expect(enqueuedFor(effects, closing.generationId)).toEqual([
+                ['group-cleanup', closing],
+                ['client-disconnect', closing]
+            ]);
+            expect(effects.released).toEqual([closing, waiting]);
             expect(runtime.getPendingCloseCount()).toBe(0);
         }
     );
