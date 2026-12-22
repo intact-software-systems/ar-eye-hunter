@@ -7632,6 +7632,275 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer in person, 2026-12-22, by four question cards of the coordinating session,
   relayed by it; #1232.
 
+### D1152
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1135 (the first tab follows the same user's newer session), whose consequence this
+  states.
+- Question: as the coordinating session showed it on a question card: "When the same user signs in
+  again in a second tab, "Follow quietly" (D1135, #1222) makes the first tab follow to the new
+  session, so both tabs share one session and only one can be connected at a time. The other shows
+  signed in but receives nothing until the app reconnects it. You accepted one live tab per session
+  on 2026-12-05, but the limits page does not say a second login leads there. In browser runs, AR
+  Eye Hunter's default build is not affected (each tab keeps its own login); the black-box app is,
+  because it shares the login across tabs, which is also the platform's default. Other apps with
+  account login were not checked. Is that consequence intended?"
+- Options, word for word, in the order shown:
+  - "Yes, state it (Recommended)": "One sentence on the limits page, written in the limits pull
+    request that is already starting. No code change."
+  - "Yes, and tell the app": "The sentence, plus a separate pull request so the replaced tab gets a
+    signal apps already listen to. Today only the connection status and lifecycle event show it. Not
+    designed or measured."
+  - "No, keep both tabs live": "A followed tab would keep its own session instead of sharing one.
+    This changes your "Follow quietly" ruling and needs its own design and evidence first."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Yes, state it
+  (Recommended)". The limits page's entry on a tab whose connect another tab of the session replaced
+  says so, under "Delivery and repeats".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1240.
+
+### D1153
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: none. The maintainer's earlier answer of the same day, for the claim and release
+  notices of #1229 only, is recorded with that pull request.
+- Question: as the coordinating session put it on a question card: "On `main`, two incoming paths
+  already send a PostgreSQL NOTIFY outside AppInbox: the RTC signal relay (when the recipient is
+  connected to another API process) and live WebSocket publications to other processes. NOTIFY writes
+  no row. I checked: neither the direct-write registry, its check, nor the AppInbox service reference
+  mentions NOTIFY, so nothing says whether it is allowed. Today you ruled on it once, for #1229's
+  claim and release notices only ("NOTIFY only"). How should NOTIFY be treated from here?"
+- Options, word for word, in the order shown:
+  - "State the rule once (Recommended)": "Write into the AppInbox service reference that a NOTIFY
+    which writes no row is not a database write under the rule, and list the paths that use it, the
+    two existing ones included. New ones then need no ruling. Documents only, its own small pull
+    request."
+  - "Record, rule each one": "List the two existing paths in the registry as found and keep asking you
+    for every new NOTIFY on an incoming path. The check could be extended to fail on an unlisted one;
+    that cost is not measured."
+  - "Leave it": "No record. #1229's notices stand on their own ruling, and the next NOTIFY raises the
+    same question again."
+- Decision: the maintainer, 2026-12-22: "State the rule once (Recommended)". The rule and the list
+  stand in "Writes outside AppInbox" of the canonical service reference. Worded by the coordinating
+  session, not said by the maintainer: a statement that writes a row and notifies is a database write
+  for its row, and a change that adds a path adds it to the list.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `.agents/skills/rallar-code-writing/references/convergent-service-writing.md`. The
+  list was read from every caller of the notification port in `packages/shared-server` and
+  `apps/api-v1/src`; no code or test changes.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session.
+
+### D1157
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1148 (what counts toward the criteria).
+- Question: as the coordinating session showed it on a question card: "ALM 1.0's second criterion says
+  no silent loss is known in the 1.0 modes, and that every remaining item is "either closed or
+  printed in a limits page an application developer reads". The limits page in #1240 has 30 entries
+  marked "Stated; not ruled": described to developers, but never accepted by you. At least 2 of them
+  are in sections outside 1.0. Do such entries satisfy the criterion? Some are harmless, such as a
+  retry ending one try early. Others describe a message that is lost or held back, for example: an
+  unordered WebSocket send without a receipt that the server refuses for capacity is lost, with only
+  an error on the wire to show it. I read the entries' text; I have not sorted all 30."
+- Options, word for word, in the order shown:
+  - "Printed counts, except losses (Recommended)": "Being printed is enough for entries where nothing
+    is lost or stuck. Any entry that says a 1.0 message can be lost, repeated or held back needs your
+    ruling first. The session sorts them and I bring you that shorter list."
+  - "Printed is enough": "Follows the second sentence as written; no more rulings needed for it. Known
+    losses could then ship without you having accepted each one."
+  - "Every entry needs a ruling": "All that apply to 1.0 come to you, up to 28. Strictest, and the
+    slowest."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Printed counts, except
+  losses (Recommended)". No criterion's wording changes. The sort is in section 1 of
+  `plans/active/alm-v1-production-readiness.md`: of the 30, two were already ruled with A7, one is
+  stated in the API reference and loses nothing, two are outside 1.0, three lose, repeat or hold
+  nothing, and 22 need a ruling.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1240.
+
+### D1160
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1157 (which entries need a ruling), D1120, D1126, D1129.
+- Question: eight question cards of the coordinating session, each quoted word for word below, on the
+  limits page's entries that can lose, repeat or hold back a 1.0 message.
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session. Every case on the cards
+  is a stated limit for 1.0, fourteen entries in all, except D1126's four: card C was put again with
+  its facts corrected, and the second answer, "Accept (2), prove (1) (Recommended)", replaces the
+  first. Those four stay "Stated; not ruled" until all of them are run end to end, on plain RTC and
+  with the fallback; then the question is put again.
+- Not covered: the two WS-server ordering entries (D1159), R18, R7, and a gap renewal that comes
+  after the first-hop wait ran out, which was on no card and shared an entry with card E's case.
+- What the review of #1240 found on the first card C as the cards were answered: the test it names for
+  the failed departure covers a relay's drain; the failed departure was only read, and its entry
+  states no lost frame. More exactly than the card says, the hand-over to WebSocket is inferred for
+  one of the four cases under (1) and not checked for the other three. Nothing on card F was found
+  wrong.
+- Reason, as each chosen option gives it: its text below.
+- Code and tests: none.
+- Source: the maintainer's answers of 2026-12-22 to eight question cards of the coordinating session,
+  relayed by it; #1240.
+
+Card A, refused for capacity:
+
+> Second ruling. An application sends a WebSocket message without asking for a receipt and without
+> ordering, and the server refuses it because it is over capacity. The transport does not send it
+> again, so the message is lost. The only trace is an "overloaded" reply on the wire that the
+> application is not shown. An ordered message is repaired when the next one arrives, and a message
+> sent with a receiver receipt is not affected. A unit test of the client's retry rules passed
+> today; the loss itself was read from the documentation and that test, not reproduced against an
+> overloaded server. No fix is designed. Is this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limit (Recommended)": "Sending without a receipt means not being told. The page
+>     already says to ask for a receiver receipt when a message must arrive. No code."
+>   - "Tell the application": "The message stays lost, but the application learns that it was
+>     refused. Needs its own design and pull request; cost not measured."
+>   - "Retry it": "The transport sends it again after a refusal. This adds load to a server that is
+>     already over capacity; cost not measured."
+> - Answer: "Yes, stated limit (Recommended)".
+
+Card B, an outage backlog out of order:
+
+> Next ruling. After an RTC outage, a sender resends its backlog of an ordered conversation out of
+> order. The receiver waits 7 to 10.5 s for each missing message, then skips it and refuses the late
+> copy. The application is told of every skip. In two earlier hosted runs only 12 and 20 of 66
+> messages were delivered; those were not repeated today. Fixes exist in #1214 and #1216 but are
+> paused under D1129, because no production browser sends ordered room messages over RTC today. Is
+> this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limit (Recommended)": "Stays on the limits page while the pause stands. The
+>     paused fixes are kept, and the limit is removed if they are resumed. The loss is large but
+>     never silent."
+>   - "Resume the fixes for 1.0": "Lifts the pause on this item. First step: bring both up to date
+>     with main and re-measure. Remaining work is not estimated."
+>   - "Re-measure first": "Repeat the outage locally on today's main, then I ask again with current
+>     figures. A local run is not the hosted setup."
+> - Answer: "Yes, stated limit (Recommended)".
+
+Card C, D1126's four and the leaving relay's two:
+
+> Next ruling: messages missed over RTC while a room's layout changes. The member who misses one
+> isn't told. (1) A member newly placed behind a relaying member can miss a message sent around that
+> moment. This applies to sends with a receipt; the sender's receipt runs out, and the "RTC with
+> WebSocket fallback" mode then hands the message to WebSocket. Both are partly inferred, not run.
+> Tests that pin the four cases passed today. (2) A relaying member whose departure fails, or that
+> leaves while the room is still connecting, can cost the members behind it live frames until the
+> next layout. The test for the failed departure passed today; the other case was only read. No fix
+> is written for either, and no cost is measured. Is this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limits (Recommended)": "A crashing relay already has the same kind of accepted
+>     limit. Someone who must know a message arrived asks for a receipt and reads its result."
+>   - "Accept (2), prove (1)": "Live frames are accepted. For (1), a session runs all four cases end
+>     to end to show that the sender is told and that the fallback delivers; then I ask again."
+>   - "Fix before 1.0": "Needs a design for each case, and possibly storage changes at the relay.
+>     Not estimated. The criterion waits."
+> - Answer: "Yes, stated limits (Recommended)". Replaced by the answer below.
+
+Card C again, with its facts corrected; this answer replaces the first:
+
+> You accepted messages missed during an RTC layout change as stated limits, but my question had
+> facts wrong. Corrected: (1) When a new layout moves an existing member behind a relaying member,
+> it can miss a message that was sent with a receipt. The member isn't told; the sender's receipt
+> runs out in one case by inference. I said the fallback mode then delivers it over WebSocket: that
+> is inferred for one of the four cases and unchecked for the other three. On plain RTC the message
+> is simply missed. Tests pin the four cases themselves. (2) A relaying member that leaves while the
+> room is still connecting can cost members behind it live frames. This was only read. A failed
+> departure loses nothing by itself, and the test I cited does not cover it. Does your answer stand?
+>
+> - Options:
+>   - "Accept (2), prove (1) (Recommended)": "Live frames are accepted as a limit. A session runs
+>     all four cases end to end, on plain RTC and with the fallback, to show what the sender is told
+>     and what is delivered. Then I ask about (1) again. #1240 does not wait."
+>   - "Stands: both are limits": "The page says plainly that delivery through the fallback is not
+>     verified."
+>   - "Fix before 1.0": "Needs a design for each case; not estimated. The criterion waits."
+> - Answer: "Accept (2), prove (1) (Recommended)".
+
+Card D, a copy admitted twice:
+
+> Next ruling: the same message can be handed to an application twice without it being told, in two
+> more cases. (1) A repeated copy arrives marked with a different storage setting than the first.
+> (2) The message uses the memory-only setting, and the repeat reaches another API server or a page
+> that has reloaded. You already accept that delivery is "at least once", and the limits page tells
+> developers to ignore repeats by message id. These two cases come from reading the code; neither
+> was run, and no fix is written. Is this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limits (Recommended)": "Same rule for developers as every other repeat. A fix for
+>     (2) would mean storing something for messages whose sender chose memory only."
+>   - "Run both first": "A session proves both cases and how often they happen on a normal
+>     reconnect, then I ask again."
+>   - "Fix before 1.0": "Needs a design; cost not measured. The criterion waits."
+> - Answer: "Yes, stated limits (Recommended)".
+
+Card E, one receiver's repair budget:
+
+> Next ruling: one receiver can use up the retries for everyone. When a receiver of an ordered
+> message with receipts asks for a repair more than 4 times (the default), the sender ends the
+> message for all receivers. Another receiver still waiting for a retry can then miss it. The sender
+> is told, with the result "repair-exhausted"; the receiver that missed it isn't told by this
+> ending. This was read in the code, not run, and no fix is written. Is this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limit (Recommended)": "The sender knows the message did not reach everyone and
+>     can send again. The budget exists so one faulty receiver cannot make a sender resend forever."
+>   - "Run it first": "A session shows how easily one slow or faulty receiver causes this in a room,
+>     and what the others miss; then I ask again."
+>   - "Separate budgets": "End only the receiver that asked too often and keep retrying for the
+>     others. Changes how a message ends; needs a design, cost not measured."
+> - Answer: "Yes, stated limit (Recommended)".
+
+Card F, six rare cases, several could be ticked:
+
+> Last ruling in this set: six rare cases. Tick any that should NOT simply be a stated limit for ALM
+> 1.0; tick nothing but the last option to accept all. No fix has been designed for the first three.
+> For slow releases a direction is named (an ordered read in the store), not measured. By reading,
+> no application uses proxy rules, so I leave that sixth case with the accepted ones: a publication
+> can be allowed or refused differently than such a rule would decide.
+>
+> - Options:
+>   - "Unreadable stored chat": "When a browser's saved conversation record is damaged, held
+>     messages are dropped. The app usually gets a "conversation broken" notice, but in some cases
+>     none. You already ruled the drop itself. Its unit test passed today."
+>   - "Departed member or tab takeover": "A member who left can still send without a word that it
+>     was refused, unless it asked for a receipt. Or a message that did go out reads "expired" after
+>     another tab takes over. The takeover test passed today; the departure was read."
+>   - "Slow or late delivery": "Work from a stopped worker can be picked up one lease late.
+>     Releasing 254 widely spaced held messages took 7 to 8 s in memory; a browser's rate limit
+>     gives about 60 at most, 0.2 to 0.4 s."
+>   - "None: accept all (Recommended)": "All six become stated limits for 1.0. The limits page
+>     already describes each one."
+> - Answer: "None: accept all (Recommended)".
+
+Card G, a dead tab's message, asked on its own after the six:
+
+> One case was missing from the rulings you just gave. A browser tab dies while its application is
+> handling a held message, and no other tab runs until the stored message expires. The next tab then
+> tells the application that the message expired, although the handler may already have run. An
+> application that reacts by asking for or redoing that work can process the message twice. This was
+> read in the code, not run; no fix is written. Is this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limit (Recommended)": "The page says that "expired" here means the outcome is
+>     unknown, so the handler must tolerate a repeat, as for any other delivery."
+>   - "Run it first": "A session reproduces it in a real browser and shows what the application
+>     sees, then I ask again."
+>   - "Correct the notice": "The next tab says "unknown" instead of "expired" when the message had
+>     been taken by a handler. Whether what is stored allows that is not checked; cost not
+>     measured."
+> - Answer: "Yes, stated limit (Recommended)".
+
 ### D1162
 
 - Date: 2026-12-22
@@ -7671,3 +7940,33 @@ option texts were the drafted options with their costs. The shortened wording sh
   `tests/playwright/rallar-black-box/browser-rtc-accepted-lane-burst.spec.ts`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
+
+### D1165
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1152 (a second login in a second tab), whose browser run found this; D1135.
+- Question: as the coordinating session relayed it from its question card: "When a user switches to
+  another browser tab and comes back, Rallar has disconnected the page and it is no longer in its
+  room. Is that acceptable for ALM 1.0?" The card gave the run's figures: disconnected in 13 of 13
+  runs, 15 to 80 ms after hiding; the next operation connects in 0.2 to 0.9 s; the first room send
+  after returning lost in 5 of 5 runs, and in 3 of 3 with no second login; joining the room again
+  worked in 5 of 5.
+- Options, word for word, in the order shown:
+  - "State it, offer the part (Recommended)": "The limits page says what happens and what to do. Apps
+    can use the shared part being built, documented as the standard way back, and choose when to
+    rejoin. Nothing changes for apps that do not use it."
+  - "Rejoin automatically": "Rallar itself reconnects and re-enters the room for every app on return.
+    Needs its own design: which room, what if it is gone, and two windows taking turns. Not measured;
+    delays 1.0."
+  - "Stay connected while hidden": "The page would keep receiving in the background. Browsers slow
+    down hidden pages, so the clock and message deadlines need a redesign. Not measured; delays 1.0."
+  - "Only state it": "The limits page explains it; each app writes its own recovery."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "State it, offer the
+  part (Recommended)". The entry stands under "Carriers" on the limits page. It names the shared part
+  as the standard way back once #1246 is on `main`.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none here; the part is planned for #1246 and was not in its pushed commits when this was
+  written. The run's scripts are not kept.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1240.

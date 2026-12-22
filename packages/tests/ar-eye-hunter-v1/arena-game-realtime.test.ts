@@ -56,6 +56,7 @@ import type { GameRealtimeMessage, PlayerPose } from '../../../apps/ar-eye-hunte
 import { ArenaDirectorOfferAnswers } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-offer-answers.ts';
 import { ArenaDirectorStateRecovery } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-state-recovery.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { createLiveArenaSnapshotFixture } from './live-arena-snapshot-fixture.ts';
 
 interface PickupSnapshotFixture {
     readonly snapshot: ArenaSnapshot;
@@ -862,7 +863,7 @@ describe('arena game realtime acceptance and egress', () => {
             nowMs: Date.now,
             ...createSettledArenaOfferState(),
             arenaMatchRef: { current: undefined },
-            arenaSnapshotRef: { current: undefined },
+            ...createLiveArenaSnapshotFixture(undefined),
             roomIdRef: { current: 'arena-1' },
             isCurrentNetworkGeneration: () => true,
             acceptDirectorOutput: () => {},
@@ -876,7 +877,6 @@ describe('arena game realtime acceptance and egress', () => {
             acceptPickup: () => {},
             acceptPlayerHit: () => {},
             setActiveEvent: () => {},
-            setArenaSnapshot: () => {},
             setRemoteEvents: () => {}
         };
         input.arenaMatchRef.current = createArenaMatchRuntime(input, 1, 'arena-1');
@@ -934,7 +934,7 @@ describe('arena game realtime acceptance and egress', () => {
             nowMs: () => fixture.nowEpochMs,
             ...createArenaOfferState(),
             arenaMatchRef: { current: undefined },
-            arenaSnapshotRef: { current: fixture.snapshot },
+            ...createLiveArenaSnapshotFixture(fixture.snapshot),
             roomIdRef: { current: 'arena-1' },
             isCurrentNetworkGeneration: () => networkEnabled,
             acceptDirectorOutput: () => {},
@@ -944,7 +944,6 @@ describe('arena game realtime acceptance and egress', () => {
             acceptPickup: () => {},
             acceptPlayerHit: () => {},
             setActiveEvent: () => {},
-            setArenaSnapshot: () => {},
             setRemoteEvents: () => {}
         };
         input.arenaMatchRef.current = createArenaMatchRuntime(input, 1, 'arena-1');
@@ -970,13 +969,12 @@ describe('arena game realtime acceptance and egress', () => {
         expect(publishedSnapshots).toEqual([]);
     });
 
-    it.each(['snapshot', 'hit', 'pickup'] as const)('keeps deferred %s publication out of a replacement runtime', async (kind) => {
+    it.each(['snapshot', 'hit', 'pickup'] as const)('keeps deferred and late %s publication out of a replacement runtime', async (kind) => {
         const fixture = acceptedIntentFixture(kind === 'snapshot' ? 'hit' : kind, Date.now());
         let networkEnabled = true;
-        let snapshot: ArenaSnapshot | undefined = fixture.snapshot;
         let activeEvent = fixture.snapshot.activeEvent;
         let events = fixture.snapshot.events;
-        const pendingSnapshots: SetStateAction<ArenaSnapshot | undefined>[] = [];
+        const live = createLiveArenaSnapshotFixture(fixture.snapshot);
         const pendingActiveEvents: SetStateAction<typeof activeEvent>[] = [];
         const pendingEvents: SetStateAction<typeof events>[] = [];
         const input: ArenaMatchRuntimeInput = {
@@ -984,7 +982,7 @@ describe('arena game realtime acceptance and egress', () => {
             nowMs: () => fixture.nowEpochMs,
             ...createArenaOfferState(),
             arenaMatchRef: { current: undefined },
-            arenaSnapshotRef: { current: fixture.snapshot },
+            ...live,
             roomIdRef: { current: 'arena-1' },
             isCurrentNetworkGeneration: () => networkEnabled,
             acceptDirectorOutput: () => {},
@@ -994,7 +992,6 @@ describe('arena game realtime acceptance and egress', () => {
             acceptPickup: () => {},
             acceptPlayerHit: () => {},
             setActiveEvent: (update) => pendingActiveEvents.push(update),
-            setArenaSnapshot: (update) => pendingSnapshots.push(update),
             setRemoteEvents: (update) => pendingEvents.push(update)
         };
         input.arenaMatchRef.current = createArenaMatchRuntime(input, 1, 'arena-1');
@@ -1002,61 +999,60 @@ describe('arena game realtime acceptance and egress', () => {
         if (!config?.onSnapshot || !config.onIntent) {
             throw new Error('The arena runtime did not install its incoming callbacks.');
         }
-        if (kind === 'snapshot') {
-            const event: ArenaEvent = {
-                id: 'previous-room-event',
-                kind: 'spawn-eye',
-                source: 'director',
-                startsAtEpochMs: fixture.nowEpochMs,
-                expiresAtEpochMs: fixture.nowEpochMs + 4000,
-                revision: fixture.snapshot.revision
-            };
-            await config.onSnapshot(
-                createRallarGameEnvelope({
-                    protocol: 'ar-eye-hunter.v1',
-                    kind: 'snapshot',
-                    roomRef: { applicationId: 'ar-eye-hunter', workspaceId: 'players', groupId: 'arena-1' },
-                    senderId: 'peer-1',
-                    senderGenerationId: 'generation-' + ('peer-1'),
-                    seq: 1,
-                    directorEpoch: 1,
-                    sentAtEpochMs: fixture.nowEpochMs,
-                    payload: { ...fixture.snapshot, activeEvent: event, events: [event] }
-                })
-            );
-        }
-        else {
-            await config.onIntent(
-                createRallarGameEnvelope({
-                    protocol: 'ar-eye-hunter.v1',
-                    kind: 'intent',
-                    roomRef: { applicationId: 'ar-eye-hunter', workspaceId: 'players', groupId: 'arena-1' },
-                    senderId: 'peer-1',
-                    senderGenerationId: 'generation-' + ('peer-1'),
-                    seq: 1,
-                    directorEpoch: 1,
-                    sentAtEpochMs: fixture.nowEpochMs,
-                    payload: fixture.message
-                })
-            );
-        }
+        const deliver = async () => {
+            if (kind === 'snapshot') {
+                const event: ArenaEvent = {
+                    id: 'previous-room-event',
+                    kind: 'spawn-eye',
+                    source: 'director',
+                    startsAtEpochMs: fixture.nowEpochMs,
+                    expiresAtEpochMs: fixture.nowEpochMs + 4000,
+                    revision: fixture.snapshot.revision
+                };
+                await config.onSnapshot?.(
+                    createRallarGameEnvelope({
+                        protocol: 'ar-eye-hunter.v1',
+                        kind: 'snapshot',
+                        roomRef: { applicationId: 'ar-eye-hunter', workspaceId: 'players', groupId: 'arena-1' },
+                        senderId: 'peer-1',
+                        senderGenerationId: 'generation-' + ('peer-1'),
+                        seq: 1,
+                        directorEpoch: 1,
+                        sentAtEpochMs: fixture.nowEpochMs,
+                        payload: { ...fixture.snapshot, activeEvent: event, events: [event] }
+                    })
+                );
+            }
+            else {
+                await config.onIntent?.(
+                    createRallarGameEnvelope({
+                        protocol: 'ar-eye-hunter.v1',
+                        kind: 'intent',
+                        roomRef: { applicationId: 'ar-eye-hunter', workspaceId: 'players', groupId: 'arena-1' },
+                        senderId: 'peer-1',
+                        senderGenerationId: 'generation-' + ('peer-1'),
+                        seq: 1,
+                        directorEpoch: 1,
+                        sentAtEpochMs: fixture.nowEpochMs,
+                        payload: fixture.message
+                    })
+                );
+            }
+        };
+        await deliver();
         networkEnabled = false;
         const replacement = toArenaSnapshot(createInitialArenaState(12, fixture.nowEpochMs), 'replacement', fixture.nowEpochMs);
-        snapshot = replacement;
         activeEvent = undefined;
         events = [];
-        input.arenaSnapshotRef.current = replacement;
+        live.setArenaSnapshot(replacement);
         input.roomIdRef.current = 'replacement';
-        for (const update of pendingSnapshots) {
-            snapshot = typeof update === 'function' ? update(snapshot) : update;
-        }
+        await deliver();
         for (const update of pendingActiveEvents) {
             activeEvent = typeof update === 'function' ? update(activeEvent) : update;
         }
         for (const update of pendingEvents) {
             events = typeof update === 'function' ? update(events) : update;
         }
-        expect(snapshot).toBe(replacement);
         expect(input.arenaSnapshotRef.current).toBe(replacement);
         expect(activeEvent).toBeUndefined();
         expect(events).toEqual([]);
