@@ -250,14 +250,15 @@ and it has no status list.
   stays unconfirmed the recipient waits on it, until the receipt's retry budget
   or deadline; over a layout that does not place the recipient, no hop gets a
   retried copy for it until a layout places it.
-- An RTC `receiver` or `leader` resend through a relay that answers it from no
-  row as a counted recipient (its first layout gave it no children) reaches no
-  child a newer layout places below it: the relay sends its own ACK only, and
-  the receipt ends `receipt-exhausted` (inferred) (#1210, D1126; limits page).
-- A relay that takes a new parent's copy after its recorded parent left does
-  not widen its row to the hops a newer layout places below it, so under
-  `receiver` and `leader` a session placed there is not served by that copy
-  (#1210, D1126; limits page).
+- An RTC `receiver` or `leader` resend does not reach a session a newer layout
+  places two hops below a relay, under a child that already confirmed: the relay
+  passes it to nobody, and the receipt ends `receipt-exhausted` (#1245, D1161).
+- A resend that reaches a relay after the volatile lane's 60 s sweep released
+  the message's envelope is passed to no session a newer layout placed below the
+  relay (#1245, D1161; found, not ruled).
+- A member that lost its own first copy and moves below a former sibling gets
+  no resend: the relay's stored first copy names it visited (#1245, D1161;
+  found, not ruled).
 - A relay that passes the origin's resend of a message its own receipt already
   ended on to a session a newer layout placed below it sends the copy only: it
   opens no receipt of its own, so it never retries toward that session itself;
