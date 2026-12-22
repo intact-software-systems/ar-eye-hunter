@@ -1,4 +1,5 @@
 import { Either } from '@shared/resilience/Either.ts';
+import type { ALOutboundAdmittedConnection } from '../../alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
 import type { ALAccountViewAuthority } from '../../alm/outbound/admission/al-outbound-scope-authority.ts';
 
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
@@ -110,6 +111,8 @@ export namespace WsQueueBoxServerOutboundPlanning {
         readonly admittedAudience: readonly string[] | undefined;
         /** The generations a granted topic's router captured for its admitted sessions; absent for every other message. */
         readonly admittedConnectionGenerationIds: Readonly<Record<string, string>> | undefined;
+        /** The connections a producer's proof admitted the audience on; absent when it named none. */
+        readonly admittedConnections?: Readonly<Record<string, ALOutboundAdmittedConnection>>;
         /**
          * Whether this attempt's dequeue re-checked `admittedAudience`. Not read at `immediate`: that audience is the
          * one the admission just captured.
@@ -439,6 +442,7 @@ function toCapturedAuthority(
     return {
         ...(request.admittedAudience === undefined ? {} : { admittedAudience: request.admittedAudience }),
         admittedConnectionGenerationIds: request.admittedConnectionGenerationIds,
+        ...(request.admittedConnections === undefined ? {} : { admittedConnections: request.admittedConnections }),
         ...(request.accountView === undefined ? {} : { accountView: request.accountView }),
         ...(request.sessionInvalidation === undefined ? {} : { sessionInvalidation: request.sessionInvalidation }),
         ...(request.recipientScope === undefined ? {} : { recipientScope: request.recipientScope }),

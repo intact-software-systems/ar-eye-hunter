@@ -32,6 +32,7 @@ import {
     applyALOutboundCapturedPolicy,
     captureALOutboundPolicy,
     decodeALOutboundCapturedPolicy,
+    decodeALOutboundSentMessage,
     type ALStoredOutboundMessage
 } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import { ALOutboundCapturedPolicyTiming } from '@shared/alm/outbound/admission/al-outbound-captured-policy-timing.ts';
@@ -41,6 +42,7 @@ import {
     toALOutboundIdentityKey,
     toALOutboundMessageReference
 } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
+import type { ALOutboundDispatchPlan } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
@@ -62,8 +64,9 @@ import { attachTestWebSocket } from '../websocket/attach-test-web-socket.ts';
 
 // Corruption scenarios deliberately replace the stored reference after the row is written; the row of a message
 // that has not ended writes no end marker.
-interface CapturedAudienceStoredMessage extends Omit<ALStoredOutboundMessage, 'reference' | 'ended'> {
+interface CapturedAudienceStoredMessage extends Omit<ALStoredOutboundMessage, 'reference' | 'ended' | 'policy'> {
     reference: ALStoredOutboundMessage['reference'];
+    policy: ALStoredOutboundMessage['policy'];
 }
 
 interface CapturedAudienceFixture {
@@ -743,6 +746,76 @@ describe('captured outbound audience read', () => {
             .rejects.toBeInstanceOf(ALAdmissionCorruptionError);
     });
 });
+
+describe('admitted connections of a captured outbound policy', () => {
+    const admittedConnections = { 'session-a': { generationId: 'generation-a', generationVersion: 2 } };
+    const decode = (policy: object) => () => decodeALOutboundCapturedPolicy(JSON.parse(JSON.stringify(policy)));
+
+    it('decodes a stored policy naming the connection of an admitted session, alone and inside its sent row', async () => {
+        const fixture = await createFixture(['session-a', 'session-b']);
+        const policy = { ...fixture.stored.policy, admittedConnections };
+
+        expect(decodeALOutboundCapturedPolicy(JSON.parse(JSON.stringify(policy)))).toEqual(policy);
+        const row = JSON.parse(JSON.stringify({ ...fixture.stored, policy }));
+        expect(decodeALOutboundSentMessage(row, fixture.message.id.msgId).policy).toEqual(policy);
+        fixture.stored.policy = policy;
+        expect(await fixture.store.readCapturedPolicy(fixture.message, fixture.entry)).toEqual(policy);
+    });
+
+    it('captures no admitted connections from a plan that carries none', async () => {
+        const fixture = await createFixture(['session-a']);
+        const captured = captureALOutboundPolicy(toPlan(fixture.message, ['session-a']));
+
+        expect(captured).toStrictEqual(fixture.stored.policy);
+        expect(Object.keys(captured)).not.toContain('admittedConnections');
+    });
+
+    it('captures the admitted connections a plan carries, and a plan the captured policy is applied to carries them', async () => {
+        const fixture = await createFixture(['session-a', 'session-b']);
+        const plan = toPlan(fixture.message, ['session-a', 'session-b']);
+        const captured = captureALOutboundPolicy({ ...plan, admittedConnections });
+
+        expect(captured).toStrictEqual({ ...fixture.stored.policy, admittedConnections });
+        expect(captureALOutboundPolicy(applyALOutboundCapturedPolicy(plan, captured))).toStrictEqual(captured);
+    });
+
+    it('a captured policy narrowed to one session keeps that session\'s admitted connection alone, or none', async () => {
+        const stored = (await createFixture(['session-a', 'session-b'])).stored.policy;
+        const policy = { ...stored, admittedConnections };
+
+        expect(toWsQueueBoxServerHeldSessionPolicy(policy, 'session-a'))
+            .toStrictEqual({ ...policy, admittedAudience: ['session-a'] });
+        expect(toWsQueueBoxServerHeldSessionPolicy(policy, 'session-b'))
+            .toStrictEqual({ ...stored, admittedAudience: ['session-b'] });
+        expect(decode(toWsQueueBoxServerHeldSessionPolicy(policy, 'session-b'))).not.toThrow();
+    });
+
+    it('refuses a stored policy whose admitted connections name a session outside the admitted audience', async () => {
+        const fixture = await createFixture(['session-a', 'session-b']);
+        const outside = { 'session-c': admittedConnections['session-a'] };
+        expect(decode({ ...fixture.stored.policy, admittedConnections: outside }))
+            .toThrow(new TypeError('Persisted AL section has unknown fields'));
+    });
+
+    it('refuses admitted connections on a stored policy that freezes no audience', async () => {
+        const { admittedAudience: _audience, ...withoutAudience } = (await createFixture(['session-a'])).stored.policy;
+        expect(decode(withoutAudience)).not.toThrow();
+        expect(decode({ ...withoutAudience, admittedConnections }))
+            .toThrow(new TypeError('Admitted connections require a frozen audience'));
+    });
+
+    it('refuses admitted connections together with account-view authority', async () => {
+        const { admittedAudience: _audience, ...withoutAudience } = (await createFixture(['session-a'])).stored.policy;
+        const accountView = { ...withoutAudience, accountView: { version: 1, principalId: 'alice' } };
+        expect(decode(accountView)).not.toThrow();
+        expect(decode({ ...accountView, admittedConnections }))
+            .toThrow(new TypeError('Account-view authority cannot carry scoped, session or frozen audience authority'));
+    });
+});
+
+function toPlan(msg: ALMessage, admittedAudience: readonly string[]): ALOutboundDispatchPlan<never> {
+    return { msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [], admittedAudience };
+}
 
 async function createFixture(
     admittedAudience: readonly string[] | undefined,
