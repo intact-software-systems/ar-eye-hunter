@@ -7513,7 +7513,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   is sent after a reconnect is the kept drawing, under the new join. A drawing is refused only
   when the board has no place for it: the player is told and it is not sent again. After any other
   failure it stays kept, no later drawing or Undo of its player overtakes it, and the player's Ready
-  waits for it. A drawing still under the pen is not kept. While the host saves, it answers a joined guest only from the round it last published.
+  waits for it. A drawing still under the pen is not kept. While the host saves, it answers a joined
+  guest only from the round it last published.
 - Reason, as the chosen option gives it: the option's own text above.
 - Code and tests: `apps/dropworks/src/multiplayer/`;
   `packages/tests/dropworks/multiplayer/workshop-kept-strokes.test.ts`, and
