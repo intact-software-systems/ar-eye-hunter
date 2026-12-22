@@ -7186,10 +7186,11 @@ option texts were the drafted options with their costs. The shortened wording sh
 
 - Date: 2026-12-22
 - Status: In force
-- Other entries: applies the condition of the readiness plan's decision 13 (the rung's go-ahead is asked again
+- Other entries: for fault 1 on a `live` point, adds a reconnect bound and a void rule to the ruling of 2026-11-27
+  named M2 in the campaign document, which stands for the loss fault; applies the condition of the readiness plan's decision 13 (the rung's go-ahead is asked again
   "when the workload family runs hosted and the hosted fault step exists") without changing it; settles which of
   two texts holds for the ruling of 2026-11-27 named M1 in the campaign document.
-- Question: six questions on ALM 1.0's hosted proof chain (the readiness plan's rows 12, 13, 14 and 17), each put
+- Question: seven questions on ALM 1.0's hosted proof chain (the readiness plan's rows 12, 13, 14 and 17), each put
   to the maintainer on a question card by the coordinating session and relayed by it, in this order.
   1. "ALM 1.0's hosted proof chain (rows 12, 13, 14, 17: hosted prerequisites, hosted runs, the fault step and
      first rung of about 14 hosted runs, measured capacity) is serial and cannot start: row 12 needs a host secret
@@ -7223,6 +7224,13 @@ option texts were the drafted options with their costs. The shortened wording sh
      layout is then whatever the last rollout left (a leftover key from another run would change it). The API has
      a per-room topology config route the conformance lane already uses, readable and settable by the room owner.
      Not verified: that the rung's recipe can carry that step and assert a response field."
+  7. "First rung, fault 1 (one API replica stopped for 30 s, over rtc and rtc-with-ws-fallback): which rule judges
+     a run? Read in the texts: the rung's workload sends `live` frames only. Your ruling M2 replaced the 45 s
+     recovery window for `live` with a delivery claim (over rtc, every admitted frame arrives, once) and kept the
+     45 s rule for receipted workloads; it was worded for the loss fault. As written, a fault-1 run then passes
+     with no time by which a dropped session must be back, and passes trivially if no session sat on the stopped
+     replica (about 5 of 15 land on each by chance). Not verified: what a stopped replica does to a room's RTC
+     traffic at all; only the hosted run shows it."
 - Options: as shown, in the order shown.
   1. "Prepare, ask me again (Recommended)", shown as: a session does everything row 12 allows without the secret
      (the Metered ICE check, runner capacity, the exact secret and steps needed, the run list and cost for rows 13
@@ -7255,10 +7263,17 @@ option texts were the drafted options with their costs. The shortened wording sh
      but the rung measures a pinned layout, not what a real room gets by default." "Key in the manifest": "As
      manifests 10, 12, 19 and 23 do. Pins the result against a future change of the default; costs an 8-second
      full production restart before each of the 16 runs."
+  7. "Live claim plus a reconnect bound (Recommended)": "Pass when every admitted frame arrives once, AND every
+     session whose socket dropped is connected again within 45 s of the replica being healthy, AND at least one
+     session dropped. A run where none dropped is void and rerun. Needs the browser's reconnect times in the
+     result (to be verified) and the clock offset (planned)." "Live claim only": "As M2 reads: every admitted
+     frame arrives once. Simplest; says nothing about reconnect time and can pass without touching any session."
+     "Add a receipted point": "A new receipted workload point for fault 1 so the 45 s rule applies as originally
+     written. More build before the rung."
 - Decision: the maintainer, 2026-12-22, by their own pick on each card: 1. "Prepare, ask me again (Recommended)".
   2. "Build first, no hosted run yet (Recommended)". 3. "Three carriers, 16 runs (Recommended)". 4. "Drop it for
   the rung (Recommended)". 5. "Pose, 1,867 bytes (Recommended)". 6. "Defaults, checked at the start
-  (Recommended)". No hosted run is dispatched under this entry; the rung's go-ahead and the two guidance
+  (Recommended)". 7. "Live claim plus a reconnect bound (Recommended)". No hosted run is dispatched under this entry; the rung's go-ahead and the two guidance
   runs are asked again together once the listed parts are built and proven locally.
 - Reason, as the question or the chosen option gives it: the texts above. For 2, the coordinating session gave the
   production restarts as its reason for recommending the first option.
