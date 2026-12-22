@@ -1,6 +1,6 @@
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import '../setup-browser-indexeddb.ts';
-import { act, createElement } from 'react';
+import { act, createElement, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { expect, vi } from 'vitest';
 
@@ -195,12 +195,15 @@ export namespace ArenaRuntimeTestHarness {
 
 export class ArenaRuntimeTestHarness {
     current: ArenaConnection | undefined;
+    /** Runs when React has committed an arena snapshot and has not yet run that commit's effects. */
+    onSnapshotCommit: ((snapshot: ArenaSnapshot | undefined) => void) | undefined;
     private mounted: ArenaRuntimeTestHarness.Mounted | undefined;
 
     reset(): void {
         arenaRoomEntry.stop();
         arenaRoomEntry.cancel();
         this.current = undefined;
+        this.onSnapshotCommit = undefined;
         vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
             if (String(input).endsWith('/tournament')) {
                 return Response.json(null);
@@ -227,7 +230,9 @@ export class ArenaRuntimeTestHarness {
         this.mounted = { root, container };
         const owner = this;
         function Harness() {
-            owner.current = useRallarArena();
+            const connection = useRallarArena();
+            owner.current = connection;
+            useLayoutEffect(() => owner.onSnapshotCommit?.(connection.arenaSnapshot), [connection.arenaSnapshot]);
             return null;
         }
         await act(async () => root.render(createElement(Harness)));
