@@ -72,6 +72,7 @@ const TIMED_COMMAND: ClientMutationCommand = {
         eventId: 'event-timed',
         commandHash: `sha256:${'a'.repeat(64)}`,
         attemptCount: 1,
+        inboxRowNumber: 1,
         expireAtEpochMs: 2_000,
         disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
     },

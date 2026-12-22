@@ -34,7 +34,8 @@ it('fails closed without consuming corrupt digest-key ticket rows', async () => 
                 sessionId: 'session-1',
                 clientId: 'client-1',
                 issuedAtEpochMs: now,
-                expiresAtEpochMs: now + 1_000
+                expiresAtEpochMs: now + 1_000,
+                generationVersion: 1
             })
         },
         {
@@ -247,7 +248,8 @@ it('persists only ticket digests and canonical ticket records', async () => {
         clientId: 'client-1',
         sessionId: 'session-1',
         issuedAtEpochMs: 1_000,
-        expiresAtEpochMs: Date.now() + 60_000
+        expiresAtEpochMs: Date.now() + 60_000,
+        generationVersion: 1
     });
 
     const persisted = [...runtime.data.values()]

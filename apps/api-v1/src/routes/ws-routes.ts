@@ -12,6 +12,7 @@ import {
     type ToAuthorisedWsClientDisconnectEnqueueInput
 } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
 import type { AuthorisedWsClientMutationResult } from '@shared-server/rallar-system/client-state/inbox/client-state-inbox-result-codec.ts';
+import { resolveAuthorisedWsConnectGenerationVersion } from '@shared-server/rallar-system/client-state/inbox/resolve-authorised-ws-connect-generation-version.ts';
 import { type GroupPresenceSessionCleanupAppInboxPayload } from '@shared-server/rallar-system/group-state/presence/group-presence-session-cleanup-app-inbox-payload.ts';
 import type { RallarWsLifecycleCloseInput } from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
@@ -100,8 +101,13 @@ async function upgradeAuthorisedWebSocket(
     });
     input.socketServer.expectedConnections.expect(connect.expected);
     const written = await writeAuthorisedWsConnect(input, connect);
-    if (written?.right?.status === 'ok') {
-        return await registerAuthorisedWebSocket(context, input, { connect, guestSocket: guest.guestSocket });
+    const generationVersion = resolveWrittenGenerationVersion(connect, written);
+    if (generationVersion !== undefined) {
+        return await registerAuthorisedWebSocket(context, input, {
+            connect,
+            generationVersion,
+            guestSocket: guest.guestSocket
+        });
     }
     input.socketServer.expectedConnections.release(connect.expected);
     return await writeUnwrittenConnectResponse(context, input, { connect, written });
@@ -214,15 +220,34 @@ async function writeAuthorisedWsConnect(
     }
 }
 
+/**
+ * The version a written connect gave this connection. Undefined for every connect that must register no socket: one
+ * that was not written, and one whose result does not name this generation as its session's active one.
+ */
+function resolveWrittenGenerationVersion(
+    connect: AuthorisedWsConnect,
+    written: Either<AppInboxFailure, AuthorisedWsClientMutationResult> | undefined
+): number | undefined {
+    const result = written?.right;
+    return result?.status === 'ok'
+        ? resolveAuthorisedWsConnectGenerationVersion(result, {
+            sessionId: connect.expected.id,
+            generationId: connect.generation.generationId
+        })
+        : undefined;
+}
+
 interface RegisterSocketConnection {
     readonly connect: AuthorisedWsConnect;
+    /** The version the committed connect gave this generation, kept with the socket's generation facts. */
+    readonly generationVersion: number;
     readonly guestSocket?: RoomGuestSocket;
 }
 
 async function registerAuthorisedWebSocket(
     context: Context,
     input: RegisterWsRoutesInput,
-    { connect, guestSocket }: RegisterSocketConnection
+    { connect, generationVersion, guestSocket }: RegisterSocketConnection
 ): Promise<Response> {
     if (context.req.raw.signal.aborted) {
         return await writeClosedGenerationResponse(context, input, { connect, reason: 'websocket-upgrade-abandoned' });
@@ -240,11 +265,10 @@ async function registerAuthorisedWebSocket(
                 guestSocket
             })
         );
-        rememberAuthorisedWsConnection(
-            connect.expected.id,
-            connect.generation.generationId,
-            toAuthorisedWsClientConnection(connect.enqueue)
-        );
+        rememberAuthorisedWsConnection(connect.expected.id, connect.generation.generationId, {
+            connection: toAuthorisedWsClientConnection(connect.enqueue),
+            generationVersion
+        });
         // Bun answers the upgrade itself; the 101 keeps the request's timing and trace on the upgrade path.
         return new Response(null, { status: 101 });
     }

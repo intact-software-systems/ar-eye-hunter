@@ -22,6 +22,10 @@ import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgre
 import { assertClientMutationMatchesRecompute } from '@shared-test/shared-server/assert-client-mutation-matches-recompute.ts';
 
 import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/client-state/test-disconnected-session-retention.ts';
+import {
+    readTestInboxRowNumber,
+    withTestTicketGenerationVersion
+} from '../../../../packages/tests/shared-server/rallar-system/client-state/test-inbox-row-number.ts';
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from '../api-v1-test-ws-outbound-admission-namespace.ts';
 
@@ -121,12 +125,13 @@ async function preparePGliteClientEvent(
             wsOutboundAdmissionNamespace: API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
             eventId,
             attemptCount: 1,
+            inboxRowNumber: readTestInboxRowNumber(commandInput.commandId),
             expireAtEpochMs: FUTURE_MS,
             disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
         },
         toClientMutationIssuedSessionAuthority(authority, scope, operation)
     );
-    const read = await service.read(command);
+    const read = withTestTicketGenerationVersion(command, await service.read(command));
     const computed = computeClientMutation({ command, read });
     assertClientMutationMatchesRecompute({ command, read, computed });
     assert.deepEqual(validateClientMutationAuthorityPolicy(command, read), []);

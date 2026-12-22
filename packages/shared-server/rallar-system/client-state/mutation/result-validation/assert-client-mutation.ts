@@ -1,3 +1,5 @@
+import type { ClientSession } from '@shared/api/client-types.ts';
+
 import { ClientMutationRejectedError } from '../../validation/client-mutation-rejection.ts';
 import type {
     ClientMutationCommand,
@@ -8,7 +10,10 @@ import {
     assertClientMutationCommand,
     assertClientMutationFacts
 } from '../command-validation/assert-client-mutation-command.ts';
-import { computeClientSessionGenerationVersion } from '../compute/compute-client-session-generation-version.ts';
+import {
+    isNewerClientSessionGeneration,
+    resolveClientSessionConnectGenerationVersion
+} from '../compute/compute-client-session-connect.ts';
 import { resolveClientMutationAudienceReadScope } from '../resolve-client-mutation-audience-read-scope.ts';
 import { assertClientMutationResult } from './assert-client-mutation-result.ts';
 import { assertClientPersistenceRecords } from './assert-client-persistence.ts';
@@ -122,7 +127,7 @@ function assertEffectfulClientMutation(
         throw new ClientMutationRejectedError('Invalid effectful client mutation');
     }
     assertClientPrincipalGuard(read, computed);
-    assertClientSessionGuard(read, computed);
+    assertClientSessionGuard(command, read, computed);
     assertClientInstanceGuard(read, computed);
 }
 
@@ -151,6 +156,7 @@ function assertClientPrincipalGuard(
 }
 
 function assertClientSessionGuard(
+    command: ClientMutationCommand,
     read: ClientMutationRead,
     computed: Extract<ClientMutationComputed, { outcome: 'write'; }>
 ): void {
@@ -173,15 +179,26 @@ function assertClientSessionGuard(
     ) {
         throw new ClientMutationRejectedError('Client session guard differs');
     }
-    const expectedGenerationVersion = read.session?.value.generationId === session.generationId
-        ? read.session.value.generationVersion
-        : computeClientSessionGenerationVersion({
-            sessionGenerationVersion: read.session?.value.generationVersion ?? null,
-            guardGenerationVersion: read.guardGenerationVersion
-        });
-    if (session.generationVersion !== expectedGenerationVersion) {
+    if (!isCausalClientSessionGeneration(command, read, session)) {
         throw new ClientMutationRejectedError('Client session generation is not causal');
     }
+}
+
+/** A written session keeps its stored generation's version; only a connect opens another, and only a newer one. */
+function isCausalClientSessionGeneration(
+    command: ClientMutationCommand,
+    read: ClientMutationRead,
+    session: ClientSession
+): boolean {
+    const stored = read.session?.value;
+    if (stored?.generationId === session.generationId) {
+        return session.generationVersion === stored.generationVersion;
+    }
+    if (command.operation !== 'connectSession' && command.operation !== 'connectAuthorisedWsSession') {
+        return false;
+    }
+    return session.generationVersion === resolveClientSessionConnectGenerationVersion(command, read) &&
+        (stored === undefined || isNewerClientSessionGeneration(session.generationVersion, stored));
 }
 
 function assertClientInstanceGuard(

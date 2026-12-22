@@ -13,10 +13,12 @@ export type IssuedWebSocketTicket = Readonly<{
     clientId: string;
     issuedAtEpochMs: number;
     expiresAtEpochMs: number;
+    /** The version of the connection generation that consumes this ticket; a later ticket holds a greater one. */
+    generationVersion: number;
 }>;
 
 export type IssuedAgentSessionTicket =
-    & IssuedWebSocketTicket
+    & Omit<IssuedWebSocketTicket, 'generationVersion'>
     & Readonly<{
         agentId: string;
     }>;

@@ -244,7 +244,8 @@ const TICKETED_WS_OPERATIONS: ApiV1RouteInstallerOperations<ApiV1RouteInstallerR
         sessionId: 'session-1',
         clientId: 'player',
         issuedAtEpochMs: 1,
-        expiresAtEpochMs: Number.MAX_SAFE_INTEGER
+        expiresAtEpochMs: Number.MAX_SAFE_INTEGER,
+        generationVersion: 1
     }),
     readWsConnectSession: async (sessionId) => ({
         clientId: 'player',

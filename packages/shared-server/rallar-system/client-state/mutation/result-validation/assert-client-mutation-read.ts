@@ -32,7 +32,7 @@ const CLIENT_MUTATION_READ_KEYS: readonly string[] = [
     'instance',
     'session',
     'expiredSessionEntry',
-    'guardGenerationVersion',
+    'ticketGenerationVersion',
     'snapshot',
     'receiptEvent',
     'partyMemberView',
@@ -55,9 +55,7 @@ export function assertClientMutationRead(
     assertNullableEntryValue(read.principal, 'Client principal read', validateClientPrincipal);
     assertNullableEntryValue(read.instance, 'Client instance read', validateClientInstance);
     assertNullableEntryValue(read.session, 'Client session read', validateClientSession);
-    if (read.guardGenerationVersion !== null) {
-        requirePositiveSafeInteger(read.guardGenerationVersion, 'Client mutation read guardGenerationVersion');
-    }
+    assertTicketGenerationVersionRead(command, read.ticketGenerationVersion);
     assertClientExpiredSessionAuthority({
         aggregateRef: command.aggregateRef,
         clientInstanceId: 'clientInstanceId' in command ? command.clientInstanceId : null,
@@ -234,4 +232,18 @@ function assertNullableEntryValue<T>(
     requireExactKeys(wrapped, ['entry', 'value'], label);
     validateClientRuntimeStateEntry(wrapped.entry, `${label}.entry`);
     assertValue(value.value, `${label}.value`);
+}
+
+/** Only an authorised WebSocket connect consumes a ticket, so only its read carries a ticket's generation version. */
+function assertTicketGenerationVersionRead(
+    command: ClientMutationCommand,
+    ticketGenerationVersion: number | null
+): void {
+    if (ticketGenerationVersion === null) {
+        return;
+    }
+    if (command.operation !== 'connectAuthorisedWsSession') {
+        throw new ClientMutationRejectedError('Only an authorised WebSocket connect reads a ticket generation version');
+    }
+    requirePositiveSafeInteger(ticketGenerationVersion, 'Client mutation read ticketGenerationVersion');
 }

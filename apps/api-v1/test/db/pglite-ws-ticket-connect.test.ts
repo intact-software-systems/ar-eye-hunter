@@ -270,14 +270,16 @@ test('a garbage, expired or foreign ticket for a known session is answered 401 w
             sessionId: 'other-session',
             clientId: 'other-player',
             issuedAtEpochMs: Date.now() - 1,
-            expiresAtEpochMs: FUTURE_MS
+            expiresAtEpochMs: FUTURE_MS,
+            generationVersion: 1
         });
         await fixture.sessions.putWebSocketTicket({
             ticket: 'expired-ticket',
             sessionId: SESSION.sessionId,
             clientId: SESSION.clientId,
             issuedAtEpochMs: Date.now() - 2_000,
-            expiresAtEpochMs: Date.now() - 1_000
+            expiresAtEpochMs: Date.now() - 1_000,
+            generationVersion: 2
         });
 
         for (const ticket of ['garbage-ticket', 'foreign-ticket', 'expired-ticket']) {

@@ -31,6 +31,9 @@ interface QueueEntryTestOptions {
     readonly createdTs?: Temporal.PlainDateTime;
 }
 
+/** The queue numbers its rows as the inbox does, so the first row an empty queue stores answers with number 1. */
+const FIRST_ROW = { id: '1' };
+
 describe('InMemoryQueueBox', () => {
     it.each(HANDLER_FINALIZED_SUMMARY_SCENARIOS)(
         'fences handler-finalized summary release: $name',
@@ -48,7 +51,7 @@ describe('InMemoryQueueBox', () => {
             }]);
 
             if (accepted) {
-                expect(firstValue(await release)).toEqual(current);
+                expect(firstValue(await release)).toEqual({ ...current, db: FIRST_ROW });
             }
             else {
                 await expect(release).rejects.toMatchObject({
@@ -66,8 +69,8 @@ describe('InMemoryQueueBox', () => {
             resource: JSON.stringify({ version: 2 })
         });
 
-        expect(await queue.enqueueIfAbsent(original)).toEqual(original);
-        expect(await queue.enqueueIfAbsent(replacement)).toEqual(original);
+        expect(await queue.enqueueIfAbsent(original)).toEqual({ ...original, db: FIRST_ROW });
+        expect(await queue.enqueueIfAbsent(replacement)).toEqual({ ...original, db: FIRST_ROW });
 
         const reserved = await queue.reserveEntries({ typeIds: new Set([original.typeId]), statusIds: new Set([EntityStatus.NEW]), reservationInput: 1 });
 
@@ -129,7 +132,7 @@ describe('InMemoryQueueBox', () => {
                 audit: { ...observed.audit },
                 dequeueAudit: { ...observed.dequeueAudit }
             }, replacement)
-        ).toEqual(replacement);
+        ).toEqual({ ...replacement, db: FIRST_ROW });
         expect((await queue.getItem(original.key))?.resource).toBe(replacement.resource);
 
         expect(await queue.replaceIfObserved(observed, staleReplacement)).toBeNull();

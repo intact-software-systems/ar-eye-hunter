@@ -45,6 +45,7 @@ import {
     getClientStateTestOutbox,
     restoreClientStateTestOutbox
 } from './client-state-test-transaction.ts';
+import { resolveTestInboxRowNumbers, withTestTicketGenerationVersion } from './test-inbox-row-number.ts';
 
 /** The WS outbound admission namespace every client-state test producer indexes its ordered rows under. */
 export const TEST_WS_OUTBOUND_ADMISSION_NAMESPACE = toServerWsQBoxALOutboundAdmissionNamespace('test-qbox-server');
@@ -60,6 +61,7 @@ interface ClientStateTestWriterInput {
     readonly serviceId: string;
     readonly nowEpochMs: () => number;
     readonly nextSequence: () => number;
+    readonly inboxRowNumber: (commandId: string) => number;
     readonly mutationTiming: ClientStateMutationTiming;
 }
 
@@ -107,7 +109,8 @@ export function createClientStatePhaseTestDriver(
             serviceId,
             nowEpochMs,
             mutationTiming: { sink: options.timing, serviceId },
-            nextSequence: () => ++commandSequence
+            nextSequence: () => ++commandSequence,
+            inboxRowNumber: resolveTestInboxRowNumbers(runtimeRepository)
         }),
         nextId: () => `test-client-command-${++commandSequence}`
     };
@@ -171,12 +174,13 @@ async function prepareClientStateTestMutation(
             wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
             eventId: `test-client-event:${input.commandId}:${context.nextSequence()}`,
             attemptCount: attempt,
+            inboxRowNumber: context.inboxRowNumber(input.commandId),
             expireAtEpochMs: TEST_AUTH_EXPIRES_AT_EPOCH_MS,
             disconnectedSessionRetentionMs: SYNTHETIC_CLOCK_DISCONNECTED_SESSION_RETENTION_MS
         },
         authority
     );
-    const read = await context.service.read(command);
+    const read = withTestTicketGenerationVersion(command, await context.service.read(command));
     const computed = timeClientStateMutationPhase(
         { timing: context.mutationTiming, command, operation: 'mutation.compute' },
         () => computeClientMutation({ command, read })

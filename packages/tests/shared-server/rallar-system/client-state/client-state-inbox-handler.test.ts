@@ -122,6 +122,7 @@ const CONNECTION = toAuthorisedWsClientConnection({
     }
 });
 const TICKET_DIGEST = 'alice-ticket-digest';
+const TICKET_GENERATION_VERSION = 41;
 const FAR_FUTURE_EPOCH_MS = Date.parse('9999-12-31T23:59:59.999Z');
 const CURRENT_AUDIT: AuditStamp = {
     atEpochMs: 500,
@@ -761,11 +762,15 @@ function createHandlerMutationService(
         },
         readAuthorisedWsConnect: async ({ command, ticketClaim, lifecycle }) => {
             actions.push('connect.read');
+            const ticket = await readHandlerTicket(runtimeRepository, ticketClaim.ticketDigest, options.ticketPresent ?? true);
             return {
-                ticket: await readHandlerTicket(runtimeRepository, ticketClaim.ticketDigest, options.ticketPresent ?? true),
+                ticket,
                 lifecycle: lifecycleRead(lifecycle, options.generationClosed),
                 holder: null,
-                mutation: readMutation(command)
+                mutation: {
+                    ...readMutation(command),
+                    ticketGenerationVersion: ticket.ticket?.value.generationVersion ?? null
+                }
             };
         },
         write: async (_transaction: PSqlSql, computed: ClientMutationComputedWrite) => {
@@ -796,7 +801,8 @@ async function readHandlerTicket(
         sessionId: SESSION.sessionId,
         clientId: SESSION.clientId,
         issuedAtEpochMs: SESSION.issuedAtEpochMs,
-        expiresAtEpochMs: FAR_FUTURE_EPOCH_MS
+        expiresAtEpochMs: FAR_FUTURE_EPOCH_MS,
+        generationVersion: TICKET_GENERATION_VERSION
     };
     const session: PersistedAuthSession = {
         clientId: SESSION.clientId,
@@ -860,7 +866,7 @@ function clientMutationRead(
         instance: null,
         session: null,
         expiredSessionEntry: null,
-        guardGenerationVersion: null,
+        ticketGenerationVersion: null,
         snapshot: null,
         receiptEvent: null,
         audienceObservedAtEpochMs: command.facts.nowEpochMs,
@@ -1061,7 +1067,8 @@ function createContext<Result>(
             expiryTs: NEVER_EXPIRE_TS
         },
         status: EntityStatus.RESERVED,
-        dequeueAudit: { attempts: 1 }
+        dequeueAudit: { attempts: 1 },
+        db: { id: '1' }
     };
     return {
         enqueue,

@@ -10,11 +10,15 @@ import {
     emptyRead,
     readAfterWrite,
     requireWrite,
-    sessionFrom
+    sessionFrom,
+    withInboxRowNumber
 } from './client-mutation-compute-test-fixtures.ts';
 
 // Process A's clock is ahead of process B's. The browser's session connected on A at A's 2 000 and
 // reconnects later on B, which mints 1 900. The durable connect must take B's newer generation.
+// What orders the two is the inbox row number each connect carries: A's connect is row 11, B's later one row 12.
+const OLDER_ROW_NUMBER = 11;
+const NEWER_ROW_NUMBER = 12;
 
 type ConnectCommand = Extract<ClientMutationCommand, { operation: 'connectSession' | 'connectAuthorisedWsSession'; }>;
 type DisconnectCommand = Extract<ClientMutationCommand, { operation: 'disconnectSession' | 'disconnectAuthorisedWsSession'; }>;
@@ -24,13 +28,17 @@ describe.each([
     { case: 'equal starts, newer id sorts first', olderId: 'gen-z', newerId: 'gen-0', newerStart: 2_000 }
 ])('durable session connect across processes: $case', ({ olderId, newerId, newerStart }) => {
     function connectOlder() {
-        const command = connectCommand('connect-a', olderId, 2_000) as ConnectCommand;
+        const command = withInboxRowNumber(connectCommand('connect-a', olderId, 2_000) as ConnectCommand, OLDER_ROW_NUMBER);
         return requireWrite(computeClientSessionConnect({ command, read: emptyRead(command) }));
+    }
+
+    function connectNewer(): ConnectCommand {
+        return withInboxRowNumber(connectCommand('connect-b', newerId, newerStart) as ConnectCommand, NEWER_ROW_NUMBER);
     }
 
     it('accepts the newer generation over the older one', () => {
         const older = connectOlder();
-        const reconnect = connectCommand('connect-b', newerId, newerStart) as ConnectCommand;
+        const reconnect = connectNewer();
 
         const computed = computeClientSessionConnect({ command: reconnect, read: readAfterWrite(reconnect, older) });
 
@@ -39,7 +47,7 @@ describe.each([
 
     it('leaves the newer generation active after the older generation\'s late close', () => {
         const older = connectOlder();
-        const reconnect = connectCommand('connect-b', newerId, newerStart) as ConnectCommand;
+        const reconnect = connectNewer();
         const afterReconnect = computeClientSessionConnect({ command: reconnect, read: readAfterWrite(reconnect, older) });
         const current = afterReconnect.outcome === 'write' ? afterReconnect : older;
         const lateClose = disconnectCommand('disconnect-a', olderId) as DisconnectCommand;

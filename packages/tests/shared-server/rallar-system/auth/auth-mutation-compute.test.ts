@@ -40,7 +40,8 @@ const websocketTicket = {
     sessionId: session.sessionId,
     clientId: session.clientId,
     issuedAtEpochMs: 1_001,
-    expiresAtEpochMs: 1_500
+    expiresAtEpochMs: 1_500,
+    generationVersion: 41
 } as const;
 const agentTicketCommand = {
     agentId: 'agent-1',

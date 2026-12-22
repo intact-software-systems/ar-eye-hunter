@@ -37,7 +37,8 @@ async function createTicketFixture(ticketExpiresAtEpochMs = NOW + 30_000): Promi
         sessionId: session.sessionId,
         clientId: session.clientId,
         issuedAtEpochMs: NOW - 10,
-        expiresAtEpochMs: ticketExpiresAtEpochMs
+        expiresAtEpochMs: ticketExpiresAtEpochMs,
+        generationVersion: 1
     });
     return {
         sessions,

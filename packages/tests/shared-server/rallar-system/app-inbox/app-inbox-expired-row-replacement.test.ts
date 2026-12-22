@@ -75,10 +75,11 @@ describe('AppInbox expired row replacement', () => {
             throw new Error('Expected expired client session replacement');
         }
         expect(replaced).toMatchObject({ revision: expired.revision + 1 });
-        expect(readJsonObject(replaced.value, 'Replaced client session')).toMatchObject({
-            generationId: 'generation-2',
-            generationVersion: 1
-        });
+        const seededVersion = readJsonObject(seeded.value, 'Seeded client session').generationVersion as number;
+        const replacedSession = readJsonObject(replaced.value, 'Replaced client session');
+        expect(replacedSession).toMatchObject({ generationId: 'generation-2' });
+        // The replacing connect takes its own inbox row number, a later row than the seeded connect's.
+        expect(replacedSession.generationVersion).toBeGreaterThan(seededVersion);
     });
 
     it('atomically replaces both expired auth session indexes after a CAS conflict', async () => {

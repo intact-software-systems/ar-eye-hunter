@@ -18,6 +18,7 @@ import { RuntimeStateWriteConflictError } from '@shared-server/runtime-state/opt
 import { expect, it, vi } from 'vitest';
 import { createResourceInboxTestStorage, type ResourceInboxTestStorage } from '../../queuebox/resource-inbox-test-storage.ts';
 import { TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from '../client-state/client-state-test-runtime.ts';
+import { readTestInboxRowNumber, withTestTicketGenerationVersion } from '../client-state/test-inbox-row-number.ts';
 import {
     computeValidatedViewWatch,
     createViewWatchTestRuntime,
@@ -229,13 +230,14 @@ async function prepareClientChange(
             traceId: 'watch-client-test',
             eventId: input.commandId,
             attemptCount: 1,
+            inboxRowNumber: readTestInboxRowNumber(input.commandId),
             disconnectedSessionRetentionMs: 600000
         },
         input.operation === 'expireSession'
             ? toClientMutationSystemAuthority('watch-test')
             : toClientMutationIssuedSessionAuthority(session, scope, input.operation)
     );
-    const read = await clients.read(mutationCommand);
+    const read = withTestTicketGenerationVersion(mutationCommand, await clients.read(mutationCommand));
     const mutation = computeClientMutation({ command: mutationCommand, read });
     assertClientMutationInvariants({ command: mutationCommand, read, computed: mutation });
     return { command: mutationCommand, read, mutation };

@@ -76,6 +76,10 @@ import type {
     TicketRejectedAuthorisedWsSessionResult
 } from './client-state-inbox-result-codec.ts';
 import { computeAuthorisedWsConnectRuntimeBatch } from './compute-authorised-ws-connect-runtime-batch.ts';
+import {
+    resolveAuthorisedWsConnectGenerationVersion,
+    type AuthorisedWsConnectGeneration
+} from './resolve-authorised-ws-connect-generation-version.ts';
 
 /** An authorised WebSocket disconnect's close high-water and the holder record it releases. */
 interface ClientMutationDisconnectLifecycleInput {
@@ -119,7 +123,7 @@ export type AuthorisedWsConnectOperationComputed =
 export interface InactiveAuthorisedWsConnectComputed {
     readonly outcome: 'inactive';
     /** Why the connect writes no presence; the durable result does not carry it. */
-    readonly reason: 'generation-closed' | 'holder-lease-lost';
+    readonly reason: 'generation-closed' | 'holder-lease-lost' | 'generation-superseded';
     readonly ticketConsumption: AuthWsTicketConsumption;
     readonly durableResult: InactiveAuthorisedWsSessionResult;
     readonly completion: AppInboxCompletionComputed<InactiveAuthorisedWsSessionResult>;
@@ -336,6 +340,10 @@ function computeAcceptedConnect(
         input.lifecycleRead
     );
     const durableResult = toClientStateWritten(mutation);
+    if (resolveAuthorisedWsConnectGenerationVersion(durableResult, toConnectGeneration(input)) === undefined) {
+        // A newer connection of this session is already stored: this connect opens nothing, and its socket must not stay.
+        return computeInactiveConnect(input, { reason: 'generation-superseded', ticketConsumption });
+    }
     const writes = requiresClientWrite(mutation) ? [mutation] : [];
     return {
         outcome: 'completed',
@@ -358,6 +366,10 @@ function computeAcceptedConnect(
             writes
         })
     };
+}
+
+function toConnectGeneration(input: ComputeAuthorisedWsConnectOperationInput): AuthorisedWsConnectGeneration {
+    return { sessionId: input.connection.authSession.sessionId, generationId: input.connection.generationId };
 }
 
 function computeTicketRejectedConnect(

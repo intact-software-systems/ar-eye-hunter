@@ -443,7 +443,10 @@ async function connectAccount(runtime: ApiV1Runtime, principalId: string, releas
     const native = new TestWebSocket(`ws://${principalId}`);
     native.open();
     const connection = new ConnectionContext({ id: session.sessionId, socket: native, generationId, generationStartedAtEpochMs: now });
-    rememberAuthorisedWsConnection(session.sessionId, generationId, toAuthorisedWsClientConnection({ authSession: session, generationId, input }));
+    rememberAuthorisedWsConnection(session.sessionId, generationId, {
+        connection: toAuthorisedWsClientConnection({ authSession: session, generationId, input }),
+        generationVersion: 1
+    });
     attachTestWebSocket(runtime.wsQBoxServerService.socket, connection);
     releases.push(() =>
         releaseAuthorisedWsCloseFacts({

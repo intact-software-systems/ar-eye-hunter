@@ -95,7 +95,8 @@ const commandFixtures = [
             sessionId: session.sessionId,
             clientId: session.clientId,
             issuedAtEpochMs: 1_001,
-            expiresAtEpochMs: 1_500
+            expiresAtEpochMs: 1_500,
+            generationVersion: 41
         }
     },
     {

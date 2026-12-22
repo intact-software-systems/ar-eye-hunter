@@ -190,7 +190,8 @@ function createReservedClientContext(
             expiryTs: NEVER_EXPIRE_TS
         },
         status: EntityStatus.RESERVED,
-        dequeueAudit: { attempts: 1 }
+        dequeueAudit: { attempts: 1 },
+        db: { id: '1' }
     };
     return {
         enqueue,

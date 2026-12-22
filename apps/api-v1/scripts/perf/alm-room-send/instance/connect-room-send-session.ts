@@ -36,7 +36,10 @@ export function connectRoomSendSession(input: ConnectRoomSendSessionInput): Room
         socket: input.socket,
         ...socketServer.mintConnectionGeneration({ observedAtEpochMs: connectedAtEpochMs })
     });
-    rememberAuthorisedWsConnection(sessionPeerId, connection.generationId, toConnectFacts(input, connection));
+    rememberAuthorisedWsConnection(sessionPeerId, connection.generationId, {
+        connection: toConnectFacts(input, connection),
+        generationVersion: 1
+    });
     if (socketServer.registerConnection(connection)) {
         socketServer.dispatchConnectionOpen(connection);
     }

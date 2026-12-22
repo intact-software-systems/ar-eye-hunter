@@ -594,7 +594,7 @@ async function connectAuthorisedReceiver(
 ): Promise<AuthorisedReceiver> {
     const socket = new SimulatedWebSocket('ws://receiver');
     await socket.open();
-    rememberAuthorisedWsConnection('receiver', generationId, authorisedConnectFacts(generationId));
+    rememberAuthorisedWsConnection('receiver', generationId, { connection: authorisedConnectFacts(generationId), generationVersion: 1 });
     const connection = new ConnectionContext({ id: 'receiver', socket, generationId, generationStartedAtEpochMs: 100 });
     attachTestWebSocket(fixture.server, connection);
     return { socket, connection };

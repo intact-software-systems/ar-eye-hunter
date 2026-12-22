@@ -314,9 +314,10 @@ describe('client mutation session concurrency', () => {
         expect(stored).toMatchObject({
             status: 'active',
             generationId: 'generation-2',
-            generationVersion: 2,
             connectionId: 'connection-2'
         });
+        // The reconnect took its own, later inbox row number: greater than the first generation's, not the next one.
+        expect(stored!.generationVersion).toBeGreaterThan(1);
         expect(
             (await createTestClientStateRepository(runtime).listEvents(principalRef('alice'))).filter(
                 (event) => event.eventType === 'session-expired'

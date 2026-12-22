@@ -14,7 +14,6 @@ import {
     toClientChildCandidate,
     toDefaultClientPrincipal
 } from './compute-client-mutation-state.ts';
-import { computeClientSessionGenerationVersion } from './compute-client-session-generation-version.ts';
 
 type ConnectCommand = Extract<ClientMutationCommand, { operation: 'connectSession' | 'connectAuthorisedWsSession'; }>;
 
@@ -26,11 +25,8 @@ export function computeClientSessionConnect(
     if (existing?.generationId === command.input.generationId) {
         return computeClientMutationNoOp({ command, read });
     }
-    const generationVersion = computeClientSessionGenerationVersion({
-        sessionGenerationVersion: existing?.generationVersion ?? null,
-        guardGenerationVersion: read.guardGenerationVersion
-    });
-    if (existing && !canReplaceClientSessionGeneration(command, existing, generationVersion)) {
+    const generationVersion = resolveClientSessionConnectGenerationVersion(command, read);
+    if (existing && !isNewerClientSessionGeneration(generationVersion, existing)) {
         return computeClientMutationNoOp({ command, read, persistIdempotency: false });
     }
     const principal = read.principal?.value ?? toDefaultClientPrincipal(command);
@@ -58,17 +54,27 @@ export function computeClientSessionConnect(
     });
 }
 
-function canReplaceClientSessionGeneration(
+/**
+ * The number that orders a connect among its session's connections: the version of the ticket an authorised WebSocket
+ * connect consumes, given when that ticket was issued, and an HTTP connect's own inbox row number. Both are AppInbox
+ * row numbers, so one scale orders them on every API process.
+ */
+export function resolveClientSessionConnectGenerationVersion(
     command: ConnectCommand,
-    existing: ClientSession,
-    generationVersion: number
-): boolean {
-    // An HTTP connect without an ordered generation-start fact may
-    // create an absent session, but it cannot replace a distinct generation.
-    if (command.input.connectedAtEpochMs === null) {
-        return false;
+    read: Pick<ClientMutationRead, 'ticketGenerationVersion'>
+): number {
+    if (command.operation === 'connectSession') {
+        return command.facts.inboxRowNumber;
     }
-    return generationVersion > existing.generationVersion;
+    if (read.ticketGenerationVersion === null) {
+        rejectClientMutation('Authorised WebSocket connect requires the generation version of its ticket');
+    }
+    return read.ticketGenerationVersion;
+}
+
+/** A connect replaces the stored generation only with a greater number: larger is newer, whatever any clock says. */
+export function isNewerClientSessionGeneration(generationVersion: number, stored: ClientSession): boolean {
+    return generationVersion > stored.generationVersion;
 }
 
 function toDefaultClientInstance(

@@ -21,6 +21,7 @@ import type { PersistedAuthSession } from './persisted-auth-session.ts';
 import {
     decodePersistedAgentSessionTicket,
     decodePersistedWebSocketTicket,
+    isUnversionedWebSocketTicket,
     type PersistedAgentSessionTicket,
     type PersistedWebSocketTicket
 } from './persisted-auth-ticket.ts';
@@ -50,7 +51,8 @@ export class AuthTicketPersistence extends RuntimeStateJsonStore {
             sessionId: ticket.sessionId,
             clientId: ticket.clientId,
             issuedAtEpochMs: ticket.issuedAtEpochMs,
-            expiresAtEpochMs: ticket.expiresAtEpochMs
+            expiresAtEpochMs: ticket.expiresAtEpochMs,
+            generationVersion: ticket.generationVersion
         });
         await this.putValue(
             {
@@ -239,18 +241,24 @@ export class AuthTicketPersistence extends RuntimeStateJsonStore {
     }
 
     private async readTicketSession(
-        issuedTicket: Pick<PersistedWebSocketTicket, 'sessionId' | 'clientId'>
+        issuedTicket: Pick<PersistedAgentSessionTicket, 'sessionId' | 'clientId'>
     ): Promise<PersistedAuthSession | undefined> {
         const session = await this.findSessionById(issuedTicket.sessionId);
         return session?.clientId === issuedTicket.clientId ? session : undefined;
     }
 }
 
-/** A live row of the WebSocket ticket namespace, decoded and held to the digest it was read for. */
+/**
+ * A live row of the WebSocket ticket namespace, decoded and held to the digest it was read for. A row issued before
+ * tickets carried a generation version is read as no ticket.
+ */
 export function decodeWebSocketTicketByDigestEntry(
     ticketDigest: string,
     stored: RuntimeStateEntryValue<JsonWireValue>
-): RuntimeStateEntryValue<PersistedWebSocketTicket> {
+): RuntimeStateEntryValue<PersistedWebSocketTicket> | undefined {
+    if (isUnversionedWebSocketTicket(stored.value)) {
+        return undefined;
+    }
     const value = decodePersistedWebSocketTicket(stored.value);
     if (value.ticketDigest !== ticketDigest) {
         throw new TypeError('Persisted websocket ticket digest identity differs');

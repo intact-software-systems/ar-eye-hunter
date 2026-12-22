@@ -26,6 +26,7 @@ import { assertClientMutationMatchesRecompute } from '@shared-test/shared-server
 import type { ConnectClientSessionRequest, StateScope } from '@shared/api/state-types.ts';
 import { TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from './client-state-test-runtime.ts';
 import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from './test-disconnected-session-retention.ts';
+import { withTestTicketGenerationVersion } from './test-inbox-row-number.ts';
 
 export interface PostgresClientSessionInput {
     readonly scope: StateScope;
@@ -47,6 +48,8 @@ export interface PostgresClientPhaseDriverOptions {
     readonly serviceId: string;
     readonly clientStateEventStore?: ClientStateEventStore;
     readonly writeComputed?: (computed: ClientMutationComputedWrite) => Promise<void>;
+    /** The number the inbox would give a command's row; by default the next value of the inbox's own sequence. */
+    readonly readInboxRowNumber?: () => Promise<number>;
 }
 
 type PostgresClientMutationExecutor = (
@@ -97,10 +100,14 @@ function createPostgresClientMutationExecutor(
     service: ClientStateService
 ): PostgresClientMutationExecutor {
     const attemptsByCommandId = new Map<string, number>();
+    const rowNumbersByCommandId = new Map<string, number>();
     return async (commandInput, authority) => {
         const attempt = (attemptsByCommandId.get(commandInput.commandId) ?? 0) + 1;
         attemptsByCommandId.set(commandInput.commandId, attempt);
         try {
+            const inboxRowNumber = rowNumbersByCommandId.get(commandInput.commandId) ??
+                await (options.readInboxRowNumber ?? (() => readNextInboxRowNumber(options.sql)))();
+            rowNumbersByCommandId.set(commandInput.commandId, inboxRowNumber);
             const command = toClientMutationCommand(
                 commandInput,
                 {
@@ -110,6 +117,7 @@ function createPostgresClientMutationExecutor(
                     wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
                     eventId: `postgres-client-event:${commandInput.commandId}`,
                     attemptCount: attempt,
+                    inboxRowNumber,
                     expireAtEpochMs: options.atEpochMs + 24 * 60 * 60 * 1_000,
                     disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
                 },
@@ -123,7 +131,7 @@ function createPostgresClientMutationExecutor(
                     )
                     : missingPostgresClientAuthority()
             );
-            const read = await service.read(command);
+            const read = withTestTicketGenerationVersion(command, await service.read(command));
             const computed = computeClientMutation({ command, read });
             assertClientMutationMatchesRecompute({ command, read, computed });
             const issue = validateClientMutationAuthorityPolicy(command, read)[0];
@@ -194,4 +202,9 @@ async function connectPostgresClientSession(
 
 function missingPostgresClientAuthority(): never {
     throw new Error('Issued client authority is required');
+}
+
+async function readNextInboxRowNumber(sql: PSqlSql): Promise<number> {
+    const [row] = await sql<{ row_number: string; }[]>`select nextval('trans_inbox_seq')::text as row_number`;
+    return Number(row!.row_number);
 }

@@ -237,8 +237,8 @@ export type ClientMutationRead = Readonly<{
     instance: RuntimeStateEntryValue<ClientInstance> | null;
     session: RuntimeStateEntryValue<ClientSession> | null;
     expiredSessionEntry: RuntimeStateEntry | null;
-    /** The session close guard's generation version, or null when this read took no close-guard row. */
-    guardGenerationVersion: number | null;
+    /** The generation version of the WebSocket ticket this read's connect consumes, or null when it read no ticket. */
+    ticketGenerationVersion: number | null;
     snapshot: ClientSnapshot | null;
     receiptEvent: ClientEvent | null;
     partyMemberView: PartyMemberViewRead | null;
@@ -274,6 +274,11 @@ export type ClientMutationFacts = Readonly<{
     eventId: string;
     commandHash: string;
     attemptCount: number;
+    /**
+     * The row number the inbox gave this command's row: greater for a command enqueued later, on every API process.
+     * An HTTP connect takes it as its generation's version.
+     */
+    inboxRowNumber: number;
     /**
      * When the command's idempotency record and the outbox rows it derives expire: its ingress plus
      * `finishedRetentionMs` (the contract on `MIN_APP_INBOX_FINISHED_RETENTION_MS`).

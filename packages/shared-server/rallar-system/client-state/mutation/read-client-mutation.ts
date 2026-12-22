@@ -138,17 +138,18 @@ export async function readAuthorisedWsConnectMutation(
     const [ticket, highWater, holderRecord] = companions;
     const [storedTicket] = ticket.entries;
     const [storedHolder] = holderRecord.entries;
+    const liveTicket = storedTicket
+        ? decodeWebSocketTicketByDigestEntry(ticketClaim.ticketDigest, storedTicket) ?? null
+        : null;
+    const mutation = await readClientMutationAudience(input, state, social);
     return {
-        ticket: {
-            ticket: storedTicket ? decodeWebSocketTicketByDigestEntry(ticketClaim.ticketDigest, storedTicket) : null,
-            session: authSessions.get(ticketClaim.sessionId) ?? null
-        },
+        ticket: { ticket: liveTicket, session: authSessions.get(ticketClaim.sessionId) ?? null },
         lifecycle: toWsSessionGenerationLifecycleRead(
             lifecycle,
             highWater.entries[0]?.entry ?? highWater.expiredEntries[0]
         ),
         holder: storedHolder ? decodeWsConnectionHolderRecordEntry(storedHolder.entry) : null,
-        mutation: await readClientMutationAudience(input, state, social)
+        mutation: { ...mutation, ticketGenerationVersion: liveTicket?.value.generationVersion ?? null }
     };
 }
 
@@ -178,7 +179,7 @@ async function readClientMutationAudience(
         : null;
     return {
         ...state,
-        guardGenerationVersion: null,
+        ticketGenerationVersion: null,
         receiptEvent,
         audienceObservedAtEpochMs,
         partyMemberView,

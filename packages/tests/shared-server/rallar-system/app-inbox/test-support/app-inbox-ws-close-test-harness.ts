@@ -1,9 +1,11 @@
+import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import type { ClientStateService } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
 import { createClientStateService } from '@shared-server/rallar-system/client-state/client-state-service.ts';
 import { AppClientInboxService } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts';
 import type { ToAuthorisedWsClientConnectionInput } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
+import type { AuthorisedWsClientMutationResult } from '@shared-server/rallar-system/client-state/inbox/client-state-inbox-result-codec.ts';
 import type { ClientAuthorisedWsConnectReadInput } from '@shared-server/rallar-system/client-state/mutation/client-mutation-contracts.ts';
 import { ClientStateRepository } from '@shared-server/rallar-system/client-state/persistence/client-state-repository.ts';
 import type { GroupStateService } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
@@ -13,10 +15,11 @@ import { GroupStateRepository } from '@shared-server/rallar-system/group-state/p
 import { createTestClientStateRepository, createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
-import { putAuthorisedWsTestTicket } from '../../client-state/authorised-ws-test-ticket.ts';
+import { putAuthorisedWsTestTicket, putNumberedAuthorisedWsTestTicket } from '../../client-state/authorised-ws-test-ticket.ts';
 import { TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from '../../client-state/client-state-test-runtime.ts';
 import { LIVE_WS_CONNECTION_HOLDER_LEASES, TEST_WS_CONNECTION_HOLDER_ID } from '../../client-state/connection-holder/test-support/test-ws-connection-holder.ts';
 import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from '../../client-state/test-disconnected-session-retention.ts';
@@ -58,10 +61,17 @@ export interface AppInboxWsCloseHarness {
     revokeAuthSession(): Promise<void>;
     /** Starts an upgrade's connect with a fresh ticket; it waits for its result while the test drives the queue. */
     startAuthorisedWsConnect(input: StartAuthorisedWsConnectInput): Promise<ResourceEntry>;
+    /** What the upgrade route is answered for a started connect, once the test has driven the queue past it. */
+    readAuthorisedWsConnectResult(generationId: string): Promise<Either<AppInboxFailure, AuthorisedWsClientMutationResult>>;
 }
 export interface StartAuthorisedWsConnectInput extends ToAuthorisedWsClientConnectionInput {
     /** The process holding the socket; absent when the test is not about which process holds it. */
     readonly holderId?: string;
+    /**
+     * The inbox row number of the ticket's issue, for a test that orders connections itself; absent when the ticket is
+     * issued as the connect starts, after every ticket before it.
+     */
+    readonly ticketGenerationVersion?: number;
 }
 interface AppInboxWsCloseHarnessOptions {
     readonly onRollback?: () => void;
@@ -134,6 +144,7 @@ export async function createAppInboxWsCloseHarness(
     const dependencies = { queue, results, database, clientState, groupState, authSessions };
     const { client, group } = installWsCloseReader(reader, dependencies, SERVICE_ID);
     const second = installWsCloseReader(secondReader, dependencies, SECOND_SERVICE_ID);
+    const connectResults = new Map<string, Promise<Either<AppInboxFailure, AuthorisedWsClientMutationResult>>>();
     return {
         queue,
         reader,
@@ -151,17 +162,43 @@ export async function createAppInboxWsCloseHarness(
         outboxEntries: database.outboxEntries,
         revokeAuthSession: async () => await authSessions.deleteSession(authSession),
         startAuthorisedWsConnect: async (input) => {
-            const ticketDigest = await putAuthorisedWsTestTicket(authSessions, input.authSession, `${input.generationId}-ticket`);
+            const ticketDigest = await putHarnessTicket(authSessions, input);
             const queuedKeys = new Set((await queue.readEntries()).map((entry) => JSON.stringify(entry.key)));
-            void client.writeAuthorisedWsClientConnect({
-                ...input,
-                ticketDigest,
-                holderId: input.holderId ?? TEST_WS_CONNECTION_HOLDER_ID,
-                traceId: 'trace-app-inbox-ws-close-harness'
-            });
+            connectResults.set(
+                input.generationId,
+                client.writeAuthorisedWsClientConnect({
+                    authSession: input.authSession,
+                    generationId: input.generationId,
+                    input: input.input,
+                    ticketDigest,
+                    holderId: input.holderId ?? TEST_WS_CONNECTION_HOLDER_ID,
+                    traceId: 'trace-app-inbox-ws-close-harness'
+                })
+            );
             return await waitForNewQueuedEntry(queue, queuedKeys);
+        },
+        readAuthorisedWsConnectResult: async (generationId) => {
+            const result = connectResults.get(generationId);
+            if (result === undefined) {
+                throw new Error(`No authorised connect was started for ${generationId}`);
+            }
+            return await result;
         }
     };
+}
+
+async function putHarnessTicket(
+    authSessions: AuthSessionRepository,
+    input: StartAuthorisedWsConnectInput
+): Promise<string> {
+    const ticket = `${input.generationId}-ticket`;
+    return input.ticketGenerationVersion === undefined
+        ? await putAuthorisedWsTestTicket(authSessions, input.authSession, ticket)
+        : await putNumberedAuthorisedWsTestTicket(authSessions, {
+            session: input.authSession,
+            ticket,
+            generationVersion: input.ticketGenerationVersion
+        });
 }
 
 async function waitForNewQueuedEntry(queue: TestResourceInbox, queuedKeys: ReadonlySet<string>): Promise<ResourceEntry> {

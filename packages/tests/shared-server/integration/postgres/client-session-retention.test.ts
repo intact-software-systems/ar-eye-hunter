@@ -74,11 +74,9 @@ describe('Postgres disconnected client session retention', () => {
 
             await connect(harness, { ...connection, generationId: 'newer-generation' }, harness.nowEpochMs);
             const replaced = await readStoredSession(harness, connection);
-            expect(replaced?.session).toMatchObject({
-                generationId: 'newer-generation',
-                generationVersion: 2,
-                status: 'active'
-            });
+            expect(replaced?.session).toMatchObject({ generationId: 'newer-generation', status: 'active' });
+            // The newer connection's ticket was issued later, so it holds a greater version, not the next integer.
+            expect(replaced!.session.generationVersion).toBeGreaterThan(fenced!.session.generationVersion);
             expect(replaced?.expireAtEpochMs).toBe(toSessionPurgeAfterEpochMs(connection.authSession.expiresAtEpochMs, null));
         });
     }, 60_000);

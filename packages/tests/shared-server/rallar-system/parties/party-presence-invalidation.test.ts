@@ -41,6 +41,7 @@ import { createAppInboxTestResilience } from '../app-inbox/test-support/app-inbo
 import { putAuthorisedWsTestTicket } from '../client-state/authorised-ws-test-ticket.ts';
 import { TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from '../client-state/client-state-test-runtime.ts';
 import { LIVE_WS_CONNECTION_HOLDER_LEASES, TEST_WS_CONNECTION_HOLDER_ID } from '../client-state/connection-holder/test-support/test-ws-connection-holder.ts';
+import { readTestInboxRowNumber, withTestTicketGenerationVersion } from '../client-state/test-inbox-row-number.ts';
 import {
     createRuntime,
     ref,
@@ -100,13 +101,14 @@ async function presenceFixture(storage: ResourceInboxTestStorage): Promise<Party
                 traceId: 'presence-test-trace',
                 eventId: input.commandId,
                 attemptCount: 1,
+                inboxRowNumber: readTestInboxRowNumber(input.commandId),
                 disconnectedSessionRetentionMs: 600000
             },
             input.operation === 'expireSession'
                 ? toClientMutationSystemAuthority('presence-test')
                 : toClientMutationIssuedSessionAuthority(session, ref, input.operation)
         );
-        const read = await clients.read(command);
+        const read = withTestTicketGenerationVersion(command, await clients.read(command));
         const computed = computeClientMutation({ command, read });
         assertClientMutationInvariants({ command, read, computed });
         expect(validateClientMutationAuthorityPolicy(command, read)).toEqual([]);

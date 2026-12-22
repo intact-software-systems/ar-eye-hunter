@@ -193,6 +193,7 @@ function validFacts(): ClientMutationFacts {
         eventId: 'event-1',
         commandHash: `sha256:${'0'.repeat(64)}`,
         attemptCount: 1,
+        inboxRowNumber: 1,
         expireAtEpochMs: 2_000,
         disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
     };
@@ -229,7 +230,7 @@ describe('client mutation computation determinism', () => {
             instance: null,
             session: null,
             expiredSessionEntry: null,
-            guardGenerationVersion: null,
+            ticketGenerationVersion: null,
             snapshot: null,
             receiptEvent: null,
             audienceObservedAtEpochMs: command.facts.nowEpochMs,

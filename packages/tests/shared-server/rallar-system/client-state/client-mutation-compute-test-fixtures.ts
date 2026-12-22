@@ -169,6 +169,10 @@ export function expiryCommand(
     return command({ ...input, commandId, requestId: commandId }, 8_000);
 }
 
+/** The ticket of the fixture's authorised connect was issued by inbox row 7; the connect itself is row 9. */
+export const AUTHORISED_CONNECT_TICKET_GENERATION_VERSION = 7;
+const AUTHORISED_CONNECT_INBOX_ROW_NUMBER = 9;
+
 const authorisedConnectSession: IssuedAuthSession = {
     clientId: 'alice',
     username: 'alice',
@@ -211,6 +215,7 @@ function authorisedConnectCommand(
             wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
             eventId: `event:${requestId}`,
             attemptCount: 1,
+            inboxRowNumber: AUTHORISED_CONNECT_INBOX_ROW_NUMBER,
             expireAtEpochMs: 20_000,
             disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
         },
@@ -236,7 +241,8 @@ export function authorisedConnectOperationInput(): ComputeAuthorisedWsConnectOpe
         sessionId: authSession.sessionId,
         clientId: authSession.clientId,
         issuedAtEpochMs: 1_500,
-        expiresAtEpochMs: 9_000
+        expiresAtEpochMs: 9_000,
+        generationVersion: AUTHORISED_CONNECT_TICKET_GENERATION_VERSION
     };
     const session = {
         clientId: authSession.clientId,
@@ -261,7 +267,7 @@ export function authorisedConnectOperationInput(): ComputeAuthorisedWsConnectOpe
             session: entryValue(session, 0)
         },
         command,
-        read: emptyRead(command),
+        read: { ...emptyRead(command), ticketGenerationVersion: ticket.generationVersion },
         lifecycleFacts: {
             ...identity,
             generationId: connection.generationId,
@@ -298,7 +304,7 @@ export function emptyRead(command: ClientMutationCommand): ClientMutationRead {
         instance: null,
         session: null,
         expiredSessionEntry: null,
-        guardGenerationVersion: null,
+        ticketGenerationVersion: null,
         snapshot: null,
         receiptEvent: null,
         audienceObservedAtEpochMs: command.facts.nowEpochMs,
@@ -364,6 +370,14 @@ export function sessionFrom(computed: ClientMutationComputedAppliedWrite): Clien
     return computed.session.value;
 }
 
+/** The same command as the inbox row a test names; a fixture command is row 1. A greater number is a later row. */
+export function withInboxRowNumber<Command extends ClientMutationCommand>(
+    command: Command,
+    inboxRowNumber: number
+): Command {
+    return { ...command, facts: { ...command.facts, inboxRowNumber } };
+}
+
 function command(
     input: ClientMutationCommandInput,
     nowEpochMs = 1_000
@@ -391,6 +405,7 @@ function command(
             wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
             eventId: `event:${input.commandId}`,
             attemptCount: 1,
+            inboxRowNumber: 1,
             expireAtEpochMs: 20_000,
             disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
         },
