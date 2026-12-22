@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
+import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
+import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
+import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupJoinCodeResponse } from '@shared/api/state-types.ts';
+import { getAllGroupStateSnapshots } from '@shared/repository/group-state-snapshots-repository.ts';
 
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 import { createRoomSnapshot, getRoomWorkflowMocks, resetRoomWorkflowTestRuntime } from './room-workflow-test-runtime.ts';
@@ -16,6 +20,13 @@ const runtime = getRoomWorkflowMocks();
 const scope = { applicationId: 'app-1', workspaceId: 'workspace-1' };
 const roomRef = { ...scope, groupId: 'private-room' };
 const requests: HttpRequest[] = [];
+
+type MembershipOperation = 'invite' | 'revoke' | 'rotate';
+type StoredReplacement = 'the same account\'s newer session' | 'another account\'s session';
+
+const membershipOperations: readonly MembershipOperation[] = ['invite', 'revoke', 'rotate'];
+const storedReplacements: readonly StoredReplacement[] = ['the same account\'s newer session', 'another account\'s session'];
+const interruptedOperations = membershipOperations.flatMap((operation) => storedReplacements.map((replacement) => ({ operation, replacement })));
 
 installFakeBroadcastChannelPerTest();
 
@@ -80,24 +91,30 @@ describe('private room membership through the browser facade', () => {
         expect(requests[0].body).toMatchObject({ joinCode: 'CHOSEN', expiresAtEpochMs: 99_000 });
     });
 
-    it.each(['invite', 'revoke', 'rotate'] as const)('does not publish an obsolete account result from %s', async (operation) => {
-        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
-        const snapshot = createRoomSnapshot('private-room', ['session-1']);
-        respond(() => {
-            runtime.readSession.mockReturnValue({ ...runtime.session, clientId: 'other-principal', sessionId: 'other-session' });
-            return json(operation === 'rotate' ? { joinCode: 'OBSOLETE', expiresAtEpochMs: 99_000, snapshot } : snapshot);
-        });
-        const facade = createRallarFacade();
-        const pending = operation === 'rotate'
-            ? facade.rooms.rotateJoinCode(roomRef)
-            : operation === 'revoke'
-            ? facade.rooms.revokeInvite(roomRef, 'invited-person')
-            : facade.rooms.invite(roomRef, 'invited-person');
+    it.each(interruptedOperations)(
+        'does not publish an obsolete account result from $operation when $replacement is stored',
+        async ({ operation, replacement }) => {
+            const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+            const snapshot = createRoomSnapshot('private-room', ['session-1']);
+            respond(() => {
+                runtime.readSession.mockReturnValue(toStoredReplacement(replacement));
+                return json(operation === 'rotate' ? { joinCode: 'OBSOLETE', expiresAtEpochMs: 99_000, snapshot } : snapshot);
+            });
+            const facade = createRallarFacade();
+            const authStates = observeAuthChanges(facade);
 
-        await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+            // The same account's newer session is followed, so the room fence ends the operation of the earlier one;
+            // another account's session stops the tab, which reads no session from then on (D1135).
+            await expect(startOperation(facade, operation)).rejects.toMatchObject(
+                replacement === 'the same account\'s newer session' ? { name: 'AbortError' } : { message: 'Rallar requires an auth session.' }
+            );
 
-        expect(facade.rooms.state().rooms.some((room) => room.roomId === 'private-room')).toBe(false);
-    });
+            expect(getAllGroupStateSnapshots().some((cached) => cached.group.groupId === 'private-room')).toBe(false);
+            expect(facade.rooms.state().rooms.some((room) => room.roomId === 'private-room')).toBe(false);
+            expect(requests).toHaveLength(1);
+            expect(authStates).toEqual(toExpectedAuthChanges(replacement));
+        }
+    );
 
     it('preserves a denied rotation as a failure without producing a replacement code', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
@@ -108,24 +125,55 @@ describe('private room membership through the browser facade', () => {
         expect(requests).toHaveLength(1);
     });
 
-    it.each(['invite', 'revoke', 'rotate'] as const)('stops retrying %s if the initiating account is replaced', async (operation) => {
-        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
-        respond(() => {
-            runtime.readSession.mockReturnValue({ ...runtime.session, clientId: 'other-principal', sessionId: 'other-session' });
-            return new Response('unavailable', { status: 503 });
-        });
-        const facade = createRallarFacade();
-        const options = { maxAttempts: 3 };
-        const pending = operation === 'rotate'
-            ? facade.rooms.rotateJoinCode(roomRef, options)
-            : operation === 'revoke'
-            ? facade.rooms.revokeInvite(roomRef, 'invited-person', options)
-            : facade.rooms.invite(roomRef, 'invited-person', options);
+    it.each(interruptedOperations)(
+        'stops retrying $operation if the initiating account is replaced by $replacement',
+        async ({ operation, replacement }) => {
+            const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+            respond(() => {
+                runtime.readSession.mockReturnValue(toStoredReplacement(replacement));
+                return new Response('unavailable', { status: 503 });
+            });
+            const facade = createRallarFacade();
+            const authStates = observeAuthChanges(facade);
 
-        await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
-        expect(requests).toHaveLength(1);
-    });
+            // A stopped tab disconnects, which cancels the operation before its next attempt (D1135).
+            await expect(startOperation(facade, operation, { maxAttempts: 3 })).rejects.toMatchObject({
+                name: replacement === 'the same account\'s newer session' ? 'AbortError' : 'CommandCancelledError'
+            });
+
+            expect(requests).toHaveLength(1);
+            expect(authStates).toEqual(toExpectedAuthChanges(replacement));
+        }
+    );
 });
+
+/** The session another tab stores while the operation's request is in flight. */
+function toStoredReplacement(replacement: StoredReplacement): AuthSession {
+    return replacement === 'the same account\'s newer session'
+        ? { ...runtime.session, sessionId: 'other-session' }
+        : { ...runtime.session, clientId: 'other-principal', sessionId: 'other-session' };
+}
+
+/** A follow is quiet; a stop tells the app once that the tab's session was replaced. */
+function toExpectedAuthChanges(replacement: StoredReplacement): readonly RallarAuthState[] {
+    return replacement === 'the same account\'s newer session' ? [] : [{ authenticated: false, reason: 'replaced', session: undefined }];
+}
+
+function observeAuthChanges(facade: RallarFacade): readonly RallarAuthState[] {
+    const authStates: RallarAuthState[] = [];
+    facade.auth.onChange((authState) => {
+        authStates.push(authState);
+    }, { emitCurrent: false });
+    return authStates;
+}
+
+function startOperation(facade: RallarFacade, operation: MembershipOperation, options: { readonly maxAttempts?: number; } = {}): Promise<object> {
+    return operation === 'rotate'
+        ? facade.rooms.rotateJoinCode(roomRef, options)
+        : operation === 'revoke'
+        ? facade.rooms.revokeInvite(roomRef, 'invited-person', options)
+        : facade.rooms.invite(roomRef, 'invited-person', options);
+}
 
 function respond(handler: (request: HttpRequest) => Response): void {
     vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {

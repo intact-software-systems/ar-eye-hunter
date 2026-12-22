@@ -175,7 +175,7 @@ sentence, or the question); its status.
 - [D117](alm/d1-d476.md#d117): P1b's target, restating D109. Status: In force.
 - [D118](alm/d1-d476.md#d118): Realtime data puts three QoS demands on the tiers, and I2b and A1 are judged against them. Status: In force; amended by D131.
 - [D119](alm/d1-d476.md#d119): I2a ships as two serial PRs. Status: In force.
-- [D120](alm/d1-d476.md#d120): I2a's scope: one IndexedDB database per scope, `rallar-al-runtime:${applicationId}:${workspaceId}`, from the … Status: In force.
+- [D120](alm/d1-d476.md#d120): I2a's scope: one IndexedDB database per scope, `rallar-al-runtime:${applicationId}:${workspaceId}`, from the … Status: In force; amended by D1135.
 - [D121](alm/d1-d476.md#d121): The public `onStorageReset` diagnostics port widens into one `storage: (event: ALStorageEvent) => void` port … Status: In force.
 - [D122](alm/d1-d476.md#d122): `storage-unavailable` is a new admission verdict kind, read as state `failed` with a new failure arm carrying … Status: In force.
 - [D123](alm/d1-d476.md#d123): The browser's per-session durable owner is a Web Lock, a second lock name on the shared BrowserLocks port … Status: In force.
@@ -1184,4 +1184,5 @@ sentence, or the question); its status.
 - [D1133](alm/d962-onwards.md#d1133): Do G5 and exit criterion 7 close once the upgrade rehearsal's hosted row is recorded? "Close with the hosted row (Recommended)": D733's two windows stay stated limits. Status: In force.
 - [D1134](alm/d962-onwards.md#d1134): #1195 changed a stored browser row's shape without a schema change: what should be done? "Add a review check (Recommended)": a review-time check for the next such change; nothing is done for the live case. Status: In force.
 - [D1136](alm/d962-onwards.md#d1136): #1225, a fenced process writes to a session's stale socket: what should close it? "Both checks (Recommended)": (b) on a topology delivery health failure, drop incoming QueueBox cluster notices and close sockets before joining queue workers; (a) compare the target connection at the send. Status: In force.
+- [D1135](alm/d962-onwards.md#d1135): A second login in another tab of the origin: "Tab stops as old user (Recommended)": each tab pins its session, checks it at every send-time read, stops as the old user when another user's session is stored and, ruled "Follow quietly", follows the same user's newer session; a login purges only sessions no open tab holds. Id to verify at merge. Status: In force.
 - [D1140](alm/d962-onwards.md#d1140): D1136 part (a), the proof gains a field: how should a rolling deploy be handled? "Readers first, two steps (Recommended)" and "Optional field": the proof decoder accepts the optional field one release before any producer writes it. Status: In force.

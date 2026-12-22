@@ -5,13 +5,13 @@ import {
 } from '@relic-hunters/mod.ts';
 import { readApiBaseUrl } from '@shared-web/browser/api-client-config.ts';
 import { newApiRequestHeaders, readApiErrorBody } from '@shared-web/browser/api/send-api-http-request.ts';
-import { readSession } from '@shared/api/auth.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
 
 export async function fetchRelicSnapshot(
     gameId: string,
     signal?: AbortSignal
 ): Promise<RelicPublicSnapshot | undefined> {
-    const session = readSession();
+    const session = rallar.session();
     if (!session) {
         return undefined;
     }
@@ -31,7 +31,7 @@ export async function fetchRelicSnapshot(
 }
 
 export async function initializeRelicGame(gameId: string): Promise<RelicPublicSnapshot | undefined> {
-    const session = readSession();
+    const session = rallar.session();
     if (!session) {
         return undefined;
     }
@@ -46,7 +46,7 @@ export async function initializeRelicGame(gameId: string): Promise<RelicPublicSn
 }
 
 export async function resetRelicGame(gameId: string): Promise<RelicPublicSnapshot | undefined> {
-    const session = readSession();
+    const session = rallar.session();
     if (!session) {
         return undefined;
     }
@@ -72,7 +72,7 @@ export interface RelicCommandRequest {
 export async function sendRelicCommand(
     { gameId, command, requestId, sessionId }: RelicCommandRequest
 ): Promise<RelicPublicSnapshot | undefined> {
-    const session = readSession();
+    const session = rallar.session();
     if (!session || session.sessionId !== sessionId) {
         return undefined;
     }

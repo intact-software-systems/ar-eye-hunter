@@ -33,6 +33,7 @@ import { configureTestCacheRepositories } from '../../configure-test-cache-repos
 import { createPagePublicationKeyStore, InMemoryDurablePublicationKeyStore } from '../../shared/signature/publication-key-store-fixtures.ts';
 import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
+import { endPageTabSession } from '../session/end-page-tab-session.ts';
 
 const rtcCaptureReceipt = await vi.hoisted(async () => (await import('../rtc/browser-rtc-capture-fixture.ts')).createBrowserRtcCaptureReceiptFixture());
 
@@ -87,6 +88,7 @@ describe('browser runtime construction', () => {
     afterEach(async () => {
         const { browserTransportRuntime } = await import('@shared-web/browser/connection/browser-transport-runtime.ts');
         browserTransportRuntime?.shutdown();
+        await endPageTabSession();
     });
 
     it('keeps browser runtime state isolated per completed facade foundation', () => {

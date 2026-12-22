@@ -36,6 +36,7 @@ import {
     type RallarRoomStateStorePort
 } from '@shared-web/browser/rooms/room-state-store.ts';
 import { subscribeRoomTransportTarget } from '@shared-web/browser/rooms/room-transport-target-observation.ts';
+import { browserTabSession, type BrowserTabSession } from '@shared-web/browser/session/browser-tab-session.ts';
 import {
     createRallarLifecycleCoordinator,
     type RallarLifecycleCoordinator
@@ -50,7 +51,7 @@ import {
     createBrowserWebSocketInbox,
     type BrowserWebSocketInbox
 } from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
-import { readSession } from '@shared/api/auth.ts';
+import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { PublicationKeyStore } from '@shared/signature/publication-key-store.ts';
 
@@ -67,6 +68,8 @@ export interface BrowserRuntimeFoundation {
     readonly subtle: SubtleCrypto | undefined;
     /** Where the pages of a session, this one among them, share the session's key pair. */
     readonly publicationKeyStore: PublicationKeyStore;
+    /** The page's pin of the session its tab runs as, which every send-time read of the session goes through. */
+    readonly tabSession: BrowserTabSession;
 }
 
 export interface BrowserStateComposition {
@@ -100,6 +103,7 @@ export interface CreateBrowserRuntimeFoundationInput {
 export interface CreateBrowserStateCompositionInput {
     readonly runtime: RallarBrowserFacadeRuntimeContext;
     readonly stateRuntime: RallarStateRuntimePort;
+    readonly tabSession: BrowserTabSession;
 }
 
 export interface CreateBrowserStateEventCompositionInput {
@@ -154,7 +158,8 @@ export function createBrowserRuntimeFoundation(input: CreateBrowserRuntimeFounda
         transportRuntime,
         pageReload: transportRuntime.pageReload,
         subtle: input.subtle,
-        publicationKeyStore: input.publicationKeyStore
+        publicationKeyStore: input.publicationKeyStore,
+        tabSession: browserTabSession
     };
 }
 
@@ -163,6 +168,7 @@ export function createBrowserStateComposition(
 ): BrowserStateComposition {
     const stateCache = createRallarStateCacheReadPort();
     const roomLayoutSlots = createRoomLayoutSlots();
+    const readSession = (): AuthSession | undefined => input.tabSession.read();
     const roomStateStore = new RoomStateStore({
         runtime: input.stateRuntime,
         readSession,
