@@ -310,9 +310,9 @@ export type ALInboundRuntimeDiagnosticsEvent =
          */
         startedAtMs: number;
         /**
-         * The batch's run order. An id joins to `claim-settled.effectId` when that claim returns a
-         * reportable outcome and guarded diagnostic projection/publication succeeds. An absent
-         * settlement event establishes no claim outcome.
+         * The batch's run order, an id once per run: a claim run again in its batch (D1146) is in it again. An id
+         * joins to `claim-settled.effectId` when that run returns a reportable outcome and guarded diagnostic
+         * projection/publication succeeds. An absent settlement event establishes no claim outcome.
          */
         claimedEffectIds: readonly string[];
         /** Due rows this batch's page saw and did not run, oldest first. */

@@ -182,12 +182,17 @@ export class ALWorkClaimLeases {
 
     /**
      * Takes back the release a held claim's work owed, as that work runs again: a renewal that would let the claim
-     * lapse then loses it, as any claim at work. Answers false, with nothing taken back, for a claim not held, and
-     * while a renewal runs: it may be writing that release.
+     * lapse then loses it, as any claim at work. Answers false, with nothing taken back, for a claim not held, while a
+     * renewal runs, which may be writing that release, and once a renewal of the claim is due or would let it lapse,
+     * since that renewal may be the one to write it.
      */
     disown(claim: ALWorkClaim): boolean {
         const live = this.live.get(toKeyAsString(claim.entry.key));
-        if (live?.claim !== claim || this.renewing !== undefined) {
+        const nowMs = this.dependencies.clock.nowMs();
+        if (
+            live?.claim !== claim || this.renewing !== undefined || nowMs >= live.renewAtMs ||
+            isALWorkClaimPastCeiling(live, nowMs)
+        ) {
             return false;
         }
         live.owed = undefined;
@@ -434,8 +439,8 @@ export class ALWorkClaimLeases {
         const nowMs = this.dependencies.clock.nowMs();
         const claims = [...this.live];
         return {
-            held: claims.filter(([, live]) => nowMs <= live.renewUntilMs),
-            lapsing: this.takeLapsing(claims.filter(([, live]) => nowMs > live.renewUntilMs))
+            held: claims.filter(([, live]) => !isALWorkClaimPastCeiling(live, nowMs)),
+            lapsing: this.takeLapsing(claims.filter(([, live]) => isALWorkClaimPastCeiling(live, nowMs)))
         };
     }
 
@@ -518,6 +523,11 @@ export class ALWorkClaimLeases {
         await this.renewIfDue();
         this.arm();
     }
+}
+
+/** Whether a renewal asked for now would carry the claim past its hold ceiling, and so lets it lapse. */
+function isALWorkClaimPastCeiling(live: ALWorkLiveClaim, nowMs: number): boolean {
+    return nowMs > live.renewUntilMs;
 }
 
 /** The release of a claim, naming its row and lease end as the store last renewed them. */

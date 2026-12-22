@@ -7578,7 +7578,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   - `getClaimRun` counts the run, and one of an expedited claim's runs is spent on it.
   - `ALWorkClaimLeases.disown` takes back the release the claim owed (D1138). Without it a renewal at
     the hold ceiling wrote the stale `not-ready` release while the second run was in flight, and
-    another owner claimed the row. It refuses while a renewal runs, which may be writing that release.
+    another owner claimed the row. It refuses while a renewal runs, which may be writing that release,
+    and once a renewal of the claim is due or would let it lapse, which may be the one to write it.
 - What stays exposed: a row waits for the claim or the turns in flight when it falls due, and several
   due rows share one run between two claims, the earliest due first. In the one artifact read (run
   50691621379) turns took 3.6 s of a 6.2 s batch, and that time is not removed. A batch can hold
