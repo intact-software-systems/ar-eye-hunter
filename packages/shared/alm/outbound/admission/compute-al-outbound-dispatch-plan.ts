@@ -33,6 +33,8 @@ export function computeALOutboundDispatchPlan<TPrepared>(
             admittedAudience: toAttemptAudience(authority.admittedAudience, rechecked?.admittedAudience),
             audienceJudged: rechecked?.audienceJudged === true,
             admittedConnectionGenerationIds: stored?.policy.admittedConnectionGenerationIds,
+            // From the stored policy, else the first dequeue's proof: a first dequeue has no stored policy yet.
+            admittedConnections: authority.admittedConnections,
             recipientScope: authority.recipientScope,
             principalTargetId: authority.principalTargetId,
             sessionInvalidation: authority.sessionInvalidation,

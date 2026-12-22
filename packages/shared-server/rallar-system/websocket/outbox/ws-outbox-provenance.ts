@@ -7,6 +7,10 @@ import {
     decodeALAdmissionString
 } from '@shared/alm/al-admission-value-validation.ts';
 import { decodeALAdmissionResourceEntryKey } from '@shared/alm/decode-al-admission-resource-entry-key.ts';
+import {
+    decodeALOutboundAdmittedConnections,
+    type ALOutboundAdmittedConnection
+} from '@shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
 import { decodeALOutboundRecipientScope } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import {
     decodeALAccountViewAuthority,
@@ -31,6 +35,19 @@ import { validateWsOutboxProvenance } from './validate-ws-outbox-provenance.ts';
 
 export const WS_OUTBOX_PROVENANCE_NAMESPACE = 'ws-outbox-provenance';
 
+/** Every stored proof names exactly these fields, and `admittedConnections` beside them when its producer named any. */
+const WS_OUTBOX_PROVENANCE_REQUIRED_FIELDS = [
+    'version',
+    'producerKind',
+    'queueKey',
+    'typeId',
+    'messageId',
+    'senderId',
+    'expiresAtMs',
+    'target',
+    'digest'
+] as const;
+
 export interface WsOutboxProvenance {
     readonly version: 1;
     readonly producerKind:
@@ -54,6 +71,11 @@ export interface WsOutboxProvenance {
         | WsOutboxScopedPrincipalBroadcastTarget
         | WsOutboxScopedPrincipalUnicastTarget
         | WsOutboxScopedWorldBroadcastTarget;
+    /**
+     * The connection of each audience session the producer admitted; absent when the producer named none. Only a
+     * target that freezes an audience carries it.
+     */
+    readonly admittedConnections?: Readonly<Record<string, ALOutboundAdmittedConnection>>;
     readonly digest: string;
 }
 
@@ -173,7 +195,10 @@ export class WsOutboxProvenanceReader {
     async readProducerProvenance(message: ALMessage, entry: ResourceEntry): Promise<WsOutboxProducerAuthority> {
         const proof = await this.readVerifiedProvenance(message, entry);
         if (proof.target.kind !== 'scoped-account-view') {
-            return toProducerAuthority(proof.target, message);
+            const authority = toProducerAuthority(proof.target, message);
+            return proof.admittedConnections === undefined
+                ? authority
+                : { ...authority, admittedConnections: proof.admittedConnections };
         }
         const admittedAudience = await this.dependencies.readPrincipalSessionIds(proof.target.principalRef) ?? [];
         return {
@@ -278,6 +303,7 @@ export function computeWsOutboxProvenanceDigest(
         senderId: proof.senderId,
         expiresAtMs: proof.expiresAtMs,
         target: proof.target,
+        ...(proof.admittedConnections === undefined ? {} : { admittedConnections: proof.admittedConnections }),
         row: {
             key: entry.key,
             typeId: entry.typeId,
@@ -293,17 +319,7 @@ export function computeWsOutboxProvenanceDigest(
 }
 
 export function decodeWsOutboxProvenance(value: unknown): WsOutboxProvenance {
-    const proof = decodeALAdmissionRecord(value, [
-        'version',
-        'producerKind',
-        'queueKey',
-        'typeId',
-        'messageId',
-        'senderId',
-        'expiresAtMs',
-        'target',
-        'digest'
-    ]);
+    const proof = decodeALAdmissionRecord(value, WS_OUTBOX_PROVENANCE_REQUIRED_FIELDS, ['admittedConnections']);
     if (
         proof.version !== 1 ||
         (proof.producerKind !== 'view-invalidation' && proof.producerKind !== 'state-sync' &&
@@ -317,6 +333,8 @@ export function decodeWsOutboxProvenance(value: unknown): WsOutboxProvenance {
     if (!/^[0-9a-f]{64}$/u.test(digest)) {
         throw new TypeError('WS producer provenance digest is malformed');
     }
+    const target = decodeWsOutboxProvenanceTarget(proof.target);
+    const admittedAudience = 'admittedAudience' in target ? target.admittedAudience : undefined;
     return {
         version: 1,
         producerKind: proof.producerKind,
@@ -325,7 +343,12 @@ export function decodeWsOutboxProvenance(value: unknown): WsOutboxProvenance {
         messageId: decodeALAdmissionString(proof.messageId),
         senderId: decodeALAdmissionString(proof.senderId),
         expiresAtMs: decodeALAdmissionNumber(proof.expiresAtMs),
-        target: decodeWsOutboxProvenanceTarget(proof.target),
+        target,
+        ...(proof.admittedConnections === undefined
+            ? {}
+            : {
+                admittedConnections: decodeALOutboundAdmittedConnections(proof.admittedConnections, admittedAudience)
+            }),
         digest
     };
 }

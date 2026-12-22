@@ -310,9 +310,16 @@ Still to be asked, each when its slice has the evidence:
 - **#1225, a fenced process's stale socket (D1136).** When topology delivery health fails, the
   process now drops incoming QueueBox cluster notices and closes its sockets before it joins queue
   work, so once the close succeeds a fenced process writes no frame to an old socket after its
-  fence. The send-time connection check, D1136's part (a), follows in its own pull request after
-  #1224's per-session counter (the maintainer, 2026-12-22: "Split 1225"); until it lands, a frame
-  written between a frozen process's resume and its fence is not refused.
+  fence. The send-time connection check, D1136's part (a), is two pull requests (the maintainer,
+  2026-12-22: "Split 1225", then "Readers first, two steps (Recommended)", D1140). First the
+  readers: the WS outbox producer proof and the captured outbound policy accept an optional
+  `admittedConnections` field that nothing writes. Then, after #1224's per-session counter is on
+  `main` and the readers are released, the writer and the refusal. The refusal planned from the
+  runs in #1225 is "only when the socket's connection is older than the one the row names":
+  plain equality lost rows in three of the four cases run there. Not ruled yet: which producers
+  write the field first (room producers hold group presence's connect time, not the counter), and
+  what holds a row whose connection has not opened. Until the refusal lands, a frame written
+  between a frozen process's resume and its fence is not refused.
 - **#1236, a relay that fails after its local send (D1142).** A copy the lane hands again after a
   failed currentness read or a failed publication is no longer written to the same connection
   twice: the relay remembers the connection it wrote. Its tests are
@@ -322,7 +329,7 @@ Still to be asked, each when its slice has the evidence:
   publication and deletes its cases. The memory and the later-handler case stay for as long as the
   lane can hand the relay a copy it already wrote.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
-  to D1124 and D1132. D1142 is #1236's.
+  to D1124, D1132, D1136 and D1140. D1142 is #1236's.
 
 ## First two implementation slices
 
