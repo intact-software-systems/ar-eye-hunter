@@ -33,7 +33,6 @@ import {
     AL_VOLATILE_SESSION_LIMITS,
     type ALVolatileSessionLimits
 } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
-import { readSession } from '@shared/api/auth.ts';
 import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager.ts';
 import type { RtcPublicationProofVerifierPort } from '@shared/multicast/publication/rtc-publication-proof-verifier-port.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
@@ -106,7 +105,7 @@ export function createDefaultBrowserSessionQosInputs(): BrowserSessionQosInputs 
 export function createBrowserSessionCoreComposition(
     input: CreateBrowserSessionCoreCompositionInput
 ): BrowserSessionCoreComposition {
-    const identity = createRallarSessionIdentity({ readSession });
+    const identity = createRallarSessionIdentity({ readSession: () => input.foundation.tabSession.read() });
     const data = createRallarDataFacade({
         manager: defaultRepositoryManager,
         resolveScopeKey: identity.resolveDataScopeKey
@@ -127,6 +126,7 @@ export function createBrowserSessionCoreComposition(
         lifecycle: input.foundation.lifecycle,
         subtle: input.foundation.subtle,
         publicationKeyStore: input.foundation.publicationKeyStore,
+        tabSession: input.foundation.tabSession,
         publicationVerifier: input.publicationVerifier,
         topicSubscriptions: input.topicSubscriptions,
         emitState: () => input.state.stateStore.emit(),

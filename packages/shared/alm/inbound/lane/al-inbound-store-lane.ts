@@ -612,7 +612,7 @@ export class ALInboundStoreLane {
         return toALInboundSuccessionResult(
             await this.delivery.deliver(effect, this.workSelector.getDeliveryObservation(effect.effectId), {
                 recovered: claim.recovered,
-                getLeaseUntilMs: () => Math.max(claim.leaseUntilMs, this.work.getClaimLeaseUntilMs(claim))
+                getLeaseUntilMs: () => this.work.getClaimRenewedLeaseUntilMs(claim)
             })
         );
     }

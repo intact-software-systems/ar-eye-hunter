@@ -455,6 +455,7 @@ function toALOutboundRetainedDispatchPlan<TPrepared>(
         recordsSentPositions: pending.policy.recordsSentPositions,
         admittedAudience: pending.policy.admittedAudience,
         admittedConnectionGenerationIds: pending.policy.admittedConnectionGenerationIds,
+        admittedConnections: pending.policy.admittedConnections,
         receiptProofKeys: pending.policy.receiptProofKeys,
         recipientScope: pending.policy.recipientScope,
         principalTargetId: pending.policy.principalTargetId,
