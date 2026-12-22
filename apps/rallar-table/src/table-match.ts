@@ -1,39 +1,43 @@
 import type { Either } from '@shared/resilience/Either.ts';
 
 export type Seat = 0 | 1;
-export interface Outcome {
-    readonly winner: Seat | 'draw';
+export interface Outcome<S extends number = Seat> {
+    readonly winner: S | 'draw';
     readonly reason: string;
 }
-export interface TurnState {
-    readonly side: Seat;
-    readonly result?: Outcome;
+export interface TurnState<S extends number = Seat> {
+    readonly side: S;
+    readonly result?: Outcome<S>;
 }
-export interface TableRules<P extends TurnState, A> {
+export interface TableRules<P extends TurnState<number>, A> {
     readonly id: string;
     readonly version: number;
     initial(): P;
     apply(position: P, action: A): Either<string, P>;
-    describe(action: A, before: P): string;
+    describe(action: A, before: P, after?: P): string;
 }
-export interface Match<P extends TurnState> {
+export interface Match<P extends TurnState<number>> {
     readonly id: string;
     readonly position: P;
     readonly history: readonly string[];
     readonly revision: number;
-    readonly result?: Outcome;
+    readonly result?: Outcome<P['side']>;
 }
-export interface Turn<A> {
+export interface Turn<A, S extends number = Seat> {
     readonly id: string;
     readonly revision: number;
-    readonly seat: Seat;
+    readonly seat: S;
     readonly action: A;
 }
-export function createMatch<P extends TurnState, A>(rules: TableRules<P, A>, id: string): Match<P> {
+export function createMatch<P extends TurnState<number>, A>(rules: TableRules<P, A>, id: string): Match<P> {
     const position = rules.initial();
     return { id, position, history: [], revision: 0, result: position.result };
 }
-export function playTurn<P extends TurnState, A>(rules: TableRules<P, A>, match: Match<P>, turn: Turn<A>): Match<P> {
+export function playTurn<P extends TurnState<number>, A>(
+    rules: TableRules<P, A>,
+    match: Match<P>,
+    turn: Turn<A, number>
+): Match<P> {
     if (match.result || match.id !== turn.id || match.revision !== turn.revision || match.position.side !== turn.seat) {
         return match;
     }
@@ -44,26 +48,29 @@ export function playTurn<P extends TurnState, A>(rules: TableRules<P, A>, match:
     return {
         ...match,
         position,
-        history: [...match.history, rules.describe(turn.action, match.position)],
+        history: [...match.history, rules.describe(turn.action, match.position, position)],
         revision: match.revision + 1,
         result: position.result
     };
 }
 export const resignationReason = 'Resignation';
-export function resign<P extends TurnState>(match: Match<P>, seat: Seat): Match<P> {
+export function resign<P extends TurnState<number>>(match: Match<P>, seat: number, count = 2): Match<P> {
     if (match.result) {
         return match;
     }
     return {
         ...match,
         revision: match.revision + 1,
-        result: { winner: seat === 0 ? 1 : 0, reason: resignationReason }
+        result: {
+            winner: count > 2 ? 'draw' : seat === 0 ? 1 : 0,
+            reason: count > 2 ? 'Player ' + (seat + 1) + ' resigned. No winner.' : resignationReason
+        }
     };
 }
 
-export interface BoardProps<P extends TurnState, A> {
+export interface BoardProps<P extends TurnState<number>, A, S extends number = Seat> {
     readonly position: P;
-    readonly seat: Seat;
+    readonly seat: S;
     readonly disabled: boolean;
     readonly ended: boolean;
     readonly onTurn: (action: A) => void;

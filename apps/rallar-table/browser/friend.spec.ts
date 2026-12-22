@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createInvitation, play, readBoard, reconnect, register, startTable } from './players.ts';
+import { checkersTitle, createInvitation, play, readBoard, reconnect, register, startTable } from './players.ts';
 const opening = [['a3', 'b4'], ['b6', 'a5'], ['b2', 'a3'], ['a7', 'b6'], ['b4', 'c5']];
 
 async function playOpening(host: Page, guest: Page) {
@@ -111,7 +111,7 @@ test('two accounts share complete turns, recover and rematch', async ({ browser 
 });
 
 test('one browser session blocks a second tab until the host finishes closing its table', async ({ page }) => {
-    const { link } = await createInvitation(page, /Checkers/);
+    const { link } = await createInvitation(page, checkersTitle);
     const other = await page.context().newPage();
     await other.goto(link);
     await expect(other.getByRole('alert')).toContainText(/already open/);

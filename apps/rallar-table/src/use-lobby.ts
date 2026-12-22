@@ -40,12 +40,12 @@ export function useLobby() {
             });
     }
 
-    function enter(request: FormData | TableRoom['game']) {
+    function enter(request: FormData | TableRoom['game'], count?: number) {
         run(
             async (signal) => {
                 const result = request instanceof FormData
                     ? await joinTable(request, signal)
-                    : await createTable(request, signal);
+                    : await createTable(request, signal, count);
                 current.current = result.right;
                 if (!signal.aborted) {
                     setError(result.left ?? '');

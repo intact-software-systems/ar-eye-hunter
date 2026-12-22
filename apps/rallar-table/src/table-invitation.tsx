@@ -6,14 +6,16 @@ import { Try } from '@shared/resilience/Either.ts';
 import type { Invitation } from './table-room.ts';
 import './table-invitation.css';
 
-export function TableInvitation({ invitation }: { readonly invitation: Invitation; }) {
+export function TableInvitation(
+    { invitation, count = 2 }: { readonly invitation: Invitation; readonly count?: number; }
+) {
     const [revealed, setRevealed] = useState(false);
     const { hostname } = new URL(invitation.link);
     const local = /^(?:127\.\d+\.\d+\.\d+|(?:.*\.)?localhost\.?|\[::1\])$/.test(hostname);
 
     return (
         <>
-            <h2>Share with one friend</h2>
+            <h2>Share with {count === 2 ? 'one friend' : (count - 1) + ' friends'}</h2>
             {local && (
                 <p className="invitation-local">
                     This link works only on this device. To invite a phone, open Rallar Table at a shared HTTPS address

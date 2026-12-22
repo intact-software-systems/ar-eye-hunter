@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { playerCounts } from './catalogue.ts';
+import { PlayerCount } from './game-setup.tsx';
 
 import { readInvitation } from './read-invitation.ts';
 import { TableInvitation } from './table-invitation.tsx';
@@ -36,6 +38,7 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
     const [editedLink, setEditedLink] = useState<string>();
     const link = editedLink ?? props.link;
     const invitation = link ? readInvitation(link) : undefined;
+    const selected = table?.game ?? invitation?.game ?? props.game;
     if (ready && table) {
         const Friend = table.game.friend;
         return (
@@ -55,8 +58,14 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
                 <p role="alert">Invalid invitation. Paste the original table link.</p>
             )}
             <p>
-                Play with someone you trust. The host can cheat by modifying the game in their browser. The match ends
-                if the host closes the tab.
+                {selected && 'counts' in selected
+                    ? 'Rallar verifies every seat. The game server deals each player a separate view. Leaving ends the table.'
+                    : (
+                        <>
+                            Play with someone you trust. The host can cheat by modifying the game in their browser. The
+                            match ends if the host closes the tab.
+                        </>
+                    )}
             </p>
             {error && <p role="alert">{error}</p>}
             <fieldset disabled={busy}>
@@ -122,15 +131,17 @@ function ChooseTable(
     { link, editLink, enter, game }: {
         readonly link: string;
         readonly editLink: (value: string) => void;
-        readonly enter: (request: FormData | TableRoom['game']) => void;
+        readonly enter: (request: FormData | TableRoom['game'], count?: number) => void;
         readonly game?: TableRoom['game'];
     }
 ) {
+    const [count, setCount] = useState(2);
     return (
         <>
             {game && (
                 <>
-                    <button className="primary" onClick={() => enter(game)}>Create table</button>
+                    <PlayerCount counts={playerCounts(game)} count={count} select={setCount} />
+                    <button className="primary" onClick={() => enter(game, count)}>Create table</button>
                     <h2>Or join a table</h2>
                 </>
             )}
@@ -164,7 +175,9 @@ function Waiting({ table, ready }: { readonly table: TableRoom; readonly ready: 
         <>
             <h2>{table.game.name}</h2>
             <Help />
-            {table.invitation && <TableInvitation key={table.invitation.link} invitation={table.invitation} />}
+            {table.invitation && (
+                <TableInvitation count={table.count} key={table.invitation.link} invitation={table.invitation} />
+            )}
             <button className="primary" onClick={ready}>Ready</button>
         </>
     );

@@ -1,10 +1,10 @@
 import { createMatch, playTurn, resign, type Seat, type TableRules, type TurnState } from '../table-match.ts';
+import type { TableParticipant } from '../table-participants.ts';
 import {
     sameParticipant,
     seatOf,
     type TableAcknowledgement,
     type TableIntent,
-    type TableParticipant,
     type TableSnapshot
 } from './table-protocol.ts';
 

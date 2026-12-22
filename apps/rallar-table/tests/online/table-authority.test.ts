@@ -3,8 +3,7 @@ import { expect, it } from 'vitest';
 import { TableAuthority } from '../../src/online/table-authority.ts';
 import {
     isTableSnapshot,
-    type TableIntent,
-    type TableParticipant
+    type TableIntent
 } from '../../src/online/table-protocol.ts';
 import { isAction, isPosition } from '../../src/reversi/is-position.ts';
 import {
@@ -12,6 +11,7 @@ import {
     squares,
     type Position
 } from '../../src/reversi/reversi.ts';
+import type { TableParticipant } from '../../src/table-participants.ts';
 import { isPlacement, placement } from '../placement.ts';
 
 const host = { principalId: 'host', sessionId: 'host-session', generationId: 'host-generation' };

@@ -4,11 +4,10 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 
 import type { TurnState } from '../table-match.ts';
+import { readTableParticipants, type TableParticipant } from '../table-participants.ts';
 import {
-    readTableParticipants,
     sameParticipant,
     seatOf,
-    type TableParticipant,
     type TableSnapshot
 } from './table-protocol.ts';
 

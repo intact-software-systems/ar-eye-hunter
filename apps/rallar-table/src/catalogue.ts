@@ -9,6 +9,7 @@ import {
     morrisGame,
     reversiGame
 } from './games.ts';
+import { battleshipGame, chineseCheckersGame, dominoesGame, ludoGame } from './party/games.ts';
 
 export const catalogue = [{
     ...checkersGame,
@@ -90,4 +91,52 @@ export const catalogue = [{
     help: lazy(async () => ({ default: (await import('./mancala/mancala-game.tsx')).MancalaHelp })),
     load: lazy(async () => ({ default: (await import('./mancala/mancala-game.tsx')).MancalaGame })),
     friend: lazy(async () => ({ default: (await import('./mancala/friend-match.tsx')).FriendMatch }))
+}, {
+    ...ludoGame,
+    name: 'Ludo',
+    image: '/ludo.webp',
+    category: 'Strategy',
+    duration: '20–40 min',
+    objective: 'Race four pawns home and send rivals back.',
+    help: lazy(async () => ({ default: (await import('./ludo/ludo-game.tsx')).LudoHelp })),
+    load: lazy(async () => ({ default: (await import('./ludo/ludo-game.tsx')).LudoGame })),
+    friend: lazy(async () => ({ default: (await import('./ludo/friend-match.tsx')).FriendMatch }))
+}, {
+    ...chineseCheckersGame,
+    name: 'Chinese Checkers',
+    image: '/chinese-checkers.webp',
+    category: 'Strategy',
+    duration: '20–40 min',
+    objective: 'Hop across the star to fill the opposite camp.',
+    help: lazy(async () => ({
+        default: (await import('./chinese-checkers/chinese-checkers-game.tsx')).ChineseCheckersHelp
+    })),
+    load: lazy(async () => ({
+        default: (await import('./chinese-checkers/chinese-checkers-game.tsx')).ChineseCheckersGame
+    })),
+    friend: lazy(async () => ({ default: (await import('./chinese-checkers/friend-match.tsx')).FriendMatch }))
+}, {
+    ...battleshipGame,
+    name: 'Battleship',
+    image: '/battleship.webp',
+    category: 'Strategy',
+    duration: '15–30 min',
+    objective: 'Place your fleet in secret and hunt your rival’s ships.',
+    help: lazy(async () => ({ default: (await import('./battleship/battleship-game.tsx')).BattleshipHelp })),
+    load: lazy(async () => ({ default: (await import('./battleship/battleship-game.tsx')).BattleshipGame })),
+    friend: lazy(async () => ({ default: (await import('./battleship/friend-match.tsx')).FriendMatch }))
+}, {
+    ...dominoesGame,
+    name: 'Dominoes',
+    image: '/dominoes.webp',
+    category: 'Strategy',
+    duration: '10–20 min',
+    objective: 'Match the ends and empty your hand.',
+    help: lazy(async () => ({ default: (await import('./dominoes/dominoes-game.tsx')).DominoesHelp })),
+    load: lazy(async () => ({ default: (await import('./dominoes/dominoes-game.tsx')).DominoesGame })),
+    friend: lazy(async () => ({ default: (await import('./dominoes/friend-match.tsx')).FriendMatch }))
 }];
+
+export function playerCounts(game: typeof catalogue[number]): readonly number[] {
+    return 'counts' in game ? game.counts : [2];
+}

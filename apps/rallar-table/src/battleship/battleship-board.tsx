@@ -1,0 +1,181 @@
+import { useState } from 'react';
+
+import type { BoardProps } from '../table-match.ts';
+import type { Action, View } from './battleship.ts';
+import { canPlace, coordinate, createFleet, shipCells, ships, waters } from './fleet.ts';
+import './battleship.css';
+
+export function BattleshipBoard({ position, ended, disabled, onTurn }: BoardProps<View, Action, number>) {
+    const [home, setHome] = useState(false);
+    const { settingUp, fleet, shots, incoming } = position;
+    if (settingUp && !fleet.length && !ended) {
+        return <Deployment disabled={disabled} deploy={onTurn} />;
+    }
+    const own = settingUp || home;
+    const visibleShots = own ? incoming : shots;
+    const marks = new Map(visibleShots.map(({ cell, mark }) => [cell, mark]));
+    return (
+        <div className="naval">
+            {settingUp
+                ? <p>{ended ? 'Match over' : 'Fleet deployed · Waiting for the other fleet'}</p>
+                : (
+                    <div className="naval-switch">
+                        <button aria-pressed={!home} onClick={() => setHome(false)}>Target waters</button>
+                        <button aria-pressed={home} onClick={() => setHome(true)}>Your fleet</button>
+                    </div>
+                )}
+            {own ? <FleetGrid fleet={fleet} marks={marks} /> : (
+                <Chart name="Target waters">
+                    {waters.map((cell) => {
+                        const mark = marks.get(cell);
+                        return (
+                            <button
+                                key={cell}
+                                disabled={disabled || !!mark}
+                                aria-label={mark ? coordinate(cell) + ' ' + mark : 'Fire ' + coordinate(cell)}
+                                onClick={() => onTurn(cell)}
+                            >
+                                <Pin mark={mark} />
+                            </button>
+                        );
+                    })}
+                </Chart>
+            )}
+            <div className="naval-key">
+                <span>
+                    <Pin mark="Miss" /> Miss
+                </span>
+                <span>
+                    <Pin mark="Hit" /> Hit
+                </span>
+                <span>
+                    <Pin mark="Sunk" /> {visibleShots.filter((shot) => shot.mark === 'Sunk').length}/{ships.length} sunk
+                </span>
+            </div>
+        </div>
+    );
+}
+
+interface DeploymentProps {
+    readonly disabled: boolean;
+    readonly deploy: (fleet: readonly number[]) => void;
+}
+
+function Deployment({ disabled, deploy }: DeploymentProps) {
+    const [fleet, setFleet] = useState(() => createFleet(Math.random));
+    const [ship, setShip] = useState(0);
+    const [vertical, setVertical] = useState(fleet[0] >= 100);
+    const [error, setError] = useState('');
+    function select(index: number, next = fleet) {
+        setShip(index);
+        setFleet(next);
+        setVertical(next[index] >= 100);
+        setError('');
+    }
+    function rotate() {
+        setVertical(!vertical);
+        setError('');
+    }
+    function place(cell: number) {
+        const bow = vertical ? cell + 100 : cell;
+        if (!canPlace(fleet, ship, bow)) {
+            setError('Choose clear water with room for ' + ships[ship].length + ' squares.');
+            return;
+        }
+        setFleet(fleet.with(ship, bow));
+        setError('');
+    }
+    return (
+        <div className="naval">
+            <div className="naval-tools">
+                <select aria-label="Ship" value={ship} onChange={(event) => select(Number(event.currentTarget.value))}>
+                    {ships.map(({ name, length }, index) => (
+                        <option key={name} value={index}>{name + ' · ' + length}</option>
+                    ))}
+                </select>
+                <button aria-label="Rotate" onClick={rotate}>Rotate {vertical ? '↓' : '→'}</button>
+                <button onClick={() => select(ship, createFleet(Math.random))}>Shuffle fleet</button>
+            </div>
+            <p aria-live="polite">
+                {error ||
+                    'Tap where the ' + ships[ship].name + ' should start, pointing ' + (vertical ? 'down' : 'right') +
+                        '.'}
+            </p>
+            <FleetGrid fleet={fleet} selected={ship} place={place} />
+            <button className="primary" disabled={disabled} onClick={() => deploy(fleet)}>Deploy fleet</button>
+        </div>
+    );
+}
+
+interface FleetGridProps {
+    readonly fleet: readonly number[];
+    readonly marks?: ReadonlyMap<number, View['shots'][number]['mark']>;
+    readonly selected?: number;
+    readonly place?: (cell: number) => void;
+}
+
+function FleetGrid({ fleet, marks, selected, place }: FleetGridProps) {
+    const cells = fleet.map(shipCells);
+    return (
+        <Chart name="Your fleet">
+            {waters.map((cell) => {
+                const ship = cells.findIndex((points) => points.includes(cell));
+                const mark = marks?.get(cell);
+                const label = coordinate(cell) + ' ' + (ships[ship]?.name ?? 'Water') + (mark ? ' ' + mark : '');
+                return (
+                    <button key={cell} disabled={!place} aria-label={label} onClick={() => place?.(cell)}>
+                        {ship >= 0 && cells[ship][0] === cell && (
+                            <Hull
+                                vertical={fleet[ship] >= 100}
+                                length={cells[ship].length}
+                                selected={ship === selected}
+                            />
+                        )}
+                        <Pin mark={mark} />
+                    </button>
+                );
+            })}
+        </Chart>
+    );
+}
+
+function Hull(
+    { vertical, length, selected }: { readonly vertical: boolean; readonly length: number; readonly selected: boolean; }
+) {
+    const span = length * 100 + '%';
+    const width = length * 40;
+    return (
+        <svg
+            aria-hidden="true"
+            className={selected ? 'hull selected' : 'hull'}
+            style={{ width: span, transform: vertical ? 'rotate(90deg)' : 'none' }}
+            viewBox={'0 0 ' + width + ' 40'}
+        >
+            <path
+                d={'M 5 7 H ' + (width - 30) + ' Q ' + (width - 12) + ' 8 ' + (width - 3) + ' 20 Q ' + (width - 12) +
+                    ' 32 ' + (width - 30) + ' 33 H 5 Z'}
+                stroke="#091c29"
+                strokeWidth="2"
+            />
+            <rect x={width / 2 - 14} y="11" width="27" height="18" rx="3" fill="#324a56" />
+            <rect x={width / 2 - 11} y="13" width="15" height="12" rx="2" fill="#7593a1" />
+            {[15, width - 21].map((x) => <circle key={x} cx={x} cy="20" r="5" fill="#314e58" stroke="#fff9" />)}
+        </svg>
+    );
+}
+
+function Chart({ name, children }: { readonly name: string; readonly children: React.ReactNode; }) {
+    return (
+        <div className="naval-chart" role="group" aria-label={name}>
+            <div className="naval-columns">{waters.slice(0, 10).map((i) => <span key={i}>{i + 1}</span>)}</div>
+            <div className="naval-rows">
+                {waters.slice(0, 10).map((i) => <span key={i}>{coordinate(i * 10)[0]}</span>)}
+            </div>
+            <div className="naval-cells">{children}</div>
+        </div>
+    );
+}
+
+function Pin({ mark }: { readonly mark?: View['shots'][number]['mark']; }) {
+    return mark ? <i className={'naval-pin ' + mark} aria-hidden="true">{mark === 'Sunk' ? '★' : ''}</i> : null;
+}

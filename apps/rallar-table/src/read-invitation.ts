@@ -2,8 +2,7 @@ import { readRoomEntryDestination } from '@shared-web/browser/rooms/entry/rallar
 import type { GroupRef } from '@shared/api/group-types.ts';
 
 import { catalogue } from './catalogue.ts';
-
-export const scope = { applicationId: 'rallar-table', workspaceId: 'default' };
+import { scope } from './table-participants.ts';
 
 interface Destination {
     readonly game: typeof catalogue[number];

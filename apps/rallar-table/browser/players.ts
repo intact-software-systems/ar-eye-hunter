@@ -9,6 +9,8 @@ import sharp from 'sharp';
 
 import type { Invitation } from '../src/table-room.ts';
 
+export const checkersTitle = /(?<!Chinese )Checkers\b/;
+
 export async function register(page: Page) {
     await page.getByLabel('Username').fill('table' + randomUUID().replaceAll('-', '').slice(0, 12));
     await page.getByLabel('Password').fill(randomUUID() + 'Ab7!');
@@ -31,14 +33,25 @@ export async function readBoard(page: Page, name = 'Checkers board') {
     );
 }
 
-export async function createInvitation(host: Page, title: RegExp, path = '/'): Promise<Invitation> {
+export async function createInvitation(
+    host: Page,
+    title: RegExp,
+    { path = '/', count = 2 }: { readonly path?: string; readonly count?: number; } = {}
+): Promise<Invitation> {
     await host.goto(path);
     await host.getByRole('button', { name: title }).click();
     await host.getByRole('button', { name: 'Friend' }).click();
     await register(host);
     await expect(host.getByRole('heading', { name: title })).toBeVisible();
+    if (count > 2) {
+        await host.getByRole('button', { name: count + ' players' }).click();
+    }
     await host.getByRole('button', { name: 'Create table' }).click();
-    await expect(host.getByRole('heading', { name: 'Share with one friend' })).toBeVisible();
+    await expect(
+        host.getByRole('heading', {
+            name: count === 2 ? 'Share with one friend' : 'Share with ' + (count - 1) + ' friends'
+        })
+    ).toBeVisible();
     const link = await readInvitationQr(host);
     await expect(host.getByLabel('Join code')).toBeHidden();
     await host.getByRole('button', { name: 'Reveal code' }).click();
@@ -61,7 +74,7 @@ export async function readInvitationQr(host: Page): Promise<string> {
     return decoded.data;
 }
 
-export async function startTable(host: Page, guest: Page, title = /Checkers/): Promise<Invitation> {
+export async function startTable(host: Page, guest: Page, title = checkersTitle): Promise<Invitation> {
     const { link, code } = await createInvitation(host, title);
     await host.getByRole('button', { name: 'Ready' }).click();
     await guest.goto(link);

@@ -6,7 +6,6 @@ import {
     resign,
     type BoardProps,
     type Match,
-    type Seat,
     type TableRules,
     type Turn,
     type TurnState
@@ -20,25 +19,26 @@ export interface SearchRequest<P> {
     readonly level: Difficulty;
 }
 
-export interface ComputerMatchProps<P extends TurnState, A> {
+export interface ComputerMatchProps<P extends TurnState<number>, A, V extends TurnState<number>> {
     readonly rules: TableRules<P, A>;
-    readonly Board: ComponentType<BoardProps<P, A>>;
-    readonly colours: readonly [string, string];
+    readonly view: (position: P, seat: number) => V;
+    readonly Board: ComponentType<BoardProps<V, A, number>>;
+    readonly colours: readonly string[];
     readonly createWorker: () => Worker;
     readonly title: string;
-    readonly initialSeat: Seat;
+    readonly initialSeat: number;
     readonly level: Difficulty;
     readonly leave: () => void;
 }
 
-export function ComputerMatch<P extends TurnState, A>(
-    { initialSeat, level, leave, rules, Board, colours, createWorker, title }: ComputerMatchProps<P, A>
+export function ComputerMatch<P extends TurnState<number>, A, V extends TurnState<number>>(
+    { initialSeat, level, leave, rules, view, Board, colours, createWorker, title }: ComputerMatchProps<P, A, V>
 ) {
     const [seat, setSeat] = useState(initialSeat);
     const [match, setMatch] = useState(() => createMatch(rules, crypto.randomUUID()));
     const [failed, setFailed] = useState(false);
     const thinking = !match.result && seat !== match.position.side;
-    useComputerTurn({ rules, createWorker, match, thinking, failed, setFailed, setMatch, level });
+    useComputerTurn({ rules, view, createWorker, match, thinking, failed, setFailed, setMatch, level });
     const players = colours.map((colour, index) =>
         (index === seat ? 'You' : 'Computer (' + level + ')') + ' · ' + colour
     );
@@ -49,14 +49,14 @@ export function ComputerMatch<P extends TurnState, A>(
             gameId={rules.id}
             match={match}
             seat={seat}
-            players={[players[0], players[1]]}
+            players={players}
             status={failed ? 'Search interrupted' : thinking ? 'Thinking…' : 'Your turn'}
             controls={failed && !match.result
                 ? <button onClick={() => setFailed(false)}>Retry</button>
                 : null}
             board={
                 <Board
-                    position={match.position}
+                    position={view(match.position, seat)}
                     ended={!!match.result}
                     seat={seat}
                     disabled={thinking || !!match.result}
@@ -67,18 +67,19 @@ export function ComputerMatch<P extends TurnState, A>(
                 />
             }
             onLeave={leave}
-            onResign={() => setMatch(resign(match, seat))}
+            onResign={() => setMatch(resign(match, seat, colours.length))}
             onRematch={() => {
                 setFailed(false);
-                setSeat(seat === 0 ? 1 : 0);
+                setSeat((seat + 1) % colours.length);
                 setMatch(createMatch(rules, crypto.randomUUID()));
             }}
         />
     );
 }
 
-interface ComputerTurnInput<P extends TurnState, A> {
+interface ComputerTurnInput<P extends TurnState<number>, A, V extends TurnState<number>> {
     readonly rules: TableRules<P, A>;
+    readonly view: (position: P, seat: number) => V;
     readonly createWorker: () => Worker;
     readonly match: Match<P>;
     readonly thinking: boolean;
@@ -87,8 +88,8 @@ interface ComputerTurnInput<P extends TurnState, A> {
     readonly setMatch: Dispatch<SetStateAction<Match<P>>>;
     readonly level: Difficulty;
 }
-function useComputerTurn<P extends TurnState, A>(
-    { rules, createWorker, match, thinking, failed, setFailed, setMatch, level }: ComputerTurnInput<P, A>
+function useComputerTurn<P extends TurnState<number>, A, V extends TurnState<number>>(
+    { rules, view, createWorker, match, thinking, failed, setFailed, setMatch, level }: ComputerTurnInput<P, A, V>
 ) {
     useEffect(() => {
         if (!thinking || failed) {
@@ -110,7 +111,7 @@ function useComputerTurn<P extends TurnState, A>(
         };
         worker.onerror = fail;
         worker.onmessageerror = fail;
-        worker.onmessage = ({ data }: MessageEvent<Turn<A>>) => {
+        worker.onmessage = ({ data }: MessageEvent<Turn<A, number>>) => {
             if (!active) {
                 return;
             }
@@ -122,11 +123,16 @@ function useComputerTurn<P extends TurnState, A>(
             setMatch((current) => current === match ? next : current);
         };
         worker.postMessage(
-            { id: match.id, revision: match.revision, position: match.position, level } satisfies SearchRequest<P>
+            {
+                id: match.id,
+                revision: match.revision,
+                position: view(match.position, match.position.side),
+                level
+            } satisfies SearchRequest<V>
         );
         return () => {
             active = false;
             worker.terminate();
         };
-    }, [rules, createWorker, match, level, thinking, failed]);
+    }, [rules, view, createWorker, match, level, thinking, failed]);
 }

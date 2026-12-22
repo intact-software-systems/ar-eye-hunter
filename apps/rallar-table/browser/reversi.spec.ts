@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { play, readBoard, reconnect, startTable } from './players.ts';
+import { checkersTitle, play, readBoard, reconnect, startTable } from './players.ts';
 
 test('White can play by keyboard after the computer opens and take Black on rematch', async ({ page }) => {
     await page.goto('/');
@@ -46,7 +46,7 @@ test('Reversi friends recover, pass, score with empty squares and swap seats', a
     await play(guest, ['d3']);
     await expect(host.getByRole('listitem')).toHaveText(['d3']);
     await host.getByRole('button', { name: 'Game library' }).click();
-    await host.getByRole('button', { name: /Checkers/ }).click();
+    await host.getByRole('button', { name: checkersTitle }).click();
     await host.getByRole('button', { name: /Start game/ }).click();
     await expect(host.getByRole('group', { name: 'Checkers board' })).toBeVisible();
     await guest.close();

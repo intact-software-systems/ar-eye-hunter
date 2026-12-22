@@ -1,5 +1,4 @@
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import {
     resignationReason,
@@ -9,12 +8,7 @@ import {
     type TableRules,
     type TurnState
 } from '../table-match.ts';
-
-export interface TableParticipant {
-    readonly principalId: string;
-    readonly sessionId: string;
-    readonly generationId: string;
-}
+import type { TableParticipant } from '../table-participants.ts';
 
 interface CommandHeader {
     readonly game: string;
@@ -64,19 +58,6 @@ export function sameParticipant(
 ): boolean {
     return !!left && !!right && left.principalId === right.principalId && left.sessionId === right.sessionId &&
         left.generationId === right.generationId;
-}
-
-export function readTableParticipants(snapshot: GroupSnapshot | undefined, now: number): TableParticipant[] {
-    if (!snapshot || snapshot.group.status !== 'active') {
-        return [];
-    }
-    return snapshot.activeSessions.filter((session) =>
-        session.status === 'active' && session.expiresAtEpochMs > now &&
-        snapshot.members.some((member) =>
-            member.principalId === session.principalId && member.status === 'active' && member.role !== 'spectator'
-        )
-    )
-        .map(({ principalId, sessionId, generationId }) => ({ principalId, sessionId, generationId }));
 }
 
 export function seatOf(snapshot: TableSnapshot<TurnState>, principalId: string): Seat | undefined {

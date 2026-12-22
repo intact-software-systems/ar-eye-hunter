@@ -12,12 +12,14 @@
     "test:browser": "playwright test --config playwright.config.ts"
   },
   "dependencies": {
+    "@types/ws": "8.18.2",
     "chess.js": "1.4.0",
     "jsqr": "1.4.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "three": "0.180.0",
-    "uqr": "0.1.2"
+    "uqr": "0.1.2",
+    "ws": "8.23.0"
   },
   "devDependencies": {
     "@playwright/test": "1.65.0",

@@ -10,7 +10,9 @@ import { createDefaultRallarGameLanePresets } from '@shared-web/game/mod.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import type { catalogue } from './catalogue.ts';
-import { invitationBase, readInvitation, scope } from './read-invitation.ts';
+import { playerCounts } from './catalogue.ts';
+import { invitationBase, readInvitation } from './read-invitation.ts';
+import { scope } from './table-participants.ts';
 
 export interface Invitation {
     readonly link: string;
@@ -19,6 +21,7 @@ export interface Invitation {
 export interface TableRoom {
     readonly game: typeof catalogue[number];
     readonly room: RallarRoomSession;
+    readonly count: number;
     readonly invitation?: Invitation;
 }
 
@@ -59,14 +62,18 @@ export async function logout(signal: AbortSignal) {
     await rallar.auth.logout({ signal });
 }
 
-export async function createTable(game: TableRoom['game'], signal: AbortSignal): Promise<Either<string, TableRoom>> {
+export async function createTable(
+    game: TableRoom['game'],
+    signal: AbortSignal,
+    playerCount = 2
+): Promise<Either<string, TableRoom>> {
     const created = await rallar.rooms.createAndSwitch({
         ...scope,
         displayName: game.name,
-        metadata: { gameId: game.id, rulesVersion: game.version },
+        metadata: { gameId: game.id, rulesVersion: game.version, playerCount },
         joinMode: 'code',
         directoryListing: 'unlisted',
-        maxMembers: 2,
+        maxMembers: playerCount,
         maxSpectators: 0,
         maxSessionsPerMember: 1,
         signal
@@ -83,7 +90,12 @@ export async function createTable(game: TableRoom['game'], signal: AbortSignal):
         if (link) {
             const url = new URL(link);
             url.searchParams.set('game', game.id);
-            return Either.ofRight({ room, game, invitation: { link: url.href, code: code.joinCode } });
+            return Either.ofRight({
+                room,
+                game,
+                count: playerCount,
+                invitation: { link: url.href, code: code.joinCode }
+            });
         }
     }
     catch (error) {
@@ -108,7 +120,11 @@ export async function joinTable(form: FormData, signal: AbortSignal): Promise<Ei
         signal
     });
     const room = rallar.rooms.session(group);
-    if (group.metadata.gameId !== game.id || group.metadata.rulesVersion !== game.version) {
+    if (
+        group.maxMembers === null || !playerCounts(game).includes(group.maxMembers) ||
+        group.metadata.playerCount !== group.maxMembers || group.metadata.gameId !== game.id ||
+        group.metadata.rulesVersion !== game.version
+    ) {
         await room.leave();
         return Either.ofLeft(
             group.metadata.gameId === game.id
@@ -116,7 +132,7 @@ export async function joinTable(form: FormData, signal: AbortSignal): Promise<Ei
                 : 'This table is for a different game. Use the original link from your friend.'
         );
     }
-    return Either.ofRight({ room, game });
+    return Either.ofRight({ room, game, count: group.maxMembers });
 }
 
 export function accessFailure(error: Error, fallback: string) {

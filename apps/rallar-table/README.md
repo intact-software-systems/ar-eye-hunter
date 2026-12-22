@@ -1,7 +1,6 @@
 # Rallar Table
 
-Play Checkers, Nine Men’s Morris, Reversi, Four in a Row, Chess or Copenhagen Hnefatafl.
-All six support a computer opponent at three levels and a friend over Rallar.
+Choose a classic from the library. Every game offers three computer levels and Rallar friend play.
 
 From the repository root with workspace dependencies installed, run
 `npm --workspace rallar-table run dev` and open http://127.0.0.1:5181.
@@ -14,21 +13,37 @@ and its destination. A mill prompts for a removal before the turn is sent. For e
 
 For a local friend match, start `npm --workspace rallar-table run dev:api` in another
 terminal first. This uses Bun and the real API with ephemeral in-memory accounts and rooms.
-Use two browser profiles, such as a normal and a private window. Choose any game → Friend,
-create an account and a table, then send the invitation link and code separately. Open the link
-with the other profile, create a different account, enter the code and select Ready on both sides.
-The creator must keep the page open. For a configured API, set TABLE_API_TARGET on the Vite
-process instead. Serve the SPA and proxy /api including WebSockets on the same secure origin
-for play across devices. Loopback links work only on the same machine.
+Use a separate browser profile or device per player. Choose **Friend**, sign in, select
+the table size where offered and create a table. Have each guest scan the QR using a phone
+camera or **Scan QR code**. The same link works by paste. Reveal and share the code separately.
+Sign in, enter the code, join and select **Ready**. Camera frames are decoded locally.
+
+Set TABLE_API_TARGET on Vite to use a configured API. For phones, open the same trusted
+HTTPS origin on every device before creating the table. A loopback link stays on one device.
+Route /api (including WebSockets) to Rallar and /table-play to the Table server.
+The Vite dev and preview configurations attach that server automatically. A static build by
+itself cannot referee a game. Use one process for a room's lifetime. Restarting loses matches.
+
+The original two-seat games, Backgammon and Kalah trust the creator's browser. Keep it open.
+Larger tables and private games run in memory outside player browsers. Everyone must vote
+to rotate seats. Leaving ends the table. Reconnect within one minute of a dropped connection.
+No ranked play, durable saves or mixed computer and human rooms are provided.
 
 ## Add a game
 
-Define a stable ID and rules version in `src/games.ts`. Register lazy setup, rules and friend match views in `src/catalogue.ts`. Keep the game ID
+Define a stable ID and rules version in `src/games.ts` for a host-run game or `src/party/games.ts` for a server-run game. Register lazy setup, rules and friend match views in `src/catalogue.ts`. Keep the game ID
 stable across the catalogue and rules. Implement TableRules in the feature with its position,
 complete action, decoders, notation, computer strategy and board. GameSetup passes the
 rules, board, colours and worker factory to ComputerMatch. Use runComputer in the worker and useBoardScene for WebGL lifecycle. GameTable renders the common
 controls. Give OnlineMatch the board, colours, rules and decoders. It connects the controls
 to OnlineTable for seat checks, retries and snapshots.
+
+For more than two seats or hidden information, implement PartyGame with supported counts,
+a rules factory, public move descriptions and a view for each seat. Use PartySetup and
+PartyMatch. Only the acting seat's view goes to the computer worker. Register the game in
+server/create-referee.ts as well as the catalogue. Keep server rules independent of browser
+modules. Test private views on initial deal, turns and reconnect, including the move list.
+
 See `tests/placement.ts` and `tests/online` for a single-location game using the same lifecycle.
 See the [decisions](../../docs/decisions/rallar-table.md) for the limits of casual play.
 

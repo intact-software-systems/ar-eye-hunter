@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-import type { Match, Seat, TurnState } from './table-match.ts';
+import type { Match, TurnState } from './table-match.ts';
 
 export interface GameTableProps {
     readonly gameId: string;
     readonly title: string;
-    readonly match: Match<TurnState>;
-    readonly seat: Seat;
-    readonly players: readonly [string, string];
+    readonly match: Match<TurnState<number>>;
+    readonly seat: number;
+    readonly players: readonly string[];
     readonly board: ReactNode;
     readonly status: string;
     readonly controls?: ReactNode;
@@ -32,7 +32,7 @@ export function GameTable(props: GameTableProps) {
                     <button className="link" onClick={props.onLeave} aria-label="Game library">← Library</button>
                 </div>
                 <div className="players">
-                    {([1 - seat, seat] as const).map((index) => (
+                    {players.map((_, i) => (seat + i + 1) % players.length).map((index) => (
                         <div key={index} className={index === match.position.side && !result ? 'active' : ''}>
                             <i className={'piece colour' + index} />
                             {players[index]}

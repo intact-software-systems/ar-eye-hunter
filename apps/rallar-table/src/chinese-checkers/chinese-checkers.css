@@ -1,0 +1,33 @@
+[data-game=chinese-checkers] .colour0 {background:#dc432a}
+[data-game=chinese-checkers] .colour1 {background:#b1316a}
+[data-game=chinese-checkers] .colour2 {background:#f9af14}
+[data-game=chinese-checkers] .colour3 {background:#137cc6}
+[data-game=chinese-checkers] .colour4 {background:#00865c}
+[data-game=chinese-checkers] .colour5 {background:#6a43c7}
+[data-game=chinese-checkers]:not(:has(.colour2)) .colour1,
+[data-game=chinese-checkers]:has(.colour3):not(:has(.colour4)) .colour2 {background:#137cc6}
+[data-game=chinese-checkers]:has(.colour2):not(:has(.colour3)) .colour1 {background:#f9af14}
+[data-game=chinese-checkers]:has(.colour2):not(:has(.colour3)) .colour2,
+[data-game=chinese-checkers]:has(.colour3):not(:has(.colour4)) .colour3 {background:#00865c}
+
+.star-race {width:min(100%,max(410px,calc(91dvh - 150px)));container-type:inline-size;color:#fff3d1;}
+.star-race .board-frame {width:100%;padding:1.5%;border-radius:12%;}
+.star-race .board {
+ border-radius:11%;
+ background:repeating-linear-gradient(10deg,#f8c47812,#38130916 1px,transparent 4px),radial-gradient(ellipse,#b17446,#794321 72%,#462409);
+}
+.star-race svg {display:block;width:100%;filter:drop-shadow(0 .25cqw .35cqw #311607aa)}
+.star-race canvas {filter:drop-shadow(.14cqw .32cqw .18cqw #33180fba)}
+.marble {position:absolute;transform:translate(-50%,-50%);width:6.55%;aspect-ratio:1;border-radius:50%;padding:0;border:none;display:grid;place-items:center}
+.marble span {border-radius:50%;width:80%;height:80%;background:radial-gradient(circle at 32% 28%,#fff,#fff1 25%,#0000 50%,#0008);box-shadow:0 .18cqw .3cqw #3219}
+.marble.available {box-shadow:inset 0 0 0 .34cqw #ffe7ae}
+.marble[aria-pressed=true],.marble:hover:not(:disabled),.marble:focus-visible {outline:.4cqw solid #111;outline-offset:-.18cqw;box-shadow:inset 0 0 0 .8cqw white}
+.marble.landing:after {content:'';position:absolute;inset:18%;background:#faffd8;box-shadow:0 0 0 .35cqw #003823;border-radius:50%}
+.star-guide {margin:16px 0 0;text-align:center;font-size:.94rem}
+.star-choices {display:none}
+@container (max-width:450px) {
+ .star-choices {display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-top:8px}
+ .star-choices button {padding:.35em .44em;min-height:42px;min-width:42px;background:#ffe3ad;color:#133427}
+ .marble.available:after,.marble.landing:after {content:attr(data-label);position:absolute;color:white;font-weight:700;font-size:2.8cqw;text-shadow:0 1px 2px #111,0 0 2px #111}
+ .marble.landing:after {color:#132917;text-shadow:none;inset:4%;display:grid;place-content:center}
+}

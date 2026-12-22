@@ -5,7 +5,7 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { catalogue } from './catalogue.ts';
+import { catalogue, playerCounts } from './catalogue.ts';
 import './table.css';
 
 const FriendLobby = lazy(async () => ({ default: (await import('./friend-lobby.tsx')).FriendLobby }));
@@ -61,7 +61,7 @@ function RallarTable() {
                         >
                             <img src={game.image} alt="" />
                             <span className="caption">
-                                <small>{game.category} · 2 players</small>
+                                <small>{game.category} · {playerCounts(game).join('/')} players</small>
                                 <b>{game.name}</b>
                                 <span>{game.objective}</span>
                                 <em>Choose game　↗</em>

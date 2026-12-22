@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 
+import { checkersTitle } from './players.ts';
 test('the rendered board colors match the playable squares in both orientations', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: /Checkers/ }).click();
+    await page.getByRole('button', { name: checkersTitle }).click();
     await page.getByRole('button', { name: /Start game/ }).click();
     const canvas = page.locator('canvas');
     await expect(canvas).toBeVisible();

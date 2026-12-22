@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { renderSVG } from 'uqr';
 
-import { createInvitation, play, register } from './players.ts';
+import { checkersTitle, createInvitation, play, register } from '../players.ts';
 
 async function installCamera(page: Page, mode: 'ready' | 'deny' | 'delay') {
     await page.addInitScript((mode) => {
@@ -63,7 +63,7 @@ async function expectCameraStopped(page: Page) {
 
 test('camera rejects unrelated codes, then fills the table link without joining', async ({ browser, page }) => {
     const host = await browser.newPage();
-    const { link, code } = await createInvitation(host, /Checkers/);
+    const { link, code } = await createInvitation(host, checkersTitle);
     await installCamera(page, 'ready');
     await showCode(page, 'https://example.org/');
     await expect(page.getByRole('status')).toContainText(/different QR/);

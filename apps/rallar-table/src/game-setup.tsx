@@ -1,6 +1,6 @@
-import { useState, type ComponentType } from 'react';
+import { useState, type ComponentType, type ReactNode } from 'react';
 import { ComputerMatch, type ComputerMatchProps, type Difficulty } from './computer-match.tsx';
-import type { Seat, TurnState } from './table-match.ts';
+import type { BoardProps, TurnState } from './table-match.ts';
 
 export interface SetupProps {
     readonly leave: () => void;
@@ -9,31 +9,108 @@ export interface SetupProps {
 }
 
 interface GameSetupProps<P extends TurnState, A>
-    extends SetupProps, Omit<ComputerMatchProps<P, A>, 'initialSeat' | 'level' | 'title' | 'leave'> {
+    extends
+        SetupProps,
+        Omit<ComputerMatchProps<P, A, P>, 'view' | 'Board' | 'initialSeat' | 'level' | 'title' | 'leave'> {
+    readonly Board: ComponentType<BoardProps<P, A>>;
     readonly Help: ComponentType;
 }
 
+function publicView<P>(position: P) {
+    return position;
+}
 const levels = ['Easy', 'Medium', 'Hard'] as const;
 
 export function GameSetup<P extends TurnState, A>({ game, leave, friend, Help, ...match }: GameSetupProps<P, A>) {
-    const { colours, rules } = match;
-    const [seat, setSeat] = useState<Seat>(0);
+    return (
+        <GameOptions
+            game={game}
+            leave={leave}
+            friend={friend}
+            Help={Help}
+            id={match.rules.id}
+            counts={[2]}
+            colours={() => match.colours}
+            start={(_, seat, level) => (
+                <ComputerMatch<P, A, P>
+                    {...match}
+                    view={publicView}
+                    Board={(props) => <match.Board {...props} seat={props.seat === 0 ? 0 : 1} />}
+                    title={game.name}
+                    initialSeat={seat === 0 ? 0 : 1}
+                    level={level}
+                    leave={leave}
+                />
+            )}
+        />
+    );
+}
+
+interface GameOptionsProps extends SetupProps {
+    readonly id: string;
+    readonly Help: ComponentType;
+    readonly counts: readonly number[];
+    colours(count: number): readonly string[];
+    start(count: number, seat: number, level: Difficulty): ReactNode;
+}
+
+export function PlayerCount(
+    { counts, count, select }: {
+        readonly counts: readonly number[];
+        readonly count: number;
+        readonly select: (count: number) => void;
+    }
+) {
+    if (counts.length === 1) {
+        return null;
+    }
+    return (
+        <>
+            <h2>Players</h2>
+            <div className="levels">
+                {counts.map((n) => (
+                    <button
+                        type="button"
+                        key={n}
+                        aria-label={n + ' players'}
+                        aria-pressed={count === n}
+                        onClick={() => select(n)}
+                    >
+                        {n}
+                    </button>
+                ))}
+            </div>
+        </>
+    );
+}
+
+export function GameOptions({ game, leave, friend, id, counts, colours, Help, start }: GameOptionsProps) {
+    const [count, setCount] = useState(counts[0]);
+    const [seat, setSeat] = useState(0);
     const [level, setLevel] = useState<Difficulty>('Medium');
     const [started, setStarted] = useState(false);
     if (started) {
-        return <ComputerMatch {...match} title={game.name} initialSeat={seat} level={level} leave={leave} />;
+        return start(count, seat, level);
     }
     return (
         <main className="page">
             <button className="link back" onClick={leave}>← Game library</button>
-            <section className="setup" data-game={rules.id}>
+            <section className="setup" data-game={id}>
                 <img src={game.image} alt="" />
                 <div>
                     <h1>{game.name}</h1>
-                    <p>2 players　•{game.duration}</p>
+                    <p>{count} players　•{game.duration}</p>
                     <hr />
                     <h2>Choose opponent</h2>
                     <OpponentChoice friend={friend} />
+                    <PlayerCount
+                        counts={counts}
+                        count={count}
+                        select={(value) => {
+                            setCount(value);
+                            setSeat(0);
+                        }}
+                    />
                     <h2>Difficulty</h2>
                     <div className="levels">
                         {levels.map((value) => (
@@ -48,11 +125,11 @@ export function GameSetup<P extends TurnState, A>({ game, leave, friend, Help, .
                     </div>
                     <h2>Your pieces</h2>
                     <div className="colours">
-                        {colours.map((name, index) => (
+                        {colours(count).map((name, index) => (
                             <button
                                 key={name}
                                 aria-pressed={seat === index}
-                                onClick={() => setSeat(index === 0 ? 0 : 1)}
+                                onClick={() => setSeat(index)}
                             >
                                 <i className={'piece colour' + index} />
                                 {name}

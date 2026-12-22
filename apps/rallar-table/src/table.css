@@ -684,3 +684,7 @@ li::marker {
     flex-wrap: wrap;
     gap: 8px;
 }
+
+.colours,.players {flex-wrap:wrap}
+.players:has(>div:nth-child(3))>div {padding:5px; font-size:.84rem}
+.players:has(>div:nth-child(3)) .piece {width:18px}

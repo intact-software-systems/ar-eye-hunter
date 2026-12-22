@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-import { createInvitation, register } from './players.ts';
+import { checkersTitle, createInvitation, register } from '../players.ts';
 
 test('a host opening index.html shares the canonical app path', async ({ page }) => {
-    const { link } = await createInvitation(page, /Checkers/, '/index.html');
+    const { link } = await createInvitation(page, checkersTitle, { path: '/index.html' });
     expect(new URL(link).pathname).toBe('/');
 });
 

@@ -6,10 +6,11 @@ import {
 
 import type { Position } from '../src/checkers/checkers.ts';
 import type { SearchRequest } from '../src/computer-match.tsx';
+import { checkersTitle } from './players.ts';
 
 test('play by keyboard, recover the board, resign and swap sides', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: /Checkers/ }).click();
+    await page.getByRole('button', { name: checkersTitle }).click();
     await page.getByRole('button', { name: 'Easy' }).click();
     await page.getByRole('button', { name: /Start game/ }).click();
     const square = (name: string) => page.getByRole('button', { name: new RegExp('^' + name + ' ') });
@@ -45,7 +46,7 @@ test('touch play and leaving during computer search', async ({ browser }) => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
     await holdWorkerRequests(page, 1);
     await page.goto('/');
-    await page.getByRole('button', { name: /Checkers/ }).tap();
+    await page.getByRole('button', { name: checkersTitle }).tap();
     await page.getByText('Hard', { exact: true }).tap();
     await page.getByText('Ivory', { exact: true }).tap();
     await page.getByRole('button', { name: /Start game/ }).tap();
@@ -74,7 +75,7 @@ for (
         await page.setViewportSize({ width: 390, height: 844 });
         await page.route('**/' + scene + '-scene.ts*', (route) => route.abort());
         await page.goto('/');
-        await page.getByRole('button', { name: game }).click();
+        await page.getByRole('button', { name: game === 'Checkers' ? checkersTitle : game }).click();
         await page.getByRole('button', { name: level }).click();
         await page.getByRole('button', { name: /Start game/ }).click();
         const available = page.getByRole('button', { name: / available$/ });
@@ -103,7 +104,7 @@ for (
 test('retry a failed search and ignore a queued worker error after rematch', async ({ page }) => {
     await holdWorkerRequests(page, 2);
     await page.goto('/');
-    await page.getByRole('button', { name: /Checkers/ }).click();
+    await page.getByRole('button', { name: checkersTitle }).click();
     await page.getByRole('button', { name: 'Easy' }).click();
     await page.getByRole('button', { name: /Start game/ }).click();
     await page.getByRole('button', { name: /^c3 / }).click();

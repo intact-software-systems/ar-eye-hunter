@@ -1,16 +1,21 @@
 # Rallar Table decisions
 
-| Id          | Decision                                                    | Status   |
-| ----------- | ----------------------------------------------------------- | -------- |
-| [RT1](#rt1) | Accept a complete turn in one operation                     | In force |
-| [RT2](#rt2) | Keep the game independent of its opponent and renderer      | In force |
-| [RT3](#rt3) | Use the creator as director for casual games                | In force |
-| [RT4](#rt4) | Submit a Morris mill and removal as one turn                | In force |
-| [RT5](#rt5) | Check room compatibility and use the accepted next seat     | In force |
-| [RT6](#rt6) | Use chess.js with the bounded worker                        | In force |
-| [RT7](#rt7) | Play Copenhagen Hnefatafl with explicit end conditions      | In force |
-| [RT8](#rt8) | Share a room link by QR and reveal the join code separately | In force |
-| [RT9](#rt9) | Keep accepted rolls and bonus turns in the match            | In force |
+| Id            | Decision                                                    | Status   |
+| ------------- | ----------------------------------------------------------- | -------- |
+| [RT1](#rt1)   | Accept a complete turn in one operation                     | In force |
+| [RT2](#rt2)   | Keep the game independent of its opponent and renderer      | In force |
+| [RT3](#rt3)   | Use the creator as director for casual games                | In force |
+| [RT4](#rt4)   | Submit a Morris mill and removal as one turn                | In force |
+| [RT5](#rt5)   | Check room compatibility and use the accepted next seat     | In force |
+| [RT6](#rt6)   | Use chess.js with the bounded worker                        | In force |
+| [RT7](#rt7)   | Play Copenhagen Hnefatafl with explicit end conditions      | In force |
+| [RT8](#rt8)   | Share a room link by QR and reveal the join code separately | In force |
+| [RT9](#rt9)   | Keep accepted rolls and bonus turns in the match            | In force |
+| [RT10](#rt10) | Verify every seat before publishing a private view          | In force |
+| [RT11](#rt11) | Award another Ludo roll on sixes                            | In force |
+| [RT12](#rt12) | Exchange with blockers inside the goal camp                 | In force |
+| [RT13](#rt13) | Share shot outcomes and keep fleets private                 | In force |
+| [RT14](#rt14) | Draw one tile at a time and score a single round            | In force |
 
 ### RT1
 
@@ -144,7 +149,7 @@
 - Reason: Existing links already survive sign-in. Keeping the code separate limits what a screenshot
   discloses. A local decoder can stop the camera on exit without sending frames to a third party.
 - Code and tests: `apps/rallar-table/src/read-invitation.ts`, `apps/rallar-table/src/table-invitation.tsx`,
-  `apps/rallar-table/src/qr-scanner.tsx`, `apps/rallar-table/browser/scanner.spec.ts`
+  `apps/rallar-table/src/qr-scanner.tsx`, `apps/rallar-table/browser/invitations/scanner.spec.ts`
 - Source: [Phase 2 invitations](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
 
 ### RT9
@@ -161,3 +166,76 @@
 - Code and tests: `apps/rallar-table/src/dice.ts`, `apps/rallar-table/tests/backgammon.test.ts`,
   `apps/rallar-table/tests/mancala.test.ts`
 - Source: [Phase 2 games](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT10
+
+- Date: 2026-12-22
+- Status: In force
+- Question: Who may see a deal and decide turns for larger tables?
+- Options: Extend the trusted creator browser or move authority for these games to the Table server.
+- Decision: Keep Rallar sessions and group membership authoritative for admission. A single
+  in-memory Table process verifies the players, applies the same rules as computer play and
+  publishes separate views over a same-origin socket. Reserve the first seat for the creator.
+  Require unanimous rematch votes and rotate seats. Leaving closes the table. Pause for
+  a disconnected player for one minute. At larger tables resignation ends play without a winner.
+- Reason: A player-hosted director can inspect every hand. The existing two-seat authority
+  remains suitable for casual public boards. There are no new database writes. An interrupted
+  process loses its games.
+- Code and tests: `apps/rallar-table/server/`, `apps/rallar-table/tests/referee.test.ts`,
+  `apps/rallar-table/tests/table-server.test.ts`
+- Source: [Phase 2 multiplayer](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT11
+
+- Date: 2026-12-22
+- Status: In force
+- Question: Which Ludo rules apply at two to four seats?
+- Options: Grant bonus turns on captures or only on sixes.
+- Decision: Enter on six and roll again on every six. Finish exactly. Stars and starts
+  are safe. Pawns may jump others but may share a space only at safe stops and home.
+- Reason: One roll and one pawn selection or pass form a complete, replayable action.
+- Code and tests: `apps/rallar-table/src/ludo/`, `apps/rallar-table/tests/ludo.test.ts`
+- Source: [Phase 2 Ludo](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT12
+
+- Date: 2026-12-22
+- Status: In force
+- Question: How can a player finish Chinese Checkers if another player occupies the goal?
+- Options: Count occupied holes as filled or let the incoming marble exchange with a blocker.
+- Decision: Fill all ten holes with your own marbles. Steps and final hop landings can swap
+  with an opponent in your target camp, including moves from inside it. Keep your goal marbles
+  in that camp. Other camps may be crossed but are never resting places. Skip blocked seats. If nobody can move the game is a draw.
+- Reason: A passive defender could otherwise seal the last two holes behind the advancing
+  marbles. The mobile game reproduced this stalemate over 480 turns.
+- Code and tests: `apps/rallar-table/src/chinese-checkers/`, `apps/rallar-table/tests/chinese-checkers.test.ts`
+- Source: [Phase 2 Chinese Checkers](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT13
+
+- Date: 2026-12-22
+- Status: In force
+- Question: Which parts of a naval battle may leave the referee?
+- Options: Broadcast both boards or derive a view for each seat.
+- Decision: Each player deploys five ships on a ten-by-ten chart in turn, then fires once per
+  turn. Announce deployments without locations. Show each player their own fleet and the
+  public shots and outcomes. Keep the opposing layout private even after a win.
+- Reason: Concealing hulls in the interface would expose the fleet in browser memory.
+  The worker and remote seat must have the same information.
+- Code and tests: `apps/rallar-table/src/battleship/`, `apps/rallar-table/browser/battleship.spec.ts`
+- Source: [Phase 2 Battleship](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT14
+
+- Date: 2026-12-22
+- Status: In force
+- Question: How does a double-six draw round end?
+- Options: Draw until playable or pass immediately when blocked.
+- Decision: Deal seven tiles per player. Ruby opens with any tile. Draw one tile at a time
+  while blocked. With an empty stock, consecutive passes end the round. Lowest pip count
+  scores the difference, with equal pips a draw. Going out scores the opponent’s remaining
+  pips. A rematch starts a fresh round.
+- Reason: One action per draw keeps stock order and the next decision stable across a reconnect.
+  Public history identifies played tiles but never names a drawn tile.
+- Code and tests: `apps/rallar-table/src/dominoes/`, `apps/rallar-table/tests/dominoes.test.ts`
+- Source: [Phase 2 Dominoes](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
