@@ -383,6 +383,45 @@ describe('an arena tab the platform disconnected', () => {
         expect(toNotInArenaNotices()).toEqual(told);
     });
 
+    it('keeps an invitation that was refused, and tells of the lost arena once', async () => {
+        await renderInArena();
+        const entering = Promise.withResolvers<never>();
+        mockRallar.rooms.join.mockReturnValueOnce(entering.promise);
+        await act(async () => {
+            chooseArena('invited');
+            void arenaRoomEntry.resume();
+        });
+        await hidePage();
+        mockRallar.rooms.join.mockRejectedValue(new ApiHttpError('PUT', '/groups/invited', 403, 'Wrong join code'));
+        mockRallar.start.mockResolvedValue({ ...await mockRallar.start(), roomState: { rooms: [], currentRoomId: undefined } });
+        await setVisibility('visible');
+        await waitForState(() => toNotInArenaNotices().length === 1);
+        const told = toNotInArenaNotices();
+        expect(arenaRoomEntry.getState()).toMatchObject({
+            status: 'failed',
+            destination: { roomRef: { groupId: 'invited' } }
+        });
+
+        await hidePage();
+        await setVisibility('visible');
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        expect(toNotInArenaNotices()).toEqual(told);
+    });
+
+    it('keeps the arena its player chose while leaving another', async () => {
+        await renderInArena();
+        const leaving = Promise.withResolvers<void>();
+        mockRallar.rooms.leave.mockReturnValueOnce(leaving.promise);
+        await act(async () => {
+            const left = arena.current?.leaveRoom();
+            chooseArena('arena-2');
+            leaving.resolve();
+            await left;
+        });
+
+        expect(arenaRoomEntry.getState().destination?.roomRef.groupId).toBe('arena-2');
+    });
+
     it('tells a new account nothing of the arena of the one before it', async () => {
         await renderInArena();
         await emitAuthState({ authenticated: false, reason: 'logout' });

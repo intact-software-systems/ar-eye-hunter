@@ -183,13 +183,18 @@ async function enterArenaAgain(input: ArenaConnectionSessionLifecycleInput): Pro
     if (failure && !isEntryRefused(failure)) {
         throw new Error(failure.message);
     }
+    // Room entry names an account only for an arena that was entered, not for an invitation.
+    const entered = start.kind === 'started' && start.entry.principalId !== null;
+    const hadArena = entered || input.roomIdRef.current !== undefined;
     if (start.kind === 'signed-out' || start.roomState.currentRoomId !== input.roomIdRef.current) {
         showArenaLeft(input);
     }
     showArenaStart(input, start);
-    // Another account's arena is none of this player's; a closed one is told once, so it is forgotten.
-    if (failure && failure.kind !== 'account-mismatch') {
-        arenaRoomEntry.cancel();
+    // Another account's arena is none of this player's.
+    if (failure && hadArena && failure.kind !== 'account-mismatch') {
+        if (entered) {
+            arenaRoomEntry.cancel();
+        }
         const createdAtEpochMs = input.nowMs();
         input.setPresenceNotices([{
             id: `rejoin:${createdAtEpochMs}`,
