@@ -104,8 +104,8 @@ capture; every real lane run does, so its absence marks an artifact from before 
 The cell also prints one line to the job log:
 
 ```text
-ALM observation ws-smoke: regime=normal perOperation=8.67 ms/op over 15 commits outcome=passed page=normal (2 ms/probe over 34)
-ALM observation ws-smoke: regime=normal (page) perOperation=unmeasured (1 commits) outcome=passed page=normal (1 ms/probe over 52)
+ALM observation ws-smoke: regime=normal perOperation=8.67 ms/op over 15 commits outcome=passed page=normal (2 ms/probe over 34) lapseReleases=0 over 41 drains order=declared seed=none rooms=family
+ALM observation ws-smoke: regime=normal (page) perOperation=unmeasured (1 commits) outcome=passed page=normal (1 ms/probe over 52) lapseReleases=1 over 38 drains (alm-sender-w0 +57.3s) order=declared seed=none rooms=family
 ```
 
 The second shape is a cell with too few durable send commits to measure: `(page)` says the page regime
@@ -571,6 +571,13 @@ records what the runner was doing while the cell ran:
   connection end at that `close`. A send handed over at admission counts in both `dropped` and `handedOver`.
   `{ outcome: 'no-readings' }` when no agent read the counters: an artifact from before the block existed, not an
   uncongested cell. No threshold reads it.
+- `lapseReleases` — the finished claims the outbound renewals released where they would have lapsed (D1138), over the
+  whole family test: `measured` with `releasedCount`, `drainCount` (the outbound `effect-drain` events read) and
+  `releasingDrains`, each drain that stated one with its `agentId` and `endedAfterMs` from the run's first event; or
+  `unmeasured` when no drain states the count, as in an artifact from before it existed. Zero is not proof that the
+  release never ran: a release the store rejected or had not answered, a drain still running at the end, a drain the
+  control server trimmed and every inbound drain are not counted. A count says a release was written, not that it
+  caused a failure
 - `snapshotIssues` — non-empty only when the control snapshot could not be decoded at all.
 
 Every fold reads only the events and results the control server retained for the run. The ALM lane's

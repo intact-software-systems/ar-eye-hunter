@@ -44,6 +44,7 @@ describe('an outbound batch whose dequeued group is held past the work loop hold
     it('releases the row its group admitted early at the ceiling, and submits that row\'s send once', async () => {
         const outbox = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(Date.now()));
         const settlements: ALDeliverySettlement[] = [];
+        const lapseReleasedByDrain: number[] = [];
         const early = createDequeuedMessage('send-0');
         const held = createDequeuedMessage('send-1');
         let heldOnce = false;
@@ -51,6 +52,11 @@ describe('an outbound batch whose dequeued group is held past the work loop hold
             outbox,
             stores: createDefaultOutboundTestStores(outbox),
             settlements: (settlement) => settlements.push(settlement),
+            diagnostics: (event) => {
+                if (event.kind === 'effect-drain' && event.lapseReleasedCount > 0) {
+                    lapseReleasedByDrain.push(event.lapseReleasedCount);
+                }
+            },
             dequeue: { types: new Set([DEQUEUE_TYPE]), resilience: createDefaultALOutboundDequeueResilience() },
             planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [{ peer: 'receiver' }] }),
             sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true }),
@@ -78,6 +84,7 @@ describe('an outbound batch whose dequeued group is held past the work loop hold
         const earlySends = settlements.filter((settlement) =>
             settlement.kind === 'attempt-settled' && settlement.outcome === 'sent' && settlement.msgId === early.id.msgId
         );
-        expect({ earlyRowAtCeiling, earlySends: earlySends.length }).toEqual({ earlyRowAtCeiling: EntityStatus.COMPLETED, earlySends: 1 });
+        expect({ earlyRowAtCeiling, earlySends: earlySends.length, lapseReleasedByDrain })
+            .toEqual({ earlyRowAtCeiling: EntityStatus.COMPLETED, earlySends: 1, lapseReleasedByDrain: [1] });
     });
 });

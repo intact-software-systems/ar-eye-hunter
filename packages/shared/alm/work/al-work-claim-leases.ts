@@ -281,7 +281,7 @@ export class ALWorkClaimLeases {
         return count;
     }
 
-    /** The finished claims renewals released, where they would have lapsed, since the last call. */
+    /** The finished claims whose release at a renewal, where they would have lapsed, the store answered since the last call. */
     takeLapseReleasedCount(): number {
         const count = this.lapseReleasedCount;
         this.lapseReleasedCount = 0;

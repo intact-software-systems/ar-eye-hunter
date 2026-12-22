@@ -9,6 +9,10 @@ import { Either } from '../../../../../shared/resilience/Either.ts';
 import { decodeALCongestionCounters } from '../../../alm/decode-al-congestion-counters.ts';
 import { decodeRallarBlackBoxTestAlmUsage } from '../../../alm/decode-rallar-black-box-test-alm-usage.ts';
 import type { RallarBlackBoxTestRecord } from '../../../rallar-black-box-test-contracts.ts';
+import {
+    decodeALMObservationLapseRelease,
+    type ALMObservationLapseReleaseReading
+} from './alm-observation-lapse-releases.ts';
 
 const OUTBOUND_DIAGNOSTICS_TOPIC = 'rallar.browser.alm.outbound_diagnostics';
 const INBOUND_DIAGNOSTICS_TOPIC = 'rallar.browser.alm.inbound_diagnostics';
@@ -140,12 +144,6 @@ export interface ALMObservationReadinessProbe {
     readonly durationMs: number;
 }
 
-/** One outbound `effect-drain`, for the finished claims its lane's renewals released where they would have lapsed. */
-export interface ALMObservationOutboundDrain {
-    readonly atEpochMs: number;
-    readonly lapseReleasedCount: number;
-}
-
 export function resolveALMObservationAgentRole(agentId: string): ALMObservationAgentRole {
     if (agentId.startsWith(SENDER_AGENT_ID_PREFIX)) {
         return 'sender';
@@ -169,7 +167,7 @@ export interface ALMObservationSnapshot {
     readonly inboundDrains: readonly ALMObservationInboundDrain[];
     readonly inboundClaims: readonly ALMObservationInboundClaim[];
     readonly readinessProbes: readonly ALMObservationReadinessProbe[];
-    readonly outboundDrains: readonly ALMObservationOutboundDrain[];
+    readonly lapseReleaseReadings: readonly ALMObservationLapseReleaseReading[];
     readonly ledgerReadings: readonly ALMObservationLedgerReading[];
     readonly congestionReadings: readonly ALMObservationCongestionReading[];
 }
@@ -230,9 +228,8 @@ export function decodeALMObservationSnapshot(
         readinessProbes: toTopicDiagnostics(diagnostics, OUTBOUND_DIAGNOSTICS_TOPIC).map(toReadinessProbe).filter(
             isPresent
         ),
-        outboundDrains: toTopicDiagnostics(diagnostics, OUTBOUND_DIAGNOSTICS_TOPIC).map(toOutboundDrain).filter(
-            isPresent
-        ),
+        lapseReleaseReadings: toTopicDiagnostics(diagnostics, OUTBOUND_DIAGNOSTICS_TOPIC)
+            .map(decodeALMObservationLapseRelease).filter(isPresent),
         ledgerReadings: statsEvents.map(toLedgerReading).filter(isPresent),
         congestionReadings: statsEvents.map(toCongestionReading).filter(isPresent)
     });
@@ -414,16 +411,6 @@ function toReadinessProbe(
             cause,
             durationMs
         };
-}
-
-/** A drain recorded before the count existed states none and is skipped. */
-function toOutboundDrain(
-    diagnostic: ALMObservationDiagnostic
-): ALMObservationOutboundDrain | undefined {
-    const lapseReleasedCount = decodeFiniteNumber(diagnostic.detail.lapseReleasedCount);
-    return diagnostic.detail.kind !== EFFECT_DRAIN_DIAGNOSTIC_KIND || lapseReleasedCount === undefined
-        ? undefined
-        : { atEpochMs: diagnostic.atEpochMs, lapseReleasedCount };
 }
 
 function toStatsEvent(event: RallarBlackBoxTestRecord): ALMObservationStatsEvent | undefined {

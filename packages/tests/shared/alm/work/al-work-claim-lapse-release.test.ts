@@ -169,8 +169,12 @@ describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past it
         const ended = await batch;
 
         expect(atCeiling).toEqual({ a: 'COMPLETED', b: 'COMPLETED', e: 'COMPLETED' });
-        expect({ writes: harness.releaseWrites, completed: ended.completedCount, lost: ended.lostClaimCount })
-            .toEqual({ writes: ['55.0:a,b', '55.0:e', '55.0:y'], completed: 4, lost: 0 });
+        expect({
+            writes: harness.releaseWrites,
+            completed: ended.completedCount,
+            lost: ended.lostClaimCount,
+            lapseReleased: ended.lapseReleasedCount
+        }).toEqual({ writes: ['55.0:a,b', '55.0:e', '55.0:y'], completed: 4, lost: 0, lapseReleased: 3 });
     });
 
     it('releases a claim the renewal was refused for its row\'s end without waiting for the release of the claims past their ceiling, and counts the time both writes share once', async () => {

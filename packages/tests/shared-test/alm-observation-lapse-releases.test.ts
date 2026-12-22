@@ -10,14 +10,15 @@ import type { RallarBlackBoxTestRecord } from '../../shared-test/rallar-bb-test/
 
 import { DECLARED_CELL_ORDER } from './alm-conformance-test-input.ts';
 
+const SENDER_AGENT_ID = 'alm-sender-w0-synthetic';
 const OUTBOUND_TOPIC = 'rallar.browser.alm.outbound_diagnostics';
 
 /** One `effect-drain` as the control snapshot records it; a count left out is a drain from before the field. */
-function toDrainEvent(topic: string, lapseReleasedCount: number | undefined): RallarBlackBoxTestRecord {
+function toDrainEvent(topic: string, lapseReleasedCount: number | undefined, atEpochMs = 1_000): RallarBlackBoxTestRecord {
     return {
         kind: 'diagnostic',
-        atEpochMs: 1_000,
-        agentId: 'alm-sender-w0-synthetic',
+        atEpochMs,
+        agentId: SENDER_AGENT_ID,
         payload: {
             kind: 'diagnostic',
             topic,
@@ -36,16 +37,24 @@ function toRegime(events: readonly RallarBlackBoxTestRecord[]): ALMObservationRe
 }
 
 describe('the ALM observation lapse releases', () => {
-    it('sums the releases the outbound drains state and prints them beside the drains read', () => {
+    it('sums the releases the outbound drains state and prints them beside the drains read, naming each page and time that released', () => {
         const regime = toRegime([
             toDrainEvent(OUTBOUND_TOPIC, 0),
-            toDrainEvent(OUTBOUND_TOPIC, 2),
-            toDrainEvent(OUTBOUND_TOPIC, 1),
+            toDrainEvent(OUTBOUND_TOPIC, 2, 58_300),
+            toDrainEvent(OUTBOUND_TOPIC, 1, 9_000),
             toDrainEvent('rallar.browser.alm.inbound_diagnostics', 7)
         ]);
 
-        expect(regime.lapseReleases).toEqual({ outcome: 'measured', releasedCount: 3, drainCount: 3 });
-        expect(toALMObservationRegimeSummary(regime)).toContain(' lapseReleases=3 over 3 drains ');
+        expect(regime.lapseReleases).toEqual({
+            outcome: 'measured',
+            releasedCount: 3,
+            drainCount: 3,
+            releasingDrains: [
+                { agentId: SENDER_AGENT_ID, endedAfterMs: 8_000, releasedCount: 1 },
+                { agentId: SENDER_AGENT_ID, endedAfterMs: 57_300, releasedCount: 2 }
+            ]
+        });
+        expect(toALMObservationRegimeSummary(regime)).toContain(` lapseReleases=3 over 3 drains (${SENDER_AGENT_ID} +8.0s, ${SENDER_AGENT_ID} +57.3s) `);
     });
 
     it('reads a run whose drains state no release as zero, and one with no such drain as unmeasured', () => {

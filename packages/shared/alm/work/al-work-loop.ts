@@ -248,8 +248,9 @@ export interface ALWorkBatchDiagnostics {
      */
     readonly lostClaimCount: number;
     /**
-     * The finished claims this loop's renewals released, where they would have lapsed (D1138), since its previous
-     * `work-batch`; each keeps its outcome and is in that outcome's count too.
+     * The finished claims whose release, written by this loop's renewals where they would have lapsed (D1138), the
+     * store answered since its previous `work-batch`; each keeps its outcome and is in that outcome's count too. A row
+     * taken over before the write is among them: the store refuses it without an answer of its own.
      */
     readonly lapseReleasedCount: number;
     /**

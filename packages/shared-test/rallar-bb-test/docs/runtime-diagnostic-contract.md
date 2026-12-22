@@ -589,9 +589,11 @@ every session the page opens. The event's `data` is the event itself:
   `lostClaimCount`, `lapseReleasedCount`, and its `startedAtMs`. `lostClaimCount` is the claims the
   work loop's renewals found lost (taken over, ended or expired) since the drain it last stated, a claim
   retained after its batch among them: each released nothing, and its outcome is
-  in none of the counts. `lapseReleasedCount` is the finished claims those renewals released, where they would have
-  lapsed, since that drain (D1138): each keeps its outcome and is in its count too. The ALM lane's `ALM observation`
-  line prints their sum as `lapseReleases`. The inbound `effect-drain` carries neither. It has no `selectionDurationMs` or `queueWaitMs`: the outbound
+  in none of the counts. `lapseReleasedCount` is the finished claims whose release, written by those
+  renewals where they would have lapsed, the store answered since that drain (D1138): each keeps its outcome and is in
+  its count too. A release the store rejected or has not answered is not in it; one it refused because the row was
+  taken over is, since the store does not say so. The ALM lane's `ALM observation` line prints their sum as
+  `lapseReleases`. The inbound `effect-drain` carries neither. It has no `selectionDurationMs` or `queueWaitMs`: the outbound
   owner reserves straight from the queue, so it reads no page and sees no row's
   due time. Then `claims`, one `{ payloadKind, effectId, expedited, run,
   durationMs, outcome, retryReason, thrownMessage, commitConflicts, readyAtMs }` for each run of a claim whose row's work
