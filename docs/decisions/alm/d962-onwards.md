@@ -7111,7 +7111,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Status: In force
 - Other entries: amends D1117 (rulings 8 to 10, the 60 s hold ceiling and the renewal a row's
   end refuses, now let only a claim still running lapse; a finished claim is released at that
-  renewal), D1098 (the batch's end still writes one release; a renewal may write one before it)
+  renewal), D1098 (the batch's end still writes one release; a renewal may write one or two before it)
   and D1131 (its "(not measured)" is measured, and the repeat it names is closed).
 - Question: an AppInbox ruling, so the question, every option and the answer are word for word in
   [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), in the `rows` of
@@ -7130,10 +7130,12 @@ option texts were the drafted options with their costs. The shortened wording sh
   rules call for it. As built:
   - The work loop states a claim's finished outcome to `ALWorkClaimLeases` (`owe`) where it keeps
     the release for the batch's write; a grouped claim's is stated when its attempt settles. A
-    renewal that would let such a claim lapse, past its hold ceiling or refused by the store,
-    writes its release instead, every such claim of one renewal in one `releaseAll`, each naming
-    its row as last renewed. The batch's end writes the rest in its one write and writes none
-    twice. A claim still running lapses as before.
+    renewal that would let such a claim lapse writes its release instead, each naming its row as
+    last renewed: the claims past their hold ceiling in one `releaseAll` before the renewal is
+    asked, since their last lease has half a lease left and does not wait for the store's answer,
+    and the claims the store refused in one `releaseAll` after its answer. The batch's end writes
+    the rest in its one write and writes none twice. A claim still running lapses as before. A
+    row this loop reserves again while its release is in flight is counted released, not lost.
   - The count question the option left open: the store can tell a row's end from a takeover, by a
     read. A renewal's answer only leaves a row out. For a finished claim it left out, the leases
     read the row back (`readEntry`): still reserved exactly as last renewed, it was refused for
@@ -7150,11 +7152,17 @@ option texts were the drafted options with their costs. The shortened wording sh
     store's review changed, and `alm-receipt-record` stays `under-review`. The read-back is a
     read.
   - Not spelled out by the ruling and built so: a release the store does not answer at a renewal
-    leaves the claims held, is reported once, and is written again a tenth of a lease later, or
-    by the batch's end if that comes first; a grouped claim whose attempt threw is owed the
+    leaves the claims held, is reported, and is written again a tenth of a lease later, each
+    time, until it lands or the batch's end writes it; a grouped claim whose attempt threw is owed the
     failure outcome its turn gives it; `releaseDurationMs` counts these writes and their reads.
   - What stays exposed: a claim still running past the ceiling or its row's end lapses and its
-    row runs again (D1117). At the ceiling no row is read back, and a row taken over between a
+    row runs again (D1117). The release has the claim's last half lease (5 s) to land: a store
+    that answers it later than that, a renewal tick that comes late (a throttled page, a blocked
+    event loop), or a store that keeps rejecting it lets another owner take the row, and the work
+    repeats. A release written after such a takeover is refused by the store without an answer
+    and the claim is still counted completed. Claims with their own reservation time (expedited,
+    successor and finalization claims) reach their own ceiling, so a long batch can write one
+    release for each such time. At the ceiling no row is read back, and a row taken over between a
     read-back and its release is refused by the store without an answer; in both the claim is
     counted completed, as the batch's own release counts it.
 - Reason, as the question gives it: "closes the repeat on every lane and on grouped claims; the

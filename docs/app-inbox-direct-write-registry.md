@@ -2615,7 +2615,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "methods": [
         "releaseAll"
       ],
-      "basis": "The ALM work engine releases the finished claims a renewal would let lapse, past their hold ceiling or refused for their rows' end, through the ALM work-queue port's releaseAll, in one write at that renewal, between a batch's claims or from its renewal timer."
+      "basis": "The ALM work engine releases the finished claims a renewal would let lapse, past their hold ceiling or refused for their rows' end, through the ALM work-queue port's releaseAll, at that renewal, between a batch's claims or from its renewal timer: one write for those past their ceiling, before the renewal is asked, and one for those refused, after its answer."
     },
     {
       "id": "packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.claimExpedited",
