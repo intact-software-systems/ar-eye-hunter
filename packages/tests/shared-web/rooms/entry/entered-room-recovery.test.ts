@@ -671,12 +671,12 @@ it.each(['hidden before its clock ends', 'hidden after its clock ended', 'discon
         const calls = serveRooms(() => undefined);
         const clockEnd = { kind: 'server-clock-ended', reason: 'any' } as const;
         if (end === 'hidden before its clock ends') {
-            test.owner.pageSuspended();
+            test.owner.leaveEveryRoom();
             test.owner.onConnectionEnd(clockEnd);
         }
         else if (end === 'hidden after its clock ended') {
             test.owner.onConnectionEnd(clockEnd);
-            test.owner.pageSuspended();
+            test.owner.leaveEveryRoom();
         }
         else {
             test.owner.onConnectionEnd({ kind: end === 'replaced' ? 'connection-replaced' : 'disconnect' });

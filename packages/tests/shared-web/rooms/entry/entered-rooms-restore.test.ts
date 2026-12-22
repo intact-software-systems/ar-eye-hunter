@@ -93,6 +93,28 @@ describe('the rooms a page returns to when its socket is replaced', () => {
         expect(server.requestsSinceDrop()).toEqual([]);
     });
 
+    it.each(
+        [
+            ['returns to its rooms and its selection', false, ['PUT a', 'PUT b']],
+            ['stays out of its rooms when the application disconnected meanwhile', true, []]
+        ] as const
+    )('after an outage ended its connection, %s', async (_name, disconnects, writes) => {
+        const page = await openPage(server);
+        await page.rooms.join('b', { scope });
+        await page.rooms.join('a', { scope, leaveCurrent: false });
+        server.dropSocket();
+        await runtime.serverClocks.at(-1)?.close(new Error('Remote clock observation has expired.'));
+        if (disconnects) {
+            await page.disconnect();
+        }
+        await page.connect();
+        server.reopenSocket();
+        await settle();
+        expect(server.requestsSinceDrop().filter((request) => request.startsWith('PUT')).sort()).toEqual(writes);
+        expect(page.rooms.selected()?.groupId).toBe(disconnects ? undefined : 'a');
+        expect(page.rooms.current()?.group.groupId).toBe(disconnects ? undefined : 'a');
+    });
+
     it('does not return to a room it switched away from while that room was still being restored', async () => {
         const page = await openPage(server);
         await page.rooms.join('a', { scope });

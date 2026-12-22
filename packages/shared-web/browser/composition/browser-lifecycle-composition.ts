@@ -40,7 +40,7 @@ export interface RegisterBrowserDeliveryLifecycleInput {
 export interface RegisterBrowserRoomsLifecycleInput {
     readonly lifecycle: RallarLifecycleCoordinator;
     readonly page: BrowserPageLifecycleFlush.Page;
-    readonly enteredRoomRecovery: Pick<EnteredRoomRecovery, 'onConnectionEnd' | 'pageSuspended'>;
+    readonly enteredRoomRecovery: Pick<EnteredRoomRecovery, 'onConnectionEnd' | 'leaveEveryRoom'>;
 }
 
 export interface RegisterBrowserMediaLifecycleInput {
@@ -144,9 +144,10 @@ export function registerBrowserRoomsLifecycle(input: RegisterBrowserRoomsLifecyc
     input.lifecycle.register({
         id: 'entered-room-recovery',
         order: 55,
-        disconnected: (end) => input.enteredRoomRecovery.onConnectionEnd(end)
+        disconnected: (end) => input.enteredRoomRecovery.onConnectionEnd(end),
+        disconnectRequested: () => input.enteredRoomRecovery.leaveEveryRoom()
     });
-    listenForPageSuspension(input.page, () => input.enteredRoomRecovery.pageSuspended(), {});
+    listenForPageSuspension(input.page, () => input.enteredRoomRecovery.leaveEveryRoom(), {});
 }
 
 export function registerBrowserMediaLifecycle(

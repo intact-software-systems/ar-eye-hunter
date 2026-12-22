@@ -91,22 +91,21 @@ export class EnteredRoomRecovery {
 
     /**
      * A page whose server clock ran out in an outage did not choose to go, so its rooms wait for its next connection.
-     * Any other end is a departure from every room. A page that hides ends its clock too: `pageSuspended` hears that.
+     * A page that hides ends its clock too; `leaveEveryRoom` hears that first.
      */
     onConnectionEnd(end: RallarConnectionEnd): void {
+        if (end.kind !== 'server-clock-ended') {
+            this.leaveEveryRoom();
+            return;
+        }
         this.endSocket();
-        if (end.kind === 'server-clock-ended') {
-            this.requestAll();
-        }
-        else {
-            this.forgetRooms();
-        }
+        this.requestAll();
     }
 
-    /** A hidden, frozen or left page is out of its rooms until the application enters one again (D1165). */
-    pageSuspended(): void {
+    /** The page is out of its rooms until it enters one again: it disconnected, was hidden (D1165) or was replaced. */
+    leaveEveryRoom(): void {
         this.endSocket();
-        this.forgetRooms();
+        this.input.entered().forEach((room) => this.input.depart(room));
     }
 
     /**
@@ -159,10 +158,6 @@ export class EnteredRoomRecovery {
         this.epoch++;
         this.restores.forEach((restore) => restore.cancel());
         this.restores.clear();
-    }
-
-    private forgetRooms(): void {
-        this.input.entered().forEach((room) => this.input.depart(room));
     }
 
     private requestAll(): void {
