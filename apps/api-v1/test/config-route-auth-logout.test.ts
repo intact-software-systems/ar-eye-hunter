@@ -3,6 +3,7 @@ import { test } from 'bun:test';
 import type { Hono } from 'hono';
 import assert from 'node:assert/strict';
 import * as configRoutes from '../src/routes/config-route.ts';
+import { authenticationRequired } from '../src/services/request-auth-service.ts';
 import { createConfigRouteTestDependencies } from './routes/config-route-test-runtime.ts';
 import { createTracedApiTestApp } from './services/create-traced-api-test-app.ts';
 
@@ -18,8 +19,9 @@ const REQUEST_ID = 'LogoutMutationRequest_012345';
 
 type LogoutSessionInput = Parameters<configRoutes.ConfigRouteDependencies['appAuthInbox']['logoutSession']>[0];
 
-test('logout routes the session mutation through AppAuthInbox', async () => {
+test('logout routes the session mutation through AppAuthInbox, then closes that session\'s socket once', async () => {
     const calls: LogoutSessionInput[] = [];
+    const closedSessionIds: string[] = [];
     const app = createTracedApiTestApp();
     configRoutes.registerConfigRoutes(
         app,
@@ -30,10 +32,12 @@ test('logout routes the session mutation through AppAuthInbox', async () => {
             appAuthInbox: ({
                 logoutSession: (input: LogoutSessionInput) => {
                     calls.push(input);
+                    assert.deepEqual(closedSessionIds, []);
                     return Promise.resolve(Either.ofRight({ loggedOut: true }));
                 }
             }) as never,
-            authUserRepository: {} as never
+            authUserRepository: {} as never,
+            closeLoggedOutSessionSocket: (sessionId) => closedSessionIds.push(sessionId)
         })
     );
 
@@ -49,9 +53,11 @@ test('logout routes the session mutation through AppAuthInbox', async () => {
         traceId: 'trace-logout',
         session: SESSION
     }]);
+    assert.deepEqual(closedSessionIds, [SESSION.sessionId]);
 });
 
-test('logout returns the durable AppInbox failure status', async () => {
+test('logout returns the durable AppInbox failure status and closes no socket', async () => {
+    const closedSessionIds: string[] = [];
     const app = createTracedApiTestApp();
     configRoutes.registerConfigRoutes(
         app,
@@ -76,7 +82,8 @@ test('logout returns the durable AppInbox failure status', async () => {
                         retry: null
                     }))
             }) as never,
-            authUserRepository: {} as never
+            authUserRepository: {} as never,
+            closeLoggedOutSessionSocket: (sessionId) => closedSessionIds.push(sessionId)
         })
     );
 
@@ -99,4 +106,29 @@ test('logout returns the durable AppInbox failure status', async () => {
         },
         retry: null
     });
+    assert.deepEqual(closedSessionIds, []);
+});
+
+test('a logout replayed by credential proof names no session, so it closes no socket', async () => {
+    const closedSessionIds: string[] = [];
+    const app = createTracedApiTestApp();
+    configRoutes.registerConfigRoutes(
+        app,
+        createConfigRouteTestDependencies({
+            requireApiAuthSession: () => Promise.reject(authenticationRequired('Session cannot be used any longer')),
+            appAuthInbox: ({
+                replayLogoutSessionWithCredentialProof: () => Promise.resolve(Either.ofRight({ loggedOut: true }))
+            }) as never,
+            closeLoggedOutSessionSocket: (sessionId) => closedSessionIds.push(sessionId)
+        })
+    );
+
+    const response = await app.request(`/api/auth/logout/requests/${REQUEST_ID}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${SESSION.accessToken}`, 'x-client-id': SESSION.clientId },
+        body: JSON.stringify({})
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { loggedOut: true });
+    assert.deepEqual(closedSessionIds, []);
 });

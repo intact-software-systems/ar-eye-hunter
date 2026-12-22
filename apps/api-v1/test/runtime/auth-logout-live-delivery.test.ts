@@ -13,26 +13,29 @@ import {
 import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
-import { Either } from '@shared/resilience/Either.ts';
 import type { ToApiWsUrlInput } from '@shared/websocket/to-api-ws-url.ts';
 
 import { IN_MEMORY_API_STARTUP_TIMEOUT_MS, startInMemoryApiProcess, type InMemoryApiProcess } from './in-memory-api-process.ts';
 
 const SCOPE: StateScope = { applicationId: 'auth-logout-live-delivery', workspaceId: 'workspace' };
 const RTC_SIGNALING_TOPIC = 'rtc-signaling';
-const LOGOUT_TOPIC = 'auth.session.logout';
 const PRINCIPAL_SNAPSHOT_TOPIC = 'client-state.snapshot';
 const PRINCIPAL_EVENT_TOPIC = 'client-state.event';
 
 /** The server refuses a signal whose deadline is absent or beyond its signal horizon. */
 const SIGNAL_TTL_MS = 30_000;
 
-/** How long a frame the server does deliver may take: a logout frame was measured up to 6.5 s after its HTTP answer. */
+/** How long a frame the server does deliver may take. */
 const DELIVERY_TIMEOUT_MS = 20_000;
-/** How long the server has to close a logged-out socket after it wrote the logout frame. */
-const CLOSE_TIMEOUT_MS = 2_000;
+/**
+ * How long after the logout answer the serving process may take to close the session's socket. The logout frame, which
+ * that process used to write before it closed the socket, was measured no sooner than 3 s after the answer.
+ */
+const CLOSE_BOUND_MS = 1_500;
 /** How long a logged-out socket, or its addressee, is watched after the still-logged-in control frame arrived. */
 const SILENCE_WINDOW_MS = 1_000;
+/** A watch past where the logout frame used to arrive: it was measured up to 6.5 s after the logout answer. */
+const LOGOUT_FRAME_WINDOW_MS = 7_500;
 
 interface SocketClose {
     readonly code: number;
@@ -46,7 +49,7 @@ interface PrincipalChange {
 
 interface LoggedInClient {
     readonly session: ProofSession;
-    readonly socket: LogoutIgnoringSocket;
+    readonly socket: CloseRecordingSocket;
 }
 
 /** One principal's logged-out session beside a session of the same principal that stays logged in, and another principal. */
@@ -57,38 +60,39 @@ interface LogoutScene {
     readonly peer: LoggedInClient;
 }
 
+/** What a client held when its logout was answered; every later frame arrived after the answer. */
+interface LogoutAnswer {
+    readonly answeredAtMs: number;
+    readonly framesHeld: number;
+}
+
 /**
- * The one thing here that is not the product: a client that does nothing when the logout frame arrives. It keeps its
- * socket, records when the frame arrived and how the socket closed, and goes on sending when a test tells it to.
+ * The one thing here that is not the product: a client that acts on no frame. It never closes its own socket on a
+ * logout frame, so every close it records before a test ends is the server's, and it goes on sending when a test
+ * tells it to.
  */
-class LogoutIgnoringSocket extends ClusterProofSocket {
+class CloseRecordingSocket extends ClusterProofSocket {
     readonly #closes: SocketClose[] = [];
-    #logoutFrameArrivedAtMs: number | undefined;
+    #closedAtMs: number | undefined;
 
     private constructor(target: ToApiWsUrlInput, policy: ClusterProofSocket.Policy) {
         super(target, policy);
         this.socket.addEventListener('close', (event) => {
+            this.#closedAtMs ??= performance.now();
             this.#closes.push({ code: event.code, reason: event.reason });
         });
     }
 
-    static async open(target: ToApiWsUrlInput, policy: ClusterProofSocket.Policy): Promise<LogoutIgnoringSocket> {
-        return await new LogoutIgnoringSocket(target, policy).start();
+    static async open(target: ToApiWsUrlInput, policy: ClusterProofSocket.Policy): Promise<CloseRecordingSocket> {
+        return await new CloseRecordingSocket(target, policy).start();
     }
 
     get closes(): readonly SocketClose[] {
         return this.#closes;
     }
 
-    get logoutFrameArrivedAtMs(): number | undefined {
-        return this.#logoutFrameArrivedAtMs;
-    }
-
-    protected override setFrame(frame: ALMessage): Either<Error, true> {
-        if (frame.route.topicId === LOGOUT_TOPIC) {
-            this.#logoutFrameArrivedAtMs ??= performance.now();
-        }
-        return Either.ofRight(true);
+    get closedAtMs(): number | undefined {
+        return this.#closedAtMs;
     }
 }
 
@@ -99,79 +103,89 @@ const proofApi = new ApiV1RtcTopologyProofApi({
 });
 const TEST_TIMEOUT_MS = IN_MEMORY_API_STARTUP_TIMEOUT_MS + 60_000;
 
-test('a logged-out socket is closed and receives no RTC signal sent to it after its logout frame', async () => {
+test('a logged-out socket is closed at once, and receives neither a logout frame nor an RTC signal sent to it later', async () => {
     const scene = await openLogoutScene();
     try {
         const beforeLogout = writeRtcSignal(scene.peer, scene.loggedOut);
         await scene.loggedOut.socket.waitForFrame(isFrame(beforeLogout));
 
-        const framesAtLogout = await logOutAfterLogoutFrame(scene.loggedOut, 'signal to the logged-out socket');
-        const afterLogout = writeRtcSignal(scene.peer, scene.loggedOut);
+        const logout = await logOut(scene.loggedOut);
+        writeRtcSignal(scene.peer, scene.loggedOut);
         const control = writeRtcSignal(scene.peer, scene.stillLoggedIn);
         await scene.stillLoggedIn.socket.waitForFrame(isFrame(control));
-        await waitWithin(() => scene.loggedOut.socket.frames.some(isFrame(afterLogout)), SILENCE_WINDOW_MS);
-        await waitWithin(() => scene.loggedOut.socket.closes.length > 0, CLOSE_TIMEOUT_MS);
+        await Bun.sleep(LOGOUT_FRAME_WINDOW_MS);
+
+        const closeDelayMs = reportCloseDelayMs(scene.loggedOut, logout, 'signal to the logged-out socket');
 
         expect({
             socketCloses: scene.loggedOut.socket.closes,
-            topicsDeliveredAfterLogoutFrame: toTopics(scene.loggedOut.socket.frames.slice(framesAtLogout))
+            topicsDeliveredAfterLogoutAnswer: toTopics(scene.loggedOut.socket.frames.slice(logout.framesHeld))
         }).toEqual({
             socketCloses: [{ code: 1000, reason: 'auth-logout' }],
-            topicsDeliveredAfterLogoutFrame: []
+            topicsDeliveredAfterLogoutAnswer: []
         });
+        expect(closeDelayMs).toBeLessThan(CLOSE_BOUND_MS);
     }
     finally {
         closeScene(scene);
     }
 }, TEST_TIMEOUT_MS);
 
-test('an RTC signal a logged-out socket sends after its logout frame reaches nobody, and the socket is closed', async () => {
+test('an RTC signal a logged-out socket sends after its logout answer reaches nobody, and the socket is closed at once', async () => {
     const scene = await openLogoutScene();
     try {
         const beforeLogout = writeRtcSignal(scene.loggedOut, scene.peer);
         await scene.peer.socket.waitForFrame(isFrame(beforeLogout));
 
-        await logOutAfterLogoutFrame(scene.loggedOut, 'signal from the logged-out socket');
+        const logout = await logOut(scene.loggedOut);
         const afterLogout = writeRtcSignal(scene.loggedOut, scene.peer);
         const control = writeRtcSignal(scene.stillLoggedIn, scene.peer);
         await scene.peer.socket.waitForFrame(isFrame(control));
+        await waitWithin(() => scene.loggedOut.socket.closes.length > 0, CLOSE_BOUND_MS);
         await waitWithin(() => scene.peer.socket.frames.some(isFrame(afterLogout)), SILENCE_WINDOW_MS);
-        await waitWithin(() => scene.loggedOut.socket.closes.length > 0, CLOSE_TIMEOUT_MS);
+
+        const closeDelayMs = reportCloseDelayMs(scene.loggedOut, logout, 'signal from the logged-out socket');
 
         expect({
             socketCloses: scene.loggedOut.socket.closes,
-            signalsRelayedFromLoggedOutSocket: scene.peer.socket.frames.filter(isFrame(afterLogout)).length
+            signalsRelayedFromLoggedOutSocket: scene.peer.socket.frames.filter(isFrame(afterLogout)).length,
+            topicsDeliveredAfterLogoutAnswer: toTopics(scene.loggedOut.socket.frames.slice(logout.framesHeld))
         }).toEqual({
             socketCloses: [{ code: 1000, reason: 'auth-logout' }],
-            signalsRelayedFromLoggedOutSocket: 0
+            signalsRelayedFromLoggedOutSocket: 0,
+            topicsDeliveredAfterLogoutAnswer: []
         });
+        expect(closeDelayMs).toBeLessThan(CLOSE_BOUND_MS);
     }
     finally {
         closeScene(scene);
     }
 }, TEST_TIMEOUT_MS);
 
-test('a logged-out socket is closed and receives no principal state frame committed after its logout frame', async () => {
+test('a logged-out socket is closed at once and receives no principal state frame committed after its logout answer', async () => {
     const scene = await openLogoutScene();
     try {
         const beforeLogout = await writePrincipalDisplayName(scene.stillLoggedIn);
         await scene.loggedOut.socket.waitForFrame(isPrincipalSnapshotOf(beforeLogout));
         await scene.loggedOut.socket.waitForFrame(isPrincipalEventOf(beforeLogout));
 
-        const framesAtLogout = await logOutAfterLogoutFrame(scene.loggedOut, 'principal state frame');
+        const logout = await logOut(scene.loggedOut);
         const afterLogout = await writePrincipalDisplayName(scene.stillLoggedIn);
         await scene.stillLoggedIn.socket.waitForFrame(isPrincipalSnapshotOf(afterLogout));
         await scene.stillLoggedIn.socket.waitForFrame(isPrincipalEventOf(afterLogout));
-        await waitWithin(() => scene.loggedOut.socket.frames.length > framesAtLogout, SILENCE_WINDOW_MS);
-        await waitWithin(() => scene.loggedOut.socket.closes.length > 0, CLOSE_TIMEOUT_MS);
+        await waitWithin(() => scene.loggedOut.socket.closes.length > 0, CLOSE_BOUND_MS);
+        await waitWithin(() => scene.loggedOut.socket.frames.length > logout.framesHeld, SILENCE_WINDOW_MS);
+
+        const closeDelayMs = reportCloseDelayMs(scene.loggedOut, logout, 'principal state frame');
 
         expect({
             socketCloses: scene.loggedOut.socket.closes,
-            topicsDeliveredAfterLogoutFrame: toTopics(scene.loggedOut.socket.frames.slice(framesAtLogout))
+            topicsDeliveredAfterLogoutAnswer: toTopics(scene.loggedOut.socket.frames.slice(logout.framesHeld))
         }).toEqual({
             socketCloses: [{ code: 1000, reason: 'auth-logout' }],
-            topicsDeliveredAfterLogoutFrame: []
+            topicsDeliveredAfterLogoutAnswer: []
         });
+        expect(closeDelayMs).toBeLessThan(CLOSE_BOUND_MS);
     }
     finally {
         closeScene(scene);
@@ -206,7 +220,7 @@ async function openLoggedInClient(
         apiBaseUrl: api.baseUrl,
         wsBaseUrl: api.baseUrl.replace(/^http/u, 'ws')
     });
-    const socket = await LogoutIgnoringSocket.open(
+    const socket = await CloseRecordingSocket.open(
         await writeClusterProofSocketTarget({ api: proofApi, session, scope: SCOPE }),
         { label, closeReason: 'test-complete', timeoutMs: DELIVERY_TIMEOUT_MS, now: () => Date.now() }
     );
@@ -220,28 +234,23 @@ function closeScene(scene: LogoutScene): void {
     scene.api.child.kill('SIGKILL');
 }
 
-/**
- * Logs the session out over HTTP and returns once its socket holds the logout frame, so nothing a test does next races
- * the frame. Answers how many frames the socket held then; every later frame arrived after the logout frame.
- */
-async function logOutAfterLogoutFrame(client: LoggedInClient, measured: string): Promise<number> {
+/** Logs the session out over HTTP and answers what its socket held when the 200 arrived. */
+async function logOut(client: LoggedInClient): Promise<LogoutAnswer> {
     const { session, socket } = client;
     const response = await fetch(
         `${session.apiBaseUrl}${toApiMutationRequestPath('/api/auth/logout', crypto.randomUUID())}`,
         { method: 'POST', headers: { Authorization: `Bearer ${session.accessToken}`, 'x-client-id': session.clientId } }
     );
-    const answeredAtMs = performance.now();
+    const answer = { answeredAtMs: performance.now(), framesHeld: socket.frames.length };
     expect({ status: response.status, body: await response.json() }).toEqual({ status: 200, body: { loggedOut: true } });
+    return answer;
+}
 
-    const frame = await socket.waitForFrame((candidate) => candidate.route.topicId === LOGOUT_TOPIC);
-    expect(JSON.parse(frame.payload.resource)).toEqual({
-        sessionId: session.sessionId,
-        closeCode: 1000,
-        reason: 'auth-logout'
-    });
-    const delayMs = (socket.logoutFrameArrivedAtMs ?? Number.NaN) - answeredAtMs;
-    console.info(`[auth-logout-live-delivery] ${measured}: logout 200 -> logout frame ${delayMs.toFixed(1)} ms`);
-    return socket.frames.indexOf(frame) + 1;
+/** How long after the logout answer the socket closed: negative when the close arrived first, infinite when it never did. */
+function reportCloseDelayMs(client: LoggedInClient, logout: LogoutAnswer, measured: string): number {
+    const delayMs = (client.socket.closedAtMs ?? Number.POSITIVE_INFINITY) - logout.answeredAtMs;
+    console.info(`[auth-logout-live-delivery] ${measured}: logout 200 -> close ${delayMs.toFixed(1)} ms`);
+    return delayMs;
 }
 
 /** Sends one ICE candidate signal over the sender's socket, as a browser's signaling transport frames it. */

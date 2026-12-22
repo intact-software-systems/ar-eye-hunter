@@ -51,29 +51,17 @@ async function logoutResponse(
             authSession = await dependencies.requireApiAuthSession(context.req);
         }
         catch (authError) {
-            if (authError instanceof RequestAuthFailure && authError.kind === 'authentication') {
-                const proof = readApiAuthCredentialProof(context.req);
-                if (proof) {
-                    const replay = await dependencies.appAuthInbox
-                        .replayLogoutSessionWithCredentialProof({ requestId, traceId, ...proof });
-                    if (replay !== null) {
-                        return toJsonResponse(
-                            requireAuthMutationResult(replay) satisfies LogoutResponse
-                        );
-                    }
-                }
+            const replayed = await readReplayedLogout(context, dependencies, { requestId, traceId, authError });
+            if (replayed === null) {
+                throw authError;
             }
-            throw authError;
+            return toJsonResponse(replayed);
         }
-        return toJsonResponse(
-            requireAuthMutationResult(
-                await dependencies.appAuthInbox.logoutSession({
-                    requestId,
-                    traceId,
-                    session: authSession
-                })
-            ) satisfies LogoutResponse
-        );
+        const loggedOut = requireAuthMutationResult(
+            await dependencies.appAuthInbox.logoutSession({ requestId, traceId, session: authSession })
+        ) satisfies LogoutResponse;
+        dependencies.closeLoggedOutSessionSocket(authSession.sessionId);
+        return toJsonResponse(loggedOut);
     }
     catch (error) {
         return toApiMutationFailureResponse(
@@ -81,6 +69,31 @@ async function logoutResponse(
             error instanceof Error ? error : new Error(String(error))
         );
     }
+}
+
+interface LogoutReplayRequest {
+    readonly requestId: string;
+    readonly traceId: string;
+    /** What the session's authentication threw: only an authentication failure is answered from a recorded logout. */
+    readonly authError: unknown;
+}
+
+/** The recorded answer of a logout whose session no longer authenticates, or null when there is none to disclose. */
+async function readReplayedLogout(
+    context: Context,
+    dependencies: ConfigRouteDependencies,
+    request: LogoutReplayRequest
+): Promise<LogoutResponse | null> {
+    const { requestId, traceId, authError } = request;
+    const proof = authError instanceof RequestAuthFailure && authError.kind === 'authentication'
+        ? readApiAuthCredentialProof(context.req)
+        : undefined;
+    if (!proof) {
+        return null;
+    }
+    const replay = await dependencies.appAuthInbox
+        .replayLogoutSessionWithCredentialProof({ requestId, traceId, ...proof });
+    return replay === null ? null : requireAuthMutationResult(replay);
 }
 
 function registerWebSocketTicketRoute(
@@ -100,7 +113,8 @@ async function webSocketTicketResponse(
     rateLimit: RateLimiterPolicy
 ): Promise<Response> {
     try {
-        const authSession = await (dependencies.requireTransportSession ?? dependencies.requireApiAuthSession)(context.req);
+        const requireSession = dependencies.requireTransportSession ?? dependencies.requireApiAuthSession;
+        const authSession = await requireSession(context.req);
         const { requestId, traceId } = await readAuthMutationRequest(context);
         return await RateLimiter.tryToRunOrDefault<Response>(
             readRateLimiter('auth-ws-ticket', authSession.sessionId, rateLimit),
