@@ -50,17 +50,17 @@ when the connection was cut; that is not this fault.
 
 **It hits every kind of room send over the WS server.** 18 s outage, 1 send a second, 3 runs each:
 
-| Send                              | PostgreSQL, refused | In memory, refused | What the sender's app sees                   |
-| --------------------------------- | ------------------- | ------------------ | -------------------------------------------- |
-| no receipt, at-least-once         | 15 of 93            | 61 of 96           | `transport-accepted`: not told               |
-| no receipt, RTC with WS fallback  | 29 of 94            | 59 of 63 (2 runs)  | `transport-accepted`: not told               |
-| all recipients                    | 30 of 94            | 89 of 95           | `rejected`, `membership-fenced`              |
-| all recipients, durable           | 2 of 94             | 27 of 100          | `rejected`                                   |
-| all recipients, RTC with fallback | 89 of 94            | not run            | `rejected`                                   |
-| receiver                          | 87 of 93            | 90 of 96           | `rejected`                                   |
-| all recipients, `order: 'edge'`   | 84 of 93            | 89 of 95           | `rejected`                                   |
-| group leader (director intent)    | not run             | 3 of 3             | `failed` after about 16 s                    |
-| live publication                  | 2 of 93             | not run            | not told; the other 91 expired, as they must |
+| Send                              | PostgreSQL, refused | In memory, refused | What the sender's app sees                 |
+| --------------------------------- | ------------------- | ------------------ | ------------------------------------------ |
+| no receipt, at-least-once         | 15 of 93            | 61 of 96           | `transport-accepted`: not told             |
+| no receipt, RTC with WS fallback  | 29 of 94            | 89 of 94           | `transport-accepted`: not told             |
+| all recipients                    | 30 of 94            | 89 of 95           | `rejected`, `membership-fenced`            |
+| all recipients, durable           | 2 of 94             | 27 of 100          | `rejected`                                 |
+| all recipients, RTC with fallback | 89 of 94            | 90 of 93           | `rejected`                                 |
+| receiver                          | 87 of 93            | 90 of 96           | `rejected`                                 |
+| all recipients, `order: 'edge'`   | 84 of 93            | 89 of 95           | `rejected`                                 |
+| group leader (director intent)    | not run             | 3 of 3             | `failed` after about 16 s                  |
+| live publication                  | 2 of 93             | 3 of 93            | not told; the others expired, as they must |
 
 No send recovers by itself. The share differs from run to run because it is a race. No message written with a
 fresh row was refused for membership.
@@ -101,8 +101,10 @@ socket that is open now. While that socket's id is not known yet, it waits.
 - **A member removed for good during the outage:** nothing it sent arrived, 2 of 2. The server's check is unchanged. The
   sender is told later, though: `expired` when the message's lifetime ends, instead of `rejected` at once. A send
   without a receipt is now told as well; on `main` it is not.
-- A page in two rooms gets only one back after a drop (D1177). Sends to the other room would wait and expire instead of
-  being refused. Read in the code, not run.
+- **Pages in several rooms.** The gate judges each message by its own room's row, so it does not assume one room per
+  page and keeps no "back in the room" state of its own: the row stays the one source. D1177 rules that a page restores
+  every room it was in. Until that is built, sends to a room that is not restored would wait and expire instead of being
+  refused; after it, they go out when their room is back. Read in the code, not run.
 
 **B. Send again after a `membership-fenced` refusal.** Every held message costs an extra round trip, an unreceipted send
 has no owner that could send it again, and a real refusal looks the same as this one. Not built.
