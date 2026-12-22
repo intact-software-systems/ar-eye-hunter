@@ -7454,7 +7454,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   in a game when a shipped code path of AR Eye Hunter, Relic Hunters, Dropworks or Grumpy Town
   sends it, a send through shared director or game code that only that game reaches included, and a
   gated browser lane of that game fails when the send stops; each such lane case is shown once to
-  fail with its send removed. Grumpy Town counts once its browser suite is a gated lane. Relic's
+  fail with its send removed. Grumpy Town counts once the five-file lane of (4) is gated. Relic's
   command to the server peer is the unicast mode's consumer.
 - Reason, as the question or the chosen option gives it: (1), (3) and (4) the chosen options' own text
   above. (2) Reason not recorded.

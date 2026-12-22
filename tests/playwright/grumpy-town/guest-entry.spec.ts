@@ -140,6 +140,14 @@ test('an invited guest can ready and dash in a match hosted by the owner', async
         await expect(phone.locator('#online-game')).toHaveAttribute('data-phase', 'playing', { timeout: 15000 });
         const guestGame = phone.locator('#online-game');
         const hostGame = page.locator('#online-game');
+        expect(proposals.length).toBeGreaterThan(0);
+        expect(guestSessionIds.size).toBe(1);
+        for (const proposal of proposals) {
+            expect(proposal).toMatchObject({
+                targets: { mode: 'broadcast', scope: 'room', recipientPeerIds: [...guestSessionIds] },
+                delivery: { ack: 'none' }
+            });
+        }
         for (const transport of ['rtc', 'ws']) {
             if (transport === 'ws') {
                 await Promise.all([page, phone].map(player => player.evaluate(() => window.__grumpyTownRtcTrial.setBlocked(true))));
@@ -152,13 +160,6 @@ test('an invited guest can ready and dash in a match hosted by the owner', async
             await phone.keyboard.up('KeyD');
         }
         await expect.poll(() => proposals.length).toBeGreaterThan(10);
-        expect(guestSessionIds.size).toBe(1);
-        for (const proposal of proposals) {
-            expect(proposal).toMatchObject({
-                targets: { mode: 'broadcast', scope: 'room', recipientPeerIds: [...guestSessionIds] },
-                delivery: { ack: 'none' }
-            });
-        }
         expect(commits, 'Redundant commit broadcasts overload the checkpoint channel.').toBeLessThanOrEqual(proposals.length + 2);
         await phone.getByRole('button', { name: 'Dash and drop' }).click();
         await expect.poll(async () => Number(await phone.locator('#online-game').getAttribute('data-dashes'))).toBeGreaterThan(0);

@@ -1004,8 +1004,9 @@ The combined 21-scenario match/recovery browser run passes, including the full
 three-minute round with committed-state observations and a clean rematch. All
 128 Grumpy Town domain tests, focused typecheck and production build pass. Review corrected
 both premature test observation of commit messages and names lost during recovery;
-regressions protect those cases. Grumpy Town browser tests are explicitly owned as manual
-trials in `tests/manual-suites.json`; test reachability passes. These results do
+regressions protect those cases. The `grumpy-town` lane of the games release gate runs five
+shared-round files; the other Grumpy Town browser tests are explicitly owned as manual trials in
+`tests/manual-suites.json`; test reachability passes. These results do
 not by themselves close human-rescue, multiple-qualifier or physical-phone checks.
 
 A further real two-account browser trial now proves human freeze/rescue and two
