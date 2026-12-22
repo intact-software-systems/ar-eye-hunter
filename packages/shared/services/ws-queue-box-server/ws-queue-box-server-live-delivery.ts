@@ -129,11 +129,7 @@ export class WsQueueBoxServerLiveDelivery {
         ) {
             return;
         }
-        this.#socket.closeConnection(
-            sessionInvalidation.sessionId,
-            AL_SESSION_INVALIDATION_CLOSE.code,
-            AL_SESSION_INVALIDATION_CLOSE.reason
-        );
+        closeLoggedOutSessionSocket(this.#socket, sessionInvalidation.sessionId);
     }
 
     /** Unicast scope is recipient policy, not proof that a local recipient exists. */
@@ -396,6 +392,15 @@ export class WsQueueBoxServerLiveDelivery {
                 input.generations.get(recipient.connectionId)
             );
     }
+}
+
+/**
+ * The one close a logged-out session's socket gets on this process (D1141); a session with no socket here closes
+ * nothing. It checks no authority: its caller holds the session's own logout row, as `closeInvalidatedSession` does,
+ * or the committed result of that session's logout.
+ */
+export function closeLoggedOutSessionSocket(socket: JsonWebSocketServer, sessionId: string): void {
+    socket.closeConnection(sessionId, AL_SESSION_INVALIDATION_CLOSE.code, AL_SESSION_INVALIDATION_CLOSE.reason);
 }
 
 function noRecipientResult(message: ALMessage): WsServerLiveSendResult {

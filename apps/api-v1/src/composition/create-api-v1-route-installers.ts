@@ -29,8 +29,8 @@ import type { AuthUserRepository } from '@shared-server/rallar-system/auth/persi
 import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/persistence/persisted-auth-session.ts';
 import type { PersistedWebSocketTicket } from '@shared-server/rallar-system/auth/persistence/persisted-auth-ticket.ts';
 import type { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
-import { AL_SESSION_INVALIDATION_CLOSE } from '@shared/alm/outbound/admission/al-session-invalidation-authority.ts';
 import type { RallarCrdtAdminReadRepository } from '@shared/crdt/mod.ts';
+import { closeLoggedOutSessionSocket } from '@shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts';
 
 import { registerAdminOperationsRoutes } from '../admin-operations/register-admin-operations-routes.ts';
 import { registerAdminRoomRoutes } from '../admin-operations/register-admin-room-routes.ts';
@@ -379,11 +379,7 @@ function registerApiV1StateRoutes<
         createTokenId: input.createTokenId,
         appAuthInbox: input.runtime.appAuthInboxService,
         closeLoggedOutSessionSocket: (sessionId) => {
-            input.runtime.wsQBoxServerService.socket.closeConnection(
-                sessionId,
-                AL_SESSION_INVALIDATION_CLOSE.code,
-                AL_SESSION_INVALIDATION_CLOSE.reason
-            );
+            closeLoggedOutSessionSocket(input.runtime.wsQBoxServerService.socket, sessionId);
         },
         passwordDerivationAdmission: input.runtime.passwordDerivationAdmission,
         authUserRepository: input.authUserRepository,

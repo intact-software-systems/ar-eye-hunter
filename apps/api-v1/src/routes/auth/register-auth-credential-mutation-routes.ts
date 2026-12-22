@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono';
 
 import { readRateLimiter } from '@shared-server/http/rate-limit-service.ts';
+import type { AppAuthInboxService } from '@shared-server/rallar-system/auth/inbox/app-auth-inbox-service.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import type {
     AgentSessionTicketResponse,
@@ -10,6 +11,7 @@ import type {
 } from '@shared/api/api-config.ts';
 import type { ApiMutationFailureJsonObject } from '@shared/api/mutation/api-mutation-failure.ts';
 import { RateLimiter, RateLimiterPolicy } from '@shared/resilience/rate-limiter.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import { readApiAuthCredentialProof, RequestAuthFailure } from '../../services/request-auth-service.ts';
 import { toApiMutationFailureResponse, toApiMutationRateLimitResponse } from '../api-mutation-route-failure.ts';
@@ -51,7 +53,9 @@ async function logoutResponse(
             authSession = await dependencies.requireApiAuthSession(context.req);
         }
         catch (authError) {
-            const replayed = await readReplayedLogout(context, dependencies, { requestId, traceId, authError });
+            const replayed = authError instanceof RequestAuthFailure && authError.kind === 'authentication'
+                ? await readReplayedLogout(context, dependencies, { requestId, traceId })
+                : null;
             if (replayed === null) {
                 throw authError;
             }
@@ -64,35 +68,25 @@ async function logoutResponse(
         return toJsonResponse(loggedOut);
     }
     catch (error) {
-        return toApiMutationFailureResponse(
-            context,
-            error instanceof Error ? error : new Error(String(error))
-        );
+        return toApiMutationFailureResponse(context, toError(error));
     }
 }
 
-interface LogoutReplayRequest {
-    readonly requestId: string;
-    readonly traceId: string;
-    /** What the session's authentication threw: only an authentication failure is answered from a recorded logout. */
-    readonly authError: unknown;
-}
-
-/** The recorded answer of a logout whose session no longer authenticates, or null when there is none to disclose. */
+/**
+ * The recorded answer of the logout a request id names, for a caller whose session no longer authenticates and whose
+ * credentials are the ones that logout was made with; null when there is none to disclose.
+ */
 async function readReplayedLogout(
     context: Context,
     dependencies: ConfigRouteDependencies,
-    request: LogoutReplayRequest
+    request: AppAuthInboxService.RequestIdentity
 ): Promise<LogoutResponse | null> {
-    const { requestId, traceId, authError } = request;
-    const proof = authError instanceof RequestAuthFailure && authError.kind === 'authentication'
-        ? readApiAuthCredentialProof(context.req)
-        : undefined;
+    const proof = readApiAuthCredentialProof(context.req);
     if (!proof) {
         return null;
     }
     const replay = await dependencies.appAuthInbox
-        .replayLogoutSessionWithCredentialProof({ requestId, traceId, ...proof });
+        .replayLogoutSessionWithCredentialProof({ ...request, ...proof });
     return replay === null ? null : requireAuthMutationResult(replay);
 }
 
@@ -138,10 +132,7 @@ async function webSocketTicketResponse(
         );
     }
     catch (error) {
-        return toApiMutationFailureResponse(
-            context,
-            error instanceof Error ? error : new Error(String(error))
-        );
+        return toApiMutationFailureResponse(context, toError(error));
     }
 }
 
@@ -176,10 +167,7 @@ async function agentTicketIssueResponse(
         );
     }
     catch (error) {
-        return toApiMutationFailureResponse(
-            context,
-            error instanceof Error ? error : new Error(String(error))
-        );
+        return toApiMutationFailureResponse(context, toError(error));
     }
 }
 
@@ -211,10 +199,7 @@ async function agentTicketConsumeResponse(
         );
     }
     catch (error) {
-        return toApiMutationFailureResponse(
-            context,
-            error instanceof Error ? error : new Error(String(error))
-        );
+        return toApiMutationFailureResponse(context, toError(error));
     }
 }
 

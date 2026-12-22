@@ -3,7 +3,7 @@ import { test } from 'bun:test';
 import type { Hono } from 'hono';
 import assert from 'node:assert/strict';
 import * as configRoutes from '../src/routes/config-route.ts';
-import { authenticationRequired } from '../src/services/request-auth-service.ts';
+import { authenticationRequired, authorizationDenied } from '../src/services/request-auth-service.ts';
 import { createConfigRouteTestDependencies } from './routes/config-route-test-runtime.ts';
 import { createTracedApiTestApp } from './services/create-traced-api-test-app.ts';
 
@@ -131,4 +131,28 @@ test('a logout replayed by credential proof names no session, so it closes no so
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { loggedOut: true });
     assert.deepEqual(closedSessionIds, []);
+});
+
+test('a logout whose session is denied, not unauthenticated, is never answered from a recorded logout', async () => {
+    let replays = 0;
+    const app = createTracedApiTestApp();
+    configRoutes.registerConfigRoutes(
+        app,
+        createConfigRouteTestDependencies({
+            requireApiAuthSession: () => Promise.reject(authorizationDenied('Session may not log out here')),
+            appAuthInbox: ({
+                replayLogoutSessionWithCredentialProof: () => {
+                    replays += 1;
+                    return Promise.resolve(Either.ofRight({ loggedOut: true }));
+                }
+            }) as never
+        })
+    );
+
+    const response = await app.request(`/api/auth/logout/requests/${REQUEST_ID}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${SESSION.accessToken}`, 'x-client-id': SESSION.clientId },
+        body: JSON.stringify({})
+    });
+    assert.deepEqual({ status: response.status, replays }, { status: 403, replays: 0 });
 });
