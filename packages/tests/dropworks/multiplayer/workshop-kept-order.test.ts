@@ -218,8 +218,8 @@ describe('Dropworks finished drawings nothing overtakes or strands (D1163)', () 
         await host.connection.act({ kind: 'board', board: 'drawbridge' });
         room.delivers = () => true;
         await passTime([host, guest], 6000);
-        expect(guest.connection.getRound()?.state.board).toBe('drawbridge');
-        expect(guest.connection.getRound()?.kept).toEqual([]);
+        expect(guest.events.rounds.at(-1)?.state.board).toBe('drawbridge');
+        expect(guest.events.rounds.at(-1)?.kept).toEqual([]);
         expect(readSavedDrawing(room)?.strokes).toEqual([]);
     });
 });

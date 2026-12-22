@@ -19,7 +19,7 @@ export class RecordedEvents implements WorkshopConnection.Events {
 
     showAppointment(): void {}
 
-    showProblem(message: string): boolean {
+    showProblem({ message }: WorkshopConnection.Problem): boolean {
         this.problems.push(message);
         return false;
     }

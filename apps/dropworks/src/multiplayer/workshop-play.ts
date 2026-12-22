@@ -20,17 +20,13 @@ export namespace WorkshopPlay {
             | 'principalId'
             | 'input'
             | 'getState'
-            | 'getRound'
             | 'isHost'
             | 'isConnected'
             | 'act'
             | 'sendPreview'
             | 'advance'
         >;
-        readonly view: Pick<
-            WorkshopView,
-            'isWaiting' | 'canShowDrawingHint' | 'clearProblem' | 'showDrawingStatus' | 'confirmStroke'
-        >;
+        readonly view: Pick<WorkshopView, 'isWaiting' | 'canShowDrawingHint' | 'clearProblem' | 'showDrawingStatus'>;
     }
 }
 
@@ -89,9 +85,7 @@ export class WorkshopPlay implements DropworksBoard.Play {
         }
         else {
             this.view.showDrawingStatus(input.pending?.kind === 'undo');
-            void input.endStroke(toDrawingInk(stroke), strokeId).finally(() =>
-                this.view.confirmStroke(strokeId, this.connection.getRound())
-            );
+            void input.endStroke(toDrawingInk(stroke), strokeId);
         }
         this.connection.sendPreview(null);
         board.refresh(false);

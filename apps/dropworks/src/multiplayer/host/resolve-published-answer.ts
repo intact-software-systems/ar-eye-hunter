@@ -12,7 +12,7 @@ export function resolvePublishedAnswer(
 ): WorkshopPacket.State | WorkshopPacket.Pulse | undefined {
     if (
         published === undefined || published.joins[sender] !== hello.join || published.state.epoch !== hello.epoch ||
-        hello.sequence > published.sequence || hello.revision > published.state.revision
+        hello.sequence > published.sequence
     ) {
         return undefined;
     }

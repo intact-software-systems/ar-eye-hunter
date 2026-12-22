@@ -69,12 +69,12 @@ export class WorkshopEdits {
         return role.submit(toWorkshopCommand(request, header));
     }
 
-    hasKept(): boolean {
-        return this.dependencies.drafts.getAll().length > 0;
+    getKept(): readonly DrawingContribution[] {
+        return this.dependencies.drafts.getAll();
     }
 
     getKeptStrokeIds(): readonly string[] {
-        return this.dependencies.drafts.getAll().filter((kept) => kept.kind === 'finish').map((kept) => kept.strokeId);
+        return this.getKept().filter((kept) => kept.kind === 'finish').map((kept) => kept.strokeId);
     }
 
     /** Keeps a stroke its player has finished, before the host has granted its place. */
@@ -138,11 +138,17 @@ export class WorkshopEdits {
         return await this.sendKept(role, undo);
     }
 
-    /** A vote for the drop waits until every kept edit is judged, so no drop starts without one. */
+    /**
+     * A vote for the drop waits until every kept edit is judged, so no drop starts without one, and gives back the
+     * places that would keep the drawing from freezing.
+     */
     async toggleReady(role: WorkshopRole | undefined): Promise<WorkshopEdits.Outcome> {
-        const ready = role?.getState()?.ready.includes(this.dependencies.own) ?? false;
-        const resent = ready ? OUTCOME_ACCEPTED : await this.resendKept(role, []);
-        return resent.left === undefined ? await this.request(role, { kind: 'ready', ready: !ready }) : resent;
+        if (role?.getState()?.ready.includes(this.dependencies.own)) {
+            return await this.request(role, { kind: 'ready', ready: false });
+        }
+        const resent = await this.resendKept(role, []);
+        const cleared = resent.left === undefined ? await this.releaseLeftPlaces(role, undefined) : resent;
+        return cleared.left === undefined ? await this.request(role, { kind: 'ready', ready: true }) : cleared;
     }
 
     /**
@@ -187,7 +193,7 @@ export class WorkshopEdits {
         if (kept.kind === 'finish' && !isReserved(role, kept.strokeId)) {
             const reserved = await this.takePlace(role, kept.strokeId);
             if (reserved.left !== undefined) {
-                return this.isDone(role, kept) ? OUTCOME_ACCEPTED : reserved;
+                return reserved;
             }
         }
         const requested = await this.request(role, { kind: 'contribution', event: kept });
@@ -199,8 +205,8 @@ export class WorkshopEdits {
 
     private async takePlace(role: WorkshopRole | undefined, strokeId: string): Promise<WorkshopEdits.Outcome> {
         const state = role?.getState();
-        if (role === undefined || state?.mode !== 'drawing') {
-            return Either.ofLeft('drawing-interrupted');
+        if (role === undefined || state === undefined) {
+            return Either.ofLeft('waiting-for-host');
         }
         const released = await this.releaseLeftPlaces(role, strokeId);
         if (released.left !== undefined) {
@@ -220,8 +226,11 @@ export class WorkshopEdits {
     }
 
     /** Edits go one at a time, so another place this seat still holds is one whose release was lost. */
-    private async releaseLeftPlaces(role: WorkshopRole, strokeId: string): Promise<WorkshopEdits.Outcome> {
-        const reservations = role.getDrawing()?.state.reservations ?? [];
+    private async releaseLeftPlaces(
+        role: WorkshopRole | undefined,
+        strokeId: string | undefined
+    ): Promise<WorkshopEdits.Outcome> {
+        const reservations = role?.getDrawing()?.state.reservations ?? [];
         for (const held of reservations) {
             if (held.sessionId === this.dependencies.own && held.strokeId !== strokeId) {
                 const released = await this.request(role, { kind: 'release', strokeId: held.strokeId });
