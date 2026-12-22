@@ -643,7 +643,9 @@ test('two surviving players continue the same round after the appointed host clo
     let dropped = 0;
     await contexts[0].routeWebSocket(/\/api\/ws\//, (socket) => {
         const server = socket.connectToServer();
-        socket.onMessage(async (message) => {
+        // A later acknowledgement must not overtake the proposal this route holds back.
+        let forwarding = Promise.resolve();
+        socket.onMessage((message) => {
             const frame = decodeMatchWire(message);
             const fresh = frame?.action.kind === 'proposal' && frame.sequence > highestProposalSequence;
             if (frame?.action.kind === 'proposal') {
@@ -656,10 +658,10 @@ test('two surviving players continue the same round after the appointed host clo
                     heldTick = snapshot.tick;
                     heldSequence = frame.sequence;
                     heldEpoch = frame.epoch;
-                    await holdNextDigest(alice);
+                    forwarding = forwarding.then(() => holdNextDigest(alice));
                 }
             }
-            server.send(message);
+            forwarding = forwarding.then(() => server.send(message));
         });
     });
     await contexts[1].routeWebSocket(/\/api\/ws\//, (socket) => {
