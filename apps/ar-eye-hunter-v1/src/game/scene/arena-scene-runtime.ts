@@ -142,7 +142,7 @@ export class ArenaSceneRuntime {
         this.scene = graphics.scene;
         this.camera = graphics.camera;
         this.lastFrameEpochMs = input.clock.nowEpochMs();
-        const snapshot = input.props.current.arenaSnapshot;
+        const snapshot = input.props.current.getArenaSnapshot();
         const initial = snapshot
             ? hydrateArenaSnapshot(snapshot)
             : createInitialArenaState(undefined, this.lastFrameEpochMs);
