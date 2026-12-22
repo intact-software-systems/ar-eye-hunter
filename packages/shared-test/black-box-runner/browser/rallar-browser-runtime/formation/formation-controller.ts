@@ -171,8 +171,12 @@ export class BlackBoxRallarFormationController implements BlackBoxRallarFormatio
                 if (status !== undefined) {
                     this.#acceptedHold.observe(status, this.#dependencies.now());
                 }
-                if (event.kind === 'layoutAccepted') {
-                    // Lanes dialed while the layout was planned are already open, so no RTC change follows.
+                // Lanes dialed while the layout was planned are already open, so no RTC change follows. Alone in a
+                // layout a member reads `open` with no peers, which would satisfy a wait for its route.
+                if (
+                    event.kind === 'layoutAccepted' &&
+                    this.#dependencies.rtc.roomStatus(roomRef).rtc.desiredPeerIds.length > 0
+                ) {
                     this.#emitRoomStatus(roomRef);
                 }
             }),

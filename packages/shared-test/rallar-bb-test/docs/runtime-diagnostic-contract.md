@@ -181,8 +181,9 @@ bare room id resolves no ref and installs nothing.
 - `rallar.browser.formation.layout` carries `kind`, `role` and `identity` for
   each planned, accepted or removed layout event
 - `rallar.browser.formation.room-status` carries the room transport block and
-  the group revision it was read at, on every RTC status change and whenever a
-  layout is accepted
+  the group revision it was read at, on every RTC status change, and when a
+  layout that gives this member at least one peer is accepted while the observer
+  is installed; the state it reads then need not be `open`
 - `rallar.browser.formation.ready` carries the readiness diagnostic: its
   summary is captured in the tick `formation.readiness` resolved, before the
   formation view read, and the diagnostic is emitted after that read, with its
