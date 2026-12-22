@@ -651,3 +651,41 @@ it('restores a room entered over a socket that closed before the entry finished'
     expect(calls).toContain('PUT second');
     expect(calls).toContain('PUT selected');
 });
+
+it('restores its rooms on the next connection after the server clock ran out in an outage', async () => {
+    const test = fixture();
+    test.enter(second, room);
+    const calls = serveRooms(() => undefined);
+    test.owner.onSocket('close');
+    test.owner.onConnectionEnd({ kind: 'server-clock-ended', reason: 'Remote clock observation has expired.' });
+    test.owner.onSocket('connected');
+    await test.owner.changeRoom(async () => {});
+    expect([...calls].sort()).toEqual(['GET second', 'GET selected', 'PUT second', 'PUT selected']);
+});
+
+it.each(['hidden before its clock ends', 'hidden after its clock ended', 'disconnected', 'replaced'] as const)(
+    'stays out of its rooms on later connections once the page is %s',
+    async (end) => {
+        const test = fixture();
+        test.enter(second, room);
+        const calls = serveRooms(() => undefined);
+        const clockEnd = { kind: 'server-clock-ended', reason: 'any' } as const;
+        if (end === 'hidden before its clock ends') {
+            test.owner.pageSuspended();
+            test.owner.onConnectionEnd(clockEnd);
+        }
+        else if (end === 'hidden after its clock ended') {
+            test.owner.onConnectionEnd(clockEnd);
+            test.owner.pageSuspended();
+        }
+        else {
+            test.owner.onConnectionEnd({ kind: end === 'replaced' ? 'connection-replaced' : 'disconnect' });
+        }
+        test.owner.onSocket('connected');
+        test.owner.onSocket('close');
+        test.owner.onSocket('open');
+        await test.owner.changeRoom(async () => {});
+        expect(calls).toEqual([]);
+        expect(test.entered).toEqual([]);
+    }
+);

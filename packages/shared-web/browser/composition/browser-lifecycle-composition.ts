@@ -1,3 +1,5 @@
+import type { BrowserPageLifecycleFlush } from '@shared-web/browser/al-runtime/browser-page-lifecycle-flush.ts';
+import { listenForPageSuspension } from '@shared-web/browser/connection/server-clock/listen-for-page-suspension.ts';
 import type { BrowserDirectorRelayRuntime } from '@shared-web/browser/director/browser-director-relay-runtime.ts';
 import type { BrowserLocalMediaSourceRuntime } from '@shared-web/browser/media/browser-local-media-source-runtime.ts';
 import type { BrowserRemoteMediaStreamRuntime } from '@shared-web/browser/media/browser-remote-media-stream-runtime.ts';
@@ -6,6 +8,7 @@ import type { BrowserRallarMessageSubscriptions } from '@shared-web/browser/mess
 import type { BrowserRallarMessagesController } from '@shared-web/browser/messages/browser-rallar-messages-controller.ts';
 import type { BrowserTopicSubscriptions } from '@shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts';
 import type { BrowserRealtimeReceiveRuntime } from '@shared-web/browser/realtime/browser-realtime-receive-runtime.ts';
+import type { EnteredRoomRecovery } from '@shared-web/browser/rooms/entry/entered-room-recovery.ts';
 import type { BrowserRtcLifecycleRuntime } from '@shared-web/browser/rtc/browser-rtc-lifecycle-runtime.ts';
 import type { RallarLifecycleCoordinator } from '@shared-web/browser/session/rallar-lifecycle-coordinator.ts';
 import type { RallarStatePort } from '@shared-web/browser/state-cache/rallar-state-store.ts';
@@ -32,6 +35,12 @@ export interface RegisterBrowserDeliveryLifecycleInput {
     readonly lifecycle: RallarLifecycleCoordinator;
     readonly deliveries: Pick<BrowserRallarDeliveryRegistry, 'releaseAll'>;
     readonly resumedSends: Pick<BrowserRallarMessagesController, 'watchResumedSends'>;
+}
+
+export interface RegisterBrowserRoomsLifecycleInput {
+    readonly lifecycle: RallarLifecycleCoordinator;
+    readonly page: BrowserPageLifecycleFlush.Page;
+    readonly enteredRoomRecovery: Pick<EnteredRoomRecovery, 'onConnectionEnd' | 'pageSuspended'>;
 }
 
 export interface RegisterBrowserMediaLifecycleInput {
@@ -128,6 +137,16 @@ export function registerBrowserDeliveryLifecycle(input: RegisterBrowserDeliveryL
         order: 46,
         attach: (context) => input.resumedSends.watchResumedSends(context)
     });
+}
+
+/** The page's own events are heard for as long as the page lives: it can hide while it has no connection. */
+export function registerBrowserRoomsLifecycle(input: RegisterBrowserRoomsLifecycleInput): void {
+    input.lifecycle.register({
+        id: 'entered-room-recovery',
+        order: 55,
+        disconnected: (end) => input.enteredRoomRecovery.onConnectionEnd(end)
+    });
+    listenForPageSuspension(input.page, () => input.enteredRoomRecovery.pageSuspended(), {});
 }
 
 export function registerBrowserMediaLifecycle(

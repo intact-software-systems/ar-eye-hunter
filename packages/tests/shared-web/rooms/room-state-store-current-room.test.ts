@@ -99,6 +99,12 @@ describe('room state store current-room projection', () => {
         store.setCurrentRoom(current);
         expect(store.selectedRoom()).toEqual(previous);
         expect(store.selectedRoom()).not.toBe(previous);
+        runtime.clearCurrentRoom();
+        expect(store.selectedRoom()).toBeUndefined();
+        store.resumeSelection({ ...current, group: { ...current.group, groupId: 'another' } });
+        expect(store.selectedRoom()).toBeUndefined();
+        store.resumeSelection(current);
+        expect(store.selectedRoom()).toEqual(previous);
         session = { ...session, sessionId: 'replacement' };
         expect(store.selectedRoom()).toBeUndefined();
     });

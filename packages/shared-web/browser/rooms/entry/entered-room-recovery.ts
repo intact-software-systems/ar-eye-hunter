@@ -5,6 +5,7 @@ import { toAuthSessionKey } from '../../auth/to-auth-session-key.ts';
 import type { ApiMiddleware } from '../../rallar-connection-facade.ts';
 import type { RallarWsLifecycleKind } from '../../rallar-realtime-facade.ts';
 import type { RallarUnsubscribe } from '../../rallar-shared-contracts.ts';
+import type { RallarConnectionEnd } from '../../session/rallar-lifecycle-coordinator.ts';
 import type { RallarRoomPresenceRestoreEvent } from '../rallar-room-contracts.ts';
 import type { GroupRef, GroupSnapshot } from '../room-group-state-translation.ts';
 import { captureRoomSession } from '../room-session-fence.ts';
@@ -77,19 +78,34 @@ export class EnteredRoomRecovery {
     }
 
     onSocket(kind: RallarWsLifecycleKind): void {
-        if (kind === 'close' || kind === 'disconnected') {
-            this.open = false;
-            this.epoch++;
-            this.restores.forEach((restore) => restore.cancel());
-            this.restores.clear();
-            if (kind === 'close') {
-                this.requestAll();
-            }
+        if (kind === 'close') {
+            this.endSocket();
+            this.requestAll();
         }
         if (kind === 'open' || kind === 'connected') {
             this.open = true;
             this.resumeAll();
         }
+    }
+
+    /**
+     * A page whose server clock ran out in an outage did not choose to go, so its rooms wait for its next connection.
+     * Any other end is a departure from every room. A page that hides ends its clock too: `pageSuspended` hears that.
+     */
+    onConnectionEnd(end: RallarConnectionEnd): void {
+        this.endSocket();
+        if (end.kind === 'server-clock-ended') {
+            this.requestAll();
+        }
+        else {
+            this.forgetRooms();
+        }
+    }
+
+    /** A hidden, frozen or left page is out of its rooms until the application enters one again (D1165). */
+    pageSuspended(): void {
+        this.endSocket();
+        this.forgetRooms();
     }
 
     async changeRoom<T>(operation: () => Promise<T>): Promise<T> {
@@ -127,6 +143,17 @@ export class EnteredRoomRecovery {
         }
     }
 
+    private endSocket(): void {
+        this.open = false;
+        this.epoch++;
+        this.restores.forEach((restore) => restore.cancel());
+        this.restores.clear();
+    }
+
+    private forgetRooms(): void {
+        this.input.entered().forEach((room) => this.input.depart(room));
+    }
+
     private requestAll(): void {
         this.input.entered().forEach((room) => this.restoreOf(room).request());
     }
@@ -134,11 +161,13 @@ export class EnteredRoomRecovery {
     private resumeAll(): void {
         const entered = this.input.entered();
         for (const [room, restore] of this.restores) {
-            if (!entered.includes(room)) {
+            if (entered.includes(room)) {
+                restore.resume();
+            }
+            else {
                 restore.cancel();
                 this.restores.delete(room);
             }
-            restore.resume();
         }
     }
 

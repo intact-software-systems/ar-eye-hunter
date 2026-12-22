@@ -1,3 +1,4 @@
+import { readBrowserPageLifecycle } from '@shared-web/browser/al-runtime/browser-page-lifecycle-flush.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import { browserDeliveryComposition } from './browser-delivery-composition.ts';
 
@@ -11,6 +12,7 @@ import { createBrowserFacadeAssembly } from './browser-facade-assembly.ts';
 import {
     registerBrowserDeliveryLifecycle,
     registerBrowserMediaLifecycle,
+    registerBrowserRoomsLifecycle,
     registerBrowserStateLifecycle,
     registerBrowserTransportLifecycle
 } from './browser-lifecycle-composition.ts';
@@ -144,6 +146,11 @@ function registerBrowserFacadeLifecycle(
         lifecycle: foundation.lifecycle,
         deliveries: browserDeliveryComposition.deliveries,
         resumedSends: compositions.messaging.messagesController
+    });
+    registerBrowserRoomsLifecycle({
+        lifecycle: foundation.lifecycle,
+        page: readBrowserPageLifecycle(),
+        enteredRoomRecovery: compositions.rooms.enteredRoomRecovery
     });
     registerBrowserMediaLifecycle({
         lifecycle: foundation.lifecycle,

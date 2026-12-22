@@ -26,6 +26,7 @@ import type { BrowserStateComposition, BrowserStateEventComposition } from './br
 
 export interface BrowserRoomsComposition {
     readonly rooms: BrowserRallarRooms;
+    readonly enteredRoomRecovery: EnteredRoomRecovery;
 }
 
 export interface BrowserPeopleStatsComposition {
@@ -84,7 +85,10 @@ export function createBrowserRoomsComposition(
         requireSession: input.session.requireSession,
         connect: input.session.acquireConnection,
         readPublicationKey: input.session.readPublicationKey,
-        acceptSnapshots: (snapshots) => input.state.stateStore.acceptSnapshots(snapshots)
+        acceptSnapshots: async (restored) => {
+            restored.groups.forEach((snapshot) => input.state.roomStateStore.resumeSelection(snapshot));
+            await input.state.stateStore.acceptSnapshots(restored);
+        }
     });
     input.realtime.wsController.facade.onLifecycle((event) => recovery.onSocket(event.kind), { emitCurrent: false });
     input.state.stateStore.onAfterEmit(() => {
@@ -119,7 +123,7 @@ export function createBrowserRoomsComposition(
         runAuthAwareOperation: input.session.runAuthAwareOperation,
         acceptSnapshots: async (snapshotInput) => await input.state.stateStore.acceptSnapshots(snapshotInput)
     });
-    return { rooms };
+    return { rooms, enteredRoomRecovery: recovery };
 }
 
 export function createBrowserPeopleStatsComposition(

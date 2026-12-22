@@ -1516,7 +1516,11 @@ same socket with a bounded backoff, and a room change waits for the restores'
 writes in flight. Each room is restored on its own, so one that fails holds up no
 other, and `rooms.onPresenceRestore(listener)` tells the app how each ended. The
 page does not return to a room it left, was removed from or moved out of, nor to
-one that only another page, or an earlier load of this page, entered. While the session holds a live
+one that only another page, or an earlier load of this page, entered. The rooms outlast a connection whose
+server clock ran out during a network outage: the next connection, which the
+application or its next operation opens, restores them and makes the selected room
+current again. They do not outlast `rallar.disconnect()`, another page taking the
+session over, or this page being hidden, frozen or left. While the session holds a live
 socket, a presence connect that names a connection generation none of its live
 sockets holds is refused `403 stale-generation`, which ends that socket's
 restore; the next reopen starts a new one. Otherwise, a presence connect

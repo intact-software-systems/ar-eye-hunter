@@ -54,6 +54,8 @@ export interface RallarRoomStateStorePort {
     wasGroupSnapshotObserved(room: string | GroupRef | undefined): boolean;
     resolveRoomSendFence(room: string | GroupRef | undefined, explicitMinSnapshotVersion?: number): RoomSendFence;
     setCurrentRoom(snapshot: GroupSnapshot): void;
+    /** Makes a restored room current again when it is still the selected one and its connection's end cleared it. */
+    resumeSelection(restored: GroupSnapshot): void;
     clearCurrentRoomIfMatches(room: string | GroupRef, clearCurrent: boolean): void;
     toRoomId(room: string | GroupRef | undefined): string | undefined;
     resolveRoomRef(room: string | GroupRef | undefined): GroupRef | undefined;
@@ -229,6 +231,16 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         this.clearedSelectionSession = undefined;
         this.entered.enter(snapshot.group);
         this.input.runtime.setCurrentRoom(snapshot);
+    }
+
+    resumeSelection(restored: GroupSnapshot): void {
+        const session = this.input.readSession();
+        if (
+            session && this.selection?.session === toAuthSessionKey(session) && !this.clearedSelectionSession &&
+            !this.input.runtime.currentRoomRef() && isSameGroupRef(this.selection.room, restored.group)
+        ) {
+            this.input.runtime.setCurrentRoom(restored);
+        }
     }
 
     clearCurrentRoomIfMatches(room: string | GroupRef, clearCurrent: boolean): void {
