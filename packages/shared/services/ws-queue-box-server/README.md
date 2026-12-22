@@ -211,7 +211,9 @@ receipts the aggregation loses. It writes nothing. The service takes it as
 is given; API-v1 builds it at its composition root, and its admin realtime read
 reports it as `almReceipts.losses`, process-local. `metrics.reset` does not reset
 it: like the receipt diagnostics beside it, it has no reset category, and a loss
-is a stated limit an operator reads, not a rate to restart.
+is a stated limit an operator reads, not a rate to restart. Five of its counts
+are losses nothing retries; the sixth, `failedEnds`, is an `end` this process
+does not retry and a later `end` can still make good.
 
 - `droppedCounts`: dropped attempts, one per `count` or `countAhead` the record
   answers `conflict`, from every caller in the process, not only the
@@ -260,6 +262,25 @@ client's send yields exactly one such row under its one control id
 record README's "The terminal receipt: two steps" states the invariant, its
 limits, its test and the measured cost of the second step. A row the ended work
 delivers again counts its loss again.
+
+- `failedEnds`: every `end` of the receipt record the aggregation asks for
+  (`endReceipt`) that rejects, one per call, from every caller in the process:
+  an ACK or an outside-audience NACK that completes the set (`acceptAck`,
+  `writeOutsideAudienceNack`), an opening or a re-sent copy that finds the set
+  complete (`answerOpened`, `writeOwnReceiptOpening`), and the repair planning
+  that finds an open head complete (`planRepairMessage`). The head stays as it
+  stood and the rejection still reaches the caller, as before the count. An
+  `end` that answers `conflict`, `head-absent` or `not-due` is an answer, not a
+  failure, and is not counted. What then ends the receipt is a later `end`: a
+  re-sent copy or ACK that reads the set complete, the repair planning at a
+  retry window, or the deadline work. The count includes an `end` a work row
+  started (a server publication's dequeue, an outbound row's repair claim),
+  which that row's retry may repeat, so one receipt can be counted more than
+  once. The deadline work's own `end` (`ALReceiptRecordWorker`) does not pass
+  through `endReceipt` and is not counted: its queue row retries it.
+
+That count is the one the maintainer's ruling of 2026-12-22 (D1147) asked for:
+"a failed `end` on an incoming path is counted like the other receipt losses".
 
 ## Capacity gates
 
