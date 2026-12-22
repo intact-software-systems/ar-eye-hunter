@@ -85,11 +85,6 @@ function installApiV1SystemTopics(
     runtime: ApiV1Runtime,
     ws: RallarServerWsRouter
 ): void {
-    const appCrdtInboxService = runtime.appCrdtInboxService;
-    if (!appCrdtInboxService) {
-        throw new Error('CRDT websocket topics require AppInbox mutation ingress');
-    }
-
     installTopologyAppOutbox(createTopologyAppOutboxOptions(input, runtime));
     installRtcSignalingWsTopic({
         service: runtime.wsQBoxServerService,
@@ -102,6 +97,26 @@ function installApiV1SystemTopics(
     installRtcRttSystemTopic(runtime.wsQBoxServerService, {
         enqueueMutation: (enqueue) => runtime.rtcRttInboxService.enqueue(enqueue)
     });
+    installApiV1CrdtTopics(input, runtime, ws);
+    for (const topic of input.grantedWsTopics) {
+        ws.defineTopic({ ...topic, scope: 'room', participation: 'granted' });
+    }
+    for (const topic of input.roomScopedWsTopics) {
+        ws.defineTopic({ ...topic, scope: 'room', participation: 'members' });
+    }
+    ws.install();
+}
+
+function installApiV1CrdtTopics(
+    input: CreateApiV1SystemInstallersInput,
+    runtime: ApiV1Runtime,
+    ws: RallarServerWsRouter
+): void {
+    const appCrdtInboxService = runtime.appCrdtInboxService;
+    if (!appCrdtInboxService) {
+        throw new Error('CRDT websocket topics require AppInbox mutation ingress');
+    }
+
     installRallarCrdtWsTopics(ws, {
         logRepository: input.crdtLogRepository,
         mutationIngress: createCrdtWsMutationIngress(appCrdtInboxService),
@@ -118,13 +133,6 @@ function installApiV1SystemTopics(
             nowEpochMs: input.nowEpochMs
         })
     });
-    for (const topic of input.grantedWsTopics) {
-        ws.defineTopic({ ...topic, scope: 'room', participation: 'granted' });
-    }
-    for (const topic of input.roomScopedWsTopics) {
-        ws.defineTopic({ ...topic, scope: 'room', participation: 'members' });
-    }
-    ws.install();
 }
 
 function createTopologyAppOutboxOptions(
