@@ -98,8 +98,8 @@ three of S7's. One defect in the limits page itself: six entries are still label
 | 10 | Tab signal and rehearsal               | Signal closed (#1205). Rehearsal: the local script and its record are on `main` (#1221); the hosted row is left (D1133). One follow-up inside D1116's question 8 is recorded as provisional, decided by the analysis session.                                                       |
 | 11 | Gate `rtc` and the fallback            | Not started. Neither carrier meets D702's rule today (below).                                                                                                                                                                                                                       |
 | 12 | Hosted prerequisites                   | Being prepared (#1233, draft, documents only). The host secret is dropped for the rung (ruled 2026-12-22).                                                                                                                                                                          |
-| 13 | Hosted runs                            | Not started. After 12.                                                                                                                                                                                                                                                              |
-| 14 | Fault step and the first rung          | Not started. Needs the campaign's go-ahead (section 8, decision 13).                                                                                                                                                                                                                |
+| 13 | Hosted runs                            | Not started. Built first with no hosted run yet (ruled 2026-12-22); no longer waits on the host secret.                                                                                                                                                                             |
+| 14 | Fault step and the first rung          | Not started. 16 runs (ruled 2026-12-22). Needs the campaign's go-ahead (section 8, decision 13).                                                                                                                                                                                    |
 | 15 | A game consumer per 1.0 mode           | Open. Ruled 2026-12-22 what counts (#1235, draft); the lanes are not built.                                                                                                                                                                                                         |
 | 16 | The receipt record's `end`             | Open. Its measurement harness is draft #1232; no measurement or ruling is on `main`.                                                                                                                                                                                                |
 | 17 | Measured capacity                      | Not started. After 14.                                                                                                                                                                                                                                                              |
@@ -159,10 +159,18 @@ title.
 
 - Row 15 (#1235, draft): "runs in a game" means "Code path plus a gated lane"; the games that count are "All four",
   Grumpy Town after it has a gated lane; for unicast, "Server peer counts (Recommended)".
-- Rows 12 to 14 and 17 (#1233, draft, documents only): the order is "Build first, no hosted run yet (Recommended)";
-  fault leg 2 is "Three carriers, 16 runs (Recommended)"; the host secret of row 12 is "Drop it for the rung
-  (Recommended)", needed only for runs with Hetzner workers. Reported with it: the day's rollout log shows the API in
-  metered ICE mode.
+- Rows 12 to 14 and 17 (#1233, draft, documents only; its D1144 quotes the six rulings and is not on `main`): the
+  order is "Build first, no hosted run yet (Recommended)", so the two guidance runs of manifests 07 and 09 stay
+  approved and undispatched, and are asked again together with the rung's go-ahead once the rung's parts are built and
+  proven locally. Fault leg 2 is "Three carriers, 16 runs (Recommended)", so the first rung is 16 runs where older text
+  here says about 14. The host secret of row 12 is "Drop it for the rung (Recommended)": it is needed only for runs
+  whose agents are the Hetzner worker service, the rung's browsers run on GitHub-hosted runners, and the split of five
+  workflows over two hosts is not built now, so rows 13 and 14 no longer wait on the secret. The rung's payload is
+  "Pose, 1,867 bytes (Recommended)". Its topology is "Defaults, checked at the start (Recommended)": no topology key
+  in the rung's manifests, and a run fails at once if the room's effective topology is not the stated one. Reported
+  with them, not checked here: a hosted run creates no server and its runner minutes are unbilled, so a run costs
+  runner time and, for manifests 07, 09 or any with a topology key, a restart of all three production API replicas of
+  about 8 s; and the day's rollout log shows the API in metered ICE mode.
 - The logged-out session's socket (#1234, draft, D1141): "Server closes, plus hook (Recommended)", then "Close at
   once (Recommended)".
 - The relayed signal delivered twice (#1236, draft, D1142): "Own PR now, test first (Recommended)". A second finding
@@ -263,22 +271,22 @@ a game consumer per 1.0 mode (row 15), the logout close (D1141), and #1222, #122
 
 Waits:
 
-| What                                                           | Waits on                                                                                                                                                                                                                                  |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Row 12, hosted prerequisites                                   | Being prepared in #1233. The host secret is dropped for the rung by the ruling of 2026-12-22.                                                                                                                                             |
-| Row 13, hosted runs                                            | Row 12, and the go-ahead: the ruling is to build first, with no hosted run yet.                                                                                                                                                           |
-| Row 14, the fault step and the first rung                      | The fault step: row 13 and item 4's hosted manifest. The rung's runs: the campaign's go-ahead (section 8, decision 13), asked with the run list and cost once the workload family has run hosted and the fault step exists.               |
-| Row 17, measured capacity, and A1's                            | Row 14.                                                                                                                                                                                                                                   |
-| Row 10 and criterion 7                                         | The maintainer's next real deploy, with an operator page open before it (D1133, D1116 Q5).                                                                                                                                                |
-| Row 15, and criterion 8's game clause                          | Ruled on 2026-12-22 (#1235): a code path and a gated lane in each of the four games. What waits is the lanes.                                                                                                                             |
-| Row 16, D770 and criterion 8's AppInbox clause                 | The `end` measurement, then the maintainer's ruling: a written exception or AppInbox. The record's `open` follows the older stores' ruling unless the maintainer rules otherwise.                                                         |
-| Row 11, and criterion 3                                        | `rtc`: the answer to the tension above. The fallback: the cause of `hand-over-mid-stream`'s red. Then, for each carrier, ten green counted runs, a recorded cause for every failure the ledger has read, and its own pull request (D702). |
-| D1136 part (a)                                                 | #1224, then #1230.                                                                                                                                                                                                                        |
-| Whether the findings, #1229's and D1136 part (a) are a 1.0 row | Their evidence, published, then the maintainer's ruling.                                                                                                                                                                                  |
+| What                                                           | Waits on                                                                                                                                                                                                                                                                            |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Row 12, hosted prerequisites                                   | Being prepared in #1233. The host secret is dropped for the rung by the ruling of 2026-12-22.                                                                                                                                                                                       |
+| Row 13, hosted runs                                            | The rung's parts built and proven locally (#1233), then the go-ahead: the ruling is to build first, with no hosted run yet.                                                                                                                                                         |
+| Row 14, the fault step and the first rung                      | The fault step: row 13 and item 4's hosted manifest. The rung's runs: the campaign's go-ahead (section 8, decision 13), asked together with the two guidance runs, with the run list of 16 and what a run costs, once the workload family has run hosted and the fault step exists. |
+| Row 17, measured capacity, and A1's                            | Row 14.                                                                                                                                                                                                                                                                             |
+| Row 10 and criterion 7                                         | The maintainer's next real deploy, with an operator page open before it (D1133, D1116 Q5).                                                                                                                                                                                          |
+| Row 15, and criterion 8's game clause                          | Ruled on 2026-12-22 (#1235): a code path and a gated lane in each of the four games. What waits is the lanes.                                                                                                                                                                       |
+| Row 16, D770 and criterion 8's AppInbox clause                 | The `end` measurement, then the maintainer's ruling: a written exception or AppInbox. The record's `open` follows the older stores' ruling unless the maintainer rules otherwise.                                                                                                   |
+| Row 11, and criterion 3                                        | `rtc`: the answer to the tension above. The fallback: the cause of `hand-over-mid-stream`'s red. Then, for each carrier, ten green counted runs, a recorded cause for every failure the ledger has read, and its own pull request (D702).                                           |
+| D1136 part (a)                                                 | #1224, then #1230.                                                                                                                                                                                                                                                                  |
+| Whether the findings, #1229's and D1136 part (a) are a 1.0 row | Their evidence, published, then the maintainer's ruling.                                                                                                                                                                                                                            |
 
-Rows 12 to 14 and 17 are one chain, and it is the longest: nothing in it has started, and criterion 5 and part of
-criterion 8 stand on it. The deploy for row 10, the pick for row 15 and the measurement for row 16 each run beside
-that chain and beside each other.
+Rows 12 to 14 and 17 are one chain, and it is the longest: its preparation is in #1233 and no hosted run of it has been made, and
+criterion 5 and part of criterion 8 stand on it. The deploy for row 10, the lanes for row 15 and the measurement for
+row 16 each run beside that chain and beside each other.
 
 Not verified for this block: which cell failed in a run whose log names none beyond the error lines read; the
 ledger's own streak; the lane cells, cluster recipes, PostgreSQL proofs and Playwright specs, none of which was run;
