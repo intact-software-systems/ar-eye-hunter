@@ -186,15 +186,15 @@ test.each<[outcome: string, writeConnect: () => ConnectOutcome]>([
     }]);
 });
 
-test.each<[reason: string, arrange: (route: WrittenConnectRoute, client: AbortController) => void]>([
-    ['websocket-upgrade-abandoned', (_route, client) => client.abort()],
-    ['server-shutting-down', (route) => route.socketServer.stopAcceptingConnections(1001, 'server-shutting-down')],
+test.each<[reason: string, arrange: (socketServer: JsonWebSocketServer, client: AbortController) => void]>([
+    ['websocket-upgrade-abandoned', (_socketServer, client) => client.abort()],
+    ['server-shutting-down', (socketServer) => socketServer.stopAcceptingConnections(1001, 'server-shutting-down')],
     ['websocket-upgrade-failed', () => {}]
 ])('websocket route disconnects the generation of a committed connect it does not upgrade: %s', async (reason, arrange) => {
     const client = new AbortController();
-    const route: WrittenConnectRoute = createConnectRouteApp({
-        writeConnect: (connect) => {
-            arrange(route, client);
+    const route = createConnectRouteApp({
+        writeConnect: (connect, socketServer) => {
+            arrange(socketServer, client);
             return Either.ofRight({
                 status: 'ok',
                 result: {
@@ -229,7 +229,6 @@ interface WrittenConnectRoute {
     readonly app: ReturnType<typeof createTracedApiTestApp>;
     readonly enqueued: ToAuthorisedWsClientConnectEnqueueInput[];
     readonly upgrades: WSEvents<ConnectionContext.Socket>[];
-    readonly socketServer: JsonWebSocketServer;
     /** Every end the route enqueued for a generation, in order; an abandon names its connect's ticket too. */
     readonly ends: GenerationEnd[];
 }
@@ -252,13 +251,13 @@ function createWrittenConnectRouteApp(
 }
 
 interface ConnectRouteInput {
-    readonly writeConnect: (connect: ToAuthorisedWsClientConnectEnqueueInput) => ConnectOutcome;
+    readonly writeConnect: (connect: ToAuthorisedWsClientConnectEnqueueInput, socketServer: JsonWebSocketServer) => ConnectOutcome;
     readonly upgrade: () => void;
 }
 
 function createConnectRouteApp({ writeConnect, upgrade }: ConnectRouteInput): WrittenConnectRoute {
     const socketServer = new JsonWebSocketServer();
-    const route: WrittenConnectRoute = { app: createTracedApiTestApp(), enqueued: [], upgrades: [], socketServer, ends: [] };
+    const route: WrittenConnectRoute = { app: createTracedApiTestApp(), enqueued: [], upgrades: [], ends: [] };
     registerWsRoutes(route.app, {
         ...ROUTE_INPUT,
         readiness: Promise.resolve(),
@@ -266,7 +265,7 @@ function createConnectRouteApp({ writeConnect, upgrade }: ConnectRouteInput): Wr
         appClientInboxService: {
             writeAuthorisedWsClientConnect: async (input) => {
                 route.enqueued.push(input);
-                return writeConnect(input);
+                return writeConnect(input, socketServer);
             },
             enqueueAuthorisedWsClientDisconnect: async ({ connection, reason }) => {
                 route.ends.push({ generationId: connection.generationId, reason, ticketDigest: null, ticketIssuedAtEpochMs: null });
