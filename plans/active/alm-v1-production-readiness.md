@@ -216,7 +216,7 @@ What the count shows beyond the two cells row 6 names:
   hand-over to WS was stored at 35.2 s for send 4, 36.2 s for 5 and 39.3 s for 6. The recipients, which had send 7
   from 27.9 s, gave up on the gap first (`ordering_track_break`, `gave-up`: sends 4 to 6 at 35.8 s on one, 5 and 6 at
   37.0 s on the other) and then refused the WS copies of 4 and 5 as stale. Send 6 did not arrive before the cell
-  ended. The sends had about 15 s of lifetime left. So a `not-ready` RTC leg's retry waited a whole serial drain batch
+  ended. The recipients' applications were told: the two give-ups are the `onOrderingTrackBreak` callback firing. The sender had learned nothing for sends 4 to 6 when the cell ended: its last record for send 4 is a server receipt, `admitted`, with no recipient confirmed; what it learns at the receipt's deadline was read in code and not seen. The sends had about 15 s of lifetime left. So a `not-ready` RTC leg's retry waited a whole serial drain batch
   where its schedule says 50 ms, the hand-over took 11 to 15 s, and the recipients' gap repair gives up after 7.5 to
   9 s. A longer budget in the cell would not have made the run green. This reads as a product defect that shows on a
   slow runner; it is one run of nine, the cause of the gaps between claims inside the drain (processor or storage) is
