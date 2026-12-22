@@ -375,7 +375,46 @@ describe('ClientStateInboxHandler phases', () => {
 
         expect(result).toEqual({ status: 'inactive', sessionId: SESSION.sessionId, generationId: CONNECTION.generationId });
         expect(await fixture.runtimeRepository.findEntry(WS_AUTH_TICKETS_NAMESPACE, key)).toBeUndefined();
-        expect(fixture.actions).toEqual(['ticket.read', 'completion.read', 'transaction', 'commit']);
+        expect(fixture.actions).toEqual([
+            'ticket.read',
+            'completion.read',
+            'mutation.compute',
+            'mutation.validate',
+            'transaction',
+            'commit'
+        ]);
+    });
+
+    it.each([
+        { differs: 'session', stored: { sessionId: 'mallory-session' } },
+        { differs: 'client', stored: { clientId: 'mallory' } }
+    ])('spends no ticket whose $differs is not the abandoned connection\'s', async ({ stored }) => {
+        const fixture = createHandlerFixture({ sessionPresent: true });
+        await storeHandlerTicket(fixture.runtimeRepository, { ...STORED_TICKET, ...stored }, FAR_FUTURE_EPOCH_MS);
+
+        await expect(fixture.handler.writeQueuedAuthorisedWsConnectAbandon(ABANDON, createAbandonContext()))
+            .rejects.toMatchObject({ code: 'client-mutation-rejected', status: 400 });
+
+        expect(await fixture.runtimeRepository.findEntry(WS_AUTH_TICKETS_NAMESPACE, authTicketDigestKey(TICKET_DIGEST))).toBeDefined();
+        expect(fixture.actions).not.toContain('transaction');
+    });
+
+    it('spends no ticket for an abandon whose authority names another session', async () => {
+        const fixture = createHandlerFixture({ sessionPresent: true });
+        await storeHandlerTicket(fixture.runtimeRepository, STORED_TICKET, FAR_FUTURE_EPOCH_MS);
+        const context = createContext<AuthorisedWsClientMutationResult>({
+            ...toAuthorisedWsClientConnectAbandonEnqueue(ABANDON),
+            authority: toClientMutationIssuedSessionAuthority(
+                { ...SESSION, sessionId: 'mallory-session' },
+                SCOPE,
+                'disconnectAuthorisedWsSession'
+            )
+        });
+
+        await expect(fixture.handler.writeQueuedAuthorisedWsConnectAbandon(ABANDON, context))
+            .rejects.toMatchObject({ code: 'client-mutation-rejected', status: 400 });
+
+        expect(fixture.actions).not.toContain('transaction');
     });
 
     it('closes the generation of an abandoned connect whose ticket row is gone, reading the ticket before the session', async () => {

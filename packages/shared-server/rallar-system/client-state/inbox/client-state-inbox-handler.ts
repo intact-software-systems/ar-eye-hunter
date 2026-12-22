@@ -70,7 +70,12 @@ import {
     type MissingSessionDisconnectComputed
 } from './client-state-inbox-computation.ts';
 import type { AuthorisedWsClientMutationResult } from './client-state-inbox-result-codec.ts';
-import { computeUncommittedWsConnectAbandon } from './compute-uncommitted-ws-connect-abandon.ts';
+import {
+    computeUncommittedWsConnectAbandon,
+    validateUncommittedWsConnectAbandon,
+    type ComputeUncommittedWsConnectAbandonInput,
+    type UncommittedWsConnectAbandonComputed
+} from './compute-uncommitted-ws-connect-abandon.ts';
 
 export interface ClientExpiryContinuationWriter {
     write(transaction: PSqlSql, computed: AppOutboxInsert): Promise<void>;
@@ -79,6 +84,10 @@ export interface ClientExpiryContinuationWriter {
 interface MissingSessionDisconnectAttemptInput extends ComputeMissingSessionDisconnectInput {
     readonly command: ClientMutationCommand;
     readonly read: ClientMutationRead;
+}
+
+interface UncommittedWsConnectAbandonAttemptInput extends ComputeUncommittedWsConnectAbandonInput {
+    readonly command: ClientMutationCommand;
 }
 
 interface WriteClientMutationOperationInput {
@@ -252,6 +261,7 @@ export class ClientStateInboxHandler {
         { ticketDigest, ticketIssuedAtEpochMs, ...disconnect }: ClientAuthorisedWsConnectAbandonAppInboxPayload,
         context: AppInboxMessageContext<AuthorisedWsClientMutationResult>
     ): Promise<AuthorisedWsClientMutationResult> {
+        const command = this.toAuthorisedWsDisconnectCommand(context, disconnect);
         const storedTicket = await this.dependencies.wsTickets.readStoredWsTicket(ticketDigest);
         if (
             storedTicket === null ||
@@ -259,11 +269,12 @@ export class ClientStateInboxHandler {
         ) {
             return await this.writeQueuedAuthorisedWsDisconnect(disconnect, context);
         }
-        readClientMutationAuthority(context.enqueue.authority, 'disconnectAuthorisedWsSession');
-        const computed = computeUncommittedWsConnectAbandon({
+        const completionFacts = this.dependencies.transactionWriter.readCompletionFacts(context);
+        const computed = this.measureConnectAbandonComputation({
+            command,
             connection: disconnect.connection,
-            storedTicket: storedTicket.entry,
-            completionFacts: this.dependencies.transactionWriter.readCompletionFacts(context)
+            storedTicket,
+            completionFacts
         });
         return await this.dependencies.transactionWriter.writeComputedMutation(
             context,
@@ -366,6 +377,26 @@ export class ClientStateInboxHandler {
                 assertMissingSessionDisconnect({ ...input, computed });
                 throwFirstClientMutationValidationIssue(validateClientMutationAuthorityPolicy(command, read));
             }
+        );
+        return computed;
+    }
+
+    private measureConnectAbandonComputation(
+        input: UncommittedWsConnectAbandonAttemptInput
+    ): UncommittedWsConnectAbandonComputed {
+        const { command } = input;
+        const computed = timeClientStateMutationPhase(
+            { timing: this.dependencies.mutationTiming, command, operation: 'mutation.compute' },
+            () => computeUncommittedWsConnectAbandon(input)
+        );
+        timeClientStateMutationPhase(
+            { timing: this.dependencies.mutationTiming, command, operation: 'mutation.validate' },
+            () =>
+                throwFirstClientMutationValidationIssue([
+                    ...validateUncommittedWsConnectAbandon(input),
+                    // A close stands without its login, so none was read.
+                    ...validateClientMutationAuthorityPolicy(command, { authoritySession: null })
+                ])
         );
         return computed;
     }
