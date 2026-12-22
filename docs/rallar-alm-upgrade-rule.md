@@ -289,6 +289,35 @@ What the page sees:
   rejected with the same error (also raised as an unhandled rejection), no `storage` event was
   stated, and closing the session raised the error again.
 
+## The `admittedConnections` field: readers first
+
+Rule 1 says a decoder refuses what it does not know, and that a release keeps no compatibility
+window. One field is a ruled exception to the second half: it is added across two releases (ruled
+2026-12-22 for this field, D1140: "Readers first, two steps (Recommended)"):
+
+1. One release ships the decoders that accept `admittedConnections` as optional, and carries a
+   field it reads from the proof into the policy it stores, each entry unchanged for a session its
+   dequeue re-check keeps. Nothing produces the field and nothing acts on it.
+2. A later release starts producing it, in proofs only and never in an enqueue plan, once every
+   running API process is of the first release or later.
+
+Two stored shapes will carry the field, each behind a decoder that takes an exact key list: the WS
+outbox producer proof
+([`decodeWsOutboxProvenance`](../packages/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts))
+and the captured outbound policy
+([`decodeALOutboundCapturedPolicy`](../packages/shared/alm/outbound/admission/al-outbound-admission-validation.ts)),
+which the sent-message row and the pending admission row both embed and which an API process reads
+to send a row another process dequeued. A record with one more key, read by a process whose decoder
+does not list it, fails as corrupt (`Persisted AL section has unknown fields`); that is what the
+two-step order avoids. Nothing produces the field yet, so there is no skew cost to list.
+
+Where the order matters: wherever two API builds run against one database. The hosted rollout stops
+every replica before it starts the new build (rule 2), so there a process without the decoders
+reads a row carrying the field only after a rollback past the first release. A rolling deploy,
+which the rehearsal does not run, meets it on the release that starts producing the field.
+
+State: the first release's readers are built; the producer and the send-time check are not (D1140).
+
 ## The rehearsal
 
 Ruled 2026-12-19 (D1116 Q5): "Local script after merge, then hosted row (Recommended)", a local
@@ -427,4 +456,5 @@ that does not change `AL_ADMISSION_SCHEMA_ID` shows the signal and the reload on
 | The rule                               | Written (this document)                                                   |
 | The signal to an open tab              | Built (#1144, #1205); the platform's apps reload                          |
 | The reclaim of a browser store         | Built; checked across two pages of one real browser                       |
+| The `admittedConnections` field        | Readers built; producer and send-time check not built (D1140)             |
 | The rehearsal against a previous build | Local script run (2026-12-21); hosted row not yet; closes with it (D1133) |

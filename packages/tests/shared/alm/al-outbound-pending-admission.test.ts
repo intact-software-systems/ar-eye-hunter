@@ -137,3 +137,74 @@ it.each(['memory', 'indexeddb'] as const)('owns a real first-admission conflict 
     expect(sent).toEqual(['captured']);
     expect((await restartedStore.readSentMessage(original.id.msgId))?.msg.constraints?.expiresAtMs).toBe(1_800_000_001_000);
 });
+
+it('answers pending for a retained admission whose policy names admitted connections, and keeps them in its sent row', async () => {
+    const backend = new InMemoryAdmissionBackend(createInMemoryALAdmissionState(), Date.now);
+    const store = createALOutboundAdmissionStore({
+        nowMs: Date.now,
+        canonicalScope: 'outbound-pending',
+        decodePrepared: decodeOutboundTestPayload,
+        namespace: 'outbound-pending',
+        backend,
+        supersedenceTrackTtlMs: 60_000,
+        retention: normalizeALRuntimeStoreRetention()
+    });
+    const stores = { admissionStore: store, workQueue: backend.workQueue };
+    loseOutboundCommitAttempts(store);
+    const claims = holdOutboundClaims(stores);
+    const original = createOutboundMessage('pending-admitted-connections', { ttlMs: 10_000 });
+    const engine = new InboxOutboxEngine();
+    onTestFinished(() => engine.stop());
+    const sent: string[] = [];
+    const runtime = createDefaultOutboundTestRuntime({
+        stores,
+        queueEngine: engine,
+        planOutgoingMessage: () => {
+            throw new Error('Every admission states its plan');
+        },
+        sendPreparedMessage: async (prepared) => {
+            sent.push(prepared.peer);
+            return { status: 'sent', submissionAttempted: true };
+        }
+    });
+    const plan = {
+        msg: original,
+        dropReasonCode: undefined,
+        lane: 'volatile' as const,
+        preparedMessages: [{ peer: 'captured' }],
+        admittedAudience: ['session-a', 'session-b']
+    };
+    const admittedConnections = { 'session-a': { generationId: 'generation-a', generationVersion: 2 } };
+    expect((await runtime.enqueueIfAbsent(original, plan)).verdict).toEqual({ kind: 'pending' });
+    // The same row as a later build's process retains it: its captured policy names the admitted connections.
+    const retained = (await Promise.all((await backend.workQueue.getAllKeys()).map((key) => backend.workQueue.getItem(key))))
+        .find((row) => row?.resource.includes('"kind":"admit-message"'))!;
+    const work = JSON.parse(retained.resource);
+    work.payload.policy.admittedConnections = admittedConnections;
+    await backend.workQueue.replaceIfObserved(retained, { ...retained, resource: JSON.stringify(work) });
+
+    expect(await runtime.enqueueIfAbsent(original, { ...plan, admittedConnections })).toMatchObject({
+        verdict: { kind: 'pending' }
+    });
+
+    await claims.release(runtime);
+    vi.restoreAllMocks();
+    const drained = createDefaultOutboundTestRuntime({
+        stores,
+        queueEngine: engine,
+        planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'volatile', preparedMessages: [] }),
+        sendPreparedMessage: async (prepared) => {
+            sent.push(prepared.peer);
+            return { status: 'sent', submissionAttempted: true };
+        }
+    });
+    await drained.ready();
+    await expect.poll(async () => {
+        await engine.runOnce();
+        return sent;
+    }).toEqual(['captured']);
+    await expect.poll(async () => (await store.readStoredMessage(original.id.msgId))?.policy).toMatchObject({
+        admittedAudience: ['session-a', 'session-b'],
+        admittedConnections
+    });
+});
