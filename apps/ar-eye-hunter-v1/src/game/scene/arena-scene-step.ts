@@ -130,7 +130,8 @@ function renderTournamentFrame(input: ArenaSceneStepInput, now: number): void {
 }
 
 function reconcileSceneObservations(input: ArenaSceneStepInput): void {
-    const { runtime, arenaSnapshot, authority, remoteEvents } = input;
+    const { runtime, authority, remoteEvents } = input;
+    const arenaSnapshot = input.readArenaSnapshot();
     if (runtime.simulation.reconcile({ snapshot: arenaSnapshot, authority }) && arenaSnapshot) {
         if (!input.spectating) {
             syncLocalPlayerFromSnapshot(runtime, input.localSessionId, arenaSnapshot);

@@ -26,6 +26,7 @@ import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/g
 import type { BabylonArenaProps } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-contracts.ts';
 import { ArenaSceneRuntime } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-runtime.ts';
 import { runFrame } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-step.ts';
+import { createPlayerPoseFixture } from './player-pose-fixture.ts';
 
 const arena = new ArenaRuntimeTestHarness();
 beforeEach(() => arena.reset());
@@ -34,7 +35,7 @@ afterEach(async () => {
     mockMatch.sendInput.mockReset();
 });
 
-it('completes an accepted minute after renderer pause while every resumed frame sends a local director pose', async () => {
+it('completes an accepted minute after renderer pause while a guest pose precedes and a local pose follows every frame', async () => {
     let now = 1_000;
     vi.spyOn(Date, 'now').mockImplementation(() => now);
     mockRallar.director.status.mockReturnValue(freshDirectorStatus());
@@ -46,6 +47,7 @@ it('completes an accepted minute after renderer pause while every resumed frame 
     });
     const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)![0];
     let seq = 0;
+    let guestSeq = 0;
     // The local-director transport invokes the registered input handler before its first await.
     mockMatch.sendInput.mockImplementation(async (payload) => {
         await config.onInput?.(createRallarGameEnvelope({
@@ -100,43 +102,13 @@ it('completes an accepted minute after renderer pause while every resumed frame 
         for (const frameTime of [now + 100, endsAt, endsAt + 100]) {
             now = frameTime;
             const props = frameProps();
-            if (frameTime === endsAt) {
-                // A real remote input accepted after capture must fence this frame, even at completion.
-                await act(async () =>
-                    config.onInput?.(createRallarGameEnvelope({
-                        protocol: 'ar-eye-hunter.v1',
-                        kind: 'input',
-                        roomRef: arenaRoomRef,
-                        senderId: 'peer-1',
-                        senderGenerationId: 'generation-peer-1',
-                        seq: 1,
-                        directorEpoch: 1,
-                        sentAtEpochMs: now,
-                        payload: {
-                            protocol: 'ar-eye-hunter.v1',
-                            kind: 'player-pose-intent',
-                            pose: {
-                                sessionId: 'peer-1',
-                                username: 'peer',
-                                color: '#ffffff',
-                                score: 7,
-                                position: [40, 1.72, 40],
-                                rotation: [0, 0, 0],
-                                seq: 1,
-                                sentAtEpochMs: now
-                            }
-                        }
-                    }))
-                );
-            }
+            // React has not rendered this pose when the frame runs, as when poses arrive faster than it renders.
+            await act(async () => receiveGuestPose(config, ++guestSeq, now));
             await act(async () => runFrame({ ...props, runtime }));
-            if (frameTime === endsAt) {
-                expect(arena.current!.arenaSnapshot!.match?.status).toBe('active');
-                expect(arena.current!.arenaSnapshot!.players.find((player) => player.sessionId === 'peer-1')?.score).toBe(7);
-            }
         }
         expect(runtime.arenaState.match?.status).toBe('complete');
         expect(arena.current!.arenaSnapshot!.players.find((player) => player.sessionId === session.sessionId)?.seq).toBe(3);
+        expect(arena.current!.arenaSnapshot!.players.find((player) => player.sessionId === 'peer-1')?.seq).toBe(3);
         expect(arena.current!.arenaSnapshot!.match).toMatchObject({ matchId: 'paused-minute', status: 'complete' });
         expect(arena.current!.arenaSnapshot!.match!.results).toEqual(expect.arrayContaining([expect.objectContaining({ sessionId: 'peer-1', scoreDelta: 7 })]));
         expect(mockMatch.publishEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'director-match-ended' }), { ack: 'all-logical-recipients' });
@@ -146,6 +118,24 @@ it('completes an accepted minute after renderer pause while every resumed frame 
         engine.dispose();
     }
 });
+
+function receiveGuestPose(config: Parameters<typeof createArenaRallarGameMatch>[0], seq: number, nowEpochMs: number): void {
+    void config.onInput?.(createRallarGameEnvelope({
+        protocol: 'ar-eye-hunter.v1',
+        kind: 'input',
+        roomRef: arenaRoomRef,
+        senderId: 'peer-1',
+        senderGenerationId: 'generation-peer-1',
+        seq,
+        directorEpoch: 1,
+        sentAtEpochMs: nowEpochMs,
+        payload: {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'player-pose-intent',
+            pose: { ...createPlayerPoseFixture('peer-1', seq, nowEpochMs), score: 7 }
+        }
+    }));
+}
 
 function frameProps(): BabylonArenaProps {
     const current = arena.current!;
@@ -164,7 +154,7 @@ function frameProps(): BabylonArenaProps {
         remoteShots: [],
         remotePlayerHits: [],
         remoteEvents: [],
-        arenaSnapshot: current.arenaSnapshot,
+        readArenaSnapshot: current.readArenaSnapshot,
         onLocalPose: current.sendPose,
         onLocalShot: current.sendShot,
         onPlayerHitIntent: current.sendPlayerHit,

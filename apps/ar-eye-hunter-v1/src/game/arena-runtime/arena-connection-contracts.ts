@@ -206,5 +206,6 @@ export interface ArenaConnection {
     startRematch(): Promise<void>;
     setRematchDuration(durationMs: ArenaMatchDurationMs): Promise<void>;
     startArenaMatch(durationMs: ArenaMatchDurationMs): Promise<void>;
+    readonly readArenaSnapshot: () => ArenaSnapshot | undefined;
     readonly publishArenaSnapshot: ArenaSceneState.PublishSnapshot;
 }
