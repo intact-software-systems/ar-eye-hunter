@@ -406,7 +406,6 @@ async function measureRepetition(cell: MeasuredCell, variant: Variant, delayMs: 
             run.cluster.instances.forEach(({ appInbox }) => appInbox.start());
         }
         const before = await run.cluster.readRowCounts();
-        const startedAt = performance.now();
         let background: RepetitionResult['background'] = null;
         if (cell.kind === 'closed') {
             await runClosedCell(run, variant, cell);
@@ -420,10 +419,11 @@ async function measureRepetition(cell: MeasuredCell, variant: Variant, delayMs: 
         const finished = [...run.messages.values()];
         const spans = finished.map(({ decidedAt, committedAt }) => (committedAt ?? NaN) - (decidedAt ?? NaN));
         const tenth = Math.max(1, Math.floor(finished.length / 10));
-        const measuredFrom = Math.min(...finished.map(({ decidedAt }) => decidedAt ?? Infinity));
+        // A paced cell runs from its first message's due time, the others from the first decided `end`.
+        const measuredFrom = Math.min(...finished.map(({ dueAt, decidedAt }) => dueAt ?? decidedAt ?? Infinity));
         const wallMs = finished.length === 0
             ? 0
-            : Math.max(...finished.map(({ committedAt }) => committedAt ?? 0)) - (cell.kind === 'paced' ? startedAt : measuredFrom);
+            : Math.max(...finished.map(({ committedAt }) => committedAt ?? 0)) - measuredFrom;
         const { statements, transactions } = run.cluster.counts;
         const after = await run.cluster.readRowCounts();
         return {

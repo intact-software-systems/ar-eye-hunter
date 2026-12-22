@@ -100,10 +100,15 @@ export async function createReceiptEndCluster(input: ReceiptEndClusterInput): Pr
         preparation: createRecord(preparationClient),
         readRowCounts: async () => await readRowCounts(preparationClient),
         close: async () => {
-            await Promise.all(instances.map(async ({ appInbox }) => await appInbox.stop()));
-            await Promise.all(clients.map(async (client) => await client.end()));
-            await admin.unsafe(`drop database ${databaseName} with (force)`);
-            await admin.end();
+            // The clone is dropped whatever fails before it, so a failed repetition leaves no database behind.
+            try {
+                await Promise.allSettled(instances.map(async ({ appInbox }) => await appInbox.stop()));
+                await Promise.allSettled(clients.map(async (client) => await client.end()));
+            }
+            finally {
+                await admin.unsafe(`drop database ${databaseName} with (force)`);
+                await admin.end();
+            }
         }
     };
 }
