@@ -1,14 +1,14 @@
 import type { AuthSession, ClientInfo } from '@shared/api/api-config.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import {
     validateAuthoritativeClientSnapshot,
     validateAuthoritativeGroupSnapshot
 } from '@shared/api/authoritative-state-validation.ts';
-import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import { readStateClientSnapshot } from '../state-read/point-read.ts';
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupPresencePublicationKey, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { CommandsOrchestrator, type CommandsOrchestratorPolicies } from '@shared/cache/CommandsOrchestrator.ts';
+import { readStateClientSnapshot } from '../state-read/point-read.ts';
 
 import {
     isStateWorkflowNotFoundError,
@@ -21,7 +21,6 @@ import { ApiHttpError } from '../api/http-error.ts';
 import { defaultStateScope } from '../api/state-http-path.ts';
 import { roomGroupStateHttpApi } from '../rooms/room-group-state-http-api.ts';
 import {
-    connectStateClientSession,
     heartbeatStateClientSession,
     type HeartbeatStateClientSessionHttpInput
 } from './client-session-http-api.ts';
@@ -55,17 +54,6 @@ export interface RefreshStateHeartbeatResult {
     readonly expiresAtEpochMs: number;
 }
 
-interface HeartbeatClientWithPresenceRepairInput {
-    readonly clientData: ClientInfo;
-    readonly request: HeartbeatStateClientSessionHttpInput['request'];
-    readonly requestId: string;
-    readonly repairRequestId: string;
-    readonly wsConnectionGenerationId: string | undefined;
-    readonly scope: StateScope;
-    readonly authSession: AuthSession | undefined;
-    readonly signal?: AbortSignal;
-}
-
 interface ClientHeartbeatRequestInput {
     readonly clientData: ClientInfo;
     readonly generationId: string;
@@ -92,11 +80,10 @@ export async function refreshStateHeartbeat(
 ): Promise<RefreshStateHeartbeatResult> {
     const scope = options.scope ?? defaultStateScope();
     const guest = options.authSession?.guestRoom;
-    const joinedGroups = guest ? observedGroups.filter(row => isSameGroupRef(row.group, guest)) : observedGroups;
+    const joinedGroups = guest ? observedGroups.filter((row) => isSameGroupRef(row.group, guest)) : observedGroups;
     const heartbeatAtEpochMs = options.heartbeatAtEpochMs;
     const expiresAtEpochMs = heartbeatAtEpochMs + (options.ttlMs ?? DEFAULT_STATE_HEARTBEAT_TTL_MSECS);
     const clientRequestId = toApiMutationWorkflowRequestId();
-    const repairRequestId = toApiMutationWorkflowRequestId();
     const flow = CommandsOrchestrator.withPolicies<StateHeartbeatKey, StateHeartbeatWorkflowValue>(
         options.policies ?? {}
     );
@@ -106,26 +93,26 @@ export async function refreshStateHeartbeat(
         .sequential(
             flow.commandStep(
                 'client',
-                async (signal) => guest
-                    ? options.clientSnapshot ?? (await readStateClientSnapshot(clientData.clientId, guest, {
-                        signal, authSession: options.authSession
-                    })).snapshot
-                    : await heartbeatClientWithPresenceRepair({
-                        clientData,
-                        request: clientHeartbeatRequest({
-                            clientData,
-                            generationId: options.wsConnectionGenerationId ??
-                                resolveClientSessionGenerationId(clientData, options),
-                            heartbeatAtEpochMs,
-                            expiresAtEpochMs
+                async (signal) =>
+                    guest
+                        ? options.clientSnapshot ?? (await readStateClientSnapshot(clientData.clientId, guest, {
+                            signal,
+                            authSession: options.authSession
+                        })).snapshot
+                        : await heartbeatStateClientSession({
+                            principalId: clientData.clientId,
+                            clientInstanceId: clientData.clientId,
+                            sessionId: clientData.sessionId,
+                            request: clientHeartbeatRequest({
+                                clientData,
+                                generationId: options.wsConnectionGenerationId ??
+                                    resolveClientSessionGenerationId(clientData, options),
+                                heartbeatAtEpochMs,
+                                expiresAtEpochMs
+                            }),
+                            options: { requestId: clientRequestId, signal, authSession: options.authSession },
+                            scope
                         }),
-                        requestId: clientRequestId,
-                        repairRequestId,
-                        wsConnectionGenerationId: options.wsConnectionGenerationId,
-                        scope,
-                        authSession: options.authSession,
-                        signal
-                    }),
                 { shouldRetry: (error, attempt) => shouldRetryHeartbeat(error, attempt, commandPolicy) }
             )
         )
@@ -199,45 +186,6 @@ function groupHeartbeatStep(input: GroupHeartbeatStepInput) {
             fallback: (error) => tolerateStateWorkflowNotFound(error, undefined)
         }
     );
-}
-
-async function heartbeatClientWithPresenceRepair(
-    input: HeartbeatClientWithPresenceRepairInput
-): Promise<ClientSnapshot> {
-    try {
-        return await heartbeatStateClientSession({
-            principalId: input.clientData.clientId,
-            clientInstanceId: input.clientData.clientId,
-            sessionId: input.clientData.sessionId,
-            request: input.request,
-            options: { requestId: input.requestId, signal: input.signal, authSession: input.authSession },
-            scope: input.scope
-        });
-    }
-    catch (error) {
-        if (!isStateWorkflowNotFoundError(error)) {
-            throw error;
-        }
-    }
-
-    return await connectStateClientSession({
-        principalId: input.clientData.clientId,
-        clientInstanceId: input.clientData.clientId,
-        sessionId: input.clientData.sessionId,
-        request: {
-            generationId: input.request.generationId,
-            actorPrincipalId: input.request.actorPrincipalId ?? input.clientData.clientId,
-            actorSessionId: input.request.actorSessionId ?? input.clientData.sessionId,
-            presenceState: input.request.presenceState ?? 'online',
-            transport: 'ws',
-            ...(input.wsConnectionGenerationId === undefined ? {} : { connectionId: input.wsConnectionGenerationId }),
-            connectedAtEpochMs: input.request.lastHeartbeatAtEpochMs,
-            lastHeartbeatAtEpochMs: input.request.lastHeartbeatAtEpochMs,
-            expiresAtEpochMs: input.request.expiresAtEpochMs
-        },
-        options: { requestId: input.repairRequestId, signal: input.signal, authSession: input.authSession },
-        scope: input.scope
-    });
 }
 
 function resolveClientSessionGenerationId(
