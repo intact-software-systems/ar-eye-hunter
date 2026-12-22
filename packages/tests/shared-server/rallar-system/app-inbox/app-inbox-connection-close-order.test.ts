@@ -116,10 +116,15 @@ describe('a connect processed after its connection ended', () => {
         const closed = connectionOf(harness, { generationId: 'closed', ticket: 11, clockOffsetMs: 0 });
         await connect(harness, closed);
         await close(harness, closed);
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
         await releaseEntry(harness.queue, await requireQueuedType(harness.queue, AppInboxType.CLIENT_AUTHORISED_WS_CONNECT));
         await dequeueNext(harness.reader);
 
+        expect(warn).toHaveBeenCalledExactlyOnceWith(
+            'Authorised WebSocket connect rejected its ticket',
+            expect.objectContaining({ generationId: closed.generationId, issues: ['ticket-missing'] })
+        );
         expect(await readActiveGenerations(harness)).toEqual([]);
         expect(await readHeldGenerations(harness)).toEqual([]);
     });
@@ -196,10 +201,11 @@ describe('a ticket issued again under its own request id after an hour', () => {
 
 // The API deploys by stopping every process, then starting the new build, while an auth session outlives it.
 describe('rows an earlier build stored', () => {
-    it('opens a returning session past the client close guard the earlier build kept', async () => {
+    it('opens a returning session past the client close guard the earlier build kept, whatever start it names', async () => {
         const harness = await createHarness();
         const principalId = harness.authSession.clientId;
         const sessionId = harness.authSession.sessionId;
+        const returning = connectionOf(harness, { generationId: 'returning', ticket: 13, clockOffsetMs: 0 });
         const expireAtEpochMs = Date.now() + 60_000;
         await harness.runtimeRepository.upsert({
             namespace: 'ws-session-close-high-water',
@@ -210,14 +216,13 @@ describe('rows an earlier build stored', () => {
                 scope: { kind: 'client', ...SCOPE, principalId, clientInstanceId: principalId },
                 sessionId,
                 generationId: 'generation-before-deploy',
-                generationStartedAtEpochMs: Date.now() + 5_000,
-                disconnectedAtEpochMs: Date.now() + 6_000,
+                generationStartedAtEpochMs: returning.input.connectedAtEpochMs + 5_000,
+                disconnectedAtEpochMs: returning.input.connectedAtEpochMs + 6_000,
                 reason: 'server-shutdown',
                 expireAtEpochMs
             }),
             expireAtTimestamp: expireAtEpochMs
         });
-        const returning = connectionOf(harness, { generationId: 'returning', ticket: 13, clockOffsetMs: 0 });
 
         expect(await connect(harness, returning)).toBe('ok');
 
