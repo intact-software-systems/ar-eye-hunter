@@ -1489,7 +1489,7 @@ succeeds; an attempt that knows the identity asks `GET /api/time`. Each answer b
 round trip, and the value is the one of the shortest: `{ reference: 'api-time', offsetMs,
 uncertaintyMs, measuredAtEpochMs }`, the last the agent's own clock at the reading. `offsetMs` is the
 API's clock less the agent's, so a time of the agent plus `offsetMs` is on the API's clock, within
-`uncertaintyMs` either way. An answer slower than 500 ms, an error answer and an answer of another clock
+`uncertaintyMs` either way. An answer whose round trip is over 498 ms, an error answer and an answer of another clock
 identity give no reading. With none at all the command fails with
 `RALLAR_BLACK_BOX_CLOCK_OFFSET_NOT_MEASURED` and no value, its message naming why. An `http.request` of the same route
 could not stand in: no command subtracts one result from another, and one request alone cannot be the

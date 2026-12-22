@@ -1037,7 +1037,7 @@ every later one asks `GET /api/time`. An answer bounds the offset by its whole r
 the two legs share it: the API wrote its time somewhere inside it. The command's value is the answer of
 the shortest round trip: `offsetMs`, the API's clock less the agent's; `uncertaintyMs`, how far the true
 offset can lie from it on either side, half the round trip and under 4 ms more; and
-`measuredAtEpochMs`, the agent's own clock at that instant. An answer slower than 500 ms gives none, so no uncertainty is above 252 ms. An agent with no
+`measuredAtEpochMs`, the agent's own clock at that instant. An answer whose round trip is over 498 ms gives none, so no uncertainty is above 252 ms. An agent with no
 reading fails. The offset stands in each agent's own command result, and so in a run's
 `results.jsonl`, where any other time of that agent can be put on the API's clock with it.
 

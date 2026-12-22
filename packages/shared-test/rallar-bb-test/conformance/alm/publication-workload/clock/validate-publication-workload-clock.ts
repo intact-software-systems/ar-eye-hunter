@@ -4,23 +4,23 @@ import { toPublicationWorkloadIssue } from '../to-publication-workload-issue.ts'
 
 /**
  * The clock a point's stamps and ages are read on, stated outright: each agent's own, which only agents of one machine
- * share, or the API's, to which every agent measures its own clock before it signs in.
+ * share, or the API's, to which every publisher and subscriber measures its own clock before it signs in.
  */
 export type PublicationWorkloadClock = PublicationWorkloadOwnClock | PublicationWorkloadApiTimeClock;
 
-export interface PublicationWorkloadOwnClock {
+interface PublicationWorkloadOwnClock {
     readonly kind: 'own';
 }
 
 /** An agent that cannot measure its offset fails there and then: it records no age rather than one across two clocks. */
-export interface PublicationWorkloadApiTimeClock {
+interface PublicationWorkloadApiTimeClock {
     readonly kind: 'api-time';
 }
 
 const PUBLICATION_WORKLOAD_CLOCK_KINDS: readonly string[] = ['own', 'api-time'];
 
 /** What a clock is checked against besides its own kind. */
-export interface PublicationWorkloadClockBounds {
+interface PublicationWorkloadClockBounds {
     /** Whether subscribers of the point leave and return, of membership or of subscription. */
     readonly churns: boolean;
 }

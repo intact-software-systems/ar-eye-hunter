@@ -239,7 +239,7 @@ All use `Run GitHub Free Distributed Recipe` (`github-free-distributed-recipe.ym
 | - | ---------------------------------- | ------------------------------------------------------------------------ | ------- | ---------------------------- | ---------------------------------------------------------------------- | ------------------------------ |
 | 1 | Guidance run, manifest 07          | `manifest_path` 07 (the workflow's default), `target_agent_count` 50     | 17 + 3  | about 10 min wall,75 job-min | 49 receivers at 570 of 600 or more with make-before-break routing (P2) | Yes; approved since 2026-11-13 |
 | 2 | Guidance run, manifest 09          | `manifest_path` 09, `target_agent_count` 50                              | 17 + 3  | about 10 min wall,75 job-min | 50 senders at 0.95 send success or more                                | Yes; approved since 2026-11-13 |
-| 3 | Manifest 25, the granted room of 5 | `manifest_path` 25, `target_agent_count` 5, a `room_id` of the run's own | 2 + 3   | under 16 min (timeout 975 s) | A granted topic over `rtc` hosted; the runner's principal step         | No: three things missing (3.1) |
+| 3 | Manifest 25, the granted room of 5 | `manifest_path` 25, `target_agent_count` 5, a `room_id` of the run's own | 2 + 3   | under 17 min (timeout 975 s) | A granted topic over `rtc` hosted; the runner's principal step         | No: three things missing (3.1) |
 | 4 | Clock offset between machines      | carried by run 3 and by every rung run                                   | none    | none of its own              | Each hosted delivered age stated with its offset range                 | Built locally (11.6)           |
 | 5 | The baseline's hosted half (P3)    | one manifest twice at one build                                          | as run  | as run                       | A hosted same-build pair inside a declared band                        | No: no hosted step feeds it    |
 
@@ -667,8 +667,9 @@ Found by the review of 11.2 against the campaign document's section 2.4:
   gets no usable reading of the API's clock, and a clock 5 s or more ahead of the API's, which makes the product
   itself send nothing over RTC (11.6).
 - Nothing gates M2's "every admitted frame arrives, once" over RTC. The manifests pass a subscriber with 570 of 600,
-  in steady state and under loss. The local spec compares observed with admitted exactly for `ws` only
-  (`full-stack-publication-workload.spec.ts:560-570`); for the RTC carriers it checks duplicates only (`:588`).
+  in steady state and under loss. The local spec compares observed with admitted exactly for `ws` under loss only
+  (`expectLossFigures` in `full-stack-publication-workload.spec.ts`); on every point it checks duplicates
+  (`expectChurnFigures`).
   The orchestrating session's rule since: a run with missing frames is not a pass unless their cause is named. The
   judge of 11.5 must hold it.
 - Fault 1: manifests 26 and 28 unchanged do not judge it. The delivery gate can pass a run that lost frames and
@@ -703,7 +704,7 @@ The rung's go-ahead is not due until these exist: decision 13's condition is unc
 Ran first, on the code as it was, with the recipe runtime and an injected skew: a publisher 5 s ahead with 20 ms of
 transit failed a healthy run at two gates with no age recorded; 5 s behind read 5,020 ms for 20.
 
-Built, for hosted manifests 25 to 31: each agent of a point on the API's clock first runs a new recipe command, `clock.offset`, which reads the
+Built, for hosted manifests 25 to 31: each publisher and subscriber first runs a new recipe command, `clock.offset`, which reads the
 API's `GET /api/time` and records the agent's offset and its uncertainty in its result. The publisher's stamp and
 each subscriber's arrival are then put on the API's clock before the age is taken. An age below zero by no more than
 the two agents' uncertainties is recorded as 0 and counted; anything lower, or a missing stamp, fails the gate as

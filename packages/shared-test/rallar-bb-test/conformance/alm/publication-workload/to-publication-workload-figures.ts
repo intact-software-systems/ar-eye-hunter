@@ -150,7 +150,8 @@ interface DecodedRoom {
  * bound of the family the point breaks, at `$.rooms` and under `$.rooms[r]` what `validateRunRooms` and then
  * `validateRunAgents` hold the run to, and under `$.rooms[r].publishers[p].loop`, `$.rooms[r].publishers[p].stats`,
  * `$.rooms[r].publishers[p].lossRelease`, `$.rooms[r].publishers[p].clock`, `$.rooms[r].subscribers[s].received`,
- * `.arrivals` and `.clock`, and for a point with churn `$.rooms[r].publishers[p].connect` and `$.rooms[r].churners[c]...` a field of that result value.
+ * `.arrivals` and `.clock`, and for a point with churn `$.rooms[r].publishers[p].connect` and
+ * `$.rooms[r].churners[c]...` a field of that result value.
  */
 export function toPublicationWorkloadFigures(
     run: PublicationWorkloadRun
