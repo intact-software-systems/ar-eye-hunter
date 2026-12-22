@@ -1,0 +1,124 @@
+[data-game="nine-mens-morris"] .colour0 {
+    background: radial-gradient(circle at 34% 27%,white,#fff5df 31%,#e2c399 79%,#af8158);
+}
+
+[data-game="nine-mens-morris"] .colour1 {
+    background: radial-gradient(circle at 34% 27%,#8a99a0,#27323d 23%,#101418 70%,#45454b);
+    border-color: #8b7761;
+}
+
+.morris {
+    width: min(100%,max(280px,calc(91dvh - 154px)));
+    color: #fff6e5;
+}
+
+.morris-frame {
+    padding: 3%;
+    border-radius: 3%;
+    background:
+        repeating-linear-gradient(3deg,#ffd38c14,transparent 2px,#16070317 4px,transparent 7px),
+        linear-gradient(125deg,#633317,#985832 24%,#562911 71%,#8a4a28);
+    box-shadow: inset 0 2px 4px #ffe4ab99,inset 0 -2px 4px #281206aa,0 6px #3b2012,0 15px 28px #0019;
+}
+
+.morris-surface {
+    position: relative;
+    aspect-ratio: 1;
+    background:
+        repeating-radial-gradient(ellipse at 10% 40%,transparent,#88562b08 3px,transparent 6px) 0 0/17px 25px,
+        repeating-radial-gradient(ellipse at 80% 30%,#784e280a,transparent 2px,#fffdf215 6px) 0 0/11px 13px,
+        linear-gradient(125deg,#fff0d0,#e8cda4 40%,#f8e6bf 56%,#dcb88d);
+    box-shadow: inset 0 2px 8px #2d170a99,0 0 0 2px #331e11,0 0 0 3px #c49354;
+}
+
+.morris-surface svg {
+    display: block;
+    width: 100%;
+    filter: drop-shadow(0 1px 0 #fffcdf);
+}
+
+.morris-surface canvas,.morris-surface i {
+    filter: drop-shadow(1px 2px 1px #21110594) drop-shadow(3px 5px 4px #44260e66);
+}
+
+.morris-surface button {
+    padding: 0;
+    border-radius: 50%;
+    border: none;
+    position: absolute;
+    width: 12.5%;
+    aspect-ratio: 1;
+    transform: translate(-50%,-50%);
+    display: grid;
+    place-items: center;
+    touch-action: manipulation;
+}
+
+.morris-surface button:focus-visible {
+    outline: 3px solid #00634d;
+}
+
+.morris-surface i {
+    width: 79%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+}
+
+.morris-surface button::after {
+    content: "";
+    position: absolute;
+    inset: 5%;
+    border-radius: 50%;
+    transition: box-shadow .15s;
+}
+
+.morris-surface [data-mark="to"]::after {
+    inset: 29%;
+    box-shadow: 0 0 0 2px #165d47,inset 0 0 0 1px #fff8d9;
+}
+
+.morris-surface [data-mark="from"]::after {
+    box-shadow: 0 0 0 2px #165d47;
+}
+
+.morris-surface [data-mark="chosen"]::after,
+.morris-surface [data-mark="remove"]::after {
+    box-shadow: 0 0 0 3px #b33c0d,inset 0 0 0 2px #fff6e5;
+}
+
+.morris-surface [data-mark="remove"]::after {
+    border: 3px dashed white;
+    background: #dc491641;
+}
+
+.morris-surface button:not(:disabled):not([data-mark=""]):hover::after {
+    box-shadow: 0 0 0 3px var(--accent),0 0 8px 5px #fff4c8;
+}
+
+.morris-guide {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 5px 16px;
+    margin-top: 18px;
+    font-size: .88rem;
+}
+
+.morris-guide p {
+    width: 100%;
+    min-height: 1.4em;
+    text-align: center;
+    font-weight: 650;
+    font-size: 1rem;
+}
+
+.morris-guide i {
+    display: inline-block;
+    width: 1em;
+    aspect-ratio: 1;
+    vertical-align: middle;
+    border-radius: 50%;
+    border: 1px solid #fff6e577;
+    margin-right: 6px;
+}

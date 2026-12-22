@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import type { SearchRequest } from '../src/checkers/search.ts';
+import type { Position } from '../src/checkers/checkers.ts';
+import type { SearchRequest } from '../src/computer-match.tsx';
 
 test('play by keyboard, recover the board, resign and swap sides', async ({ page }) => {
     await page.goto('/');
@@ -109,7 +110,7 @@ async function holdWorkerRequests(page: Page, count: number) {
         window.Worker = class extends NativeWorker {
             readonly sequence = ++created;
 
-            override postMessage(message: SearchRequest) {
+            override postMessage(message: SearchRequest<Position>) {
                 if (this.sequence > count) {
                     super.postMessage(message);
                     return;

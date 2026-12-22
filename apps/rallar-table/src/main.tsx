@@ -35,6 +35,7 @@ function RallarTable() {
             const Game = current.game.load;
             return (
                 <Game
+                    game={current.game}
                     leave={leave}
                     friend={() => setCurrent({ mode: 'friend', title: current.game.name, link: '' })}
                 />
@@ -57,7 +58,7 @@ function RallarTable() {
                             <span className="caption">
                                 <small>{game.category} · 2 players</small>
                                 <b>{game.name}</b>
-                                <span>Play the computer or invite a friend</span>
+                                <span>{game.objective}</span>
                                 <em>Choose game　↗</em>
                             </span>
                         </button>

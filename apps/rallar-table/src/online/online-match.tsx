@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentType } from 'react';
 
 import { GameTable } from '../game-table.tsx';
-import type { Seat, TurnState } from '../table-match.ts';
+import type { BoardProps, TurnState } from '../table-match.ts';
 import { reconnectTable, type TableRoom } from '../table-room.ts';
 import { OnlineTable, type OnlineView } from './online-table.ts';
 
@@ -9,13 +9,6 @@ export interface FriendMatchProps {
     readonly table: TableRoom;
     readonly leave: () => void;
     readonly onEnd: (status: string) => void;
-}
-
-interface BoardProps<P extends TurnState, A> {
-    readonly position: P;
-    readonly seat: Seat;
-    readonly disabled: boolean;
-    readonly onTurn: (action: A) => void;
 }
 
 interface OnlineMatchProps<P extends TurnState, A>
@@ -49,6 +42,7 @@ export function OnlineMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A
             key={match.id}
             match={match}
             title={table.game.name}
+            gameId={props.rules.id}
             seat={seat}
             status={offline
                 ? 'Reconnecting…'

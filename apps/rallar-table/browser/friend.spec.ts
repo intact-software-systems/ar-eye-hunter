@@ -26,9 +26,9 @@ async function readBoard(page: Page) {
 
 const opening = [['a3', 'b4'], ['b6', 'a5'], ['b2', 'a3'], ['a7', 'b6'], ['b4', 'c5']];
 
-async function startTable(host: Page, guest: Page) {
+async function startTable(host: Page, guest: Page, title = /Checkers/) {
     await host.goto('/');
-    await host.getByRole('button', { name: /Checkers/ }).click();
+    await host.getByRole('button', { name: title }).click();
     await host.getByRole('button', { name: 'Friend' }).click();
     await register(host);
     await host.getByRole('button', { name: 'Create table' }).click();
@@ -47,7 +47,7 @@ async function startTable(host: Page, guest: Page) {
     await guest.getByLabel('Join code').fill(code);
     await join.click();
     await expect(guest.getByRole('button', { name: 'Ready' })).toBeEnabled();
-    await expect.soft(guest.getByRole('heading', { name: /Checkers/ })).toBeVisible({ timeout: 1000 });
+    await expect.soft(guest.getByRole('heading', { name: title })).toBeVisible({ timeout: 1000 });
     await expect.soft(guest.getByText('How to play')).toBeVisible({ timeout: 1000 });
     await guest.getByRole('button', { name: 'Ready' }).click();
     await expect(host.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 20000 });
@@ -182,4 +182,79 @@ test('one browser session cannot take both sides or join the same table twice', 
     await other.getByRole('button', { name: 'Game library' }).click();
     await other.getByRole('button', { name: 'Join with code' }).click();
     await expect(other.getByText(/Signed in as/)).toBeVisible();
+});
+
+test('two Morris players capture, reconnect, fly, finish and swap sides', async ({ browser }) => {
+    test.setTimeout(150000);
+    const host = await browser.newPage();
+    const guest = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const { link } = await startTable(host, guest, /Morris/);
+    expect(new URL(link).searchParams.get('game')).toBe('nine-mens-morris');
+    const moves = [
+        'b2',
+        'd7',
+        'a7',
+        'd5',
+        'a1',
+        'd6×a7',
+        'g1',
+        'a4',
+        'd1×a4',
+        'f6',
+        'd2',
+        'b6×b2',
+        'd3×d7',
+        'd7×a1',
+        'a1×d6',
+        'd6×a1',
+        'a1×d6',
+        'd6×d3',
+        'd2–d3',
+        'd7–g7',
+        'd3–d2',
+        'g7–d7×d2',
+        'g1–f4',
+        'd7–a7',
+        'f4–g1×a7',
+        'f6–f4',
+        'g1–b4',
+        'f4–f6×a1'
+    ];
+    for (const [i, move] of moves.entries()) {
+        const player = i % 2 ? guest : host;
+        const [motion, remove] = move.split('×');
+        await play(player, motion.split('–'));
+        if (remove) {
+            await expect(player.getByText('Mill! Remove a stone')).toBeVisible();
+            await expect(player.getByRole('listitem')).toHaveCount(i);
+            const stone = player.getByRole('button', { name: new RegExp('^' + remove + ' ') });
+            if (player === guest) {
+                await stone.tap();
+            }
+            else {
+                await stone.click();
+            }
+        }
+        for (const page of [host, guest]) {
+            await expect(page.getByRole('listitem')).toHaveCount(i + 1);
+        }
+        if (i === 17) {
+            await guest.context().setOffline(true);
+            await expect(guest.getByText(/Reconnecting/).first()).toBeVisible();
+            await guest.context().setOffline(false);
+            await guest.getByRole('button', { name: 'Reconnect' }).click();
+            await expect(guest.getByText('Friend’s turn', { exact: true })).toBeVisible();
+        }
+    }
+    await expect(host.getByText('You lost')).toBeVisible();
+    await expect(guest.getByText('You won')).toBeVisible();
+    for (const page of [host, guest]) {
+        await expect(page.getByRole('listitem')).toHaveText(moves);
+        await page.getByText('Rematch', { exact: true }).click();
+    }
+    await play(guest, ['d7']);
+    await expect(host.getByRole('listitem')).toHaveText(['d7']);
+    expect(await guest.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    await guest.close();
+    await host.close();
 });

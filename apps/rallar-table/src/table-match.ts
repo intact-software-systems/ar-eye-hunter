@@ -55,3 +55,10 @@ export function resign<P extends TurnState>(match: Match<P>, seat: Seat): Match<
     }
     return { ...match, revision: match.revision + 1, result: { winner: seat === 0 ? 1 : 0, reason: 'Resignation' } };
 }
+
+export interface BoardProps<P extends TurnState, A> {
+    readonly position: P;
+    readonly seat: Seat;
+    readonly disabled: boolean;
+    readonly onTurn: (action: A) => void;
+}

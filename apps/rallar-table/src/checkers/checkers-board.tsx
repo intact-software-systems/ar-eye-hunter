@@ -1,19 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 
-import type { Seat } from '../table-match.ts';
+import type { BoardProps } from '../table-match.ts';
 
 import type { CheckersScene } from './checkers-scene.ts';
 import { preview, type Piece, type Position } from './checkers.ts';
 
-interface BoardProps {
-    readonly position: Position;
-    readonly seat: Seat;
-    readonly disabled: boolean;
-    readonly onTurn: (path: readonly string[]) => void;
-}
 const squares = Array.from({ length: 64 }, (_, i) => 'abcdefgh'[i % 8] + (8 - Math.floor(i / 8)));
 
-export function CheckersBoard({ position, seat, disabled, onTurn }: BoardProps) {
+export function CheckersBoard({ position, seat, disabled, onTurn }: BoardProps<Position, readonly string[]>) {
     const [selection, setSelection] = useState<readonly string[]>([]);
     const [flipped, setFlipped] = useState(false);
     const path = disabled ? [] : selection;

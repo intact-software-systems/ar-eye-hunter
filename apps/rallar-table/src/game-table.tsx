@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Match, Seat, TurnState } from './table-match.ts';
 
 export interface GameTableProps {
+    readonly gameId: string;
     readonly title: string;
     readonly match: Match<TurnState>;
     readonly seat: Seat;
@@ -23,7 +24,7 @@ export function GameTable(props: GameTableProps) {
         ? (result.winner === 'draw' ? 'Draw' : result.winner === seat ? 'You won' : 'You lost')
         : status;
     return (
-        <main className="table">
+        <main className="table" data-game={props.gameId}>
             <section className="play">{props.board}</section>
             <aside>
                 <div className="table-head">
