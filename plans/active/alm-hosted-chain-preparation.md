@@ -176,7 +176,45 @@ Ran: 277 runs since 2026-09-26 classified by the manifest in each run's job log 
 
 ### 2.5 The local measurement
 
-To be filled from the local run of this session; see the pull request.
+All of this ran on this session's container: 4 vCPUs (Intel Xeon at 2.10 GHz), 16 GiB, with the in-memory API, the
+control server and a production build of the headless page on the same machine. These are local figures, not hosted
+ones. The container holds an older Chromium build than the repository's Playwright expects, so the worker ran on
+that build. CPU is percent of one core over the worker's whole process tree; memory is proportional set size (PSS),
+which counts Chromium's shared pages once.
+
+| Agents | Phase                                             | Worker CPU | CPU an agent | Worker memory, mean | Memory an agent | Result                 |
+| ------ | ------------------------------------------------- | ---------- | ------------ | ------------------- | --------------- | ---------------------- |
+| 1      | idle, connected, 60 s                             | 0.6 %      | 0.6 %        | 351 MiB             | 351 MiB         |                        |
+| 3      | idle, 60 s                                        | 1.0 %      | 0.3 %        | 410 MiB             | 137 MiB         |                        |
+| 6      | idle, 60 s                                        | 1.9 %      | 0.3 %        | 524 MiB             | 87 MiB          |                        |
+| 15     | idle, 60 s                                        | 3.7 %      | 0.25 %       | 804 MiB             | 54 MiB          |                        |
+| 3      | one publisher at 2 Hz, 90 s, busiest window       | 22 %       | 7.3 %        | 560 MiB             | 187 MiB         | passed, 3 of 3         |
+| 6      | one publisher at 2 Hz, 90 s, busiest window       | 44 %       | 7.4 %        | 726 MiB             | 121 MiB         | passed, 6 of 6         |
+| 15     | one publisher at 2 Hz, 90 s, busiest window       | 106 %      | 7.0 %        | 1,523 MiB           | 102 MiB         | passed, 15 of 15       |
+| 15     | manifest 10, one publisher at 20 Hz, busiest 30 s | 344 %      | 22.9 %       | 1,772 MiB           | 118 MiB         | passed, 15 of 15       |
+| 15     | manifest 19, ALM conformance, whole run           | 72 %       | 4.8 %        | 1,254 MiB           | 84 MiB          | passed, 231 assertions |
+
+The 2 Hz runs are manifest 23's shape, the rung's own load, from the same generator with the length cut from 78
+minutes to 90 s and nothing else changed but what follows from the length.
+
+What the figures say:
+
+- An idle agent costs about a quarter of a percent of a core and about 32 MiB beyond a fixed 320 MiB.
+- At the rung's load an agent costs about 7 % of a core and about 100 to 190 MiB. Fifteen agents used one core and
+  1.5 GiB.
+- At 20 Hz fifteen agents filled the machine (the worker at 344 % of 400 %, beside the API and the control server),
+  so 22.9 % an agent is a floor, not a clean cost.
+- Memory is not the limit at these sizes.
+
+What they license, as an estimate only: on a 4-vCPU runner as fast as this one, with the API and the control server
+elsewhere, linear scaling and a 70 % CPU ceiling, about 40 agents at the rung's load and about 12 at 20 Hz. Three
+agents a job, the plan on record, is far inside both. They license nothing about a GitHub runner's own CPU, hosted
+latency or delivery, the cost of connections across the internet or through TURN, or memory over a long run (memory
+rose during every run, and the longest was 90 s).
+
+The runbook's statement that one 4-vCPU runner fails the 15-agent window with everything on it was not reproduced:
+manifest 19 passed here once at 15 agents. That is one run on a different page build and driver, so it does not show
+the statement wrong for a GitHub runner.
 
 ## 3. Row 13: the hosted runs
 
@@ -212,7 +250,7 @@ re-plan loss. Both manifests set `metadata.rtcTopologyEnv`, so each needs the pr
     group computed first.
   - The prepare phase materialises too and would refuse manifest 25 in the same way.
   - The runner has no `api_base_url` input; the GitHub Free workflow has one.
-  - The step calls the deployed API from the GitHub runner, so only a hosted run proves it. The local spec does the
+  - Ran, locally: the whole sequence against a local API (register each user and read `clientId` from the 201, write the file keyed by agent id, materialise with `--principals`, start the workers with the same password, run) passed with 5 of 5 agents. Not verified: reading the principal of a user that already exists through the login answer. The hosted step calls the deployed API from the GitHub runner, so only a hosted run proves that part. The local spec does the
     same thing against a local API (`tests/playwright/rallar-black-box/full-stack-publication-workload.spec.ts:659-689`).
 - **The topic declaration.** Read: the family's granted topic is `room.publication-workload.granted`. Declarations
   come from `RALLAR_GRANTED_WS_TOPICS_JSON`, which only the local test servers set; no controller script writes it.
@@ -234,16 +272,19 @@ skew proves it locally; the real offset between a GitHub runner and another is a
 
 ### 3.3 What ran locally
 
-| Check                                                                                                   | Result                                                                                 |
-| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Generator against the 79 checked-in hosted manifests (`write-hetzner-distributed-manifests.ts --check`) | No drift                                                                               |
-| Materialisation of all 79 as the runner does, in three shapes (237 calls)                               | 78 pass in each shape; manifest 25 refused in each, as designed                        |
-| Manifests 07 and 09: terminal timeouts 522 s and 705 s, `MESH_MIN_SIZE=51`                              | Materialise in all three shapes                                                        |
-| Manifest decode, recipe schema, `recipe.load` validation and the distributed preflight                  | 74 of 79 pass; one fails by design; four fail (section 7, finding 1)                   |
-| The GitHub Free workflow's matrix checks for all 79; the planner at 5, 15 and 50 agents                 | All pass: 2, 5 and 17 jobs                                                             |
-| `validate-hetzner-shared-preparation.mjs`                                                               | Accepts the main-push five; refuses 07 and 09 as needing their own cohort, as designed |
-| `bash -n` on the 29 hosted shell scripts                                                                | All parse                                                                              |
-| 56 test files of these surfaces, one at a time                                                          | 52 green; 4 red on this container only (section 7)                                     |
+| Check                                                                                                     | Result                                                                                                                                                                         |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Generator against the 79 checked-in hosted manifests (`write-hetzner-distributed-manifests.ts --check`)   | No drift                                                                                                                                                                       |
+| Materialisation of all 79 as the runner does, in three shapes (237 calls)                                 | 78 pass in each shape; manifest 25 refused in each, as designed                                                                                                                |
+| Manifests 07 and 09: terminal timeouts 522 s and 705 s, `MESH_MIN_SIZE=51`                                | Materialise in all three shapes                                                                                                                                                |
+| Manifest decode, recipe schema, `recipe.load` validation and the distributed preflight                    | 74 of 79 pass; one fails by design; four fail (section 7, finding 1)                                                                                                           |
+| The GitHub Free workflow's matrix checks for all 79; the planner at 5, 15 and 50 agents                   | All pass: 2, 5 and 17 jobs                                                                                                                                                     |
+| `validate-hetzner-shared-preparation.mjs`                                                                 | Accepts the main-push five; refuses 07 and 09 as needing their own cohort, as designed                                                                                         |
+| `bash -n` on the 29 hosted shell scripts                                                                  | All parse                                                                                                                                                                      |
+| 56 test files of these surfaces, one at a time                                                            | 52 green; 4 red on this container only (section 7)                                                                                                                             |
+| The workload family's fifteen local points, one at a time, in-memory API                                  | 15 of 15 passed on the first attempt, 51 to 82 s each                                                                                                                          |
+| Manifest 25 end to end on a local stack: register five users, write the principals file, materialise, run | Passed, 5 of 5 agents, 50 s                                                                                                                                                    |
+| Manifest 22 on the in-memory API                                                                          | Failed 5 of 5 at one cell's retried-copy wait, as `conformance/alm/scenarios/receipted-audience.ts:118-120` says it does there; it needs the PostgreSQL API, which was not run |
 
 Not run locally: the controller scripts `01` to `17` (they need the servers), the dispatch helper (it has no dry run
 and would dispatch), `shellcheck` (not installed).
