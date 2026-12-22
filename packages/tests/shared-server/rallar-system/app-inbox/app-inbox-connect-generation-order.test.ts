@@ -5,6 +5,7 @@ import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app
 import { WS_AUTH_TICKETS_NAMESPACE } from '@shared-server/rallar-system/auth/persistence/auth-storage-keys.ts';
 import type { ClientStateWritten } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
 import { toAuthenticatedClientMutationContextId } from '@shared-server/rallar-system/client-state/inbox/authenticated-client-mutation-ingress.ts';
+import type { RuntimeStateEntry } from '@shared-server/runtime-state/runtime-state-repository.ts';
 import type { ClientEvent, ClientSession } from '@shared/api/client-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
@@ -159,7 +160,7 @@ describe('an HTTP connect\'s generation version through the AppInbox', () => {
 });
 
 interface WrittenRows {
-    readonly runtime: ReadonlyMap<string, unknown>;
+    readonly runtime: ReadonlyMap<string, RuntimeStateEntry>;
     readonly events: readonly ClientEvent[];
     readonly outbox: ReadonlyMap<string, ResourceEntry>;
 }

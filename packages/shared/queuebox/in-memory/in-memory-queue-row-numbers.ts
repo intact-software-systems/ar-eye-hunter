@@ -1,4 +1,4 @@
-import { hasResourceEntryRowId } from '../has-resource-entry-row-id.ts';
+import { hasResourceEntryRowId } from '../resource-entry-observations.ts';
 import type { ResourceEntry } from '../ResourceEntry.ts';
 
 /**

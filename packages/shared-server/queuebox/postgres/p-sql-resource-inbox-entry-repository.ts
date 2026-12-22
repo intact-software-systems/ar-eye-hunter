@@ -1,6 +1,5 @@
-import { hasResourceEntryRowId } from '@shared/queuebox/has-resource-entry-row-id.ts';
 import type { QueueBoxWrittenIfAbsent } from '@shared/queuebox/queue-box-types.ts';
-import { hasSameResourceEntryValue } from '@shared/queuebox/resource-entry-observations.ts';
+import { hasResourceEntryRowId, hasSameResourceEntryValue } from '@shared/queuebox/resource-entry-observations.ts';
 import { toResourceInboxCompletionKey } from '@shared/queuebox/resource-inbox/resource-inbox-completion-notifications.ts';
 import {
     EntityStatus,
