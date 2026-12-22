@@ -21,6 +21,7 @@ import type { WorkshopTransport } from '../../../../apps/dropworks/src/multiplay
 import { createDefaultApiMiddlewareTestDouble } from '../../shared-web/api-middleware-test-double.ts';
 import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
 import { createManualTimers } from '../../shared/resilience/manual-timers.ts';
+import { waitUnanswered } from './manual-answer-limits.ts';
 
 export namespace FakeWorkshopRoom {
     /** One control packet a seat sent, as the room's WebSocket topic carried it. */
@@ -32,6 +33,9 @@ export namespace FakeWorkshopRoom {
 
     /** Whether the wire delivers a packet; a false answer loses it. */
     export type Delivery = (sent: Sent, to: string) => boolean;
+
+    /** The reads a seat's reconnect makes. */
+    export type Read = 'session' | 'director' | 'checkpoint';
 }
 
 /** Every seat holds its presence lease through the test. */
@@ -50,6 +54,10 @@ export class FakeWorkshopRoom {
     refusesDirectorCommands: string | undefined = undefined;
     /** Whether a checkpoint save is lost on its way, before the server judges it. */
     losesSave: (drawing: RoomCheckpoint.Save['value']) => boolean = () => false;
+    /** Whether a save gets no answer in time; the server still holds it and may commit it later. */
+    givesUpSave: (drawing: RoomCheckpoint.Save['value']) => boolean = () => false;
+    /** The one read the server never answers. */
+    unanswered: FakeWorkshopRoom.Read | undefined = undefined;
     /** Sessions the room's snapshot leaves out for a while, as after a missed presence renewal. */
     readonly absent = new Set<string>();
     /** When set, no device stores another unsent edit: the write fails with this message. */
@@ -60,6 +68,7 @@ export class FakeWorkshopRoom {
     private readonly receivers = new Map<string, WorkshopTransport.Receiver>();
     private readonly directorWatchers = new Set<(observation: RoomDirectorOperations.Observation) => void>();
     private savesHeld: Promise<void> | undefined;
+    private commitLate: (() => void) | undefined = undefined;
     private directorNewsHeld = false;
     /** What each session's device stores of its unsent edits: a reload of the seat finds it again. */
     private readonly devices = new Map<string, Map<string, WorkshopDrafts.Stored>>();
@@ -116,6 +125,21 @@ export class FakeWorkshopRoom {
         };
     }
 
+    /** The server commits the save a seat gave up. */
+    commitLateSave(): void {
+        if (this.commitLate === undefined) {
+            throw new Error('Expected a save that was given up.');
+        }
+        this.commitLate();
+        this.commitLate = undefined;
+    }
+
+    async answerRead(read: FakeWorkshopRoom.Read, signal: AbortSignal | undefined): Promise<void> {
+        if (this.unanswered === read) {
+            await waitUnanswered(signal);
+        }
+    }
+
     /** Keeps each director change from the seats until the returned release runs; the server applies it at once. */
     holdDirectorNews(): () => void {
         this.directorNewsHeld = true;
@@ -138,10 +162,20 @@ export class FakeWorkshopRoom {
                 if (this.losesSave(save.value)) {
                     throw new Error('The server did not answer.');
                 }
+                if (this.givesUpSave(save.value)) {
+                    this.commitLate = () => this.writeCheckpoint(seat, save);
+                    throw new Error('The room did not answer in time.');
+                }
                 return this.writeCheckpoint(seat, save);
             },
-            readCheckpoint: async () => this.checkpoint,
-            readDirector: async () => this.readView(),
+            readCheckpoint: async (_room, options) => {
+                await this.answerRead('checkpoint', options?.signal);
+                return this.checkpoint;
+            },
+            readDirector: async (_room, options) => {
+                await this.answerRead('director', options?.signal);
+                return this.readView();
+            },
             watchDirector: (_room, listener) => this.watchDirector(listener),
             changeDirector: async (_room, command) => this.changeDirector(seat, command),
             onChange: () => () => {},
@@ -261,7 +295,14 @@ export class FakeWorkshopSeat {
     constructor(input: FakeWorkshopSeatInput) {
         const { sessionId, initialBoard, room, rooms, transport, drafts } = input;
         this.dependencies = {
-            session: { roomRef: room.roomRef, snapshot: () => room.snapshot(), refresh: async () => this.refresh() },
+            session: {
+                roomRef: room.roomRef,
+                snapshot: () => room.snapshot(),
+                refresh: async ({ signal }) => {
+                    await room.answerRead('session', signal);
+                    return this.refresh();
+                }
+            },
             own: sessionId,
             principalId: sessionId,
             rallar: {

@@ -110,7 +110,13 @@ describe('a workshop seat\'s page reload', () => {
 });
 
 /** A drawing of the round's attempt that still waits to be saved. */
-const WAITING: DrawingContribution = { kind: 'finish', attempt: 1, strokeId: 'ramp', style: 'paint', packed: [1, 2, 3, 4] };
+const WAITING = {
+    kind: 'finish',
+    attempt: 1,
+    strokeId: 'ramp',
+    style: 'paint',
+    packed: [1, 2, 3, 4]
+} as const satisfies DrawingContribution;
 
 function openView() {
     const board = createBoard();
@@ -144,15 +150,23 @@ describe('the ink a workshop seat sees waiting', () => {
         expect(status()).toBe('Draw anywhere. The shapes drop when everyone is ready.');
     });
 
+    it('is not drawn over the same shape in the round, while its device still keeps it', () => {
+        const { view, waiting } = openView();
+        const round = toRound('drawing');
+        const { strokeId, style, packed } = WAITING;
+        view.showRound({ ...round, state: { ...round.state, strokes: [{ strokeId, owner: 'guest', style, packed }] }, kept: [WAITING] }, true);
+        expect(waiting()).toEqual([]);
+    });
+
     it('ends the problem of a waiting shape once it is saved, and keeps that of a refused one', () => {
         const { view, status } = openView();
         view.showRound({ ...toRound('drawing'), kept: [WAITING] }, true);
-        view.showProblem({ message: 'The server did not answer.', strokeId: 'ramp', isKept: true });
+        view.showProblem({ message: 'The server did not answer.', strokeId: 'ramp', isRetried: true });
         view.showRound({ ...toRound('drawing'), kept: [WAITING] }, true);
         expect(status()).toBe('Shape not confirmed. The server did not answer.');
         view.showRound(toRound('drawing'), true);
         expect(status()).toBe('Draw anywhere. The shapes drop when everyone is ready.');
-        view.showProblem({ message: 'Board full', strokeId: 'ramp', isKept: false });
+        view.showProblem({ message: 'Board full', strokeId: 'ramp', isRetried: false });
         view.showRound(toRound('drawing'), true);
         expect(status()).toBe('Shape not confirmed. Board full');
     });
