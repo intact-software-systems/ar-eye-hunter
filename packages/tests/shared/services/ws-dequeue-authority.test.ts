@@ -478,6 +478,31 @@ describe('WS first dequeue authority', () => {
         expect(fixture.native.sent).toEqual([]);
     });
 
+    it.each([
+        { named: 'a kept session', admittedConnections: { peer: { generationId: 'generation-peer', generationVersion: 2 } } },
+        { named: 'a dropped session alone', admittedConnections: undefined }
+    ])('captures a proof\'s admitted connections within the audience its re-check keeps: $named', async (kept) => {
+        const gone = { generationId: 'generation-gone', generationVersion: 1 };
+        const fixture = createFixture({
+            readProducerProvenance: async () => ({
+                admittedAudience: ['peer', 'gone'],
+                recipientScope: undefined,
+                admittedConnections: { ...kept.admittedConnections, gone }
+            }),
+            recheck: async (input) => input.candidateSessionIds.filter((sessionId) => sessionId !== 'gone')
+        });
+        const message = createMessage('broadcast');
+        const entry = QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_OUTBOX, Temporal.Now.instant());
+        await fixture.stores.workQueue.enqueue(entry);
+        await fixture.engine.runOnce();
+        await expect.poll(() => fixture.native.sent.length).toBe(1);
+
+        const policy = await fixture.service.readCapturedPolicy(message, entry, undefined);
+        expect(policy?.admittedAudience).toEqual(['peer']);
+        expect(policy?.admittedConnections).toStrictEqual(kept.admittedConnections);
+        expect(Object.keys(policy!).includes('admittedConnections')).toBe(kept.admittedConnections !== undefined);
+    });
+
     it('uses the captured policy of an admission that wins while the producer read is in flight', async () => {
         const stores = createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage });
         const fixture = createFixture({
