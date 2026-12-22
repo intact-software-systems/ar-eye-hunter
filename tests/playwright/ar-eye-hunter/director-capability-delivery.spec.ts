@@ -2,6 +2,11 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { installLiveRtcFault } from '../dropworks/live-rtc-trial.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
+import {
+    observeDirectorPoseFrames,
+    type DirectorFramePose,
+    type DirectorPoseFrameArrival
+} from './director-pose-frames.ts';
 import { DirectorShotArrivals, type DirectorShotArrival } from './director-shot-arrivals.ts';
 import { enterDirectedArena } from './enter-directed-arena.ts';
 
@@ -13,6 +18,9 @@ const SHOT_SETTLED_MS = 6_000;
 
 /** The guest judges a shot's age after the test hands it over, so the late shot must have this much life left then. */
 const LATE_SHOT_MARGIN_MS = 1_000;
+
+/** A page drops a player 10 s after the last new pose, looking every 2 s; the rest is room for a stalled page. */
+const POSE_FORGOTTEN_MS = 14_000;
 
 /** One player's shots, and where the other player's page counts the ones it is shown. */
 interface ShotExchange {
@@ -118,6 +126,58 @@ roomBrowserTest(
             .toEqual([...new Set(positions)].toSorted((left, right) => left - right));
     }
 );
+
+roomBrowserTest(
+    'a guest without RTC to the director is shown the director\'s player, and follows it, by live pose frames alone',
+    async ({ page: alice, guest: bob }) => {
+        roomBrowserTest.setTimeout(300_000);
+        roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local API-v1 memory fixture.');
+        // A player also sends its pose to each peer on a raw RTC lane, which has no WebSocket fallback. With that lane
+        // down from the start, only the director's pose frame can bring alice's player to bob's page.
+        await alice.addInitScript(installLiveRtcFault, true);
+        const poseFrames = observeDirectorPoseFrames(bob);
+        await enterDirectedArena(alice, bob);
+        const shownDirector = bob.locator('.peer-chip').filter({ has: bob.getByText('alice', { exact: true }) });
+        await expect(shownDirector, 'the guest is shown the director\'s player').toBeVisible({ timeout: 60_000 });
+
+        const stoodAt = readNewestPose(poseFrames, 'alice').position;
+        await alice.mouse.click(400, 200);
+        await alice.evaluate(() => document.exitPointerLock());
+        await alice.keyboard.down('KeyW');
+        await bob.waitForTimeout(POSE_FORGOTTEN_MS);
+        await expect(shownDirector, 'new pose frames keep the director\'s player on the guest\'s page').toBeVisible();
+        await expect(async () => {
+            const { position, vitals } = readNewestPose(poseFrames, 'alice');
+            expect(Math.hypot(position[0] - stoodAt[0], position[2] - stoodAt[2]), 'the pose frames follow the walk')
+                .toBeGreaterThan(1);
+            await expect(shownDirector, 'the guest is shown the health the newest pose frame states')
+                .toContainText(`${Math.ceil(vitals.health)} hp`, { timeout: 1_000 });
+        }).toPass({ timeout: 30_000 });
+
+        for (const { delivery } of poseFrames) {
+            expect(delivery, 'a pose frame is a live value').toEqual({
+                topicId: 'room.ar-eye-hunter.director',
+                resourceId: 'rallar-game-live',
+                reliability: 'best-effort',
+                ack: 'none',
+                durability: 'volatile',
+                supersedence: 'latest-wins',
+                lifetimeMs: 1_000
+            });
+        }
+        const streams = [...new Set(poseFrames.map(({ stream }) => stream))];
+        expect(streams, 'each pose frame is the newest value of one stream').toEqual([expect.any(String)]);
+    }
+);
+
+function readNewestPose(poseFrames: readonly DirectorPoseFrameArrival[], username: string): DirectorFramePose {
+    const pose = poseFrames.findLast(({ poses }) => poses.some((candidate) => candidate.username === username))
+        ?.poses.find((candidate) => candidate.username === username);
+    if (pose === undefined) {
+        throw new Error(`No pose frame brought ${username}'s pose.`);
+    }
+    return pose;
+}
 
 function getDiagnosticsValue(page: Page, label: string): Locator {
     return page.getByRole('complementary', { name: 'Arena diagnostics' }).locator('.diagnostics-row')
