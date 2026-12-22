@@ -8,7 +8,7 @@ import {
 import { readRoomEntryDestination, toRoomEntryUrl } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { createDefaultRallarGameLanePresets } from '@shared-web/game/mod.ts';
 
-import { games } from './catalogue.ts';
+import { catalogue } from './catalogue.ts';
 const scope = { applicationId: 'rallar-table', workspaceId: 'default' };
 const start: RallarStartOptions = {
     connect: true,
@@ -51,13 +51,13 @@ export interface Invitation {
     readonly code: string;
 }
 export interface TableRoom {
-    readonly game: typeof games[number];
+    readonly game: typeof catalogue[number];
     readonly room: RallarRoomSession;
     readonly invitation?: Invitation;
 }
 
 export async function createTable(title: string, signal: AbortSignal): Promise<TableRoom> {
-    const game = games.find((entry) => entry.name === title);
+    const game = catalogue.find((entry) => entry.name === title);
     if (!game) {
         throw new Error('Unknown game');
     }
@@ -96,7 +96,7 @@ export async function createTable(title: string, signal: AbortSignal): Promise<T
 export async function joinTable(form: FormData, signal: AbortSignal): Promise<TableRoom> {
     const link = String(form.get('link')).trim();
     const url = new URL(link);
-    const game = games.find((entry) => entry.id === url.searchParams.get('game'));
+    const game = catalogue.find((entry) => entry.id === url.searchParams.get('game'));
     const destination = readRoomEntryDestination(link, scope).right;
     if (
         !game || !destination || destination.intent !== 'join' || destination.joinCode !== null ||

@@ -40,7 +40,6 @@ class TestRoom {
     readonly sent: RallarGameEnvelope<TableIntent<number>>[] = [];
     readonly views = new Map<string, OnlineView<Placement>>();
     readonly disconnected = new Set<string>();
-    private readonly ids = [host, guest];
     private seq = 0;
     private appointments = 0;
     private dropSnapshot = false;
@@ -49,25 +48,25 @@ class TestRoom {
     stops = 0;
     syncs = 0;
 
-    table(principal: string): OnlineTable<Placement, number> {
+    table(sessionId: string): OnlineTable<Placement, number> {
         return new OnlineTable({
             room: { roomRef, snapshot: () => this.snapshot },
             rules: placement,
             isPosition: isPlacement,
             isAction: isCell,
-            changed: (view) => this.views.set(principal, view)
-        }, this.dependencies(principal));
+            changed: (view) => this.views.set(sessionId, view)
+        }, this.dependencies(sessionId));
     }
 
-    view(principal: string): OnlineView<Placement> {
-        const view = this.views.get(principal);
+    view(sessionId: string): OnlineView<Placement> {
+        const view = this.views.get(sessionId);
         if (!view) {
-            throw new Error(`Missing player view: ${principal}`);
+            throw new Error(`Missing player view: ${sessionId}`);
         }
         return view;
     }
 
-    director(principal: string): RallarDirectorStatus {
+    director(sessionId: string): RallarDirectorStatus {
         const appointment = this.appointments
             ? {
                 version: 1 as const,
@@ -82,10 +81,10 @@ class TestRoom {
         const isFresh = !!appointment && this.fresh;
         return {
             roomRef,
-            role: principal === host ? 'director' : 'client',
+            role: sessionId === host ? 'director' : 'client',
             state: isFresh ? 'fresh' : 'stale',
             appointment,
-            isDirector: isFresh && principal === host,
+            isDirector: isFresh && sessionId === host,
             isFresh,
             active: isFresh,
             freshness: isFresh ? 'fresh' : 'stale',
@@ -93,31 +92,41 @@ class TestRoom {
         };
     }
 
-    private dependencies(principal: string): OnlineTable.Dependencies<Placement, number> {
-        const session: AuthSession = { clientId: principal, sessionId: principal, username: principal, accessToken: 'test', expiresAtEpochMs: 60_000 };
+    private dependencies(sessionId: string): OnlineTable.Dependencies<Placement, number> {
+        const participant = this.snapshot.activeSessions.find((entry) => entry.sessionId === sessionId);
+        if (!participant) {
+            throw new Error(`Missing session: ${sessionId}`);
+        }
+        const session: AuthSession = {
+            clientId: participant.principalId,
+            sessionId,
+            username: participant.principalId,
+            accessToken: 'test',
+            expiresAtEpochMs: 60_000
+        };
         return {
             session: () => session,
-            connected: () => !this.disconnected.has(principal),
-            director: () => this.director(principal),
+            connected: () => !this.disconnected.has(sessionId),
+            director: () => this.director(sessionId),
             appoint: async () => {
                 this.appointments++;
-                return this.director(principal);
+                return this.director(sessionId);
             },
-            createGameMatch: (config) => this.bind(principal, config),
+            createGameMatch: (config) => this.bind(sessionId, config),
             now: Date.now,
-            newId: () => `${principal}-${++this.seq}`
+            newId: () => `${sessionId}-${++this.seq}`
         };
     }
 
-    private bind(principal: string, config: MatchConfig): ReturnType<OnlineTable.Dependencies<Placement, number>['createGameMatch']> {
-        this.ports.set(principal, config);
+    private bind(sessionId: string, config: MatchConfig): ReturnType<OnlineTable.Dependencies<Placement, number>['createGameMatch']> {
+        this.ports.set(sessionId, config);
         return {
             start: async () => initialStatus,
             stop: () => {
                 this.stops++;
-                this.ports.delete(principal);
+                this.ports.delete(sessionId);
             },
-            sendIntent: async (intent) => this.send(principal, intent),
+            sendIntent: async (intent) => this.send(sessionId, intent),
             publishSnapshot: async (snapshot) => {
                 await this.deliverSnapshot(snapshot);
                 return { status: 'sent' };
@@ -133,8 +142,8 @@ class TestRoom {
         };
     }
 
-    private async send(principal: string, intent: TableIntent<number>): Promise<RallarGameSendResult> {
-        const envelope = this.envelope('intent', principal, intent);
+    private async send(sessionId: string, intent: TableIntent<number>): Promise<RallarGameSendResult> {
+        const envelope = this.envelope('intent', sessionId, intent);
         this.sent.push(envelope);
         const failure = this.failure;
         this.failure = undefined;
@@ -151,18 +160,20 @@ class TestRoom {
             this.dropSnapshot = false;
             return;
         }
-        for (const principal of this.ids.filter((id) => id !== host && !this.disconnected.has(id))) {
-            await this.ports.get(principal)?.onSnapshot?.(this.envelope('snapshot', host, snapshot));
+        for (const [sessionId, port] of this.ports) {
+            if (sessionId !== host && !this.disconnected.has(sessionId)) {
+                await port.onSnapshot?.(this.envelope('snapshot', host, snapshot));
+            }
         }
     }
 
-    envelope<T>(kind: 'intent' | 'snapshot', principal: string, payload: T): RallarGameEnvelope<T> {
-        const participant = this.snapshot.activeSessions.find((session) => session.principalId === principal);
+    envelope<T>(kind: 'intent' | 'snapshot', sessionId: string, payload: T): RallarGameEnvelope<T> {
+        const participant = this.snapshot.activeSessions.find((session) => session.sessionId === sessionId);
         return createRallarGameEnvelope({
             protocol: 'rallar-table/v1',
             roomRef,
             kind,
-            senderId: principal,
+            senderId: sessionId,
             senderGenerationId: participant?.generationId ?? 'missing',
             directorEpoch: this.appointments,
             seq: ++this.seq,
@@ -247,6 +258,42 @@ it('uses the same placement decision on both clients, repairs a failed send and 
     owner.stop();
     friend.stop();
     expect(room.stops).toBe(2);
+});
+
+it.each(['another player', 'a second session'])('stops requesting an occupied seat after the host refuses %s', async (visitorKind) => {
+    const room = beginTest();
+    const owner = room.table(host);
+    const friend = room.table(guest);
+    await owner.start();
+    await friend.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(room.view(host).canPlay).toBe(true);
+    const replacement = 'new-session';
+    if (visitorKind === 'another player') {
+        friend.stop();
+        room.snapshot = createGroupSnapshotFixture({ ...roomRef, sessionIds: [host, replacement] });
+    }
+    else {
+        const guestSession = room.snapshot.activeSessions.find((session) => session.principalId === guest);
+        if (!guestSession) {
+            throw new Error('Guest session missing');
+        }
+        room.snapshot = {
+            ...room.snapshot,
+            activeSessions: [...room.snapshot.activeSessions, { ...guestSession, sessionId: replacement, generationId: 'second' }]
+        };
+    }
+    const visitor = room.table(replacement);
+    await visitor.start();
+    await vi.advanceTimersByTimeAsync(3000);
+    const requests = room.sent.filter((envelope) => envelope.senderId === replacement && envelope.payload.kind === 'ready');
+    expect(requests).toHaveLength(1);
+    expect(room.view(replacement)).toMatchObject({ ended: true, pending: false, status: expect.stringMatching(/seat.*occupied/i) });
+    expect(room.view(host).ended).toBe(false);
+    expect(room.view(guest).ended).toBe(false);
+    owner.stop();
+    friend.stop();
+    visitor.stop();
 });
 
 it('rejects commands from the wrong room or generation and terminates when the creator disappears', async () => {

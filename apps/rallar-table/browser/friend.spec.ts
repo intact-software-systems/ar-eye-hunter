@@ -15,6 +15,15 @@ async function play(page: Page, path: string[]) {
         await page.getByRole('button', { name: new RegExp('^' + square + ' ') }).click();
     }
 }
+
+async function readBoard(page: Page) {
+    const squares = page.getByRole('group', { name: 'Checkers board' }).getByRole('button');
+    await expect(squares).toHaveCount(64);
+    return squares.evaluateAll((buttons) =>
+        buttons.map((button) => button.getAttribute('aria-label')?.replace(/ available$/, '')).sort()
+    );
+}
+
 test('two accounts share complete turns, recover and rematch', async ({ browser }) => {
     test.setTimeout(120000);
     const host = await browser.newPage();
@@ -27,16 +36,20 @@ test('two accounts share complete turns, recover and rematch', async ({ browser 
     await expect(host.getByRole('heading', { name: 'Share with one friend' })).toBeVisible();
     const link = await host.getByLabel('Table link').inputValue();
     const code = await host.getByLabel('Join code').inputValue();
-    expect(link).not.toContain(code);
+    expect(link.includes(code)).toBe(false);
     await host.getByRole('button', { name: 'Ready' }).click();
     await guest.goto(link);
     await register(guest);
+    await expect.soft(guest.getByText(/host.*cheat/i)).toBeVisible({ timeout: 1000 });
     const join = guest.getByRole('button', { name: 'Join table' });
     await guest.getByLabel('Join code').fill('wrongcode');
     await join.click();
     await expect(guest.getByRole('alert')).toBeVisible();
     await guest.getByLabel('Join code').fill(code);
     await join.click();
+    await expect(guest.getByRole('button', { name: 'Ready' })).toBeEnabled();
+    await expect.soft(guest.getByRole('heading', { name: /Checkers/ })).toBeVisible({ timeout: 1000 });
+    await expect.soft(guest.getByText('How to play')).toBeVisible({ timeout: 1000 });
     await guest.getByRole('button', { name: 'Ready' }).click();
     await expect(host.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 20000 });
     const third = await browser.newPage();
@@ -48,6 +61,7 @@ test('two accounts share complete turns, recover and rematch', async ({ browser 
     await third.getByRole('button', { name: 'Join table' }).click();
     await expect(third.getByRole('alert')).toBeVisible();
     await third.close();
+    await guest.addStyleTag({ content: 'ol { max-height: 40px }' });
     const moves = [['a3', 'b4'], ['b6', 'a5'], ['b2', 'a3'], ['a7', 'b6'], ['b4', 'c5'], ['b6', 'd4', 'b2']];
     for (const [i, path] of moves.entries()) {
         await play(i % 2 ? guest : host, path);
@@ -55,8 +69,14 @@ test('two accounts share complete turns, recover and rematch', async ({ browser 
             await expect(page.getByRole('listitem')).toHaveCount(i + 1, { timeout: 10000 });
         }
     }
+    const history = guest.getByRole('list');
+    await expect.poll(() => history.evaluate((list) => list.scrollTop)).toBeGreaterThan(0);
+    await history.evaluate((list) => {
+        list.scrollTop = 0;
+    });
     await guest.context().setOffline(true);
     await expect(guest.getByText(/Reconnecting/).first()).toBeVisible();
+    expect.soft(await history.evaluate((list) => list.scrollTop)).toBe(0);
     await guest.context().setOffline(false);
     await guest.getByRole('button', { name: 'Reconnect' }).click();
     for (const page of [host, guest]) {
@@ -64,6 +84,7 @@ test('two accounts share complete turns, recover and rematch', async ({ browser 
         await expect(page.getByRole('listitem')).toHaveText(moves.map((path) => path.join('–')));
     }
     await expect(guest.getByText('Friend’s turn', { exact: true })).toBeVisible({ timeout: 20000 });
+    expect(await readBoard(guest)).toEqual(await readBoard(host));
     await host.getByRole('button', { name: 'Resign', exact: true }).click();
     await host.getByText('Confirm resignation').click();
     await expect(guest.getByText('You won')).toBeVisible();
@@ -73,8 +94,22 @@ test('two accounts share complete turns, recover and rematch', async ({ browser 
     }
     await play(guest, ['a3', 'b4']);
     await expect(host.getByRole('listitem')).toHaveText(['a3–b4']);
+    let guestDepartures = 0;
+    guest.on('request', (request) => {
+        if (
+            request.method() === 'POST' &&
+            /\/groups\/[^/]+\/sessions\/[^/]+\/disconnect\/requests\//.test(new URL(request.url()).pathname)
+        ) {
+            guestDepartures++;
+        }
+    });
     await host.getByRole('button', { name: 'Game library' }).click();
-    await expect(guest.getByText(/Table closed|Host disconnected/).first()).toBeVisible({ timeout: 25000 });
+    await expect(guest.getByRole('status')).toContainText(/host is gone.*create a new game/i, { timeout: 25000 });
+    await expect.poll(() => guestDepartures).toBe(1);
+    await guest.getByRole('button', { name: /Game library/ }).click();
+    await guest.getByRole('button', { name: 'Join with code' }).click();
+    await expect(guest.getByText(/Signed in as/)).toBeVisible();
+    expect(guestDepartures).toBe(1);
     await guest.close();
     await host.close();
 });

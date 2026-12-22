@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { games } from './catalogue.ts';
+import { catalogue } from './catalogue.ts';
 import './table.css';
 
 const FriendLobby = lazy(async () => ({ default: (await import('./friend-lobby.tsx')).FriendLobby }));
@@ -9,7 +9,7 @@ const incoming = location.hash.startsWith('#rallar-room') ? location.href : '';
 if (incoming) {
     history.replaceState(null, '', location.pathname);
 }
-type Selection = { readonly mode: 'setup'; readonly game: typeof games[number]; } | {
+type Selection = { readonly mode: 'setup'; readonly game: typeof catalogue[number]; } | {
     readonly mode: 'friend';
     readonly title?: string;
     readonly link: string;
@@ -28,10 +28,6 @@ function RallarTable() {
                     title={current.title}
                     link={current.link}
                     leave={leave}
-                    renderMatch={(table) => {
-                        const Friend = table.game.friend;
-                        return <Friend table={table} leave={leave} />;
-                    }}
                 />
             );
         }
@@ -51,7 +47,7 @@ function RallarTable() {
                     <button onClick={() => setCurrent({ mode: 'friend', link: '' })}>Join with code</button>
                 </div>
                 <section className="catalogue">
-                    {games.map((game) => (
+                    {catalogue.map((game) => (
                         <button
                             key={game.id}
                             className="cover"

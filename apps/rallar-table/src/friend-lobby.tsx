@@ -1,114 +1,53 @@
-import { toError } from '@shared/resilience/to-error.ts';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState } from 'react';
 
-import {
-    accessFailure,
-    authenticate,
-    createTable,
-    joinTable,
-    leaveTable,
-    logout,
-    startAccount,
-    type TableRoom
-} from './table-room.ts';
+import type { TableRoom } from './table-room.ts';
+import { useLobby } from './use-lobby.ts';
 
 interface LobbyProps {
     readonly title?: string;
     readonly link: string;
     readonly leave: () => void;
-    readonly renderMatch: (room: TableRoom, leave: () => void) => ReactNode;
+}
+
+interface EndedTable {
+    readonly title: string;
+    readonly status: string;
 }
 
 export function FriendLobby(props: LobbyProps) {
-    const [user, setUser] = useState<string>();
-    const [busy, setBusy] = useState(true);
-    const [error, setError] = useState('');
-    const [table, setTable] = useState<TableRoom>();
+    const [ended, setEnded] = useState<EndedTable>();
+    if (!ended) {
+        return <ActiveLobby {...props} onEnd={setEnded} />;
+    }
+    return (
+        <main className="page lobby">
+            <button className="link back" onClick={props.leave}>← Game library</button>
+            <h1>{ended.title}</h1>
+            <p role="status">{ended.status}</p>
+        </main>
+    );
+}
+
+function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) => void; }) {
+    const { user, busy, error, table, enter, login, signOut } = useLobby();
     const [ready, setReady] = useState(false);
-    const [lifetime] = useState(() => new AbortController());
-    const pending = useRef<Promise<void> | undefined>(undefined);
-    const current = useRef<TableRoom | undefined>(undefined);
-    function run(action: (signal: AbortSignal) => Promise<void>, message: string) {
-        const { signal } = lifetime;
-        setError('');
-        setBusy(true);
-        pending.current = action(signal)
-            .catch((cause) => {
-                if (!signal.aborted) {
-                    setError(accessFailure(toError(cause), message));
-                }
-            })
-            .finally(() => {
-                if (!signal.aborted) {
-                    setBusy(false);
-                }
-            });
-    }
-    useEffect(() => {
-        const closed = Promise.withResolvers<void>();
-        async function holdSession() {
-            if (!navigator.locks) {
-                setError('Friend play needs a secure browser connection with Web Locks.');
-                return;
-            }
-            await navigator.locks.request('rallar-table:online', { ifAvailable: true }, async (lock) => {
-                if (lifetime.signal.aborted) {
-                    return;
-                }
-                if (!lock) {
-                    setError('Friend play is already open in another tab. Return there or play the computer here.');
-                    return;
-                }
-                setUser(await startAccount(lifetime.signal));
-                if (lifetime.signal.aborted) {
-                    return;
-                }
-                setBusy(false);
-                await closed.promise;
-                await pending.current;
-                if (current.current) {
-                    await leaveTable(current.current);
-                }
-            });
-        }
-        void holdSession().catch(() => {
-            if (lifetime.signal.aborted) {
-                console.warn('Table cleanup interrupted');
-            }
-            else {
-                setError('Cannot reach Rallar. Return to the library to play locally.');
-            }
-        });
-        return () => {
-            lifetime.abort();
-            closed.resolve();
-        };
-    }, [lifetime]);
-    function enter(request: FormData | string) {
-        run(
-            async (signal) => {
-                const joined = typeof request === 'string'
-                    ? await createTable(request, signal)
-                    : await joinTable(request, signal);
-                current.current = joined;
-                if (!signal.aborted) {
-                    setTable(joined);
-                }
-            },
-            typeof request === 'string'
-                ? 'Could not create the table. Try again.'
-                : 'Check the table link and code. The code may have expired or the table may be full.'
-        );
-    }
     if (ready && table) {
-        return props.renderMatch(table, props.leave);
+        const Friend = table.game.friend;
+        return (
+            <Friend
+                table={table}
+                leave={props.leave}
+                onEnd={(status) => props.onEnd({ title: table.game.name, status })}
+            />
+        );
     }
     return (
         <main className="page lobby">
             <button className="link back" onClick={props.leave}>← Game library</button>
             <h1>Play a friend</h1>
             <p>
-                Casual {props.title ?? 'play'} · Your host’s browser runs the game. Keep it open or the match will end.
+                Play with someone you trust. The host can cheat by modifying the game in their browser. The match ends
+                if the host closes the tab.
             </p>
             {error && <p role="alert">{error}</p>}
             <fieldset disabled={busy}>
@@ -120,11 +59,7 @@ export function FriendLobby(props: LobbyProps) {
                                 {!table && (
                                     <button
                                         className="link"
-                                        onClick={() =>
-                                            void run(async (signal) => {
-                                                await logout(signal);
-                                                setUser(undefined);
-                                            }, 'Sign out failed.')}
+                                        onClick={signOut}
                                     >
                                         Sign out
                                     </button>
@@ -135,15 +70,7 @@ export function FriendLobby(props: LobbyProps) {
                                 : <ChooseTable title={props.title} link={props.link} enter={enter} />}
                         </>
                     )
-                    : (
-                        <Account
-                            login={(form, register) =>
-                                run(
-                                    async (signal) => setUser(await authenticate(form, register, signal)),
-                                    'Check your username and password or try another username.'
-                                )}
-                        />
-                    )}
+                    : <Account login={login} />}
             </fieldset>
         </main>
     );
@@ -206,8 +133,11 @@ function ChooseTable(
 }
 
 function Waiting({ table, ready }: { readonly table: TableRoom; readonly ready: () => void; }) {
+    const Help = table.game.help;
     return (
         <>
+            <h2>{table.game.name}</h2>
+            <Help />
             {table.invitation
                 ? (
                     <>
@@ -229,7 +159,7 @@ function Waiting({ table, ready }: { readonly table: TableRoom; readonly ready: 
                         </label>
                     </>
                 )
-                : <h2>You’re at the table</h2>}
+                : null}
             <button className="primary" onClick={ready}>Ready</button>
         </>
     );

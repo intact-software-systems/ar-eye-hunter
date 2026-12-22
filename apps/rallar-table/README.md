@@ -15,10 +15,11 @@ for play across devices. Loopback links work only on the same machine.
 
 ## Add a game
 
-Register one lazy setup view and one friend match view in `src/catalogue.ts`. Keep the game ID
+Register lazy setup, rules and friend match views in `src/catalogue.ts`. Keep the game ID
 stable across the catalogue and rules. Implement TableRules in the feature with its position,
 complete action, decoders, notation, computer strategy and board. Use GameTable for common
-controls and OnlineTable for the creator's decisions, seat checks, retries and snapshots.
+controls. Give OnlineMatch the board, colours, rules and decoders. It connects the controls
+to OnlineTable for seat checks, retries and snapshots.
 See `tests/placement.ts` and `tests/online` for a single-location game using the same lifecycle.
 See the [decisions](../../docs/decisions/rallar-table.md) for the limits of casual play.
 

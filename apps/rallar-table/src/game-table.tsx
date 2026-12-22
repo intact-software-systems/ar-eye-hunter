@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { Match, Seat, TurnState } from './table-match.ts';
 
@@ -17,7 +17,6 @@ export interface GameTableProps {
 }
 export function GameTable(props: GameTableProps) {
     const { match, seat, players, status } = props;
-    const [confirm, setConfirm] = useState(false);
     const result = match.result;
     const lastMove = match.history.at(-1);
     const headline = result
@@ -46,52 +45,67 @@ export function GameTable(props: GameTableProps) {
                 </div>
                 {props.controls}
                 <History match={match} />
-                <div className="actions">
-                    {result
-                        ? (
-                            <button className="primary" disabled={props.pending} onClick={props.onRematch}>
-                                Rematch
-                            </button>
-                        )
-                        : confirm
-                        ? (
-                            <>
-                                <button onClick={() => setConfirm(false)}>Cancel</button>
-                                <button
-                                    disabled={props.pending}
-                                    onClick={() => {
-                                        setConfirm(false);
-                                        props.onResign();
-                                    }}
-                                >
-                                    Confirm resignation
-                                </button>
-                            </>
-                        )
-                        : <button disabled={props.pending} onClick={() => setConfirm(true)}>Resign</button>}
-                </div>
+                <MatchActions
+                    match={match}
+                    pending={props.pending}
+                    onRematch={props.onRematch}
+                    onResign={props.onResign}
+                />
             </aside>
         </main>
     );
 }
 
 function History({ match }: Pick<GameTableProps, 'match'>) {
+    const moves = useRef<HTMLOListElement>(null);
+    useLayoutEffect(() => {
+        const list = moves.current;
+        if (list) {
+            list.scrollTop = list.scrollHeight;
+        }
+    }, [match.history.length]);
+
     return (
         <div className="history">
             <h2>Moves</h2>
             {match.history.length
                 ? (
-                    <ol
-                        ref={(list) => {
-                            if (list) {
-                                list.scrollTop = list.scrollHeight;
-                            }
-                        }}
-                    >
+                    <ol ref={moves}>
                         {match.history.map((move, index) => <li key={index}>{move}</li>)}
                     </ol>
                 )
                 : <p>No moves yet</p>}
+        </div>
+    );
+}
+
+function MatchActions(props: Pick<GameTableProps, 'match' | 'pending' | 'onRematch' | 'onResign'>) {
+    const [confirm, setConfirm] = useState(false);
+    const result = props.match.result;
+    return (
+        <div className="actions">
+            {result
+                ? (
+                    <button className="primary" disabled={props.pending} onClick={props.onRematch}>
+                        Rematch
+                    </button>
+                )
+                : confirm
+                ? (
+                    <>
+                        <button onClick={() => setConfirm(false)}>Cancel</button>
+                        <button
+                            disabled={props.pending}
+                            onClick={() => {
+                                setConfirm(false);
+                                props.onResign();
+                            }}
+                        >
+                            Confirm resignation
+                        </button>
+                    </>
+                )
+                : <button disabled={props.pending} onClick={() => setConfirm(true)}>Resign</button>}
         </div>
     );
 }

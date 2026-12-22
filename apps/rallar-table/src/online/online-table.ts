@@ -8,7 +8,10 @@ import {
 import type { AuthSession } from '@shared/api/api-config.ts';
 
 import type { TableRules, TurnState } from '../table-match.ts';
+import { computeOnlineView, type OnlineView } from './online-view.ts';
 import { TableAuthority } from './table-authority.ts';
+import { TableCommands, type TableAction } from './table-commands.ts';
+import { TablePresence } from './table-presence.ts';
 import {
     compareSnapshots,
     isTableIntent,
@@ -19,10 +22,6 @@ import {
     type TableIntent,
     type TableSnapshot
 } from './table-protocol.ts';
-
-import { computeOnlineView, type OnlineView } from './online-view.ts';
-import { TableCommands, type TableAction } from './table-commands.ts';
-import { TablePresence } from './table-presence.ts';
 
 export type { OnlineView } from './online-view.ts';
 
@@ -202,18 +201,13 @@ export class OnlineTable<P extends TurnState, A> {
             this.publish();
             return;
         }
-        if (connection === 'changed') {
-            this.needsSync = true;
-        }
+        this.needsSync ||= connection === 'changed' || this.commands.needsReconciliation();
         this.reconcile();
         this.publish();
     }
 
     private reconcile(): void {
         const now = this.dependencies.now();
-        if (this.commands.needsReconciliation()) {
-            this.needsSync = true;
-        }
         const interval = this.needsSync ? retryMs : idleSyncMs;
         if ((this.needsSync || !this.authority) && now - this.syncAt >= interval) {
             this.requestSnapshot();
@@ -313,7 +307,11 @@ export class OnlineTable<P extends TurnState, A> {
         this.snapshot = snapshot;
         this.needsSync = false;
         this.syncAt = this.dependencies.now();
-        this.commands.confirm(snapshot, recovering);
+        const seatRefusal = this.commands.confirm(snapshot, recovering);
+        if (seatRefusal !== undefined) {
+            this.end(`${seatRefusal} Ask the host for a new game.`);
+            return;
+        }
         this.publish();
     }
 

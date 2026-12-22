@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 
 interface WorkflowStep {
     readonly run?: string;
+    readonly uses?: string;
+    readonly with?: Readonly<{ path?: string; }>;
     readonly 'continue-on-error'?: boolean;
 }
 
@@ -83,5 +85,15 @@ describe('Games Release Gate lanes', () => {
             'online-host-loss.spec.ts',
             'online-realtime.spec.ts'
         ]);
+    });
+
+    it('keeps Rallar Table account and code snapshots out of game-room artifacts', () => {
+        const steps = gamesReleaseGate.jobs['e2e-game-rooms']?.steps ?? [];
+        const uploads = steps.filter((step) => step.uses?.startsWith('actions/upload-artifact@'));
+        const paths = uploads.flatMap((step) => step.with?.path?.trim().split('\n') ?? []);
+        const snapshot = 'tmp/rallar-table-playwright/friend/error-context.md';
+
+        expect(paths).toContain('tmp/dropworks-playwright');
+        expect(paths.filter((pattern) => path.matchesGlob(snapshot, path.join(pattern, '**')))).toEqual([]);
     });
 });

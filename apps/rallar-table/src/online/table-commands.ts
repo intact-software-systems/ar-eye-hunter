@@ -64,12 +64,36 @@ export class TableCommands<P extends TurnState, A> {
         this.send(intent);
     }
 
-    confirm(snapshot: TableSnapshot<P>, recovering: boolean): void {
-        this.pending = this.confirmPending(this.pending, snapshot, recovering);
-        this.readiness = this.confirmPending(this.readiness, snapshot, recovering);
+    confirm(snapshot: TableSnapshot<P>, recovering: boolean): string | undefined {
         if (recovering) {
             this.failed = false;
         }
+        for (const slot of ['pending', 'readiness'] as const) {
+            const pending = this[slot];
+            if (!pending) {
+                continue;
+            }
+            const { intent } = pending;
+            const acknowledgement = snapshot.acknowledgements.find((ack) =>
+                ack.principalId === this.dependencies.principal && ack.matchId === intent.matchId &&
+                ack.id === intent.id && ack.kind === intent.kind
+            );
+            if (!acknowledgement) {
+                if (recovering) {
+                    this[slot] = { intent, sentAt: undefined };
+                }
+                continue;
+            }
+            this[slot] = undefined;
+            this.message = acknowledgement.accepted ? '' : acknowledgement.reason;
+            if (
+                intent.kind === 'ready' && !acknowledgement.accepted &&
+                intent.matchId === snapshot.match.id && intent.revision === snapshot.match.revision
+            ) {
+                return acknowledgement.reason;
+            }
+        }
+        return undefined;
     }
 
     confirmReadiness(snapshot: TableSnapshot<P>): void {
@@ -113,24 +137,5 @@ export class TableCommands<P extends TurnState, A> {
         if (!this.dependencies.signal.aborted && (this.pending === sent || this.readiness === sent)) {
             this.failed = true;
         }
-    }
-
-    private confirmPending(
-        pending: PendingIntent<A> | undefined,
-        snapshot: TableSnapshot<P>,
-        recovering: boolean
-    ): PendingIntent<A> | undefined {
-        if (!pending) {
-            return undefined;
-        }
-        const acknowledgement = snapshot.acknowledgements.find((ack) =>
-            ack.principalId === this.dependencies.principal && ack.matchId === pending.intent.matchId &&
-            ack.id === pending.intent.id && ack.kind === pending.intent.kind
-        );
-        if (acknowledgement) {
-            this.message = acknowledgement.accepted ? '' : acknowledgement.reason;
-            return undefined;
-        }
-        return recovering ? { ...pending, sentAt: undefined } : pending;
     }
 }

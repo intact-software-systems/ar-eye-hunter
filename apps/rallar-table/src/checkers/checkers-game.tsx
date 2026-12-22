@@ -115,7 +115,7 @@ function ComputerGame({ initialSeat, level, leave }: ComputerGameProps) {
     );
 }
 
-function CheckersHelp() {
+export function CheckersHelp() {
     return (
         <details>
             <summary>How to play</summary>
