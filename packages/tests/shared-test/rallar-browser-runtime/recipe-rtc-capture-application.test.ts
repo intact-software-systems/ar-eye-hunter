@@ -1,10 +1,13 @@
 import {
+    afterEach,
     describe,
     expect,
     it,
     onTestFinished,
     vi
 } from 'vitest';
+
+import { endPageTabSession } from '../../shared-web/session/end-page-tab-session.ts';
 
 import type { BlackBoxRallarRuntime } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime-contract.ts';
 
@@ -359,8 +362,9 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
             });
             expect(reentryFired).toBe(true);
             expect(constructionConnected).toBe(true);
-            expect(connectedAtRefusal).toBe(true);
-            expect(receiptAtRefusal).toBe(originalReceipt);
+            // The emptied key stopped the tab (D1135), so it has disconnected by the refusal, whose error keeps the receipt.
+            expect(connectedAtRefusal).toBe(false);
+            expect(receiptAtRefusal).toBeUndefined();
             expect(completion?.rtcCapture).toEqual({ status: 'observed', value: originalReceipt });
             expect(facade.session()).toBeUndefined();
             expect.soft(result.ok, JSON.stringify(result)).toBe(false);
@@ -1407,3 +1411,6 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
         }
     });
 });
+
+// Its tests change the stored session between them, as new pages would; each starts as a fresh tab (D1135).
+afterEach(endPageTabSession);

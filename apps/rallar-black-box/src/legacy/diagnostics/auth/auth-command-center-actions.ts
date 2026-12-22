@@ -1,5 +1,4 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
-import { clearSession } from '@shared/api/auth.ts';
 import type * as React from 'react';
 import { authenticateRallarBlackBox, authErrorMessage, bootstrapPatchFromAuthSession } from '../../../auth-flow.ts';
 import type {
@@ -11,7 +10,6 @@ import { rallarBlackBoxRuntimeStore } from '../../../runtime-store.ts';
 import { loadBrowserRallarFacade } from '../../rallar/load-browser-rallar-facade.ts';
 import { recordValue } from '../../shared/record-value.ts';
 import { writeTextToClipboard } from '../../shared/write-text-to-clipboard.ts';
-import { readCurrentAuthSession } from '../../shell/read-current-auth-session.ts';
 import type { AuthCommandCenterTicket } from '../shared/auth-command-center-ticket.ts';
 import { toRestActionLogEntry, type CommandCenterRestActionLog } from '../shared/to-rest-action-log-entry.ts';
 import type { AuthCommandCenterOperations } from './auth-command-center-contracts.ts';
@@ -64,44 +62,48 @@ export class AuthCommandCenterActions implements AuthCommandCenterOperations {
     readonly registerAndLogin = (): Promise<void> =>
         this.authenticate({ label: 'Register and login', register: true, status: 201 });
 
-    readonly restore = (): void => {
-        const restored = readCurrentAuthSession();
-        this.input.onAuthenticated(restored);
-        if (!restored) {
-            this.input.setLocalError('No restorable browser auth session was found.');
-            return;
-        }
-        rallarBlackBoxRuntimeStore.updateBootstrapConfig(
-            bootstrapPatchFromAuthSession(restored, this.input.apiBaseUrl)
-        );
-        const atEpochMs = this.input.nowMs();
-        this.appendAction({
-            actionId: `auth-restore-${atEpochMs}`,
-            label: 'Restore session',
-            atEpochMs,
-            ok: true,
-            status: 200,
-            statusText: 'Restored',
-            durationMs: 0,
-            bodyJson: restored
+    /** Restores the session the tab runs as, read through its facade; the stored key may be another tab's (D1135). */
+    readonly restore = (): Promise<void> =>
+        this.runWithBusy('Restore session', async () => {
+            const restored = (await loadBrowserRallarFacade()).auth.restore();
+            this.input.onAuthenticated(restored);
+            if (!restored) {
+                this.input.setLocalError('No restorable browser auth session was found.');
+                return;
+            }
+            rallarBlackBoxRuntimeStore.updateBootstrapConfig(
+                bootstrapPatchFromAuthSession(restored, this.input.apiBaseUrl)
+            );
+            const atEpochMs = this.input.nowMs();
+            this.appendAction({
+                actionId: `auth-restore-${atEpochMs}`,
+                label: 'Restore session',
+                atEpochMs,
+                ok: true,
+                status: 200,
+                statusText: 'Restored',
+                durationMs: 0,
+                bodyJson: restored
+            });
         });
-    };
 
-    readonly clearLocal = (): void => {
-        clearSession();
-        this.input.setTicket(undefined);
-        this.input.onAuthenticated(undefined);
-        const atEpochMs = this.input.nowMs();
-        this.appendAction({
-            actionId: `auth-clear-${atEpochMs}`,
-            label: 'Clear local session',
-            atEpochMs,
-            ok: true,
-            status: 200,
-            statusText: 'Cleared',
-            durationMs: 0
+    /** Ends the tab's own session through its facade, without a revoke; the stored key is the facade's (D1135). */
+    readonly clearLocal = (): Promise<void> =>
+        this.runWithBusy('Clear local session', async () => {
+            await (await loadBrowserRallarFacade()).auth.endLocalSession();
+            this.input.setTicket(undefined);
+            this.input.onAuthenticated(undefined);
+            const atEpochMs = this.input.nowMs();
+            this.appendAction({
+                actionId: `auth-clear-${atEpochMs}`,
+                label: 'Clear local session',
+                atEpochMs,
+                ok: true,
+                status: 200,
+                statusText: 'Cleared',
+                durationMs: 0
+            });
         });
-    };
 
     readonly createWsTicket = (): Promise<void> => {
         const label = 'Create WS ticket';

@@ -17,6 +17,7 @@ import type {
 } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarOperationOptions } from '@shared-web/browser/rallar-operation-options.ts';
 import { BrowserSessionAuthOperations } from '@shared-web/browser/session/browser-session-auth-operations.ts';
+import type { BrowserTabSession } from '@shared-web/browser/session/browser-tab-session.ts';
 import type { RallarAuthFacade } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import type { RallarLifecycleCoordinator } from '@shared-web/browser/session/rallar-lifecycle-coordinator.ts';
 import { BrowserSessionAuthLifecycle } from '@shared-web/browser/session/session-auth-lifecycle.ts';
@@ -61,6 +62,8 @@ export interface CreateRallarSessionControllerOptions {
     readonly topicSubscriptions: RtcTopicSubscriptionReader;
     readonly emitState: () => void;
     readonly closeDataScopes: (session: AuthSession) => Promise<void>;
+    /** The page's pin of the session its tab runs as. */
+    readonly tabSession: BrowserTabSession;
 }
 
 export interface RallarSessionController {
@@ -75,6 +78,8 @@ export interface RallarSessionController {
     /** The topic policy the page read at its last connect, kept through a disconnect and a logout; none before one. */
     readWsTopicPolicy(): RallarServerWsTopicPolicy | undefined;
     requireSession(): AuthSession;
+    /** The session the tab runs as, read at send time: undefined once another tab stored another session (D1135). */
+    readSession(): AuthSession | undefined;
     /**
      * The public half of the session's key, which room entry registers on the presence row; `null` for a keyless page.
      */
@@ -124,7 +129,8 @@ export function createRallarSessionController(
         closeDataScopes: async (session) => {
             publicationCrypto.stop(session.sessionId);
             await options.closeDataScopes(session);
-        }
+        },
+        tabSession: options.tabSession
     });
     const connectionOperations = createRallarSessionConnectionOperations({
         connectionRuntime: options.connectionRuntime,
@@ -147,6 +153,7 @@ export function createRallarSessionController(
         requireMiddleware: () => options.connectionRuntime.requireMiddleware(),
         readWsTopicPolicy: () => options.transportRuntime.readWsTopicPolicy(),
         requireSession: () => authLifecycle.requireSession(),
+        readSession: () => authLifecycle.readSession(),
         readPublicationKey: async () =>
             toGroupPresencePublicationKey(await publicationCrypto.read(authLifecycle.requireSession().sessionId)),
         readDefaults: () => options.connectionRuntime.readDefaults(),

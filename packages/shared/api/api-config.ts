@@ -123,6 +123,9 @@ export function decodePlatformBuild(value: ApiJsonValue | undefined): PlatformBu
     return validatePlatformBuild(build).length === 0 ? build : undefined;
 }
 
+/** The storage key the origin's tabs share the stored `AuthSession` under. */
+export const AUTH_SESSION_STORAGE_KEY = 'auth.session';
+
 export interface AuthSession {
     /** A guest transport reads only this room and its own session. The server authorizes every operation. */
     readonly guestRoom?: GroupRef;
