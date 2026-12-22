@@ -86,6 +86,7 @@ export interface ALOutboundDequeueAuthority {
     readonly audienceJudged: boolean;
     readonly recipientScope: StateScope | undefined;
     readonly principalTargetId?: string;
+    readonly admittedConnections?: ALOutboundCapturedPolicy['admittedConnections'];
 }
 
 /**
@@ -268,6 +269,7 @@ export interface ALOutboundDispatchPlan<TPrepared> {
     readonly admittedAudience?: readonly string[];
     /** On a granted topic's row, the connection generation each admitted session's subscription asserted at route. */
     readonly admittedConnectionGenerationIds?: Readonly<Record<string, string>>;
+    readonly admittedConnections?: ALOutboundCapturedPolicy['admittedConnections'];
     /** The registered key of each keyed counted recipient of the origin's own logically receipted RTC send; absent: none is known yet. */
     readonly receiptProofKeys?: ALReceiptProofKeys;
     readonly recipientScope?: StateScope;
