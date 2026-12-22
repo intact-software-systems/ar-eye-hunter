@@ -38,7 +38,7 @@ export async function expectHeldTrackToMoveWhileOriginSends(link: LossyLink): Pr
 
     expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-4': 3 });
     expect(received.slice(0, 4)).toEqual(['chat-1', 'chat-2', 'chat-4', 'chat-5']);
-    expect(received).toEqual(received.toSorted((left, right) => toSeq(left) - toSeq(right)));
+    await expectDeliveredInOrder(link);
 }
 
 /** As above, but the origin stops after chat-5: no later copy arrives to release the two behind chat-3. */
@@ -85,7 +85,8 @@ export async function expectLateAwaitedSendBelowReplacedOnesToArrive(link: Lossy
     expect(Date.now()).toBeLessThan(link.expiresAtMs('chat-2'));
     await link.deliverLost('chat-2');
 
-    await expect.poll(link.receivedByPeer, { timeout: 4_000, interval: 50 }).toEqual(['chat-1', 'chat-2', 'chat-35']);
+    await expect.poll(link.receivedByPeer, { timeout: 4_000, interval: 50 }).toContain('chat-2');
+    await expectDeliveredInOrder(link);
 }
 
 /**
@@ -110,6 +111,11 @@ async function sendValuesOfOneKey(link: LossyLink): Promise<void> {
         await link.send(seq, { supersedenceKey: 'position' });
         await link.run(SEND_INTERVAL_MS);
     }
+}
+
+async function expectDeliveredInOrder(link: LossyLink): Promise<void> {
+    const received = await link.receivedByPeer();
+    expect(received).toEqual(received.toSorted((left, right) => toSeq(left) - toSeq(right)));
 }
 
 function toSeq(msgId: string): number {

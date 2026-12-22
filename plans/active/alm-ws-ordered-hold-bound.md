@@ -10,41 +10,46 @@ track in order and _holds_ a copy that arrives above a missing one. The _origin_
 ## 1. The two faults, reproduced
 
 A real origin outbound runtime writes to the real WS server; the test reads what the room's other member receives. Tests:
-`ws-queue-box-server-hop-order-loss.test.ts` (memory) and `ws-hop-order-loss.test.ts` (PostgreSQL). All eight fail on
+`ws-queue-box-server-hop-order-loss.test.ts` (memory) and `ws-hop-order-loss.test.ts` (PostgreSQL). All ten fail on
 `main`.
 
-| Case                                                                                                          | Should arrive   | Arrives on `main`, both stores |
-| ------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------ |
-| (a1) `chat-3` never arrives, origin keeps sending unreceipted                                                 | 1, 2, 4, 5, ... | 1, 2                           |
-| (a2) the same, origin stops after `chat-5`                                                                    | 1, 2, 4, 5      | 1, 2                           |
-| (b1) `chat-2` and its repairs lost, 33 values of one key follow over 17 s, `chat-2` arrives late              | `chat-2` too    | 1, 35                          |
-| (b2) no frame lost: the socket is closed 17 s, the same sends queue, it opens within `chat-2`'s 30 s lifetime | 1, 2, 35        | 1, 35                          |
+| Case                                                                                                          | Should arrive      | Arrives on `main`, both stores |
+| ------------------------------------------------------------------------------------------------------------- | ------------------ | ------------------------------ |
+| (a1) `chat-3` never arrives, origin keeps sending unreceipted                                                 | 1, 2, 4, 5, ...    | 1, 2                           |
+| (a2) the same, origin stops after `chat-5`                                                                    | 1, 2, 4, 5         | 1, 2                           |
+| (a3) `chat-7` shows 3 to 6 missing, then only 5 arrives                                                       | 1, 2, 5, 7         | 1, 2                           |
+| (b1) `chat-2` and its repairs lost, 33 values of one key follow over 17 s, `chat-2` arrives late              | `chat-2`, in order | 1, 35                          |
+| (b2) no frame lost: the socket is closed 17 s, the same sends queue, it opens within `chat-2`'s 30 s lifetime | 1, 2, 35           | 1, 35                          |
 
 - (a) has no bound: in one in-memory run the origin sent 145 messages over 84.8 s and the peer still had 2.
-- (b2) is new and is the more realistic form of (b). The queued sends retry on separate timers, so `chat-35` may be
-  written before `chat-2`. The test fixes that order. With the socket opened at a random moment, `main` lost `chat-2` in
-  2 of 24 in-memory runs with 33 values queued and in 0 of 24 with 10 queued.
+- (b2) needs `chat-35` to be written before `chat-2`, which the test forces. The queued sends retry on separate timers, so
+  it also happens by chance: with the socket opened at a random moment `main` lost `chat-2` in 2 of 48 in-memory runs
+  with 33 values queued and in 0 of 48 with 10.
 - The limits page says the 32 sends "ended or were replaced". A send that ended by its lifetime leaves the origin's
   index and does not count. Replaced sends count, and so do sends whose receipt completed.
 
 ## 2. Who is exposed
 
 D1129 holds at `8da451b`: no app, game, example or shared-web internal path sets `orderingKey` or `seq` on a send
-(browser builder: `packages/shared-web/browser/messages/browser-rallar-message-sender.ts:740` and `:770`). Rallar Data,
-presence, heartbeats, CRDT and the examples were checked by search only. The test lanes, one Hetzner manifest and a perf
-script do open such tracks.
+(browser builder: `packages/shared-web/browser/messages/browser-rallar-message-sender.ts:740` and `:770`). The test
+lanes, one Hetzner manifest and a perf script do open such tracks. **Today neither fault can reach a user.**
 
 Hop order is still a documented 1.0 option of a browser send (`docs/rallar-alm-guide.md:332`,
 `docs/rallar-api-reference.md:2685`), at most 2 sends a second for each track.
 
-| Mode, hop-ordered                        | (a)                                  | (b)                              |
-| ---------------------------------------- | ------------------------------------ | -------------------------------- |
-| `ws`, no receipt (the lane-send default) | exposed                              | exposed with a `supersedenceKey` |
-| `ws`, receipted                          | waits until the lost send ends       | exposed with a `supersedenceKey` |
-| `rtc-with-ws-fallback`                   | as `ws`, for sends handed over to WS | as `ws`                          |
-| `rtc`                                    | not exposed                          | not exposed                      |
+| Mode, hop-ordered                        | (a)                                                                   | (b)                              |
+| ---------------------------------------- | --------------------------------------------------------------------- | -------------------------------- |
+| `ws`, no receipt (the lane-send default) | exposed                                                               | exposed with a `supersedenceKey` |
+| `ws`, receipted                          | waits until the lost send ends (about 8 s) and the origin sends again | exposed with a `supersedenceKey` |
+| `rtc-with-ws-fallback`                   | as `ws`, for sends handed over to WS                                  | as `ws`                          |
+| `rtc`                                    | not exposed                                                           | not exposed                      |
 
-Unordered, edge-order, unicast and live sends open no such track. The two "receipted" cells are read from the code.
+Unordered, edge-order, unicast and live sends open no such track.
+
+Two days before this was ordered, D1129 paused the ordered-delivery plan's slice 6, which is this same server path. The
+reasons it records: missing messages over a WebSocket are largely hypothetical, the path has no production sender, and
+the work "would add a write outside AppInbox". It names a production browser sender of hop order as what would reopen
+the paused work. Fixing (a) now would go against that pause.
 
 ## 3. How a browser session already does it
 
@@ -55,9 +60,23 @@ delivered nothing (`al-inbound-gap-renewal.ts:138`). Above a position it asks on
 
 ## 4. Fault (a): options
 
+**A0. Keep it as a stated limit.** No code. An unreceipted track stays silent for as long as the origin keeps sending: each new message names the one before it, which is held too. It moves again only when the origin sends after every earlier send's lifetime has ended. An app that needs a
+bound asks for a `receiver` receipt, or uses edge order.
+
 **A1. The server's last timer ends any gap.** The bound is 7 to 10.5 s, the session's own. The track moves on at its
-lowest live held copy, through the code that already ends a hold at a track's start. A message that arrives later is
-stale, as today.
+lowest live held copy, through the code that already ends a hold at a track's start. The timer runs again at once until
+its whole range is settled; the first trial did not, and (a3) stayed stuck.
+
+A1's price is late messages. With 3 missing and 4 and 5 held, `chat-3` arriving after 12 s, inside its 30 s lifetime:
+
+|         | Delivered                    | Told                               |
+| ------- | ---------------------------- | ---------------------------------- |
+| `main`  | 1, 2, 3, 4, 5                | nothing                            |
+| A1      | 1, 2, 4, 5; `chat-3` refused | nothing                            |
+| A1 + T1 | 1, 2, 4, 5; `chat-3` refused | the recipient's app: `gave-up 3-3` |
+
+A late unreceipted send gets the server's report that it dropped it, and the origin's app hears nothing. A receipted one
+has normally ended at the origin already, `receipt-exhausted` about 8 s after its send.
 
 **A1 with telling (T1).** The server puts the given-up range on the first copy after it, in a new optional field, and the
 recipient's app is told `gave-up` for that range at once. Older builds refuse an unknown field (shown with the unmodified
@@ -67,54 +86,66 @@ decoder), so readers ship one release before the server writes it, as D1140 did.
 its own wait. It tells about 7 s later, and in one case named a message never sent to that recipient. Not recommended.
 
 **A3. The origin passes it.** Once the server's fourth request for a send went unanswered, the origin's next copy states
-that it awaits only what lies below that send. The server then passes it by its present rule. No new server write. It
-frees nothing when the origin has stopped (a2 stays red), and does nothing for a client that states no carrier prior.
+that it awaits only what lies below that send. No new server write. It leaves (a2) and (a3) stuck, and does nothing for a
+client that states no carrier prior.
 
 **A2, not built: a later arrival passes an old gap.** The track's row holds no age for its gap, so it needs a new stored
 field, and it also leaves (a2).
 
-|                                 | A1                                                 | A1 + T1                                 | A3                                   |
-| ------------------------------- | -------------------------------------------------- | --------------------------------------- | ------------------------------------ |
-| (a1), (a2)                      | both pass, both stores                             | both pass, memory                       | (a1) passes, (a2) fails, memory      |
-| Shared source                   | 4 files, +7 -8                                     | T1 adds 10 files, +81 -18               | 1 file, +15 -1                       |
-| Added cost per ordinary message | none: 24 statements per held arrival, as on `main` | none                                    | one browser read per lower live send |
-| Recipient's app is told         | no                                                 | yes, 27 ms after the release in one run | no; the origin could be told         |
-| Existing tests that change      | 9, which pin today's rule                          | 2 more                                  | not run                              |
+|                                 | A0        | A1                                                 | A1 + T1                             | A3                                   |
+| ------------------------------- | --------- | -------------------------------------------------- | ----------------------------------- | ------------------------------------ |
+| (a1), (a2), (a3)                | fail      | pass, both stores                                  | (a1) and (a2)'s shapes pass, memory | only (a1) passes, memory             |
+| Shared source                   | none      | 4 files, +10 -9                                    | T1 adds 10 files, +81 -18           | 1 file, +15 -1                       |
+| Added cost per ordinary message | none      | none: 24 statements per held arrival, as on `main` | none                                | one browser read per lower live send |
+| Recipient's app is told         | no        | no                                                 | yes                                 | no                                   |
+| A live message that is late     | delivered | refused after 7 to 10.5 s                          | refused, and told                   | refused                              |
+| Existing tests that change      | none      | 10, which pin today's rule                         | 2 more                              | not run                              |
 
-A1's cost when a hold ends, on PostgreSQL: one transaction of two statements. The held copies then go out in order.
+A1's cost when a hold ends, on PostgreSQL: one transaction of two statements, then the held copies go out in order.
 
 | Held copies                | First delivered after the gap | All delivered after that |
 | -------------------------- | ----------------------------- | ------------------------ |
-| 14, sent at the legal rate | 9.7 s                         | 0.5 s                    |
-| 60, rate limit lifted      | 9.7 s                         | 2.3 s                    |
-| 250, rate limit lifted     | 29.1 s                        | 10.0 s                   |
+| 14, sent at the legal rate | 9.7 s                         | 0.6 s                    |
+| 60, rate limit lifted      | 8.9 s                         | 2.1 s                    |
+| 250, rate limit lifted     | 25.3 s                        | 9.7 s                    |
 
 At the legal 2 sends a second about 25 copies can gather before the bound, so the last two rows are stress figures. In
-the 250 run the hold ended only after the 24 s fill stopped. A likely cause is that each arrival moved the track and the
-end's commit had to run again; that was not diagnosed.
+the 250 run the hold ended only after the 24.7 s fill stopped. A likely cause is that each arrival moved the track and the
+end's commit had to run again; that was not diagnosed. In the corrected trial a lost commit spends none of the timer's 20
+attempts, so the timer cannot run out of them.
 
 What T1 does not do: it stays silent when the first copy after the gap is not addressed to a recipient, or when every
 held copy has expired. The server never saw the lost message, so a recipient can be told of one that was not meant for
 it. The server must refuse the field on a browser's own frame; the trial did not build that.
 
-### The database write
+### The database write of A1
 
-**This writes outside AppInbox.** It departs from "AppInbox is mandatory for incoming database mutations".
+**This writes outside AppInbox.** It departs from "AppInbox is mandatory for incoming database mutations". A0 and A3
+write nothing new.
 
-- Rows, recorded from the trial on PostgreSQL. In `runtime_state_store`, store `alm-inbound-admission`: the track's
-  `ordering` row (its position), its `delivered` row (its progress) and the `buffered` row of each released copy. In
-  `resource_inbox`: one `release-buffered` work row for each released copy. The `renew-gap` timer row, written today,
-  gets a longer expiry: the track's, not the message's.
-- T1 widens two of these writes and adds none: the `buffered` row's existing `missingRanges` holds the range, and the
-  outbound message row in `alm-outbound-admission` carries the new optional field.
+Write 1, the end of the hold, in the approved transport store `alm-inbound-admission`:
+
+- Rows in `runtime_state_store`: the track's `ordering` row (its position), its `delivered` row (its progress) and the
+  `buffered` row of each released copy. Rows in `resource_inbox`: one `release-buffered` work row for each released copy.
+  When every held copy has expired, only the `ordering` and `delivered` rows.
+- The `renew-gap` timer row in `resource_inbox`, written today, gets a longer expiry: the track's, not the message's.
 - Incoming path: a WebSocket message that reveals a gap arms the timer; the timer's work row, claimed by the inbound
   worker, does the write.
-- Transaction: the store's own (`PSqlAdmissionWorkBackend.write`). First conditional guard: update the lowest released
-  copy's `buffered` row only if its revision is the one read.
-- What AppInbox would cost instead: measured as a floor. The smallest existing AppInbox command took 10 statements in 8
-  transactions and 17.5 ms (median of 40, idle database, test worker), and keeps a command row and a result row. That
-  would come on top of the write itself, once for each gap given up. The hold's end was not built on AppInbox: the
-  store opens its own transaction, so its writes would first need a form that takes AppInbox's.
+- Transaction: the store's own (`PSqlAdmissionWorkBackend.write`). First conditional guard: the written row whose key
+  sorts first, updated only at the revision read. That is a released copy's `buffered` row, or the `delivered` row when
+  every copy has expired.
+
+Write 2, with T1 only, widens rows written today and adds none:
+
+- The first released copy's `buffered` row holds the range in its existing `missingRanges`, in write 1.
+- The forwarded message's row carries the new optional field: `resource_inbox`, type `WS_OUTBOX`, topic
+  `AL_OUTBOUND_MESSAGE`. Path: the release hands the copy to the router, which enqueues it. Transaction: a later one, of
+  the store `alm-outbound-admission`. First guard: an outbound version row, updated only at the revision read.
+
+What AppInbox would cost instead: measured as a floor. The smallest existing AppInbox command took 10 statements in 8
+transactions and about 17 ms (two series, idle database, test worker), and keeps a command row and a result row. That
+would come on top of the write itself, once for each gap given up. The hold's end was not built on AppInbox: the store
+opens its own transaction, so its writes would first need a form that takes AppInbox's.
 
 The same rows are written today when a hold ends at a track's start. That describes the write; it does not approve it.
 
@@ -123,40 +154,106 @@ The same rows are written today when a hold ends at a track's start. That descri
 The origin tells the server what it still awaits by walking down its lower sends. It stops after 32 and then says
 "nothing".
 
+**B0. Keep it as a stated limit.** No code. An app avoids it by giving latest-wins values their own `orderingKey`.
+
 **B1. Walk on to the first awaited send.** The limit goes.
 
 **B2. B1, and read a replaced send once.** When a higher send of the same key was already read, a lower one is known to
 be replaced, so its own row is enough.
 
-**B-tell. Keep the limit and tell the origin's app.** Not built. The message is still lost.
-
-|                                               | `main`         | B1              | B2                                             |
+|                                               | B0 (`main`)    | B1              | B2                                             |
 | --------------------------------------------- | -------------- | --------------- | ---------------------------------------------- |
-| (b1), (b2), without A1, memory                | fail           | pass            | pass                                           |
-| Shared source                                 |                | 2 files, +8 -42 | 2 files, +16 -43                               |
+| (b1), (b2), memory                            | fail           | pass            | pass                                           |
+| Shared source                                 | none           | 2 files, +8 -42 | 2 files, +16 -43                               |
 | Reads for one send above 60 values of one key | 125 + 72 queue | 228 + 140 queue | 98 + 10 queue                                  |
 | The same send, IndexedDB test double          | 24.5 ms        | 29.9 ms         | 9.6 ms                                         |
+| Reads above 250 values, a stress figure       | 125 + 72 queue | 798 + 520 queue | 288 + 10 queue                                 |
 | Send on a track with no key                   | 23 + 6 queue   | same            | same                                           |
-| Existing tests that change                    |                | not run         | 4: two pin the limit, two pin the walk's shape |
+| Existing tests that change                    | none           | not run         | 4: two pin the limit, two pin the walk's shape |
 
-At the legal rate and the default 30 s lifetime a track has about 60 live sends. With 250, B2 took 46.0 ms against 68.2
-on `main`. A stream of confirmed receipted sends reads two rows for each lower live send, so past 32 it reads more than
-`main`; that is from the code. Both options change only what the browser reads. Neither writes to the server's database
-or changes the wire.
+At the legal rate and the default 30 s lifetime a track has about 60 live sends. A stream of confirmed receipted sends
+reads two rows for each lower live send, so past 32 it reads more than `main`; that is from the code. Both options change
+only what the browser reads. Neither writes to the server's database or changes the wire.
 
-With A1 as well, (b1) changes meaning: the server gives `chat-2` up at the bound, so its late arrival is refused and the
-other values are delivered meanwhile. (b2) passes with A1 and B2 together, in memory and on PostgreSQL. (b1)'s test must
-then expect a told skip.
+With A1 as well, (b1) changes meaning: the server gives `chat-2` up at the bound and refuses it when it comes, so its
+test must then expect a told skip. (b2) passes with A1 and B2 together, in memory and on PostgreSQL.
 
 ## 6. Recommendation
 
-(a): A1 with T1. (b): B2. They are independent. B2 without A1 is safe, but leaves (a) as it is.
+- **(b): fix it with B2.** It removes code, writes nothing on the server, needs no rollout, and is faster than `main` on
+  the stream that has the fault. (b2) needs no lost frame, only a closed socket.
+- **(a): keep it as a stated limit for 1.0, and build A1 with T1 when a production browser first sends hop order.**
+  Nobody can meet the fault today. The fix is 14 files, a wire field over two releases and a widened database write, and
+  it refuses late messages that `main` delivers. A1 without T1 is small, but it trades a silent wait for a silent loss.
+  The cost of waiting: an app that starts using the documented option before then can have an unreceipted track stop
+  without being told. The guide should say so beside the option, with the receipt as the way to bound it.
 
-## 7. Checks behind this
+The two are independent.
 
-- `packages/tests/shared/alm` and `packages/tests/shared/services`, 5,884 tests: `main` fails only the four new cases.
-  A1 fails (b1), (b2) and the 9 tests above. B2 fails (a1), (a2), the 4 tests above and 3 that timed out while an
-  in-process database started. Those 3 files were run again: all passed but one, which passed with a longer limit.
+## 7. The questions, as they will be put
+
+> **(a) An ordered WebSocket stream can stop silently.** If one unreceipted message never reaches the server, everything
+> after it on that stream waits without limit, and nobody is told. Reproduced in memory and on PostgreSQL. No production
+> app sends such a stream today, but it is a documented 1.0 option. What should we do?
+>
+> - "Keep the limit for 1.0 (Recommended)": No code. The guide gets a warning and the workaround: ask for a receipt. The
+>   fix below is built when a production browser first sends such a stream, the condition you set in D1129.
+> - "Give up after 7 to 10.5 s and tell the app": The server moves on, as a browser already does, and the receiving app
+>   is told which messages were given up. A message that arrives later is refused; today it would be delivered. 14 files
+>   and a new message field, shipped over two releases. This writes outside AppInbox: when the server gives up, it writes
+>   the stream's position and progress rows, the row of each waiting message and one work row for each, in the approved
+>   store `alm-inbound-admission`, from a timer a WebSocket message started; and the forwarded message's outbox row in
+>   `alm-outbound-admission` carries the new field. That departs from "AppInbox is mandatory for incoming database
+>   mutations". AppInbox instead would add at least 10 statements, 8 transactions and about 17 ms for each give-up.
+> - "Give up without telling": The same, without the field: 4 files, one release, and the same write outside AppInbox to
+>   `alm-inbound-admission` only. Messages can then be skipped with nobody told.
+
+> **(b) An older message can be lost behind 32 newer values.** On an ordered WebSocket stream, a message still waiting to
+> be sent is dropped if more than 32 newer values that replace each other were sent after it, for example while the
+> connection was down for 17 s. Nobody is told. Reproduced in memory and on PostgreSQL. No production app sends such a
+> stream today. What should we do?
+>
+> - "Fix it in the browser (Recommended)": The browser looks past 32 to the first message still waiting. 2 files, less
+>   code than today. With 60 values waiting a send took 9.6 ms instead of 24.5 ms in a test database. No server write and
+>   no message format change.
+> - "Keep the limit": No code. An app avoids it by putting replaceable values on their own stream.
+
+## 8. Checks behind this
+
+- `packages/tests/shared/alm` and `packages/tests/shared/services`: `main` fails only the new cases. A1 fails (b1), (b2)
+  and the 10 tests above. B2 fails the (a) cases, the 4 tests above and 3 that timed out while an in-process database
+  started; run again, those passed, one of them with a longer limit.
 - A receipted `chat-2` lost as in (b2) on `main` is not reported as acknowledged: its receipt lists the recipient as
   outside the audience, `complete: false`.
-- Not run: a real browser, a cluster of servers, T1 on PostgreSQL.
+- Not run: a real browser, a cluster of servers, T1 or B2 alone on PostgreSQL.
+
+## 9. Two neighbouring limits, measured with the same tools
+
+**A gap renewal after the first-hop wait ran out** (limits page, R10). It happens. A receipted `chat-2` lost all its
+frames for 8.3 s, with `chat-3` held behind it; 12 runs each for `receiver` and `all-logical-recipients`, in memory.
+
+- The sender's app is told `receipt-exhausted` 8.0 s after the send.
+- The server's last request came 7.4 to 10.5 s after the send. In 19 of 24 runs that was after the send had ended, and
+  none of the 19 was served. The message is missed in all 24.
+- The recipient's app is told nothing. `chat-3` waits until the origin sends again, and is then delivered with no notice of `chat-2`. In the 12 runs where the origin stopped, it had not been delivered when the run ended, 12.5 s after the send.
+- It depends on the receipt. Without one, the last request was served in all 8 of 12 runs where it came after the link
+  healed. `group-leader` was not run.
+
+**Retained admissions that stop being retried** (limits page, R18). It no longer happens at that load, since #885. The
+probe's own shape, five publishers at 2 sends a second for 20 s at +5 ms, PostgreSQL, one run at a time:
+
+| Code             | Runs | Sends retained | Stopped, never admitted | Sends handed on   |
+| ---------------- | ---- | -------------- | ----------------------- | ----------------- |
+| #927             | 3    | 29, 28, 36     | 3, 0, 2                 | 28, 48, 22 of 200 |
+| just before #885 | 2    | 24, 11         | 4, 0                    | 25, 41 of 200     |
+| #885             | 2    | 0, 0           | 0                       | 200 of 200        |
+| `main`           | 4    | 0 in each      | 0                       | 200 of 200        |
+
+- The retries did not give up: the sends ran out of time. A stopped send had used 1 to 3 of its 20 attempts when its 30 s
+  lifetime ended, some waiting up to 28 s for a worker that was behind. One ended as not retryable, which was not traced.
+  None of them drew a receipt. The retry delays alone add up to about 31 s after ten attempts, so a send that lives 30 s
+  can never use 20.
+- `main` still does it if overloaded: with the server's per-track rate limit lifted and one track at 10 sends a second,
+  107 of 180 and 133 of 184 retained rows were never completed; 27 and 49 of those sends had drawn a receipt, so they were admitted. With the limit in place the
+  same load retained 3, and all 3 were admitted.
+- One track at 2 sends a second, the rate a browser may send: 3 runs, 40 of 40 delivered, none retained.
