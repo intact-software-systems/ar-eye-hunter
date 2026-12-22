@@ -1,8 +1,0 @@
-#!/bin/bash
-# run.sh <out> <repeat>; env PROBE_FULL, PROBE_ROLE pass through
-D=/tmp/claude-0/s/084654936579/scratchpad; cd /home/user/ar-eye-hunter
-PROBE_OUT=$1 PLAYWRIGHT_BROWSERS_PATH=$D/pwb RALLAR_ARENA_FULL_STACK=1 timeout 580 npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts tests/playwright/ar-eye-hunter/probe/pickup-claim.spec.ts --project=desktop-delivery --trace off --output $D/rtc-probe/results --repeat-each $2 > $D/rtc-probe/$1.log 2>&1
-echo exit=$?; grep -v '^\[WebS' $D/rtc-probe/$1.log | grep -E '✓|✘|passed|failed|Error' | head
-node -e '
-for(const l of require("fs").readFileSync(process.argv[1],"utf8").trim().split("\n")){const o=JSON.parse(l);const a=o.app[0]||{},m=o.native.at(-1)||{};
-console.log(`run${o.run} ${o.force} first=${o.first} ${o.who.padEnd(5)} s${o.n} ${a.role} buf=${m.buffered} sent=${a.sent} stale=${a.stale} calls=${m.calls} recv=${m.recv} stats=${JSON.stringify(m.dcStats)} pair=${JSON.stringify(m.pair)} chans=${o.native.length} lows=${m.lowCount}`)}' $D/rtc-probe/$1.jsonl
