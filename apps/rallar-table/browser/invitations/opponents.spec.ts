@@ -106,3 +106,25 @@ test('An unavailable invitation keeps the selected game for the QR table', async
     expect(new URL(link).searchParams.get('game')).toBe('reversi');
     await Promise.all([host.close(), guest.close()]);
 });
+
+test('A returning opponent can accept Go directly and take White', async ({ browser }) => {
+    test.setTimeout(65000);
+    const host = await browser.newPage();
+    const guest = await browser.newPage();
+    await rememberAfterCheckers(host, guest);
+    for (const page of [host, guest]) {
+        await page.getByRole('button', { name: 'Game library' }).click();
+        await page.getByRole('button', { name: 'Play with friends' }).click();
+    }
+    await host.getByLabel('Game to invite Robin to').selectOption({ label: '9×9 Go' });
+    await host.getByRole('button', { name: 'Invite Robin' }).click();
+    await expect(guest.getByText(/invited you to 9×9 Go/)).toBeVisible();
+    await guest.getByRole('button', { name: 'Accept', exact: true }).click();
+    for (const page of [host, guest]) {
+        await page.getByRole('button', { name: 'Ready' }).click();
+    }
+    await host.getByLabel('D4, empty').click();
+    await guest.getByLabel('F6, empty').click();
+    await expect(host.getByLabel('F6, White')).toBeVisible();
+    await Promise.all([host.close(), guest.close()]);
+});

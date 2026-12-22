@@ -9,7 +9,7 @@ import {
     morrisGame,
     reversiGame
 } from './games.ts';
-import { battleshipGame, chineseCheckersGame, dominoesGame, ludoGame } from './party/games.ts';
+import { battleshipGame, chineseCheckersGame, dominoesGame, goGame, ludoGame } from './party/games.ts';
 
 export const catalogue = [{
     ...checkersGame,
@@ -135,6 +135,16 @@ export const catalogue = [{
     help: lazy(async () => ({ default: (await import('./dominoes/dominoes-game.tsx')).DominoesHelp })),
     load: lazy(async () => ({ default: (await import('./dominoes/dominoes-game.tsx')).DominoesGame })),
     friend: lazy(async () => ({ default: (await import('./dominoes/friend-match.tsx')).FriendMatch }))
+}, {
+    ...goGame,
+    name: '9×9 Go',
+    image: '/go.webp',
+    category: 'Strategy',
+    duration: '10–25 min',
+    objective: 'Surround territory and capture stones on a small board.',
+    help: lazy(async () => ({ default: (await import('./go/go-game.tsx')).GoHelp })),
+    load: lazy(async () => ({ default: (await import('./go/go-game.tsx')).GoGame })),
+    friend: lazy(async () => ({ default: (await import('./go/friend-match.tsx')).FriendMatch }))
 }];
 
 export function playerCounts(game: typeof catalogue[number]): readonly number[] {

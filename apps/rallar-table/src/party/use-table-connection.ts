@@ -4,24 +4,48 @@ import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
-import type { FriendMatchProps } from '../online/online-match.tsx';
+import { catalogue } from '../catalogue.ts';
+import type { GroupTableProps } from './group-table.tsx';
+interface GroupUpdate extends PartyUpdate<TurnState<number>> {
+    readonly game: string;
+    readonly series: string;
+    readonly proposal?: {
+        readonly id: string;
+        readonly game: string;
+        readonly version: number;
+        readonly matchId: string;
+        readonly revision: number;
+        readonly agreed: boolean;
+        readonly votes: number;
+    };
+}
 import type { TurnState } from '../table-match.ts';
 import { reconnectTable, type TableRoom } from '../table-room.ts';
 import { credentials } from './credentials.ts';
 import type { PartyUpdate } from './party-game.ts';
 
-export function useTableConnection<V extends TurnState<number>, A>({ table, onEnd }: FriendMatchProps) {
-    const [state, setState] = useState<PartyUpdate<V>>();
+export function useTableConnection({ table, onEnd }: GroupTableProps) {
+    const [state, setState] = useState<GroupUpdate>();
+    const admitted = useRef(false);
+    const game = catalogue.find((g) => g.id === state?.game) ?? table.game;
+    const classic = !('counts' in game);
     const [offline, setOffline] = useState(false);
     const [attempt, setAttempt] = useState(0);
     const [pending, setPending] = useState(false);
     const socket = useRef<WebSocket>(null);
-    const end = useEffectEvent(() => onEnd('The table has closed.'));
+    const end = useEffectEvent(() =>
+        onEnd({
+            title: game.name,
+            status: classic && !table.creator
+                ? 'The host is gone. Leave and create a new game.'
+                : 'The table has closed.'
+        })
+    );
     const disconnect = useEffectEvent(() => {
         socket.current?.close();
         setOffline(true);
     });
-    const waiting = !state?.match && !offline && !table.creator;
+    const waiting = !classic && !state?.match && !offline && !table.creator;
     useEffect(() => {
         if (waiting) {
             return watchWaitingRoom(table.room, end, disconnect);
@@ -35,12 +59,14 @@ export function useTableConnection<V extends TurnState<number>, A>({ table, onEn
             table,
             signal,
             reconnect: attempt > 0,
+            admitted: admitted.current,
             end,
             disconnect,
             connect(ws) {
                 socket.current = ws;
             },
-            update(view: PartyUpdate<V>) {
+            update(view: GroupUpdate) {
+                admitted.current = true;
                 setState(view);
                 setPending(false);
                 setOffline(false);
@@ -52,19 +78,27 @@ export function useTableConnection<V extends TurnState<number>, A>({ table, onEn
         };
     }, [table, attempt]);
 
-    function send(kind: string, action?: A) {
-        if (socket.current?.readyState !== WebSocket.OPEN || pending || !state?.match) {
+    function send<A>(kind: 'turn' | 'resign' | 'rematch', action?: A) {
+        if (!state?.match) {
+            return;
+        }
+        const { id, revision } = state.match;
+        submit({ kind, id, revision, action });
+    }
+    function submit(command: object) {
+        if (socket.current?.readyState !== WebSocket.OPEN || pending || !state) {
             return;
         }
         setPending(true);
-        const { id, revision } = state.match;
-        socket.current.send(JSON.stringify({ kind, id, revision, action }));
+        socket.current.send(JSON.stringify({ ...command, series: state.series }));
     }
     return {
         state,
         offline,
         pending,
         send,
+        submit,
+        game,
         reconnect: () => setAttempt((n) => n + 1),
         leave: () => {
             if (socket.current?.readyState === WebSocket.OPEN) {
@@ -108,18 +142,19 @@ function watchWaitingRoom(room: TableRoom['room'], end: () => void, disconnect: 
     };
 }
 
-interface TableConnection<V extends TurnState<number>> {
+interface TableConnection {
+    readonly admitted: boolean;
     readonly table: TableRoom;
     readonly signal: AbortSignal;
     readonly reconnect: boolean;
     connect(socket: WebSocket): void;
     end(): void;
     disconnect(): void;
-    update(view: PartyUpdate<V>): void;
+    update(view: GroupUpdate): void;
 }
 
-async function openTable<V extends TurnState<number>>(
-    { table, signal, reconnect, connect, end, disconnect, update }: TableConnection<V>
+async function openTable(
+    { table, signal, reconnect, connect, end, disconnect, update, admitted }: TableConnection
 ) {
     try {
         if (reconnect) {
@@ -132,7 +167,7 @@ async function openTable<V extends TurnState<number>>(
         url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
         const ws = new WebSocket(url);
         connect(ws);
-        ws.onopen = () => ws.send(JSON.stringify(credentials(table)));
+        ws.onopen = () => ws.send(JSON.stringify({ ...credentials(table), reconnect: admitted }));
         ws.onmessage = (event) => {
             if (!signal.aborted) {
                 update(JSON.parse(event.data));

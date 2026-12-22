@@ -34,7 +34,7 @@ afterEach(async () => {
     vi.useRealTimers();
 });
 
-async function connect(id: string, autoPong = true) {
+async function connect(id: string | { reconnect: true; }, autoPong = true) {
     const address = server.address();
     if (!address || typeof address === 'string') {
         throw new Error('Missing test server');
@@ -53,6 +53,12 @@ async function next(socket: WebSocket) {
         socket.once('close', (code) => resolve({ closed: code }));
     });
 }
+
+it('cannot create a fresh game when reconnecting to a lost table', async () => {
+    vi.mocked(verifyPlayer).mockResolvedValueOnce(host);
+    const restored = await connect({ reconnect: true });
+    expect(await next(restored)).toEqual({ closed: 4004 });
+});
 
 it('rechecks waiting players before a final join can disclose a match', async () => {
     const first = await connect('host');

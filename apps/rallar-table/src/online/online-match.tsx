@@ -6,14 +6,15 @@ import {
 import { RememberOpponent } from '../opponents/remember-opponent.tsx';
 
 import { GameTable } from '../game-table.tsx';
+import { GameChoice } from '../party/game-choice.tsx';
+import type { GroupTableProps } from '../party/group-table.tsx';
+import type { useTableConnection } from '../party/use-table-connection.ts';
 import type { BoardProps, TurnState } from '../table-match.ts';
-import { reconnectTable, type TableRoom } from '../table-room.ts';
+import { reconnectTable } from '../table-room.ts';
 import { OnlineTable, type OnlineView } from './online-table.ts';
 
-export interface FriendMatchProps {
-    readonly table: TableRoom;
-    readonly leave: () => void;
-    readonly onEnd: (status: string) => void;
+export interface FriendMatchProps extends GroupTableProps {
+    readonly connection: ReturnType<typeof useTableConnection>;
 }
 
 interface OnlineMatchProps<P extends TurnState, A>
@@ -23,12 +24,14 @@ interface OnlineMatchProps<P extends TurnState, A>
 }
 
 export function OnlineMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A>) {
-    const { table, leave, colours, Board } = props;
+    const { table, leave, colours, Board, connection } = props;
     const { session, view, offline, error, reconnect } = useOnlineMatch(props);
     const controls = (
         <>
             {error && <p role="alert">{error}</p>}
-            {(offline || !view?.connected) && <button onClick={() => void reconnect()}>Reconnect</button>}
+            {(offline || connection.offline || !view?.connected) && (
+                <button onClick={() => void reconnect()}>Reconnect</button>
+            )}
         </>
     );
     if (!view?.match) {
@@ -76,9 +79,13 @@ export function OnlineMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A
                     {match.result && <p>{view.status}</p>}
                     {view.principals && <RememberOpponent principals={view.principals} colours={colours} />}
                     {controls}
+                    {match.result && view.connected && !offline && (
+                        <GameChoice match={match} table={table} connection={connection} />
+                    )}
                 </div>
             }
-            pending={offline || !view.connected || view.pending || !!match.result && !view.canRematch}
+            pending={offline || !view.connected || view.pending ||
+                !!match.result && (!view.canRematch || !!connection.state?.proposal)}
             onResign={() => session.resign()}
             onRematch={() => session.rematch()}
             onLeave={leave}
@@ -86,19 +93,22 @@ export function OnlineMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A
     );
 }
 
-function useOnlineMatch<P extends TurnState, A>({ table, rules, isAction, isPosition, onEnd }: OnlineMatchProps<P, A>) {
+function useOnlineMatch<P extends TurnState, A>(
+    { table, connection, rules, isAction, isPosition, onEnd }: OnlineMatchProps<P, A>
+) {
     const [view, setView] = useState<OnlineView<P>>();
     const [offline, setOffline] = useState(!navigator.onLine);
     const [error, setError] = useState('');
     const [session] = useState(() =>
         new OnlineTable({
             room: table.room,
+            series: connection.state?.series,
             rules,
             isAction,
             isPosition,
             changed: (next) => {
                 if (next.ended) {
-                    onEnd(next.status);
+                    onEnd({ title: table.game.name, status: next.status });
                 }
                 else {
                     setView(next);
@@ -111,7 +121,7 @@ function useOnlineMatch<P extends TurnState, A>({ table, rules, isAction, isPosi
         window.addEventListener('offline', () => setOffline(true), { signal: lifetime.signal });
         void session.start().catch(() => {
             if (!lifetime.signal.aborted) {
-                onEnd('Unable to start. Please rejoin the table.');
+                onEnd({ title: table.game.name, status: 'Unable to start. Please rejoin the table.' });
             }
         });
         return () => {
@@ -123,7 +133,12 @@ function useOnlineMatch<P extends TurnState, A>({ table, rules, isAction, isPosi
     async function reconnect() {
         setError('');
         try {
-            await reconnectTable(table.room, lifetime.signal);
+            if (connection.offline) {
+                connection.reconnect();
+            }
+            else {
+                await reconnectTable(table.room, lifetime.signal);
+            }
             if (!lifetime.signal.aborted) {
                 setOffline(false);
                 session.sync();

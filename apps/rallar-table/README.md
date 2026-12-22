@@ -7,6 +7,10 @@ From the repository root with workspace dependencies installed, run
 Choose a game, a level and a side. Computer play works without
 a Rallar account or server. Open **How to play** for the rules.
 
+Star a game to pin it. **Play again** remembers up to three games after a move and opens
+setup for confirmation. Favorites, recent choices and saved opponents stay on this browser.
+Anonymous and signed-in libraries are separate. Clearing recent games keeps your favorites.
+
 In Morris, select an empty point to place a stone. After placement, select your stone
 and its destination. A mill prompts for a removal before the turn is sent. For example,
 `d6×a7` places at d6 and removes a7. `d2–d3` slides or flies from d2 to d3.
@@ -18,14 +22,25 @@ the table size where offered and create a table. Have each guest scan the QR usi
 camera or **Scan QR code**. The same link works by paste. Reveal and share the code separately.
 Sign in, enter the code, join and select **Ready**. Camera frames are decoded locally.
 
+After a result, use **Remember opponent on this device** and give the person a local name.
+Both players can open **Play with friends**. Select a title and invite a saved player.
+Keep that page open while the recipient accepts or declines. The offer lasts up to five
+minutes and lapses after ten seconds without sender contact. Both people choose **Ready**.
+If delivery is unavailable, create a QR table and share the code separately.
+
+For the same group, use **Choose another game** after a result. Everyone must agree.
+Decline to return to the result. Six players can rematch Chinese Checkers or leave.
+For 9×9 Go, pass twice to review the score. Mark whole dead groups and agree twice,
+or resume play to settle a disagreement on the board.
+
 Set TABLE_API_TARGET on Vite to use a configured API. For phones, open the same trusted
 HTTPS origin on every device before creating the table. A loopback link stays on one device.
-Route /api (including WebSockets) to Rallar and /table-play to the Table server.
+Route /api (including WebSockets) to Rallar and both /table-play and /table-offers to the Table server.
 The Vite dev and preview configurations attach that server automatically. A static build by
 itself cannot referee a game. Use one process for a room's lifetime. Restarting loses matches.
 
 The original two-seat games, Backgammon and Kalah trust the creator's browser. Keep it open.
-Larger tables and private games run in memory outside player browsers. Everyone must vote
+Go, larger tables and private games run in memory outside player browsers. Everyone must vote
 to rotate seats. Leaving ends the table. Reconnect within one minute of a dropped connection.
 No ranked play, durable saves or mixed computer and human rooms are provided.
 

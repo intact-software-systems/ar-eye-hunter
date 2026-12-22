@@ -16,6 +16,10 @@
 | [RT12](#rt12) | Exchange with blockers inside the goal camp                 | In force |
 | [RT13](#rt13) | Share shot outcomes and keep fleets private                 | In force |
 | [RT14](#rt14) | Draw one tile at a time and score a single round            | In force |
+| [RT15](#rt15) | Restore device-local setup choices by account               | In force |
+| [RT16](#rt16) | Invite a verified opponent to a fresh table                 | In force |
+| [RT17](#rt17) | Require every seat to agree to a new game                   | In force |
+| [RT18](#rt18) | Score 9×9 Go by agreement with dispute resumption           | In force |
 
 ### RT1
 
@@ -266,3 +270,35 @@
   still isolates the room. The separate link and code flow stays available if either person cannot use offers.
 - Code and tests: `apps/rallar-table/server/offers.ts`, `apps/rallar-table/browser/invitations/`
 - Source: [Phase 3 invitations](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT17
+
+- Date: 2026-12-22
+- Status: In force
+- Question: How can everyone switch games without scanning a new code?
+- Options: Create a new room per title or retain the original room and start fresh games inside it.
+- Decision: Keep the original Rallar admission, owner and group size. Each seat must agree to the same
+  result, proposal and compatible title. A new series gets a fresh referee or a distinct game topic.
+  Only the original director may host. Revalidate participants and pause voting on disconnect.
+  Close the table on departure or loss of the in-memory room.
+- Reason: Changing admission would require another join. A referee can verify its own result.
+  In a browser-hosted game both players attest to the same match and revision under the existing casual trust model.
+- Code and tests: `apps/rallar-table/server/game-night.ts`, `apps/rallar-table/browser/invitations/game-night.spec.ts`
+- Source: [Phase 3 switching](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT18
+
+- Date: 2026-12-22
+- Status: In force
+- Question: What ends a teaching game of 9×9 Go?
+- Options: Automatic dead-stone estimates or agreement with the option to resume.
+- Decision: Capture before testing suicide. Forbid repeating any earlier board by placement. Passes are exempt.
+  Two passes start alternating review. Mark whole groups, with any change resetting agreement. Two successive
+  approvals finish the game. A player resuming clears all marks and plays first. The computer disputes marks on
+  its stones. Count live stones and territory after agreed removals, with shared regions neutral and White +7.5.
+  Black 40 against White 34 with seven neutral points gives White a 1.5 point win.
+- Reason: Exact board history is practical at 81 intersections. The inspected
+  [Goban engine](https://github.com/online-go/goban/blob/main/src/engine/GobanEngine.ts#L1400-L1410)
+  bounded its repetition search. Keeping the rules local gives the worker and referee the same deterministic replay.
+- Code and tests: `apps/rallar-table/src/go/`, `apps/rallar-table/tests/go.test.ts`, `apps/rallar-table/browser/go.spec.ts`
+- Source: [Phase 3 Go](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)

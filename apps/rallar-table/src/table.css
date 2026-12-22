@@ -547,6 +547,11 @@ li::marker {
 
     aside {
         display: contents;
+        color: #fff6e5;
+    }
+
+    aside button:not(.primary) {
+        border-color: currentColor;
     }
 
     .table-head,.players,.table [role=status],.actions,.history,.play {
@@ -555,7 +560,6 @@ li::marker {
 
     .table-head,.players,.table [role=status] {
         order: -1;
-        color: #fff6e5;
     }
 
     .players {
@@ -573,7 +577,6 @@ li::marker {
     }
 
     .history {
-        color: #fff6e5;
         order: 2;
     }
 
@@ -674,7 +677,6 @@ li::marker {
 
 @media(max-width:820px) {
     .connection {
-        color: white;
         order: -1;
     }
 }

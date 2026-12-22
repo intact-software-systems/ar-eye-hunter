@@ -18,6 +18,7 @@ export namespace TablePresence {
         session(): AuthSession | undefined;
         connected(): boolean;
         director(): RallarDirectorStatus;
+        appoint(signal: AbortSignal): Promise<RallarDirectorStatus>;
         now(): number;
     }
 }
@@ -38,6 +39,18 @@ export class TablePresence {
 
     get isCreator(): boolean {
         return this.owner !== '' && this.principal === this.owner;
+    }
+
+    async hostEpoch(series: string | undefined, signal: AbortSignal) {
+        const previous = this.dependencies.director();
+        if (previous.appointment && !series) {
+            return 'The previous host state is gone. Leave and create a new game.';
+        }
+        const status = previous.appointment ? previous : await this.dependencies.appoint(signal);
+        if (!status.isDirector || status.appointment?.principalId !== this.owner) {
+            return 'Unable to appoint the host. Leave and create a new game.';
+        }
+        return status.appointment.epoch;
     }
 
     participants(): TableParticipant[] {

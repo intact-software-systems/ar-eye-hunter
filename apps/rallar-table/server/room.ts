@@ -3,7 +3,7 @@ import { WebSocket } from 'ws';
 import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { KeyedSerialRuns } from '../../../packages/shared/resilience/keyed-serial-runs.ts';
 
-import type { createReferee } from './create-referee.ts';
+import type { GameNight } from './game-night.ts';
 import { verifyPlayer, type VerifiedPlayer } from './verify-player.ts';
 
 export namespace Room {
@@ -13,7 +13,7 @@ export namespace Room {
         readonly credentials: ApiJsonValue;
     }
     export interface Config {
-        readonly referee: NonNullable<ReturnType<typeof createReferee>>;
+        readonly night: GameNight;
         readonly target: string;
         readonly player: VerifiedPlayer;
         readonly remove: () => void;
@@ -29,7 +29,6 @@ export class Room {
     private readonly peers = new Map<string, Room.Peer>();
     private readonly timers = new Map<string, NodeJS.Timeout>();
     private readonly updates = new KeyedSerialRuns<string>();
-    private readonly ready = new Set<string>();
 
     constructor(config: Room.Config) {
         this.config = config;
@@ -68,7 +67,7 @@ export class Room {
             return;
         }
         this.peers.delete(actor);
-        if (this.ready.has(actor) && !this.timers.has(actor)) {
+        if (this.config.night.hasSeat(actor) && !this.timers.has(actor)) {
             this.timers.set(actor, setTimeout(() => this.end(), 60000));
         }
         if (!this.peers.size && !this.timers.size) {
@@ -106,13 +105,13 @@ export class Room {
         }
         this.admit(peers);
         const paused = this.timers.size > 0;
-        const { referee } = this.config;
+        const { night } = this.config;
         if (command && peers.includes(command.sender) && !paused) {
-            referee.accept(command.sender.player.principalId, command.action);
+            night.accept(command.sender.player.principalId, command.action);
         }
         for (const { socket, player } of peers) {
             if (socket.readyState === WebSocket.OPEN) {
-                socket.send(JSON.stringify({ ...referee.read(player.principalId), paused }));
+                socket.send(JSON.stringify({ ...night.read(player.principalId), paused }));
             }
         }
     }
@@ -124,16 +123,13 @@ export class Room {
         }
         for (const { player, socket } of peers) {
             const actor = player.principalId;
-            if (this.ready.has(actor)) {
+            if (this.config.night.hasSeat(actor)) {
                 continue;
             }
             if (this.timers.size) {
                 socket.close(4001);
             }
-            else if (this.config.referee.join(actor)) {
-                this.ready.add(actor);
-            }
-            else {
+            else if (!this.config.night.join(actor)) {
                 socket.close(4003);
             }
         }

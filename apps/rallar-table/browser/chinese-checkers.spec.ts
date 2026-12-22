@@ -27,6 +27,13 @@ test('Six Chinese Checkers seats retain camps through reconnect', async ({ brows
             await expect(pages[1].getByRole('listitem')).toHaveText(await page.getByRole('listitem').allTextContents());
         }
     }
+    await pages[0].getByRole('button', { name: 'Resign' }).click();
+    await pages[0].getByRole('button', { name: 'Confirm resignation' }).click();
+    for (const page of pages) {
+        await expect(page.getByRole('button', { name: 'Rematch' })).toBeEnabled();
+        await expect(page.getByRole('button', { name: 'Choose another game' })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Game library' })).toBeEnabled();
+    }
     await Promise.all(pages.map((page) => page.close()));
 });
 

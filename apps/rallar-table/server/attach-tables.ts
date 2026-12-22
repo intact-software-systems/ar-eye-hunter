@@ -1,14 +1,14 @@
 import type { HttpServer } from 'vite';
 import { WebSocket, WebSocketServer } from 'ws';
 
-import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { createDefaultBackgroundTimers } from '../../../packages/shared/resilience/timers.ts';
 import { startRepeating } from '../../../packages/shared/resilience/timing/start-repeating.ts';
 
-import { createReferee } from './create-referee.ts';
+import { GameNight } from './game-night.ts';
 import { Offers } from './offers.ts';
 import { Room } from './room.ts';
-import { verifyPlayer, type VerifiedPlayer } from './verify-player.ts';
+import { verifyPlayer } from './verify-player.ts';
 
 export function attachTables(server: HttpServer | null, target: string) {
     if (!server) {
@@ -53,30 +53,25 @@ export function attachTables(server: HttpServer | null, target: string) {
                     if (!player) {
                         return ws.close(4001);
                     }
-                    const room = rooms.get(player.groupId) ?? createRoom(rooms, target, player);
+                    let room = rooms.get(player.groupId);
                     if (!room) {
-                        return ws.close(4003);
+                        if (isApiJsonObject(credentials) && credentials.reconnect === true) {
+                            return ws.close(4004);
+                        }
+                        const night = new GameNight(player);
+                        room = new Room({ night, target, player, remove: () => rooms.delete(player.groupId) });
+                        rooms.set(player.groupId, room);
                     }
                     startHeartbeat(ws);
                     room.connect({ socket: ws, player, credentials });
                     clearTimeout(timeout);
                 }
-                catch {
-                    ws.close(4002);
+                catch (error) {
+                    ws.close(error instanceof RangeError ? 4003 : 4002);
                 }
             });
         });
     });
-}
-
-function createRoom(rooms: Map<string, Room>, target: string, player: VerifiedPlayer) {
-    const referee = createReferee(player);
-    if (!referee) {
-        return;
-    }
-    const room = new Room({ referee, target, player, remove: () => rooms.delete(player.groupId) });
-    rooms.set(player.groupId, room);
-    return room;
 }
 
 function startHeartbeat(socket: WebSocket) {

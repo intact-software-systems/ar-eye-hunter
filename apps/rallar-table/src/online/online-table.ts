@@ -40,6 +40,7 @@ const hostLossMs = 8_000;
 
 export namespace OnlineTable {
     export interface Config<P extends TurnState, A> {
+        readonly series?: string;
         readonly room: Pick<RallarRoomSession, 'roomRef' | 'snapshot'>;
         readonly rules: TableRules<P, A>;
         readonly isAction: TableDecoder<A>;
@@ -89,7 +90,7 @@ export class OnlineTable<P extends TurnState, A> {
         this.presence = new TablePresence({ ...dependencies, room: config.room, protocol });
         this.match = dependencies.createGameMatch({
             protocol,
-            topicId: `room.table.${config.rules.id}`,
+            topicId: `room.table.${config.rules.id}` + (config.series ? '.' + config.series : ''),
             roomRef: config.room.roomRef,
             directorAppointmentPolicy: 'metadata-owner-admin',
             autoSnapshotIntervalMs: false,
@@ -176,22 +177,18 @@ export class OnlineTable<P extends TurnState, A> {
     }
 
     private async startAuthority(): Promise<void> {
-        if (this.dependencies.director().appointment) {
-            this.end('The previous host state is gone. Leave and create a new game.');
-            return;
-        }
-        const status = await this.dependencies.appoint(this.controller.signal);
+        const epoch = await this.presence.hostEpoch(this.config.series, this.controller.signal);
         if (this.controller.signal.aborted) {
             return;
         }
-        if (!status.isDirector || status.appointment?.principalId !== this.presence.owner) {
-            this.end('Unable to appoint the host. Leave and create a new game.');
+        if (typeof epoch === 'string') {
+            this.end(epoch);
             return;
         }
         this.authority = new TableAuthority({
             rules: this.config.rules,
             owner: this.presence.owner,
-            epoch: status.appointment.epoch,
+            epoch,
             newId: this.dependencies.newId
         });
         this.snapshot = this.authority.snapshot();

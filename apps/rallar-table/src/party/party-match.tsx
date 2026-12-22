@@ -3,18 +3,18 @@ import type { FriendMatchProps } from '../online/online-match.tsx';
 import { RememberOpponent } from '../opponents/remember-opponent.tsx';
 import { TableInvitation } from '../table-invitation.tsx';
 import type { TurnState } from '../table-match.ts';
+import { GameChoice } from './game-choice.tsx';
 import type { PartyPresentation } from './party-game.ts';
-import { useTableConnection } from './use-table-connection.ts';
+import type { PartyUpdate } from './party-game.ts';
 
 export function PartyMatch<P extends TurnState<number>, A, V extends TurnState<number>>(
     props: FriendMatchProps & Pick<PartyPresentation<P, A, V>, 'definition' | 'Board'>
 ) {
     const { definition, table, Board } = props;
-    const { state, offline, pending, send, reconnect, leave } = useTableConnection<V, A>(props);
-    function exit() {
-        leave();
-        props.leave();
-    }
+    const { connection, leave: exit } = props;
+    const { offline, pending, send, reconnect } = connection;
+    // GroupTable mounts only the renderer selected by this update.
+    const state = connection.state as PartyUpdate<V> | undefined;
     const controls = offline ? <button onClick={reconnect}>Reconnect</button> : null;
     if (!state?.match) {
         return (
@@ -56,13 +56,14 @@ export function PartyMatch<P extends TurnState<number>, A, V extends TurnState<n
             match={match}
             seat={seat}
             status={status}
-            pending={blocked || voted}
+            pending={blocked || voted || !!connection.state?.proposal}
             controls={
                 <>
                     {controls}
                     {state.principals && !paused && !offline && (
                         <RememberOpponent principals={state.principals} colours={colours} />
                     )}
+                    {match.result && <GameChoice match={match} table={table} connection={connection} />}
                     {match.result && (
                         <p>{offline || paused ? status : votes + ' of ' + table.count + ' ready for rematch'}</p>
                     )}

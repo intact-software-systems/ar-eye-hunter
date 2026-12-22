@@ -3,6 +3,7 @@ import { playerCounts } from './catalogue.ts';
 import { PlayerCount } from './game-setup.tsx';
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 
+import { GroupTable, type EndedTable } from './party/group-table.tsx';
 import { readInvitation } from './read-invitation.ts';
 import { TableInvitation } from './table-invitation.tsx';
 import type { TableRoom } from './table-room.ts';
@@ -13,11 +14,6 @@ interface LobbyProps {
     readonly game?: TableRoom['game'];
     readonly link: string;
     readonly leave: () => void;
-}
-
-interface EndedTable {
-    readonly title: string;
-    readonly status: string;
 }
 
 export function FriendLobby(props: LobbyProps) {
@@ -42,14 +38,7 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
     const invitation = link ? readInvitation(link) : undefined;
     const selected = table?.game ?? invitation?.game ?? props.game;
     if (ready && table) {
-        const Friend = table.game.friend;
-        return (
-            <Friend
-                table={table}
-                leave={props.leave}
-                onEnd={(status) => props.onEnd({ title: table.game.name, status })}
-            />
-        );
+        return <GroupTable table={table} leave={props.leave} onEnd={props.onEnd} />;
     }
     return (
         <main className="page lobby">
