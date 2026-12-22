@@ -106,7 +106,7 @@ Each of these is recorded with every run. None can fail a run until a level is s
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Runs per point          | 2, of the same build, on the same fleet state and shape.                                                                                                                                                             |
 | When a rung passes      | Both runs of every point pass and agree within a band declared from those two runs. A red run is reported, not dropped, and the point is rerun as a new pair.                                                        |
-| Runs for the first rung | The full rung: 3 carriers x 2 = 6 steady-state runs, plus fault 1 on 2 carriers x 2 = 4, plus fault 2 on 2 carriers x 2 = 4. Total 14.                                                                               |
+| Runs for the first rung | The full rung: 3 carriers x 2 = 6 steady-state runs, plus fault 1 on 2 carriers x 2 = 4, plus fault 2 on 3 carriers x 2 = 6 (ruled 2026-12-22, D1144). Total 16.                                                     |
 | Approval                | The campaign needs its own go-ahead before its first run. The standing approval covers exactly two hosted guidance runs (D642).                                                                                      |
 | Baseline                | The local half of a same-regime baseline is built (D642, D652; D31), then a hosted same-build-twice pair.                                                                                                            |
 | Database between runs   | No reset; a unique group per run (the operations rule in section 1). The row counts in section 2.4 let a reader tell drift from change.                                                                              |
@@ -225,7 +225,7 @@ From D642 and the addendum's "After Slice 9":
     `rtc.connect` with a 10 s command timeout (the two `main` runs 43362135791 and 43363180415); the recipe now names a 65 s connect
     bound. Runs 43382453664 (manifest 07) and 43383760956 (manifest 09) connected every agent and failed later, on
     delivery. The runs are recorded in the comment on that pull request and in its squash commit message.
-13. **The campaign's own go-ahead** for about 14 hosted runs on the first rung (section 2.5).
+13. **The campaign's own go-ahead** for 16 hosted runs on the first rung (section 2.5).
 
 ## 6. Not established
 

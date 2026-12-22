@@ -7181,3 +7181,88 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared-server/rallar-system/middleware/rallar-middleware-group-delta-delivery.test.ts`.
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1225.
+
+### D1144
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: applies the condition of the readiness plan's decision 13 (the rung's go-ahead is asked again
+  "when the workload family runs hosted and the hosted fault step exists") without changing it; settles which of
+  two texts holds for the ruling of 2026-11-27 named M1 in the campaign document.
+- Question: six questions on ALM 1.0's hosted proof chain (the readiness plan's rows 12, 13, 14 and 17), each put
+  to the maintainer on a question card by the coordinating session and relayed by it, in this order.
+  1. "ALM 1.0's hosted proof chain (rows 12, 13, 14, 17: hosted prerequisites, hosted runs, the fault step and
+     first rung of about 14 hosted runs, measured capacity) is serial and cannot start: row 12 needs a host secret
+     from you to move hosted workers off the API host, and row 14 needs your go-ahead, which you declined on
+     2026-11-27 until the workload family runs hosted. Nothing hosted has run; cost per run is not on record with
+     me. How do you want to proceed on the hosted chain?"
+  2. "Hosted chain (#1233): the first rung cannot be asked yet by decision 13's own condition (the workload family
+     has not run hosted; no script stops one API replica). A hosted run creates no server and runner minutes are
+     unbilled. Ready today are only the two guidance runs of manifests 07 and 09 you approved on 2026-11-13. Shown
+     from scripts and logs: each run restarts the whole production API (about 8 s with no replica up, as every
+     selected main push does) and leaves a topology setting that plans rooms of 16 to 50 sessions as a tree until a
+     clearing rollout (a third restart, or the next selected main push); 100 test users and 2 groups stay in the
+     store. How do you want to proceed?"
+  3. "First rung, the second fault leg (seeded loss): the campaign document's total says it runs on 2 carriers, 4
+     runs, 14 runs in all; your ruling M1 of 2026-11-27, quoted in the same document and in the plan, put `ws` into
+     that leg, which makes 3 carriers, 6 runs, 16 in all. One text is stale. Which holds?"
+  4. "Row 12 says the hosted chain "needs a host secret" to move hosted workers off the API host. Found: the first
+     rung as you ruled it runs its browsers on GitHub-hosted runners and reaches the API host only for a prepare
+     step and an operator poll (a past run's log shows that mode). The secret is needed only for runs whose agents
+     are the Hetzner worker service, and adding it would also require splitting five workflows over two hosts.
+     Should the host secret stay a prerequisite of the rung?"
+  5. "First rung of the hosted chain: which payload size should its messages carry? The rung sends 2 messages a
+     second. The games' real frames, pinned byte for byte by tests: Relic motion 464 bytes (every 33 ms in the
+     game); AR Eye pose 1,867 bytes (20 a second in the game); AR Eye arena snapshot 21,084 bytes for eight players
+     (about once a second). Ran in scratch: the rung's point is accepted with the 464-byte and with the 21,084-byte
+     payload. No game sends pose or motion at 2 a second; the snapshot's rate is the nearest."
+  6. "First rung, topology: how should its 15-agent rooms get their layout? Read in code, none run: a 15-session
+     room is planned as a tree on the API's defaults (tree from 5, mesh from 16). A manifest that carries a
+     topology key forces a full production restart (about 8 s, all three replicas) before every run. Without the
+     key, a run skips the restart only if its server-timing input matches what the last rollout left; and the
+     layout is then whatever the last rollout left (a leftover key from another run would change it). The API has
+     a per-room topology config route the conformance lane already uses, readable and settable by the room owner.
+     Not verified: that the rung's recipe can carry that step and assert a response field."
+- Options: as shown, in the order shown.
+  1. "Prepare, ask me again (Recommended)", shown as: a session does everything row 12 allows without the secret
+     (the Metered ICE check, runner capacity, the exact secret and steps needed, the run list and cost for rows 13
+     and 14) and brings that back for the go-ahead; "I will add the secret now"; "Not now". The text of the other
+     two options beyond their labels is not recorded here.
+  2. "Build first, no hosted run yet (Recommended)": "Build what the rung needs, each proven locally: the rung's
+     manifests in the catalogue, the fault script with its always-restart guard, the clock-offset figure, the
+     memory and row-count recorders, manifest 25's principal step. No production restart now; the guidance runs
+     and the go-ahead come back to you together." "Guidance runs now, build beside": "The session's
+     recommendation: dispatch 07 and 09 once each at main now, plus a clearing rollout, and build the rest in
+     parallel. Gives make-before-break routing its first hosted read early. Two or three production restarts
+     today; you or I dispatch only with your explicit go for each." "Not now". The coordinating session marked the
+     first option as recommended; the preparing session had recommended the second, and the card said so.
+  3. "Three carriers, 16 runs (Recommended)": "M1 is the later, explicit ruling; the total in section 2.5 is
+     corrected to 16. Two more hosted runs of about 10 minutes each." "Two carriers, 14 runs": "The total stands
+     and M1's addition of `ws` to the leg is withdrawn; `ws` is not run under seeded loss in the rung."
+  4. "Drop it for the rung (Recommended)": "Row 12 is reworded: the secret is needed only for Hetzner-worker runs,
+     not for the first rung. The workflow split is not built now. Not verified: what the operator's once-a-second
+     poll costs the API host's CPU during a run; the session measures it locally first." "Keep it, build the
+     split"; its text beyond the label is not recorded here.
+  5. "Pose, 1,867 bytes (Recommended)": "A mid-sized real frame, the session's recommendation. 16 runs as ruled.
+     Says nothing about large frames." "Snapshot, 21,084 bytes": "The real frame nearest the rung's rate and the
+     heaviest. 16 runs. Stresses size as well as delivery, so a failure is harder to attribute." "Motion, 464
+     bytes": "The smallest real frame; isolates delivery from size. 16 runs." "Pose, plus one snapshot pair": "Pose
+     for the 16 runs, and one extra steady-state pair over rtc with the snapshot as a size reading: 18 runs."
+  6. "Defaults, checked at the start (Recommended)": "No key. The room owner reads the room's effective topology
+     config first and the run fails at once if it is not the stated tree and thresholds. No restart per run; a
+     stale setting left by another run is caught. Measures what a real room gets." "Pin per room": "No key. The
+     owner sets the room's config to a tree as the conformance lane does. No restart and immune to a stale setting,
+     but the rung measures a pinned layout, not what a real room gets by default." "Key in the manifest": "As
+     manifests 10, 12, 19 and 23 do. Pins the result against a future change of the default; costs an 8-second
+     full production restart before each of the 16 runs."
+- Decision: the maintainer, 2026-12-22, by their own pick on each card: 1. "Prepare, ask me again (Recommended)".
+  2. "Build first, no hosted run yet (Recommended)". 3. "Three carriers, 16 runs (Recommended)". 4. "Drop it for
+  the rung (Recommended)". 5. "Pose, 1,867 bytes (Recommended)". 6. "Defaults, checked at the start
+  (Recommended)". No hosted run is dispatched under this entry; the rung's go-ahead and the two guidance
+  runs are asked again together once the listed parts are built and proven locally.
+- Reason, as the question or the chosen option gives it: the texts above. For 2, the coordinating session gave the
+  production restarts as its reason for recommending the first option.
+- Code and tests: `playground/alm/alm-first-hosted-campaign-targets.md` (section 2.5, the total of 16);
+  `plans/active/alm-hosted-chain-preparation.md` (the record of what was found, and of what each built part
+  proves).
+- Source: the maintainer, 2026-12-22, by question cards of the coordinating session, relayed by it; #1233.

@@ -1,7 +1,8 @@
 # ALM 1.0: the hosted proof chain, prepared for a go-ahead
 
 Prepared on 2026-12-22 under the maintainer's ruling of that day ("Prepare, ask me again (Recommended)"), as the
-orchestrating session relayed it; the ruling is not yet in the plan or the decision record. It covers
+orchestrating session relayed it. That ruling and the three that followed the same day are D1144; section 11 says
+what each changed here and what has been built since. It covers
 rows 12, 13, 14 and 17 of the 2026-12-18 table in
 [alm-v1-production-readiness.md](alm-v1-production-readiness.md). The session that wrote it started no hosted run,
 dispatched no workflow, created or changed no secret, and spent nothing.
@@ -305,24 +306,25 @@ and would dispatch), `shellcheck` (not installed).
 
 ### 4.1 The run list
 
-The campaign document's section 2.5 rules 14 runs: three carriers twice in steady state, fault 1 on two carriers
-twice, fault 2 on two carriers twice.
+The rung is 16 runs: three carriers twice in steady state, fault 1 on two carriers twice, fault 2 on three carriers
+twice.
 
-**The count needs a ruling.** The same document's section 2.2, as ruled on 2026-11-27 (M1), puts fault 2 "on `ws`,
+**Ruled 2026-12-22 (D1144): "Three carriers, 16 runs (Recommended)".** The campaign document's section 2.5 and
+prerequisite 13 now say 16. As found before the ruling: the same document's section 2.2, as ruled on 2026-11-27 (M1), puts fault 2 "on `ws`,
 `rtc` and `rtc-with-ws-fallback`" (`:75`), and the readiness plan records "`ws` joins the leg" (P1). Three carriers
 make fault 2 six runs and the rung 16. Section 2.5 (`:109`), section 4 (`:166-167`) and prerequisite 13 (`:228`)
-still say two carriers and 14.
+said two carriers and 14.
 
-| #        | Point (15 agents, one room, one publisher at 2 messages a second, 5-minute window) | Carrier                | Runs | Manifest exists | What else it needs           |
-| -------- | ---------------------------------------------------------------------------------- | ---------------------- | ---- | --------------- | ---------------------------- |
-| 1, 2     | Steady state                                                                       | `rtc`                  | 2    | No              | The rung manifests (4.2)     |
-| 3, 4     | Steady state                                                                       | `ws`                   | 2    | No              | The rung manifests           |
-| 5, 6     | Steady state                                                                       | `rtc-with-ws-fallback` | 2    | No              | The rung manifests           |
-| 7, 8     | Fault 1: one API replica stopped for 30 s                                          | `rtc`                  | 2    | No              | The hosted fault step (4.3)  |
-| 9, 10    | Fault 1                                                                            | `rtc-with-ws-fallback` | 2    | No              | The hosted fault step        |
-| 11, 12   | Fault 2: 10 % seeded loss                                                          | `rtc`                  | 2    | No              | A hosted read of seeded loss |
-| 13, 14   | Fault 2                                                                            | `rtc-with-ws-fallback` | 2    | No              | A hosted read of seeded loss |
-| (15, 16) | Fault 2, if M1's third carrier counts                                              | `ws`                   | 2    | No              | The ruling above             |
+| #      | Point (15 agents, one room, one publisher at 2 messages a second, 5-minute window) | Carrier                | Runs | Manifest exists | What else it needs           |
+| ------ | ---------------------------------------------------------------------------------- | ---------------------- | ---- | --------------- | ---------------------------- |
+| 1, 2   | Steady state                                                                       | `rtc`                  | 2    | No              | The rung manifests (4.2)     |
+| 3, 4   | Steady state                                                                       | `ws`                   | 2    | No              | The rung manifests           |
+| 5, 6   | Steady state                                                                       | `rtc-with-ws-fallback` | 2    | No              | The rung manifests           |
+| 7, 8   | Fault 1: one API replica stopped for 30 s                                          | `rtc`                  | 2    | No              | The hosted fault step (4.3)  |
+| 9, 10  | Fault 1                                                                            | `rtc-with-ws-fallback` | 2    | No              | The hosted fault step        |
+| 11, 12 | Fault 2: 10 % seeded loss                                                          | `rtc`                  | 2    | No              | A hosted read of seeded loss |
+| 13, 14 | Fault 2                                                                            | `rtc-with-ws-fallback` | 2    | No              | A hosted read of seeded loss |
+| 15, 16 | Fault 2 (a tenth of the frames lost, nothing repairs them)                         | `ws`                   | 2    | No              | A hosted read of seeded loss |
 
 Each run: `Run GitHub Free Distributed Recipe`, `hetzner-control` mode, `target_agent_count` 15, five agent jobs and
 the prepare, plan and operator jobs. Expected length: about 11 minutes of wall time and about 50 job-minutes, an
