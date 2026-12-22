@@ -42,6 +42,7 @@ jobs:
         run: |
           npm run build:ar-eye-hunter-v1
           npm run build:relic-hunters-v1
+          npm --workspace rallar-table run build
 
       - name: Check game Bun servers
         run: |
@@ -79,7 +80,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ['dropworks', 'ar-eye', 'relic', 'relic-continuity', 'move-together', 'matchmaking', 'ar-eye-tournaments', 'relic-tournaments', 'grumpy-town']
+        lane: ['dropworks', 'rallar-table', 'ar-eye', 'relic', 'relic-continuity', 'move-together', 'matchmaking', 'ar-eye-tournaments', 'relic-tournaments', 'grumpy-town']
     env:
       DATABASE_URL: postgresql://app:app@localhost:5432/appdb
       RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
@@ -98,12 +99,16 @@ jobs:
           playwright: 'true'
 
       - name: Record room journey source
-        if: ${{ matrix.lane != 'dropworks' && matrix.lane != 'grumpy-town' }}
+        if: ${{ matrix.lane != 'dropworks' && matrix.lane != 'rallar-table' && matrix.lane != 'grumpy-town' }}
         run: echo "RALLAR_ROOM_JOURNEY_REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Run Dropworks workshop browser tests
         if: ${{ matrix.lane == 'dropworks' }}
         run: npx playwright test --config apps/dropworks/playwright.config.ts --workers=1 --trace=retain-on-failure
+
+      - name: Run Rallar Table browser tests
+        if: ${{ matrix.lane == 'rallar-table' }}
+        run: npx playwright test --config apps/rallar-table/playwright.config.ts --workers=1
 
       - name: Run Grumpy Town shared round browser tests
         if: ${{ matrix.lane == 'grumpy-town' }}
@@ -292,7 +297,7 @@ jobs:
           retention-days: 7
 
       - name: Upload room journey observations
-        if: ${{ always() && matrix.lane != 'dropworks' && matrix.lane != 'grumpy-town' }}
+        if: ${{ always() && matrix.lane != 'dropworks' && matrix.lane != 'rallar-table' && matrix.lane != 'grumpy-town' }}
         uses: actions/upload-artifact@v7
         with:
           name: game-room-journeys-${{ matrix.lane }}
@@ -323,7 +328,7 @@ jobs:
             tests/playwright/relic-hunters/turn-reset.spec.ts --trace=retain-on-failure --workers=1
 
       - name: Upload game room failure evidence
-        if: ${{ failure() || steps.grumpy-town-observation.outcome == 'failure' }}
+        if: ${{ (failure() || steps.grumpy-town-observation.outcome == 'failure') && matrix.lane != 'rallar-table' }}
         uses: actions/upload-artifact@v7
         with:
           name: game-room-browser-failures-${{ matrix.lane }}

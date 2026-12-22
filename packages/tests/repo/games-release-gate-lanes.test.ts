@@ -1,6 +1,7 @@
-import { load } from 'js-yaml';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+
+import { load } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 
 interface WorkflowStep {
@@ -38,6 +39,7 @@ describe('Games Release Gate lanes', () => {
             const command of [
                 'npm run build:ar-eye-hunter-v1',
                 'npm run build:relic-hunters-v1',
+                'npm --workspace rallar-table run build',
                 '(cd apps/ar-eye-hunter-server-v1 && bunx tsc -p tsconfig.json --noEmit)',
                 '(cd apps/relic-hunter-server-v1 && bunx tsc -p tsconfig.json --noEmit)'
             ]
@@ -62,6 +64,7 @@ describe('Games Release Gate lanes', () => {
     it('runs the supported game-room browser lanes', () => {
         expect(gamesReleaseGate.jobs['e2e-game-rooms']?.strategy?.matrix?.lane).toEqual([
             'dropworks',
+            'rallar-table',
             'ar-eye',
             'relic',
             'relic-continuity',
