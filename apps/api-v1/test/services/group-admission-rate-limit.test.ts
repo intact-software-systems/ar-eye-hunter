@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { afterEach, setSystemTime, test } from 'bun:test';
 import { Hono } from 'hono';
 import assert from 'node:assert/strict';
 
@@ -11,6 +11,10 @@ import {
     toGroupAdmissionRateLimitConfig,
     type GroupAdmissionRateLimitConfig
 } from '../../src/services/group-admission-rate-limit.ts';
+
+afterEach(() => {
+    setSystemTime();
+});
 
 test('group admission rate limit config maps every resolved policy field', () => {
     const config = toGroupAdmissionRateLimitConfig(defaultConfiguration());
@@ -50,7 +54,7 @@ test('join-admission per-principal window exhausts exactly at the 61st request',
                 groupRef,
                 principalId: 'storm-probe',
                 config
-            }),
+            }).kind,
             'allowed',
             `attempt ${attempt}`
         );
@@ -61,7 +65,7 @@ test('join-admission per-principal window exhausts exactly at the 61st request',
             groupRef,
             principalId: 'storm-probe',
             config
-        }),
+        }).kind,
         'over-limit'
     );
 });
@@ -84,7 +88,7 @@ test('per-principal windows are independent per group and per principal', () => 
             groupRef: stormedGroup,
             principalId: 'storm-probe',
             config
-        }),
+        }).kind,
         'over-limit'
     );
     assert.equal(
@@ -93,7 +97,7 @@ test('per-principal windows are independent per group and per principal', () => 
             groupRef: uniqueGroupRef('independence-other-group'),
             principalId: 'storm-probe',
             config
-        }),
+        }).kind,
         'allowed',
         'same principal keeps its allowance on another group'
     );
@@ -103,7 +107,7 @@ test('per-principal windows are independent per group and per principal', () => 
             groupRef: stormedGroup,
             principalId: 'calm-founder',
             config
-        }),
+        }).kind,
         'allowed',
         'another principal keeps its allowance on the stormed group'
     );
@@ -144,7 +148,7 @@ test('join-admission and presence-connect windows are separate families', () => 
             groupRef,
             principalId: 'probe',
             config
-        }),
+        }).kind,
         'allowed',
         'exhausting join-admission leaves presence-connect untouched'
     );
@@ -162,43 +166,28 @@ test('over-limit requests do not consume the remaining group budget', () => {
     );
 });
 
-test('the route guard answers over-limit with 429, Retry-After: 60, and a coded body', async () => {
-    const groupRef = uniqueGroupRef('route-shape');
-    const quota = createGroupAdmissionQuota({
-        ...defaultConfiguration(),
-        joinPrincipal: 2
-    });
-    const app = new Hono();
-    app.post('/api/state/join-guarded', (context) => {
-        try {
-            quota.require({
-                family: 'join-admission',
-                groupRef,
-                principalId: 'route-probe'
-            });
-            return context.json({ ok: true });
-        }
-        catch (error) {
-            return toGroupStateErrorResponse(context, error);
-        }
-    });
-
-    let overLimit: Response | undefined;
-    for (let attempt = 1; attempt <= 3; attempt++) {
-        const response = await app.request('/api/state/join-guarded', { method: 'POST' });
-        if (attempt <= 2) {
-            assert.equal(response.status, 200, `attempt ${attempt}`);
-            continue;
-        }
-        overLimit = response;
+test.each([
+    { spent: 'the principal', limits: { joinPrincipal: 60, joinGroup: 600 }, others: 0, joins: 60, seconds: 1 },
+    { spent: 'the principal', limits: { joinPrincipal: 4, joinGroup: 600 }, others: 0, joins: 4, seconds: 15 },
+    { spent: 'the group', limits: { joinPrincipal: 60, joinGroup: 8 }, others: 0, joins: 8, seconds: 8 },
+    { spent: 'each, the principal for longer', limits: { joinPrincipal: 4, joinGroup: 6 }, others: 2, joins: 4, seconds: 15 }
+])('states $seconds s when $spent is spent, and admits the join then and not a second sooner', ({ limits, others, joins, seconds }) => {
+    const startMs = Date.now();
+    setSystemTime(startMs);
+    const quota = createGroupAdmissionQuota({ ...defaultConfiguration(), ...limits });
+    const join = { family: 'join-admission', groupRef: uniqueGroupRef('wait'), principalId: 'probe' } as const;
+    for (let other = 1; other <= others; other++) {
+        quota.require({ ...join, principalId: `other-${other}` });
+    }
+    for (let attempt = 1; attempt <= joins; attempt++) {
+        quota.require(join);
     }
 
-    assert.equal(overLimit?.status, 429);
-    assert.equal(overLimit?.headers.get('retry-after'), '60');
-    assert.deepEqual(await overLimit?.json(), {
-        error: 'Too many group join-admission requests',
-        code: 'group-admission-rate-limited'
-    });
+    assert.equal(readRefusal(() => quota.require(join)).retryAfterSeconds, seconds);
+    setSystemTime(startMs + (seconds - 1) * 1_000);
+    assert.equal(readRefusal(() => quota.require(join)).retryAfterSeconds, 1);
+    setSystemTime(startMs + seconds * 1_000);
+    quota.require(join);
 });
 
 test('the typed rate-limited error carries the 429 contract values', () => {
@@ -208,6 +197,17 @@ test('the typed rate-limited error carries the 429 contract values', () => {
     assert.equal(error.retryAfterSeconds, 13);
     assert.equal(error.message, 'Too many group presence-connect requests');
 });
+
+function readRefusal(join: () => void): GroupAdmissionRateLimitedError {
+    try {
+        join();
+    }
+    catch (error) {
+        assert.ok(error instanceof GroupAdmissionRateLimitedError);
+        return error;
+    }
+    throw new Error('The join was admitted.');
+}
 
 function decideJoin(
     groupRef: GroupRef,
@@ -219,7 +219,7 @@ function decideJoin(
         groupRef,
         principalId,
         config
-    });
+    }).kind;
 }
 
 function toTinyConfig(

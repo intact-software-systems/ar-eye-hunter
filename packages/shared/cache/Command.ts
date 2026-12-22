@@ -1,5 +1,6 @@
 import { CircuitBreaker } from '../resilience/circuit-breaker.ts';
 import { RateLimiter } from '../resilience/rate-limiter.ts';
+import { sleepWithAbortReason } from '../resilience/timing/sleep-with-abort-reason.ts';
 
 export type LoanedValueSupplier<T> = (
     signal?: AbortSignal
@@ -24,6 +25,8 @@ export interface CommandOptions<T> {
     circuitBreaker?: CircuitBreaker;
     rateLimiter?: RateLimiter;
     shouldRetry?: (error: unknown, attempt: number) => boolean;
+    /** The wait before a retry; without it, or at 0, the next attempt starts at once. `timeoutMs` does not count it. */
+    retryDelayMs?: (error: unknown, attempt: number) => number;
     hooks?: CommandHooks<T>;
 }
 
@@ -99,6 +102,7 @@ export class Command<T> {
             circuitBreaker,
             rateLimiter,
             shouldRetry = () => true,
+            retryDelayMs = () => 0,
             hooks
         } = this.options;
 
@@ -162,6 +166,7 @@ export class Command<T> {
                     if (!retry) {
                         break;
                     }
+                    await this.waitBeforeRetry(retryDelayMs(error, attempt), signal);
                 }
             }
 
@@ -193,6 +198,21 @@ export class Command<T> {
             }
             hooks?.onError?.(error);
             throw error;
+        }
+    }
+
+    private async waitBeforeRetry(delayMs: number, parentSignal: AbortSignal | undefined): Promise<void> {
+        if (delayMs <= 0) {
+            return;
+        }
+        const wait = this.createAttemptSignal(parentSignal);
+        this.activeAttemptController = wait.controller;
+        try {
+            await sleepWithAbortReason(delayMs, wait.signal, ({ reason }) => Command.toCommandAbortError(reason));
+        }
+        finally {
+            wait.cleanup();
+            this.activeAttemptController = undefined;
         }
     }
 

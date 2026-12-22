@@ -25,10 +25,10 @@ map covers the api-v1 side a boundary change (flags, admission, response contrac
 6. [createStateApiResilienceMiddleware](../services/state-api-resilience-middleware.ts#createStateApiResilienceMiddleware)
    is the blanket `/api/state/*` sliding-window limiter and circuit breaker every route here already
    sits behind.
-7. [requireGroupAdmissionQuota](../services/group-admission-rate-limit.ts#requireGroupAdmissionQuota)
+7. [createGroupAdmissionQuota](../services/group-admission-rate-limit.ts#createGroupAdmissionQuota)
    is the family-scoped join-admission limiter guard (join, invite-accept, upsert-self member,
    presence connect) composing with the blanket middleware; over-limit answers `429` with
-   `Retry-After: 60`.
+   the wait until the next one would pass in `Retry-After`, in whole seconds.
 8. [ApiV1Configuration](../configuration/api-v1-configuration.ts) owns the single damped formation
    path and the operational default member cap passed through composition.
 9. [toGroupStateErrorResponse](./group-state-route-errors.ts#toGroupStateErrorResponse) maps typed

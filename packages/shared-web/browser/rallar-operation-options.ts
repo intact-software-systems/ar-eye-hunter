@@ -1,3 +1,4 @@
+import { computeRateLimitRetryDelayMs } from '@shared-web/browser/api/compute-rate-limit-retry-delay-ms.ts';
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { CommandOptions } from '@shared/cache/Command.ts';
 import type { CommandsOrchestratorPolicies } from '@shared/cache/CommandsOrchestrator.ts';
@@ -99,6 +100,8 @@ export function toRallarCommandOptions<T>(
     }
     if (options.maxAttempts !== undefined) {
         commandOptions.maxAttempts = options.maxAttempts;
+        commandOptions.retryDelayMs = (error, attempt) =>
+            computeRateLimitRetryDelayMs({ error: toError(error), attempt, random: Math.random() });
     }
     if (options.shouldRetry) {
         const shouldRetry = options.shouldRetry;
