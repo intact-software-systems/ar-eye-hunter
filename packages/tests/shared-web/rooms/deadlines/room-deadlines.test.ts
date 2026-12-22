@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import type { RoomClockObservation, RoomDeadlineObservation } from '@shared-web/browser/rallar.ts';
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
+import type { RoomClockObservation, RoomDeadlineObservation } from '@shared-web/browser/rallar.ts';
 
 import { installFakeBroadcastChannelPerTest } from '../../data/rallar-data-test-runtime.ts';
 import { createRoomSnapshot, getRoomWorkflowMocks, resetRoomWorkflowTestRuntime } from '../room-workflow-test-runtime.ts';
@@ -66,14 +66,20 @@ it('addresses the same receipt on replay and returns the acknowledged revision',
     await expect(rooms.setDeadline(room, change, 'poll-create-request-0001')).resolves.toEqual(deadline);
 });
 
-it.each(['room-director-changed', 'room-deadline-revision-conflict'])('exposes %s to the director', async code => {
+it.each(['room-director-changed', 'room-deadline-revision-conflict'])('exposes %s to the director', async (code) => {
     const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
     const extension = { name: change.name, expectedRevision: 1, expectedDirectorEpoch: 3, atEpochMs: 12_000 };
     vi.stubGlobal('fetch', (_path: string, init: RequestInit) => {
         expect(JSON.parse(String(init.body)).roomDeadline).toEqual(extension);
         return Promise.resolve(Response.json({
-            type: 'api-mutation-failure', version: 'canonical.v2', code, status: 409,
-            message: 'Conflict', issues: null, denial: null, retry: null
+            type: 'api-mutation-failure',
+            version: 'canonical.v2',
+            code,
+            status: 409,
+            message: 'Conflict',
+            issues: null,
+            denial: null,
+            retry: null
         }, { status: 409 }));
     });
     await expect(createRallarFacade().rooms.setDeadline(room, extension, 'director-extend-request'))
@@ -82,16 +88,18 @@ it.each(['room-director-changed', 'room-deadline-revision-conflict'])('exposes %
 
 it.each(['read', 'set'] as const)('rejects an obsolete session and a wrong-room %s response', async (method) => {
     const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
-    const { rooms } = createRallarFacade();
+    const { rooms, auth } = createRallarFacade();
     const run = () => method === 'read' ? rooms.readDeadline(room, change.name) : rooms.setDeadline(room, change, 'poll-create-request-0001');
     vi.stubGlobal('fetch', () => Promise.resolve(groupResponse([deadline], 'other')));
     await expect(run()).rejects.toThrow(/group|room/i);
 
-    const { session, readSession } = getRoomWorkflowMocks();
-    readSession.mockReturnValue({ ...session, clientId: 'one:two', sessionId: 'three' });
-    vi.stubGlobal('fetch', () => {
-        readSession.mockReturnValue({ ...session, clientId: 'one', sessionId: 'two:three' });
-        return Promise.resolve(groupResponse([deadline]));
+    // The tab's own logins: a session another tab stored would stop or be followed by the tab instead (D1135). The two
+    // sessions share one `clientId:sessionId` key, so only a comparison of both fields tells them apart.
+    const { session } = getRoomWorkflowMocks();
+    await auth.activateSession({ ...session, clientId: 'one:two', sessionId: 'three' });
+    vi.stubGlobal('fetch', async () => {
+        await auth.activateSession({ ...session, clientId: 'one', sessionId: 'two:three' });
+        return groupResponse([deadline]);
     });
     await expect(run()).rejects.toThrow(/obsolete session/i);
 });
@@ -131,7 +139,7 @@ it('marks a suspended watch stale, recovers the revision and ignores a late disp
         return holdResponse ? await pending.promise : groupResponse([stored]);
     });
     const states: RoomDeadlineObservation[] = [];
-    const dispose = rooms.watchDeadline(room, change.name, state => states.push(state));
+    const dispose = rooms.watchDeadline(room, change.name, (state) => states.push(state));
     await vi.waitFor(() => expect(states.at(-1)).toEqual({ status: 'current', deadline }));
     vi.useFakeTimers();
     try {
@@ -154,7 +162,7 @@ it('marks a suspended watch stale, recovers the revision and ignores a late disp
     dispose();
     const before = states.slice();
     pending.resolve(groupResponse([{ ...deadline, revision: 3, atEpochMs: 14000 }]));
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
     expect(states).toEqual(before);
 });
 
@@ -188,12 +196,12 @@ it('does not read an idle paused clock periodically and clears its balance on se
     });
     vi.stubGlobal('fetch', fetchClock);
     let endSession!: () => void;
-    vi.spyOn(auth, 'onChange').mockImplementation(listener => {
+    vi.spyOn(auth, 'onChange').mockImplementation((listener) => {
         endSession = () => listener({ session: undefined } as Parameters<typeof listener>[0]);
         return () => undefined;
     });
     const observed: RoomClockObservation[] = [];
-    const stop = rooms.watchClock(room, 'period', value => observed.push(value));
+    const stop = rooms.watchClock(room, 'period', (value) => observed.push(value));
     await vi.waitFor(() => expect(observed.at(-1)).toEqual({ status: 'current', clock }));
     vi.useFakeTimers();
     try {

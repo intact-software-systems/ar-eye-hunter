@@ -292,7 +292,8 @@ describe('Rallar auth logout and transport cleanup contract', () => {
         const facade = createRallarFacade();
 
         const connectPromise = facade.connect();
-        await Promise.resolve();
+        // The logout clears the stored session, so it must find the connect already under way as that session.
+        await vi.waitFor(() => expect(mocks.initialiseMiddleware).toHaveBeenCalled());
 
         await facade.auth.logout();
         const expectation = expect(connectPromise).rejects.toThrow(
@@ -565,6 +566,28 @@ describe('a second login in another tab of the origin', () => {
         });
     });
 
+    // D1135: the logout's own read is where the tab learns of the other login, so it must stop there too.
+    it.each([
+        ['logout', (auth: RallarAuthFacade) => auth.logout()],
+        ['local end', (auth: RallarAuthFacade) => auth.endLocalSession()]
+    ])('keeps the session another user\'s tab stored when its %s is its first read after that login', async (_, end) => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const stored = storeSessionInSharedKey(mocks.ctx.session);
+        const facade = createRallarFacade();
+        facade.auth.restore();
+        const states = recordAuthStates(facade);
+        const ended = recordSessionEnds();
+        stored.write(OTHER_TAB_SESSION);
+
+        await end(facade.auth);
+
+        expect({ states, ended, stored: mocks.readSession() }).toEqual({
+            states: [{ authenticated: false, reason: 'replaced', session: undefined }],
+            ended: [],
+            stored: OTHER_TAB_SESSION
+        });
+    });
+
     // D1135, ruled "Follow quietly": the same user's newer session is the tab's from then on.
     it('follows the same user\'s newer session quietly, reconnecting as it at the next connect', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
@@ -582,6 +605,35 @@ describe('a second login in another tab of the origin', () => {
             steps: ['disconnect', 'purge:session-1 in rallar-server:default'],
             session: SAME_USER_AGAIN,
             connected: true
+        });
+    });
+
+    it('logs out of the session it followed, ending the connection it still had as the old one', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const steps = recordDisconnectAndPurgeSteps();
+        const stored = storeSessionInSharedKey(mocks.ctx.session);
+        const facade = createRallarFacade();
+        await facade.connect();
+        const states = recordAuthStates(facade);
+        const ended = recordSessionEnds();
+        stored.write(SAME_USER_AGAIN);
+
+        await facade.auth.logout();
+
+        expect({
+            states,
+            ended,
+            revoked: mocks.logoutFromApi.mock.calls.map(([options]) => options?.authSession),
+            steps,
+            session: facade.session(),
+            connected: facade.isConnected()
+        }).toEqual({
+            states: [{ authenticated: false, reason: 'logout', session: undefined }],
+            ended: ['clear', 'revoke'],
+            revoked: [SAME_USER_AGAIN],
+            steps: ['disconnect', 'purge:session-1 in rallar-server:default', 'purge:session-2 in rallar-server:default'],
+            session: undefined,
+            connected: false
         });
     });
 
@@ -627,6 +679,57 @@ describe('a second login in another tab of the origin', () => {
     });
 });
 
+// The purge asks whether another tab holds the session; that read can fail, as `navigator.locks.query()` may.
+describe('a login or end whose read of a session\'s hold fails', () => {
+    beforeEach(async () => {
+        await resetAuthSessionContractMocks();
+        vi.resetModules();
+    });
+
+    it('completes the login as the new session, and keeps the rows it could not ask about', async () => {
+        const failure = failHoldReads();
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const steps = recordDisconnectAndPurgeSteps();
+        storeSessionInSharedKey(mocks.ctx.session);
+        const facade = createRallarFacade();
+        await facade.connect();
+        const states = recordAuthStates(facade);
+        mocks.loginToApi.mockResolvedValue(OTHER_TAB_SESSION);
+
+        const login = await facade.auth.login({ username: 'principal-2', password: 'password-2' }).catch((error: unknown) => error);
+
+        expect({ login, states, session: facade.session(), steps, logged: failure.logged() }).toEqual({
+            login: OTHER_TAB_SESSION,
+            states: [{ authenticated: true, reason: 'login', session: OTHER_TAB_SESSION }],
+            session: OTHER_TAB_SESSION,
+            steps: ['disconnect'],
+            logged: [failure.error]
+        });
+    });
+
+    it('completes the end, telling the app of the logout, and keeps the rows it could not ask about', async () => {
+        const failure = failHoldReads();
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const steps = recordDisconnectAndPurgeSteps();
+        storeSessionInSharedKey(mocks.ctx.session);
+        const ended = recordSessionEnds();
+        const facade = createRallarFacade();
+        await facade.connect();
+        const states = recordAuthStates(facade);
+
+        const logout = await facade.auth.logout().catch((error: unknown) => error);
+
+        expect({ logout, states, ended, steps, connected: facade.isConnected(), logged: failure.logged() }).toEqual({
+            logout: undefined,
+            states: [{ authenticated: false, reason: 'logout', session: undefined }],
+            ended: ['clear', 'revoke'],
+            steps: ['disconnect'],
+            connected: false,
+            logged: [failure.error]
+        });
+    });
+});
+
 // D1135: an app that obtains a session elsewhere, or drops its own, does it through the tab's facade, not the key.
 describe('a session the app activates in, or ends locally from, its tab', () => {
     beforeEach(async () => {
@@ -652,6 +755,19 @@ describe('a session the app activates in, or ends locally from, its tab', () => 
             states: [{ authenticated: true, reason: 'login', session: OTHER_TAB_SESSION }],
             purges: ['purge:session-1 in rallar-server:default']
         });
+    });
+
+    it('tells of a login in the same turn where the tab ran as no session before', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        mocks.readSession.mockReturnValue(undefined);
+        const facade = createRallarFacade();
+        const states = recordAuthStates(facade);
+
+        const activated = facade.auth.activateSession(OTHER_TAB_SESSION);
+        const statesInTheSameTurn = [...states];
+        await activated;
+
+        expect(statesInTheSameTurn).toEqual([{ authenticated: true, reason: 'login', session: OTHER_TAB_SESSION }]);
     });
 
     it('ends the tab\'s session locally, clearing it without revoking it at the server', async () => {
@@ -711,6 +827,36 @@ async function loginInAnotherTab(stored: SharedSessionKey, session: typeof mocks
     mocks.loginToApi.mockResolvedValue(session);
     await tab.createRallarFacade().auth.login({ username: session.clientId, password: 'password' });
     stored.write(session);
+}
+
+/** Every auth change the tab hears from now on. */
+function recordAuthStates(facade: { auth: Pick<RallarAuthFacade, 'onChange'>; }): RallarAuthState[] {
+    const states: RallarAuthState[] = [];
+    facade.auth.onChange((state) => {
+        states.push(state);
+    }, { emitCurrent: false });
+    return states;
+}
+
+interface FailingHoldReads {
+    readonly error: Error;
+    /** The errors the page logged. */
+    logged(): readonly unknown[];
+}
+
+/** From now on the runtime takes holds but fails to list them. Call it before the page's modules load. */
+function failHoldReads(): FailingHoldReads {
+    const error = new Error('lock manager unavailable');
+    const locks = Object.getOwnPropertyDescriptor(globalThis.navigator, 'locks')!;
+    const { request } = globalThis.navigator.locks;
+    const failing = { request, query: () => Promise.reject(error) };
+    Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, get: () => failing });
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => {
+        Object.defineProperty(globalThis.navigator, 'locks', locks);
+        consoleError.mockRestore();
+    });
+    return { error, logged: () => consoleError.mock.calls.map((call) => call.at(-1)) };
 }
 
 /** Auth changes this tab heard (`told`), in order with the connects and room creates it sent. */

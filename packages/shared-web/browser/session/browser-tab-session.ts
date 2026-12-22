@@ -1,11 +1,10 @@
-import { toAuthSessionKey } from '@shared-web/browser/auth/to-auth-session-key.ts';
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
 import { AUTH_SESSION_STORAGE_KEY, type AuthSession } from '@shared/api/api-config.ts';
 import { readSession } from '@shared/api/auth.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { readSharedLockHolds, type SharedLockHolds } from '@shared/web-locks/shared-lock-holds.ts';
 
-import { resolveTabSessionChange } from './resolve-tab-session-change.ts';
+import { isSameAuthSession, resolveTabSessionChange } from './resolve-tab-session-change.ts';
 
 export namespace BrowserTabSession {
     export interface Input {
@@ -30,9 +29,9 @@ interface HeldSession {
 /**
  * The session this tab runs as, its pin, against the session the origin stores. Every send-time read of the session
  * goes through `read`, which stops the tab once when the stored session is no longer its own user's, and follows the
- * same user's newer one (D1135). The pin is set
- * by the tab's own login, and otherwise by its first read while unpinned; only its own login or end changes it. While
- * pinned, the tab holds its session's shared Web Lock, so another tab's login or end keeps the session's rows.
+ * same user's newer one (D1135). The pin is set by the tab's own login, and otherwise by a read while unpinned; only
+ * its own login or end, or a follow, changes it. While pinned, the tab holds its session's shared Web Lock, so another
+ * tab's login or end keeps the session's rows.
  */
 export class BrowserTabSession {
     readonly #input: BrowserTabSession.Input;
@@ -41,10 +40,8 @@ export class BrowserTabSession {
     );
     #state: BrowserTabSession.State = { kind: 'unpinned' };
     #held: HeldSession | undefined;
-    /** The session the tab last ended itself, which a read does not take up again; only its own login does. */
-    #endedKey: string | undefined;
-    /** The release of the hold a follow left behind, which a hold read waits for. */
-    #followReleased: Promise<void> = Promise.resolve();
+    /** The releases of the holds that later pins left behind, which a hold read waits for. */
+    #earlierHoldsReleased: Promise<void> = Promise.resolve();
 
     constructor(input: BrowserTabSession.Input) {
         this.#input = input;
@@ -58,20 +55,22 @@ export class BrowserTabSession {
         }
         const stored = this.#input.readStoredSession();
         if (state.kind === 'unpinned') {
-            this.#adopt(stored);
+            if (stored !== undefined) {
+                this.pin(stored);
+            }
             return stored;
         }
         const change = resolveTabSessionChange(state.session, stored);
-        if (change === 'keep') {
-            return stored;
+        if (change.kind === 'stop') {
+            this.#state = { kind: 'replaced', session: state.session };
+            this.#replaced.publishLatest(state.session);
+            return undefined;
         }
-        if (change === 'follow') {
-            this.#follow(stored!);
-            return stored;
+        if (change.kind === 'follow') {
+            // Quiet, as ruled: no auth change; the old session's unsent rows are no longer sent.
+            this.pin(change.session);
         }
-        this.#state = { kind: 'replaced', session: state.session };
-        this.#replaced.publishLatest(state.session);
-        return undefined;
+        return stored;
     }
 
     /** The session the tab runs as, or ran as before it stopped; undefined while unpinned. */
@@ -84,21 +83,29 @@ export class BrowserTabSession {
     }
 
     /**
-     * The tab's own login: it runs as `session` at once. Where it held another session, the answer settles once that
-     * hold is released; where it held none, there is nothing to wait for, so a login's notice stays in the same turn.
+     * The tab runs as `session` and holds it from this turn on, by its own login or by a follow, so a login's notice
+     * stays in the same turn. A hold of another session is let go; `readHeld` waits for that release.
      */
-    pin(session: AuthSession): Promise<void> | undefined {
-        return this.#startPin(session)?.release();
+    pin(session: AuthSession): void {
+        this.#state = { kind: 'pinned', session };
+        const earlier = this.#held;
+        if (earlier?.sessionId === session.sessionId) {
+            return;
+        }
+        const release = this.#input.holds?.startSharedHold(toAuthSessionHoldName(session.sessionId));
+        this.#held = release === undefined ? undefined : { sessionId: session.sessionId, release };
+        if (earlier) {
+            this.#earlierHoldsReleased = this.#earlierHoldsReleased.then(() => earlier.release());
+        }
     }
 
     /** The tab's own end of `session`: unpinned and the hold released, unless a later login pinned another. */
     async end(session: AuthSession): Promise<void> {
         const pinned = this.readPinned();
-        if (pinned === undefined || toAuthSessionKey(pinned) !== toAuthSessionKey(session)) {
+        if (pinned === undefined || !isSameAuthSession(pinned, session)) {
             return;
         }
         this.#state = { kind: 'unpinned' };
-        this.#endedKey = toAuthSessionKey(session);
         const held = this.#held;
         this.#held = undefined;
         await held?.release();
@@ -106,7 +113,7 @@ export class BrowserTabSession {
 
     /** Whether a tab of the origin holds the session; release this tab's own hold first to ask about the others. */
     async readHeld(sessionId: string): Promise<boolean> {
-        await this.#followReleased;
+        await this.#earlierHoldsReleased;
         return await this.#input.holds?.readHeld(toAuthSessionHoldName(sessionId)) ?? false;
     }
 
@@ -125,40 +132,6 @@ export class BrowserTabSession {
         };
         page.addEventListener('storage', changed);
         return () => page.removeEventListener('storage', changed);
-    }
-
-    /**
-     * The same user's newer session: the tab runs as it from now on, holds it, and lets go of the old session, whose
-     * unsent rows it no longer sends. Quiet, as ruled: no auth change; the next connect replaces the old connection.
-     */
-    #follow(stored: AuthSession): void {
-        const earlier = this.#startPin(stored);
-        if (earlier) {
-            this.#followReleased = this.#followReleased.then(() => earlier.release());
-        }
-    }
-
-    /** A read that finds the session the tab ended gone forgets it; until then the tab does not take it up again. */
-    #adopt(stored: AuthSession | undefined): void {
-        if (stored === undefined) {
-            this.#endedKey = undefined;
-        }
-        else if (toAuthSessionKey(stored) !== this.#endedKey) {
-            this.#startPin(stored);
-        }
-    }
-
-    /** Answers the hold the tab no longer needs, which the caller releases. */
-    #startPin(session: AuthSession): HeldSession | undefined {
-        this.#state = { kind: 'pinned', session };
-        this.#endedKey = undefined;
-        const earlier = this.#held;
-        if (earlier?.sessionId === session.sessionId) {
-            return undefined;
-        }
-        const release = this.#input.holds?.startSharedHold(toAuthSessionHoldName(session.sessionId));
-        this.#held = release === undefined ? undefined : { sessionId: session.sessionId, release };
-        return earlier;
     }
 }
 

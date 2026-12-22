@@ -362,8 +362,9 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
             });
             expect(reentryFired).toBe(true);
             expect(constructionConnected).toBe(true);
-            expect(connectedAtRefusal).toBe(true);
-            expect(receiptAtRefusal).toBe(originalReceipt);
+            // The emptied key stopped the tab (D1135), so it has disconnected by the refusal, whose error keeps the receipt.
+            expect(connectedAtRefusal).toBe(false);
+            expect(receiptAtRefusal).toBeUndefined();
             expect(completion?.rtcCapture).toEqual({ status: 'observed', value: originalReceipt });
             expect(facade.session()).toBeUndefined();
             expect.soft(result.ok, JSON.stringify(result)).toBe(false);

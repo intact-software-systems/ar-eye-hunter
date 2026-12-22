@@ -22,6 +22,7 @@ import { RELAY_DRAIN_PROMOTION_CAP_MS } from '@shared-web/browser/rooms/leave-ro
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import { requireEpoch, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { findGroupStateSnapshotByRef } from '@shared/repository/group-state-snapshots-repository.ts';
 
 import { toDrainingGroupSnapshot } from '../../shared-server/rallar-system/topology/rtc-topology-test-fixtures.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
@@ -219,6 +220,10 @@ describe('room entry through the browser facade and HTTP workflow', () => {
             seedRoomSnapshots([previous, cached]);
             const controller = new AbortController();
             const facade = createRallarFacade();
+            const authStates: RallarAuthState[] = [];
+            facade.auth.onChange((authState) => {
+                authStates.push(authState);
+            }, { emitCurrent: false });
             respond((request) => {
                 if (request.method === 'GET') {
                     if (interruption === 'cancelled') {
@@ -240,7 +245,11 @@ describe('room entry through the browser facade and HTTP workflow', () => {
                 joinedRoom: delayed
             });
 
-            expect(facade.rooms.current()).toBe(previous);
+            expect(findGroupStateSnapshotByRef(cached.group)?.causalRevision).toEqual(cached.causalRevision);
+            expect(findGroupStateSnapshotByRef(previous.group)).toBe(previous);
+            // Another account's session in the store stops the tab: it reads no session, so it shows no current room (D1135).
+            expect(facade.rooms.current()).toBe(interruption === 'cancelled' ? previous : undefined);
+            expect(authStates).toEqual(interruption === 'cancelled' ? [] : [{ authenticated: false, reason: 'replaced', session: undefined }]);
             expect(requests.filter(isAdmission)).toHaveLength(1);
             expect(requests.some((request) => request.url.includes('/previous/'))).toBe(false);
         }

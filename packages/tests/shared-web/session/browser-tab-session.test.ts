@@ -150,13 +150,17 @@ describe('the session a tab runs as (D1135)', () => {
         const next = { ...OWN, sessionId: 'session-3' };
         tab.store(next);
 
-        await tab.session.pin(next);
+        const pinnedInTheSameTurn = tab.session.pin(next);
 
+        // The tab's own hold read waits for the old hold's release.
+        const ownHeld = await tab.session.readHeld(OWN.sessionId);
         expect({
+            pinnedInTheSameTurn,
             read: tab.session.read(),
-            ownHeld: await tab.holds.readHeld(toAuthSessionHoldName(OWN.sessionId)),
+            ownHeld,
+            ownHeldByAnyTab: await tab.holds.readHeld(toAuthSessionHoldName(OWN.sessionId)),
             nextHeld: await tab.holds.readHeld(toAuthSessionHoldName(next.sessionId))
-        }).toEqual({ read: next, ownHeld: false, nextHeld: true });
+        }).toEqual({ pinnedInTheSameTurn: undefined, read: next, ownHeld: false, ownHeldByAnyTab: false, nextHeld: true });
     });
 
     it('releases its session at its own end and adopts the stored session after it', async () => {
@@ -170,36 +174,34 @@ describe('the session a tab runs as (D1135)', () => {
             .toEqual({ held: false, read: OTHER });
     });
 
-    it('does not take up again, by a read, the session it ended while that session is still stored', async () => {
+    it('runs as the session it ended again, holding it, when a later read finds it stored', async () => {
         const tab = createTab(OWN);
         tab.session.read();
-
         await tab.session.end(OWN);
 
         expect({ read: tab.session.read(), pinned: tab.session.readPinned(), held: await tab.holds.readHeld(toAuthSessionHoldName(OWN.sessionId)) })
-            .toEqual({ read: OWN, pinned: undefined, held: false });
-    });
-
-    it('takes up the session it ended again once a read found none stored', async () => {
-        const tab = createTab(OWN);
-        tab.session.read();
-        await tab.session.end(OWN);
-        tab.store(undefined);
-        tab.session.read();
-        tab.store(OWN);
-
-        expect({ read: tab.session.read(), pinned: tab.session.readPinned() }).toEqual({ read: OWN, pinned: OWN });
+            .toEqual({ read: OWN, pinned: OWN, held: true });
     });
 
     it('keeps running as a later login when an earlier session\'s end finishes', async () => {
         const tab = createTab(OWN);
         tab.session.read();
         tab.store(OTHER);
-        await tab.session.pin(OTHER);
+        tab.session.pin(OTHER);
 
         await tab.session.end(OWN);
 
         expect(tab.session.readPinned()).toEqual(OTHER);
+    });
+
+    it('keeps running as its session when an end names another user\'s whose ids join to the same key', async () => {
+        const own = { ...OWN, clientId: 'one:two', sessionId: 'three' };
+        const tab = createTab(own);
+        tab.session.read();
+
+        await tab.session.end({ ...OWN, clientId: 'one', sessionId: 'two:three' });
+
+        expect(tab.session.readPinned()).toEqual(own);
     });
 
     it('reads another tab\'s hold of a session', async () => {

@@ -184,7 +184,6 @@ export async function resetAuthSessionContractMocks(): Promise<void> {
         await import('@shared-web/browser/connection/browser-transport-runtime.ts')
     ).browserTransportRuntime.shutdown('test-reset');
     await endPageTabSession();
-    await forgetEndedPageTabSession();
     webLockNames.startFreshNames();
     vi.clearAllMocks();
     vi.useRealTimers();
@@ -192,13 +191,6 @@ export async function resetAuthSessionContractMocks(): Promise<void> {
     resetRtcTransportMocks();
     resetWebSocketTransportMocks();
     resetAuthAndEventHttpMocks();
-}
-
-/** The page's tab then reads none stored once, so it takes up the next test's session, even the same one, again. */
-async function forgetEndedPageTabSession(): Promise<void> {
-    const { browserTabSession } = await import('@shared-web/browser/session/browser-tab-session.ts');
-    mocks.readSession.mockReturnValueOnce(undefined);
-    browserTabSession.read();
 }
 
 function resetSessionAndRoomMocks(): void {
@@ -212,8 +204,11 @@ function resetSessionAndRoomMocks(): void {
         serverClock: createDefaultBrowserServerClockFixture(),
         checkpoints: []
     }));
-    mocks.clearSession.mockImplementation(() => undefined);
     mocks.readSession.mockReturnValue(mocks.ctx.session);
+    // As the page's storage does: a cleared session is no longer read.
+    mocks.clearSession.mockImplementation(() => {
+        mocks.readSession.mockReturnValue(undefined);
+    });
     mocks.logoutFromApi.mockResolvedValue({ loggedOut: true });
     mocks.deleteBrowserALRuntimeEntriesForSession.mockResolvedValue({
         dbNames: ['rallar-al-runtime:rallar-server:default'],
