@@ -24,10 +24,10 @@ One tab of a session is connected at a time, and only while it is visible.
 `transport/use-arena-connection-session-lifecycle.ts` answers the two ends the
 platform does not repair (D1158):
 
-- The page was hidden, frozen or offline for too long. The arena stays, not drawn,
-  and shared-web's `startRejoinAfterSuspension` enters it again once the page is
-  visible and online. If the arena is gone, a notice says so. If every attempt fails, the
-  player is asked.
+- The page was hidden, frozen or offline for too long. The last frame of the arena
+  stays, and shared-web's `startRejoinAfterSuspension` enters it again once the
+  page is visible and online. If the arena is gone, a notice says so. If every
+  attempt fails, the player is asked.
 - Another visible tab took the connection. The page leaves its arena, closes the
   operations panels, whose own reads would connect it again, and shows
   `arena-ui/arena-disconnection-notice.tsx` until its player presses Reconnect.

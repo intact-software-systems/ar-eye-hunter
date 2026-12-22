@@ -3,7 +3,6 @@ import {
     arenaRoomRef,
     ArenaRuntimeTestHarness,
     emitSocketLifecycle,
-    mockMatch,
     mockRallar,
     waitForState
 } from './arena-runtime-test-harness.ts';
@@ -139,7 +138,7 @@ describe('an arena tab the platform disconnected', () => {
         expect(arena.current?.connectionState).toBe('replaced');
         expect(arena.current?.roomId).toBeUndefined();
         expect(arena.current?.arenaSnapshot).toBeUndefined();
-        expect(mockMatch.stop).toHaveBeenCalled();
+        expect(arena.current?.networkEnabled).toBe(false);
         await setVisibility('hidden');
         await setVisibility('visible');
         expect(arena.current?.connectionState).toBe('replaced');
