@@ -15,7 +15,7 @@ import * as heartbeat from '@shared-web/browser/session/browser-session-heartbea
 import * as stateSnapshots from '@shared-web/browser/state-read/refresh-state-snapshots.ts';
 import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
 import type { ApiConfigResponse } from '@shared/api/api-config.ts';
-import { clearSession, writeSession } from '@shared/api/auth.ts';
+import { clearSession, readSession, writeSession } from '@shared/api/auth.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import '../../setup-browser-indexeddb.ts';
@@ -64,7 +64,7 @@ beforeEach(() => {
     });
     writeSession(session);
     configureApiClient({ apiBaseUrl: 'https://first.test' });
-    runtime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
+    runtime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD, readSession });
     requests.length = 0;
     serverNowEpochMs = () => Date.now();
     iceResponse = async () => Response.json({ iceServers: [], expiresAtEpochMs: 20_000 });

@@ -1,6 +1,7 @@
 import type { ALBrowserLocks } from '../alm/storage/al-browser-locks.ts';
 import { Either } from '../resilience/Either.ts';
 import type { Timers } from '../resilience/timers.ts';
+import type { SharedLockHolds } from '../web-locks/shared-lock-holds.ts';
 import type { SigningKeyPair } from './ecdsa-p256-signature.ts';
 import type {
     DurablePublicationKeyStore,
@@ -10,14 +11,10 @@ import type {
 import { SessionKeyPairChannel } from './session-key-pair-channel.ts';
 
 export namespace TabSharedPublicationKeyStore {
-    /** The parts of the Web Locks API a session's pages settle its pair under. */
-    export interface Locks {
+    /** The parts of the Web Locks API a session's pages settle its pair under: its shared holds mark the unstored pair. */
+    export interface Locks extends SharedLockHolds {
         /** One page of the session at a time settles on a pair no live page answered. */
         readonly exclusive: ALBrowserLocks;
-        /** Whether a page of this origin holds the named lock. */
-        readHeld(name: string): Promise<boolean>;
-        /** Holds the named lock, shared with every other holder, until the answered release runs or the page closes. */
-        startSharedHold(name: string): () => void;
     }
 
     export interface Input {
