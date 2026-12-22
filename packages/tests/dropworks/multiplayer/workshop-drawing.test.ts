@@ -37,6 +37,7 @@ class FakeRoom implements RoomCheckpointOperations {
         expect(save.expectedRevision).toBe(this.saved?.revision ?? 0);
         await this.gate;
         if (!this.answers) {
+            signal?.throwIfAborted();
             await new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
         }
         const saved = { revision: save.expectedRevision + 1, value: save.value };
