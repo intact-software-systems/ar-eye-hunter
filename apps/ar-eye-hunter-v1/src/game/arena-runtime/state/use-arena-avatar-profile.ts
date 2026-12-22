@@ -21,7 +21,7 @@ import { isCurrentArenaSpectator } from '../arena-participation.ts';
 const BROWSER_RALLAR_AI_CONFIG = resolveArenaBrowserAiConfig();
 
 interface ArenaAvatarProfileInput {
-    readonly arenaSnapshotRef: RefObject<ArenaSnapshot | undefined>;
+    readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly localAvatarProfileRef: RefObject<AvatarProfile | undefined>;
     readonly networkGenerationRef: RefObject<number>;

@@ -48,10 +48,10 @@ interface ArenaStateAcceptanceInput extends Pick<ArenaMatchDelivery, 'publishMat
     readonly arenaMatchRef: RefObject<
         Pick<ArenaRallarGameMatchHandle, 'publishEvent' | 'publishSnapshot' | 'status'> | undefined
     >;
-    readonly arenaSnapshotRef: RefObject<ArenaSnapshot | undefined>;
+    readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     readonly roomIdRef: RefObject<string | undefined>;
     readonly setActiveEvent: Dispatch<SetStateAction<ArenaEvent | undefined>>;
-    readonly setArenaSnapshot: Dispatch<SetStateAction<ArenaSnapshot | undefined>>;
+    readonly setArenaSnapshot: (snapshot: ArenaSnapshot | undefined) => void;
     readonly setPickupAcceptances: Dispatch<SetStateAction<readonly PickupAccepted[]>>;
     readonly setRemoteEvents: Dispatch<SetStateAction<readonly ArenaEvent[]>>;
     readonly setRemotePlayerHits: Dispatch<SetStateAction<readonly PlayerHitAccepted[]>>;
@@ -180,8 +180,7 @@ async function acceptArenaMatchStart(
         return;
     }
     const snapshot = toArenaSnapshot(result.state, current?.roomId ?? roomId, nowEpochMs);
-    input.arenaSnapshotRef.current = snapshot;
-    input.setArenaSnapshot((current) => isCurrentOwner() ? snapshot : current);
+    input.setArenaSnapshot(snapshot);
     publishAcceptedArenaEvents(input, snapshot, isCurrentOwner);
     await input.publishMatchLifecycleOutput(match, {
         protocol: GAME_PROTOCOL,
@@ -253,8 +252,7 @@ async function acceptArenaRematch(
     const isCurrentOwner = () =>
         isCurrent() && input.arenaMatchRef.current === match && input.roomIdRef.current === roomId;
     const snapshot = toArenaSnapshot(accepted.state, roomId, nowEpochMs);
-    input.arenaSnapshotRef.current = snapshot;
-    input.setArenaSnapshot((current) => isCurrentOwner() ? snapshot : current);
+    input.setArenaSnapshot(snapshot);
     if (accepted.acceptedMatch) {
         publishAcceptedArenaEvents(input, snapshot, isCurrentOwner);
         await input.publishMatchLifecycleOutput(match, {
@@ -269,22 +267,20 @@ async function acceptArenaRematch(
 }
 
 function projectAcceptedArenaState(input: ArenaStateAcceptanceInput, projection: ArenaAcceptedStateProjection): void {
-    input.setArenaSnapshot((previous) => {
-        if (
-            !projection.isCurrent() || !previous ||
-            (previous.roomId !== undefined && previous.roomId !== projection.roomId)
-        ) {
-            return previous;
-        }
-        const next = toArenaSnapshot(
-            projection.apply(hydrateArenaSnapshot(previous)),
-            previous.roomId ?? projection.roomId,
-            projection.nowEpochMs
-        );
-        input.arenaSnapshotRef.current = next;
-        publishAcceptedArenaEvents(input, next, projection.isCurrent);
-        return next;
-    });
+    const previous = input.arenaSnapshotRef.current;
+    if (
+        !projection.isCurrent() || !previous ||
+        (previous.roomId !== undefined && previous.roomId !== projection.roomId)
+    ) {
+        return;
+    }
+    const next = toArenaSnapshot(
+        projection.apply(hydrateArenaSnapshot(previous)),
+        previous.roomId ?? projection.roomId,
+        projection.nowEpochMs
+    );
+    input.setArenaSnapshot(next);
+    publishAcceptedArenaEvents(input, next, projection.isCurrent);
 }
 
 function publishAcceptedArenaEvents(

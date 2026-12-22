@@ -36,6 +36,7 @@ import { toDirectorAppointment } from '../shared-web/director-group-snapshot-fix
 import { createDirectorRelayPage, type DirectorRelayPage } from '../shared-web/director/director-relay-page-fixture.ts';
 import { settleTurns } from '../shared-web/messages/edge-order/edge-order-page-fixture.ts';
 import { createGameRoomStateFixture } from '../shared-web/rallar-game-room-state-fixture.ts';
+import { createLiveArenaSnapshotFixture } from './live-arena-snapshot-fixture.ts';
 
 /**
  * Two AR Eye pages in one room, each with its own Rallar session, director relay and messaging stack, and each running
@@ -875,7 +876,7 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
         '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-state-recovery.ts'
     );
     vi.doUnmock('@shared-web/browser/rallar.ts');
-    const arenaSnapshotRef: { current: ArenaSnapshot | undefined; } = { current: undefined };
+    const live = createLiveArenaSnapshotFixture(undefined);
     const arenaMatchRef: { current: ArenaRallarGameMatchHandle | undefined; } = { current: undefined };
     const roomIdRef = { current: ROOM_REF.groupId as string | undefined };
     const network = new AbortController();
@@ -888,10 +889,9 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
         setError: ignore,
         nowMs: () => Date.now(),
         arenaMatchRef,
-        arenaSnapshotRef,
+        ...live,
         roomIdRef,
         setActiveEvent: ignore,
-        setArenaSnapshot: ignore,
         setPickupAcceptances: ignore,
         setRemoteEvents: ignore,
         setRemotePlayerHits: ignore,
@@ -899,7 +899,7 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
     };
     const appointmentInput = {
         arenaMatchRef,
-        arenaSnapshotRef,
+        arenaSnapshotRef: live.arenaSnapshotRef,
         offerAnswers,
         stateRecovery,
         isCurrentNetworkGeneration: () => !network.signal.aborted,
@@ -927,13 +927,12 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
             acceptDirectorOutput: ignore,
             nowMs: () => Date.now(),
             arenaMatchRef,
-            arenaSnapshotRef,
+            ...live,
             offerAnswers,
             stateRecovery,
             isCurrentNetworkGeneration: () => true,
             roomIdRef,
             setActiveEvent: ignore,
-            setArenaSnapshot: ignore,
             setRemoteEvents: ignore
         },
         1,
@@ -945,7 +944,7 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
     const page: ArenaPage = {
         relay,
         match,
-        arenaSnapshotRef,
+        arenaSnapshotRef: live.arenaSnapshotRef,
         roomIdRef,
         network,
         directorStatuses,

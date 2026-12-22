@@ -34,6 +34,7 @@ import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/g
 import { createPlayerPoseFixture } from './player-pose-fixture.ts';
 
 const GUEST = 'peer-b';
+const OTHER_PLAYER = 'peer-1';
 const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean; };
 
 const arena = new ArenaRuntimeTestHarness();
@@ -80,6 +81,22 @@ describe('a change the director accepts between a commit and that commit\'s effe
         expect(published).toBe(false);
         expect(isGuestReady(committed.at(-1))).toBe(false);
     });
+
+    it('is kept together with a pose frame received just before it', async () => {
+        await mountDirectorWithReadyGuest();
+
+        const committed = await runAtCommits([
+            () => {
+                receivePoseFrame(OTHER_PLAYER);
+                receiveGuestCancel();
+            },
+            () => receiveGuestPose(4)
+        ]);
+
+        const last = committed.at(-1);
+        expect(isGuestReady(last)).toBe(false);
+        expect(last?.players.map((player) => player.sessionId)).toContain(OTHER_PLAYER);
+    });
 });
 
 async function mountDirectorWithReadyGuest(): Promise<void> {
@@ -122,6 +139,24 @@ function receiveGuestPose(seq: number): void {
         protocol: 'ar-eye-hunter.v1',
         kind: 'player-pose-intent',
         pose: createPlayerPoseFixture(GUEST, seq, Date.now())
+    }));
+}
+
+function receivePoseFrame(sessionId: string): void {
+    void readMatchConfig().onLive?.(createRallarGameEnvelope({
+        protocol: 'ar-eye-hunter.v1',
+        kind: 'live',
+        roomRef: arenaRoomRef,
+        senderId: session.sessionId,
+        senderGenerationId: `generation-${session.sessionId}`,
+        seq: 1,
+        directorEpoch: 1,
+        sentAtEpochMs: Date.now(),
+        payload: {
+            protocol: 'ar-eye-hunter.v1' as const,
+            kind: 'director-pose-frame' as const,
+            poses: [createPlayerPoseFixture(sessionId, 1, Date.now())]
+        }
     }));
 }
 

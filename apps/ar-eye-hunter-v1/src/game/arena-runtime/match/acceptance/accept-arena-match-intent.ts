@@ -167,8 +167,7 @@ async function acceptArenaPlayerHitIntent(owner: ArenaIntentOwner, intent: Playe
         previous.roomId ?? roomId,
         nowEpochMs
     );
-    input.arenaSnapshotRef.current = snapshot;
-    input.setArenaSnapshot((current) => isCurrentArenaIntentOwner(owner) ? snapshot : current);
+    input.setArenaSnapshot(snapshot);
     input.acceptPlayerHit(result.acceptedHit, () => isCurrentArenaIntentOwner(owner));
     await match.publishEvent({
         protocol: GAME_PROTOCOL,
@@ -200,8 +199,7 @@ async function acceptArenaPickupIntent(owner: ArenaIntentOwner, intent: PickupIn
         previous.roomId ?? roomId,
         nowEpochMs
     );
-    input.arenaSnapshotRef.current = snapshot;
-    input.setArenaSnapshot((current) => isCurrentArenaIntentOwner(owner) ? snapshot : current);
+    input.setArenaSnapshot(snapshot);
     input.acceptPickup(result.acceptedPickup, () => isCurrentArenaIntentOwner(owner));
     await match.publishEvent({
         protocol: GAME_PROTOCOL,
