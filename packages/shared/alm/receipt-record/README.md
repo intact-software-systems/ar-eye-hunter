@@ -394,7 +394,8 @@ sends of those two bullets each state one, so they take the ordered inbound path
   second from one sender at +0 and +5 ms, and fell behind at 30 a second at +5 ms (the manual suite
   `packages/tests/shared-server/integration/postgres/edge-order-measurement/`, run on `main` on 2026-11-27, with no
   browser).
-- **A batch stops handing on at half its lease.** A claim's work row stays reserved until its batch ends. Before #1203
+- **A batch stops handing on at half its lease.** A claim's work row stays reserved until its batch ends, or until the renewal that would let the finished claim
+  lapse releases it (D1138). Before #1203
   a batch that ran longer than its 10 s lease let another instance claim the rows it completed early: an ordered one
   read `completed` and was not dispatched again, an unordered one was handed to the application a second time. The work
   loop now renews every claim it holds at half the lease, so that takes a renewal that is missed or loses

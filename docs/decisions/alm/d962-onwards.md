@@ -7139,13 +7139,16 @@ option texts were the drafted options with their costs. The shortened wording sh
     read the row back (`readEntry`): still reserved exactly as last renewed, it was refused for
     its row's end and is released and counted completed; anything else, it is lost and counted
     lost, with no write. The diagnostics test the option named is unchanged.
-  - Where the build differs from the disclosure's words "no new row, caller or path": the write
-    is the same `releaseAll` of the same rows, and its caller is a new function,
+  - Where the build differs from the first question's words "no new row, caller or path": the
+    write is the same `releaseAll` of the same rows, and its caller is a new function,
     `ALWorkClaimLeases.releaseLapsing`, which `npm run check:direct-writes` reported unregistered.
-    The registry gained one `downstream-work` caller entry and its review pin for it, beside
-    `ALWorkClaimLeases.renew`; no store's entry or review changed, and `alm-receipt-record` stays
-    `under-review`. The read-back is a read. Both were reported to the coordinating session on
-    2026-12-22.
+    That was put to the maintainer as a second question the same day, by the coordinating session
+    on a card; the registry rows hold it word for word with its three options ("Approve the caller
+    as built (Recommended)", "Keep the loop as the only release caller", "Withdraw the write").
+    The maintainer's answer: "Approve the caller as built (Recommended)". The registry gained one
+    `downstream-work` caller entry and its review pin for it, beside `ALWorkClaimLeases.renew`; no
+    store's review changed, and `alm-receipt-record` stays `under-review`. The read-back is a
+    read.
   - Not spelled out by the ruling and built so: a release the store does not answer at a renewal
     leaves the claims held, is reported once, and is written again a tenth of a lease later, or
     by the batch's end if that comes first; a grouped claim whose attempt threw is owed the

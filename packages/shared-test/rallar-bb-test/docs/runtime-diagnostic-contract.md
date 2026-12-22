@@ -1203,7 +1203,7 @@ publication succeed. The event's `data` is the event itself:
   opaque number: `selectionDurationMs` (the page read and every eligibility read
   it made), `claimDurationMs` (the port's reservation of the rows that read
   cleared), `runDurationMs` (every claim's own work, summed) and
-  `releaseDurationMs` (the one release flush that ended the batch, the exhaustion
+  `releaseDurationMs` (the one release flush that ended the batch, with any release a renewal wrote for a finished claim that would have lapsed and the row reads before it, which can overlap `runDurationMs`, the exhaustion
   sweep's finalizations included in it; a retained claim settles serially after the
   batch and is released outside this flush, so it adds nothing to the figure).
   `queueWaitMs` is the fifth, and it is not a phase: it is how
