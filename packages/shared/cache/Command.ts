@@ -1,6 +1,7 @@
 import { CircuitBreaker } from '../resilience/circuit-breaker.ts';
 import { RateLimiter } from '../resilience/rate-limiter.ts';
 import { sleepWithAbortReason } from '../resilience/timing/sleep-with-abort-reason.ts';
+import { toError } from '../resilience/to-error.ts';
 
 export type LoanedValueSupplier<T> = (
     signal?: AbortSignal
@@ -26,7 +27,7 @@ export interface CommandOptions<T> {
     rateLimiter?: RateLimiter;
     shouldRetry?: (error: unknown, attempt: number) => boolean;
     /** The wait before a retry; without it, or at 0, the next attempt starts at once. `timeoutMs` does not count it. */
-    retryDelayMs?: (error: unknown, attempt: number) => number;
+    retryDelayMs?: (error: Error, attempt: number) => number;
     hooks?: CommandHooks<T>;
 }
 
@@ -166,7 +167,7 @@ export class Command<T> {
                     if (!retry) {
                         break;
                     }
-                    await this.waitBeforeRetry(retryDelayMs(error, attempt), signal);
+                    await this.waitBeforeRetry(retryDelayMs(toError(error), attempt), signal);
                 }
             }
 

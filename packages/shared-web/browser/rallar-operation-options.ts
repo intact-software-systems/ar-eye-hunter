@@ -101,7 +101,7 @@ export function toRallarCommandOptions<T>(
     if (options.maxAttempts !== undefined) {
         commandOptions.maxAttempts = options.maxAttempts;
         commandOptions.retryDelayMs = (error, attempt) =>
-            computeRateLimitRetryDelayMs({ error: toError(error), attempt, random: Math.random(), nowMs: Date.now() });
+            computeRateLimitRetryDelayMs({ error, attempt, random: Math.random(), nowMs: Date.now() });
     }
     if (options.shouldRetry) {
         const shouldRetry = options.shouldRetry;
