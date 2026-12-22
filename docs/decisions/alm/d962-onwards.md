@@ -7631,3 +7631,41 @@ option texts were the drafted options with their costs. The shortened wording sh
   (`npm run perf:alm:receipt-end`).
 - Source: the maintainer in person, 2026-12-22, by four question cards of the coordinating session,
   relayed by it; #1232.
+
+### D1166
+
+- Date: 2026-12-22
+- Status: In force
+- Question: an RTC message's deadline is made on the server's clock and was compared with the
+  device's own clock in the RTC data channel, so a page whose clock runs fast by a message's
+  lifetime sent nothing over RTC and forwarded nothing for others. When should this be fixed?
+- Options: "Own PR now (Recommended)": "Failing test first, then the check uses the server's clock,
+  relays included. It also covers the fallback mode and searches for other deadlines checked on the
+  device's clock. Counted as open for ALM 1.0 until merged."; "State it as a limit": "The limits
+  page says device clocks must not run fast by more than a message's lifetime. No code; players with
+  a wrong clock stay silent in games."; "Not now": "Recorded in the backlog, not required for 1.0."
+- Decision: "Own PR now (Recommended)".
+- Reason, as the question or the chosen option gives it: the option's own text above.
+- As built, a data channel is given two clocks and has no default for either. A send's deadline is
+  judged by the latest time it can be on the server, the platform's rule for expiry, unchanged: for
+  a new send, for one that waits in the channel's queue, and again before it leaves that queue. A
+  wait's `maxAgeMs` is not a deadline but elapsed time, and stays on the device's clock.
+- As built, without a calibrated server time a send that has a deadline is refused as `closed`,
+  never as `expired`, and one that waits is ended the same way when it is next judged; a send
+  without a deadline is not affected. In a browser the loss of the server time ends the connection.
+- As built, a device clock that jumps while a message waits changes nothing about its deadline. It
+  can still end or prolong a wait that `maxAgeMs` limits.
+- Also corrected here, the same mixing of clocks: a replaced room layout is dated by the server's
+  clock, which its overlap was already judged by (a device 20 s off lost the overlap whole, in
+  Chromium); and `messages.readUsage()` reads the session's memory bound at the server's time (on a
+  fast device the read released admissions that were still held). Other comparisons the search
+  found, in the games and on the server, are listed in the pull request and not changed.
+- Code and tests: `packages/shared/webrtc/qrtc-data-channel.ts` (`QRtcDataChannel.Clocks`),
+  `packages/shared/webrtc/rtc-data-channel-send-queue.ts`,
+  `packages/shared/webrtc/rtc-send-rejection.ts`,
+  `packages/shared-web/browser/connection/initialise-browser-middleware.ts`;
+  `packages/tests/shared/webrtc/rtc-send-deadline-clock.test.ts`,
+  `tests/playwright/rallar-black-box/full-stack-device-clock-skew.spec.ts`
+  (`npm run test:rallar:full-stack:memory`).
+- Source: the maintainer in person, 2026-12-22, by a question card of the coordinating session,
+  relayed by it; #1249.

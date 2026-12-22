@@ -41,6 +41,8 @@ const pageUrl = '/@fs' + fileURLToPath(new URL('../../../examples/room-scoreboar
 const MESSAGE_TTL_MS = 5_000;
 /** More than the lifetime, so a deadline judged by the skewed clock has passed before the first send. */
 const SKEW_MS = 6_000;
+/** More than the 15 s for which a replaced room layout stays routable. */
+const OVERLAP_SKEW_MS = 20_000;
 /** A tree of three members with at most two neighbors each is a path: one end's message reaches the other by a relay. */
 const PATH_TOPOLOGY = { topologyKind: 'tree', degreeLimit: 2, meshParamK: 1 } as const;
 
@@ -62,9 +64,12 @@ test('a device clock that is wrong by more than a message lifetime loses no RTC 
         ];
         // The room must first have settled on its default full mesh, or a half-joined room would pass for the path.
         await waitForNeighborCounts(members, [2, 2, 2]);
+        await setSkew(members, -OVERLAP_SKEW_MS);
         await owner.evaluate(({ shapeRoom }, topology) => shapeRoom(topology), PATH_TOPOLOGY);
         const path = toRoomPath(members, await waitForNeighborCounts(members, [1, 1, 2]));
         // For a while after the reshape a sender still sends over the replaced full mesh as well.
+        expect(await sendNotice(path, 'overlap', 'rtc')).toEqual({ state: 'acknowledged', rtcHops: 2 });
+        await setSkew(members, 0);
         await expect.poll(
             () => sendNotice(path, 'control', 'rtc'),
             { timeout: 30_000 }
@@ -77,7 +82,7 @@ test('a device clock that is wrong by more than a message lifetime loses no RTC 
                 for (const skewed of ['sender', 'relay'] as const) {
                     const marker = `${strategy}, ${skewed} ${skewMs > 0 ? 'fast' : 'slow'}`;
                     // The clock moves while the page is connected, as when a device corrects its time.
-                    await setSkew(path[skewed], skewMs);
+                    await setSkew([path[skewed]], skewMs);
                     const outcome = await sendNotice(path, marker, strategy);
                     outcomes[marker] = {
                         ...outcome,
@@ -90,7 +95,7 @@ test('a device clock that is wrong by more than a message lifetime loses no RTC 
                         relay: ['rtc'],
                         farRecipient: ['rtc']
                     };
-                    await setSkew(path[skewed], 0);
+                    await setSkew([path[skewed]], 0);
                 }
             }
         }
@@ -105,10 +110,12 @@ async function sendNotice(path: RoomPath, marker: string, strategy: NoticeStrate
     return await path.sender.evaluate(({ send }, input) => send(input), { marker, strategy, ttlMs: MESSAGE_TTL_MS });
 }
 
-async function setSkew(member: Member, skewMs: number): Promise<void> {
-    await member.evaluate((_member, skew) => {
-        window.deviceClockSkewMs = skew;
-    }, skewMs);
+async function setSkew(members: readonly Member[], skewMs: number): Promise<void> {
+    await Promise.all(members.map((member) =>
+        member.evaluate((_member, skew) => {
+            window.deviceClockSkewMs = skew;
+        }, skewMs)
+    ));
 }
 
 async function readCarriers(member: Member, marker: string): Promise<readonly string[]> {
@@ -145,14 +152,12 @@ async function openMember({ page, user, roomRef, createsRoom }: OpenMemberInput)
     await page.addInitScript(() => {
         window.deviceClockSkewMs = 0;
         const SystemDate = Date;
-        globalThis.Date = class extends SystemDate {
-            constructor(...values: []) {
-                super(...(values.length > 0 ? values : [SystemDate.now() + window.deviceClockSkewMs] as unknown as []));
-            }
-            static override now(): number {
-                return SystemDate.now() + window.deviceClockSkewMs;
-            }
-        } as DateConstructor;
+        const readDeviceEpochMs = () => SystemDate.now() + window.deviceClockSkewMs;
+        globalThis.Date = new Proxy(SystemDate, {
+            construct: (target, values) =>
+                Reflect.construct(target, values.length > 0 ? values : [readDeviceEpochMs()]),
+            get: (target, key) => key === 'now' ? readDeviceEpochMs : Reflect.get(target, key)
+        });
     });
     await page.goto(pageUrl);
     return await page.evaluateHandle(async ({ packagesUrl, roomRef, createsRoom, apiBaseUrl, username, password }) => {

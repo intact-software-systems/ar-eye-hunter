@@ -640,7 +640,11 @@ function initialiseBrowserRuntimeStores(
     storage: BrowserRuntimeStorageInput
 ): BrowserALStorageAvailability {
     const { diagnosticsPorts, runtimeStorage, serverClock } = storage;
-    initialiseBrowserCacheRepositories();
+    // The earliest server time it can be, so that an overlap never opens in the future of the clock that judges it. A
+    // layout can still arrive after the clock ended; the frozen work clock dates it, and no transport reads it then.
+    initialiseBrowserCacheRepositories(() =>
+        serverClock.readWindow().right?.earliestEpochMs ?? serverClock.readWorkEpochMs()
+    );
     const storageAvailability = configureBrowserALRuntimeStores(sessionId, {
         scope,
         diagnosticsPorts,
