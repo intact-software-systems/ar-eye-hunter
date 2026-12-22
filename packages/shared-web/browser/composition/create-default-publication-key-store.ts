@@ -17,6 +17,7 @@ import type {
 } from '@shared/signature/publication-key-store.ts';
 import type { SessionKeyPairChannel } from '@shared/signature/session-key-pair-channel.ts';
 import { TabSharedPublicationKeyStore } from '@shared/signature/tab-shared-publication-key-store.ts';
+import { readSharedLockHolds } from '@shared/web-locks/shared-lock-holds.ts';
 
 const PUBLICATION_KEY_DB_NAME = 'rallar-publication-keys';
 const PUBLICATION_KEY_STORE_NAME = 'session-key-pairs';
@@ -52,27 +53,16 @@ function openPublicationKeyChannelPort(name: string): SessionKeyPairChannel.Port
 }
 
 /**
- * The page's `navigator.locks`: its exclusive locks as ALM reads them, its shared holds and its query. A hold ends when
- * its page closes; a hold the runtime refuses marks nothing, as in a runtime without Web Locks.
+ * The page's `navigator.locks`: its exclusive locks as ALM reads them, and its shared holds with their query. A hold
+ * ends when its page closes; a hold the runtime refuses marks nothing, as in a runtime without Web Locks.
  */
 function readPublicationKeyLocks(): TabSharedPublicationKeyStore.Locks | undefined {
     const exclusive = readALBrowserLocks();
-    const locks = globalThis.navigator?.locks;
-    if (exclusive === undefined || typeof locks?.query !== 'function') {
+    const holds = readSharedLockHolds();
+    if (exclusive === undefined || holds === undefined) {
         return undefined;
     }
-    return {
-        exclusive,
-        readHeld: async (name) => {
-            const { held = [] } = await locks.query();
-            return held.some((lock) => lock.name === name);
-        },
-        startSharedHold: (name) => {
-            const hold = Promise.withResolvers<void>();
-            locks.request(name, { mode: 'shared' }, async () => await hold.promise).catch(() => {});
-            return () => hold.resolve();
-        }
-    };
+    return { exclusive, readHeld: holds.readHeld, startSharedHold: holds.startSharedHold };
 }
 
 /**

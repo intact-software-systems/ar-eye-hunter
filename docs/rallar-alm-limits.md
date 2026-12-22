@@ -332,6 +332,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws` and `rtc`; in-memory (volatile) lanes; a cluster, and a reloaded page.
   - Removed by: Nothing planned.
   - Source: [inbound README, dedup retention](../packages/shared/alm/inbound/README.md#dedup-retention); #1018's review. [S7]
+- **Open: added by #1222.** When the same user logs in again in a second tab, the first tab follows quietly to the new session, and the messages it had not yet sent are never sent: they are stored under the old session, and the first tab deletes them itself at its next connect or disconnect, unless another open tab still runs as the old session, in which case they stay until that tab closes or they expire. Nothing tells the application. An application that must not lose them sends them again after the tab connects as the new session. On `main` they are lost too, earlier: the second tab's login deletes them. Ruled by the maintainer on 2026-12-22 ([D1135](decisions/alm/d962-onwards.md#d1135)): "Keep, state as a limit (Recommended)". Not picked: "Carry them over, separate PR", "Carry them over in #1222".
+  - Applies to: Every carrier; the unsent messages of a browser tab whose user logs in again in another tab of the same browser.
+  - Removed by: Nothing planned. Carrying the unsent messages over to the new session can be queued later.
+  - Source: "follows the same user's newer session quietly, reconnecting as it at the next connect" and "keeps the old session's rows when it follows while another tab still runs as the old session" in [`browser-auth-session-cleanup.test.ts`](../packages/tests/shared-web/session/browser-auth-session-cleanup.test.ts); [D1135](decisions/alm/d962-onwards.md#d1135); #1222.
 
 ## Receipts
 
@@ -927,7 +931,8 @@ who looks for it finds where it went.
 Each line names the open pull request and the entries on this page it changes. None of them is on
 `main`.
 
-None now.
+- #1222 adds one entry under [Delivery and repeats](#delivery-and-repeats): the unsent messages of a
+  tab that follows the same user's new login are never sent.
 
 Merged and changing no entry here: #999, the `message-end-stored` outbound diagnostic (D790),
 which the `durable-takeover` owner waits on after its cancel, #998 (lane recipes wait on

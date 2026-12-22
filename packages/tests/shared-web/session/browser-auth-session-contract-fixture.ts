@@ -7,6 +7,8 @@ import { DEFAULT_RTC_DATA_CHANNEL_LANE_ID, type WebRtcConnectionService } from '
 import { installGroupSnapshotRepositoryMocks } from '../auth-session-contract-fixtures.ts';
 import type * as ContractModules from '../auth-session-contract-modules.ts';
 import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
+import { endPageTabSession } from './end-page-tab-session.ts';
+import { installPerTestWebLockNames } from './per-test-web-lock-names.ts';
 
 const rtcCaptureReceipt = await vi.hoisted(async () => (await import('../rtc/browser-rtc-capture-fixture.ts')).createBrowserRtcCaptureReceiptFixture());
 
@@ -80,6 +82,8 @@ const mocks = await vi.hoisted(async () => {
         getAllGroupStateSnapshots: vi.fn<ContractModules.GroupStateSnapshotsRepository['getAllGroupStateSnapshots']>()
     };
 });
+
+const webLockNames = installPerTestWebLockNames();
 
 export function readAuthSessionContractMocks(): typeof mocks {
     return mocks;
@@ -179,6 +183,8 @@ export async function resetAuthSessionContractMocks(): Promise<void> {
     (
         await import('@shared-web/browser/connection/browser-transport-runtime.ts')
     ).browserTransportRuntime.shutdown('test-reset');
+    await endPageTabSession();
+    webLockNames.startFreshNames();
     vi.clearAllMocks();
     vi.useRealTimers();
     resetSessionAndRoomMocks();
@@ -198,8 +204,11 @@ function resetSessionAndRoomMocks(): void {
         serverClock: createDefaultBrowserServerClockFixture(),
         checkpoints: []
     }));
-    mocks.clearSession.mockImplementation(() => undefined);
     mocks.readSession.mockReturnValue(mocks.ctx.session);
+    // As the page's storage does: a cleared session is no longer read.
+    mocks.clearSession.mockImplementation(() => {
+        mocks.readSession.mockReturnValue(undefined);
+    });
     mocks.logoutFromApi.mockResolvedValue({ loggedOut: true });
     mocks.deleteBrowserALRuntimeEntriesForSession.mockResolvedValue({
         dbNames: ['rallar-al-runtime:rallar-server:default'],

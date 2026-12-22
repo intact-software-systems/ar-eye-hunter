@@ -1,6 +1,6 @@
+import { browserTabSession } from '@shared-web/browser/session/browser-tab-session.ts';
 import { AL_TRACE_ID_HTTP_HEADER, decodeALTraceId, newALTraceId } from '@shared/al-contracts/trace/al-trace-id.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
-import { readSession } from '@shared/api/auth.ts';
 import { throwRallarValidation } from '@shared/api/rallar-validation.ts';
 
 import { ApiHttpError, type ApiHttpMethod } from './http-error.ts';
@@ -22,14 +22,17 @@ export interface SendApiHttpRequestInput<TRequest> {
     readonly method: ApiHttpMethod;
     /** Required by POST and PUT; absent, the request has no body. */
     readonly body: TRequest | undefined;
-    /** Absent, the request reads the stored session and has no abort signal. */
+    /** Absent, the request reads the session the page's tab runs as and has no abort signal. */
     readonly options: ApiRequestOptions | undefined;
 }
 
-/** The session a request authenticates as: an absent `authSession` reads the stored session; `null` is none. */
+/**
+ * The session a request authenticates as: an absent `authSession` reads the session the page's tab runs as, so a tab
+ * another tab's login stopped sends as none (D1135); `null` is none.
+ */
 export function readApiRequestSession(options: ApiRequestOptions): AuthSession | undefined {
     if (options.authSession === undefined) {
-        return readSession();
+        return browserTabSession.read();
     }
     return options.authSession ?? undefined;
 }
