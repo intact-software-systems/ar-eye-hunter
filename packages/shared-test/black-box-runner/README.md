@@ -71,10 +71,13 @@ processes and release the run database.
 - `npm run test:api-v1:black-box:postgres:session-ownership` runs
   [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts): a session
   reconnects on another process while its earlier socket is open, on two processes at once, and with a late close of
-  the earlier socket, and a sender on A relays RTC signals to it each time. It states what the live-delivery plan's
-  route view must provide (`plans/active/live-delivery.md`, slice 1) and is no release lane: the stale-socket and
+  the earlier socket, and a sender on A relays batches of RTC signals to it. It states what the live-delivery plan's
+  route view must provide (`plans/active/live-delivery.md`, slice 1): within a bound the server closes each socket
+  the session left, no signal arrives twice, and signals sent after the handover arrive once each on the one current
+  socket; a signal sent during the handover may be dropped. It is no release lane: the stale-socket and
   simultaneous-reconnect scenarios fail until that view exists, and the delayed-close scenario passes. Every scenario
-  is judged, and `session-ownership-cluster-proof.json` records each socket's signal frames and closes either way.
+  is carried out, a setup failure is recorded apart from a property violation, and
+  `session-ownership-cluster-proof.json` records each socket's closes and each batch's deliveries either way.
 
 All commands require an available PostgreSQL server. They use the runner's
 local default connection unless `DATABASE_URL` selects another server.
