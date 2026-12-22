@@ -189,10 +189,10 @@ receipt and fan-out. Keep a cheap final local generation and eligibility check a
    local fail-closed deadline checked even on resume from a stalled process, and authoritative
    expiry with the existing safety margin before takeover. If these cannot be established, keep
    the successor inactive. A missed heartbeat, elapsed local guess or disconnected link is
-   insufficient. The reconnect delay this rule can cause is not left open: slice 1 measures the
-   longest time a browser that reconnects to another replica waits for its route, with the old
-   owner reachable, paused and gone, and the maintainer rules the bound before fencing replaces
-   today's behavior (see "Still to be asked").
+   insufficient. The reconnect delay this rule can cause is ruled: slice 1 measured the longest
+   time a browser that reconnects to another replica waits for its route, with the old owner
+   reachable, paused and gone, and the bound is today's lease, about 2 minutes
+   ([D1132](../../docs/decisions/alm/d962-onwards.md#d1132)).
 4. **Delivery.** Stamp the intended generation and scope before routing. A stale route can only
    drop. The destination verifies active ownership, authorization and deadline again. Never
    broadcast on a cache miss or redirect a frame to a replacement session.
@@ -273,9 +273,19 @@ Ruled by the maintainer on 2026-12-19, in a review of this plan. The answers are
 | An immediate send over RTC: signed, and then not synchronous, or unsigned? | "Keep signing, result a moment later (Recommended)". |
 | Is immediate live delivery part of ALM 1.0?                                | "After 1.0, own track (Recommended)".                |
 
+Ruled on 2026-12-21 from slice 1's measurements, quoted in
+[D1132](../../docs/decisions/alm/d962-onwards.md#d1132):
+
+| Question                                                                        | Answer                                      |
+| ------------------------------------------------------------------------------- | ------------------------------------------- |
+| May fencing rely on the existing topology delivery stream lease?                | "Yes, rely on it (Recommended)".            |
+| How long may fencing hold back live messages when the old server froze or died? | "Today's lease, about 2 min (Recommended)". |
+
 Still to be asked, each when its slice has the evidence:
 
-1. Slice 1: the longest reconnect delay fencing may cause, from the measured cases.
+1. Slices 1 to 3: their order. Slice 1's baseline found the cross-replica publication to be the
+   larger share of the worker's time (see "Baseline, recorded"); the question waits for repeated
+   runs of a slice 3 stand-in.
 2. Slice 2: the public result names, after the fit check against the existing send results.
 3. Slice 3: whether the replica lease may carry an internal address and incarnation. If that adds
    or widens a database write, it is put as the mutation doctrine requires, before any code.
@@ -305,6 +315,39 @@ with PostgreSQL, how long the worker is held per signal and how queue age follow
 measure the same schedule with the worker's concurrency bounded above one, as an experiment that
 is not merged. The result does not reopen the decisions. It says how much of the queue age is the
 serial wait, and it is the comparison the replacement has to beat.
+
+**Baseline, recorded.** [#1219](https://github.com/intact-software-systems/ar-eye-hunter/pull/1219)
+holds the protocol, every run and the scripts. All runs were local: three API processes, PostgreSQL
+17, 75 agents. Nothing was hosted.
+
+- The serial worker is busy almost only with relays: 92 to 95 % of its signal batch time in nine
+  natural runs. The local send with its currentness read is 21 to 33 % of that time, 64 to 86 ms
+  mean per local signal. The cross-replica publication is 60 to 73 %. So slice 1's target is the
+  local relay alone, and queue age stays bound by the publication until slice 3.
+- Identical runs differ by −13 % to +24 % in mean queue age. No smaller difference is read.
+- Worker concurrency of 4 (unmerged experiment): mean queue age 3,006 ± 360 ms against
+  4,421 ± 696 ms, three runs each, and each relay took about 2.3 times as long. Most of the serial
+  wait turned into waiting for the API's 5-connection database pool.
+- The currentness read removed without fencing (unsafe, unmerged experiment): queue age
+  3,528 ± 322 ms against 3,544 ± 788 ms, three runs each, not separable. The publication rose from
+  54 to 77 ms. The read's removal alone did not show up as queue age.
+- Queue age is one connect burst behind a serial worker, not sustained overload: about 108 signals
+  per process in the first 2 s against a service rate of about 13 per second.
+- Reconnect delay, measured on `main` with today's lease: 65 to 71 ms with the old process healthy;
+  its lease is seen lapsed 111.0 s after renewals are withheld, 113.5 to 121.0 s after a kill and
+  120.9 s after a freeze. Ruled in D1132.
+
+**What the implementation waits for.** Two findings of the design are separate work, and the view
+is built on both rather than repeating either:
+
+- The order of one session's connections across processes
+  ([#1224](https://github.com/intact-software-systems/ar-eye-hunter/pull/1224)). The existing
+  generation comparator orders by each process's own clock, and unit tests show it wrong across
+  processes. The view applies changes by that order, so it needs the order fixed first.
+- A fenced process must be silent
+  ([#1225](https://github.com/intact-software-systems/ar-eye-hunter/pull/1225)). A process resumed
+  past its lease wrote frames to its old sockets after fencing itself. Safe expiry may activate a
+  successor only once that is closed.
 
 Start with the [stale-socket regression](../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-cluster-delivery.test.ts),
 the [authorized socket registry](../../apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts)
