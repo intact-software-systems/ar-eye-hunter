@@ -71,6 +71,7 @@ import {
     type ALOutboundStoredMessageEndRead
 } from '../message-end/read-al-outbound-message-end.ts';
 import type { ALOutboundOrderingReportAdmissionSurface } from '../server-control/compute-al-outbound-ordering-report-admission.ts';
+import type { ALOutboundAdmittedConnection } from './admitted-connections/al-outbound-admitted-connections.ts';
 import {
     ALOutboundAdmissionEffectStore,
     type ALOutboundEffectCandidate,
@@ -187,6 +188,8 @@ export interface ALOutboundPlanningAuthority {
     readonly audienceJudged: boolean;
     /** The captured generations of a granted topic's row; undefined for every other row. */
     readonly admittedConnectionGenerationIds: Readonly<Record<string, string>> | undefined;
+    /** The connections the producer admitted the audience on; absent when it named none. */
+    readonly admittedConnections?: Readonly<Record<string, ALOutboundAdmittedConnection>>;
     readonly recipientScope: StateScope | undefined;
     readonly principalTargetId: string | undefined;
     readonly referenceKey: Key | undefined;

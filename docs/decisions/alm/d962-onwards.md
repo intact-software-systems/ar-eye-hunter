@@ -7313,6 +7313,57 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; the third answer on 2026-12-22, relayed by the coordinating session; #1222.
 
+### D1140
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it: "#1225 part (a), the send-time connection check: you
+  ruled its new proof field optional. A run showed that a row written by a new process and read by
+  an old one during a rolling deploy fails as corrupt (`unknown fields`), is marked non-retryable
+  and is never delivered. How should (a) handle a rolling deploy?" The earlier question it names,
+  as the coordinating session put it: "For part (a)'s new proof field: optional or required?"
+- Options: three, in the order shown. "Readers first, two steps (Recommended)": "Ship the decoder
+  that accepts the field first; the writer starts writing it in a later release. No row is lost in
+  either deploy. Costs two releases and a note in the upgrade rule." "State as a limit": "One
+  release. Rows a new process writes while old processes still run can be dropped undelivered
+  during the deploy window; written into the limits page and the upgrade rule." "Old decoders
+  ignore unknown fields": "Change the proof decoder to tolerate unknown fields. One release, but it
+  loosens a strict decoder that today treats unknown fields as corruption, for every future field
+  too." For the earlier question, two buttons, "Optional field" and "Required field", under the
+  implementing session's text: "the proof gains a field. "Optional field (Recommended)": old proofs
+  still read; a new proof read by a not-yet-upgraded process is still rejected and its row never
+  delivered (shown), so the writer side must deploy after every reader, or the limit is stated.
+  "Required field": both directions reject during a rolling deploy."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Readers first, two
+  steps (Recommended)". Not picked: "State as a limit", "Old decoders ignore unknown fields". On the
+  earlier question, the same day, the maintainer's own words: "Optional field". Worded by the
+  implementing session, not said by the maintainer: the two stored shapes that will carry the
+  field, the WS outbox producer proof and the captured outbound policy, each decode an optional
+  `admittedConnections` field, a record from a session id of the admitted audience to that
+  session's connection: `generationId`, and `generationVersion`, the client session's connect
+  counter and not group presence's connect time. The proof's digest binds the field when it is
+  present and is unchanged when it is absent. A process of this release carries a field it reads
+  from the proof into the captured policy it stores: each entry unchanged for a session its dequeue
+  re-check keeps, and no field when it keeps none of the named sessions. No part of it acts on the
+  field. The field enters through a proof only, never through an enqueue plan. No producer writes
+  the field until a later release than this one.
+- Reason, as the question or the chosen option gives it: the question's own text above, and the
+  chosen option's "No row is lost in either deploy."
+- Code and tests: `packages/shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts`,
+  `packages/shared/alm/outbound/admission/al-outbound-admission-validation.ts`,
+  `packages/shared/alm/outbound/al-outbound-message-effects.ts`,
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-dequeue-authority.ts`,
+  `packages/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts`;
+  `packages/tests/shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.test.ts`,
+  `packages/tests/shared/alm/outbound-admitted-audience.test.ts`,
+  `packages/tests/shared/alm/al-outbound-pending-admission.test.ts`,
+  `packages/tests/shared/services/ws-dequeue-authority.test.ts`,
+  `packages/tests/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance-dequeue.test.ts`,
+  `packages/tests/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.test.ts`;
+  `docs/rallar-alm-upgrade-rule.md`.
+- Source: the maintainer, 2026-12-22, by two question cards of the coordinating session, relayed by
+  it; D1136 part (a).
+
 ### D1142
 
 - Date: 2026-12-22
