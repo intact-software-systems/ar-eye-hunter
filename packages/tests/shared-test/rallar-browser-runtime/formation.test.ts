@@ -212,8 +212,12 @@ class FormationHarness {
         }
     }
 
-    updateRoomAndNotify(next: Partial<RallarRtcRoomTransportStatus>): void {
+    updateRoom(next: Partial<RallarRtcRoomTransportStatus>): void {
         this.#room = { ...this.#room, ...next };
+    }
+
+    updateRoomAndNotify(next: Partial<RallarRtcRoomTransportStatus>): void {
+        this.updateRoom(next);
         for (const listener of [...this.#statusListeners]) {
             listener({
                 laneId: this.#room.laneId,
@@ -559,6 +563,32 @@ it('forwards changes, layout events and room status as diagnostics', () => {
         'rallar.browser.formation.layout',
         'rallar.browser.formation.layout-timing',
         'rallar.browser.formation.room-status'
+    ]);
+});
+
+it('records the room status when a layout is accepted after its lanes opened, because no RTC change follows', () => {
+    const harness = new FormationHarness({ stage: 'active', formationEpoch: 1 });
+    onTestFinished(harness.controller.installDiagnostics(roomRef));
+    const readRecordedRooms = () =>
+        harness.emitted
+            .filter((event) => event.topic === 'rallar.browser.formation.room-status')
+            .map((event) => event.data);
+    const layout = { role: 'planned', identity: PLANNED, overlay: createAcceptedOverlayFixture(harness.snapshot, 2, []) } as const;
+
+    harness.emitLayout({ kind: 'layoutPlanned', roomRef, layout });
+    harness.updateRoomAndNotify({ state: 'idle', desiredPeerIds: [], readyPeerIds: [] });
+    expect(readRecordedRooms()).toEqual([
+        expect.objectContaining({ room: expect.objectContaining({ state: 'idle', desiredPeerIds: [] }) })
+    ]);
+
+    harness.updateRoom({ state: 'open', desiredPeerIds: ['b', 'c'], readyPeerIds: ['b', 'c'] });
+    harness.emitLayout({ kind: 'layoutAccepted', roomRef, layout: { ...layout, role: 'accepted' } });
+
+    expect(readRecordedRooms()).toEqual([
+        expect.objectContaining({ room: expect.objectContaining({ state: 'idle', desiredPeerIds: [] }) }),
+        expect.objectContaining({
+            room: expect.objectContaining({ state: 'open', desiredPeerIds: ['b', 'c'], readyPeerIds: ['b', 'c'] })
+        })
     ]);
 });
 
