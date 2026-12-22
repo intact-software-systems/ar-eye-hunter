@@ -7181,3 +7181,58 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared-server/rallar-system/middleware/rallar-middleware-group-delta-delivery.test.ts`.
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1225.
+
+### D1141
+
+- Date: 2026-12-22
+- Status: In force
+- Question: two, each as the coordinating session showed it on a question card. First: "Logout on
+  main today: a client that ignores the logout frame keeps receiving live frames and can still send
+  signals that get relayed (test with a real API process fails 3 of 3). Both fixes were prototyped
+  and turn the three tests green with no new database write. What should the server do with a
+  logged-out session's open sockets?" Second, on the same day, about the first answer's hook:
+  "Logout (#1234): on the API process that served the logout, how should the immediate stop you
+  ruled work? Evidence: several send paths (clock replies, ACK/NACK controls, ordering reports,
+  topology replay, durable room rows planned earlier) reach an open socket without checking the
+  session's authorisation, read in code; a real process showed the logout row completes at once
+  with no retries when the session has no socket there; no client code reads the logout frame, and
+  its payload is what the close itself carries."
+- Options: for the first question, four, in the order shown. "Server closes, plus hook
+  (Recommended)": the server stops delivering and closes the session's sockets when the logout
+  frame is written (41 production lines, prototyped), plus an immediate in-memory stop on the
+  process that served the logout, which closes the 59 ms to 6.5 s gap after the HTTP 200 there; the
+  hook is read, not prototyped; a peer process still waits for the frame. "Server closes, no hook":
+  the gap stated as a limit. "Stop delivery, client closes": the server refuses delivery to and
+  from a logged-out socket but leaves it open. "State as a limit". For the second question, two.
+  "Close at once (Recommended)": "The serving process closes the session's sockets right after the
+  logout commits, with close code 1000 'auth-logout'. One mechanism, stops every send path, no new
+  state, and the socket cannot get stuck open. A client there gets the close but never the logout
+  frame; a client on a peer process still gets frame then close." "Mute, close at the frame": "The
+  serving process refuses delivery to and from the socket and closes when the logout frame is
+  written, so every client sees frame then close. Needs new registry state; the send paths listed
+  still reach the socket until then; if the logout row is never delivered the socket stays open and
+  mute."
+- Decision: the maintainer, 2026-12-22, by their own pick on each card, relayed by the coordinating
+  session: "Server closes, plus hook (Recommended)", then "Close at once (Recommended)". Worded by
+  the implementing session, not said by the maintainer: a process that writes a session's
+  `auth.session.logout` frame to that session's current socket closes the socket with
+  `1000 'auth-logout'` right after the write; the process that served the logout closes the
+  session's socket with the same code and reason as soon as the AppInbox result of the logout is
+  in hand, without waiting for the frame, so a client connected there receives the close and no
+  logout frame. Neither close writes to the database beyond what every socket close already
+  enqueues through AppInbox.
+- Reason, as the question or the chosen option gives it: the two questions' own text and the picked
+  options' text above.
+- Code and tests: `packages/shared/alm/outbound/admission/al-session-invalidation-authority.ts`
+  (`AL_SESSION_INVALIDATION_CLOSE`),
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts`
+  (`closeInvalidatedSession`),
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts`
+  (`writePreparedRecipient`),
+  `apps/api-v1/src/routes/auth/register-auth-credential-mutation-routes.ts`;
+  `packages/tests/shared-server/rallar-system/auth/auth-logout-cluster-delivery.test.ts`,
+  `apps/api-v1/test/runtime/auth-logout-live-delivery.test.ts`,
+  `apps/api-v1/test/config-route-auth-logout.test.ts`,
+  `packages/shared-test/black-box-runner/cluster-proofs/api-v1-auth-logout-cluster-proof.mts`.
+- Source: the maintainer, 2026-12-22, by two question cards of the coordinating session, relayed
+  by it; #1234. What remains after it is in `docs/rallar-alm-limits.md`.
