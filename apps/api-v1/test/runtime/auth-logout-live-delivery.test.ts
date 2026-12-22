@@ -30,10 +30,10 @@ const SIGNAL_TTL_MS = 30_000;
 const DELIVERY_TIMEOUT_MS = 20_000;
 /**
  * How long after the logout answer the serving process may take to close the session's socket: each test waits no
- * longer than this for the close, straight after the answer, and commits nothing meanwhile. The close does not wait
- * for the queue worker, which reaches the logout row of a process that commits nothing no sooner than 3 s after the
- * answer (the limits page of ALM, on a repeated logout), and it reaches the client about when the answer does. Half
- * the worker's wait leaves a loaded machine 1.5 s for the close and fails a close that came only with the worker.
+ * longer than this for the close, straight after the answer, and commits nothing meanwhile. The close reaches the
+ * client about when the answer does; the rest is room for a loaded machine. The bound cannot tell the route's own
+ * close from the queue worker's, which follows within tens of milliseconds: `create-api-v1-route-installers.test.ts`
+ * pins the route's, with no worker running.
  */
 const CLOSE_BOUND_MS = 1_500;
 

@@ -7561,11 +7561,12 @@ option texts were the drafted options with their costs. The shortened wording sh
   question is that of the process whose worker runs the logout, not of the process that holds the
   socket. The logout's transaction stores the session's `WS_OUTBOX` row, and nothing told that
   process's outbound worker, which may answer "no work" from memory for up to 3 s
-  (`AL_WORK_READINESS_MEMORY_MS`) before it reads storage again. The auth handler now wakes the
-  queue after the commit, and only when the commit stored that row. This is narrower than the
-  prototype the question describes: a login, a ticket and a logout of a session that is already gone
-  store no outbound row, so they make no further wake, and the cost measured for them does not
-  arise.
+  (`AL_WORK_READINESS_MEMORY_MS`), and after that the read still waits for the engine's next round,
+  up to about 3.6 s apart when idle (`INBOX_OUTBOX_ENGINE_MAX_IDLE_MS` and its jitter); together
+  they cover the measured 3.0 to 6.2 s. The auth handler now wakes the queue after the commit, and
+  only when the commit stored that row. This is narrower than the prototype the question describes:
+  a login, a ticket and a logout of a session that is already gone store no outbound row, so they
+  make no further wake, and the cost measured for them does not arise.
 - Reason, as the question or the chosen option gives it: the four questions' own text and the picked
   options' text above.
 - Code and tests: `packages/shared/websocket/is-session-invalidation-close.ts`
@@ -7579,6 +7580,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared-server/rallar-system/auth/auth-logout-cluster-delivery.test.ts`,
   `apps/api-v1/test/runtime/auth-logout-live-delivery.test.ts`,
   `apps/api-v1/test/config-route-auth-logout.test.ts`,
+  `apps/api-v1/test/composition/create-api-v1-route-installers.test.ts`,
   `packages/shared-test/black-box-runner/cluster-proofs/api-v1-auth-logout-cluster-proof.mts`.
 - Source: the maintainer, 2026-12-22, by four question cards of the coordinating session, relayed
   by it; #1234. The id was given by the coordinating session.
