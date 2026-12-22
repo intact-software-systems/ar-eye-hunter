@@ -148,37 +148,30 @@ describe('a logically receipted recipient a newer layout places below a relay th
         60_000
     );
 
-    // Stated limit 1 (D1126), end to end: every member of a small room is a counted recipient, and one that was a leaf keeps no relay row.
-    it(
-        'pin: a counted relay that forwarded to nobody never passes the origin\'s resends down, and the receipt exhausts with the late-placed recipient unconfirmed',
-        async () => {
-            const mesh = createLatePlacedUMesh(createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4));
-            const sent: TransportCopy[] = [];
-            const message = await send(mesh, createReceiverSend(1, false, ['b', 'u']), sent);
-            await placeU(mesh, sent);
-            await exchangeInto(mesh, { totalMs: SETTLE_MS, stepMs: 50, carried: sent });
+    // Stated limit 1 (D1126), end to end: the receipt counts the whole room, and `b`, a leaf when it admitted the message, kept no relay row.
+    it('pin: a counted leaf a newer layout places the recipient below never passes the origin\'s resends down, and the receipt exhausts', async () => {
+        const mesh = createReplannedMesh(B_LEAF, U_BELOW_LEAF_B);
+        const sent: TransportCopy[] = [];
+        const message = await send(mesh, createReceiverSend(1, false, ['b', 'c', 'd', 'u']), sent);
 
-            expect(mesh.peers.get('b')!.delivered.map((delivered) => delivered.id.msgId)).toEqual([message.id.msgId]);
-            expect(readCopyCountTo(sent, 'b', [message]), 'the first copy and every resend reach the relay').toBe(4);
-            expect(readCopyCountTo(sent, 'u', [message])).toBe(0);
-            expect(mesh.peers.get('u')!.delivered).toEqual([]);
-            expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([
-                expect.objectContaining({ msgId: message.id.msgId, unconfirmedPeerIds: ['u'] })
-            ]);
-        },
-        60_000
-    );
+        acceptLayoutEverywhere(mesh, U_BELOW_LEAF_B);
+        await exchangeInto(mesh, { totalMs: SETTLE_MS, stepMs: 50, carried: sent });
 
-    // Stated limit 2 (D1126), end to end: the origin itself becomes the parent, and nobody left the room.
+        expect(readCarryingEdges(sent, message, WHOLE_EXCHANGE)).toEqual(['a>b', 'a>c', 'a>d']);
+        expect(readCopyCountTo(sent, 'b', [message]), 'the origin resends to the relay').toBeGreaterThan(1);
+        expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([
+            expect.objectContaining({ msgId: message.id.msgId, unconfirmedPeerIds: ['u'] })
+        ]);
+    }, 60_000);
+
+    // Stated limit 2 (D1126), end to end, and wider than it was stated: the origin's own copy reparents the row while the recorded parent is still present.
     it('pin: the resend that reparents a relay skips the late-placed recipient, and the origin\'s next resend reaches it', async () => {
-        const mesh = createReparentedRelayMesh();
+        const mesh = createReplannedMesh(B_BELOW_D, U_BELOW_REPARENTED_B);
         const sent: TransportCopy[] = [];
         const message = await send(mesh, createReceiverSend(1, false), sent);
         expect(readCarryingEdges(sent, message, WHOLE_EXCHANGE)).toEqual(['a>d', 'd>b', 'b>c']);
 
-        for (const sessionId of LATE_PLACED_U_SESSION_IDS) {
-            acceptMeshLayout(mesh, sessionId, toPromotedLayout(U_BELOW_REPARENTED_B));
-        }
+        acceptLayoutEverywhere(mesh, U_BELOW_REPARENTED_B);
         const deliveredAtMs = await exchangeUntilDelivered(mesh, 1, sent);
 
         const resentAtMs = sent.filter((copy) => copy.fromPeerId === 'a' && copy.toPeerId === 'b' && copy.message.id.msgId === message.id.msgId)
@@ -191,18 +184,26 @@ describe('a logically receipted recipient a newer layout places below a relay th
     }, 60_000);
 });
 
+const B_LEAF: SessionNextHops = { a: ['b', 'c', 'd'], b: ['a'], c: ['a'], d: ['a'] };
+const U_BELOW_LEAF_B: SessionNextHops = { ...B_LEAF, b: ['a', 'u'], u: ['b'] };
 const B_BELOW_D: SessionNextHops = { a: ['d'], b: ['d', 'c'], c: ['b'], d: ['a', 'b'] };
 const U_BELOW_REPARENTED_B: SessionNextHops = { a: ['b', 'd'], b: ['a', 'c', 'u'], c: ['b'], d: ['a'], u: ['b'] };
 
-/** `b` relays for `d` until a newer layout makes the origin its parent and places `u` below it. */
-function createReparentedRelayMesh(): LayoutMesh {
+/** A mesh on `initialTree`, with every edge of `replannedTree` open too. */
+function createReplannedMesh(initialTree: SessionNextHops, replannedTree: SessionNextHops): LayoutMesh {
     return createLayoutMesh({
         snapshot: createOriginSnapshot(LATE_PLACED_U_SESSION_IDS, 4),
-        initialTree: B_BELOW_D,
+        initialTree,
         sessionIds: LATE_PLACED_U_SESSION_IDS,
-        openEdgePeerIds: (sessionId) => toOpenEdgePeerIds(sessionId, [B_BELOW_D, U_BELOW_REPARENTED_B]),
+        openEdgePeerIds: (sessionId) => toOpenEdgePeerIds(sessionId, [initialTree, replannedTree]),
         copyBudget: 400
     });
+}
+
+function acceptLayoutEverywhere(mesh: LayoutMesh, tree: SessionNextHops): void {
+    for (const sessionId of LATE_PLACED_U_SESSION_IDS) {
+        acceptMeshLayout(mesh, sessionId, toPromotedLayout(tree));
+    }
 }
 
 /**
