@@ -35,7 +35,6 @@ export type GroupAdmissionRateLimitDecision =
 export class GroupAdmissionRateLimitedError extends Error {
     override readonly name = 'GroupAdmissionRateLimitedError';
     readonly status = 429;
-    readonly code = 'group-admission-rate-limited';
     readonly retryAfterSeconds: number;
     readonly family: GroupAdmissionRateLimitFamily;
 

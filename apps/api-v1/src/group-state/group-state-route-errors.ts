@@ -16,20 +16,11 @@ export function toGroupStateErrorResponse(
     context: {
         json(
             value: unknown,
-            status?: number,
-            headers?: Record<string, string>
+            status?: number
         ): Response;
     },
     error: unknown
 ): Response {
-    if (isGroupAdmissionRateLimitedError(error)) {
-        return context.json(
-            { error: error.message, code: error.code },
-            error.status,
-            { 'Retry-After': String(error.retryAfterSeconds) }
-        );
-    }
-
     if (isGroupPolicyDeniedError(error)) {
         return context.json(
             {

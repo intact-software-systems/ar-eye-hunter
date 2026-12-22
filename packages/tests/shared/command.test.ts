@@ -16,6 +16,38 @@ describe('Command', () => {
         vi.useRealTimers();
     });
 
+    it('waits as told before a retry, and a cancel or an abort ends the wait at once', async () => {
+        vi.useFakeTimers();
+        const attempts = vi.fn(async () => {
+            throw new Error('refused');
+        });
+        const abort = new AbortController();
+        const start = (signal?: AbortSignal) => {
+            const command = new Command(attempts, { maxAttempts: 2, retryDelayMs: (_, attempt) => attempt * 1_000, signal });
+            const outcome = command.run().catch((error) => error);
+            return { command, outcome };
+        };
+
+        const waited = start();
+        await vi.advanceTimersByTimeAsync(999);
+        expect(attempts).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(attempts).toHaveBeenCalledTimes(2);
+        expect(await waited.outcome).toMatchObject({ message: 'refused' });
+
+        const cancelled = start();
+        await vi.advanceTimersByTimeAsync(500);
+        cancelled.command.cancel();
+        expect(await cancelled.outcome).toBeInstanceOf(CommandCancelledError);
+
+        const aborted = start(abort.signal);
+        await vi.advanceTimersByTimeAsync(500);
+        abort.abort();
+        expect(await aborted.outcome).toBeInstanceOf(CommandCancelledError);
+        expect(attempts).toHaveBeenCalledTimes(4);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
     it('retries until the supplier succeeds and fires hooks in order', async () => {
         const events: string[] = [];
         const circuitBreaker = createCircuitBreakerStub();
@@ -619,39 +651,6 @@ describe('AsyncCommand', () => {
             })
         );
     });
-});
-
-it('waits as told before a retry, and a cancel or an abort ends the wait at once', async () => {
-    vi.useFakeTimers();
-    const attempts = vi.fn(async () => {
-        throw new Error('refused');
-    });
-    const abort = new AbortController();
-    const start = (signal?: AbortSignal) => {
-        const command = new Command(attempts, { maxAttempts: 2, retryDelayMs: (_, attempt) => attempt * 1_000, signal });
-        const outcome = command.run().catch((error) => error);
-        return { command, outcome };
-    };
-
-    const waited = start();
-    await vi.advanceTimersByTimeAsync(999);
-    expect(attempts).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(attempts).toHaveBeenCalledTimes(2);
-    expect(await waited.outcome).toMatchObject({ message: 'refused' });
-
-    const cancelled = start();
-    await vi.advanceTimersByTimeAsync(500);
-    cancelled.command.cancel();
-    expect(await cancelled.outcome).toBeInstanceOf(CommandCancelledError);
-
-    const aborted = start(abort.signal);
-    await vi.advanceTimersByTimeAsync(500);
-    abort.abort();
-    expect(await aborted.outcome).toBeInstanceOf(CommandCancelledError);
-    expect(attempts).toHaveBeenCalledTimes(4);
-    expect(vi.getTimerCount()).toBe(0);
-    vi.useRealTimers();
 });
 
 function createCircuitBreakerStub(allow = true) {

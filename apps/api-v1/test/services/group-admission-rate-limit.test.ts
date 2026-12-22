@@ -1,9 +1,7 @@
 import { afterEach, setSystemTime, test } from 'bun:test';
-import { Hono } from 'hono';
 import assert from 'node:assert/strict';
 
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { toGroupStateErrorResponse } from '../../src/group-state/group-state-route-errors.ts';
 import {
     createGroupAdmissionQuota,
     GroupAdmissionRateLimitedError,
@@ -193,7 +191,6 @@ test.each([
 test('the typed rate-limited error carries the 429 contract values', () => {
     const error = new GroupAdmissionRateLimitedError('presence-connect', 13);
     assert.equal(error.status, 429);
-    assert.equal(error.code, 'group-admission-rate-limited');
     assert.equal(error.retryAfterSeconds, 13);
     assert.equal(error.message, 'Too many group presence-connect requests');
 });
