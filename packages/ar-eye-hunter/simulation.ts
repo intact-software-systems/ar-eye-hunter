@@ -374,8 +374,7 @@ export function applyPlayerHitAccepted(
         const target = state.players.find((player) => player.sessionId === accepted.target.sessionId);
         if (
             target &&
-            target.vitals.health === accepted.target.vitals.health &&
-            target.vitals.lastDamagedAtEpochMs === accepted.target.vitals.lastDamagedAtEpochMs
+            (target.vitals.lastDamagedAtEpochMs ?? 0) >= (accepted.target.vitals.lastDamagedAtEpochMs ?? 0)
         ) {
             return state;
         }

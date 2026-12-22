@@ -14,6 +14,7 @@ import { createTarget, resolveShot } from '@ar-eye-hunter/arena-targets.ts';
 import { createInitialLoadoutState } from '@ar-eye-hunter/arena-weapons.ts';
 import {
     applyArenaEvent,
+    applyPlayerHitAccepted,
     createInitialArenaState,
     resolveEyeAttackCue,
     resolvePickupIntent,
@@ -284,6 +285,7 @@ describe('AR Eye Hunter simulation', () => {
         expect(second.acceptedHit.eliminated).toBe(false);
         expect(second.acceptedHit.target.vitals.deaths).toBe(0);
         expect(second.acceptedHit.attacker.vitals.kills).toBe(0);
+        expect(applyPlayerHitAccepted(second.state, first.acceptedHit)).toEqual(second.state);
 
         let current = second.state;
         let finalHit = second.acceptedHit;

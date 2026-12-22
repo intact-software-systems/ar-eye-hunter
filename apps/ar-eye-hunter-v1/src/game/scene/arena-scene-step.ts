@@ -25,6 +25,7 @@ import {
 } from '@ar-eye-hunter/arena-targets.ts';
 import { getWeaponStats } from '@ar-eye-hunter/arena-weapons.ts';
 import {
+    applyPlayerHitAccepted,
     findPickupNearPlayer,
     toArenaSnapshot,
     upsertPlayerPose
@@ -203,7 +204,7 @@ function syncScenePresentation(input: ArenaSceneStepInput, now: number): void {
     }
     syncRemoteAvatars(runtime, players);
     syncRemoteShots(runtime, input.remoteShots);
-    presentRemotePlayerHits(runtime, input.remotePlayerHits, localPlayerId);
+    syncRemotePlayerHits(runtime, input.remotePlayerHits, localPlayerId);
     syncCamera(runtime, now);
     updateTransientEffects(runtime);
 }
@@ -481,11 +482,10 @@ function detectLocalPickup(input: ArenaSceneStepInput): void {
 }
 
 /**
- * Shows each accepted hit once. The live arena the frame adopted already holds its damage, and may hold a newer hit
- * React has not rendered, so the hit's own copies of its players are not written back.
- * Only the hit local player is moved to where the director hit them.
+ * The live arena can have lost a hit to a pose or snapshot sent before it, or hold a newer hit than React has rendered,
+ * so the local player takes what the arena holds after the hit, not the hit's own copy.
  */
-function presentRemotePlayerHits(
+function syncRemotePlayerHits(
     runtime: ArenaSceneRuntime,
     remotePlayerHits: readonly PlayerHitAccepted[],
     localSessionId: string
@@ -498,9 +498,16 @@ function presentRemotePlayerHits(
         }
         runtime.remoteHitIds.add(id);
         runtime.acceptedHitCount += 1;
-        if (accepted.target.sessionId === localSessionId) {
+        runtime.arenaState = applyPlayerHitAccepted(runtime.arenaState, accepted);
+        const heldPlayer = runtime.arenaState.players.find((player) => player.sessionId === localSessionId);
+        if (heldPlayer && accepted.attacker.sessionId === localSessionId) {
+            runtime.localPlayer = { ...runtime.localPlayer, vitals: heldPlayer.vitals };
+        }
+        if (heldPlayer && accepted.target.sessionId === localSessionId) {
             runtime.localPlayer = {
                 ...runtime.localPlayer,
+                vitals: heldPlayer.vitals,
+                loadout: heldPlayer.loadout,
                 position: accepted.eliminated ? runtime.localPlayer.position : accepted.target.position
             };
             runtime.audio.play({ kind: 'damage' });

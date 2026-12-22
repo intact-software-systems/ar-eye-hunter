@@ -85,7 +85,7 @@ it('completes an accepted minute after renderer pause while a guest pose precede
     for (const frameTime of [now + 100, endsAt, endsAt + 100]) {
         now = frameTime;
         const props = frameProps();
-        // React has not rendered this pose when the frame runs, as when poses arrive faster than it renders.
+        // The frame runs on props captured before this pose, as when poses arrive faster than React renders.
         await act(async () => receiveGuestPose(config, ++guestSeq));
         await act(async () => runFrame({ ...props, runtime }));
     }
@@ -123,6 +123,22 @@ it.each([
     expect(runtime.acceptedHitCount).toBe(2);
 });
 
+it('restores the damage a guest\'s in-flight pose took back before the frame that shows the hit', async () => {
+    const { config, runtime } = await mountDirectorScene(createArenaWithPlayers([ATTACKER, GUEST]));
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+
+    now += 8;
+    await act(async () => receiveHitIntent(config, GUEST, 1));
+    expect(getLiveHealth(GUEST)).toBe(96.4);
+    await act(async () => receiveGuestPose(config, 1));
+    expect(getLiveHealth(GUEST)).toBe(100);
+
+    now += 8;
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    expect(getLiveHealth(GUEST)).toBe(96.4);
+    expect(runtime.arenaState.players.find((player) => player.sessionId === GUEST)?.vitals.health).toBe(96.4);
+});
+
 it('shows a hit guest the vitals, weapon and position its director accepted', async () => {
     const initial = createArenaWithPlayers([ATTACKER, session.sessionId]);
     const { config, runtime } = await mountGuestScene(initial);
@@ -144,6 +160,36 @@ it('shows a hit guest the vitals, weapon and position its director accepted', as
     expect(runtime.acceptedHitCount).toBe(1);
 });
 
+it('keeps and sends a hit guest\'s damage when the director\'s next snapshot still has the vitals from before the hit', async () => {
+    const initial = createArenaWithPlayers([ATTACKER, session.sessionId]);
+    const { config, runtime } = await mountGuestScene(initial);
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+
+    now += 16;
+    const accepted = createAcceptedHit(initial);
+    await act(async () =>
+        config.onEvent?.(toArenaEnvelope('event', 'director-session', {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'director-player-hit-accepted',
+            accepted
+        }))
+    );
+    const preHitSnapshot = toArenaSnapshot({ ...initial, revision: accepted.revision }, 'arena-1', now);
+    await act(async () => config.onSnapshot?.(toArenaEnvelope('snapshot', 'director-session', preHitSnapshot)));
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+
+    const damaged = { health: 60, lastDamagedAtEpochMs: accepted.acceptedAtEpochMs };
+    expect.soft(runtime.localPlayer.vitals).toMatchObject(damaged);
+    expect.soft(runtime.arenaState.players.find((player) => player.sessionId === session.sessionId)?.vitals.health).toBe(60);
+
+    mockMatch.sendInput.mockClear();
+    now += 50;
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    expect.soft(mockMatch.sendInput.mock.calls.map(([message]) => message)).toMatchObject([
+        { kind: 'player-pose-intent', pose: { sessionId: session.sessionId, vitals: damaged } }
+    ]);
+});
+
 async function mountDirectorScene(initial: ArenaSimulationState): Promise<ArenaSceneFixture> {
     mockRallar.director.status.mockReturnValue(freshDirectorStatus());
     mockMatch.status.mockReturnValue({ ...mockMatch.status(), directorPeerId: session.sessionId, directorIsFresh: true });
@@ -160,6 +206,7 @@ async function mountDirectorScene(initial: ArenaSimulationState): Promise<ArenaS
 }
 
 async function mountGuestScene(initial: ArenaSimulationState): Promise<ArenaSceneFixture> {
+    mockMatch.status.mockReturnValue({ ...mockMatch.status(), directorPeerId: 'director-session', directorIsFresh: true });
     mockMatch.sendInput.mockResolvedValue({ status: 'sent' });
     const config = await connectArena();
     await act(async () => config.onSnapshot?.(toArenaEnvelope('snapshot', 'director-session', toArenaSnapshot(initial, 'arena-1', now))));
