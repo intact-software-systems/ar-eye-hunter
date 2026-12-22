@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { toAuthSessionHoldName } from '@shared-web/browser/session/browser-tab-session.ts';
 import { AUTH_SESSION_STORAGE_KEY, type AuthSession } from '@shared/api/api-config.ts';
 import { resetAuthSessionStorage } from '@shared/api/auth.ts';
 
@@ -10,6 +11,20 @@ import type { AdmittedGuestVisit } from '../../../apps/grumpy-town/src/online/gu
 import { openGuestMatch } from '../../../apps/grumpy-town/src/online/open-guest-match.ts';
 import { configureTestCacheRepositories } from '../configure-test-cache-repositories.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
+
+/** The session ids whose browser AL runtime rows the page purged, at the boundary the platform's own tests watch. */
+const purged = vi.hoisted(() => {
+    // The page's tab session reads the runtime's Web Locks as its modules load; happy-dom's navigator has none.
+    const { locks } = process.getBuiltinModule('node:worker_threads');
+    Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, get: () => locks });
+    return [] as string[];
+});
+vi.mock(import('@shared-web/browser/al-runtime/browser-al-runtime-cleanup.ts'), () => ({
+    deleteBrowserALRuntimeEntriesForSession: async (sessionId: string) => {
+        purged.push(sessionId);
+        return { dbNames: [], storeName: 'entries', keyPrefixes: [], scanned: 0, deleted: 0 };
+    }
+}));
 
 const ACCOUNT: AuthSession = {
     clientId: 'account-client',
@@ -30,6 +45,16 @@ const VISIT: AdmittedGuestVisit = {
         expiresAtEpochMs: Date.now() + 60_000
     }
 };
+
+/** Another tab of the origin that runs as the session: it holds the session's shared Web Lock until released. */
+function holdSessionInAnotherTab(sessionId: string): () => Promise<void> {
+    const hold = Promise.withResolvers<void>();
+    const released = navigator.locks.request(toAuthSessionHoldName(sessionId), { mode: 'shared' }, () => hold.promise);
+    return async () => {
+        hold.resolve();
+        await released;
+    };
+}
 
 /** A guest page of a browser that stores an account. */
 async function openGuestPage() {
@@ -67,6 +92,7 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
         respond = () => {
             throw new TypeError('The test page has no server.');
         };
+        purged.length = 0;
     });
 
     afterEach(async () => {
@@ -136,5 +162,24 @@ describe('a Grumpy Town guest match in a browser that stores an account', () => 
             reasons: ['login', 'logout'],
             storedAccount: JSON.stringify(ACCOUNT)
         });
+    });
+
+    // D120, D1135: the guest's entry is a login over the stored account, which no tab then runs as.
+    it('purges the stored account\'s browser AL runtime rows when no other tab holds its session', async () => {
+        localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(ACCOUNT));
+
+        opened = await openGuestPage();
+
+        expect(purged).toEqual([ACCOUNT.sessionId]);
+    });
+
+    it('keeps the stored account\'s browser AL runtime rows while another tab holds its session', async () => {
+        localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(ACCOUNT));
+        const releaseOtherTab = holdSessionInAnotherTab(ACCOUNT.sessionId);
+        onTestFinished(releaseOtherTab);
+
+        opened = await openGuestPage();
+
+        expect(purged).toEqual([]);
     });
 });

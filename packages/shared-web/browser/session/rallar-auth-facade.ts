@@ -41,6 +41,10 @@ export interface RallarRegisterOptions extends RallarOperationOptions {
 }
 
 export interface RallarAuthFacade {
+    /**
+     * Runs this tab as the room guest, as the tab's own login does. A stored account session stays stored, but its
+     * unsent local messages are deleted unless another open tab still runs as it (D1135).
+     */
     activateGuest(input: RallarGuestSessionInput): Promise<void>;
     login(
         request: LoginRequest,
