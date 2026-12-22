@@ -7,7 +7,7 @@ async function runSessionOwnershipClusterProof(): Promise<void> {
         runScenario: (scenario) => new SessionOwnershipClusterScenario(scenario).run()
     });
     console.log(
-        'PASS: a session that reconnects on another process has one socket, which takes each signal once. ' +
+        'PASS: a session has one owning socket across handover, process fault and logout, which takes each signal once. ' +
             `Artifacts: ${artifactDir}`
     );
 }

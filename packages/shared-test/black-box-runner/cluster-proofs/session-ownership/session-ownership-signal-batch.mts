@@ -4,9 +4,10 @@ import type { SessionOwnershipProofSocket } from './session-ownership-proof-sock
 export namespace SessionOwnershipSignalBatch {
     /**
      * `handover` signals leave while the session's route may still be changing owner, so a correct server may drop
-     * them; `settled` signals leave after the handover completed or its bound passed, and must arrive.
+     * them; `settled` signals leave after the handover completed or its bound passed, and must arrive; `revoked`
+     * signals leave after the recipient session's logout was reported, and must arrive nowhere.
      */
-    export type Phase = 'handover' | 'settled';
+    export type Phase = 'handover' | 'settled' | 'revoked';
 
     export interface Input {
         readonly phase: Phase;
@@ -20,6 +21,8 @@ export namespace SessionOwnershipSignalBatch {
     export interface Observation {
         readonly phase: Phase;
         readonly signalsSent: number;
+        /** Signals the sender's own server refused with a NACK. */
+        readonly signalsRefused: number;
         readonly deliveries: readonly SessionOwnershipProofSocket.Delivery[];
         /** Signals that arrived on more than one of the session's sockets. */
         readonly signalsOnSeveralSockets: number;
@@ -66,6 +69,7 @@ export class SessionOwnershipSignalBatch {
         return {
             phase: this.#input.phase,
             signalsSent: this.#messageIds.size,
+            signalsRefused: this.getRefusedMessageIds().length,
             deliveries: recipientSockets.map((socket) => socket.toDelivery(this.#messageIds)),
             signalsOnSeveralSockets: [...socketsBySignal.values()].filter((sockets) => sockets > 1).length
         };

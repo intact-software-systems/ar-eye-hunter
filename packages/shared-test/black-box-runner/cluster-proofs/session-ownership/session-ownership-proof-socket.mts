@@ -4,6 +4,7 @@ import { decodeALNackPayload } from '@shared/al-contracts/al-control-value-codec
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
 import { toALOutboundMessage } from '@shared/alm/outbound/to-al-outbound-message.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
+import { Either } from '@shared/resilience/Either.ts';
 import type { QRtcSignalingMessage } from '@shared/webrtc/qrtc-signaling-contracts.ts';
 import type { ToApiWsUrlInput } from '@shared/websocket/to-api-ws-url.ts';
 import {
@@ -12,9 +13,12 @@ import {
     writeClusterProofSocketTarget
 } from '../cluster-proof-socket.mts';
 
+/** The run's API processes in plan order: A is the primary, B the secondary, C the tertiary. */
+export const SESSION_OWNERSHIP_PROCESSES = ['A', 'B', 'C'] as const;
+
 export namespace SessionOwnershipProofSocket {
-    /** The API process a socket upgrades on: A is the primary, B the secondary, C the tertiary. */
-    export type Process = 'A' | 'B' | 'C';
+    /** The API process a socket upgrades on. */
+    export type Process = typeof SESSION_OWNERSHIP_PROCESSES[number];
 
     export interface ConnectInput extends ClusterProofSocket.TicketInput {
         readonly process: Process;
@@ -59,6 +63,7 @@ export class SessionOwnershipProofSocket extends ClusterProofSocket {
     #opened = false;
     #errored = false;
     #closedByProof = false;
+    readonly #arrivalsEpochMs: number[] = [];
 
     private constructor(target: ToApiWsUrlInput, input: SessionOwnershipProofSocket.ConnectInput) {
         super(target, {
@@ -156,6 +161,16 @@ export class SessionOwnershipProofSocket extends ClusterProofSocket {
         };
     }
 
+    /** The frames that arrived at or after an instant on the proof's clock, of every topic. */
+    getFramesSince(epochMs: number): readonly ALMessage[] {
+        return this.frames.filter((_frame, index) => this.#arrivalsEpochMs[index]! >= epochMs);
+    }
+
+    /** When the latest frame arrived; `null` before the first. */
+    get lastFrameAtEpochMs(): number | null {
+        return this.#arrivalsEpochMs.at(-1) ?? null;
+    }
+
     toState(): SessionOwnershipProofSocket.State {
         const framesByTopic: Record<string, number> = {};
         for (const frame of this.frames) {
@@ -169,5 +184,11 @@ export class SessionOwnershipProofSocket extends ClusterProofSocket {
             closes: this.#closes,
             framesByTopic
         };
+    }
+
+    /** Every frame is kept, with when it arrived: a proof asks what a socket took after an instant. */
+    protected override setFrame(_frame: ALMessage): Either<Error, true> {
+        this.#arrivalsEpochMs.push(this.policy.now());
+        return Either.ofRight(true);
     }
 }

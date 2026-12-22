@@ -69,15 +69,32 @@ processes and release the run database.
   `-- --artifact-dir=/absolute/path --run-id=label` for an explicit artifact location.
 
 - `npm run test:api-v1:black-box:postgres:session-ownership` runs
-  [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts): a session
-  reconnects on another process while its earlier socket is open, on two processes at once, and with a late close of
-  the earlier socket, and a sender on A relays batches of RTC signals to it. It states what the live-delivery plan's
-  route view must provide (`plans/active/live-delivery.md`, slice 1): within a bound the server closes each socket
-  the session left, no signal arrives twice, and a batch sent after the handover arrives whole, once each, on the one
-  remaining socket within a bounded number of attempts; a signal sent during the handover may be dropped. It is no release lane: the stale-socket and
-  simultaneous-reconnect scenarios fail until that view exists, and the delayed-close scenario passes. Every scenario
-  is carried out, a setup failure is recorded apart from a property violation, and
-  `session-ownership-cluster-proof.json` records each socket's closes and each batch's deliveries either way.
+  [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states
+  what the live-delivery plan's route view must provide (`plans/active/live-delivery.md`, slice 1) while a sender
+  relays batches of RTC signals to a session. It is no release lane, and one run takes about five minutes: two
+  scenarios each wait out the 126 s after which a process's lease is provably lost. The scenarios, in three families:
+  - handover (`session-handover-scenarios.mts`): the session reconnects on another process while its earlier socket
+    is open, on two processes at once, and with a late close of the earlier socket. Within a bound the server closes
+    each socket the session left, no signal arrives twice, and a batch sent after the handover arrives whole, once
+    each, on the one remaining socket within a bounded number of attempts; a signal sent during the handover may be
+    dropped. Stale-socket and simultaneous-reconnect fail until the view exists; delayed-close passes.
+  - revocation (`session-revocation-scenarios.mts`): the session is logged out holding one socket, or a stale and a
+    current one. Once the server reported the logout, no signal reaches a socket of the session and the server
+    closes them within the bound. Both fail today: the server sends `auth.session.logout` and leaves the sockets
+    open, and they keep receiving.
+  - process faults (`session-process-fault-scenarios.mts`): the process holding the session's socket is paused past
+    its lease and resumed, crashed and restarted, or partitioned from the database, and the session moves to another
+    process. Signals arrive at most once, a batch sent once the loss bound has passed arrives whole on the new
+    socket, and the faulted process sends nothing more to the socket it held and closes it. The faulted process is
+    B and the sender is on A: A alone runs the queue workers, and without them no process issues a socket ticket.
+    The partition is a TCP relay of the proof's own between B and PostgreSQL
+    (`proof-database-relay.mts`); the managed `cut-database-sessions` fault ends the sessions once and the pool
+    reconnects at once, which partitions nothing.
+
+  Every scenario is carried out, a setup failure is recorded apart from a property violation, and
+  `session-ownership-cluster-proof.json` records per scenario its wall time, each socket's closes and frames by
+  topic, each batch's deliveries and refusals, and the scenario's own readings (generations, fault instants, frames
+  after a resume). Lost or reordered ownership notices are not stated: no such notice exists yet.
 
 All commands require an available PostgreSQL server. They use the runner's
 local default connection unless `DATABASE_URL` selects another server.
