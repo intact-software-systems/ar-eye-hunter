@@ -1,0 +1,27 @@
+# Rallar Table
+
+From the repository root with workspace dependencies installed, run
+`npm --workspace rallar-table run dev` and open http://127.0.0.1:5181.
+Choose Checkers, a level and a colour. Computer play works without a Rallar account or server.
+
+For a local friend match, start `npm --workspace rallar-table run dev:api` in another
+terminal first. This uses Bun and the real API with ephemeral in-memory accounts and rooms.
+Use two browser profiles, such as a normal and a private window. Choose Checkers → Friend,
+create an account and a table, then send the invitation link and code separately. Open the link
+with the other profile, create a different account, enter the code and select Ready on both sides.
+The creator must keep the page open. For a configured API, set TABLE_API_TARGET on the Vite
+process instead. Serve the SPA and proxy /api including WebSockets on the same secure origin
+for play across devices. Loopback links work only on the same machine.
+
+## Add a game
+
+Register one lazy setup view and one friend match view in `src/catalogue.ts`. Keep the game ID
+stable across the catalogue and rules. Implement TableRules in the feature with its position,
+complete action, decoders, notation, computer strategy and board. Use GameTable for common
+controls and OnlineTable for the creator's decisions, seat checks, retries and snapshots.
+See `tests/placement.ts` and `tests/online` for a single-location game using the same lifecycle.
+See the [decisions](../../docs/decisions/rallar-table.md) for the limits of casual play.
+
+Run `npm --workspace rallar-table test`, `npm --workspace rallar-table run build` and
+`npm --workspace rallar-table run test:browser`. The last command needs Playwright Chromium and
+Bun and starts its own API and Vite servers on ports 18281 and 5281.

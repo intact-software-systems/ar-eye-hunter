@@ -4,6 +4,7 @@
 | ----------- | ------------------------------------------------------ | -------- |
 | [RT1](#rt1) | Accept a complete turn in one operation                | In force |
 | [RT2](#rt2) | Keep the game independent of its opponent and renderer | In force |
+| [RT3](#rt3) | Use the creator as director for casual games           | In force |
 
 ### RT1
 
@@ -33,3 +34,21 @@
   Computer play also needs to remain available without an API connection.
 - Code and tests: `apps/rallar-table/src`, `apps/rallar-table/tests`
 - Source: [Rallar Table plan, adding a game](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT3
+
+- Date: 2026-12-22
+- Status: In force
+- Question: Who can accept turns when two people play Checkers?
+- Options: Dedicated server, peer consensus or the room creator as Rallar Game director.
+- Decision: Use the creator's browser for casual games. Require a two-player code room, share
+  the scoped link separately from the code and bind each seat to an authenticated participant
+  after explicit readiness. A Web Lock limits the browser profile to one online table at a time.
+  Reconcile uncertain moves with the director's full snapshot before resending the same command.
+  Both players must accept a rematch, which swaps colours and gets a new ID.
+- Reason: Reusing the local rules and existing room and match APIs avoids adding game storage.
+  A modified host can cheat. Losing the host's state ends the table without awarding a win.
+  Rated games would need a separate authority decision.
+- Code and tests: `apps/rallar-table/src/online`, `apps/rallar-table/src/table-room.ts`,
+  `apps/rallar-table/tests/online`, `apps/rallar-table/browser/friend.spec.ts`
+- Source: [Rallar Table friend play](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)

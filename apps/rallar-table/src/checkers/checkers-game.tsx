@@ -17,7 +17,7 @@ export const checkers: TableRules<Position, readonly string[]> = {
 export const colours = ['Red', 'Ivory'] as const;
 const levels = ['Easy', 'Medium', 'Hard'] as const;
 
-export function CheckersGame({ leave }: { readonly leave: () => void; }) {
+export function CheckersGame({ leave, friend }: { readonly leave: () => void; readonly friend: () => void; }) {
     const [seat, setSeat] = useState<Seat>(0);
     const [level, setLevel] = useState<Difficulty>('Medium');
     const [started, setStarted] = useState(false);
@@ -34,7 +34,7 @@ export function CheckersGame({ leave }: { readonly leave: () => void; }) {
                     <p>2 players　•　15–30 min</p>
                     <hr />
                     <h2>Choose opponent</h2>
-                    <OpponentChoice />
+                    <OpponentChoice friend={friend} />
                     <h2>Difficulty</h2>
                     <div className="levels">
                         {levels.map((value) => (
@@ -132,7 +132,7 @@ function CheckersHelp() {
     );
 }
 
-function OpponentChoice() {
+function OpponentChoice({ friend }: { readonly friend: () => void; }) {
     return (
         <div className="modes">
             <div className="selected">
@@ -150,6 +150,20 @@ function OpponentChoice() {
                     <circle cx="16" cy="4" r="2" />
                 </svg>Computer
             </div>
+            <button onClick={friend}>
+                <svg
+                    width="38"
+                    height="38"
+                    viewBox="0 0 32 32"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    aria-hidden="true"
+                >
+                    <circle cx="12" cy="10" r="5" />
+                    <path d="M2 27v-2a10 10 0 0 1 20 0v2M21 5a5 5 0 0 1 0 10m4 2q6 3 5 10" />
+                </svg>Friend
+            </button>
         </div>
     );
 }

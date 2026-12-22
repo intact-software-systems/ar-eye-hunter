@@ -1,0 +1,363 @@
+import { rallar, type RallarDirectorStatus, type RallarRoomSession } from '@shared-web/browser/rallar.ts';
+import {
+    createRallarGameMatch,
+    type RallarGameEnvelope,
+    type RallarGameMatchConfig,
+    type RallarGameMatchHandle
+} from '@shared-web/game/mod.ts';
+import type { AuthSession } from '@shared/api/api-config.ts';
+
+import type { TableRules, TurnState } from '../table-match.ts';
+import { TableAuthority } from './table-authority.ts';
+import {
+    compareSnapshots,
+    isTableIntent,
+    isTableSnapshot,
+    sameParticipant,
+    seatOf,
+    type TableDecoder,
+    type TableIntent,
+    type TableSnapshot
+} from './table-protocol.ts';
+
+import { computeOnlineView, type OnlineView } from './online-view.ts';
+import { TableCommands, type TableAction } from './table-commands.ts';
+import { TablePresence } from './table-presence.ts';
+
+export type { OnlineView } from './online-view.ts';
+
+const protocol = 'rallar-table/v1';
+const retryMs = 2_000;
+const idleSyncMs = 5_000;
+const hostLossMs = 8_000;
+
+export namespace OnlineTable {
+    export interface Config<P extends TurnState, A> {
+        readonly room: Pick<RallarRoomSession, 'roomRef' | 'snapshot'>;
+        readonly rules: TableRules<P, A>;
+        readonly isAction: TableDecoder<A>;
+        readonly isPosition: TableDecoder<P>;
+        readonly changed: (view: OnlineView<P>) => void;
+    }
+    export interface Dependencies<P extends TurnState, A> {
+        session(): AuthSession | undefined;
+        connected(): boolean;
+        director(): RallarDirectorStatus;
+        appoint(signal: AbortSignal): Promise<RallarDirectorStatus>;
+        createGameMatch(
+            config: Omit<RallarGameMatchConfig<never, TableIntent<A>, TableSnapshot<P>, never>, 'rallar'>
+        ): Pick<
+            RallarGameMatchHandle<never, TableIntent<A>, TableSnapshot<P>, never>,
+            'start' | 'stop' | 'sendIntent' | 'publishSnapshot' | 'requestSync'
+        >;
+        now(): number;
+        newId(): string;
+    }
+}
+
+/** A room-bound, cancelable match. All turns use the same director decision path. */
+export class OnlineTable<P extends TurnState, A> {
+    private readonly config: OnlineTable.Config<P, A>;
+    private readonly dependencies: OnlineTable.Dependencies<P, A>;
+    private readonly controller = new AbortController();
+    private readonly presence: TablePresence;
+    private readonly match: Pick<
+        RallarGameMatchHandle<never, TableIntent<A>, TableSnapshot<P>, never>,
+        'start' | 'stop' | 'sendIntent' | 'publishSnapshot' | 'requestSync'
+    >;
+    private authority: TableAuthority<P, A> | undefined;
+    private snapshot: TableSnapshot<P> | undefined;
+    private readonly commands: TableCommands<P, A>;
+    private timer: ReturnType<typeof setInterval> | undefined;
+    private started = false;
+    private ended = false;
+    private needsSync = true;
+    private syncAt = -Infinity;
+    private message = '';
+
+    constructor(config: OnlineTable.Config<P, A>, dependencies = createDefaultDependencies<P, A>(config.room)) {
+        this.config = config;
+        this.dependencies = dependencies;
+        this.presence = new TablePresence({ ...dependencies, room: config.room, protocol });
+        this.match = dependencies.createGameMatch({
+            protocol,
+            topicId: `room.table.${config.rules.id}`,
+            roomRef: config.room.roomRef,
+            directorAppointmentPolicy: 'metadata-owner-admin',
+            autoSnapshotIntervalMs: false,
+            readSnapshot: () => this.readSnapshot(),
+            onIntent: (envelope) => this.receiveIntent(envelope),
+            onSnapshot: (envelope) => this.receiveSnapshot(envelope)
+        });
+        this.commands = new TableCommands({
+            principal: this.presence.principal,
+            signal: this.controller.signal,
+            timeoutMs: retryMs,
+            newId: dependencies.newId,
+            now: dependencies.now,
+            sendIntent: (intent) => this.match.sendIntent(intent)
+        });
+    }
+
+    async start(): Promise<void> {
+        if (this.started || this.controller.signal.aborted) {
+            return;
+        }
+        this.started = true;
+        this.publish();
+        try {
+            await this.match.start();
+            if (this.controller.signal.aborted) {
+                return;
+            }
+            if (this.presence.isCreator) {
+                await this.startAuthority();
+            }
+            if (this.isActive()) {
+                this.timer = setInterval(() => this.tick(), 500);
+                this.tick();
+            }
+        }
+        catch {
+            if (!this.controller.signal.aborted) {
+                this.end('Unable to start the table. Leave and create a new game.');
+            }
+        }
+    }
+
+    play(action: A): void {
+        if (this.view().canPlay) {
+            this.submit({ kind: 'turn', action });
+        }
+    }
+
+    resign(): void {
+        const view = this.view();
+        if (this.snapshot?.phase === 'active' && view.connected && !view.pending) {
+            this.submit({ kind: 'resign' });
+        }
+    }
+
+    rematch(): void {
+        if (this.view().canRematch) {
+            this.submit({ kind: 'rematch' });
+        }
+    }
+
+    sync(): void {
+        this.needsSync = true;
+        this.syncAt = -Infinity;
+        this.tick();
+    }
+
+    stop(): void {
+        if (this.controller.signal.aborted) {
+            return;
+        }
+        this.controller.abort();
+        clearInterval(this.timer);
+        this.commands.stop();
+        this.match.stop();
+    }
+
+    private isActive(): boolean {
+        return !this.controller.signal.aborted && !this.ended;
+    }
+
+    private async startAuthority(): Promise<void> {
+        if (this.dependencies.director().appointment) {
+            this.end('The previous host state is gone. Leave and create a new game.');
+            return;
+        }
+        const status = await this.dependencies.appoint(this.controller.signal);
+        if (this.controller.signal.aborted) {
+            return;
+        }
+        if (!status.isDirector || status.appointment?.principalId !== this.presence.owner) {
+            this.end('Unable to appoint the host. Leave and create a new game.');
+            return;
+        }
+        this.authority = new TableAuthority({
+            rules: this.config.rules,
+            owner: this.presence.owner,
+            epoch: status.appointment.epoch,
+            newId: this.dependencies.newId
+        });
+        this.snapshot = this.authority.snapshot();
+        this.needsSync = false;
+    }
+
+    private tick(): void {
+        if (!this.isActive()) {
+            return;
+        }
+        const connection = this.presence.observe(this.snapshot?.epoch, hostLossMs);
+        if (connection === 'closed' || connection === 'lost') {
+            this.end('The original host is gone. Leave and create a new game.');
+            return;
+        }
+        if (connection === 'waiting') {
+            this.needsSync = true;
+            this.syncAt = -Infinity;
+            this.publish();
+            return;
+        }
+        if (connection === 'changed') {
+            this.needsSync = true;
+        }
+        this.reconcile();
+        this.publish();
+    }
+
+    private reconcile(): void {
+        const now = this.dependencies.now();
+        if (this.commands.needsReconciliation()) {
+            this.needsSync = true;
+        }
+        const interval = this.needsSync ? retryMs : idleSyncMs;
+        if ((this.needsSync || !this.authority) && now - this.syncAt >= interval) {
+            this.requestSnapshot();
+        }
+        if (this.needsSync) {
+            return;
+        }
+        const snapshot = this.snapshot;
+        const local = this.presence.localParticipant();
+        if (!snapshot || !local) {
+            return;
+        }
+        const seat = seatOf(snapshot, local.principalId);
+        if (seat === undefined || !sameParticipant(snapshot.seats[seat], local)) {
+            this.commands.confirmReadiness(snapshot);
+        }
+        else {
+            this.commands.retryAfterSync();
+        }
+    }
+
+    private requestSnapshot(): void {
+        this.syncAt = this.dependencies.now();
+        if (this.authority) {
+            this.acceptSnapshot(this.authority.snapshot());
+        }
+        else {
+            void this.match.requestSync({ reason: 'table-reconcile' }).catch(
+                () => {/* Periodic reconciliation retries. */}
+            );
+        }
+    }
+
+    private submit(action: TableAction<A>): void {
+        const snapshot = this.snapshot;
+        if (!snapshot || !this.isActive()) {
+            return;
+        }
+        this.commands.submit(snapshot, action);
+        this.publish();
+    }
+
+    private readSnapshot(): TableSnapshot<P> | undefined {
+        if (!this.isActive() || !sameParticipant(this.presence.localParticipant(), this.presence.currentDirector())) {
+            return undefined;
+        }
+        const snapshot = this.authority?.snapshot();
+        return snapshot?.epoch === this.dependencies.director().appointment?.epoch ? snapshot : undefined;
+    }
+
+    private receiveIntent(envelope: RallarGameEnvelope<TableIntent<A>>): void {
+        const sender = this.presence.authenticatedSender(envelope);
+        const authority = this.authority;
+        if (
+            !authority || !sender || envelope.kind !== 'intent' || !this.readSnapshot() ||
+            !isTableIntent(envelope.payload, this.config.isAction)
+        ) {
+            return;
+        }
+        const snapshot = authority.decide(sender, envelope.payload, this.presence.participants());
+        this.acceptSnapshot(snapshot);
+        void this.match.publishSnapshot(snapshot, { reliable: true }).catch(
+            () => {/* Peers can request the current full snapshot. */}
+        );
+    }
+
+    private receiveSnapshot(envelope: RallarGameEnvelope<TableSnapshot<P>>): void {
+        if (!this.isActive()) {
+            return;
+        }
+        const sender = this.presence.authenticatedSender(envelope);
+        if (
+            !sameParticipant(sender, this.presence.currentDirector()) || envelope.kind !== 'snapshot' ||
+            !isTableSnapshot(envelope.payload, this.config.rules, this.config.isPosition) ||
+            envelope.payload.epoch !== envelope.directorEpoch
+        ) {
+            return;
+        }
+        const snapshot = envelope.payload;
+        switch (compareSnapshots(this.snapshot, snapshot, this.needsSync)) {
+            case 'accept':
+                this.acceptSnapshot(snapshot);
+                break;
+            case 'lost':
+                this.end('The original host is gone. Leave and create a new game.');
+                break;
+            case 'sync':
+                this.sync();
+                break;
+            case 'stale':
+                break;
+        }
+    }
+
+    private acceptSnapshot(snapshot: TableSnapshot<P>): void {
+        const recovering = this.needsSync;
+        this.snapshot = snapshot;
+        this.needsSync = false;
+        this.syncAt = this.dependencies.now();
+        this.commands.confirm(snapshot, recovering);
+        this.publish();
+    }
+
+    private view(): OnlineView<P> {
+        return computeOnlineView({
+            snapshot: this.snapshot,
+            principal: this.presence.principal,
+            owner: this.presence.owner,
+            transportConnected: this.dependencies.connected(),
+            directorAvailable: !!this.presence.currentDirector(),
+            connectedToDirector: this.presence.connectedToDirector(),
+            seatsReady: this.presence.seatsReady(this.snapshot),
+            syncing: this.needsSync,
+            waitingForCommand: this.commands.waiting,
+            ended: this.ended,
+            message: this.message || this.commands.status
+        });
+    }
+
+    private publish(): void {
+        if (!this.controller.signal.aborted) {
+            this.config.changed(this.view());
+        }
+    }
+
+    private end(message: string): void {
+        this.ended = true;
+        this.message = message;
+        this.commands.stop();
+        this.publish();
+        this.stop();
+    }
+}
+
+function createDefaultDependencies<P extends TurnState, A>(
+    room: Pick<RallarRoomSession, 'roomRef' | 'snapshot'>
+): OnlineTable.Dependencies<P, A> {
+    return {
+        session: () => rallar.session(),
+        connected: () => rallar.ws.status().isOpen,
+        director: () => rallar.director.status(room.roomRef),
+        appoint: (signal) => rallar.director.appoint(room.roomRef, { signal, heartbeatTtlMs: 10_000 }),
+        createGameMatch: (config) => createRallarGameMatch({ ...config, rallar }),
+        now: Date.now,
+        newId: () => crypto.randomUUID()
+    };
+}

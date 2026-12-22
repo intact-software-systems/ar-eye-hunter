@@ -1,0 +1,102 @@
+import { randomUUID } from 'node:crypto';
+
+import { expect, test, type Page } from '@playwright/test';
+
+async function register(page: Page) {
+    await page.getByLabel('Username').fill('table' + randomUUID().replaceAll('-', '').slice(0, 12));
+    await page.getByLabel('Password').fill(randomUUID() + 'Ab7!');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByText(/Signed in as/)).toBeVisible({ timeout: 15000 });
+}
+
+async function play(page: Page, path: string[]) {
+    await expect(page.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 15000 });
+    for (const square of path) {
+        await page.getByRole('button', { name: new RegExp('^' + square + ' ') }).click();
+    }
+}
+test('two accounts share complete turns, recover and rematch', async ({ browser }) => {
+    test.setTimeout(120000);
+    const host = await browser.newPage();
+    const guest = await browser.newPage();
+    await host.goto('/');
+    await host.getByRole('button', { name: /Checkers/ }).click();
+    await host.getByRole('button', { name: 'Friend' }).click();
+    await register(host);
+    await host.getByRole('button', { name: 'Create table' }).click();
+    await expect(host.getByRole('heading', { name: 'Share with one friend' })).toBeVisible();
+    const link = await host.getByLabel('Table link').inputValue();
+    const code = await host.getByLabel('Join code').inputValue();
+    expect(link).not.toContain(code);
+    await host.getByRole('button', { name: 'Ready' }).click();
+    await guest.goto(link);
+    await register(guest);
+    const join = guest.getByRole('button', { name: 'Join table' });
+    await guest.getByLabel('Join code').fill('wrongcode');
+    await join.click();
+    await expect(guest.getByRole('alert')).toBeVisible();
+    await guest.getByLabel('Join code').fill(code);
+    await join.click();
+    await guest.getByRole('button', { name: 'Ready' }).click();
+    await expect(host.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 20000 });
+    const third = await browser.newPage();
+    await third.goto('/');
+    await third.getByRole('button', { name: 'Join with code' }).click();
+    await register(third);
+    await third.getByLabel('Table link').fill(link);
+    await third.getByLabel('Join code').fill(code);
+    await third.getByRole('button', { name: 'Join table' }).click();
+    await expect(third.getByRole('alert')).toBeVisible();
+    await third.close();
+    const moves = [['a3', 'b4'], ['b6', 'a5'], ['b2', 'a3'], ['a7', 'b6'], ['b4', 'c5'], ['b6', 'd4', 'b2']];
+    for (const [i, path] of moves.entries()) {
+        await play(i % 2 ? guest : host, path);
+        for (const page of [host, guest]) {
+            await expect(page.getByRole('listitem')).toHaveCount(i + 1, { timeout: 10000 });
+        }
+    }
+    await guest.context().setOffline(true);
+    await expect(guest.getByText(/Reconnecting/).first()).toBeVisible();
+    await guest.context().setOffline(false);
+    await guest.getByRole('button', { name: 'Reconnect' }).click();
+    for (const page of [host, guest]) {
+        await expect(page.getByRole('button', { name: /^b2 ivory/ })).toHaveCount(1);
+        await expect(page.getByRole('listitem')).toHaveText(moves.map((path) => path.join('–')));
+    }
+    await expect(guest.getByText('Friend’s turn', { exact: true })).toBeVisible({ timeout: 20000 });
+    await host.getByRole('button', { name: 'Resign', exact: true }).click();
+    await host.getByText('Confirm resignation').click();
+    await expect(guest.getByText('You won')).toBeVisible();
+    await expect(host.getByText('You lost')).toBeVisible();
+    for (const page of [host, guest]) {
+        await page.getByRole('button', { name: 'Rematch' }).click();
+    }
+    await play(guest, ['a3', 'b4']);
+    await expect(host.getByRole('listitem')).toHaveText(['a3–b4']);
+    await host.getByRole('button', { name: 'Game library' }).click();
+    await expect(guest.getByText(/Table closed|Host disconnected/).first()).toBeVisible({ timeout: 25000 });
+    await guest.close();
+    await host.close();
+});
+
+test('one browser session cannot take both sides or join the same table twice', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Checkers/ }).click();
+    await page.getByRole('button', { name: 'Friend' }).click();
+    await register(page);
+    await page.getByRole('button', { name: 'Create table' }).click();
+    await expect(page.getByText('Share with one friend')).toBeVisible();
+    const other = await page.context().newPage();
+    await other.goto(await page.getByLabel('Table link').inputValue());
+    await expect(other.getByText(/Signed in as|already open/)).toBeVisible();
+    if (await other.getByText(/Signed in as/).isVisible()) {
+        await other.getByLabel('Join code').fill(await page.getByLabel('Join code').inputValue());
+        await other.getByRole('button', { name: 'Join table' }).click();
+    }
+    await expect(other.getByRole('alert')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ready' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Game library' }).click();
+    await other.getByRole('button', { name: 'Game library' }).click();
+    await other.getByRole('button', { name: 'Join with code' }).click();
+    await expect(other.getByText(/Signed in as/)).toBeVisible();
+});
