@@ -2,7 +2,8 @@ import { decodeJsonWireValue, type JsonWireObject, type JsonWireValue } from '..
 import {
     assertExactAuthPersistenceKeys,
     decodeAuthPersistenceObject,
-    decodeAuthPersistenceString
+    decodeAuthPersistenceString,
+    decodePositiveAuthPersistenceInteger
 } from './auth-persistence-value-decoding.ts';
 import { decodeAuthPersistenceLifecycle } from './persisted-auth-session.ts';
 
@@ -48,12 +49,12 @@ export function decodePersistedWebSocketTicket(
         ],
         'Persisted websocket ticket'
     );
-    if (!Number.isSafeInteger(ticket.generationVersion) || (ticket.generationVersion as number) < 1) {
-        throw new TypeError('Persisted websocket ticket generationVersion must be a positive safe integer');
-    }
     return {
         ...decodePersistedAuthTicket(ticket, 'Persisted websocket ticket'),
-        generationVersion: ticket.generationVersion as number
+        generationVersion: decodePositiveAuthPersistenceInteger(
+            ticket.generationVersion,
+            'Persisted websocket ticket generationVersion'
+        )
     };
 }
 
