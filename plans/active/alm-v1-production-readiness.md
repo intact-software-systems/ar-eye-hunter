@@ -57,7 +57,7 @@ met and is open on row 19 by the ruling D1148.
 | 5 | The first rung is passed      | Open                                     | All of it: nothing is hosted. Rows 12, 13, 14 and 17.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | 6 | The trust contract            | Open on row 19 (D1148); listed parts met | S3 and S7 are closed, S1 and S2 are ruled and built, and what a relay or a co-member can still do is stated. Ruled 2026-12-22 (D1148): the logged-out socket is a row under this criterion, closed when #1234 merges; until then the criterion is open on it.                                                                                                                                                                                                                                                                                                                                                            |
 | 7 | There is an upgrade rule      | Open                                     | One thing: the hosted rehearsal row, recorded at the maintainer's next real deploy (D1133).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| 8 | It is adopted                 | Open                                     | A game per 1.0 mode (row 15); the receipt record store, still `under-review` (row 16, with D770); A1's measured capacity (row 17).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 8 | It is adopted                 | Open                                     | A game per 1.0 mode (row 15); the receipt record store, still `under-review` for its `open` and two counts (row 16, with D770); A1's measured capacity (row 17).                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 Criterion 2, the evidence. R1 is closed: the typed refusal is on `main` (#1002, merged 2026-12-03; the server's
 per-track rate, #1150, merged 2026-12-10), and the limits page states the ceiling as measured on `main` in the
@@ -157,7 +157,7 @@ are ruled limits, and the four that D1126 lists as what its fix leaves stay "Sta
 | 13 | Hosted runs                            | Not started. Built first with no hosted run yet (ruled 2026-12-22); no longer waits on the host secret.                                                                                                                                                                                                                                  |
 | 14 | Fault step and the first rung          | Not started. 16 runs (ruled 2026-12-22). Needs the campaign's go-ahead (section 8, decision 13).                                                                                                                                                                                                                                         |
 | 15 | A game consumer per 1.0 mode           | Open. Ruled 2026-12-22 what counts (#1235, draft); the lanes are not built.                                                                                                                                                                                                                                                              |
-| 16 | The receipt record's `end`             | Open. Its measurement harness is draft #1232; no measurement or ruling is on `main`.                                                                                                                                                                                                                                                     |
+| 16 | The receipt record's `end`             | Open. The `end` is measured and ruled (D1147, #1232, on `main`): a written exception, all seven incoming entries. The store stays `under-review`: the record's `open`, and the count a cluster notice or a socket opening writes, have no ruling.                                                                                        |
 | 17 | Measured capacity                      | Not started. After 14.                                                                                                                                                                                                                                                                                                                   |
 | 18 | Edge order: a late release wake        | Closed in full by #1202 (ran: the edge-order tests, green); the timers' lateness is a stated limit for 1.0.                                                                                                                                                                                                                              |
 
@@ -393,9 +393,8 @@ Can start now, each beside the others:
 - R7's leftover: reproduce it between real browsers and size the fix ("Measure first", 2026-12-22, section 1), then the
   question again.
 
-Already under way in other sessions: #1227's fix (row 3), the receipt record's `end` measurement (row 16), the
-evidence for a game consumer per 1.0 mode (row 15), the logout close (D1141), the work loop's late retry (D1146), and
-#1224 and #1229.
+Already under way in other sessions: #1227's fix (row 3), the evidence for a game consumer per 1.0 mode (row 15),
+the logout close (D1141), the work loop's late retry (D1146), and #1224 and #1229.
 
 Waits:
 
@@ -407,14 +406,14 @@ Waits:
 | Row 17, measured capacity, and A1's                            | Row 14.                                                                                                                                                                                                                                                                             |
 | Row 10 and criterion 7                                         | The maintainer's next real deploy, with an operator page open before it (D1133, D1116 Q5).                                                                                                                                                                                          |
 | Row 15, and criterion 8's game clause                          | Ruled on 2026-12-22 (#1235): a code path and a gated lane in each of the four games. What waits is the lanes.                                                                                                                                                                       |
-| Row 16, D770 and criterion 8's AppInbox clause                 | The `end` measurement, then the maintainer's ruling: a written exception or AppInbox. The record's `open` follows the older stores' ruling unless the maintainer rules otherwise.                                                                                                   |
+| Row 16, D770 and criterion 8's AppInbox clause                 | The `end` is ruled (D1147). What waits: a ruling on the record's `open`, which until then follows the older stores' ruling, and on the count a cluster notice or a socket opening writes.                                                                                           |
 | Row 11, and criterion 3                                        | `rtc`: the runs of D1146's pull request, then the question again (ruled 2026-12-22). The fallback: D1146's fix and its runs. Then, for each carrier, ten green counted runs, a recorded cause for every failure the ledger has read, and its own pull request (D702).               |
 | D1136 part (a)                                                 | #1224, then the writer, in a release after #1230's readers.                                                                                                                                                                                                                         |
 | Whether the findings, #1229's and D1136 part (a) are a 1.0 row | Ruled 2026-12-22 (D1148). Row 19 waits on #1234's merge; row 20 is closed; the two limits entries are printed (#1240).                                                                                                                                                              |
 
 Rows 12 to 14 and 17 are one chain, and it is the longest: its preparation is in #1233 and no hosted run of it has
-been made, and criterion 5 and part of criterion 8 stand on it. The deploy for row 10, the lanes for row 15 and the
-measurement for row 16 each run beside that chain and beside each other.
+been made, and criterion 5 and part of criterion 8 stand on it. The deploy for row 10, the lanes for row 15 and
+the question left in row 16 each run beside that chain and beside each other.
 
 **Criterion 4's proof missed its own margin once, on this pull request's gate.** In run 51100044798 (head `a552db3`, a
 documents-only diff) the Postgres integration lane failed one test of 884: `lost-ws-connection-holder-closes.test.ts`
@@ -604,9 +603,9 @@ and R21 (#990, #997). Section 7 holds the two slices the
 maintainer chose on 2026-11-27, the server's live path (R16; R15 is closed and R17 is a stated
 limit), in progress, and a crashed server's sessions leaving presence (R3), closed by #1004; then what
 remains of ordered sends under load, which decision 18 reduced to a stated ceiling and a typed
-refusal; then the queue as it stands. Section 8's eighteen decisions are all ruled. Two answers are
-still to come: the receipt record's `end` (decision 2), after its measurement, and the campaign's
-go-ahead (decision 13), asked again when the workload family runs hosted. The record's `open`
+refusal; then the queue as it stands. Section 8's eighteen decisions are all ruled. One answer is
+still to come: the campaign's go-ahead (decision 13), asked again when the workload family runs
+hosted. The receipt record's `end` (decision 2) was ruled on 2026-12-22 (D1147). The record's `open`
 follows the ruling on the older stores unless the maintainer rules otherwise (A10).
 
 ## 2. What was read
@@ -660,17 +659,17 @@ are open: #1002, #1003, #1005, #1006, #1018, #1019 and #1022. The same day a tri
 checked each one against the code at `d573ea3fc`, and the maintainer ruled the ones that needed a
 ruling; its checks and outcomes are recorded in 5.9 and its rulings in section 8.
 
-| Document                                              | Role                                                       | State                                                                              |
-| ----------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `playground/alm/alm-improvement-plan.md`              | Delivery roadmap, decision record D1 to D789               | Current in its rows; header, release map and matrix read again at `e30b2c9` (#950) |
-| `playground/alm/alm-complete-product-description.md`  | Product contract and completion criteria                   | Current in its blocks; each criterion marked (#950)                                |
-| `playground/alm/alm-publication-qos-addendum.md`      | Publication QoS and pub/sub, Slices 1 to 9, later outcomes | Complete for its advertised modes; adoption owed                                   |
-| `playground/alm/alm-qos-product-plan.md`              | Durability tiers and storage budgets                       | Delivered (P1, I2a, I2b); four later outcomes open                                 |
-| `playground/alm/alm-first-hosted-campaign-targets.md` | Targets of the first hosted campaign (D643)                | Ruled; not started                                                                 |
-| `plans/backlog.md`                                    | Future outcomes, 237 lines, most of them ALM               | Current                                                                            |
-| `plans/active/app-inbox-direct-writes-review.md`      | The writes outside AppInbox and the questions (#954)       | Its status: all ten questions answered; the receipt's `open` and `end` open (A10)  |
-| `docs/app-inbox-direct-write-registry.md`             | The direct-write registry and its exceptions (#959, #971)  | Admission stores `approved` (#986); both exceptions `approved` (#988, A10)         |
-| The edge-order plan, deleted by #972                  | Another author's plan for edge order (#914, #925)          | Finished: slices 1 to 7 and the follow-up on `main`, rulings 1 to 16 made          |
+| Document                                              | Role                                                       | State                                                                                                                      |
+| ----------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `playground/alm/alm-improvement-plan.md`              | Delivery roadmap, decision record D1 to D789               | Current in its rows; header, release map and matrix read again at `e30b2c9` (#950)                                         |
+| `playground/alm/alm-complete-product-description.md`  | Product contract and completion criteria                   | Current in its blocks; each criterion marked (#950)                                                                        |
+| `playground/alm/alm-publication-qos-addendum.md`      | Publication QoS and pub/sub, Slices 1 to 9, later outcomes | Complete for its advertised modes; adoption owed                                                                           |
+| `playground/alm/alm-qos-product-plan.md`              | Durability tiers and storage budgets                       | Delivered (P1, I2a, I2b); four later outcomes open                                                                         |
+| `playground/alm/alm-first-hosted-campaign-targets.md` | Targets of the first hosted campaign (D643)                | Ruled; not started                                                                                                         |
+| `plans/backlog.md`                                    | Future outcomes, 237 lines, most of them ALM               | Current                                                                                                                    |
+| `plans/active/app-inbox-direct-writes-review.md`      | The writes outside AppInbox and the questions (#954)       | Its status: all ten questions answered; the receipt's `end` measured (section 12) and ruled (D1147); its `open` open (A10) |
+| `docs/app-inbox-direct-write-registry.md`             | The direct-write registry and its exceptions (#959, #971)  | Admission stores `approved` (#986); all four exceptions `approved` (#988, D1147, A10)                                      |
+| The edge-order plan, deleted by #972                  | Another author's plan for edge order (#914, #925)          | Finished: slices 1 to 7 and the follow-up on `main`, rulings 1 to 16 made                                                  |
 
 The pull requests this plan followed while they were open up to #989 are all merged; section 4
 lists them, and the pull requests open on 2026-12-02.
@@ -1255,7 +1254,7 @@ What it left, by where this plan carries it:
    and `CLAUDE.md` say AppInbox is mandatory for every incoming database mutation with no
    exception (checked at `e30b2c9`). Decision 2. Since 2026-11-28 one of its writes, the
    confirmation row, is a written exception the maintainer approved, `approved` in the registry
-   since #973; its `open` and `end` are not (A10).
+   since #973; its `end` is one since D1147; its `open` is not (A10).
 5. D783's row was headed "decided on the maintainer's behalf". The maintainer confirmed it as
    their own ruling on 2026-11-27 (decision 1); since #1023 the heading notes that confirmation.
 6. Not established, from its description: the hosted statement latency; more than five
@@ -2711,7 +2710,7 @@ Notes on the rows that need them:
   question: deleting unused helpers is the maintainer's standing rule. What remains is the
   list above, PL9 to PL25, PL27 and PL28, every Slice 4 ruling, the builder calls in Slices 5 to 7,
   D607 to D641, D717, D719 and D757, put to the maintainer one at a time by queue item 35; D770 goes
-  with the receipt record's `end` (decision 2).
+  with the receipt record's `end` (decision 2; ruled, D1147, the `open` not).
 - **A4.** Checked in the apps: Relic Hunters uses `messages.room` for hunter events and round
   transitions and `realtime.room` for motion; AR Eye Hunter uses `realtime.room` for combat. No
   game declares a `live` channel, a granted topic, a subscription, or relies on a signed receipt.
@@ -2848,7 +2847,13 @@ Notes on the rows that need them:
   - The receipt record's `end` (R3): "Measure first, then decide (Recommended)". The
     one-command-per-message AppInbox `end` is measured once on a quiet machine, and then the choice
     between a written exception and AppInbox is put to the maintainer; meanwhile receipts that
-    expire with no final answer are counted (#973). The measurement is in flight.
+    expire with no final answer are counted (#973). Measured and ruled on 2026-12-22 (D1147, #1232):
+    "Written exception, all seven (Recommended)". On PostgreSQL one AppInbox command per message is
+    17 round trips against 7 and three transactions against one, 2.5 to 4.2 times the latency and 26
+    to 41 percent of the saturation rate. It ran on a shared 4-CPU container, not a quiet machine;
+    the first asking offered a quiet-machine run and the maintainer did not pick it. The direct
+    `end` stays as the exception `alm-receipt-record/ended-head`: a failed `end` is counted, and a
+    test pins its one transaction and 7 round trips.
 
   Also ruled on 2026-11-28: "No: the rule is about the server's database (Recommended)", so a row
   a browser writes in its own IndexedDB is outside the rule, and store code that both a browser and
@@ -2949,13 +2954,14 @@ Notes on the rows that need them:
   attempts; insert-if-absent final outbox and work rows; results answered from stored rows), and
   question 10's notice and socket opening as incoming.
 
-  Open: (1) the receipt record's `end`, after its measurement; (2) the work these rulings create,
-  which section 7 queues: the fix slice of the `deliveredLocally` correction. The fix slice of
-  R1b's two gaps is merged (#1003), and the ledger in the registry is built (#1123). The answers to
-  questions 4, 7, 8 and 9 are written into the path. The follow-up reviews of the row lock and of
+  Open: (1) the receipt record's `open`, and the count a cluster notice or a socket opening writes,
+  which keep its store `under-review` (the `end` is ruled, D1147); (2) the work these rulings
+  create, which section 7 queues: the fix slice of the `deliveredLocally` correction. The fix slice
+  of R1b's two gaps is merged (#1003), and the ledger in the registry is built (#1123). The answers
+  to questions 4, 7, 8 and 9 are written into the path. The follow-up reviews of the row lock and of
   one transaction are done (#981, #983). Closed when the rule documents and the code say the same
   thing and a guard fails on a new writer outside the registry; the guard part is met since #959.
-  Its class stays Decide until the `end` is ruled.
+  Its class stays Decide until the store is ruled.
 
 ### 5.7 Carrier parity between WS and RTC
 
@@ -3412,7 +3418,7 @@ triage, with its class now and where it ends:
 | C6  | Should | Limit: Outside 1.0 ("Stated; not ruled")                                                                                                                               |
 | A3  | Decide | Queued: item 35                                                                                                                                                        |
 | A8  | Should | Built in #1042; `readLane` stays by D611; `auth.ts` outside ALM                                                                                                        |
-| A10 | Decide | Queued: items 17 and 18; the ledger built (item 14, #1123); the `end` after its measurement (decision 2)                                                               |
+| A10 | Decide | Queued: items 17 and 18; the ledger built (item 14, #1123); the `end` ruled (D1147), the `open` not                                                                    |
 | T5  | Should | Built: items 3 and 12 (decision 16); the new lane cell withheld from the hosted manifests (T5-1)                                                                       |
 | T6  | Should | Built in #1173 (item 3, D1104); lane cell not hosted; post-admission ends ruled 1.0 limits, the third under the same ruling                                            |
 
@@ -3527,44 +3533,41 @@ open on row 19 (D1148), and criteria 2, 3, 5, 7 and 8 are open.
    2026-12-21, 8 of 8 checks of the final script on the one-constant pair and on #1205's merge to `main`, in Chromium, WebKit and Firefox, and its hosted row waits for the
    maintainer's next real deploy (D1116 Q5). Ruled 2026-12-21 (D1133): the criterion closes when that hosted row is
    recorded; D733's `copyCarriers` and `al.control.nack.v5` windows stay stated limits, not rehearsed.
-8. _It is adopted._ Open. Of A3's list, D784 and D783 are now the maintainer's own rulings. On
-   2026-12-02 the maintainer confirmed nine groups of rows made while building, Slice 8's receipt
-   statements among them, and changed D403 (section 8); what remained of A3 was queue item 35, ruled
-   on 2026-12-09: D1066 confirmed 76 rows and D1067 retired 14, so of A3 only D770 is unconfirmed,
-   and it goes with the receipt record's `end`. A1's scope, default and cutover, its trust
-   contract and its evidence matrix were ruled on 2026-12-09 and are documented; its measured
-   capacity waits for item 7. The
-   completion criteria are marked (#950): three met and seven partial on 2026-12-22, criteria 4, 5
-   and 10 (A2); criterion 1's mark still names 3 `unproven` proofs, where the matrix holds none.
-   A10: three written exceptions are in the registry,
-   `alm-receipt-record/confirmation-row`, `alm-inbound-admission/parked-message` and
-   `alm-outbound-admission/pending-ack-refused-list`, all `approved`, the second since #988 met P5 and P6. The second path
-   is written since #986: "the transport admission path", with eight requirements in the canonical
-   service reference, a contract test and the guard, and the inbound and outbound admission stores
-   `approved` on it. The receipt record stays `under-review`. The review and the doctrine on `main`
-   stated questions 4, 7, 8 and 9 as not answered, where this plan records answers; the ruling
-   "My answers here stand (Recommended)" settled it, and since #993 both record the answers (A10).
-   So the clause on AppInbox waits on the receipt record's `end`, which is ruled after its
-   measurement, and on the ledger in the registry (section 7). The direct-write guard is a
-   governance-gate phase (#959). The developer guide, the limits page and the operations runbook
-   exist outside `playground/` since #1001, and #1012 carried the limits page and the runbook to
-   #992, #994, #1000 and #1004 (A5, C3); no game runs a mode delivered after Release 8 yet (A4).
-   Missing on 2026-12-22: a game per 1.0 mode (row 15), the receipt record store's ruling (row 16,
-   with D770) and A1's measured capacity (row 17). `npm run check:direct-writes` ran green.
+8. _It is adopted._ Open. Of A3's list, D784 and D783 are now the maintainer's own rulings. On 2026-12-02 the
+   maintainer confirmed nine groups of rows made while building, Slice 8's receipt statements among them, and
+   changed D403 (section 8); what remained of A3 was queue item 35, ruled on 2026-12-09: D1066 confirmed 76 rows and
+   D1067 retired 14, so of A3 only D770 is unconfirmed: its `end` is ruled (D1147), its `open` is not. A1's scope,
+   default and cutover, its trust contract and its evidence matrix were ruled on 2026-12-09 and are documented; its
+   measured capacity waits for item 7. The completion criteria are marked (#950): three met and seven partial on
+   2026-12-22, criteria 4, 5 and 10 (A2); criterion 1's mark still names 3 `unproven` proofs, where the matrix holds
+   none. A10: four written exceptions are in the registry, `alm-receipt-record/confirmation-row`,
+   `alm-receipt-record/ended-head` (D1147), `alm-inbound-admission/parked-message` and
+   `alm-outbound-admission/pending-ack-refused-list`, all `approved`, the second since #988 met P5 and P6. The
+   second path is written since #986: "the transport admission path", with eight requirements in the canonical
+   service reference, a contract test and the guard, and the inbound and outbound admission stores `approved` on it.
+   The receipt record stays `under-review`. The review and the doctrine on `main` stated questions 4, 7, 8 and 9 as
+   not answered, where this plan records answers; the ruling "My answers here stand (Recommended)" settled it, and
+   since #993 both record the answers (A10). So the clause on AppInbox waits on the receipt record's store: its
+   `end` is ruled (D1147), its `open` and the count a cluster notice or a socket opening writes are not. The
+   direct-write guard is a governance-gate phase (#959). The developer guide, the limits page and the operations
+   runbook exist outside `playground/` since #1001, and #1012 carried the limits page and the runbook to #992, #994,
+   #1000 and #1004 (A5, C3); no game runs a mode delivered after Release 8 yet (A4). Missing on 2026-12-22: a game
+   per 1.0 mode (row 15), the ruling on what is left of the receipt record's store (row 16, with D770) and A1's
+   measured capacity (row 17). `npm run check:direct-writes` ran green.
 
 ## 7. The plan
 
 Six milestones. A and D can start now; B and C run beside each other; E needs B and C; F needs
 all.
 
-| Milestone            | Outcome                                                                       | Closes                          | State on 2026-12-22                                                                                                                                                                    |
-| -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                                                                         |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R5, R11, R13, R15 to R17, R20 to R22, T1 to T3, T5, T6 closed (T1 by #1204); R1 closed (#1002, #1150). No Blocker left. Left: the leftovers under criterion 2 and #1227.           |
-| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. `ws` full scope required (G1, D794). No `unproven` proof left (T6, #1173). `rtc` and the fallback observed, neither at ten green; row 6 paused (D1129).               |
-| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 and S7 closed; signing in #1005; S8 built in #1039. Caps enforced (#1029, #1126, #1150). Open on row 19 (#1234; D1148).                                                       |
-| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                                                                 |
-| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A5, A6, C3 closed; rule written (#1001). C1, C2 closed; G5 waits for its hosted row. A3: only D770 left (D1066, D1067). Left: A4, the receipt record's `end`, A1's capacity. |
+| Milestone            | Outcome                                                                       | Closes                          | State on 2026-12-22                                                                                                                                                                     |
+| -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                                                                          |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R5, R11, R13, R15 to R17, R20 to R22, T1 to T3, T5, T6 closed (T1 by #1204); R1 closed (#1002, #1150). No Blocker left. Left: the leftovers under criterion 2 and #1227.            |
+| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. `ws` full scope required (G1, D794). No `unproven` proof left (T6, #1173). `rtc` and the fallback observed, neither at ten green; row 6 paused (D1129).                |
+| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 and S7 closed; signing in #1005; S8 built in #1039. Caps enforced (#1029, #1126, #1150). Open on row 19 (#1234; D1148).                                                        |
+| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                                                                  |
+| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A5, A6, C3 closed; rule written (#1001). C1, C2 closed; G5 waits for its hosted row. A3: only D770 left (D1066, D1067). Left: A4, the receipt record's `open`, A1's capacity. |
 
 ### The next two slices
 
@@ -3700,8 +3703,8 @@ seeded loss, the first pull request of queue item 4, on `main` (#953).
 Started beside them since, each by a ruling: the `rtc` leg's recipe (#966) and the defect it
 found (R20, #965), with the lane wait after a failed cell (#980) and its ledger note (#989); the
 WS server's caps (S7, slices 1 to 4, #964, #978, #994 and #1008); and the AppInbox guard,
-exceptions and second path (A10: #959, #962, #971, #973, #981, #982, #983, #986, #988 and #993,
-with the `end` measurement in flight).
+exceptions and second path (A10: #959, #962, #971, #973, #981, #982, #983, #986, #988 and #993;
+the `end` measured and ruled since, #1232).
 
 ### What remains of ordered room sends under load
 
@@ -3830,7 +3833,7 @@ AppInbox-backed count is measured before the revisit.
   by the ruling "My answers here stand (Recommended)"). The path is written as "the transport
   admission path" (#986), the row lock is reviewed and kept (#981), and question 6's two steps are
   kept with their invariant (#983). The record's `open` follows question 1's answer unless the
-  maintainer rules otherwise. Still owed: the `end` measurement, then its ruling; and the rest of
+  maintainer rules otherwise. The `end` is ruled (D1147). Still owed: the rest of
   the work the rulings create, queue items 17 and 18 (the ledger, item 14, is built in #1123).
   Before criterion 8 is marked, and before any
   pull request that builds on the receipt record's storage.
@@ -4567,12 +4570,12 @@ and added one row to the matrix.
 35. **Adoption: A3's remaining rows and A1's decisions.** Put to the maintainer one at a time, each
     with its row: PL9 to PL25, PL27 and PL28 (Slice 3), every Slice 4 ruling, the builder calls in
     Slices 5 to 7, D607 to D641, D717, D719 and D757; D770 goes with the receipt record's `end`
-    (decision 2). A1: the addendum's scope, default and cutover decision, its security and
-    revocation contract, the requirement-to-evidence matrix for the advertised modes, and the
-    measured capacity, the last after the first rung (item 7). Unblocked by: nothing; decision 2's
-    measurement for D770. Meets: no code. Ruled 2026-12-09; A1's first three are documented in the
-    guide, the limits page and the carrier matrix document (A1), and D632 with D641 is folded into
-    item 38's follow-up design on ordered room tracks.
+    (decision 2; the `end` is ruled, D1147). A1: the addendum's scope, default and cutover decision,
+    its security and revocation contract, the requirement-to-evidence matrix for the advertised
+    modes, and the measured capacity, the last after the first rung (item 7). Unblocked by: nothing.
+    Meets: no code. Ruled 2026-12-09; A1's first three are documented in the guide, the limits page
+    and the carrier matrix document (A1), and D632 with D641 is folded into item 38's follow-up
+    design on ordered room tracks.
 36. **What AR Eye's director sends through the RTC limiter and the caps (P13). Read and run:
     #1037; its question is ruled, and items 37 and 38 follow from it (section 8).** Ruled on
     2026-12-03: "Read the director first (Recommended)". By reading: what the director sends for
@@ -4826,22 +4829,20 @@ Two notes from the session of 2026-11-29. Neither is ALM work, and neither is qu
 
 ## 8. Decisions for the maintainer
 
-Each was put with a recommendation; this document takes none. On 2026-11-27 the maintainer ruled all
-eighteen but 2 and 18, each as recommended unless the decision says otherwise; all of 2 but the
-receipt record's `end` is ruled since, and 18 was ruled on 2026-11-29. Two answers are still to
-come: the record's `end` (decision 2), after its measurement, and the campaign's go-ahead (decision
-13), asked again when the workload family runs hosted. The two questions #1031 put were ruled on
-2026-12-03, and the thirteen decisions that pull request took under the overnight instruction of
-2026-12-02 were confirmed the same day, each as built; both are recorded below. P13's own
-decision, what to do with the limit, is the question #1037 put, ruled on 2026-12-05 and recorded below. The record the session kept of those rulings
-of 2026-11-27 states each answer in a line, not in the words of the option chosen, so this plan
-states them as ruled and quotes none of them. The rulings of 2026-11-28 and 2026-11-29, which that
-record keeps word for word, are quoted. Four of 2026-11-29 were asked by the maintainer's other
-session and recorded, with each question, every option and the answer, in its comment on #976 at
-12:50 UTC; this plan quotes that comment. The rulings of the evening of 2026-11-29 are quoted from
-the record the session that asked them kept, with the options it lists; rulings that a pull
-request's body records are quoted as that body quotes them, and where a body quotes only the answer,
-so does this plan.
+Each was put with a recommendation; this document takes none. On 2026-11-27 the maintainer ruled all eighteen but 2
+and 18, each as recommended unless the decision says otherwise; 2 is ruled since, the receipt record's `end` last,
+on 2026-12-22 (D1147), and 18 was ruled on 2026-11-29. One answer is still to come: the campaign's go-ahead
+(decision 13), asked again when the workload family runs hosted. The two questions #1031 put were ruled on
+2026-12-03, and the thirteen decisions that pull request took under the overnight instruction of 2026-12-02 were
+confirmed the same day, each as built; both are recorded below. P13's own decision, what to do with the limit, is
+the question #1037 put, ruled on 2026-12-05 and recorded below. The record the session kept of those rulings of
+2026-11-27 states each answer in a line, not in the words of the option chosen, so this plan states them as ruled
+and quotes none of them. The rulings of 2026-11-28 and 2026-11-29, which that record keeps word for word, are
+quoted. Four of 2026-11-29 were asked by the maintainer's other session and recorded, with each question, every
+option and the answer, in its comment on #976 at 12:50 UTC; this plan quotes that comment. The rulings of the
+evening of 2026-11-29 are quoted from the record the session that asked them kept, with the options it lists;
+rulings that a pull request's body records are quoted as that body quotes them, and where a body quotes only the
+answer, so does this plan.
 
 Five rulings of 2026-11-27 are made and not asked here. Each is recorded where it applies:
 `all-logical-recipients` is judged like `receiver`, and D553 is reversed for the receipted
@@ -4883,10 +4884,11 @@ reference set is not rerun on #885's later heads or on `main` as merged (R1).
    with written requirements, the registry, a contract test and the guard; question 10, "Both are
    incoming"; the misses, questions 4 to 9; a ledger of the second path's departures, "In the
    registry, checked (Recommended)"; and, after those, the parked control's two gaps, "Fix both in
-   their own slice (Recommended)". The list below quotes each with its options. The record's
-   `open` follows question 1's answer unless the maintainer rules otherwise; no ruling on the
-   `open` itself was made. What is asked next: after its measurement, rule on the record's
-   `end`. The work the rulings create is queued (section 7, items 13 to 20).
+   their own slice (Recommended)". The list below quotes each with its options. The record's `open`
+   follows question 1's answer unless the maintainer rules otherwise; no ruling on the `open` itself
+   was made. The record's `end` was ruled on 2026-12-22, after its measurement: "Written exception,
+   all seven (Recommended)" (D1147). The work the rulings create is queued (section 7, items 13 to
+   20).
 
    Since then: question 1 was asked again with all five options, because the first confirmation had
    left one out, and answered "(d) Keep them, as a named second mutation path in the doctrine with

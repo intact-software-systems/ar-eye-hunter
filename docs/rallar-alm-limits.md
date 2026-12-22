@@ -401,7 +401,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; receipted sends.
   - Removed by: Nothing planned.
   - Source: [Receipt record README, "No first-hop wait"](../packages/shared/alm/receipt-record/README.md#stated-limits).
-- **Stated limit for 1.0.** The server can lose a receipt count or a terminal receipt (a count whose commit rolls back, a head that expires open, a terminal receipt no outbox row stores). The recipient is then missing from the tally, or the sender reads no terminal receipt. Each loss is counted in the process's memory and read as `almReceipts.losses` in the admin realtime read.
+- **Stated limit for 1.0.** The server can lose a receipt count or a terminal receipt (a count whose commit rolls back, a head that expires open, a terminal receipt no outbox row stores). The recipient is then missing from the tally, or the sender reads no terminal receipt. An `end` whose write fails is counted too (`failedEnds`, D1147); a later ACK or copy, a repair window or the deadline then ends the receipt, late and not wrong. Each loss is counted in the process's memory and read as `almReceipts.losses` in the admin realtime read.
   - Applies to: `ws`; receipted sends.
   - Removed by: Nothing planned.
   - Source: [WS server README, "Receipt losses"](../packages/shared/services/ws-queue-box-server/README.md#receipt-losses); [receipt record README](../packages/shared/alm/receipt-record/README.md#the-terminal-receipt-two-steps); [runbook](rallar-alm-operations-runbook.md#receipt-losses). Ruled 2026-11-28: "State it as a limit, always count it (Recommended)".
@@ -967,8 +967,6 @@ Each line names the open pull request and the entries on this page it changes. N
 
 - #1227 corrects the claim-renewal entry under [Delivery and repeats](#delivery-and-repeats), whose
   second run of a claim held past the 60 s ceiling is marked "(not measured)".
-- #1232 adds a sentence to the lost-receipt entry under [Receipts](#receipts): a failed `end` is
-  counted too.
 - #1234 adds the entries on a logged-out session's socket under
   [Delivery and repeats](#delivery-and-repeats).
 - #1237 changes the claim-renewal entry too.

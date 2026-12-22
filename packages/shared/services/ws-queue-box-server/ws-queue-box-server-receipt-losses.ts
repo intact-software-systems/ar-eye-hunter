@@ -2,9 +2,10 @@ import type { AdminOperationsAlmReceiptLosses } from '../../api/admin-operations
 
 /**
  * The receipts this process's receipt aggregation lost, in its memory since it started, whether or not a receipt
- * observer is wired. Each is a stated limit, not retried: a confirmation count that answered `conflict` (ruling
+ * observer is wired. Five are stated limits, not retried: a confirmation count that answered `conflict` (ruling
  * "Lost count"), a head that expired open, so no terminal receipt was sent (ruling R3's interim count), and the three
- * ways an ended head can yield no terminal `WS_OUTBOX` row (the ruling "Keep two steps" on the terminal receipt). It
+ * ways an ended head can yield no terminal `WS_OUTBOX` row (the ruling "Keep two steps" on the terminal receipt). The
+ * sixth is an `end` that failed (D1147), which this process does not retry and a later `end` can still make good. It
  * writes nothing anywhere.
  */
 export class WsQueueBoxServerReceiptLosses {
@@ -13,6 +14,7 @@ export class WsQueueBoxServerReceiptLosses {
     #unstoredTerminalReceipts = 0;
     #absentEndedHeads = 0;
     #abandonedEndedReceipts = 0;
+    #failedEnds = 0;
 
     /** A count the record dropped: its confirmation row was not written, and the receipt may end without it. */
     recordDroppedCount(): void {
@@ -39,13 +41,19 @@ export class WsQueueBoxServerReceiptLosses {
         this.#abandonedEndedReceipts += 1;
     }
 
+    /** An `end` the aggregation asked for that rejected: the head stays as it stood, and the caller still fails. */
+    recordFailedEnd(): void {
+        this.#failedEnds += 1;
+    }
+
     getCounts(): AdminOperationsAlmReceiptLosses {
         return {
             droppedCounts: this.#droppedCounts,
             expiredOpenReceipts: this.#expiredOpenReceipts,
             unstoredTerminalReceipts: this.#unstoredTerminalReceipts,
             absentEndedHeads: this.#absentEndedHeads,
-            abandonedEndedReceipts: this.#abandonedEndedReceipts
+            abandonedEndedReceipts: this.#abandonedEndedReceipts,
+            failedEnds: this.#failedEnds
         };
     }
 }
