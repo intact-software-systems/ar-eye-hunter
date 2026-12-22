@@ -12,14 +12,13 @@ import {
 import { toApiMutationFailureJsonObject } from '../routes/to-api-mutation-failure-json-object.ts';
 import { isGroupAdmissionRateLimitedError } from '../services/group-admission-rate-limit.ts';
 
-export function toGroupStateErrorResponse(
-    context: {
-        json(
-            value: unknown,
-            status?: number
-        ): Response;
-    },
-    error: unknown
+interface GroupStateErrorResponseWriter {
+    json(value: object, status?: number): Response;
+}
+
+export function toGroupStateErrorResponse<Failure>(
+    context: GroupStateErrorResponseWriter,
+    error: Failure
 ): Response {
     if (isGroupPolicyDeniedError(error)) {
         return context.json(
@@ -77,9 +76,9 @@ export function toGroupMutationErrorResponse<Failure>(
     );
 }
 
-function readErrorStatus(error: unknown): number | undefined {
+function readErrorStatus<Failure>(error: Failure): number | undefined {
     if (
-        !isRecord(error) || !Number.isSafeInteger(error.status) ||
+        typeof error !== 'object' || error === null || !('status' in error) || !Number.isSafeInteger(error.status) ||
         Number(error.status) < 400 || Number(error.status) > 599
     ) {
         return undefined;
@@ -87,8 +86,9 @@ function readErrorStatus(error: unknown): number | undefined {
     return Number(error.status);
 }
 
-function readErrorCode(error: unknown): string | undefined {
-    return isRecord(error) && typeof error.code === 'string' && error.code.length > 0
+function readErrorCode<Failure>(error: Failure): string | undefined {
+    return typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' &&
+            error.code.length > 0
         ? error.code
         : undefined;
 }
@@ -103,8 +103,4 @@ function toFallbackStatus(message: string): number {
         : message.includes('already exists')
         ? 409
         : 400;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
