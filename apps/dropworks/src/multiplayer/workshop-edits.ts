@@ -3,9 +3,8 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import { mayDraw } from '../challenges/one-line.ts';
 import type { DrawingContribution } from '../drawing/drawing-event.ts';
-import { isBoardFull } from '../drawing/drawing-model.ts';
+import { isBoardFull, isEditShown, isReserved } from '../drawing/drawing-model.ts';
 import type { DrawingInk } from '../drawing/ink.ts';
-import { isEditShown, isReserved } from './is-edit-shown.ts';
 import type { TimeSeededCounter } from './time-seeded-counter.ts';
 import type { WorkshopDrafts } from './workshop-drafts.ts';
 import type { WorkshopCommand } from './workshop-protocol.ts';
@@ -199,11 +198,12 @@ export class WorkshopEdits {
             return Either.ofLeft('waiting-for-host');
         }
         if (
-            kept.attempt !== drawing.attempt || drawing.frozen || isEditShown(role, kept, this.dependencies.principalId)
+            kept.attempt !== drawing.attempt || drawing.frozen ||
+            isEditShown(drawing, kept, this.dependencies.principalId)
         ) {
             return OUTCOME_ACCEPTED;
         }
-        if (kept.kind === 'finish' && !isReserved(role, kept.strokeId)) {
+        if (kept.kind === 'finish' && !isReserved(drawing, kept.strokeId)) {
             const reserved = await this.takePlace(role, kept.strokeId);
             if (reserved.left !== undefined) {
                 return reserved;
@@ -211,7 +211,8 @@ export class WorkshopEdits {
         }
         const requested = await this.request(role, { kind: 'contribution', event: kept });
         // The host applies a finish whose place is held, so one that is not shown was not saved, or its place was gone.
-        return requested.left !== undefined || isEditShown(role, kept, this.dependencies.principalId)
+        return requested.left !== undefined ||
+                isEditShown(role.getDrawing()?.state, kept, this.dependencies.principalId)
             ? requested
             : Either.ofLeft('drawing-interrupted');
     }
@@ -228,7 +229,7 @@ export class WorkshopEdits {
         const requested = mayDraw(state, this.dependencies.own)
             ? await this.request(role, { kind: 'reserve', strokeId })
             : OUTCOME_ACCEPTED;
-        if (requested.left !== undefined || isReserved(role, strokeId)) {
+        if (requested.left !== undefined || isReserved(role.getDrawing()?.state, strokeId)) {
             return requested;
         }
         // With room on the board, the host lost the save or the place, or the pen is another player's for now.
