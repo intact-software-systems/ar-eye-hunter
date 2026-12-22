@@ -45,7 +45,7 @@ interface LogoutDeliveryFixture {
 }
 
 interface QueueWake {
-    readonly storedRows: number;
+    readonly committedTransactions: number;
     readonly inTransaction: boolean;
 }
 
@@ -55,7 +55,7 @@ interface LogoutFixture extends LogoutDeliveryFixture {
     readonly failure: { failCommit: boolean; proofSeen: boolean; inTransaction: boolean; };
     readonly session: IssuedAuthSession;
     readonly sessions: AuthSessionRepository;
-    /** Every wake of the process's queue since the fixture began, with what the wake would find. */
+    /** Every wake of the process's queue since the fixture began, and how it stood to the process's transactions. */
     readonly wakes: QueueWake[];
     readonly logout: () => Promise<ResourceEntry>;
 }
@@ -253,11 +253,13 @@ describe('auth logout exact-session cluster delivery', () => {
 
     it('wakes its queue once a logout committed the row, which its outbound worker would else find seconds later', async () => {
         const fixture = await createFixture();
-        const enqueued = { storedRows: 0, inTransaction: false };
         // A login stores no outbound row, so only its enqueue woke the queue.
-        expect(fixture.wakes).toEqual([enqueued]);
+        const loginEnqueued = { committedTransactions: 0, inTransaction: false };
+        expect(fixture.wakes).toEqual([loginEnqueued]);
         await fixture.logout();
-        expect(fixture.wakes).toEqual([enqueued, enqueued, { storedRows: 1, inTransaction: false }]);
+        const logoutEnqueued = { committedTransactions: 1, inTransaction: false };
+        const logoutCommitted = { committedTransactions: 2, inTransaction: false };
+        expect(fixture.wakes).toEqual([loginEnqueued, logoutEnqueued, logoutCommitted]);
     });
 
     it('rolls back the session deletion, exact row and proof when commit fails', async () => {
@@ -359,16 +361,19 @@ async function createFixture(cluster = true): Promise<LogoutFixture> {
     const repository = new FakeRuntimeStateRepository();
     const failure = { failCommit: false, proofSeen: false, inTransaction: false };
     const wakes: QueueWake[] = [];
+    let committedTransactions = 0;
     const auth = createAuthInboxTestRuntime({
         runtimeRepository: repository,
         serviceId: 'A',
-        wakeOwningQueue: () => wakes.push({ storedRows: auth.database.outboxEntries.size, inTransaction: failure.inTransaction }),
+        wakeOwningQueue: () => wakes.push({ committedTransactions, inTransaction: failure.inTransaction }),
         credentialSecret: 'logout-proof-secret-0123456789abcdef',
         databaseOptions: {
             withTransaction: async (write) => {
                 failure.inTransaction = true;
                 try {
-                    return await write();
+                    const written = await write();
+                    committedTransactions += 1;
+                    return written;
                 }
                 finally {
                     failure.inTransaction = false;
