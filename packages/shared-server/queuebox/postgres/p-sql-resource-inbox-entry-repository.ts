@@ -1,3 +1,4 @@
+import { hasResourceEntryRowId } from '@shared/queuebox/has-resource-entry-row-id.ts';
 import type { QueueBoxWrittenIfAbsent } from '@shared/queuebox/queue-box-types.ts';
 import { hasSameResourceEntryValue } from '@shared/queuebox/resource-entry-observations.ts';
 import { toResourceInboxCompletionKey } from '@shared/queuebox/resource-inbox/resource-inbox-completion-notifications.ts';
@@ -434,12 +435,11 @@ export function computeResourceInboxObservedReplacement(
 }
 
 function toExpectedRowId(expected: ResourceEntry): bigint {
-    const rowId = expected.db?.id;
-    if (rowId === undefined || !/^[1-9]\d*$/u.test(rowId)) {
+    if (!hasResourceEntryRowId(expected)) {
         throw new ResourceInboxInvariantCorruptionError(
             expected.key,
             'Resource inbox observation has no valid database row identity'
         );
     }
-    return BigInt(rowId);
+    return BigInt(expected.db.id);
 }

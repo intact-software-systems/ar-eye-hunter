@@ -17,15 +17,23 @@ import {
 
 type ConnectCommand = Extract<ClientMutationCommand, { operation: 'connectSession' | 'connectAuthorisedWsSession'; }>;
 
-export function computeClientSessionConnect(
-    input: Readonly<{ command: ConnectCommand; read: ClientMutationRead; }>
-): ClientMutationComputed {
-    const { command, read } = input;
+interface ComputeClientSessionConnectInput {
+    readonly command: ConnectCommand;
+    readonly read: ClientMutationRead;
+    /**
+     * The number that orders this connect among its session's connections: an HTTP connect's own inbox row number, and
+     * for an authorised WebSocket connect the version of the ticket it consumes, given when that ticket was issued.
+     * Both are AppInbox row numbers, so one scale orders them on every API process.
+     */
+    readonly generationVersion: number;
+}
+
+export function computeClientSessionConnect(input: ComputeClientSessionConnectInput): ClientMutationComputed {
+    const { command, read, generationVersion } = input;
     const existing = read.session?.value;
     if (existing?.generationId === command.input.generationId) {
         return computeClientMutationNoOp({ command, read });
     }
-    const generationVersion = resolveClientSessionConnectGenerationVersion(command, read);
     if (existing && !isNewerClientSessionGeneration(generationVersion, existing)) {
         return computeClientMutationNoOp({ command, read, persistIdempotency: false });
     }
@@ -52,24 +60,6 @@ export function computeClientSessionConnect(
         clientInstanceId: command.clientInstanceId,
         sessionId: command.sessionId
     });
-}
-
-/**
- * The number that orders a connect among its session's connections: the version of the ticket an authorised WebSocket
- * connect consumes, given when that ticket was issued, and an HTTP connect's own inbox row number. Both are AppInbox
- * row numbers, so one scale orders them on every API process.
- */
-export function resolveClientSessionConnectGenerationVersion(
-    command: ConnectCommand,
-    read: Pick<ClientMutationRead, 'ticketGenerationVersion'>
-): number {
-    if (command.operation === 'connectSession') {
-        return command.facts.inboxRowNumber;
-    }
-    if (read.ticketGenerationVersion === null) {
-        rejectClientMutation('Authorised WebSocket connect requires the generation version of its ticket');
-    }
-    return read.ticketGenerationVersion;
 }
 
 /** A connect replaces the stored generation only with a greater number: larger is newer, whatever any clock says. */

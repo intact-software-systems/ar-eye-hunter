@@ -22,10 +22,6 @@ import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgre
 import { assertClientMutationMatchesRecompute } from '@shared-test/shared-server/assert-client-mutation-matches-recompute.ts';
 
 import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/client-state/test-disconnected-session-retention.ts';
-import {
-    readTestInboxRowNumber,
-    withTestTicketGenerationVersion
-} from '../../../../packages/tests/shared-server/rallar-system/client-state/test-inbox-row-number.ts';
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from '../api-v1-test-ws-outbound-admission-namespace.ts';
 
@@ -51,6 +47,8 @@ interface PreparePGliteClientEventInput {
     readonly operation: 'upsertPrincipal' | 'upsertInstance';
     readonly eventId: string;
     readonly nowEpochMs: number;
+    /** The number of the command's inbox row: the seed's is 1, the colliding instance write's the later 2. */
+    readonly inboxRowNumber: number;
 }
 
 export async function createPGliteClientEventCollisionFixture(
@@ -97,7 +95,8 @@ export async function createPGliteClientEventCollisionFixture(
         }),
         operation: 'upsertInstance',
         eventId: `${requestId}-event`,
-        nowEpochMs: 3_000
+        nowEpochMs: 3_000,
+        inboxRowNumber: 2
     });
     return {
         before,
@@ -115,7 +114,7 @@ export async function createPGliteClientEventCollisionFixture(
 async function preparePGliteClientEvent(
     input: PreparePGliteClientEventInput
 ): Promise<ClientMutationComputedAppliedWrite> {
-    const { commandInput, operation, eventId, nowEpochMs, service, authority, scope } = input;
+    const { commandInput, operation, eventId, nowEpochMs, inboxRowNumber, service, authority, scope } = input;
     const command = toClientMutationCommand(
         commandInput,
         {
@@ -125,13 +124,13 @@ async function preparePGliteClientEvent(
             wsOutboundAdmissionNamespace: API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
             eventId,
             attemptCount: 1,
-            inboxRowNumber: readTestInboxRowNumber(commandInput.commandId),
+            inboxRowNumber,
             expireAtEpochMs: FUTURE_MS,
             disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
         },
         toClientMutationIssuedSessionAuthority(authority, scope, operation)
     );
-    const read = withTestTicketGenerationVersion(command, await service.read(command));
+    const read = await service.read(command);
     const computed = computeClientMutation({ command, read });
     assertClientMutationMatchesRecompute({ command, read, computed });
     assert.deepEqual(validateClientMutationAuthorityPolicy(command, read), []);
@@ -172,7 +171,8 @@ async function seedPGliteClientPrincipal(input: SeedPGliteClientPrincipalInput):
         }),
         operation: 'upsertPrincipal',
         eventId: `${seedRequestId}-event`,
-        nowEpochMs: 2_000
+        nowEpochMs: 2_000,
+        inboxRowNumber: 1
     });
     await sql.begin(async (transaction) => {
         await service.write(transaction, seed);

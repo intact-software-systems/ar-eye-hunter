@@ -70,7 +70,7 @@ describe('WebSocket ticket consumption inside the authorised connect', () => {
         const read = await readTicketConsumptionFixture(sessions, claim);
 
         expect(validateAuthWsTicketConsumption(claim, read)).toEqual([]);
-        expect(computeAuthWsTicketConsumption(read)).toEqual({
+        expect(computeAuthWsTicketConsumption(read.ticket!)).toEqual({
             kind: 'delete',
             namespace: WS_AUTH_TICKETS_NAMESPACE,
             key: authTicketDigestKey(claim.ticketDigest),

@@ -7,7 +7,7 @@ import {
     validateAppInboxCompletion
 } from '../../app-inbox/handler/app-inbox-completion-computation.ts';
 import type { AppInboxMutationTransactionWriter } from '../../app-inbox/handler/app-inbox-transaction-writer.ts';
-import { resolveAppInboxRowNumber } from '../../app-inbox/resolve-app-inbox-row-number.ts';
+import { toAppInboxRowNumber } from '../../app-inbox/to-app-inbox-row-number.ts';
 import type { AuthMutationService } from '../auth-mutation-service.ts';
 import type { AuthCredentialIssuer } from '../credentials/auth-credential-issuer.ts';
 import type { AuthMutationIntent, AuthMutationResult } from '../mutation/auth-mutation-contracts.ts';
@@ -35,7 +35,7 @@ export class AuthInboxHandler {
         assertAuthInboxIdentity(intent, context);
         const attempt = {
             traceId: context.message.id.traceId,
-            inboxRowNumber: resolveAppInboxRowNumber(context.entry)
+            inboxRowNumber: toAppInboxRowNumber(context.entry)
         };
         const read = await readAuthMutationAttempt(intent, attempt, {
             credentialIssuer: this.dependencies.credentialIssuer,

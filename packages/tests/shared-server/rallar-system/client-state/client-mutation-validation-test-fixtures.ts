@@ -128,7 +128,6 @@ export function emptyClientMutationRead(sessionId = 'session-1'): ClientMutation
         instance: null,
         session: null,
         expiredSessionEntry: null,
-        ticketGenerationVersion: null,
         snapshot: null,
         receiptEvent: null,
         audienceObservedAtEpochMs: 1_000,

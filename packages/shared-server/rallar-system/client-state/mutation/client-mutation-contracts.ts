@@ -237,8 +237,6 @@ export type ClientMutationRead = Readonly<{
     instance: RuntimeStateEntryValue<ClientInstance> | null;
     session: RuntimeStateEntryValue<ClientSession> | null;
     expiredSessionEntry: RuntimeStateEntry | null;
-    /** The generation version of the WebSocket ticket this read's connect consumes, or null when it read no ticket. */
-    ticketGenerationVersion: number | null;
     snapshot: ClientSnapshot | null;
     receiptEvent: ClientEvent | null;
     partyMemberView: PartyMemberViewRead | null;

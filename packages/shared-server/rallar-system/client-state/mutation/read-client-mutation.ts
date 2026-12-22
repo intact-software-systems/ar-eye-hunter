@@ -149,7 +149,7 @@ export async function readAuthorisedWsConnectMutation(
             highWater.entries[0]?.entry ?? highWater.expiredEntries[0]
         ),
         holder: storedHolder ? decodeWsConnectionHolderRecordEntry(storedHolder.entry) : null,
-        mutation: { ...mutation, ticketGenerationVersion: liveTicket?.value.generationVersion ?? null }
+        mutation
     };
 }
 
@@ -179,7 +179,6 @@ async function readClientMutationAudience(
         : null;
     return {
         ...state,
-        ticketGenerationVersion: null,
         receiptEvent,
         audienceObservedAtEpochMs,
         partyMemberView,

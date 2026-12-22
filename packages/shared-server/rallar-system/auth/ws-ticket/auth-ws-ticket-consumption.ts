@@ -66,15 +66,14 @@ export function validateAuthWsTicketConsumption(
     return issues;
 }
 
-export function computeAuthWsTicketConsumption(read: AuthWsTicketConsumptionRead): AuthWsTicketConsumption {
-    if (read.ticket === null) {
-        throw new TypeError('WebSocket ticket consumption requires the read ticket');
-    }
+export function computeAuthWsTicketConsumption(
+    ticket: RuntimeStateEntryValue<PersistedWebSocketTicket>
+): AuthWsTicketConsumption {
     return {
         kind: 'delete',
         namespace: WS_AUTH_TICKETS_NAMESPACE,
-        key: read.ticket.entry.key,
-        expectedRevision: read.ticket.entry.revision
+        key: ticket.entry.key,
+        expectedRevision: ticket.entry.revision
     };
 }
 

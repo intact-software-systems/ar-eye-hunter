@@ -54,7 +54,7 @@ import { createPostgresAppInboxWorkerRuntime } from './postgres-app-inbox-worker
 import { toGroupAppInboxStorageCommandId } from './postgres-group-app-inbox-mutation.ts';
 import { toPSqlSql } from './postgres-sql-adapter.ts';
 
-import { resolveAppInboxRowNumber } from '@shared-server/rallar-system/app-inbox/resolve-app-inbox-row-number.ts';
+import { toAppInboxRowNumber } from '@shared-server/rallar-system/app-inbox/to-app-inbox-row-number.ts';
 import type { JsonWireObject, JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from '../../../rallar-system/client-state/client-state-test-runtime.ts';
 import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from '../../../rallar-system/client-state/test-disconnected-session-retention.ts';
@@ -333,7 +333,7 @@ async function runClientMutation(
             wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
             eventId: `postgres-client-event:${requestId}`,
             attemptCount: entry.dequeueAudit.attempts,
-            inboxRowNumber: resolveAppInboxRowNumber(entry),
+            inboxRowNumber: toAppInboxRowNumber(entry),
             expireAtEpochMs: Number(entry.audit.expiryTs.epochMilliseconds),
             disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
         },

@@ -29,14 +29,14 @@ it('advances authorised websocket generations with complete receipt delivery and
     expect(scenario.first.result?.event?.eventType).toBe('session-connected');
     expect(scenario.second.result?.event?.eventType).toBe('session-connected');
     expect(scenario.third.result?.event?.eventType).toBe('session-connected');
-    // Larger is newer: each connect holds a greater version than the one before it, not the next integer.
-    const [secondVersion, thirdVersion] = [scenario.second, scenario.third].map((written) => written.result!.snapshot.activeSessions[0]!.generationVersion);
-    expect(thirdVersion).toBeGreaterThan(secondVersion!);
+    // Rows in order: ticket 1 and its connect, the close, ticket 2 and its connect, ticket 3. A connect holds its ticket's.
+    expect([scenario.first, scenario.second, scenario.third].map((written) => written.result!.snapshot.activeSessions[0]!.generationVersion))
+        .toEqual([1, 4, 6]);
     expect(scenario.staleClose.result?.snapshot.activeSessions).toEqual([
         expect.objectContaining({
             sessionId: scenario.authSession.sessionId,
             generationId: 'ws-generation-3',
-            generationVersion: thirdVersion,
+            generationVersion: 6,
             status: 'active'
         })
     ]);
@@ -50,7 +50,7 @@ it('advances authorised websocket generations with complete receipt delivery and
         })
     ).toMatchObject({
         generationId: 'ws-generation-3',
-        generationVersion: thirdVersion,
+        generationVersion: 6,
         status: 'active'
     });
     expect(
@@ -85,7 +85,8 @@ it('orders websocket generations by their versions, not by start time, and boots
     expect(scenario.laterCommit.result?.snapshot.activeSessions).toEqual([
         expect.objectContaining({
             generationId: 'generation-a',
-            generationVersion: 2,
+            // Row 1 is generation-b's ticket, row 2 its connect, row 3 this connect's ticket.
+            generationVersion: 3,
             connectedAtEpochMs: 100
         })
     ]);

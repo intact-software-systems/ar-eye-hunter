@@ -37,7 +37,6 @@ import { createResourceInboxTestStorage, type ResourceInboxTestStorage } from '.
 import { createAppInboxTestResilience } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';
 import { TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from '../client-state/client-state-test-runtime.ts';
 import { LIVE_WS_CONNECTION_HOLDER_LEASES } from '../client-state/connection-holder/test-support/test-ws-connection-holder.ts';
-import { readTestInboxRowNumber, withTestTicketGenerationVersion } from '../client-state/test-inbox-row-number.ts';
 import {
     createRuntime,
     ref,
@@ -101,14 +100,14 @@ async function preparePresence(party: PartyServiceFixture, clients: ClientStateS
             traceId: 'friends-presence-trace',
             eventId: input.commandId,
             attemptCount: 1,
-            inboxRowNumber: readTestInboxRowNumber(input.commandId),
+            inboxRowNumber: party.inboxRowNumbers.assignRowNumber(input.commandId),
             disconnectedSessionRetentionMs: 600000
         },
         input.operation === 'expireSession'
             ? toClientMutationSystemAuthority('friends-presence-test')
             : toClientMutationIssuedSessionAuthority(session!, ref, input.operation)
     );
-    const read = withTestTicketGenerationVersion(command, await clients.read(command));
+    const read = await clients.read(command);
     const mutation = computeClientMutation({ command, read });
     assertClientMutationInvariants({ command, read, computed: mutation });
     return { command, read, mutation };

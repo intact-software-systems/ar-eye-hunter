@@ -3,7 +3,7 @@ import { resourceInboxRetryExpiryAtEpochMs } from '@shared/queuebox/ResourceInbo
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
 import type { AppInboxAttemptMetadata, AppInboxMessageContext } from '../../app-inbox/app-inbox-contracts.ts';
 import type { AppInboxMutationTransactionWriter } from '../../app-inbox/handler/app-inbox-transaction-writer.ts';
-import { resolveAppInboxRowNumber } from '../../app-inbox/resolve-app-inbox-row-number.ts';
+import { toAppInboxRowNumber } from '../../app-inbox/to-app-inbox-row-number.ts';
 import type { AppOutboxInsert } from '../../app-outbox/app-outbox-insert.ts';
 import {
     writeAuthWsTicketConsumption,
@@ -598,7 +598,7 @@ function toClientMutationPersistedFacts(
             ])
         }`,
         attemptCount: context.entry.dequeueAudit.attempts,
-        inboxRowNumber: resolveAppInboxRowNumber(context.entry),
+        inboxRowNumber: toAppInboxRowNumber(context.entry),
         expireAtEpochMs: context.message.id.ts + dependencies.finishedRetentionMs,
         disconnectedSessionRetentionMs: dependencies.disconnectedSessionRetentionMs,
         traceId: context.message.id.traceId

@@ -26,7 +26,6 @@ import { assertClientMutationMatchesRecompute } from '@shared-test/shared-server
 import type { ConnectClientSessionRequest, StateScope } from '@shared/api/state-types.ts';
 import { TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from './client-state-test-runtime.ts';
 import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from './test-disconnected-session-retention.ts';
-import { withTestTicketGenerationVersion } from './test-inbox-row-number.ts';
 
 export interface PostgresClientSessionInput {
     readonly scope: StateScope;
@@ -131,7 +130,7 @@ function createPostgresClientMutationExecutor(
                     )
                     : missingPostgresClientAuthority()
             );
-            const read = withTestTicketGenerationVersion(command, await service.read(command));
+            const read = await service.read(command);
             const computed = computeClientMutation({ command, read });
             assertClientMutationMatchesRecompute({ command, read, computed });
             const issue = validateClientMutationAuthorityPolicy(command, read)[0];

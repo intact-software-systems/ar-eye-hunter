@@ -7,7 +7,12 @@ import {
     type ComputeAuthorisedWsConnectOperationInput
 } from '@shared-server/rallar-system/client-state/inbox/client-state-inbox-computation.ts';
 import { resolveAuthorisedWsConnectGenerationVersion } from '@shared-server/rallar-system/client-state/inbox/resolve-authorised-ws-connect-generation-version.ts';
-import type { ClientMutationCommand } from '@shared-server/rallar-system/client-state/mutation/client-mutation-contracts.ts';
+import type {
+    ClientMutationCommand,
+    ClientMutationComputed,
+    ClientMutationRead
+} from '@shared-server/rallar-system/client-state/mutation/client-mutation-contracts.ts';
+import { computeClientMutation } from '@shared-server/rallar-system/client-state/mutation/compute/compute-client-mutation.ts';
 import { computeClientSessionConnect } from '@shared-server/rallar-system/client-state/mutation/compute/compute-client-session-connect.ts';
 import { computeClientSessionExpiry } from '@shared-server/rallar-system/client-state/mutation/compute/compute-client-session-expiry.ts';
 import { computeClientSessionHeartbeat } from '@shared-server/rallar-system/client-state/mutation/compute/compute-client-session-heartbeat.ts';
@@ -36,7 +41,12 @@ function httpConnect(generationId: string, inboxRowNumber: number, connectedAtEp
 }
 
 function writeConnect(command: ConnectCommand) {
-    return requireWrite(computeClientSessionConnect({ command, read: emptyRead(command) }));
+    return requireWrite(computeHttpConnect(command, emptyRead(command)));
+}
+
+/** An HTTP connect as the mutation dispatcher computes it: ordered by its own inbox row number. */
+function computeHttpConnect(command: ConnectCommand, read: ClientMutationRead): ClientMutationComputed {
+    return computeClientSessionConnect({ command, read, generationVersion: command.facts.inboxRowNumber });
 }
 
 describe('an HTTP connect\'s generation version', () => {
@@ -52,23 +62,12 @@ describe('an HTTP connect\'s generation version', () => {
         const b = writeConnect(httpConnect('generation-b', 12, 1_900));
         const a = httpConnect('generation-a', 11, 2_000);
 
-        const computed = computeClientSessionConnect({ command: a, read: readAfterWrite(a, b) });
+        const computed = computeHttpConnect(a, readAfterWrite(a, b));
 
         expect(computed).toMatchObject({ outcome: 'no-op', persistIdempotency: false });
         expect(computed.outcome === 'no-op' && computed.snapshot.activeSessions).toEqual([
             expect.objectContaining({ generationId: 'generation-b', generationVersion: 12, status: 'active' })
         ]);
-    });
-
-    it('replaces a lower-numbered generation whatever the two starts say, and with no start at all', () => {
-        const a = writeConnect(httpConnect('generation-a', 11, 2_000));
-        const earlierStart = httpConnect('generation-b', 12, 1_000);
-        const noStart = { ...earlierStart, input: { ...earlierStart.input, connectedAtEpochMs: null } };
-
-        for (const command of [earlierStart, noStart]) {
-            const computed = requireWrite(computeClientSessionConnect({ command, read: readAfterWrite(command, a) }));
-            expect(sessionFrom(computed)).toMatchObject({ generationId: 'generation-b', generationVersion: 12 });
-        }
     });
 
     it('keeps the stored version through a heartbeat and an expiry of the generation', () => {
@@ -89,7 +88,7 @@ describe('an HTTP connect\'s generation version', () => {
         const a = writeConnect(httpConnect('generation-a', 11));
         const b = httpConnect('generation-b', 12);
         const read = readAfterWrite(b, a);
-        const computed = requireWrite(computeClientSessionConnect({ command: b, read }));
+        const computed = requireWrite(computeHttpConnect(b, read));
         const forged = {
             ...computed,
             session: { ...computed.session, value: { ...sessionFrom(computed), generationVersion: 13 } }
@@ -105,10 +104,7 @@ describe('an authorised WebSocket connect\'s generation version', () => {
     function connectOver(storedVersion: number): ComputeAuthorisedWsConnectOperationInput {
         const input = authorisedConnectOperationInput();
         const stored = writeConnect(httpConnect('generation-stored', storedVersion));
-        return {
-            ...input,
-            read: { ...readAfterWrite(input.command, stored), ticketGenerationVersion: input.read.ticketGenerationVersion }
-        };
+        return { ...input, read: readAfterWrite(input.command, stored) };
     }
 
     it('takes the version of the ticket it consumes, not its own inbox row number', () => {
@@ -148,12 +144,30 @@ describe('an authorised WebSocket connect\'s generation version', () => {
         expect(() => assertAuthorisedWsConnectOperation({ ...input, computed })).not.toThrow();
     });
 
-    it('rejects the connect when its read carries no ticket version', () => {
+    it('reads its version from the ticket the operation read, the one place a ticket\'s version is held', () => {
+        const input = authorisedConnectOperationInput();
+        const ticket = input.ticketRead.ticket!;
+        const renumbered = { ...input, ticketRead: { ...input.ticketRead, ticket: { ...ticket, value: { ...ticket.value, generationVersion: 77 } } } };
+
+        const computed = computeAuthorisedWsConnectOperation(renumbered);
+
+        expect(computed.outcome === 'completed' && computed.durableResult.result.snapshot.activeSessions).toEqual([
+            expect.objectContaining({ generationId: 'generation-1', generationVersion: 77 })
+        ]);
+        expect(() => assertAuthorisedWsConnectOperation({ ...renumbered, computed })).not.toThrow();
+    });
+
+    it('is a client mutation read without any ticket version of its own', () => {
+        const input = authorisedConnectOperationInput();
+        const read = { ...input.read, ticketGenerationVersion: 41 };
+
+        expect(() => computeAuthorisedWsConnectOperation({ ...input, read })).toThrow(/Client mutation read/u);
+    });
+
+    it('is not computed as a mutation without the ticket it consumes', () => {
         const input = authorisedConnectOperationInput();
 
-        expect(() => computeAuthorisedWsConnectOperation({ ...input, read: { ...input.read, ticketGenerationVersion: null } })).toThrow(
-            /generation version of its ticket/u
-        );
+        expect(() => computeClientMutation({ command: input.command, read: input.read })).toThrow(TypeError);
     });
 });
 

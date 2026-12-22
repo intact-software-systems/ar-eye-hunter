@@ -10,10 +10,7 @@ import {
     assertClientMutationCommand,
     assertClientMutationFacts
 } from '../command-validation/assert-client-mutation-command.ts';
-import {
-    isNewerClientSessionGeneration,
-    resolveClientSessionConnectGenerationVersion
-} from '../compute/compute-client-session-connect.ts';
+import { isNewerClientSessionGeneration } from '../compute/compute-client-session-connect.ts';
 import { resolveClientMutationAudienceReadScope } from '../resolve-client-mutation-audience-read-scope.ts';
 import { assertClientMutationResult } from './assert-client-mutation-result.ts';
 import { assertClientPersistenceRecords } from './assert-client-persistence.ts';
@@ -179,26 +176,29 @@ function assertClientSessionGuard(
     ) {
         throw new ClientMutationRejectedError('Client session guard differs');
     }
-    if (!isCausalClientSessionGeneration(command, read, session)) {
+    if (!isCausalClientSessionGeneration(command, read.session?.value, session)) {
         throw new ClientMutationRejectedError('Client session generation is not causal');
     }
 }
 
-/** A written session keeps its stored generation's version; only a connect opens another, and only a newer one. */
+/**
+ * A written session keeps its stored generation's version; only a connect opens another, and only a newer one. An
+ * HTTP connect's version is its own inbox row number. An authorised WebSocket connect's is its ticket's, which this
+ * mutation-level check does not hold: the connect operation's exact recompute, made with the ticket, proves it.
+ */
 function isCausalClientSessionGeneration(
     command: ClientMutationCommand,
-    read: ClientMutationRead,
+    stored: ClientSession | undefined,
     session: ClientSession
 ): boolean {
-    const stored = read.session?.value;
     if (stored?.generationId === session.generationId) {
         return session.generationVersion === stored.generationVersion;
     }
-    if (command.operation !== 'connectSession' && command.operation !== 'connectAuthorisedWsSession') {
+    if (stored !== undefined && !isNewerClientSessionGeneration(session.generationVersion, stored)) {
         return false;
     }
-    return session.generationVersion === resolveClientSessionConnectGenerationVersion(command, read) &&
-        (stored === undefined || isNewerClientSessionGeneration(session.generationVersion, stored));
+    return command.operation === 'connectAuthorisedWsSession' ||
+        (command.operation === 'connectSession' && session.generationVersion === command.facts.inboxRowNumber);
 }
 
 function assertClientInstanceGuard(

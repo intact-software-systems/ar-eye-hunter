@@ -767,10 +767,7 @@ function createHandlerMutationService(
                 ticket,
                 lifecycle: lifecycleRead(lifecycle, options.generationClosed),
                 holder: null,
-                mutation: {
-                    ...readMutation(command),
-                    ticketGenerationVersion: ticket.ticket?.value.generationVersion ?? null
-                }
+                mutation: readMutation(command)
             };
         },
         write: async (_transaction: PSqlSql, computed: ClientMutationComputedWrite) => {
@@ -866,7 +863,6 @@ function clientMutationRead(
         instance: null,
         session: null,
         expiredSessionEntry: null,
-        ticketGenerationVersion: null,
         snapshot: null,
         receiptEvent: null,
         audienceObservedAtEpochMs: command.facts.nowEpochMs,

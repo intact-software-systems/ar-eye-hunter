@@ -267,7 +267,7 @@ export function authorisedConnectOperationInput(): ComputeAuthorisedWsConnectOpe
             session: entryValue(session, 0)
         },
         command,
-        read: { ...emptyRead(command), ticketGenerationVersion: ticket.generationVersion },
+        read: emptyRead(command),
         lifecycleFacts: {
             ...identity,
             generationId: connection.generationId,
@@ -304,7 +304,6 @@ export function emptyRead(command: ClientMutationCommand): ClientMutationRead {
         instance: null,
         session: null,
         expiredSessionEntry: null,
-        ticketGenerationVersion: null,
         snapshot: null,
         receiptEvent: null,
         audienceObservedAtEpochMs: command.facts.nowEpochMs,

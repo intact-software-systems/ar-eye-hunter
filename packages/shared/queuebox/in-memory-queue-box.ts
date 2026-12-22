@@ -23,7 +23,7 @@ import {
     readInMemoryQueueDuePage,
     type InMemoryQueueDueSelection
 } from './in-memory/in-memory-queue-due-read.ts';
-import { InMemoryQueueRowNumbers, toObservedStoredRow } from './in-memory/in-memory-queue-row-numbers.ts';
+import { assertObservedRowNumber, InMemoryQueueRowNumbers } from './in-memory/in-memory-queue-row-numbers.ts';
 import { InMemoryQueueWorkIndex } from './in-memory/in-memory-queue-work-index.ts';
 import { matchesQueueBoxCompletedRetention, type QueueBoxCompletedRetention } from './queue-box-completed-retention.ts';
 import {
@@ -261,12 +261,14 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
         const observedAt = this.now();
         const observations = writes.map((write) => {
             const key = toKeyAsString('entry' in write ? write.entry.key : write.key);
-            const existing = this.data.get(key);
+            if (write.expected !== undefined) {
+                assertObservedRowNumber(write.expected);
+            }
             return {
                 key,
-                expected: write.expected && toObservedStoredRow(write.expected, existing),
+                expected: write.expected,
                 entry: 'entry' in write ? toResourceEntrySnapshot(write.entry) : undefined,
-                existing
+                existing: this.data.get(key)
             };
         });
         const validated = resolveResourceEntryObservedWrites(observations, observedAt);
@@ -354,6 +356,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
         observed: readonly ResourceEntry[],
         outliveTs: Temporal.Duration
     ): Promise<Map<Key, ResourceEntry>> {
+        observed.forEach(assertObservedRowNumber);
         const renewed = computeResourceInboxRenewals(observed, (key) => this.data.get(key), {
             renewedAt: this.now(),
             outliveTs
@@ -369,6 +372,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
         release: ResourceInboxRelease,
         releasedAt: Temporal.Instant
     ): ResourceEntry {
+        assertObservedRowNumber(release.entry);
         const current = this.data.get(toKeyAsString(release.entry.key));
         if (
             !current ||
@@ -376,7 +380,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
                 (
                     isExpiredResourceEntry(current, releasedAt) ||
                     current.status !== EntityStatus.RESERVED ||
-                    !hasSameResourceEntryValue(current, toObservedStoredRow(release.entry, current))
+                    !hasSameResourceEntryValue(current, release.entry)
                 ) &&
                 !isIdempotentHandlerFinalizedRelease({
                     current,

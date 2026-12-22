@@ -64,7 +64,10 @@ import type {
 } from '../mutation/client-mutation-contracts.ts';
 import { computeClientExpirySequence } from '../mutation/compute/compute-client-expiry-sequence.ts';
 import { computeClientMutationNoOp } from '../mutation/compute/compute-client-mutation-result.ts';
-import { computeClientMutation } from '../mutation/compute/compute-client-mutation.ts';
+import {
+    computeAuthorisedWsConnectMutation,
+    computeClientMutation
+} from '../mutation/compute/compute-client-mutation.ts';
 import { isAuthorisedWsDisconnectOfEndedGeneration } from '../mutation/compute/compute-client-session-disconnect.ts';
 import { assertClientMutationInvariants } from '../mutation/result-validation/assert-client-mutation.ts';
 import type {
@@ -309,41 +312,46 @@ export function computeAuthorisedWsConnectOperation(
     input: ComputeAuthorisedWsConnectOperationInput
 ): AuthorisedWsConnectOperationComputed {
     const issues = validateAuthWsTicketConsumption(input.ticketClaim, input.ticketRead);
-    if (issues.length > 0) {
+    const ticket = input.ticketRead.ticket;
+    if (ticket === null || issues.length > 0) {
         return computeTicketRejectedConnect(input, issues);
     }
-    const ticketConsumption = computeAuthWsTicketConsumption(input.ticketRead);
+    const ticketConsumption = computeAuthWsTicketConsumption(ticket);
     if (isWsSessionGenerationClosed(input.lifecycleFacts, input.lifecycleRead)) {
         return computeInactiveConnect(input, { reason: 'generation-closed', ticketConsumption });
     }
     if (!isHolderLeaseLive(input)) {
         return computeInactiveConnect(input, { reason: 'holder-lease-lost', ticketConsumption });
     }
-    return computeAcceptedConnect(input, ticketConsumption);
-}
-
-/** A connect whose ticket, generation and holder all admit it: its mutation and every row its batch writes. */
-function computeAcceptedConnect(
-    input: ComputeAuthorisedWsConnectOperationInput,
-    ticketConsumption: AuthWsTicketConsumption
-): AuthorisedWsConnectOperationComputed {
-    const mutation = computeClientMutation({ command: input.command, read: input.read });
+    const mutation = computeAuthorisedWsConnectMutation({
+        command: input.command,
+        read: input.read,
+        ticket: ticket.value
+    });
     if (mutation.outcome === 'idempotency-conflict') {
         return { outcome: 'idempotency-conflict', mutation };
     }
-    const lifecycleGuardFacts = toWsSessionGenerationGuardFacts(
-        input.connection,
-        input.lifecycleFacts
-    );
-    const lifecycleComputed = computeWsSessionConnectGuard(
-        lifecycleGuardFacts,
-        input.lifecycleRead
-    );
     const durableResult = toClientStateWritten(mutation);
     if (resolveAuthorisedWsConnectGenerationVersion(durableResult, toConnectGeneration(input)) === undefined) {
         // A newer connection of this session is already stored: this connect opens nothing, and its socket must not stay.
         return computeInactiveConnect(input, { reason: 'generation-superseded', ticketConsumption });
     }
+    return computeOpenedConnect(input, { mutation, durableResult, ticketConsumption });
+}
+
+interface OpenedConnect {
+    readonly mutation: Exclude<ClientMutationComputed, { outcome: 'idempotency-conflict'; }>;
+    readonly durableResult: ClientStateWritten;
+    readonly ticketConsumption: AuthWsTicketConsumption;
+}
+
+/** A connect whose result names its generation active: the guard, holder record and client rows its batch writes. */
+function computeOpenedConnect(
+    input: ComputeAuthorisedWsConnectOperationInput,
+    { mutation, durableResult, ticketConsumption }: OpenedConnect
+): AuthorisedWsConnectOperationComputed {
+    const lifecycleGuardFacts = toWsSessionGenerationGuardFacts(input.connection, input.lifecycleFacts);
+    const lifecycleComputed = computeWsSessionConnectGuard(lifecycleGuardFacts, input.lifecycleRead);
     const writes = requiresClientWrite(mutation) ? [mutation] : [];
     return {
         outcome: 'completed',

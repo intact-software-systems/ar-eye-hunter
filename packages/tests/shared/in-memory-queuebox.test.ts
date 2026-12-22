@@ -33,9 +33,17 @@ interface QueueEntryTestOptions {
 
 /** The queue numbers its rows as the inbox does, so the first row an empty queue stores answers with number 1. */
 const FIRST_ROW = { id: '1' };
+const SECOND_ROW = { id: '2' };
+const THIRD_ROW = { id: '3' };
+
+/**
+ * The queue numbers its rows itself and stores no number a caller sends, so it never holds a row whose identity is
+ * invalid: that scenario belongs to the summary contract and to PostgreSQL.
+ */
+const STORABLE_SUMMARY_SCENARIOS = HANDLER_FINALIZED_SUMMARY_SCENARIOS.filter(({ entries }) => entries().current.db === undefined);
 
 describe('InMemoryQueueBox', () => {
-    it.each(HANDLER_FINALIZED_SUMMARY_SCENARIOS)(
+    it.each(STORABLE_SUMMARY_SCENARIOS)(
         'fences handler-finalized summary release: $name',
         async ({ accepted, entries }) => {
             const queue = new InMemoryQueueBox();
@@ -43,7 +51,7 @@ describe('InMemoryQueueBox', () => {
             await queue.enqueue(current);
 
             const release = queue.releaseEntries([{
-                entry: reserved,
+                entry: { ...reserved, db: FIRST_ROW },
                 disposition: {
                     status: EntityStatus.COMPLETED,
                     delayMs: null
@@ -151,7 +159,7 @@ describe('InMemoryQueueBox', () => {
 
         await queue.enqueue(expired);
 
-        expect(await queue.replaceIfObserved(expired, replacement)).toBeNull();
+        expect(await queue.replaceIfObserved({ ...expired, db: FIRST_ROW }, replacement)).toBeNull();
         expect(await queue.getItem(expired.key)).toBeUndefined();
     });
 
@@ -212,7 +220,7 @@ describe('InMemoryQueueBox', () => {
         await queue.enqueue(entry);
 
         const released = firstValue(
-            await queue.releaseEntries([{ entry: entry, disposition: { status: EntityStatus.RETRY, delayMs: 37 } }])
+            await queue.releaseEntries([{ entry: { ...entry, db: FIRST_ROW }, disposition: { status: EntityStatus.RETRY, delayMs: 37 } }])
         );
 
         expect(released.status).toBe(EntityStatus.RETRY);
@@ -249,9 +257,12 @@ describe('InMemoryQueueBox', () => {
 
         const released = byResourceId(
             await queue.releaseEntries([
-                { entry: completed, disposition: { status: EntityStatus.COMPLETED, delayMs: null } },
-                { entry: retried, disposition: { status: EntityStatus.RETRY, delayMs: 37 } },
-                { entry: deferred, disposition: { status: EntityStatus.RETRY, delayMs: 5_000, reason: 'not-ready' } }
+                { entry: { ...completed, db: FIRST_ROW }, disposition: { status: EntityStatus.COMPLETED, delayMs: null } },
+                { entry: { ...retried, db: SECOND_ROW }, disposition: { status: EntityStatus.RETRY, delayMs: 37 } },
+                {
+                    entry: { ...deferred, db: THIRD_ROW },
+                    disposition: { status: EntityStatus.RETRY, delayMs: 5_000, reason: 'not-ready' }
+                }
             ])
         );
 
@@ -276,6 +287,7 @@ describe('InMemoryQueueBox', () => {
         });
         const stale = {
             ...current,
+            db: FIRST_ROW,
             dequeueAudit: {
                 ...current.dequeueAudit,
                 attempts: 1
@@ -301,7 +313,10 @@ describe('InMemoryQueueBox', () => {
         await queue.enqueue({ ...reserved, status: EntityStatus.COMPLETED });
 
         await expect(
-            queue.releaseEntries([{ entry: reserved, disposition: { status: EntityStatus.COMPLETED, delayMs: null } }])
+            queue.releaseEntries([{
+                entry: { ...reserved, db: FIRST_ROW },
+                disposition: { status: EntityStatus.COMPLETED, delayMs: null }
+            }])
         ).rejects.toMatchObject({ code: 'resource-inbox-lost-reservation' });
         expect(await queue.getItem(reserved.key)).toMatchObject({
             status: EntityStatus.COMPLETED,
@@ -455,9 +470,10 @@ describe('InMemoryQueueBox', () => {
         await queue.enqueue(first);
         await queue.enqueue(second);
 
-        await expect(queue.releaseEntries([{ entry: first, disposition: { status: EntityStatus.COMPLETED, delayMs: null } }, {
+        await expect(queue.releaseEntries([{ entry: { ...first, db: FIRST_ROW }, disposition: { status: EntityStatus.COMPLETED, delayMs: null } }, {
             entry: {
                 ...second,
+                db: SECOND_ROW,
                 dequeueAudit: { ...second.dequeueAudit, attempts: 1 }
             },
             disposition: { status: EntityStatus.COMPLETED, delayMs: null }
