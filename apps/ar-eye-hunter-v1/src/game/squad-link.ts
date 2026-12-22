@@ -32,7 +32,14 @@ export interface ArenaPresencePlayerSummary {
 }
 
 export interface ArenaLinkStateInput {
-    readonly connectionState: 'signed-out' | 'connecting' | 'connected' | 'error' | 'replaced' | 'lost';
+    readonly connectionState:
+        | 'signed-out'
+        | 'connecting'
+        | 'connected'
+        | 'error'
+        | 'rejoining'
+        | 'replaced'
+        | 'rejoin-failed';
     readonly networkEnabled: boolean;
     readonly roomSelected: boolean;
     readonly playerCount: number;
@@ -57,18 +64,28 @@ const DISCONNECTED_ARENA_LINK = {
 } as const;
 const UNAVAILABLE_ARENA_LINKS: Readonly<
     Record<
-        Exclude<ArenaLinkStateInput['connectionState'], 'connecting' | 'connected'>,
+        Exclude<ArenaLinkStateInput['connectionState'], 'connecting' | 'connected' | 'rejoining'>,
         Pick<ArenaLinkState, 'tone' | 'label' | 'detail'>
     >
 > = {
     'signed-out': { tone: 'offline', label: 'Offline preview', detail: 'Log in to join squad chaos.' },
     error: { tone: 'degraded', label: 'Arena link shaky', detail: 'Connection needs attention.' },
     replaced: DISCONNECTED_ARENA_LINK,
-    lost: DISCONNECTED_ARENA_LINK
+    'rejoin-failed': DISCONNECTED_ARENA_LINK
 };
 
 export function deriveArenaLinkState(input: ArenaLinkStateInput): ArenaLinkState {
     const playerCount = Math.max(0, Math.floor(input.playerCount));
+    if (input.connectionState === 'rejoining') {
+        return {
+            tone: 'rejoining',
+            label: 'Rejoining arena...',
+            detail: 'This tab was in the background or offline.',
+            playerCount,
+            actionNeeded: false
+        };
+    }
+
     if (input.connectionState !== 'connecting' && input.connectionState !== 'connected') {
         return { ...UNAVAILABLE_ARENA_LINKS[input.connectionState], playerCount, actionNeeded: true };
     }

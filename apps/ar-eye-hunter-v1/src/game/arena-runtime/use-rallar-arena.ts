@@ -220,6 +220,7 @@ function useArenaConnectionLifecycle(
         setConnectionState: state.setConnectionState,
         setDirectorStatus: state.setDirectorStatus,
         setError: state.setError,
+        setPresenceNotices: state.setPresenceNotices,
         setRemotePlayers: state.setRemotePlayers,
         setRoomId: state.setRoomId,
         setRooms: state.setRooms,

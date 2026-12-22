@@ -5,20 +5,23 @@ import type {
 } from 'react';
 import { useCallback, useEffect } from 'react';
 
-import type { RallarDirectorStatus, RallarRoomSummary } from '@shared-web/browser/rallar.ts';
+import { startRejoinAfterSuspension } from '@shared-web/browser/connection/rejoin-after-suspension.ts';
+import type { RallarDirectorStatus, RallarRoomState, RallarRoomSummary } from '@shared-web/browser/rallar.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { toError } from '@shared/resilience/to-error.ts';
+import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
 
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { RemotePlayer } from '../../arena-contracts.ts';
 import { ARENA_RALLAR_GAME_DATA_CHANNEL_LANES } from '../../rallar-game-match-adapter.ts';
+import type { ArenaPresenceNotice } from '../../squad-link.ts';
 import type {
-    ArenaConnectionEnd,
     ArenaConnectionState,
     DirectorAttemptSource,
     DirectorAttemptState
 } from '../arena-connection-contracts.ts';
-import { toArenaConnectionEnd } from '../arena-connection-end.ts';
 import { isArenaPlayerSession, isCurrentArenaSpectator } from '../arena-participation.ts';
 import { arenaRecentRooms, arenaRoomEntry } from '../arena-room-entry.ts';
 
@@ -38,11 +41,29 @@ interface ArenaConnectionSessionLifecycleInput {
     readonly setError: Dispatch<SetStateAction<string | undefined>>;
     readonly arenaSnapshotRef: RefObject<ArenaSnapshot | undefined>;
     readonly setArenaSnapshot: Dispatch<SetStateAction<ArenaSnapshot | undefined>>;
+    readonly setPresenceNotices: Dispatch<SetStateAction<readonly ArenaPresenceNotice[]>>;
     readonly setRemotePlayers: Dispatch<SetStateAction<ReadonlyMap<string, RemotePlayer>>>;
     readonly setRoomId: Dispatch<SetStateAction<string | undefined>>;
     readonly setRooms: Dispatch<SetStateAction<readonly RallarRoomSummary[]>>;
     readonly setSession: Dispatch<SetStateAction<AuthSession | undefined>>;
 }
+
+const SUPERSEDED = new Error('The connection ended before the arena was entered.');
+
+interface ArenaSessionStarted {
+    readonly kind: 'started';
+    readonly session: AuthSession;
+    readonly entry: RallarRoomEntry.State;
+    readonly roomState: Pick<RallarRoomState, 'rooms' | 'currentRoomId'>;
+}
+interface ArenaSessionSignedOut {
+    readonly kind: 'signed-out';
+}
+type ArenaSessionStart =
+    | ArenaSessionStarted
+    | ArenaSessionSignedOut
+    | { readonly kind: 'superseded'; }
+    | { readonly kind: 'failed'; readonly error: Error; };
 
 interface ArenaConnectionSessionActions {
     connect(): Promise<void>;
@@ -52,22 +73,22 @@ interface ArenaConnectionSessionActions {
 export function useArenaConnectionSessionLifecycle(
     input: ArenaConnectionSessionLifecycleInput
 ): ArenaConnectionSessionActions {
-    const connectionInputs = [
+    const connect = useCallback(() => connectArenaSession(input), [
         input.bumpNetworkGeneration,
         input.currentNetworkSignal,
         input.isCurrentNetworkGeneration
-    ];
-    const connect = useCallback(() => connectArenaSession(input, 'error'), connectionInputs);
-    // A failed reconnect leaves the tab ended, so its player can ask again.
-    const reconnect = useCallback(() => connectArenaSession(input, 'lost'), connectionInputs);
+    ]);
+    const reconnect = useCallback(() => reconnectArena(input), [
+        input.bumpNetworkGeneration,
+        input.currentNetworkSignal,
+        input.isCurrentNetworkGeneration
+    ]);
     // Declared before the effect that connects, so an end of the first connection is heard.
-    useEffect(() =>
-        rallar.ws.onLifecycle((event) => {
-            const end = toArenaConnectionEnd(event);
-            if (end) {
-                endArenaConnection(input, end);
-            }
-        }, { emitCurrent: false }), [input.bumpNetworkGeneration, input.clearRoomScopedArenaState]);
+    useEffect(() => observeArenaDisconnections(input), [
+        input.bumpNetworkGeneration,
+        input.currentNetworkSignal,
+        input.isCurrentNetworkGeneration
+    ]);
     useEffect(() => {
         void connect();
         const unsubscribe = rallar.auth.onChange((state) => {
@@ -100,64 +121,154 @@ export function useArenaConnectionSessionLifecycle(
     return { connect, reconnect };
 }
 
+function observeArenaDisconnections(input: ArenaConnectionSessionLifecycleInput): () => void {
+    const stopRejoining = startRejoinAfterSuspension({
+        ws: rallar.ws,
+        suspended: () => {
+            endArenaConnection(input);
+            input.setConnectionState('rejoining');
+        },
+        rejoin: async () => {
+            const failure = await enterArenaAgain(input);
+            if (failure) {
+                throw failure;
+            }
+        },
+        failed: (error) => showRejoinFailed(input, error)
+    });
+    const stopTakeovers = rallar.ws.onLifecycle((event) => {
+        if (event.kind === 'disconnected' && event.reason === CONNECTION_REPLACED_CLOSE.reason) {
+            endArenaConnection(input);
+            showArenaLeft(input);
+            input.setConnectionState('replaced');
+        }
+    }, { emitCurrent: false });
+    return () => {
+        stopRejoining();
+        stopTakeovers();
+    };
+}
+
 /**
- * Leaves the arena on screen as well as on the wire. Room entry stops, so its next start reads the tab's saved arena
- * and enters it, as a page load does; the generation ends a connect still running, whose failure this end explains.
+ * Room entry stops, so its next start reads the tab's saved arena and enters it, as a page load does. The generation
+ * ends a connect still running, whose failure this end explains.
  */
-function endArenaConnection(input: ArenaConnectionSessionLifecycleInput, end: ArenaConnectionEnd): void {
+function endArenaConnection(input: ArenaConnectionSessionLifecycleInput): void {
     input.bumpNetworkGeneration();
     arenaRoomEntry.stop();
-    void arenaRecentRooms.stop();
+    input.setError(undefined);
+}
+
+function showArenaLeft(input: ArenaConnectionSessionLifecycleInput): void {
     input.roomIdRef.current = undefined;
     input.setRoomId(undefined);
     input.clearRoomScopedArenaState();
     input.setDirectorStatus(rallar.director.status(undefined));
-    input.setError(undefined);
-    input.setConnectionState(end);
 }
 
-async function connectArenaSession(
+function showRejoinFailed(input: ArenaConnectionSessionLifecycleInput, error: Error): void {
+    endArenaConnection(input);
+    showArenaLeft(input);
+    input.setError(error.message);
+    input.setConnectionState('rejoin-failed');
+}
+
+/** The player's one attempt; an end of the connection during it states what is shown instead. */
+async function reconnectArena(input: ArenaConnectionSessionLifecycleInput): Promise<void> {
+    input.setError(undefined);
+    input.setConnectionState('rejoining');
+    const failure = await enterArenaAgain(input);
+    if (failure && failure !== SUPERSEDED) {
+        showRejoinFailed(input, failure);
+    }
+}
+
+/** Undefined once the page is connected, in its arena unless that arena is gone; the player is then told. */
+async function enterArenaAgain(input: ArenaConnectionSessionLifecycleInput): Promise<Error | undefined> {
+    const start = await startArenaSession(input);
+    if (start.kind === 'failed') {
+        return start.error;
+    }
+    if (start.kind === 'superseded') {
+        return SUPERSEDED;
+    }
+    const failure = start.kind === 'started' ? start.entry.failure : null;
+    if (failure && (failure.kind === 'transport' || failure.kind === 'partial')) {
+        return new Error(failure.message);
+    }
+    const arenaId = input.roomIdRef.current;
+    if (start.kind === 'signed-out' || start.roomState.currentRoomId !== arenaId) {
+        showArenaLeft(input);
+    }
+    showArenaStart(input, start);
+    if (failure && arenaId) {
+        const createdAtEpochMs = input.nowMs();
+        input.setPresenceNotices([{
+            id: `rejoin:${createdAtEpochMs}`,
+            kind: 'left',
+            message: `You are no longer in your arena. ${failure.message}`,
+            createdAtEpochMs
+        }]);
+    }
+    return undefined;
+}
+
+async function connectArenaSession(input: ArenaConnectionSessionLifecycleInput): Promise<void> {
+    input.setConnectionState('connecting');
+    input.setError(undefined);
+    const start = await startArenaSession(input);
+    if (start.kind === 'failed') {
+        input.setConnectionState('error');
+        input.setError(start.error.message);
+    }
+    else if (start.kind !== 'superseded') {
+        showArenaStart(input, start);
+    }
+}
+
+function showArenaStart(
     input: ArenaConnectionSessionLifecycleInput,
-    failureState: 'error' | 'lost'
-): Promise<void> {
+    start: ArenaSessionStarted | ArenaSessionSignedOut
+): void {
+    if (start.kind === 'signed-out') {
+        input.setConnectionState('signed-out');
+        input.setSession(undefined);
+        return;
+    }
+    input.setSession(start.session);
+    input.setRooms(start.roomState.rooms);
+    input.setRoomId(start.roomState.currentRoomId);
+    input.setConnectionState('connected');
+}
+
+/** Connects and enters the tab's arena; `superseded` once a later connect, or an end of the connection, overtook it. */
+async function startArenaSession(input: ArenaConnectionSessionLifecycleInput): Promise<ArenaSessionStart> {
     const destination = arenaRoomEntry.start();
     void arenaRecentRooms.start();
     const generation = input.bumpNetworkGeneration();
     const signal = input.currentNetworkSignal();
-    input.setConnectionState('connecting');
-    input.setError(undefined);
-
+    const isSuperseded = () => !input.isCurrentNetworkGeneration(generation) || signal.aborted;
     try {
         const startup = await rallar.start({
             refreshRooms: destination.status === 'idle',
             dataChannelLanes: ARENA_RALLAR_GAME_DATA_CHANNEL_LANES,
             signal
         });
-        if (!input.isCurrentNetworkGeneration(generation) || signal.aborted) {
-            return;
+        if (isSuperseded()) {
+            return { kind: 'superseded' };
         }
         if (!startup.session || !startup.connected) {
-            input.setConnectionState('signed-out');
-            input.setSession(undefined);
-            return;
+            return { kind: 'signed-out' };
         }
-
         const entry = await arenaRoomEntry.resume();
-        if (!input.isCurrentNetworkGeneration(generation) || signal.aborted) {
-            return;
+        if (isSuperseded()) {
+            return { kind: 'superseded' };
         }
         const roomState = entry.status === 'entered' ? rallar.rooms.state() : startup.roomState ?? rallar.rooms.state();
-        input.setSession(startup.session);
-        input.setRooms(roomState.rooms);
-        input.setRoomId(roomState.currentRoomId);
-        input.setConnectionState('connected');
+        return { kind: 'started', session: startup.session, entry, roomState };
     }
-    catch (err) {
-        if (!input.isCurrentNetworkGeneration(generation) || signal.aborted) {
-            return;
-        }
-        input.setConnectionState(failureState);
-        input.setError(err instanceof Error ? err.message : String(err));
+    catch (error) {
+        return isSuperseded() ? { kind: 'superseded' } : { kind: 'failed', error: toError(error) };
     }
 }
 

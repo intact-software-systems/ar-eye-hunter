@@ -29,6 +29,9 @@ roomBrowserTest(
         await setDrawing(first, 'pause');
         const second = await duplicateTab(first);
         await expect(replacedNotice(first)).toBeVisible();
+        await expect(reconnectButton(first)).toBeFocused();
+        await first.keyboard.press('Escape');
+        await expect(replacedNotice(first)).toBeVisible();
         await expect(first.getByRole('region', { name: 'Arena operations' })).toHaveCount(0);
         await expect(activeArena(second)).toContainText(arena);
 
@@ -52,24 +55,67 @@ roomBrowserTest(
     }
 );
 
-roomBrowserTest('a tab hidden and shown again waits for its player, then returns to its arena', async ({ page }) => {
-    await page.addInitScript(installPageVisibility);
-    const arena = await createArena(page, 'alice');
-    const sockets = countRoomSockets(page);
+roomBrowserTest(
+    'a tab hidden and shown again returns to its arena and its running match by itself',
+    async ({ page, guest: bob }) => {
+        await page.addInitScript(installPageVisibility);
+        const arena = await createArena(page, 'alice');
+        await signInRoomPlayer(bob, 'bob', 'arena');
+        await bob.getByRole('button', { name: 'Quick Join', exact: true }).click();
+        await expect(activeArena(bob)).toContainText(arena);
+        await appointArenaDirector(page);
+        await page.getByRole('button', { name: '3m', exact: true }).click();
+        const matchId = await readMatchId(bob);
+        const sockets = countRoomSockets(page);
 
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('test-visibility', { detail: 'hidden' })));
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('test-visibility', { detail: 'visible' })));
-    await expect(lostNotice(page)).toBeVisible();
-    await expect(reconnectButton(page)).toBeFocused();
-    await page.waitForTimeout(QUIET_MS);
-    expect(sockets.opened).toBe(0);
+        await setVisibility(page, 'hidden');
+        await expect(page.getByText('Rejoining arena...').first()).toBeVisible();
+        await page.waitForTimeout(QUIET_MS);
+        expect(sockets.opened).toBe(0);
 
-    await page.keyboard.press('Escape');
-    await expect(lostNotice(page)).toBeVisible();
-    await page.keyboard.press('Enter');
-    await expect(lostNotice(page)).toHaveCount(0);
-    await expect(activeArena(page)).toContainText(arena);
-});
+        await setVisibility(page, 'visible');
+        await expect(page.getByText('Rejoining arena...', { exact: true })).toHaveCount(0);
+        await expect(activeArena(page)).toContainText(arena);
+        await expect(page.getByRole('alertdialog')).toHaveCount(0);
+        await expect(gameCanvas(page)).toHaveAttribute('data-arena-match-id', matchId);
+        await expect(gameCanvas(bob)).toHaveAttribute('data-arena-match-id', matchId);
+        await page.waitForTimeout(QUIET_MS);
+        expect(sockets.opened).toBe(1);
+    }
+);
+
+roomBrowserTest(
+    'a hidden guest returns to the running match, and is told when the arena is closed to them',
+    async ({ page, guest: bob }) => {
+        await bob.addInitScript(installPageVisibility);
+        const arena = await createArena(page, 'alice');
+        await signInRoomPlayer(bob, 'bob', 'arena');
+        await bob.getByRole('button', { name: 'Quick Join', exact: true }).click();
+        await expect(activeArena(bob)).toContainText(arena);
+        await appointArenaDirector(page);
+        await page.getByRole('button', { name: '3m', exact: true }).click();
+        const matchId = await readMatchId(bob);
+
+        await setVisibility(bob, 'hidden');
+        await bob.waitForTimeout(QUIET_MS);
+        await setVisibility(bob, 'visible');
+        await expect(bob.getByText('2 hunters linked').first()).toBeVisible();
+        await bob.getByRole('button', { name: /^Squad Link/ }).click();
+        await expect(bob.getByText('Arena host: fresh')).toBeVisible();
+        await expect(activeArena(bob)).toContainText(arena);
+        await expect(gameCanvas(bob)).toHaveAttribute('data-arena-match-id', matchId);
+
+        await setVisibility(bob, 'hidden');
+        await page.getByRole('button', { name: /^Ban / }).click();
+        await page.getByRole('button', { name: 'Confirm ban', exact: true }).click();
+        await expect(page.getByRole('region', { name: 'Room moderation', exact: true }).getByRole('status'))
+            .toContainText('was banned');
+        await setVisibility(bob, 'visible');
+        await expect(bob.getByText(/^You are no longer in your arena\./)).toBeVisible();
+        await expect(activeArena(bob)).toHaveCount(0);
+        await expect(bob.getByRole('button', { name: 'New Arena', exact: true })).toBeEnabled();
+    }
+);
 
 roomBrowserTest('a dropped socket that reconnects by itself shows no notice', async ({ page }) => {
     const network = await RoomSocketInterruption.install(page);
@@ -95,7 +141,7 @@ for (const device of ['iPhone 14 Pro', 'iPhone 14 Pro landscape'] as const) {
             await duplicateTab(page);
 
             await expect(replacedNotice(page)).toBeInViewport({ ratio: 1 });
-            await page.screenshot({ path: testInfo.outputPath('connection-end.png') });
+            await page.screenshot({ path: testInfo.outputPath('disconnected-tab.png') });
             const button = await reconnectButton(page).boundingBox();
             expect(button?.height).toBeGreaterThanOrEqual(44);
             await reconnectButton(page).tap();
@@ -153,6 +199,10 @@ function installPageVisibility(): void {
     });
 }
 
+async function setVisibility(page: Page, visibility: DocumentVisibilityState): Promise<void> {
+    await page.evaluate((detail) => window.dispatchEvent(new CustomEvent('test-visibility', { detail })), visibility);
+}
+
 async function readMatchId(page: Page): Promise<string> {
     await expect(gameCanvas(page)).toHaveAttribute('data-arena-match-id', /^match:/);
     return await gameCanvas(page).getAttribute('data-arena-match-id') ?? '';
@@ -168,10 +218,6 @@ function activeArena(page: Page): Locator {
 
 function replacedNotice(page: Page): Locator {
     return page.getByRole('alertdialog', { name: 'AR Eye Hunter is open in another tab' });
-}
-
-function lostNotice(page: Page): Locator {
-    return page.getByRole('alertdialog', { name: 'This tab was disconnected' });
 }
 
 function reconnectButton(page: Page): Locator {

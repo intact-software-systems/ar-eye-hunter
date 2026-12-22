@@ -95,6 +95,7 @@ export function ArenaScene({ arena, presentation, diagnosticsAttributes }: Arena
             roomReady={arena.connectionState === 'connected' && Boolean(arena.roomId) &&
                 arena.tournament.mode !== 'loading' &&
                 (arena.tournament.mode !== 'tournament' || arena.tournament.snapshot?.state != null)}
+            rejoining={arena.connectionState === 'rejoining'}
             networkEnabled={arena.networkEnabled && arena.tournament.mode !== 'loading'}
             tournament={arena.tournament.snapshot
                 ? {

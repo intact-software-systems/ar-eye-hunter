@@ -334,7 +334,7 @@ describe('AR Eye Hunter page reload', () => {
         expect(app.reload).toHaveBeenCalledTimes(1);
     });
 
-    it.each(['replaced', 'lost'] as const)('leaves a signalled tab whose connection is %s to its player', async (connectionState) => {
+    it.each(['replaced', 'rejoin-failed', 'rejoining'] as const)('does not reload a signalled tab that is %s', async (connectionState) => {
         const app = openSignalledApp();
         await app.render(createArenaConnection({ connectionState, roomId: undefined, networkEnabled: false }));
 

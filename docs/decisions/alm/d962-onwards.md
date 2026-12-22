@@ -7508,15 +7508,35 @@ option texts were the drafted options with their costs. The shortened wording sh
     shows players nothing."
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Own small PR now
   (Recommended)".
-- As built, not ruled separately: the notice covers both ends the platform does not repair. A tab
-  that stays visible hears `connection-replaced`. A tab hidden by the browser's own Duplicate
-  command, or by any other tab, hears `server-clock-ended` first, because the platform ends a hidden
-  page's connection. Either way the tab reconnects only at its player's press, so a player who
-  switches away from a single tab and back presses it once.
-- Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-connection-end.ts`,
-  `apps/ar-eye-hunter-v1/src/arena-ui/arena-connection-end-notice.tsx`,
-  `packages/tests/ar-eye-hunter-v1/arena-connection-end.test.ts`,
-  `tests/playwright/ar-eye-hunter/connection-end.spec.ts`.
-- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+- Second question, the same day, after a run in a windowed browser showed that a hidden page loses its
+  connection for another reason than a takeover: "How should AR Eye Hunter recover when a player
+  switches to another browser tab and comes back?
+
+  In a real Chrome run on today's main, with only one tab playing, switching away for 10 seconds and
+  returning lost the arena with no message. The platform ends a page's connection as soon as the page
+  is hidden, on purpose. By reading, Dropworks and Grumpy Town already recover by themselves; AR Eye
+  Hunter does not re-enter its room.
+
+  It also changes the duplicate-tab case: the old tab is hidden, so it loses its connection for this
+  reason, and only the tab being looked at is normally connected. The separate "another tab took over"
+  ending appears only when both tabs are visible, such as in two windows."
+- Options, word for word, in the order shown:
+  - "Rejoin automatically (Recommended)": "Looking at the tab again reconnects and re-enters the same
+    room, as the other two games do. The notice with a Reconnect button is kept for a real takeover
+    between two visible tabs, or when rejoining fails. The two-window case must be shown not to pass
+    the connection back and forth."
+  - "Always a button": "What the session is building now: every return shows a notice and the player
+    presses Reconnect once, even with one tab. Never takes a connection without a click."
+  - "Notice only for duplicates": "Only the original case is fixed; a single-tab player still loses
+    the arena silently after switching away."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Rejoin automatically
+  (Recommended)".
+- Reason, as the chosen options give it: the options' own texts above.
+- Code and tests: `packages/shared-web/browser/connection/rejoin-after-suspension.ts`,
+  `packages/tests/shared-web/connection/rejoin-after-suspension.test.ts`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`,
+  `apps/ar-eye-hunter-v1/src/arena-ui/arena-disconnection-notice.tsx`,
+  `packages/tests/ar-eye-hunter-v1/arena-disconnection.test.ts`,
+  `tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts`.
+- Source: the maintainer's answers of 2026-12-22 to two question cards of the coordinating session,
   relayed by it.

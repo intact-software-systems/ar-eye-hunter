@@ -40,12 +40,16 @@ import type {
 } from '../arena-contracts.ts';
 import type { ArenaLinkState, ArenaPresenceNotice } from '../squad-link.ts';
 
-/**
- * An end the platform does not repair: `replaced` by another tab of the session, or `lost` because the page was hidden,
- * frozen or offline for too long. The tab stays disconnected until its player reconnects it.
- */
-export type ArenaConnectionEnd = 'replaced' | 'lost';
-export type ArenaConnectionState = 'signed-out' | 'connecting' | 'connected' | 'error' | ArenaConnectionEnd;
+/** The tab stays disconnected until its player reconnects it: another tab took the connection, or rejoining failed. */
+export type ArenaDisconnection = 'replaced' | 'rejoin-failed';
+/** `rejoining` keeps the arena on screen while the tab, hidden or offline until now, connects to it again. */
+export type ArenaConnectionState =
+    | 'signed-out'
+    | 'connecting'
+    | 'connected'
+    | 'error'
+    | 'rejoining'
+    | ArenaDisconnection;
 export type ArenaAiStatus =
     | 'idle'
     | 'generating'
@@ -180,7 +184,7 @@ export interface ArenaConnection {
         displayName?: string
     ): Promise<void>;
     logout(): Promise<void>;
-    /** Takes the connection back from any other tab of the session, so only the player may ask for it. */
+    /** The player's way out of a disconnection; it takes the connection from any other tab of the session. */
     reconnect(): Promise<void>;
     refreshRooms(): Promise<void>;
     changeDirectoryOrder(order: GroupDirectoryOrder): Promise<void>;

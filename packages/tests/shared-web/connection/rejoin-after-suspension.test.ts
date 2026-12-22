@@ -1,0 +1,167 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import { startRejoinAfterSuspension } from '@shared-web/browser/connection/rejoin-after-suspension.ts';
+import type { RallarWsLifecycleEvent, RallarWsLifecycleListener } from '@shared-web/browser/rallar-realtime-facade.ts';
+
+const SUSPENDED = 'server-clock-ended: Browser page suspension invalidated its server clock.';
+
+describe('the way back of a page the platform disconnected', () => {
+    let visibility: DocumentVisibilityState;
+    let online: boolean;
+    let told: string[];
+    let attempts: AbortSignal[];
+    let results: (() => Promise<void>)[];
+    let listeners: Set<RallarWsLifecycleListener>;
+    let stop: () => void;
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        visibility = 'visible';
+        online = true;
+        told = [];
+        attempts = [];
+        results = [];
+        listeners = new Set();
+        vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+        vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online);
+        stop = startRejoinAfterSuspension({
+            ws: {
+                onLifecycle: (listener) => {
+                    listeners.add(listener);
+                    return () => listeners.delete(listener);
+                }
+            },
+            suspended: () => told.push('suspended'),
+            rejoin: async (signal) => {
+                attempts.push(signal);
+                await results.shift()?.();
+            },
+            failed: (error) => told.push(`failed: ${error.message}`)
+        });
+    });
+    afterEach(() => {
+        stop();
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    async function disconnect(reason: string): Promise<void> {
+        const event = { kind: 'disconnected', reason } as RallarWsLifecycleEvent;
+        listeners.forEach((listener) => listener(event));
+        await vi.advanceTimersByTimeAsync(0);
+    }
+
+    async function showPage(next: DocumentVisibilityState): Promise<void> {
+        visibility = next;
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(0);
+    }
+
+    it('waits until the page is both visible and online, then rejoins once', async () => {
+        visibility = 'hidden';
+        online = false;
+        await disconnect(SUSPENDED);
+        await vi.advanceTimersByTimeAsync(300_000);
+        await showPage('visible');
+        expect(told).toEqual(['suspended']);
+        expect(attempts).toHaveLength(0);
+
+        online = true;
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(attempts).toHaveLength(1);
+        expect(told).toEqual(['suspended']);
+    });
+
+    it.each(['connection-replaced', 'rallar-disconnect'])('leaves %s to the app', async (reason) => {
+        await disconnect(reason);
+        await showPage('hidden');
+        await showPage('visible');
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(attempts).toHaveLength(0);
+        expect(told).toEqual([]);
+    });
+
+    it('tries again after a failed attempt', async () => {
+        results = [() => Promise.reject(new Error('unreachable'))];
+        await disconnect(SUSPENDED);
+        expect(attempts).toHaveLength(1);
+
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(attempts).toHaveLength(2);
+        expect(told).toEqual(['suspended']);
+    });
+
+    it('states the last failure once the attempts are spent, and stays away', async () => {
+        results = Array.from({ length: 20 }, (_, index) => () => Promise.reject(new Error(`attempt ${index + 1}`)));
+        await disconnect(SUSPENDED);
+        await vi.advanceTimersByTimeAsync(15_500);
+        expect(told).toEqual(['suspended', 'failed: attempt 6']);
+
+        await showPage('hidden');
+        await showPage('visible');
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(attempts).toHaveLength(6);
+    });
+
+    it('spends no attempt on one the page was hidden during', async () => {
+        results = Array.from({ length: 10 }, () => async () => {
+            visibility = 'hidden';
+            throw new Error('Cannot calibrate a hidden browser connection.');
+        });
+        await disconnect(SUSPENDED);
+        for (let index = 0; index < 10; index += 1) {
+            await showPage('visible');
+        }
+
+        expect(attempts).toHaveLength(11);
+        expect(told).toEqual(['suspended']);
+    });
+
+    it.each([401, 403, 404])('stops at an answer of %i, which another attempt cannot change', async (status) => {
+        results = [() => Promise.reject(new ApiHttpError('GET', '/groups/arena', status, 'refused'))];
+        await disconnect(SUSPENDED);
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(attempts).toHaveLength(1);
+        expect(told).toEqual(['suspended', expect.stringContaining(`failed: API GET /groups/arena failed: ${status}`)]);
+    });
+
+    it('ends an attempt when another tab takes the connection during it', async () => {
+        const attempt = Promise.withResolvers<void>();
+        results = [() => attempt.promise];
+        await disconnect(SUSPENDED);
+        await disconnect('connection-replaced');
+        expect(attempts[0]?.aborted).toBe(true);
+
+        attempt.reject(new Error('replaced'));
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(attempts).toHaveLength(1);
+        expect(told).toEqual(['suspended']);
+    });
+
+    it('replaces an attempt whose own connection was suspended', async () => {
+        results = [() => new Promise<never>(() => undefined)];
+        await disconnect(SUSPENDED);
+        visibility = 'hidden';
+        await disconnect(SUSPENDED);
+        expect(attempts.map((signal) => signal.aborted)).toEqual([true]);
+
+        await showPage('visible');
+        expect(attempts.map((signal) => signal.aborted)).toEqual([true, false]);
+    });
+
+    it('does nothing more once stopped', async () => {
+        visibility = 'hidden';
+        await disconnect(SUSPENDED);
+        stop();
+        await showPage('visible');
+        await disconnect(SUSPENDED);
+
+        expect(attempts).toHaveLength(0);
+        expect(told).toEqual(['suspended']);
+    });
+});

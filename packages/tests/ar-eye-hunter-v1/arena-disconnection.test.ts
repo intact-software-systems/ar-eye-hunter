@@ -1,0 +1,186 @@
+// @vitest-environment happy-dom
+import {
+    arenaRoomRef,
+    ArenaRuntimeTestHarness,
+    emitSocketLifecycle,
+    mockMatch,
+    mockRallar,
+    waitForState
+} from './arena-runtime-test-harness.ts';
+
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
+import { arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
+
+const REPLACED = { kind: 'disconnected', reason: 'connection-replaced' } as const;
+const SUSPENDED = {
+    kind: 'disconnected',
+    reason: 'server-clock-ended: Browser page suspension invalidated its server clock.'
+} as const;
+/** Longer than every wait between the attempts to rejoin. */
+const ALL_ATTEMPTS_MS = 20_000;
+
+describe('an arena tab the platform disconnected', () => {
+    const arena = new ArenaRuntimeTestHarness();
+    let visibility: DocumentVisibilityState;
+    beforeEach(() => {
+        arena.reset();
+        visibility = 'visible';
+        vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+    });
+    afterEach(() => arena.dispose());
+
+    /** The page inside the arena its tab saved; answers the arenas it enters, that one first. */
+    async function renderInArena(): Promise<readonly string[]> {
+        const entered: string[] = [];
+        mockRallar.rooms.join.mockImplementation(async (room: GroupRef) => {
+            entered.push(room.groupId);
+        });
+        arenaRoomEntry.start();
+        arenaRoomEntry.enter({
+            intent: 'join',
+            roomRef: { ...arenaRoomRef, workspaceId: 'default' },
+            joinCode: null,
+            participation: 'preserve'
+        });
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        expect(arena.current?.roomId).toBe('arena-1');
+        return entered;
+    }
+
+    async function setVisibility(next: DocumentVisibilityState): Promise<void> {
+        visibility = next;
+        await act(async () => {
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+    }
+
+    async function hidePage(): Promise<void> {
+        await setVisibility('hidden');
+        await emitSocketLifecycle(SUSPENDED);
+    }
+
+    it('keeps the arena on screen while hidden and enters it again when shown', async () => {
+        const entered = await renderInArena();
+
+        await hidePage();
+        expect(arena.current?.connectionState).toBe('rejoining');
+        expect(arena.current?.linkState.label).toBe('Rejoining arena...');
+        expect(arena.current?.roomId).toBe('arena-1');
+        expect(arena.current?.networkEnabled).toBe(false);
+        expect(entered).toEqual(['arena-1']);
+
+        await setVisibility('visible');
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        expect(arena.current?.roomId).toBe('arena-1');
+        expect(entered).toEqual(['arena-1', 'arena-1']);
+    });
+
+    it('rejoins once shown when the page was hidden again during an attempt', async () => {
+        await renderInArena();
+        await hidePage();
+        const interrupted = Promise.withResolvers<never>();
+        mockRallar.start.mockReturnValueOnce(interrupted.promise);
+        await setVisibility('visible');
+
+        await hidePage();
+        await act(async () => interrupted.reject(new Error('Cannot calibrate a hidden browser connection.')));
+        expect(arena.current?.connectionState).toBe('rejoining');
+
+        await setVisibility('visible');
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        expect(arena.current?.roomId).toBe('arena-1');
+    });
+
+    it('leaves an arena that ended while the page was hidden and says so', async () => {
+        await renderInArena();
+        await hidePage();
+        mockRallar.rooms.join.mockRejectedValueOnce(new ApiHttpError('PUT', '/groups/arena-1', 404, 'Group not found'));
+        mockRallar.rooms.state.mockReturnValue({ rooms: [], currentRoomId: undefined });
+        mockRallar.start.mockResolvedValueOnce({ ...await mockRallar.start(), roomState: { rooms: [], currentRoomId: undefined } });
+
+        await setVisibility('visible');
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(arena.current?.roomId).toBeUndefined();
+        expect(arena.current?.presenceNotices.map((notice) => notice.message)).toEqual([
+            expect.stringContaining('You are no longer in your arena.')
+        ]);
+    });
+
+    it('asks its player once every attempt failed, and lets them try again', async () => {
+        await renderInArena();
+        await hidePage();
+        vi.useFakeTimers();
+        const connects = mockRallar.start.getMockImplementation();
+        mockRallar.start.mockRejectedValue(new Error('Server unreachable'));
+        await setVisibility('visible');
+        await act(async () => vi.advanceTimersByTimeAsync(ALL_ATTEMPTS_MS));
+        expect(arena.current?.connectionState).toBe('rejoin-failed');
+        expect(arena.current?.error).toBe('Server unreachable');
+        expect(arena.current?.roomId).toBeUndefined();
+
+        vi.useRealTimers();
+        mockRallar.start.mockImplementation(connects!);
+        await act(async () => arena.current?.reconnect());
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        expect(arena.current?.roomId).toBe('arena-1');
+        expect(arena.current?.error).toBeUndefined();
+    });
+
+    it('leaves the arena to the tab that took the connection until its player reconnects', async () => {
+        const entered = await renderInArena();
+
+        await emitSocketLifecycle(REPLACED);
+        expect(arena.current?.connectionState).toBe('replaced');
+        expect(arena.current?.roomId).toBeUndefined();
+        expect(arena.current?.arenaSnapshot).toBeUndefined();
+        expect(mockMatch.stop).toHaveBeenCalled();
+        await setVisibility('hidden');
+        await setVisibility('visible');
+        expect(arena.current?.connectionState).toBe('replaced');
+        expect(entered).toEqual(['arena-1']);
+
+        await act(async () => arena.current?.reconnect());
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        expect(arena.current?.roomId).toBe('arena-1');
+        expect(entered).toEqual(['arena-1', 'arena-1']);
+    });
+
+    it.each([
+        { moment: 'its first connect', hiddenFirst: false },
+        { moment: 'a rejoin', hiddenFirst: true }
+    ])('stops at a takeover during $moment', async ({ hiddenFirst }) => {
+        const starting = Promise.withResolvers<never>();
+        if (hiddenFirst) {
+            await renderInArena();
+            await hidePage();
+        }
+        mockRallar.start.mockReturnValueOnce(starting.promise);
+        await (hiddenFirst ? setVisibility('visible') : arena.render());
+
+        await emitSocketLifecycle(REPLACED);
+        await act(async () => starting.reject(new Error('Rallar connection was replaced by another page of the session.')));
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 600));
+        });
+
+        expect(arena.current?.connectionState).toBe('replaced');
+        expect(arena.current?.error).toBeUndefined();
+    });
+
+    it('stays in the arena through a socket drop the platform repairs', async () => {
+        await renderInArena();
+
+        await emitSocketLifecycle({ kind: 'close', reason: 'network' });
+        expect(arena.current?.connectionState).toBe('connected');
+        await emitSocketLifecycle({ kind: 'open', reason: undefined });
+
+        expect(arena.current?.connectionState).toBe('connected');
+        expect(arena.current?.roomId).toBe('arena-1');
+    });
+});

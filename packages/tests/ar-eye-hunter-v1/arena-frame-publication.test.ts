@@ -155,6 +155,7 @@ function frameProps(): BabylonArenaProps {
         localColor: '#00ff88',
         roomId: 'arena-1',
         roomReady: true,
+        rejoining: false,
         networkEnabled: true,
         spectating: false,
         authority: { roomId: 'arena-1', sessionId: session.sessionId, epoch: 1, local: true, fresh: true, freshUntilEpochMs: Infinity },

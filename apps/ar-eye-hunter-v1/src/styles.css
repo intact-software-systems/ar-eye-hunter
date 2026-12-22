@@ -1297,7 +1297,7 @@ label {
     color: var(--matrix-muted);
 }
 
-.connection-end {
+.arena-disconnection {
     width: min(460px, calc(100vw - 32px));
     max-height: calc(100dvh - 32px);
     overflow-y: auto;
@@ -1308,22 +1308,22 @@ label {
     background: var(--matrix-panel-strong);
 }
 
-.connection-end::backdrop {
+.arena-disconnection::backdrop {
     background: rgba(1, 8, 8, 0.86);
 }
 
-.connection-end h2 {
+.arena-disconnection h2 {
     margin: 0 0 10px;
     font-size: 24px;
     line-height: 1.15;
 }
 
-.connection-end p {
+.arena-disconnection p {
     margin: 0 0 14px;
     line-height: 1.45;
 }
 
-.connection-end button {
+.arena-disconnection button {
     width: 100%;
     min-height: 44px;
     color: #00161a;

@@ -110,7 +110,8 @@ export default defineConfig({
                 '**/friends.spec.ts',
                 '**/matchmaking.spec.ts',
                 '**/tournaments.spec.ts',
-                '**/connection-end.spec.ts'
+                '**/disconnected-tab.spec.ts',
+                '**/zz-native.spec.ts'
             ],
             use: desktopChromium
         },

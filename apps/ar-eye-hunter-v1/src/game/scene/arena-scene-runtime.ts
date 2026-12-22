@@ -207,6 +207,12 @@ export class ArenaSceneRuntime {
             return;
         }
         this.modelView.chooseQuality(this.props.current.modelQuality);
+        if (this.props.current.rejoining) {
+            // On a slow device, drawing delays the server clock's samples past the bound a connection needs.
+            this.resetIdleInput();
+            this.frameLoop.pauseWhenReady();
+            return;
+        }
         const snapshot = this.props.current.tournament?.snapshot;
         if (isTerminalTournament(snapshot)) {
             if (isSameTerminalPresentation(this.presentedTerminal, snapshot)) {
@@ -312,7 +318,8 @@ export class ArenaSceneRuntime {
         this.frameLoop.invalidate();
     };
     private acceptsInput(): boolean {
-        return this.started && !isTerminalTournament(this.props.current.tournament?.snapshot);
+        return this.started && !this.props.current.rejoining &&
+            !isTerminalTournament(this.props.current.tournament?.snapshot);
     }
     private resetIdleInput(): void {
         Object.assign(this.input, EMPTY_INPUT);
