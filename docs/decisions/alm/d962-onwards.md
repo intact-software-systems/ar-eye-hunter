@@ -7217,9 +7217,10 @@ option texts were the drafted options with their costs. The shortened wording sh
   mute."
 - Decision: the maintainer, 2026-12-22, by their own pick on each card, relayed by the coordinating
   session: "Server closes, plus hook (Recommended)", then "Close at once (Recommended)". Worded by
-  the implementing session, not said by the maintainer: a process that writes a session's
-  `auth.session.logout` frame to that session's current socket closes the socket with
-  `1000 'auth-logout'` right after the write; the process that served the logout closes the
+  the implementing session, not said by the maintainer: a process that handles a session's
+  `auth.session.logout` row closes the socket it holds for that session with `1000 'auth-logout'`
+  after its attempt to write the frame, whether or not the frame was written, and also when the
+  socket is a later one of the same session, which gets no frame; the process that served the logout closes the
   session's socket with the same code and reason as soon as the AppInbox result of the logout is
   in hand, without waiting for the frame, so a client connected there receives the close and no
   logout frame. Neither close writes to the database beyond what every socket close already
@@ -7231,7 +7232,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts`
   (`closeInvalidatedSession`),
   `packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts`
-  (`writePreparedRecipient`),
+  (`writePreparedRecipient`), `packages/shared/websocket/ws-client-reconnect.ts`,
   `apps/api-v1/src/routes/auth/register-auth-credential-mutation-routes.ts`;
   `packages/tests/shared-server/rallar-system/auth/auth-logout-cluster-delivery.test.ts`,
   `apps/api-v1/test/runtime/auth-logout-live-delivery.test.ts`,

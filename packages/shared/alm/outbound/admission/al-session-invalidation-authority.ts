@@ -15,7 +15,7 @@ export interface ALSessionInvalidationAuthority {
     readonly expiresAtMs: number;
 }
 
-/** The close the logout frame names, and the one the server gives the session's socket once it has written that frame. */
+/** The close the logout frame names, and the one the server gives the session's socket (D1141). */
 export const AL_SESSION_INVALIDATION_CLOSE = Object.freeze({ code: 1000, reason: 'auth-logout' } as const);
 
 export function decodeALSessionInvalidationAuthority(value: unknown): ALSessionInvalidationAuthority {

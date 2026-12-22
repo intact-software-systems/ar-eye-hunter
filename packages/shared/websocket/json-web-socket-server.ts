@@ -298,12 +298,18 @@ export class JsonWebSocketServer {
         return true;
     }
 
+    /** A close that throws is reported like a failed send: its caller's work, and the next socket's close, go on. */
     private closeContext(ctx: ConnectionContext, code?: number, reason?: string): void {
         if (ctx.socket.readyState === WebSocket.CLOSING || ctx.socket.readyState === WebSocket.CLOSED) {
             return;
         }
 
-        ctx.socket.close(code, reason);
+        try {
+            ctx.socket.close(code, reason);
+        }
+        catch (error) {
+            console.error(`WebSocket close failed for ${ctx.id}`, error);
+        }
     }
 
     // --------------------
@@ -387,7 +393,9 @@ export class JsonWebSocketServer {
 
     private trySendText(ctx: ConnectionContext, text: string): boolean {
         try {
-            if (ctx.socket.acceptsOutbound?.(text) === false) return false;
+            if (ctx.socket.acceptsOutbound?.(text) === false) {
+                return false;
+            }
             if (ctx.socket.send(text) === DROPPED_FRAME) {
                 console.error(`WebSocket frame dropped for ${ctx.id}`);
                 return false;

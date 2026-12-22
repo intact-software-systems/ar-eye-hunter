@@ -3,6 +3,7 @@ import { resolveALMessageEffectiveExpireAtMs } from '../../al-contracts/expiry/r
 import { validateALOutboundRecipientScope } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
 import {
     AL_SESSION_INVALIDATION_CLOSE,
+    validateALSessionInvalidationMessage,
     type ALSessionInvalidationAuthority
 } from '../../alm/outbound/admission/al-session-invalidation-authority.ts';
 import type { ALOutboundMessageRuntime } from '../../alm/outbound/al-outbound-message-runtime.ts';
@@ -104,8 +105,39 @@ export class WsQueueBoxServerLiveDelivery {
         return this.sendToTargetsWithResult({ message, sentPositions: null }).sentCount;
     }
 
-    /** Unicast scope is recipient policy, not proof that a local recipient exists. */
+    /**
+     * A send that carries a session invalidation closes that session's socket after its write attempt, whatever the
+     * attempt did (D1141).
+     */
     sendToTargetsWithResult(input: WsServerLiveSendInputDto): WsServerLiveSendResult {
+        const result = this.sendToLiveRecipients(input);
+        if (input.sessionInvalidation !== undefined) {
+            this.closeInvalidatedSession(input.message, input.sessionInvalidation);
+        }
+        return result;
+    }
+
+    /**
+     * Closes the socket this process holds for the session `message` logs out, whether or not the logout frame was
+     * written to it (D1141). A message that is not the invalidation's own logout row closes nothing, and neither does
+     * an invalidation past its expiry, the session's own, after which the row is no longer delivered either.
+     */
+    closeInvalidatedSession(message: ALMessage, sessionInvalidation: ALSessionInvalidationAuthority): void {
+        if (
+            validateALSessionInvalidationMessage(message, sessionInvalidation).length > 0 ||
+            sessionInvalidation.expiresAtMs <= this.#clock.nowMs()
+        ) {
+            return;
+        }
+        this.#socket.closeConnection(
+            sessionInvalidation.sessionId,
+            AL_SESSION_INVALIDATION_CLOSE.code,
+            AL_SESSION_INVALIDATION_CLOSE.reason
+        );
+    }
+
+    /** Unicast scope is recipient policy, not proof that a local recipient exists. */
+    private sendToLiveRecipients(input: WsServerLiveSendInputDto): WsServerLiveSendResult {
         const { message } = input;
         if (validateLiveSendAuthority(input).length > 0) {
             return noRecipientResult(message);
@@ -130,19 +162,7 @@ export class WsQueueBoxServerLiveDelivery {
         if (input.roomSessionGenerations !== undefined) {
             this.#recipientSelection.closeFailedRoomSnapshotConnections(result.failures, input.roomSessionGenerations);
         }
-        if (input.sessionInvalidation !== undefined && result.sentCount > 0) {
-            this.closeInvalidatedSession(input.sessionInvalidation);
-        }
         return result;
-    }
-
-    /** For the caller that has just written this invalidation's logout frame to the session's current socket. */
-    closeInvalidatedSession(sessionInvalidation: ALSessionInvalidationAuthority): void {
-        this.#socket.closeConnection(
-            sessionInvalidation.sessionId,
-            AL_SESSION_INVALIDATION_CLOSE.code,
-            AL_SESSION_INVALIDATION_CLOSE.reason
-        );
     }
 
     private writeLiveRecipients(
@@ -370,10 +390,11 @@ export class WsQueueBoxServerLiveDelivery {
         recipient: WsServerResolvedRecipient,
         input: WsQueueBoxServerLiveDelivery.SendInput
     ): boolean {
-        const connection = this.#socket.connections.get(recipient.connectionId);
         return recipient.connectionId === input.invalidatedSessionId &&
-            connection?.isOpen === true &&
-            connection.generationId === input.generations.get(recipient.connectionId);
+            this.#targetResolution.isOpenSessionGeneration(
+                recipient.connectionId,
+                input.generations.get(recipient.connectionId)
+            );
     }
 }
 
