@@ -320,7 +320,7 @@ Still to be asked, each when its slice has the evidence:
   (`rtc-signaling-relay-read-failure.test.ts`) stay with it, and the slice that removes the last
   await after a local write deletes both.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
-  to D1124 and D1132.
+  to D1124 and D1132. D1142 is #1236's.
 
 ## First two implementation slices
 

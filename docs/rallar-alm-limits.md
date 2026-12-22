@@ -786,17 +786,23 @@ who looks for it finds where it went.
   currentness from a cache. The relay now reads it uncached, so the signal reaches the process
   that holds the session (`rtc-signaling-cluster-delivery.test.ts`).
 - **Closed by #1236.** An RTC signal relayed to a socket this API process held was written to that
-  socket again each time its relay failed after the write: at the uncached currentness read, or at
-  the cluster notice of a signal a stale socket took. A process that lost the database wrote each
-  signal once per retry of the inbound lane, 1, 2, 4, 8 and 16 ms and then 1, 2, 4 and 8 s apart,
-  until it closed its sockets. The relay now remembers the connection it wrote a signal to, and a
-  copy handed again repeats only the read and the publication
-  (`rtc-signaling-relay-read-failure.test.ts`;
+  socket again each time the inbound lane handed its copy again: after a failed uncached
+  currentness read, after a failed cluster notice of a signal a stale socket took, or after a later
+  handler of the same message threw. A process whose database refused connections wrote each signal
+  8 times, 40 frames for 5 signals in 5 of 5 local runs on PostgreSQL, at the lane's retry delays
+  (`DEFAULT_RESOURCE_INBOX_RETRY_POLICY`: 1, 2, 4, 8 and 16 ms, then 1 and 2 s, each within 20 %)
+  until it closed its sockets about 6 s after the cut. The relay now remembers the connection it
+  wrote a signal to, and a copy handed again repeats only the read and the publication: 5 frames
+  for 5 signals in 3 of 3 runs (`rtc-signaling-relay-read-failure.test.ts`;
   [D1142](decisions/alm/d962-onwards.md#d1142): "Own PR now, test first (Recommended)"). What is
-  left: the process remembers its last 4,096 written signals, in memory, and a copy of one it
-  forgot is written again when handed again; and while a currentness read never answers, the
-  relay's worker holds that one signal, written once, and relays no other signal until the read
-  settles or the process stops.
+  left, found on `main` and not changed by #1236: the process remembers its last 4,096 written
+  signals, in memory, and a copy of one it forgot is written again when handed again. And a
+  database that stops answering without refusing stops the relay on that process: the one signal
+  whose currentness read is pending is written once and holds the relay's worker, every later
+  signal waits unrelayed and expires, and the process closes its sockets only when its topology
+  delivery lease runs out by its own clock, 115.7 s after the cut in one local run of 300 s, in
+  which the process had not exited by the end (one API process, PostgreSQL 16, connections kept
+  open and no byte forwarded; not repeated, nothing hosted).
 - **Closed by #1004.** A crashed server's sessions stayed in room presence; the presence entry
   under [Delivery and repeats](#delivery-and-repeats) states what is left. [R3]
 - **Closed by #1011.** Over `rtc`, a member that relayed live frames and left the room closed its

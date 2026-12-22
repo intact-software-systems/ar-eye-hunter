@@ -7198,7 +7198,8 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Options: three, in the order shown: "Own PR now, test first (Recommended)" (a separate small
   pull request: the red proof, then the fix at the level the evidence shows; the session prototypes
   before building and brings the design back if it changes a contract; slice 1 later keeps the
-  proof green); "Let slice 1 remove it"; "State as a limit".
+  proof green); "Let slice 1 remove it"; "State as a limit". The text of the other two options
+  beyond their labels is not recorded here.
 - Decision: the maintainer, 2026-12-22: "Own PR now, test first (Recommended)". Not picked: "Let
   slice 1 remove it", "State as a limit". Worded by the implementing session, not said by the
   maintainer: the RTC signaling relay remembers which connection generation it wrote each signal
@@ -7209,15 +7210,16 @@ option texts were the drafted options with their costs. The shortened wording sh
   the shared `AtMostOnceRuns`, 4,096 writes, in the process's memory; past it the oldest write is
   forgotten and a copy of that signal handed again is written again. The inbound lane's rule, that
   a handler that throws is handed its copy again, is unchanged, and so are the relay's contract and
-  every stored shape. A read that never answers holds one hand-over and writes one frame, before
-  and after.
+  every stored shape. A copy handed again for any other reason, such as a later handler of the
+  same message that throws after the relay returned, is not written twice either. The timing row
+  of a copy handed again names the one socket that took the signal (one recipient, one sent), as
+  the row of its first hand-over does. A read that never answers holds one hand-over and writes
+  one frame, before and after.
 - Reason, as the question and the chosen option give it: the question's own text above; the fix
-  goes "at the level the evidence shows". The three other candidates the implementing session
-  prototyped (decide before the send; do not hand a failed read again; count a failed read as
-  stale and do not hand a failed publication again) each lose a signal that is delivered today,
-  shown by the same tests (#1236).
+  goes "at the level the evidence shows".
 - Code and tests: `packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts`;
   `packages/tests/shared-server/rallar-system/communication/rtc-signaling-relay-read-failure.test.ts`.
   `docs/rallar-alm-limits.md`, `plans/active/live-delivery.md`.
 - Source: the maintainer, 2026-12-22, by a question of the coordinating session, relayed by it;
-  #1236.
+  #1236, whose description holds the implementing session's comparison of the candidates it
+  prototyped and did not keep, and its runs on PostgreSQL.
