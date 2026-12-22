@@ -15,6 +15,7 @@ import {
     type PublicationWorkloadPoint
 } from '../../../apps/rallar-black-box/src/hetzner/publication-workload-manifest-entries.ts';
 import { decodeRallarBlackBoxTestResult } from '../../../packages/shared-test/rallar-bb-test/composite-results.ts';
+import type { PublicationWorkloadClockResults } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/clock/decode-publication-workload-clock-readings.ts';
 import { PUBLICATION_WORKLOAD_EXCLUDED_ROLES } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/compute-publication-workload-excluded-figures.ts';
 import { computePublicationWorkloadMinimumCount } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/compute-publication-workload-plan.ts';
 import { toPublicationWorkloadChurnerCycleCommandIds } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-churner-commands.ts';
@@ -93,7 +94,8 @@ const ONE_ROOM_PARAMETERS: PublicationWorkloadParameters = {
     churn: { kind: 'none' },
     topic: { kind: 'room' },
     lateness: { kind: 'not-measured' },
-    topology: { kind: 'not-checked' }
+    topology: { kind: 'not-checked' },
+    clock: { kind: 'own' }
 };
 
 /** The one-room point with its publisher's lateness measured. */
@@ -153,7 +155,8 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
             churn: { kind: 'none' },
             topic: { kind: 'room' },
             lateness: { kind: 'not-measured' },
-            topology: { kind: 'not-checked' }
+            topology: { kind: 'not-checked' },
+            clock: { kind: 'own' }
         }
     },
     {
@@ -178,7 +181,8 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
             churn: { kind: 'none' },
             topic: { kind: 'room' },
             lateness: { kind: 'not-measured' },
-            topology: { kind: 'not-checked' }
+            topology: { kind: 'not-checked' },
+            clock: { kind: 'own' }
         }
     },
     {
@@ -204,7 +208,8 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
             churn: { kind: 'none' },
             topic: { kind: 'room' },
             lateness: { kind: 'not-measured' },
-            topology: { kind: 'not-checked' }
+            topology: { kind: 'not-checked' },
+            clock: { kind: 'own' }
         }
     },
     {
@@ -234,7 +239,8 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
             },
             topic: { kind: 'room' },
             lateness: { kind: 'not-measured' },
-            topology: { kind: 'not-checked' }
+            topology: { kind: 'not-checked' },
+            clock: { kind: 'own' }
         }
     },
     {
@@ -264,7 +270,8 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
             },
             topic: { kind: 'room' },
             lateness: { kind: 'not-measured' },
-            topology: { kind: 'not-checked' }
+            topology: { kind: 'not-checked' },
+            clock: { kind: 'own' }
         }
     },
     PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT,
@@ -275,6 +282,8 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
             'subscribes again 3 s later, twice.',
         parameters: {
             ...PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT.parameters,
+            // The API's clock takes no churn.
+            clock: { kind: 'own' },
             windowMs: 45_000,
             churn: {
                 kind: 'cycles',
@@ -291,6 +300,8 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
         description: 'The granted-subscription-churn point on ws.',
         parameters: {
             ...PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT.parameters,
+            // The API's clock takes no churn.
+            clock: { kind: 'own' },
             carrier: 'ws',
             windowMs: 45_000,
             churn: {
@@ -743,7 +754,8 @@ function toRoomResults(input: RoomResultsInput): PublicationWorkloadRoomResults 
     const toSubscriber = (run: AgentRecipeRun) => ({
         agentId: run.agentId,
         received: readResultValue(run, RESULT_COMMAND_IDS.subscriberReceived),
-        arrivals: resolvePublicationWorkloadArrivalRows(eventRows, run.agentId)
+        arrivals: resolvePublicationWorkloadArrivalRows(eventRows, run.agentId),
+        clock: toClockResults(run, SUBSCRIBER_COMMAND_PREFIX)
     });
     const cycleCount = parameters.churn.kind === 'cycles' ? parameters.churn.cycleCount : 0;
     const churnOf = parameters.churn.kind === 'cycles' ? parameters.churn.of : 'membership';
@@ -755,7 +767,8 @@ function toRoomResults(input: RoomResultsInput): PublicationWorkloadRoomResults 
             loop: readResultValue(run, RESULT_COMMAND_IDS.publisherFrames),
             stats: readResultValue(run, RESULT_COMMAND_IDS.publisherStats),
             lossRelease: readResultValue(run, RESULT_COMMAND_IDS.publisherLossRelease),
-            eventRows: parameters.lateness.kind === 'measured' ? eventRows : undefined
+            eventRows: parameters.lateness.kind === 'measured' ? eventRows : undefined,
+            clock: toClockResults(run, PUBLISHER_COMMAND_PREFIX)
         })),
         subscribers: runsOf(['subscriber']).map(toSubscriber),
         churners: runsOf(['churning-subscriber']).map((run) => ({
@@ -829,6 +842,14 @@ async function readAgentRecipeRuns(
             )
         };
     });
+}
+
+/** Both absent for a point on its agents' own clocks, whose recipes measure none. */
+function toClockResults(run: AgentRecipeRun, commandPrefix: string): PublicationWorkloadClockResults {
+    return {
+        before: readResultValue(run, `${commandPrefix}-clock`),
+        after: readResultValue(run, `${commandPrefix}-clock-after`)
+    };
 }
 
 /** Absent when the agent's recipe ran no such command, or its result holds no value. */

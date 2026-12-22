@@ -18,6 +18,11 @@
         "continueOnFailure": false,
         "commands": [
           {
+            "kind": "clock.offset",
+            "commandId": "publication-workload-publisher-clock",
+            "timeoutMs": 15000
+          },
+          {
             "kind": "http.request",
             "commandId": "publication-workload-publisher-sign-in",
             "metadata": {
@@ -162,7 +167,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-publisher-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 53750
+            "timeoutMs": 68750
           },
           {
             "kind": "barrier",
@@ -326,6 +331,7 @@
             "intervalMs": 500,
             "continueOnFailure": true,
             "timeoutMs": 600000,
+            "clockFrom": "publication-workload-publisher-clock",
             "commands": [
               {
                 "kind": "messages.send",
@@ -398,6 +404,19 @@
             "timeoutMs": 622850
           },
           {
+            "kind": "loop",
+            "commandId": "publication-workload-publisher-clock-after",
+            "count": 1,
+            "continueOnFailure": true,
+            "commands": [
+              {
+                "kind": "clock.offset",
+                "commandId": "publication-workload-publisher-clock-again",
+                "timeoutMs": 15000
+              }
+            ]
+          },
+          {
             "kind": "assert",
             "commandId": "publication-workload-publisher-assert-accepted-sends",
             "source": "resultCache.publication-workload-publisher-stats.value.rallar.alm.publication.counters.admitted",
@@ -429,6 +448,11 @@
         },
         "commands": [
           {
+            "kind": "clock.offset",
+            "commandId": "publication-workload-subscriber-clock",
+            "timeoutMs": 15000
+          },
+          {
             "kind": "http.request",
             "commandId": "publication-workload-subscriber-sign-in",
             "metadata": {
@@ -450,7 +474,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 53750
+            "timeoutMs": 68750
           },
           {
             "kind": "rtc.connect",
@@ -589,8 +613,22 @@
             "typeId": "room.publication-workload.frame.v1",
             "count": 570,
             "ageFrom": "sentAtEpochMs",
+            "clockFrom": "publication-workload-subscriber-clock",
             "windowMs": 5000,
             "timeoutMs": 6000
+          },
+          {
+            "kind": "loop",
+            "commandId": "publication-workload-subscriber-clock-after",
+            "count": 1,
+            "continueOnFailure": true,
+            "commands": [
+              {
+                "kind": "clock.offset",
+                "commandId": "publication-workload-subscriber-clock-again",
+                "timeoutMs": 15000
+              }
+            ]
           },
           {
             "kind": "assert",
@@ -667,7 +705,7 @@
     "expectedFailure": false,
     "family": "publication-workload",
     "point": "first-rung-rtc-with-ws-fallback-loss",
-    "recommendedTerminalTimeoutSeconds": 1926
+    "recommendedTerminalTimeoutSeconds": 1971
   },
   "description": "The first hosted campaign's first rung on rtc-with-ws-fallback, under seeded loss: one room on the API's default topology, which its owner checks before the first frame."
 }

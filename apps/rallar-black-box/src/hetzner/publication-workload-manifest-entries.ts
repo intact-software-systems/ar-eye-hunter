@@ -70,7 +70,8 @@ export const PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT: PublicationWorkloadPoi
         churn: { kind: 'none' },
         topic: { kind: 'granted', unsubscribedHolderCount: 1, nonHolderCount: 1 },
         lateness: { kind: 'not-measured' },
-        topology: { kind: 'not-checked' }
+        topology: { kind: 'not-checked' },
+        clock: { kind: 'api-time' }
     }
 };
 
@@ -91,7 +92,8 @@ export const PUBLICATION_WORKLOAD_API_DEFAULT_TOPOLOGY_CONFIG: EffectiveGroupTop
  * The first rung of the first hosted campaign as ruled (D1144): 15 agents in one room, one publisher at 2 messages a
  * second for 5 minutes, each payload the size of AR Eye's lane pose. The manifest pins no topology on the API: the
  * room's owner reads the room's effective config, which must be the API's own defaults, and the settled room's
- * layout, which those defaults plan as a tree at 15 sessions.
+ * layout, which those defaults plan as a tree at 15 sessions. Its agents run on machines of their own, so each measures
+ * its clock against the API's, which stamps and ages are then read on.
  */
 const FIRST_RUNG_PARAMETERS: Omit<PublicationWorkloadParameters, 'carrier' | 'loss'> = {
     groups: [HETZNER_DISTRIBUTED_MANIFEST_GROUP],
@@ -108,7 +110,8 @@ const FIRST_RUNG_PARAMETERS: Omit<PublicationWorkloadParameters, 'carrier' | 'lo
     churn: { kind: 'none' },
     topic: { kind: 'room' },
     lateness: { kind: 'not-measured' },
-    topology: { kind: 'stated', effective: PUBLICATION_WORKLOAD_API_DEFAULT_TOPOLOGY_CONFIG, layout: 'tree' }
+    topology: { kind: 'stated', effective: PUBLICATION_WORKLOAD_API_DEFAULT_TOPOLOGY_CONFIG, layout: 'tree' },
+    clock: { kind: 'api-time' }
 };
 
 /** Fault 2 of the campaign: a tenth of the publisher's frames, drawn from the seed the lane's own loss draws from. */

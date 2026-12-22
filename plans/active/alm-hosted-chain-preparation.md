@@ -239,8 +239,8 @@ All use `Run GitHub Free Distributed Recipe` (`github-free-distributed-recipe.ym
 | - | ---------------------------------- | ------------------------------------------------------------------------ | ------- | ---------------------------- | ---------------------------------------------------------------------- | ------------------------------ |
 | 1 | Guidance run, manifest 07          | `manifest_path` 07 (the workflow's default), `target_agent_count` 50     | 17 + 3  | about 10 min wall,75 job-min | 49 receivers at 570 of 600 or more with make-before-break routing (P2) | Yes; approved since 2026-11-13 |
 | 2 | Guidance run, manifest 09          | `manifest_path` 09, `target_agent_count` 50                              | 17 + 3  | about 10 min wall,75 job-min | 50 senders at 0.95 send success or more                                | Yes; approved since 2026-11-13 |
-| 3 | Manifest 25, the granted room of 5 | `manifest_path` 25, `target_agent_count` 5, a `room_id` of the run's own | 2 + 3   | under 16 min (timeout 930 s) | A granted topic over `rtc` hosted; the runner's principal step         | No: three things missing (3.1) |
-| 4 | Clock offset between machines      | carried by run 3 and by every rung run                                   | none    | none of its own              | Each hosted delivered age stated with its offset range                 | No: not built (3.2)            |
+| 3 | Manifest 25, the granted room of 5 | `manifest_path` 25, `target_agent_count` 5, a `room_id` of the run's own | 2 + 3   | under 16 min (timeout 975 s) | A granted topic over `rtc` hosted; the runner's principal step         | No: three things missing (3.1) |
+| 4 | Clock offset between machines      | carried by run 3 and by every rung run                                   | none    | none of its own              | Each hosted delivered age stated with its offset range                 | Built locally (11.6)           |
 | 5 | The baseline's hosted half (P3)    | one manifest twice at one build                                          | as run  | as run                       | A hosted same-build pair inside a declared band                        | No: no hosted step feeds it    |
 
 Runs 1 and 2 also carry three readings queue item 4 joined to them: which server re-plan path fired (each plan's
@@ -279,9 +279,9 @@ read on its own machine (`compute-alm-received-sample-age.ts:19-23` for the subt
 `GET /api/time` with its round trip, `computeRemoteClockWindow` turns a sample into a window, and
 `checkNodeClockOffset` gives the least and greatest offset between two observations.
 
-The smallest design: each agent reports its offset window against the API's clock when the run completes, and the
-figures record states each age with the publisher-minus-subscriber offset as a range. A unit test with an injected
-skew proves it locally; the real offset between a GitHub runner and another is a hosted reading. Not built.
+This is the finding as it stood before the build. The design first written here, an offset reported at the end and
+each age stated as a range, was not built: the recipe's own age gate would already have failed the run, and a
+histogram that dropped the negative ages cannot be shifted afterwards. What was built is in 11.6.
 
 ### 3.3 What ran locally
 
@@ -329,7 +329,8 @@ said two carriers and 14.
 Each run: `Run GitHub Free Distributed Recipe`, `hetzner-control` mode, `target_agent_count` 15, five agent jobs and
 the prepare, plan and operator jobs. Expected length: about 11 minutes of wall time and about 50 job-minutes, an
 estimate from the 15-agent runs on record (5.7 minutes and 23 job-minutes at a 30 s window) plus the longer window on
-the six jobs that span it, the five agent jobs and the operator. The manifest's own terminal bound is 1,879 s (ran, 4.2). The whole rung is about 3 hours of wall time run
+the six jobs that span it, the five agent jobs and the operator. The manifest's own terminal bound is
+1,959 s, and 1,971 s on the loss legs (read from the manifests; 4.2's figures predate the topology and clock checks). The whole rung is about 3 hours of wall time run
 one after another, since the concurrency group admits one at a time, and the campaign document holds merges to `main`
 while a compared pair runs (section 2.5, "Scheduling").
 
@@ -435,7 +436,7 @@ build.
 
 | Figure                                               | Recorder today                                                                              |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Delivered age, median, 95th and 99th; missed windows | The family's figures record, on one clock; the hosted offset has no recorder (3.2)          |
+| Delivered age, median, 95th and 99th; missed windows | The family's figures record, on the API's clock (11.6); no hosted step computes it (11.3)   |
 | Resident memory of each API replica                  | None found: the journal export holds journals only                                          |
 | Connect time                                         | None found                                                                                  |
 | Browser pairs that could not connect directly        | None found                                                                                  |
@@ -572,7 +573,7 @@ Not ready, in the order the chain needs them:
 
 1. The rung's manifests in the catalogue, with their tests (4.2). Local work.
 2. The principal step and the topic declaration for manifest 25 (3.1). Workflow work, proven only by a hosted run.
-3. The clock offset (3.2). Local work, then a hosted reading.
+3. The clock offset (3.2). The local work is done (11.6); the hosted reading is not.
 4. The hosted fault step (4.3). Local work for the script and its tests, then a hosted run.
 5. The recorders of section 6. Local work.
 6. A hosted 15-agent delivery pass: none is on record; the rung's first steady-state run over `rtc` is that pass.
@@ -662,11 +663,14 @@ Found by the review of 11.2 against the campaign document's section 2.4:
 - The hosted control server keeps the last 2,000 events (`02-deploy-controller.sh:238-239`); a rung run logs at
   least 8,400 arrivals. Duplicates, and the socket-drop events fault 1's rule needs, cannot be read from a hosted
   run as it is. Not verified: whether the exported `events.jsonl` is trimmed as the in-memory list is.
-- A steady-state run can fail on clock skew alone: the subscriber's age gate requires no unrecorded sample, and a
-  copy stamped after it arrived is unrecorded. Publisher and subscribers are on different runners. The clock
-  offset (3.2) is therefore a prerequisite of the first hosted run, not only of its report.
-- The loss legs over RTC gate 570 of 600; M2's "every admitted frame arrives, once" is gated only by the local
-  spec's code.
+- Clock skew alone no longer fails a run (11.6). What still can: a clock that steps during the window, an agent that
+  gets no usable reading of the API's clock, and a clock 5 s or more ahead of the API's, which makes the product
+  itself send nothing over RTC (11.6).
+- Nothing gates M2's "every admitted frame arrives, once" over RTC. The manifests pass a subscriber with 570 of 600,
+  in steady state and under loss. The local spec compares observed with admitted exactly for `ws` only
+  (`full-stack-publication-workload.spec.ts:560-570`); for the RTC carriers it checks duplicates only (`:588`).
+  The orchestrating session's rule since: a run with missing frames is not a pass unless their cause is named. The
+  judge of 11.5 must hold it.
 - Fault 1: manifests 26 and 28 unchanged do not judge it. The delivery gate can pass a run that lost frames and
   fail one that should be judged on reconnect; nothing detects a void run; a stop during setup fails the run for
   the wrong reason, so the stop must be timed from the window's start, not the run's.
@@ -682,8 +686,10 @@ window.
 
 ### 11.5 What remains, in order
 
-1. The clock offset of each agent against the API's clock (3.2), and the age gate's use of it.
-2. A hosted figures and judge step over the exported results and events, with the retention it needs.
+1. The frames lost at a layout re-plan (11.7): whether it happens without clock skew, and then the maintainer's answer
+   on what such a run counts as.
+2. A hosted figures and judge step over the exported results and events, with the retention it needs. It lists every
+   admitted frame that did not arrive beside the layout changes of the window.
 3. Fault 1: a point variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's
    `always()` restart step, the judge's pass, fail or void.
 4. The recorders of section 6 (replica memory, store row counts).
@@ -691,3 +697,50 @@ window.
 6. The dispatch's statement of whether it will restart the API.
 
 The rung's go-ahead is not due until these exist: decision 13's condition is unchanged.
+
+### 11.6 The clock offset (built locally; nothing hosted)
+
+Ran first, on the code as it was, with the recipe runtime and an injected skew: a publisher 5 s ahead with 20 ms of
+transit failed a healthy run at two gates with no age recorded; 5 s behind read 5,020 ms for 20.
+
+Built, for hosted manifests 25 to 31: each agent of a point on the API's clock first runs a new recipe command, `clock.offset`, which reads the
+API's `GET /api/time` and records the agent's offset and its uncertainty in its result. The publisher's stamp and
+each subscriber's arrival are then put on the API's clock before the age is taken. An age below zero by no more than
+the two agents' uncertainties is recorded as 0 and counted; anything lower, or a missing stamp, fails the gate as
+before. An agent that gets no reading fails at that command. Each publisher and
+subscriber reads the clock again after its last frame, and both readings are in the figures record, so drift or a
+step during the window shows; a second reading that fails is recorded and fails nothing.
+
+Ran, 15 Chromium agents, in-memory API, the full 5 minutes of manifest 26 on the slice's first version:
+
+| Clocks                           | Agents passed | Frames observed                                       | Offsets measured       | Ages        |
+| -------------------------------- | ------------- | ----------------------------------------------------- | ---------------------- | ----------- |
+| As they are                      | 15 of 15      | 600 of 600 at all 14 subscribers                      | 0 to 1 ms, within 5 ms | 8 to 196 ms |
+| Set from 5 s behind to 4 s ahead | 15 of 15      | 600 at ten subscribers; 599, 599, 598 and 598 at four | within 2 ms of the set | 8 to 551 ms |
+
+The second run is not a clean pass: see 11.7.
+
+The finished slice ran the full 5 minutes once more with the clocks as they are: 15 of 15 agents, 600 of 600 at every
+subscriber, offsets of 0 to 2 ms before and 0 to 1 ms after, no layout event in the window. The skewed run was not
+repeated on it.
+
+Only a hosted run shows the skew between runners, the round trips to the
+API, and whether the replicas answer from one clock.
+
+**A platform finding, reported and not changed here.** A browser whose clock is ahead of the API's by a message's
+lifetime or more sends and forwards nothing over RTC. Read: the deadline is set on the server's clock
+(`browser-rallar-message-sender.ts:301`) and checked against `Date.now` (`qrtc-data-channel.ts:238`, `:1225`). Ran:
+with a 5 s lifetime a publisher 4 s ahead reached every subscriber and one 5 s ahead reached none; the data channel
+alone answers `expired` at 5 s ahead and not at 4. Not verified: that checking on the server's clock mends it. It
+has its own session.
+
+### 11.7 Frames lost at a layout re-plan (one run; cause not established)
+
+Ran, over the recorded events of four 5-minute runs, all times on the API's clock: in the skewed run of 11.6 frame 312
+(sent at 156.89 s) did not reach two subscribers and frame 313 (157.42 s) did not reach four, 6 of 8,400 deliveries.
+Layout version 5 was announced from 156.76 s with the group's revision unchanged. The other three runs had no layout
+event in the window and lost nothing. The publisher admitted 600 of 600, and every gate passed.
+
+This has the form of the loss the campaign document describes, a re-plan inside a running stream, for which
+make-before-break routing (D645) was built. Not established: the cause, since every affected agent also had a skewed
+clock; and what made the server plan the layout again.

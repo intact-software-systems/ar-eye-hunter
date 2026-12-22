@@ -149,8 +149,8 @@ interface DecodedRoom {
  * The left names every field that cannot be read, each issue starting with the field's path: under `$.parameters` a
  * bound of the family the point breaks, at `$.rooms` and under `$.rooms[r]` what `validateRunRooms` and then
  * `validateRunAgents` hold the run to, and under `$.rooms[r].publishers[p].loop`, `$.rooms[r].publishers[p].stats`,
- * `$.rooms[r].publishers[p].lossRelease`, `$.rooms[r].subscribers[s].received` and `.arrivals`, and for a point with
- * churn `$.rooms[r].publishers[p].connect` and `$.rooms[r].churners[c]...` a field of that result value.
+ * `$.rooms[r].publishers[p].lossRelease`, `$.rooms[r].publishers[p].clock`, `$.rooms[r].subscribers[s].received`,
+ * `.arrivals` and `.clock`, and for a point with churn `$.rooms[r].publishers[p].connect` and `$.rooms[r].churners[c]...` a field of that result value.
  */
 export function toPublicationWorkloadFigures(
     run: PublicationWorkloadRun
@@ -284,7 +284,9 @@ function decodeRoom(
             decodePublicationWorkloadPublisherFigures(publisher, `${path}.publishers[${index}]`, parameters)
         );
     const subscribers = room.subscribers
-        .map((subscriber, index) => decodePublicationWorkloadSubscriber(subscriber, `${path}.subscribers[${index}]`));
+        .map((subscriber, index) =>
+            decodePublicationWorkloadSubscriber(subscriber, `${path}.subscribers[${index}]`, parameters.clock)
+        );
     const churners = decodeChurners(room, path, point);
     const decodedSubscribers = EitherCollectors.toListFoldRights(subscribers);
     const delivered = computeDeliveredFigures(decodedSubscribers);
@@ -332,7 +334,8 @@ function decodeChurners(
     const churnerRoom = {
         sends: EitherCollectors.toListFoldRights(sends).flat(),
         lostSequenceNumbers: computePublicationWorkloadLostSequenceNumbers(parameters, plan.frameCount),
-        cycleCount: parameters.churn.kind === 'cycles' ? parameters.churn.cycleCount : undefined
+        cycleCount: parameters.churn.kind === 'cycles' ? parameters.churn.cycleCount : undefined,
+        clock: parameters.clock
     };
     const churners = room.churners
         .map((churner, index) => decodePublicationWorkloadChurner(churner, `${path}.churners[${index}]`, churnerRoom));

@@ -20,6 +20,10 @@ import {
 } from '../cohort/create-alm-cohort-setup-commands.ts';
 import { toAlmCohortCommandPrefix } from '../cohort/to-alm-cohort-command-prefix.ts';
 import { toPauseWait } from '../to-pause-command.ts';
+import {
+    createPublicationWorkloadClockCommands,
+    type PublicationWorkloadClockCommands
+} from './clock/create-publication-workload-clock-commands.ts';
 import { computePublicationWorkloadPlan, type PublicationWorkloadPlan } from './compute-publication-workload-plan.ts';
 import {
     computePublicationWorkloadChurnerMinimumCount,
@@ -381,6 +385,7 @@ function createRoleWindowCommands(
     const publisherCommands = [
         ...window,
         createBarrier('publisher', 'complete', completeTimeoutMs),
+        ...toClockCommands(parameters, 'publisher').measureAgain,
         createPublicationWorkloadPublisherGate(plan, toPublicationWorkloadCommandPrefix('publisher')),
         ...lossCommands.asserts
     ];
@@ -453,6 +458,13 @@ export function toPublicationWorkloadCommandPrefix(kind: PublicationWorkloadRole
     return toAlmCohortCommandPrefix(SCOPE, kind);
 }
 
+function toClockCommands(
+    parameters: PublicationWorkloadParameters,
+    kind: PublicationWorkloadRoleKind
+): PublicationWorkloadClockCommands {
+    return createPublicationWorkloadClockCommands(parameters.clock, toPublicationWorkloadCommandPrefix(kind));
+}
+
 function createBarrier(
     kind: PublicationWorkloadRoleKind,
     phase: string,
@@ -466,7 +478,8 @@ function createBarrier(
  * window: a publisher's first send and a subscriber's wait both follow it directly. Each role's connect opens the one
  * typed channel of the frame, under the connection its send or its count names. The cohort names only a role's own
  * commands, a member's by its kind: a joining publisher's commands and its connection are a publisher's, and a
- * churner's a subscriber's. A churner's connect also leaves the room when its page closes.
+ * churner's a subscriber's. A churner's connect also leaves the room when its page closes. On the API's clock every
+ * publisher and subscriber measures its own first; an excluded member stamps no frame and ages none, so it measures none.
  */
 function createSetupCommands(
     room: PublicationWorkloadRoom,
@@ -475,6 +488,7 @@ function createSetupCommands(
     const { kind, cohortRole } = RECIPE_ROLES[role];
     const setup = createAlmCohortSetupCommands(toCohortInput(room, kind), cohortRole);
     const commands = [
+        ...(kind === 'excluded' ? [] : toClockCommands(room.parameters, kind).measure),
         ...setup.entry,
         ...entrySetupCommands,
         ...setup.gathering,
@@ -502,7 +516,8 @@ function toCohortInput(room: PublicationWorkloadRoom, memberKind: PublicationWor
         group: room.group,
         participantCount: room.parameters.participantCount,
         readyTimeoutMs: room.parameters.readyTimeoutMs,
-        groupCreatedExtraWaitMs: room.topologyCommands.readTimeoutMs,
+        groupCreatedExtraWaitMs: room.topologyCommands.readTimeoutMs +
+            toClockCommands(room.parameters, memberKind).measureTimeoutMs,
         almDiagnostics: memberKind === 'excluded' ||
             (memberKind === 'publisher' && room.parameters.lateness.kind === 'measured'),
         scope: SCOPE,
@@ -554,6 +569,7 @@ function createPublishLoop(room: PublicationWorkloadRoom): RallarBlackBoxTestLoo
         intervalMs: parameters.publishIntervalMs,
         continueOnFailure: true,
         timeoutMs: LOOP_TIMEOUT_WINDOWS * parameters.windowMs,
+        ...toClockCommands(parameters, 'publisher').reference,
         commands: [{
             kind: 'messages.send',
             commandId: `${prefix}-send`,
@@ -583,6 +599,7 @@ function createSubscriberCountCommands(
     count: number
 ): readonly RallarBlackBoxTestCommand[] {
     const prefix = toPublicationWorkloadCommandPrefix('subscriber');
+    const clockCommands = toClockCommands(parameters, 'subscriber');
     return [
         {
             kind: 'messages.received',
@@ -591,9 +608,11 @@ function createSubscriberCountCommands(
             typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID,
             count,
             ageFrom: PUBLICATION_WORKLOAD_SENT_AT_FIELD,
+            ...clockCommands.reference,
             windowMs: parameters.ttlMs,
             timeoutMs: parameters.ttlMs + RESPONSE_MARGIN_MS
         },
+        ...clockCommands.measureAgain,
         ...createSubscriberCountGuards(plan.maxInboundMessages),
         { kind: 'stats', commandId: `${prefix}-stats`, timeoutMs: STATS_TIMEOUT_MS }
     ];

@@ -63,12 +63,15 @@ export namespace LoopCommandExecution {
 export class LoopCommandExecution {
     private readonly command: LoopCommandWithId;
     private readonly ports: LoopCommandExecution.Ports;
+    /** What `{loop.atEpochMs}` adds to the agent's clock; 0 leaves it there. */
+    private readonly stampOffsetMs: number;
     private readonly results: RallarBlackBoxTestLoopChildResult[] = [];
     private readonly pacingIterations: RallarBlackBoxTestLoopPacingIteration[] = [];
 
-    constructor(command: LoopCommandWithId, ports: LoopCommandExecution.Ports) {
+    constructor(command: LoopCommandWithId, ports: LoopCommandExecution.Ports, stampOffsetMs: number) {
         this.command = command;
         this.ports = ports;
+        this.stampOffsetMs = stampOffsetMs;
     }
 
     async run(): Promise<RallarBlackBoxTestCommandOutcome> {
@@ -183,13 +186,13 @@ export class LoopCommandExecution {
     ): Promise<RallarBlackBoxTestLoopChildResult> {
         const template = this.command.commands[commandIndex];
         const iteration = input.iterationIndex + 1;
-        const atEpochMs = this.ports.now();
+        const nowEpochMs = this.ports.now();
         const context = {
             loopCommandId: this.command.commandId,
             index: this.results.length,
             iteration,
-            elapsedMs: Math.max(0, atEpochMs - input.run.startedAtEpochMs),
-            atEpochMs,
+            elapsedMs: Math.max(0, nowEpochMs - input.run.startedAtEpochMs),
+            atEpochMs: nowEpochMs + this.stampOffsetMs,
             commandIndex
         };
         const command = toLoopChildCommand({ template, context, deadlineEpochMs: input.run.deadlineEpochMs });

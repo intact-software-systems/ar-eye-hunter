@@ -15,6 +15,10 @@ import { decodePositiveInteger } from '../../../runtime/decode-runtime-result-va
 
 import { ALM_CONFORMANCE_CARRIERS, type AlmConformanceCarrier } from '../alm-conformance-carriers.ts';
 import {
+    validatePublicationWorkloadClock,
+    type PublicationWorkloadClock
+} from './clock/validate-publication-workload-clock.ts';
+import {
     computePublicationWorkloadFrameCount,
     computePublicationWorkloadMinimumCount
 } from './compute-publication-workload-plan.ts';
@@ -74,6 +78,7 @@ export interface PublicationWorkloadParameters {
     readonly topic: PublicationWorkloadTopic;
     readonly lateness: PublicationWorkloadLateness;
     readonly topology: PublicationWorkloadTopology;
+    readonly clock: PublicationWorkloadClock;
 }
 
 const PUBLICATION_WORKLOAD_LIMITS = {
@@ -93,8 +98,9 @@ const PUBLICATION_WORKLOAD_LIMITS = {
 const SMALLEST_FRAME_COUNT = 1;
 
 /**
- * A field contributes the first bound it breaks; each group, `publication`, `loss`, `churn`, `topic`, `lateness` and
- * `topology` contribute every issue of their own validators. A bound stated against another field is checked only when that other field holds its own bound.
+ * A field contributes the first bound it breaks; each group, `publication`, `loss`, `churn`, `topic`, `lateness`,
+ * `topology` and `clock` contribute every issue of their own validators. A bound stated against another field is checked
+ * only when that other field holds its own bound.
  */
 export function validatePublicationWorkloadParameters(
     parameters: PublicationWorkloadParameters
@@ -143,7 +149,8 @@ export function validatePublicationWorkloadParameters(
                 ? parameters.publication.retainNewest
                 : undefined
         }),
-        ...validatePublicationWorkloadTopology(parameters.topology, { churns: parameters.churn.kind === 'cycles' })
+        ...validatePublicationWorkloadTopology(parameters.topology, { churns: parameters.churn.kind === 'cycles' }),
+        ...validatePublicationWorkloadClock(parameters.clock, { churns: parameters.churn.kind === 'cycles' })
     ].filter((issue) => issue !== undefined);
 }
 

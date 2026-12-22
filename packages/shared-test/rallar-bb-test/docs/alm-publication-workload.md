@@ -12,7 +12,7 @@ holds no manifest; a caller puts the recipes into a distributed run.
 `PublicationWorkloadParameters` has no default: a caller states every field.
 `validatePublicationWorkloadParameters` returns every issue of a point, each under its `$.field`
 path. A field reports the first bound it breaks; each group, under `$.groups[n]`, `publication`,
-`loss`, `churn`, `topic`, `lateness` and `topology` report every issue of their own validators. A bound stated against another field is checked
+`loss`, `churn`, `topic`, `lateness`, `topology` and `clock` report every issue of their own validators. A bound stated against another field is checked
 only when that field holds its own bound; a group with an issue of its own is held to no rule among
 the groups.
 
@@ -35,6 +35,7 @@ the groups.
 | `topic`               | `{ kind: 'room' }`, or `{ kind: 'granted', unsubscribedHolderCount, nonHolderCount }`: the topic the publishers send on.                                                       |
 | `lateness`            | `{ kind: 'not-measured' }`, or `{ kind: 'measured' }`: whether each publisher's page records the ALM diagnostics the record reads its boundaries from.                         |
 | `topology`            | `{ kind: 'not-checked' }`, or `{ kind: 'stated', effective, layout }`: the room's effective topology config and its accepted layout's kind (`star`, `tree`, `mesh`).           |
+| `clock`               | `{ kind: 'own' }`, or `{ kind: 'api-time' }`: the clock the frames' stamps and their ages are read on, each agent's own or the API's.                                          |
 
 Every room has the same shape, so a point has `groups.length x participantCount` agents, and at
 most 50: more is `agent-count-above-limit` at `$.groups`, checked when `participantCount` holds its
@@ -136,6 +137,16 @@ owner's layout read stands between the `setup-complete` barrier and its first fr
 cycles start at that barrier with its first stretch counted from there. Whether the stated config plans the
 room's size as the stated layout is the API's planning rule and no rule of the family: the owner's
 read of the settled room answers it in the run.
+
+A point states its clock the same way. `{ kind: 'own' }` adds no command: a stamp is the publisher's
+clock and an arrival the subscriber's, which are one clock only on one machine. On `{ kind: 'api-time' }`
+every publisher and subscriber measures its own clock against the API's before it signs in, the stamps are written on the
+API's clock and each arrival is put on it before its age is taken ("The clock of an age" below).
+`invalid-clock` at `$.clock` is a clock of neither kind, and `api-time-with-churn` at `$.clock` a point on
+the API's clock that churns: the frames a churner is owed are split by the loop children's and the
+churner's own command times, which stay on each agent's own clock. The hosted
+points of manifests 25 to 31 state `api-time`: their agents run on more than one machine. The local points
+state `own`, except `granted-one-room`, which is manifest 25's point.
 
 The interval, the window and the frame count are one publisher's: every publisher of a point sends
 `frameCount` frames. The rate is the integer interval, so `configuredRateHz`
@@ -271,6 +282,16 @@ browser run executes the three asserts. No workflow runs that spec: only a devel
 defaults every assert passed with a tree; with `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE=51` on the API the
 owner failed at the first config assert before any member was let in, the error naming the expected
 and the read config, and every member failed at the `group-created` barrier.
+
+Every publisher and subscriber of a point on the API's clock runs one `clock.offset` first, before its
+sign-in (`<prefix>-clock`, 15 s at most), whose value is the agent's offset with its uncertainty. The publish
+loop and the count name it as `clockFrom`. An agent that gets no offset fails at that command, so it
+joins no room and records no age. A member a granted topic excludes stamps no frame and ages none, so it
+measures none. Every role's `group-created` barrier, an excluded member's too, waits that command's timeout
+longer. Each publisher measures again after the `complete` barrier and each subscriber after its count
+(`<prefix>-clock-after`), before their gates. That second measurement is for the record alone: it runs as the
+one child of a loop with `continueOnFailure`, so a reading that fails is recorded and fails no recipe, and no
+command takes its offset. A `clockFrom` could not name it: it cannot name a `clock.offset` inside a loop.
 
 A publisher of a point that measures its lateness, the joining ones too, connects with ALM
 diagnostics on and proves it with `publication-workload-publisher-diagnostics-on`, the same wait
@@ -769,7 +790,8 @@ The churn points have these limits:
   publisher's reading of the rejoin: a publisher can accept the layout that routes to the churner
   later.
 - **One machine, one clock.** A stretch's edges are the churner's clock and a send time the
-  publisher's; between machines every edge moves by their offset, which nothing measures.
+  publisher's; between machines every edge moves by their offset. A point on the API's clock, which
+  measures it, therefore takes no churn.
 
 A run of the script runs one point. Playwright always starts the in-memory API itself and refuses to
 run while its port already answers. It starts the headless SPA and the control server only when
@@ -791,7 +813,9 @@ gap, and its `stats` read `rallar.alm.overloaded` as `false`. Under a seeded los
 asserts that each publisher's `droppedSends` is at least 1, and for a `ws` point that each
 subscriber observed exactly its room's `published.admittedFrames` less `published.droppedSends`: two
 measured counts, which hold whatever frames the stage handed on, where a count against the plan
-would not. Under churn it also asserts what "Gated in the test" in the figures record's section
+would not. That comparison runs for no other point: without a seeded loss, and on `rtc` and
+`rtc-with-ws-fallback` with one, a subscriber is held to `minExpectedInboundMessages`, so frames lost within the
+ratio pass the test. For every point it asserts that no subscriber page logged a frame twice. Under churn it also asserts what "Gated in the test" in the figures record's section
 on churn lists. For a point that measures its lateness it also asserts what "Gated in the test" in
 the section on the boundaries lists. The test asserts no
 latency level, no percentile and no rate. The record is attached to
@@ -810,13 +834,15 @@ distributed preflight only.
 ## The figures record
 
 `toPublicationWorkloadFigures({ parameters, rooms: [{ group, publishers, subscribers, churners, excluded }] })`
-reads the result values of five commands: each publisher's `publication-workload-publisher-connect`
+reads the result values of these commands: each publisher's `publication-workload-publisher-connect`
 (`connect`), `publication-workload-publisher-frames` (`loop`), `publication-workload-publisher-stats`
 (`stats`) and `publication-workload-publisher-loss-release` (`lossRelease`, `undefined` for a point
 with no loss), and each subscriber's `publication-workload-subscriber-received` (`received`), every
 one beside its `agentId`. Each publisher of a point that measures its lateness also gives
 `eventRows`, the recorder's `events.jsonl` whole, and one of a point that does not gives
-`undefined`. Each subscriber, a churner too, also gives `arrivals`: the rows of the
+`undefined`. Each publisher and subscriber also gives `clock`, `{ before, after }`: the values of its
+`<prefix>-clock` and `<prefix>-clock-after`, both `undefined` for a point on its agents' own clocks. Each
+subscriber, a churner too, also gives `arrivals`: the rows of the
 recorder's `events.jsonl` that are its page's frame copies, which
 `resolvePublicationWorkloadArrivalRows(rows, agentId)` selects (the agent's inbound messages of the
 frame type on `rallar.browser.ws.message` or `rallar.browser.messages.rtc.message`, in the file's
@@ -843,7 +869,10 @@ earlier result of the run names,
 or a release for a point with no loss), `$.rooms[r].publishers[p].eventRows...` (rows a point that
 does not measure its lateness has, rows a measured point lacks, a row of the lane's own staging or
 opportunity diagnostics with a field it cannot read, or rows that hold no opportunity of the lane),
-`$.rooms[r].subscribers[s].received...`,
+`$.rooms[r].subscribers[s].received...` (at `.sampleAge.clock` one that is malformed or that a point on the
+API's clock lacks, or one that a point on its agents' own clocks has),
+`$.rooms[r].publishers[p].clock...` and `$.rooms[r].subscribers[s].clock...` (a reading that is malformed or
+that a point on the API's clock lacks, or readings that a point on its agents' own clocks has),
 `$.rooms[r].subscribers[s].arrivals[i]...` (a row with no readable clock, sender or sequence
 number), `$.rooms[r].subscribers[s].arrivals` (fewer rows than the count's `observed`: the page
 forwarded every copy it logged, so a log with fewer lost some), and, in a room with churners,
@@ -874,9 +903,12 @@ table, `room` is one of them.
 | `...publishers[].completedIterations`     | measured   | The iterations the loop ran, with `elapsedMs` their time.                                                                                                                                                                                                                                               |
 | `...publishers[].droppedSends`            | measured   | The loss release's `acted.drop` on that publisher's page. Over `ws` each is a socket write it dropped, a frame no recipient got; over `rtc` each is a send to one next hop its channel refused, tried again 50 ms later. `null` for a point with no loss, whose recipes arm none; never 0 in its place. |
 | `...publishers[].boundaries`              | measured   | When the publisher page's stage ran its lane's opportunities against when each was due, below. `null` for a point that does not measure its lateness, never empty in its place.                                                                                                                         |
+| `...publishers[].clock`                   | measured   | On the API's clock, `before` and `after` the window: that publisher's `offsetMs`, `uncertaintyMs` and `measuredAtEpochMs`. `after` is `null` where the second measurement failed. `null` for a point on its agents' own clocks.                                                                         |
 | `room.subscribers[].observed`             | measured   | The distinct messages of the frame type delivered to the application when the count settled, whichever publisher sent them.                                                                                                                                                                             |
 | `...subscribers[].unrecordedSamples`      | measured   | The observed messages that gave no age: no finite stamp, or a stamp later than the arrival. Never clamped into a bucket.                                                                                                                                                                                |
 | `...subscribers[].sampleAgeMs`            | measured   | `no-samples`, or `recorded` with `count`, `min`, `max` and `p50`, `p95`, `p99`.                                                                                                                                                                                                                         |
+| `...subscribers[].clock`                  | measured   | That subscriber's readings, as a publisher's.                                                                                                                                                                                                                                                           |
+| `...subscribers[].sampleAgeClock`         | measured   | On the API's clock, what the offsets' uncertainty did to the ages: `toleranceMs`, `zeroedSamples` and `lowestAgeMs`, below. `null` for a point on its agents' own clocks.                                                                                                                               |
 | `...subscribers[].duplicateArrivals`      | measured   | The page's logged copies beyond the first of each frame, a frame named by its sender's session and its sequence number. Read from `arrivals`, so it holds copies the count did not see.                                                                                                                 |
 | `room.churners[]`                         | measured   | Each churner's figures as a subscriber's, and `churn`: what it was owed and got, below.                                                                                                                                                                                                                 |
 | `room.published`                          | measured   | The room's publisher results as one: `publisherCount` of them, `admittedFrames` (their stages' `admitted` added) and `droppedSends` (added; `null` with no loss).                                                                                                                                       |
@@ -944,10 +976,11 @@ Read each figure with these limits:
   harness admission, the stage's hold, the transit, the delivery to the page's subscriber and the
   bridge into the runtime together.
 - **The age spans two clocks.** Each end is `Date.now()` in whole milliseconds on that agent's own
-  clock; a delivery within the same millisecond reads 0. On one machine the clocks are one. Between
-  machines every age also holds their offset, which nothing measures: a hosted rung needs it
-  measured before its ages read as latency. A subscriber whose clock is behind the stamp gives a
-  negative age, which is counted as unrecorded and fails that subscriber's gate.
+  clock; a delivery within the same millisecond reads 0. On one machine the clocks are one. A point on
+  its agents' own clocks holds their offset in every age between two machines, and a subscriber whose
+  clock is behind the stamp fails its gate with ages it could not record. A point on the API's clock
+  reads both ends on that one, within the two agents' uncertainties and what either clock drifted or stepped
+  after its reading ("The clock of an age" below).
 - **The age covers survivors.** Only delivered messages have one, so read it beside `observed`.
 - **`observed` is a snapshot.** The count returns as soon as `minExpectedInboundMessages` are on the
   log, and a later arrival is not in it. The publisher's pause before the `complete` barrier makes
@@ -995,6 +1028,60 @@ Read each figure with these limits:
   own at large payloads. `RALLAR_BLACK_BOX_RUNTIME_RETAIN_EVENTS` and
   `RALLAR_BLACK_BOX_RUNTIME_RETAIN_RESULTS` bound the control server's memory, not the page's
   history.
+
+### The clock of an age
+
+An agent's `clock.offset` makes eight attempts of at most 1 s each, 100 ms apart: it reads the API's config
+for the identity of its clock, again in the next attempt where that read failed, and in the same attempt and
+every later one asks `GET /api/time`. An answer bounds the offset by its whole round trip, however
+the two legs share it: the API wrote its time somewhere inside it. The command's value is the answer of
+the shortest round trip: `offsetMs`, the API's clock less the agent's; `uncertaintyMs`, how far the true
+offset can lie from it on either side, half the round trip and under 4 ms more; and
+`measuredAtEpochMs`, the agent's own clock at that instant. An answer slower than 500 ms gives none, so no uncertainty is above 252 ms. An agent with no
+reading fails. The offset stands in each agent's own command result, and so in a run's
+`results.jsonl`, where any other time of that agent can be put on the API's clock with it.
+
+The loop adds the publisher's `offsetMs` to `{loop.atEpochMs}` alone: its pacing, its elapsed times and
+every command's own times stay on the publisher's clock. The count adds the subscriber's `offsetMs` to
+each arrival. While both clocks run true from their readings on, an age is wrong by at most the two agents'
+uncertainties together, either way; a clock that drifts or steps after its reading adds that much more. A
+level read from hosted ages is read beside the `clock` of the publisher and of the subscriber.
+
+A frame cannot arrive before it was sent, so on one clock an age is below zero only by that error. The
+subscriber knows its own uncertainty and, of the publisher's, only the bound of 252 ms; the two are the
+count's `toleranceMs`. An age below zero by no more is recorded as 0 and counted in `zeroedSamples`, and
+the lowest age before that is `lowestAgeMs`. An age further below zero is no measurement error: it stays
+unrecorded and fails the subscriber's gate, as a frame with no readable stamp does. An age of 0 in the
+histogram therefore means "not told apart from 0". What the tolerance could cover is a stamp that is
+wrong by less than it; such an age is counted and its size stated, and the publisher's own recorded
+uncertainty says whether the offsets explain it: they do when `lowestAgeMs` is no lower than the two
+agents' `uncertaintyMs` below zero.
+
+A green age gate alone does not make the percentiles usable when `zeroedSamples` is above 0. The gate asks
+only that every copy has an age, and an age recorded as 0 is one; each such age stands below its true level
+and pulls every percentile down. The figures record holds what a judge needs to tell a few ages near zero
+from offsets that are wrong: the publisher's and the subscriber's `uncertaintyMs`, whose sum is compared with
+`lowestAgeMs`, and `zeroedSamples` against `observed`. No such judge exists yet, so a person reads them.
+
+The clock corrects the reading, not the product. In local browser runs of manifest 26's point on `rtc`, cut to
+20 frames, with single agents' `Date` set ahead or behind, every subscriber's ages stood at their unskewed level
+with the publisher 4 s ahead and 5 s behind, and with every agent on a clock of its own between 5 s
+behind and 2.5 s ahead. With the publisher 5 s ahead, the frames' `ttlMs`, no subscriber received a
+frame, and with every subscriber 5 s ahead only the publisher's own two next hops did: an agent that far
+ahead sends and forwards none. A subscriber's count of 0 is therefore read beside its senders' `offsetMs`:
+one at or below `-ttlMs` explains it.
+
+One local browser run of the whole point, 600 frames in 5 minutes to 14 subscribers, had its agents' clocks
+from 5 s behind to 4 s ahead of the API's. 15 of 15 agents passed, and it still lost 6 of the 8,400
+deliveries: frame 312 at two subscribers and frame 313 at four, just after layout version 5 was announced in
+mid-stream. The cause is not established. The family's gates allow 5 % of the frames to be missing and did not
+flag it, so a passed run is no statement that every frame arrived: `observed` is.
+
+Only the first reading corrects anything. A clock that is stepped or drifts between it and the last frame
+moves the ages by that much. The second reading shows the change between the two, within their two
+uncertainties: `after.offsetMs` less `before.offsetMs`. It does not show when it happened, nor a step that was
+undone before it, and nothing gates it. The API's replicas are taken to be
+one clock, which they are on one host.
 
 ### The excluded members
 
@@ -1285,7 +1372,10 @@ With these limits:
   only; no workflow runs it, and the run script's hook for it, the workflow's restart step and the
   judge of what a run under it is held to are not built. Not established before a hosted run: that the hosted page honours a seeded `loss` action,
   and that the hosted API serves the family's room topic over `ws`.
-- Hosted manifests of any other point, and the clock offset a hosted age needs.
+- Hosted manifests of any other point.
+- A hosted measurement of a clock offset: what the round trips to a hosted API leave uncertain is known
+  only from a hosted run.
+- A judge of `zeroedSamples`, `lowestAgeMs` and the readings before and after the window ("The clock of an age").
 - One histogram across runs: a record covers one run.
 - The bound on a frame's size in the stage: `payloadBytes` is not the envelope. A point that
   measures its lateness reports the envelope bytes the stage charged; nothing bounds a point by
