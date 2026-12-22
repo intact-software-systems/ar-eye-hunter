@@ -43,7 +43,8 @@ const NO_LOSSES: AdminOperationsAlmReceiptLosses = {
     expiredOpenReceipts: 0,
     unstoredTerminalReceipts: 0,
     absentEndedHeads: 0,
-    abandonedEndedReceipts: 0
+    abandonedEndedReceipts: 0,
+    failedEnds: 0
 };
 const STORAGE_UNAVAILABLE: ALDeliveryAdmissionVerdict = {
     kind: 'storage-unavailable',
@@ -72,6 +73,8 @@ interface LossFixture {
     readonly storeLead: { ms: number; };
     /** The record's next `n` writes lose their commit, as a write whose fence another write took. */
     readonly losingWrites: { remaining: number; };
+    /** The record's write after `afterWrites` more rejects once with `error`: a failure, or a conflict as a fence lost. */
+    readonly rejectedWrite: { afterWrites: number; error: Error | undefined; };
 }
 
 /** The server's pending row of its publication, as its dequeue wrote it: `c` answered outside the audience. */
@@ -93,11 +96,9 @@ function pendingPublicationRow(nowMs: number): ALOutboundPendingAckSnapshot {
 
 /** The record's stores: its rows expire on the store's clock, its work rows fall due on the queue's. */
 function createLosingRecordStores(
-    workQueue: InMemoryQueueBox,
-    clock: LossFixture['clock'],
-    storeLead: LossFixture['storeLead'],
-    losingWrites: LossFixture['losingWrites']
+    fixture: Pick<LossFixture, 'workQueue' | 'clock' | 'storeLead' | 'losingWrites' | 'rejectedWrite'>
 ): ALReceiptRecordStores {
+    const { workQueue, clock, storeLead, losingWrites, rejectedWrite } = fixture;
     const base = new InMemoryAdmissionBackend(
         createInMemoryALAdmissionState(workQueue),
         () => clock.nowMs + storeLead.ms
@@ -108,6 +109,12 @@ function createLosingRecordStores(
                 losingWrites.remaining -= 1;
                 throw new ALAdmissionBackendConflictError('Another write took the fence');
             }
+            const { error } = rejectedWrite;
+            if (error !== undefined && rejectedWrite.afterWrites === 0) {
+                rejectedWrite.error = undefined;
+                throw error;
+            }
+            rejectedWrite.afterWrites -= 1;
             return await base.write(operation, executionExpiresAtMs);
         }
     });
@@ -118,8 +125,9 @@ function createLossFixture(): LossFixture {
     const clock = { nowMs: 1_000 };
     const storeLead = { ms: 0 };
     const losingWrites = { remaining: 0 };
+    const rejectedWrite: LossFixture['rejectedWrite'] = { afterWrites: 0, error: undefined };
     const workQueue = new InMemoryQueueBox(new Map(), () => Temporal.Instant.fromEpochMilliseconds(clock.nowMs));
-    const recordStores = createLosingRecordStores(workQueue, clock, storeLead, losingWrites);
+    const recordStores = createLosingRecordStores({ workQueue, clock, storeLead, losingWrites, rejectedWrite });
     const engine = new InboxOutboxEngine({ nowEpochMs: () => clock.nowMs, random: () => 0, reportTaskFailure: () => undefined });
     const losses = new WsQueueBoxServerReceiptLosses();
     const enqueued: ALMessage[] = [];
@@ -172,7 +180,8 @@ function createLossFixture(): LossFixture {
         recordNamespace: recordStores.namespace,
         clock,
         storeLead,
-        losingWrites
+        losingWrites,
+        rejectedWrite
     };
 }
 
@@ -249,6 +258,38 @@ describe('WS server receipt losses: a dropped count is counted, with no receipt 
     });
 });
 
+describe('WS server receipt losses: an end that fails is counted, and still fails its caller', () => {
+    it('counts the end of an ACK that completes the set when the end\'s write fails', async () => {
+        const fixture = createLossFixture();
+        await openClientReceipt(fixture);
+        await fixture.aggregation.acceptControlMessage(sessionAckControl(clientAck('b')));
+        Object.assign(fixture.rejectedWrite, { afterWrites: 1, error: new Error('The store lost its connection') });
+
+        const accepted = fixture.aggregation.acceptControlMessage(sessionAckControl(clientAck('c')));
+
+        await expect(accepted).rejects.toThrow('The store lost its connection');
+        expect(fixture.losses.getCounts()).toEqual({ ...NO_LOSSES, failedEnds: 1 });
+        const view = (await fixture.record.read(CLIENT_REF)).right;
+        expect(view?.head.phase).toBe('open');
+        expect(view?.tally.complete).toBe(true);
+    });
+
+    it('counts nothing for an end that loses to another end', async () => {
+        const fixture = createLossFixture();
+        await openClientReceipt(fixture);
+        await fixture.aggregation.acceptControlMessage(sessionAckControl(clientAck('b')));
+        Object.assign(fixture.rejectedWrite, {
+            afterWrites: 1,
+            error: new ALAdmissionBackendConflictError('Another end took the fence')
+        });
+
+        await fixture.aggregation.acceptControlMessage(sessionAckControl(clientAck('c')));
+
+        expect(fixture.rejectedWrite.error).toBeUndefined();
+        expect(fixture.losses.getCounts()).toEqual(NO_LOSSES);
+    });
+});
+
 describe('WS server receipt losses: a receipt whose head expired open is counted', () => {
     it.each([
         { name: 'its end', losingWrites: 0 },
@@ -286,7 +327,9 @@ interface EndedHeadCase {
     readonly name: string;
     readonly drive: (fixture: LossFixture) => Promise<void>;
     /** Undefined when the outbox stores the terminal receipt. */
-    readonly loss: Exclude<keyof AdminOperationsAlmReceiptLosses, 'droppedCounts' | 'expiredOpenReceipts'> | undefined;
+    readonly loss:
+        | Exclude<keyof AdminOperationsAlmReceiptLosses, 'droppedCounts' | 'expiredOpenReceipts' | 'failedEnds'>
+        | undefined;
     /** Whether the server's own pending row takes the terminal receipt. */
     readonly settlesServerRow: boolean;
 }
