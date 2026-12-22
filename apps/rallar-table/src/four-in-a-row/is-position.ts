@@ -1,4 +1,5 @@
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
+import { matchesOutcome } from '../online/matches-outcome.ts';
 
 import {
     fourInARow,
@@ -42,9 +43,5 @@ export function isPosition(value: unknown, history: readonly string[]): value is
             return false;
         }
     }
-    if (!expected.result) {
-        return value.result === undefined;
-    }
-    return isApiJsonObject(value.result) && value.result.winner === expected.result.winner &&
-        value.result.reason === expected.result.reason;
+    return matchesOutcome(value.result, expected.result);
 }

@@ -57,6 +57,7 @@ export function ComputerMatch<P extends TurnState, A>(
             board={
                 <Board
                     position={match.position}
+                    ended={!!match.result}
                     seat={seat}
                     disabled={thinking || !!match.result}
                     onTurn={(action) =>

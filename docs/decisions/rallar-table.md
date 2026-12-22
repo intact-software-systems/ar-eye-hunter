@@ -7,6 +7,7 @@
 | [RT3](#rt3) | Use the creator as director for casual games            | In force |
 | [RT4](#rt4) | Submit a Morris mill and removal as one turn            | In force |
 | [RT5](#rt5) | Check room compatibility and use the accepted next seat | In force |
+| [RT6](#rt6) | Use chess.js with the bounded worker                    | In force |
 
 ### RT1
 
@@ -88,3 +89,22 @@
 - Code and tests: `apps/rallar-table/src/online`, `apps/rallar-table/src/reversi`,
   `apps/rallar-table/tests/online`, `apps/rallar-table/browser/reversi.spec.ts`
 - Source: [Rallar Table Phase 1](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT6
+
+- Date: 2026-12-22
+- Status: In force
+- Question: How should Chess enforce rules and choose a reply on a phone?
+- Options: Use [chess.js](https://github.com/jhlywa/chess.js) with the existing search, or
+  add [Stockfish.js](https://github.com/nmrugg/stockfish.js) for stronger play.
+- Decision: Use chess.js 1.4.0 (BSD-2-Clause, licence included) for legal moves and canonical
+  algebraic notation. Reconstruct rights, counters and repetitions from the accepted history
+  when validating snapshots. Automatically draw on a third occurrence or 50 moves each
+  without a capture or pawn move. Run bounded search in the worker.
+- Reason: The initial Chess build produced a 39.86 kB worker and a 38.55 kB lazy board chunk
+  (13.34 kB compressed). The npm package totals were 724 kB for chess.js and 205 MB for
+  Stockfish 19.0.2 (GPL-3.0), before selecting any engine build. The smaller dependency keeps
+  casual play simple at the cost of engine strength. Neither dependency is needed at startup.
+- Code and tests: `apps/rallar-table/src/chess`, `apps/rallar-table/tests/chess.test.ts`,
+  `apps/rallar-table/browser/chess.spec.ts`
+- Source: [Rallar Table Chess](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)

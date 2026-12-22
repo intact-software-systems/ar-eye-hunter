@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
 
-import { chooseTurn } from '../../src/four-in-a-row/choose-turn.ts';
+import { chooseTurn } from '../src/four-in-a-row/choose-turn.ts';
 import {
     fourInARow,
     legalColumns,
     winningLine
-} from '../../src/four-in-a-row/four-in-a-row.ts';
-import { isAction, isPosition } from '../../src/four-in-a-row/is-position.ts';
-import { createMatch, playTurn } from '../../src/table-match.ts';
+} from '../src/four-in-a-row/four-in-a-row.ts';
+import { isAction, isPosition } from '../src/four-in-a-row/is-position.ts';
+import { createMatch, playTurn } from '../src/table-match.ts';
 
 function drop(moves: string) {
     let match = createMatch(fourInARow, 'rack');

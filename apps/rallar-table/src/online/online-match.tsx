@@ -63,6 +63,7 @@ export function OnlineMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A
                 <Board
                     key={view.boardGeneration}
                     position={match.position}
+                    ended={!!match.result}
                     seat={seat}
                     disabled={offline || !view.canPlay}
                     onTurn={(action) => session.play(action)}

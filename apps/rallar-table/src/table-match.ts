@@ -65,5 +65,6 @@ export interface BoardProps<P extends TurnState, A> {
     readonly position: P;
     readonly seat: Seat;
     readonly disabled: boolean;
+    readonly ended: boolean;
     readonly onTurn: (action: A) => void;
 }

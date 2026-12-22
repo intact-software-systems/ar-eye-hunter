@@ -11,7 +11,12 @@
     "test": "vitest run tests",
     "test:browser": "playwright test --config playwright.config.ts"
   },
-  "dependencies": { "react": "^19.2.7", "react-dom": "^19.2.7", "three": "0.180.0" },
+  "dependencies": {
+    "chess.js": "1.4.0",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "three": "0.180.0"
+  },
   "devDependencies": {
     "@playwright/test": "1.65.0",
     "@types/react": "^19.2.17",

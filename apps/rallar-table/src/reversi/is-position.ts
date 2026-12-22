@@ -1,4 +1,5 @@
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
+import { matchesOutcome } from '../online/matches-outcome.ts';
 
 import type { Seat } from '../table-match.ts';
 import {
@@ -35,9 +36,8 @@ export function isPosition(value: unknown): value is Position {
         return result === undefined &&
             (passed === undefined || (passed === opponent && !hasMove({ ...position, side: opponent })));
     }
-    if (!isApiJsonObject(result) || passed !== undefined || hasMove({ ...position, side: opponent })) {
+    if (passed !== undefined || hasMove({ ...position, side: opponent })) {
         return false;
     }
-    const outcome = computeOutcome(position);
-    return result.winner === outcome.winner && result.reason === outcome.reason;
+    return matchesOutcome(result, computeOutcome(position));
 }
