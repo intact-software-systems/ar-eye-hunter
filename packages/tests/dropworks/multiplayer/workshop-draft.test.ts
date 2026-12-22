@@ -6,23 +6,13 @@ import {
 
 import type { DrawingContribution } from '../../../../apps/dropworks/src/drawing/drawing-event.ts';
 import { WorkshopDraft } from '../../../../apps/dropworks/src/multiplayer/workshop-draft.ts';
+import { createDeviceStore } from './fake-workshop-room.ts';
 
 const roomRef = { applicationId: 'dropworks', workspaceId: 'default', groupId: 'workshop' };
 const finish: DrawingContribution = { kind: 'finish', attempt: 2, strokeId: 'ramp', style: 'paint', packed: [120, 340] };
 
-/** The device store: a map that answers reads from memory, as Rallar Data does once hydrated. */
 function createDraft(stored: Map<string, WorkshopDraft.Stored>): WorkshopDraft {
-    return new WorkshopDraft({
-        roomRef,
-        store: {
-            read: (key) => stored.get(key),
-            set: async (key, value) => {
-                stored.set(key, value);
-            },
-            delete: async (key) => stored.delete(key),
-            close: async () => true
-        }
-    });
+    return new WorkshopDraft({ roomRef, store: createDeviceStore(stored) });
 }
 
 describe('Dropworks workshop draft', () => {

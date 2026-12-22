@@ -11,6 +11,7 @@ import {
 import type { RoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
 
 import type { WorkshopConnection } from '../../../../apps/dropworks/src/multiplayer/workshop-connection.ts';
+import { WorkshopDraft } from '../../../../apps/dropworks/src/multiplayer/workshop-draft.ts';
 import {
     decodeWorkshopPacket,
     WORKSHOP_PROTOCOL
@@ -53,6 +54,8 @@ export class FakeWorkshopRoom {
     private readonly receivers = new Map<string, WorkshopTransport.Receiver>();
     private readonly directorWatchers = new Set<(observation: RoomDirectorOperations.Observation) => void>();
     private savesHeld: Promise<void> | undefined;
+    /** What each session's device stores of its unsent edits: a reload of the seat finds it again. */
+    private readonly devices = new Map<string, Map<string, WorkshopDraft.Stored>>();
     /** The checkpoint row: the server keeps it beside the room, never in the room snapshot. */
     private checkpoint: RoomCheckpoint | null = null;
 
@@ -74,9 +77,12 @@ export class FakeWorkshopRoom {
         return this.checkpoint;
     }
 
-    /** A seat's connection over this room, with no draft kept and a heartbeat the test runs by hand. */
+    /** A seat's connection over this room, with its device's unsent edits and a heartbeat the test runs by hand. */
     connect(sessionId: string, initialBoard: string): FakeWorkshopSeat {
+        const device = this.devices.get(sessionId) ?? new Map<string, WorkshopDraft.Stored>();
+        this.devices.set(sessionId, device);
         return new FakeWorkshopSeat({
+            drafts: new WorkshopDraft({ store: createDeviceStore(device), roomRef: this.roomRef }),
             sessionId,
             initialBoard,
             room: this,
@@ -198,6 +204,7 @@ export class FakeWorkshopRoom {
 }
 
 interface FakeWorkshopSeatInput {
+    readonly drafts: WorkshopDraft;
     readonly sessionId: string;
     readonly initialBoard: string;
     readonly room: FakeWorkshopRoom;
@@ -220,7 +227,7 @@ export class FakeWorkshopSeat {
     private readonly lifecycleListeners = new Set<LifecycleListener>();
 
     constructor(input: FakeWorkshopSeatInput) {
-        const { sessionId, initialBoard, room, rooms, transport } = input;
+        const { sessionId, initialBoard, room, rooms, transport, drafts } = input;
         this.dependencies = {
             session: { roomRef: room.roomRef, snapshot: () => room.snapshot(), refresh: async () => this.refresh() },
             own: sessionId,
@@ -236,7 +243,7 @@ export class FakeWorkshopSeat {
                 disconnect: async () => {}
             },
             transport,
-            drafts: createEmptyDrafts(),
+            drafts,
             timers: this.timers,
             isOnline: () => true,
             initialBoard,
@@ -302,12 +309,15 @@ function createDirectorChangedError(): ApiHttpError {
     return new ApiHttpError('PUT', '/groups/workshop', 409, JSON.stringify(failure));
 }
 
-function createEmptyDrafts(): WorkshopConnection.Dependencies['drafts'] {
+/** A device store: a map that answers reads from memory, as Rallar Data does once hydrated. */
+export function createDeviceStore(stored: Map<string, WorkshopDraft.Stored>): WorkshopDraft.Store {
     return {
-        readPending: () => undefined,
-        writePending: async () => {},
-        clearPending: async () => {},
-        close: async () => {}
+        read: (key) => stored.get(key),
+        set: async (key, value) => {
+            stored.set(key, value);
+        },
+        delete: async (key) => stored.delete(key),
+        close: async () => true
     };
 }
 

@@ -7485,3 +7485,39 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: none.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1231.
+
+### D1163
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: none. Dropworks has no index of its own; the id was assigned by the coordinating
+  session.
+- Question: what should happen to a drawing a Dropworks guest finished before the host granted its
+  place on the board, when the guest then loses its host? As the coordinating session put the
+  finding: the host answers a guest's hello in the same serial queue as its checkpoint saves; after
+  6.5 s of silence the guest pauses, and a stroke whose reservation is not granted yet is dropped.
+  The card's own wording of the question was not passed on.
+- Options, word for word, in the order shown:
+  - "Keep and resend it (Recommended)": "Own PR, failing test first: a finished drawing is kept from
+    the moment the player lifts the pen, and sent after reconnecting. Changes that existing test, and
+    storage must hold up to 16 waiting drawings instead of one. The host also answers guests while it
+    saves."
+  - "Only answer during saves": "Smaller: the host no longer looks silent while saving, so this case
+    stops. A real disconnect at that moment still loses the drawing."
+  - "Lose it, but tell the player": "Keeps today's rule, with a clear message that the drawing was
+    not saved."
+  - "Not now": "Backlog. The gate keeps failing at random on this test, about 1 run in 8."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Keep and resend it
+  (Recommended)". Worded by the implementing session, not said by the maintainer: a command queue
+  still ends with its connection, so nothing stamped with an earlier join enters a later one; what
+  is sent after a reconnect is the kept drawing, under the new join. A drawing the host judged and
+  refused is over: the player is told and it is not sent again. A drawing still under the pen is
+  not kept. While the host saves, it answers a joined guest only from the round it last published.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/dropworks/src/multiplayer/`;
+  `packages/tests/dropworks/multiplayer/workshop-kept-strokes.test.ts`. The test it changes,
+  "admits up to sixteen local gestures and sends none of the queued ones after a disconnect", came
+  from #1103, whose JavaScript form gave its reason: "no queued reservation, finish or release may
+  enter a later connection".
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
