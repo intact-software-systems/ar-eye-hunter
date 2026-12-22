@@ -90,7 +90,7 @@ function validateLiveDocumentScope(
         input.document.scope === 'principal' &&
         input.options.allowPrincipalDocuments === true &&
         input.options.mutationIngress &&
-        (input.kind === 'update' || input.options.authorizeDocument !== undefined)
+        (input.kind === 'update' || (input.options.authorizeDocument && input.options.readSenderPrincipalId))
     ) {
         return issues;
     }

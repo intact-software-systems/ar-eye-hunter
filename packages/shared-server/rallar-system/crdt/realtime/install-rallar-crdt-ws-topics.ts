@@ -1,6 +1,5 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { newALEventRoute, newALUntargetedMessage, type ALTargets } from '@shared/al-contracts/al-contract.ts';
-import { DEFAULT_STATE_WORKSPACE_ID } from '@shared/api/state-types.ts';
+import { newALEventRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     evaluateRallarCrdtFeaturePolicy,
     RALLAR_CRDT_APP_TOPIC_ID,
@@ -78,7 +77,7 @@ export function installRallarCrdtWsTopics(
         createRallarCrdtTopicDefinition({ kind: 'catch-up-response', topicScope: 'app', options })
     ];
     definitions.forEach((definition) => ws.defineTopic(definition));
-    PEER_ENVELOPE_KINDS.forEach((kind) => ws.proxy(createPrincipalPeerRelayRule(kind)));
+    PEER_ENVELOPE_KINDS.forEach((kind) => ws.proxy(createPrincipalPeerRelayRule(kind, options)));
 
     const shouldInstallHandlers = options.onAcceptedEnvelope || options.logRepository || options.mutationIngress;
     if (shouldInstallHandlers) {
@@ -147,32 +146,32 @@ function createRallarCrdtTopicDefinition(
     };
 }
 
-/**
- * The app topic reaches every session of the application, so a principal document's peer frames go to its principal's
- * sessions instead. `authorizeDocument` has already proved that the sender is that principal.
- */
+/** A principal document's peer frames go to its principal's sessions, who must be the sender. */
 function createPrincipalPeerRelayRule(
-    kind: typeof PEER_ENVELOPE_KINDS[number]
+    kind: typeof PEER_ENVELOPE_KINDS[number],
+    options: RallarCrdtServerTopicBridgeOptions
 ): RallarServerWsProxyRule<JsonWireValue> {
     return {
         from: { topicId: RALLAR_CRDT_APP_TOPIC_ID, typeId: toTypeId(kind) },
         authorize: (message, context) =>
             toAcceptedEnvelope(kind, message, context).envelope.document.scope === 'principal',
-        targets: (message, context) => toPrincipalPeerTargets(toAcceptedEnvelope(kind, message, context)),
+        targets: async (message, context) => {
+            const { envelope, trusted } = toAcceptedEnvelope(kind, message, context);
+            const principalId = await options.readSenderPrincipalId?.(trusted);
+            if (
+                context.authenticatedScope === undefined || principalId === undefined ||
+                principalId !== envelope.document.principalId
+            ) {
+                throw new TypeError('The principal of a relayed CRDT document is not its sender.');
+            }
+            return {
+                mode: 'broadcast',
+                scope: 'principal',
+                principalRef: { ...context.authenticatedScope, principalId },
+                exceptPeerIds: [trusted.senderId]
+            };
+        },
         suppressDefaultFanout: true
-    };
-}
-
-function toPrincipalPeerTargets({ envelope, trusted }: RallarCrdtServerAcceptedEnvelope): ALTargets {
-    const { applicationId, workspaceId = DEFAULT_STATE_WORKSPACE_ID, principalId } = envelope.document;
-    if (principalId === undefined) {
-        throw new TypeError('A principal CRDT document requires a principalId.');
-    }
-    return {
-        mode: 'broadcast',
-        scope: 'principal',
-        principalRef: { applicationId, workspaceId, principalId },
-        exceptPeerIds: [trusted.senderId]
     };
 }
 

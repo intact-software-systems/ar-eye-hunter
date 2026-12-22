@@ -123,6 +123,8 @@ function installApiV1CrdtTopics(
         allowPrincipalDocuments: true,
         allowAppDocuments: true,
         policies: input.crdtPolicies,
+        readSenderPrincipalId: async ({ sessionId }) =>
+            (await runtime.authSessionRepository.findBySessionId(sessionId))?.clientId,
         authorizeDocument: createApiCrdtLiveReadAuthorizer({
             readSession: (sessionId) => runtime.authSessionRepository.findBySessionId(sessionId),
             authorizeRead: createApiCrdtDocumentReadAuthorizer({

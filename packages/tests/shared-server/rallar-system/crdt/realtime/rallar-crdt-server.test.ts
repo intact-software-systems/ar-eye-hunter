@@ -575,7 +575,8 @@ describe('installRallarCrdtWsTopics', () => {
                 allowPrincipalDocuments: true,
                 allowAppDocuments: true,
                 mutationIngress: { enqueueUpdate: () => Promise.resolve() },
-                authorizeDocument: () => true
+                authorizeDocument: () => true,
+                readSenderPrincipalId: () => Promise.resolve('principal-1')
             });
 
             await router.route(createPeerFrame(typeId, principalDocumentRef), PEER_SOURCE);
@@ -591,6 +592,24 @@ describe('installRallarCrdtWsTopics', () => {
             ]);
         }
     );
+
+    it('relays no peer frame of a principal document whose principal is not the sender, whatever authorizeDocument answers', async () => {
+        const recording = createRecordingLiveWsPublication();
+        const { router } = createRouter({
+            livePublication: { ...recording.livePublication, readPrincipalSessionIds: () => Promise.resolve(['any-session']) }
+        });
+        installRallarCrdtWsTopics(router, {
+            allowPrincipalDocuments: true,
+            mutationIngress: { enqueueUpdate: () => Promise.resolve() },
+            authorizeDocument: () => true,
+            readSenderPrincipalId: () => Promise.resolve('principal-2')
+        });
+
+        await expect(router.route(createPeerFrame(RALLAR_CRDT_SYNC_REQUEST_TYPE_ID, principalDocumentRef), PEER_SOURCE))
+            .rejects.toThrow('not its sender');
+
+        expect(recording.notices).toEqual([]);
+    });
 
     it('refuses a peer frame of a principal document when no document authorization is configured', async () => {
         const recording = createRecordingLiveWsPublication();

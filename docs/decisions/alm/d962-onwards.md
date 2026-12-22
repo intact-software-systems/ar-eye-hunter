@@ -7935,8 +7935,9 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-22
 - Status: In force
-- Other entries: None.
 - Question: should HTTP and the live connection decide who may read a shared document by one rule?
+  (A summary, not the card's own words.)
+- Options: not recorded.
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "The live connection
   gets the same access check as HTTP", in its own pull request. Later the same day the coordinating
   session decided, under the maintainer's delegation, that a principal document's peer sync frames
