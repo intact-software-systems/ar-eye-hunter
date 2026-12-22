@@ -27,6 +27,10 @@ import {
 import { toPublicationWorkloadIssue } from './to-publication-workload-issue.ts';
 import { computePublicationWorkloadMinimumPayloadBytes } from './to-publication-workload-payload.ts';
 import {
+    validatePublicationWorkloadTopology,
+    type PublicationWorkloadTopology
+} from './topology/validate-publication-workload-topology.ts';
+import {
     validatePublicationWorkloadChurn,
     type PublicationWorkloadChurn
 } from './validate-publication-workload-churn.ts';
@@ -69,6 +73,7 @@ export interface PublicationWorkloadParameters {
     readonly churn: PublicationWorkloadChurn;
     readonly topic: PublicationWorkloadTopic;
     readonly lateness: PublicationWorkloadLateness;
+    readonly topology: PublicationWorkloadTopology;
 }
 
 const PUBLICATION_WORKLOAD_LIMITS = {
@@ -88,8 +93,8 @@ const PUBLICATION_WORKLOAD_LIMITS = {
 const SMALLEST_FRAME_COUNT = 1;
 
 /**
- * A field contributes the first bound it breaks; each group, `publication`, `loss`, `churn`, `topic` and `lateness`
- * contribute every issue of their own validators. A bound stated against another field is checked only when that other field holds its own bound.
+ * A field contributes the first bound it breaks; each group, `publication`, `loss`, `churn`, `topic`, `lateness` and
+ * `topology` contribute every issue of their own validators. A bound stated against another field is checked only when that other field holds its own bound.
  */
 export function validatePublicationWorkloadParameters(
     parameters: PublicationWorkloadParameters
@@ -137,7 +142,8 @@ export function validatePublicationWorkloadParameters(
             retainNewest: hasNoIssueAt(publicationIssues, '$.publication.retainNewest')
                 ? parameters.publication.retainNewest
                 : undefined
-        })
+        }),
+        ...validatePublicationWorkloadTopology(parameters.topology, { churns: parameters.churn.kind === 'cycles' })
     ].filter((issue) => issue !== undefined);
 }
 

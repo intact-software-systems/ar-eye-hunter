@@ -10,6 +10,7 @@ import { readFullStackControlBaseUrl } from '../../../apps/rallar-black-box/play
 import { HETZNER_DISTRIBUTED_MANIFEST_GROUP } from '../../../apps/rallar-black-box/src/hetzner/hetzner-manifest-entry.ts';
 import {
     createPublicationWorkloadManifestEntry,
+    PUBLICATION_WORKLOAD_API_DEFAULT_TOPOLOGY_CONFIG,
     PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT,
     type PublicationWorkloadPoint
 } from '../../../apps/rallar-black-box/src/hetzner/publication-workload-manifest-entries.ts';
@@ -91,7 +92,8 @@ const ONE_ROOM_PARAMETERS: PublicationWorkloadParameters = {
     loss: { kind: 'none' },
     churn: { kind: 'none' },
     topic: { kind: 'room' },
-    lateness: { kind: 'not-measured' }
+    lateness: { kind: 'not-measured' },
+    topology: { kind: 'not-checked' }
 };
 
 /** The one-room point with its publisher's lateness measured. */
@@ -124,7 +126,11 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
     {
         name: 'one-room',
         description: 'One room of one publisher and two subscribers: 60 live frames 500 ms apart on rtc.',
-        parameters: ONE_ROOM_PARAMETERS
+        parameters: {
+            ...ONE_ROOM_PARAMETERS,
+            // The lane's API runs on its defaults, which plan three sessions, below the tree's five, as a star.
+            topology: { kind: 'stated', effective: PUBLICATION_WORKLOAD_API_DEFAULT_TOPOLOGY_CONFIG, layout: 'star' }
+        }
     },
     {
         name: 'two-rooms',
@@ -146,7 +152,8 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
             loss: { kind: 'none' },
             churn: { kind: 'none' },
             topic: { kind: 'room' },
-            lateness: { kind: 'not-measured' }
+            lateness: { kind: 'not-measured' },
+            topology: { kind: 'not-checked' }
         }
     },
     {
@@ -170,7 +177,8 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
             loss: { kind: 'seeded', ratio: 0.25, seed: 7 },
             churn: { kind: 'none' },
             topic: { kind: 'room' },
-            lateness: { kind: 'not-measured' }
+            lateness: { kind: 'not-measured' },
+            topology: { kind: 'not-checked' }
         }
     },
     {
@@ -195,7 +203,8 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
             loss: { kind: 'seeded', ratio: 0.25, seed: 7 },
             churn: { kind: 'none' },
             topic: { kind: 'room' },
-            lateness: { kind: 'not-measured' }
+            lateness: { kind: 'not-measured' },
+            topology: { kind: 'not-checked' }
         }
     },
     {
@@ -224,7 +233,8 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
                 absentMs: 3_000
             },
             topic: { kind: 'room' },
-            lateness: { kind: 'not-measured' }
+            lateness: { kind: 'not-measured' },
+            topology: { kind: 'not-checked' }
         }
     },
     {
@@ -253,7 +263,8 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
                 absentMs: 3_000
             },
             topic: { kind: 'room' },
-            lateness: { kind: 'not-measured' }
+            lateness: { kind: 'not-measured' },
+            topology: { kind: 'not-checked' }
         }
     },
     PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT,

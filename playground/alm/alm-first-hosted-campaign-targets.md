@@ -164,7 +164,7 @@ without make-before-break routing, which is what those runs measured (built sinc
   spec. There is no local figure for frames lost or for the gap's length.
 
 **First rung.** 15 agents, one room, one publisher at 2 messages a second, a 5-minute window, 3 API replicas; `rtc`,
-`ws` and `rtc-with-ws-fallback`, plus the two fault legs on `rtc` and `rtc-with-ws-fallback`.
+`ws` and `rtc-with-ws-fallback`, plus fault 1 on `rtc` and `rtc-with-ws-fallback` and fault 2 on all three (D1144).
 
 - The load equals manifest 23's, a manifest the catalog already carries.
 - Formation at 15 passed hosted (D435).
@@ -216,11 +216,17 @@ From D642 and the addendum's "After Slice 9":
    family has seeded loss, membership and subscription churn, a granted topic, and a rate at and above the publication
    cadence with its lateness measured, fifteen local points in all (#953, #995, #1009, #1031). Hosted manifest 25, the
    granted room of five, names each grantee by its agent, and the materialiser resolves the principals from a file
-   (#1031); the runner's step that reads each agent's principal is not built, and no hosted run has run it.
+   (#1031); the runner's step that reads each agent's principal is not built, and no hosted run has run it. The
+   first rung's steady-state and seeded-loss points are hosted manifests 26 to 31, with the lane pose payload of
+   1,524 bytes and the API's default topology checked by the room's owner at the start (D1144); two of them ran locally with 15 browsers against the in-memory API and passed, all six pass the schema, the
+   control validation and the preflight, and
+   none has run hosted.
 9. **Probes at the owners**, so a miss can be assigned to an owner.
 10. **The byte sizes of the games' real frames**, measured once: done, from the games' own builders (#1031).
 11. **A hosted fault step in the controller scripts.** The replica stop of fault 1 needs a controller step over the api
-    role's systemd units (`RALLAR_ROLE_APP_SERVICES`). It does not exist (`plans/backlog.md`).
+    role's systemd units (`RALLAR_ROLE_APP_SERVICES`). The script exists,
+    `scripts/hosted-rallar/controller/18-fault-api-replica.sh`, proven against stubs only; no workflow runs it, and the
+    run script's hook, the workflow's restart step and the judge of fault 1's rule are not built.
 12. **The connect fix, met.** Pull request #813 is merged. On `main` at `2eb11a707`, manifests 07 and 09 failed at
     `rtc.connect` with a 10 s command timeout (the two `main` runs 43362135791 and 43363180415); the recipe now names a 65 s connect
     bound. Runs 43382453664 (manifest 07) and 43383760956 (manifest 09) connected every agent and failed later, on

@@ -1,10 +1,18 @@
+import { expect } from 'vitest';
+
 import {
     createPublicationWorkloadRecipes,
     type PublicationWorkloadRoleRecipe,
     type PublicationWorkloadRoomRecipes
 } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts';
 import type { PublicationWorkloadParameters } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-parameters.ts';
+import { validateRallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/control/validate-rallar-black-box-test-command.ts';
+import { distributedRecipePreflight } from '@shared-test/rallar-bb-test/distributed-recipe-preflight/distributed-recipe-preflight.ts';
 import type { RallarBlackBoxTestCommand, RallarBlackBoxTestRecipe } from '@shared-test/rallar-bb-test/mod.ts';
+import { RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA } from '@shared-test/rallar-bb-test/schema.ts';
+import { validateJsonSchema } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
+
+import { toNestedCommands } from '../to-nested-commands.ts';
 
 export const GROUP = { applicationId: 'workload-app', workspaceId: 'workload-workspace', groupId: 'workload-room' };
 
@@ -28,7 +36,8 @@ export const POINT: PublicationWorkloadParameters = {
     loss: { kind: 'none' },
     churn: { kind: 'none' },
     topic: { kind: 'room' },
-    lateness: { kind: 'not-measured' }
+    lateness: { kind: 'not-measured' },
+    topology: { kind: 'not-checked' }
 };
 
 /** `{"seq":60,"sentAtEpochMs":9999999999999,"pad":""}` is 49 bytes, so 256 bytes take 207 of filler. */
@@ -113,4 +122,12 @@ export function toCommandsAfterBarrier(
         throw new Error(`The recipe ${recipe.recipeId} holds no barrier ${afterBarrierId}.`);
     }
     return recipe.commands.slice(start + 1);
+}
+
+/** What an agent's recipe passes before it runs: the recipe schema, the control validation and the preflight. */
+export function expectAdmittedRecipe(recipe: RallarBlackBoxTestRecipe): void {
+    expect(validateJsonSchema(RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA, recipe), recipe.recipeId).toEqual({ ok: true, errors: [] });
+    expect(toNestedCommands(recipe.commands).map((command) => validateRallarBlackBoxTestCommand(command)), recipe.recipeId)
+        .toEqual(toNestedCommands(recipe.commands).map(() => ({ ok: true })));
+    expect(distributedRecipePreflight(recipe).errors, recipe.recipeId).toEqual([]);
 }

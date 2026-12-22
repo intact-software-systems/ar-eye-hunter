@@ -36,7 +36,8 @@ const POINT: PublicationWorkloadParameters = {
     loss: { kind: 'none' },
     churn: { kind: 'none' },
     topic: { kind: 'room' },
-    lateness: { kind: 'not-measured' }
+    lateness: { kind: 'not-measured' },
+    topology: { kind: 'not-checked' }
 };
 
 const UNKNOWN_CARRIER: string = 'sctp';

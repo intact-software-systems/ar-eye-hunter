@@ -76,6 +76,24 @@ green order:
 | `apps/rallar-black-box/manifests/hetzner/22-alm-conformance-3-agent.json`                                                                                     |        3 | ALM conformance three-peer family.                                                             |
 | `apps/rallar-black-box/manifests/hetzner/19-alm-conformance-15-agent-30s.json` through `21-alm-conformance-50-agent-30s.json`                                 | 15/30/50 | ALM storage counters over a principal RTC multicast tree. Need rollout.                        |
 | `apps/rallar-black-box/manifests/hetzner/23-rtc-messages-principal-15-agent-78m-2hz-tree.json`                                                                |       15 | One sender, 2 Hz, 78 minutes over a tree; every agent reads its ALM ledger every 30 s.         |
+| `apps/rallar-black-box/manifests/hetzner/24-view-push-2-agent.json`                                                                                           |        2 | Two accounts observe their own view invalidations, then recover offline changes by reads.      |
+| `apps/rallar-black-box/manifests/hetzner/25-publication-workload-granted-5-agent-30s.json`                                                                    |        5 | Publication workload on its granted topic over `rtc`, 60 frames. Needs a principals file.      |
+| `apps/rallar-black-box/manifests/hetzner/26-publication-workload-rtc-15-agent-5m-2hz.json`                                                                    |       15 | Publication workload: one publisher, 2 Hz, 5 minutes over `rtc`; default topology, checked.    |
+| `apps/rallar-black-box/manifests/hetzner/27-publication-workload-ws-15-agent-5m-2hz.json`                                                                     |       15 | The same point over `ws`.                                                                      |
+| `apps/rallar-black-box/manifests/hetzner/28-publication-workload-rtc-with-ws-fallback-15-agent-5m-2hz.json`                                                   |       15 | The same point over `rtc-with-ws-fallback`.                                                    |
+| `apps/rallar-black-box/manifests/hetzner/29-publication-workload-rtc-loss-15-agent-5m-2hz.json`                                                               |       15 | Manifest 26's point with a tenth of the publisher's frames lost, by seed.                      |
+| `apps/rallar-black-box/manifests/hetzner/30-publication-workload-ws-loss-15-agent-5m-2hz.json`                                                                |       15 | Manifest 27's point under the same seeded loss.                                                |
+| `apps/rallar-black-box/manifests/hetzner/31-publication-workload-rtc-with-ws-fallback-loss-15-agent-5m-2hz.json`                                              |       15 | Manifest 28's point under the same seeded loss.                                                |
+
+Manifests 26 to 31 are the first rung of the first hosted ALM campaign
+(decision D1144). None has run hosted. They carry no topology key, so they need
+no rollout for their topology (a run still rolls the API out when its
+`server_timing` input differs from what the last rollout left, and a topology
+key another run left fails them at the owner's first assert until a rollout
+clears it): each room's owner reads the room's effective topology config and its
+accepted layout, and its run fails unless they are the API's defaults and a
+tree. `packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`
+describes the family, and manifest 25 with it.
 
 Manifest 23 is the workload of the local ALM growth proof. It streams for 78
 minutes so traffic covers the proof's whole 75-minute window, at 2 Hz because
@@ -121,8 +139,8 @@ green run order:
 | `diagnostic/rtc-realtime-2-agent-20hz-stress.json`                      |      2 | Strict 20 Hz realtime stress run for stream pacing and backlog diagnostics.           |
 | `diagnostic/rtc-messages-all-peer-50-agent-30s-20hz-tree.json`          |     50 | 20 Hz all-peer multicast over a forced tree.                                          |
 | `diagnostic/rtc-messages-{all-peer,principal}-50-agent-60m-*-tree.json` |     50 | 60-minute tree soaks at 5, 10, or 20 Hz.                                              |
-| `diagnostic/rtc-convergence-{75,100}-agent.json`                         | 75/100 | Two coordinated realtime checks with the same layout and neighbours.                 |
-| `diagnostic/rtc-messages-all-peer-{75,100}-agent-30s-5hz-tree.json`       | 75/100 | Every agent multicasts at 5 Hz over a forced tree. Requires rollout.                  |
+| `diagnostic/rtc-convergence-{75,100}-agent.json`                        | 75/100 | Two coordinated realtime checks with the same layout and neighbours.                  |
+| `diagnostic/rtc-messages-all-peer-{75,100}-agent-30s-5hz-tree.json`     | 75/100 | Every agent multicasts at 5 Hz over a forced tree. Requires rollout.                  |
 | `diagnostic/matrix/*.json`                                              |  10–30 | Principal and all-peer tree matrix at 10/15/20/30 agents, 30 s or 5 min, 10 or 20 Hz. |
 | `diagnostic/alm-conformance-{6,11}-agent-30s.json`                      |   6/11 | The ALM scale workload at six and eleven browsers, with the ALM diagnostic stream on. |
 

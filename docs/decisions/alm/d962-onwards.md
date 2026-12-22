@@ -7421,5 +7421,11 @@ option texts were the drafted options with their costs. The shortened wording sh
   production restarts as its reason for recommending the first option.
 - Code and tests: `playground/alm/alm-first-hosted-campaign-targets.md` (section 2.5, the total of 16);
   `plans/active/alm-hosted-chain-preparation.md` (the record of what was found, and of what each built part
-  proves).
+  proves); `apps/rallar-black-box/src/hetzner/publication-workload-manifest-entries.ts` and manifests 26 to 31 in
+  `apps/rallar-black-box/manifests/hetzner/` (rulings 3, 6 and 8);
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/topology/` (ruling 6);
+  `scripts/hosted-rallar/controller/18-fault-api-replica.sh` (fault 1's stop; ruling 7's judge is not built);
+  `packages/tests/rallar-black-box/hetzner-publication-workload-first-rung-manifests.test.ts`,
+  `packages/tests/shared-test/alm-publication-workload/publication-workload-topology.test.ts`,
+  `packages/tests/hetzner/api-replica-fault-script.test.ts`.
 - Source: the maintainer, 2026-12-22, by question cards of the coordinating session, relayed by it; #1233.

@@ -12,7 +12,7 @@ holds no manifest; a caller puts the recipes into a distributed run.
 `PublicationWorkloadParameters` has no default: a caller states every field.
 `validatePublicationWorkloadParameters` returns every issue of a point, each under its `$.field`
 path. A field reports the first bound it breaks; each group, under `$.groups[n]`, `publication`,
-`loss`, `churn`, `topic` and `lateness` report every issue of their own validators. A bound stated against another field is checked
+`loss`, `churn`, `topic`, `lateness` and `topology` report every issue of their own validators. A bound stated against another field is checked
 only when that field holds its own bound; a group with an issue of its own is held to no rule among
 the groups.
 
@@ -34,6 +34,7 @@ the groups.
 | `churn`               | `{ kind: 'none' }`, or `{ kind: 'cycles', of, churnersPerRoom, cycleCount, presentMs, absentMs }`: the subscribers that leave and return, `of` `membership` or `subscription`. |
 | `topic`               | `{ kind: 'room' }`, or `{ kind: 'granted', unsubscribedHolderCount, nonHolderCount }`: the topic the publishers send on.                                                       |
 | `lateness`            | `{ kind: 'not-measured' }`, or `{ kind: 'measured' }`: whether each publisher's page records the ALM diagnostics the record reads its boundaries from.                         |
+| `topology`            | `{ kind: 'not-checked' }`, or `{ kind: 'stated', effective, layout }`: the room's effective topology config and its accepted layout's kind (`star`, `tree`, `mesh`).           |
 
 Every room has the same shape, so a point has `groups.length x participantCount` agents, and at
 most 50: more is `agent-count-above-limit` at `$.groups`, checked when `participantCount` holds its
@@ -122,6 +123,19 @@ the fields it depends on hold their own bounds (the interval and the cadence for
 
 A granted topic is allowed at or above the cadence. A point below the cadence may measure its
 lateness too; its plan and its gates are those of the point that does not.
+
+A point states its topology the same way. `{ kind: 'not-checked' }` adds no command: the room runs on
+whatever its API plans. `{ kind: 'stated', effective, layout }` sets nothing either; the room's owner
+reads what the API gives the room and its run fails where that is not what the point states ("What a
+run does" below). `invalid-topology` at `$.topology` is a topology of neither kind,
+`invalid-topology-effective` at `$.topology.effective` a stated config that is not the five fields
+of an effective config, which no answer of the API could match, and `invalid-topology-layout` at
+`$.topology.layout` a stated layout that is no layout kind. `stated-topology-with-churn` at
+`$.topology` is a stated topology in a point that churns, of membership or of subscription: the
+owner's layout read stands between the `setup-complete` barrier and its first frame, and a churner's
+cycles start at that barrier with its first stretch counted from there. Whether the stated config plans the
+room's size as the stated layout is the API's planning rule and no rule of the family: the owner's
+read of the settled room answers it in the run.
 
 The interval, the window and the frame count are one publisher's: every publisher of a point sends
 `frameCount` frames. The rate is the integer interval, so `configuredRateHz`
@@ -228,6 +242,35 @@ role runs a stretch of its own:
    stating `almDiagnostics: true`: its gates read those diagnostics, and a page without them would
    pass the gates having recorded nothing. The subscribers' pages, whose ages the point measures,
    keep them off, and so do the publishers' unless the point measures its lateness.
+
+The owner of a point that states its topology, the publisher that writes the group, reads it twice
+with its own session, each read one `http.request` with `assert`s on the answer's body:
+
+1. Right after its own connect and before the `group-created` barrier, so before any member joins:
+   `GET .../groups/<group>/topology/config` (`publication-workload-publisher-topology-config`), whose
+   `effective` must hold every stated field with its stated value
+   (`publication-workload-publisher-assert-topology-config`, operator `matchesShapeComplete`, which
+   does not read the order of the answer's fields). A field the answer holds beside the stated ones
+   is tolerated: a new field of the server's config is caught by the app's typed literal of the
+   defaults and by the test that pins it to the server's. A setting another run left on the API or a
+   config another caller wrote for the room fails the owner here, and every member then fails at the
+   `group-created` barrier as soon as the control server sees the owner's failure. Every role's
+   `group-created` barrier waits this read's timeout longer.
+2. Right after the `setup-complete` barrier and before its first frame, and before the loss is
+   armed: `GET .../groups/<group>/topology` (`publication-workload-publisher-topology-view`). Its
+   `config.effective` is held to the stated config again
+   (`publication-workload-publisher-assert-topology-view-config`), so a config written since the
+   first read fails here, and its `acceptedSnapshot.topology` must be the stated layout
+   (`publication-workload-publisher-assert-topology-layout`). The `complete` barrier's timeout holds
+   this read with the window.
+
+A joining publisher reads neither. The local `one-room` point states the API's defaults and a
+star, which is what they plan for its three sessions (a tree starts at five), so that point's
+browser run executes the three asserts. No workflow runs that spec: only a developer's own
+`npm run test:rallar:full-stack:memory:publication-workload` does ("The local points" below). Run on the in-memory API with 15 agents: on the API's
+defaults every assert passed with a tree; with `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE=51` on the API the
+owner failed at the first config assert before any member was let in, the error naming the expected
+and the read config, and every member failed at the `group-created` barrier.
 
 A publisher of a point that measures its lateness, the joining ones too, connects with ALM
 diagnostics on and proves it with `publication-workload-publisher-diagnostics-on`, the same wait
@@ -396,7 +439,8 @@ user of each agent the manifest names as a principal before the worker starts, a
 manifest with the materializer's own resolver from those users' principals; it checks the record's
 excluded members as the recipes' gates do. The two subscription churn points
 are that room over a 45 s window, one of its two subscribers churning its election twice, 6 s
-subscribed and 3 s not, over `rtc` and over `ws`. The three lateness points are `one-room` with
+subscribed and 3 s not, over `rtc` and over `ws`. Only `one-room` itself states its topology; every point derived from it
+here checks none. The three lateness points are `one-room` with
 its publisher's lateness measured: `one-room-lateness` at its 500 ms, beside `one-room` the cost of
 the diagnostics on the publisher's page; `one-room-at-cadence` at the 100 ms cadence, 300 frames;
 and `one-room-above-cadence` at 50 ms, 600 frames in 30 s. `one-room-at-cadence` does not hold its
@@ -1227,9 +1271,20 @@ With these limits:
   so it would measure what the points without loss already measure.
 - A fault on a subscriber's page, so on a subscriber's forwards, and on the WS leg of
   `rtc-with-ws-fallback`.
-- A browser run of a loss point on `rtc-with-ws-fallback` or with two publishers, and a hosted loss
-  point.
+- A browser run of a loss point on `rtc-with-ws-fallback` or with two publishers.
 - Seeded delay.
+- A hosted run of the first rung's six manifests, `26-` to `31-publication-workload-...-15-agent-5m-2hz.json`
+  (extended, never on a `main` push): the first hosted campaign's first rung as ruled (D1144), 15
+  agents in one room, one publisher every 500 ms for 5 minutes, payloads of AR Eye's lane pose, the
+  table's 1,524 bytes, on `rtc`, `ws` and `rtc-with-ws-fallback`, in steady state (26 to 28) and
+  under a tenth seeded loss from seed 7 (29 to 31). They are on the room topic, so they need no
+  principals file. None carries `metadata.rtcTopologyEnv`: each states the API's default topology
+  config and a tree, which the owner checks. The campaign's replica fault runs manifests 26 and 28
+  while a controller step stops a replica. That step's script,
+  `scripts/hosted-rallar/controller/18-fault-api-replica.sh`, exists and is proven against stubs
+  only; no workflow runs it, and the run script's hook for it, the workflow's restart step and the
+  judge of what a run under it is held to are not built. Not established before a hosted run: that the hosted page honours a seeded `loss` action,
+  and that the hosted API serves the family's room topic over `ws`.
 - Hosted manifests of any other point, and the clock offset a hosted age needs.
 - One histogram across runs: a record covers one run.
 - The bound on a frame's size in the stage: `payloadBytes` is not the envelope. A point that

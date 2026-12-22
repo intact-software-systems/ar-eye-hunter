@@ -1,7 +1,7 @@
 # ALM 1.0: the hosted proof chain, prepared for a go-ahead
 
 Prepared on 2026-12-22 under the maintainer's ruling of that day ("Prepare, ask me again (Recommended)"), as the
-orchestrating session relayed it. That ruling and the three that followed the same day are D1144; section 11 says
+orchestrating session relayed it. That ruling and the seven that followed the same day are D1144; section 11 says
 what each changed here and what has been built since. It covers
 rows 12, 13, 14 and 17 of the 2026-12-18 table in
 [alm-v1-production-readiness.md](alm-v1-production-readiness.md). The session that wrote it started no hosted run,
@@ -341,7 +341,9 @@ The stretch rung, 50 agents as five rooms of ten, is part of criterion 5 ("The s
 and outside this preparation: the materialiser admits one group a manifest, so it needs either that rule changed or
 five runs, and it follows the first rung.
 
-### 4.2 The rung's manifests: not written, and provable locally
+### 4.2 The rung's manifests: as found before they were written
+
+Manifests 26 to 31 now exist (section 11.2). What follows is the finding they were built from.
 
 Ran, in scratch only, with the builder that wrote manifest 25 (`createPublicationWorkloadManifestEntry`): 15 agents,
 one publisher, the room topic, a 500 ms interval, a 300 s window, a 464-byte payload (the Relic motion frame), no
@@ -369,7 +371,9 @@ pinned to 25 entries at `:205-232`), and to the entry code's profile label, whic
   `drop`, `not-ready` and `quota` only.
 - Whether the hosted API serves the family's room topic over `ws` without a declaration.
 
-### 4.3 The hosted fault step: what exists, and a design
+### 4.3 The hosted fault step: what existed, and the design
+
+Item 1 of the design is built (section 11.1); items 2 to 4 are not.
 
 Exists (read):
 
@@ -572,3 +576,117 @@ Not ready, in the order the chain needs them:
 4. The hosted fault step (4.3). Local work for the script and its tests, then a hosted run.
 5. The recorders of section 6. Local work.
 6. A hosted 15-agent delivery pass: none is on record; the rung's first steady-state run over `rtc` is that pass.
+
+## 11. Rulings of 2026-12-22 and what has been built since
+
+Sections 1 to 10 are the preparation as it stood before the rulings. Where they disagree with this section, this
+section holds.
+
+D1144 records eight rulings, each with its question, options and answer word for word. In short: prepare and ask
+again; build first, no hosted run yet; fault 2 on three carriers, 16 runs; the host secret is dropped for the rung;
+the rung's payload is the lane pose, 1,524 bytes (the first answer, 1,867 bytes, rested on a false statement from
+this session and was corrected the same day); topology is the API's defaults, checked at the start, with no key in
+the manifest and so no restart per run; fault 1 on a `live` point passes on the live claim plus a reconnect bound,
+and a run in which no session dropped is void.
+
+Nothing below ran on a host. No workflow was dispatched.
+
+### 11.1 The one-replica fault script (built, proven against stubs)
+
+`scripts/hosted-rallar/controller/18-fault-api-replica.sh`, with
+`packages/tests/hetzner/api-replica-fault-script.test.ts` (ran: 30 tests pass; the whole `packages/tests/hetzner`
+directory passes but the two container-only tests of section 7).
+
+- It stops one API replica unit for a hold, starts it, waits for its own `GET /api/config`, and writes a record:
+  unit, port, hold, `stopMode: graceful`, the stop-requested, stopped, started and healthy times in epoch
+  milliseconds on the api host's clock, and an outcome (`recovered`, `unhealthy`, `interrupted`, `failed`,
+  `refused`).
+- It refuses, before any `systemctl` call, a unit that is not an api replica by name and by the role's list, a
+  record path that is a symbolic link or not a regular file, and a caller that is not root.
+- It refuses, with a record, when a deploy or rollout holds the controller lock, and when any replica is not active.
+- Once it has asked for the stop, every way out that runs a trap starts every replica: an error, a failed health
+  wait, one signal or several, a closed output pipe. Before the stop it starts nothing.
+- Two reviews found twelve and then six defects, each reproduced by a run against stubs before its fix; among the
+  first twelve, a second signal during the restore left the replica down, and an environment variable could make
+  the script stop `postgresql.service`. Each fix has a test that fails without it, with one exception: the guard
+  for a signal that lands as the exit trap begins is argued from a stress run (5 of 100 runs lost a start without
+  it, 0 of 100 with it) and has no deterministic test.
+- `wait_for_url` moved from `05` and `08` into the role file; for those two scripts the calls and their curl
+  arguments are unchanged (ran: byte-identical call logs against stubs for `05`; `08` was not stub-run).
+- Not verified: the script's shell formatting locally (`shfmt` is not installed here; the pull request's
+  Governance Gate passed on the commit); anything against real systemd, a real `flock` held by `08`, or a dropped
+  SSH session. A kill by `SIGKILL`, an out-of-memory kill or a reboot runs no trap: the workflow step of item 3 in
+  4.3 is for those, and is not built.
+
+Corrected from 4.3: `14-run-distributed-recipe.sh` runs on the same machine as the replica units (read: one SSH
+session to `HETZNER_HOST` runs `08` and `14`, runner `:533-737`; no workflow sets the role, so it is `api`). The hook
+needs no second host.
+
+### 11.2 The rung's manifests (built, proven locally)
+
+Manifests 26 to 31 in `apps/rallar-black-box/manifests/hetzner/`: steady state and 10 % seeded loss (seed 7) over
+`rtc`, `ws` and `rtc-with-ws-fallback`; 15 agents, one publisher, 600 frames at 500 ms, the lane pose payload from
+the pinned frame table; no `rtcTopologyEnv`; no principals.
+
+- The topology check uses commands the recipe runtime already had (`http.request`, `assert`); the runner and the
+  control protocol are unchanged. The room's owner reads `topology/config` before any member joins and the run
+  fails unless its five effective fields are the stated ones; after the room is full and before the first frame it
+  reads `topology` and the run fails unless the config is still the stated one and the accepted layout is a tree. A
+  test holds the stated config to the server's own defaults and to `defaults-config.json`.
+- Ran on this container, 15 Chromium agents, in-memory API, the committed manifests: manifest 26, 15 of 15 passed,
+  each of 14 subscribers observed 600 of 600; manifest 31, 15 of 15 passed, 600 of 600, the seeded loss dropped 199
+  copies over RTC, all made up; manifest 26 against an API started with
+  `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE=51`, all 15 failed, the owner at its config assert ("expected `meshMinSize`
+  16, actual 51"), 3.1 s after the run started. Before the payload changed, manifest 30 (`ws`, loss) passed with
+  546 observed and 54 dropped.
+- One point of the local browser spec, `one-room`, now carries the check with a stated `star` (three sessions); ran
+  here: passed. No workflow runs that spec (ran: a search of `.github/workflows` for the family's name finds
+  nothing), so in CI the check is proven by the unit tests of the recipe runtime only.
+- Not run end to end: manifests 27 to 30 at the final payload. Not verified: anything hosted.
+
+Dispatch inputs a rung run needs (read; nothing dispatched): `manifest_path` the manifest, `target_agent_count` 15,
+`agents_per_job` 3, a `room_id` of its own for every run (the default is the fixed `hetzner-headless-room`, and a
+reused room carries its last layout), and `rollout_control_plane` `false` (its default is `true`, the restart the
+topology ruling avoids). A run with `rollout_control_plane` `false` still restarts the API when its `server_timing`
+input differs from what the last rollout left in `/etc/rallar/api-v1.env` (runner `:678-685`); the dispatch does
+not say so up front, and making it say so is not built. After a guidance run of manifest 07 or 09, every rung run
+fails at the owner's config assert until a clearing rollout, as designed.
+
+### 11.3 What a hosted rung run still cannot produce (read)
+
+Found by the review of 11.2 against the campaign document's section 2.4:
+
+- No hosted step computes the family's figures record: the age percentiles, duplicates, admitted against observed
+  and the achieved rate exist only in the local browser spec's path.
+- The hosted control server keeps the last 2,000 events (`02-deploy-controller.sh:238-239`); a rung run logs at
+  least 8,400 arrivals. Duplicates, and the socket-drop events fault 1's rule needs, cannot be read from a hosted
+  run as it is. Not verified: whether the exported `events.jsonl` is trimmed as the in-memory list is.
+- A steady-state run can fail on clock skew alone: the subscriber's age gate requires no unrecorded sample, and a
+  copy stamped after it arrived is unrecorded. Publisher and subscribers are on different runners. The clock
+  offset (3.2) is therefore a prerequisite of the first hosted run, not only of its report.
+- The loss legs over RTC gate 570 of 600; M2's "every admitted frame arrives, once" is gated only by the local
+  spec's code.
+- Fault 1: manifests 26 and 28 unchanged do not judge it. The delivery gate can pass a run that lost frames and
+  fail one that should be judged on reconnect; nothing detects a void run; a stop during setup fails the run for
+  the wrong reason, so the stop must be timed from the window's start, not the run's.
+- Each fault 1 run drops, for 30 s, the sockets of every real user on one production replica; the api host serves
+  the games too.
+
+### 11.4 The operator's poll (ran, for the ruling that dropped the host secret)
+
+The body of `wait_for_state` in `14-run-distributed-recipe.sh`, once a second against a local HTTPS server returning
+a real 15-agent snapshot of 568,002 bytes: 4.0 to 4.4 CPU-seconds in 65 s over three runs, about 6 to 7 % of one
+core of this 4-vCPU container. Not verified: the api host's cores, and the snapshot's size late in a 5-minute
+window.
+
+### 11.5 What remains, in order
+
+1. The clock offset of each agent against the API's clock (3.2), and the age gate's use of it.
+2. A hosted figures and judge step over the exported results and events, with the retention it needs.
+3. Fault 1: a point variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's
+   `always()` restart step, the judge's pass, fail or void.
+4. The recorders of section 6 (replica memory, store row counts).
+5. Manifest 25's principal step and topic declaration (3.1).
+6. The dispatch's statement of whether it will restart the API.
+
+The rung's go-ahead is not due until these exist: decision 13's condition is unchanged.
