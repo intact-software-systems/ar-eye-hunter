@@ -68,6 +68,14 @@ processes and release the run database.
   The PostgreSQL Release Gate runs this proof and uploads its artifacts. Use
   `-- --artifact-dir=/absolute/path --run-id=label` for an explicit artifact location.
 
+- `npm run test:api-v1:black-box:postgres:session-ownership` runs
+  [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts): a session
+  reconnects on another process while its earlier socket is open, on two processes at once, and with a late close of
+  the earlier socket, and a sender on A relays RTC signals to it each time. It states what the live-delivery plan's
+  route view must provide (`plans/active/live-delivery.md`, slice 1) and is no release lane: the stale-socket and
+  simultaneous-reconnect scenarios fail until that view exists, and the delayed-close scenario passes. Every scenario
+  is judged, and `session-ownership-cluster-proof.json` records each socket's signal frames and closes either way.
+
 All commands require an available PostgreSQL server. They use the runner's
 local default connection unless `DATABASE_URL` selects another server.
 The package `check:ts` command type checks these executable entries without
