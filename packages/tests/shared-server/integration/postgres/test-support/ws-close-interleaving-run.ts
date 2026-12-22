@@ -16,6 +16,7 @@ import {
 import type { StateScope } from '@shared/api/state-types.ts';
 
 import { createWorkerHold, type WorkerHold } from '../../../../shared/alm/create-worker-hold.ts';
+import { createTestInboxRowNumbers, type TestInboxRowNumbers } from '../../../rallar-system/app-inbox/test-support/create-test-inbox-row-numbers.ts';
 import { putAuthorisedWsTestTicket } from '../../../rallar-system/client-state/authorised-ws-test-ticket.ts';
 import {
     createRuntimeStatePostgresSql,
@@ -50,6 +51,8 @@ export interface WsCloseInterleavingRun {
     readonly runId: string;
     readonly scope: StateScope;
     readonly authSession: IssuedAuthSession;
+    /** Numbers the run's tickets: one issued later belongs to a newer connection. */
+    readonly ticketRows: TestInboxRowNumbers;
     /** Holds its first mutation transaction once armed: after the held command's read, before its transaction. */
     readonly connecting: PostgresAppInboxWorkerRuntime;
     readonly connectingTrace: PostgresAppInboxWorkerTrace;
@@ -87,6 +90,7 @@ function createWsCloseInterleavingRun(clients: readonly PostgresSql[]): WsCloseI
         runId,
         scope: { applicationId: 'ws-close-interleaving-test', workspaceId: runId },
         authSession: toPostgresRunAuthSession('bob', runId, Date.now()),
+        ticketRows: createTestInboxRowNumbers(),
         connecting: createWorkerRuntime({
             sql: requirePostgresClient(clients, 1),
             serviceId: 'ws-close-interleaving-held',
@@ -125,7 +129,11 @@ export async function writeWsCloseInterleavingConnect(
     const request = {
         authSession: run.authSession,
         generationId: connection.generationId,
-        ticketDigest: await putAuthorisedWsTestTicket(runtime.authSessions, run.authSession, connection.generationId),
+        ticketDigest: await putAuthorisedWsTestTicket(runtime.authSessions, {
+            session: run.authSession,
+            ticket: connection.generationId,
+            generationVersion: run.ticketRows.issueTicketGenerationVersion()
+        }),
         holderId: run.runId,
         traceId: 'trace-ws-close-interleaving',
         input: { ...run.scope, clientInstanceId: connection.clientInstanceId, connectedAtEpochMs: connection.generationStartedAtEpochMs }

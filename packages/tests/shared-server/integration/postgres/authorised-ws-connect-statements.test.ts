@@ -73,7 +73,7 @@ describe('Postgres authorised WebSocket connect statements', () => {
             const worker = createConnectRuntime(sql, 'connect-worker');
             const authSession = toPostgresRunAuthSession('bob', runId, Date.now());
             await enqueuing.authSessions.putSession(authSession);
-            const ticketDigest = await putAuthorisedWsTestTicket(enqueuing.authSessions, authSession);
+            const ticketDigest = await putAuthorisedWsTestTicket(enqueuing.authSessions, { session: authSession, generationVersion: 1 });
 
             const result = await worker.dequeueUntilSettled(enqueuing.client.writeAuthorisedWsClientConnect({
                 authSession,
@@ -192,7 +192,7 @@ async function prepareConnect(
     authSession: IssuedAuthSession
 ): Promise<(holderId: string) => Promise<string | undefined>> {
     await runtime.authSessions.putSession(authSession);
-    const ticketDigest = await putAuthorisedWsTestTicket(runtime.authSessions, authSession);
+    const ticketDigest = await putAuthorisedWsTestTicket(runtime.authSessions, { session: authSession, generationVersion: 1 });
     return async (holderId) => {
         const result = await runtime.runUntilCompletion(() =>
             runtime.client.writeAuthorisedWsClientConnect({

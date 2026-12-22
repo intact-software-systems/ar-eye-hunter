@@ -189,7 +189,7 @@ it('consumes the upgrade ticket in the connect transaction so a replayed ticket 
     await authSessions.putSession(authSession);
     const database = createAppInboxTestDatabase(queue, results, { runtimeRepository });
     const service = createAuthorisedWsService({ database, queue, reader, results, runtimeRepository });
-    const ticketDigest = await putAuthorisedWsTestTicket(authSessions, authSession);
+    const ticketDigest = await putAuthorisedWsTestTicket(authSessions, { session: authSession, generationVersion: 1 });
 
     const connects = [
         service.writeAuthorisedWsClientConnect({
@@ -238,7 +238,7 @@ it('records a completed connect under the holder its command names, and under no
 
     const connected = await connectAuthorisedWs({ queue, reader, service }, {
         ...connectInput,
-        ticketDigest: await putAuthorisedWsTestTicket(authSessions, authSession)
+        ticketDigest: await putAuthorisedWsTestTicket(authSessions, { session: authSession, generationVersion: 1 })
     });
 
     expect(connected.right?.status).toBe('ok');
@@ -264,7 +264,7 @@ it('records the enqueuing process as holder when another server\'s worker runs t
     const pending = enqueuing.writeAuthorisedWsClientConnect({
         authSession,
         generationId: 'generation-elsewhere',
-        ticketDigest: await putAuthorisedWsTestTicket(authSessions, authSession),
+        ticketDigest: await putAuthorisedWsTestTicket(authSessions, { session: authSession, generationVersion: 1 }),
         holderId: TEST_WS_CONNECTION_HOLDER_ID,
         traceId: CONNECT_TRACE_ID
     });
@@ -290,7 +290,7 @@ it('answers a connect whose holder holds no live lease inactive, spending its ti
         readHolderLeases: async (holderIds) => holderIds.map((holderId) => toTestWsConnectionHolderLease(holderId, 'lapsed'))
     };
     const service = createAuthorisedWsService({ database, queue, reader, results, runtimeRepository, holderLeases });
-    const ticketDigest = await putAuthorisedWsTestTicket(authSessions, authSession);
+    const ticketDigest = await putAuthorisedWsTestTicket(authSessions, { session: authSession, generationVersion: 1 });
 
     const fenced = await connectAuthorisedWs({ queue, reader, service }, { authSession, generationId: 'generation-fenced', ticketDigest });
     const again = await connectAuthorisedWs({ queue, reader, service }, { authSession, generationId: 'generation-again', ticketDigest });
@@ -302,7 +302,7 @@ it('answers a connect whose holder holds no live lease inactive, spending its ti
     expect(await readHeldConnections(runtimeRepository, TEST_WS_CONNECTION_HOLDER_ID)).toEqual([]);
 });
 
-it('records the holder of every completed connect, also one that replaces a generation whose start is later', async () => {
+it('records the holder of every completed connect, also one whose later ticket replaces a generation with a later start', async () => {
     const queue = new TestResourceInbox();
     const reader = new InboxQueueReader(queue, { newLaneConcurrency: 1 });
     const results = new TestResourceInboxResults();
@@ -317,13 +317,13 @@ it('records the holder of every completed connect, also one that replaces a gene
     const later = await connectAuthorisedWs({ queue, reader, service }, {
         authSession,
         generationId: 'generation-later',
-        ticketDigest: await putAuthorisedWsTestTicket(authSessions, authSession, 'later-ticket'),
+        ticketDigest: await putAuthorisedWsTestTicket(authSessions, { session: authSession, ticket: 'later-ticket', generationVersion: 1 }),
         input: { ...AUDIENCE_SCOPE, connectedAtEpochMs: now }
     });
     const earlier = await connectAuthorisedWs({ queue, reader, service }, {
         authSession,
         generationId: 'generation-earlier',
-        ticketDigest: await putAuthorisedWsTestTicket(authSessions, authSession, 'earlier-ticket'),
+        ticketDigest: await putAuthorisedWsTestTicket(authSessions, { session: authSession, ticket: 'earlier-ticket', generationVersion: 2 }),
         input: { ...AUDIENCE_SCOPE, connectedAtEpochMs: now - 10_000 }
     });
 
@@ -420,7 +420,7 @@ it('assembles and validates no audience group snapshot: the connect read decodes
     const database = createAppInboxTestDatabase(queue, results, { runtimeRepository });
     const service = createAuthorisedWsService({ database, queue, reader, results, runtimeRepository });
     groupSnapshotValidationCounts.clear();
-    const ticketDigest = await putAuthorisedWsTestTicket(authSessions, authSession);
+    const ticketDigest = await putAuthorisedWsTestTicket(authSessions, { session: authSession, generationVersion: 1 });
     runtimeRepository.readNamespaces.clear();
 
     const connected = await connectAuthorisedWs({ queue, reader, service }, {
@@ -452,7 +452,7 @@ it('asserts the connect read in its computation and in the recompute that valida
     const connected = await connectAuthorisedWs({ queue, reader, service }, {
         authSession,
         generationId: 'generation-read-assertions',
-        ticketDigest: await putAuthorisedWsTestTicket(authSessions, authSession),
+        ticketDigest: await putAuthorisedWsTestTicket(authSessions, { session: authSession, generationVersion: 1 }),
         input: AUDIENCE_SCOPE
     });
 
@@ -473,7 +473,7 @@ it('ends an authorised websocket session whose login was logged out before its s
     const connectInput = { authSession, generationId: 'generation-1', input: AUDIENCE_SCOPE } as const;
     await connectAuthorisedWs({ queue, reader, service }, {
         ...connectInput,
-        ticketDigest: await putAuthorisedWsTestTicket(authSessions, authSession)
+        ticketDigest: await putAuthorisedWsTestTicket(authSessions, { session: authSession, generationVersion: 1 })
     });
     await authSessions.deleteSession(authSession);
 
@@ -505,7 +505,7 @@ it('serves an authorised websocket disconnect after its own connect behind a bac
         backlogConnects.push(service.writeAuthorisedWsClientConnect({
             authSession: session,
             generationId: 'generation-1',
-            ticketDigest: await putAuthorisedWsTestTicket(authSessions, session),
+            ticketDigest: await putAuthorisedWsTestTicket(authSessions, { session, generationVersion: 1 }),
             holderId: TEST_WS_CONNECTION_HOLDER_ID,
             traceId: CONNECT_TRACE_ID
         }));
@@ -513,7 +513,7 @@ it('serves an authorised websocket disconnect after its own connect behind a bac
     const closingConnect = { authSession: closing, generationId: 'generation-1' } as const;
     const closingConnected = service.writeAuthorisedWsClientConnect({
         ...closingConnect,
-        ticketDigest: await putAuthorisedWsTestTicket(authSessions, closing),
+        ticketDigest: await putAuthorisedWsTestTicket(authSessions, { session: closing, generationVersion: 1 }),
         holderId: TEST_WS_CONNECTION_HOLDER_ID,
         traceId: CONNECT_TRACE_ID
     });
@@ -568,7 +568,7 @@ it('processes authorised websocket connects in the requested state scope', async
     const connected = await connectAuthorisedWs({ queue, reader, service }, {
         authSession,
         generationId: 'generation-admin',
-        ticketDigest: await putAuthorisedWsTestTicket(new AuthSessionRepository(runtimeRepository), authSession),
+        ticketDigest: await putAuthorisedWsTestTicket(new AuthSessionRepository(runtimeRepository), { session: authSession, generationVersion: 1 }),
         input: {
             applicationId: 'ar-eye-hunter',
             workspaceId: 'default',
@@ -619,7 +619,7 @@ it('processes authorised websocket connects independently per state scope', asyn
     const defaultConnect = await connectAuthorisedWs({ queue, reader, service }, {
         authSession,
         generationId: 'generation-default',
-        ticketDigest: await putAuthorisedWsTestTicket(authSessions, authSession, 'default-ticket'),
+        ticketDigest: await putAuthorisedWsTestTicket(authSessions, { session: authSession, ticket: 'default-ticket', generationVersion: 1 }),
         input: {
             applicationId: 'rallar-server',
             workspaceId: 'default'
@@ -628,7 +628,7 @@ it('processes authorised websocket connects independently per state scope', asyn
     const scopedConnect = await connectAuthorisedWs({ queue, reader, service }, {
         authSession,
         generationId: 'generation-scoped',
-        ticketDigest: await putAuthorisedWsTestTicket(authSessions, authSession, 'scoped-ticket'),
+        ticketDigest: await putAuthorisedWsTestTicket(authSessions, { session: authSession, ticket: 'scoped-ticket', generationVersion: 2 }),
         input: {
             applicationId: 'ar-eye-hunter',
             workspaceId: 'default'
@@ -677,7 +677,7 @@ it(
         } as const;
         await connectAuthorisedWs({ queue, reader, service }, {
             ...connectInput,
-            ticketDigest: await putAuthorisedWsTestTicket(new AuthSessionRepository(runtimeRepository), authSession)
+            ticketDigest: await putAuthorisedWsTestTicket(new AuthSessionRepository(runtimeRepository), { session: authSession, generationVersion: 1 })
         });
         const disconnected = await drainAuthorisedWsEntry({ queue, reader, results }, () =>
             service.enqueueAuthorisedWsClientDisconnect({
@@ -803,7 +803,7 @@ async function createReleaseFixture(): Promise<ReleaseFixture> {
             const input = { authSession, generationId, input: AUDIENCE_SCOPE } as const;
             const connected = await connectAuthorisedWs({ queue, reader, service }, {
                 ...input,
-                ticketDigest: await putAuthorisedWsTestTicket(authSessions, authSession, `${generationId}-ticket`)
+                ticketDigest: await putAuthorisedWsTestTicket(authSessions, { session: authSession, ticket: `${generationId}-ticket`, generationVersion: 1 })
             });
             expect(connected.right?.status).toBe('ok');
             return toAuthorisedWsClientConnection(input);

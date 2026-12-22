@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
+import { WS_AUTH_TICKETS_NAMESPACE } from '@shared-server/rallar-system/auth/persistence/auth-storage-keys.ts';
 import type { ClientStateWritten } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
 import { toAuthenticatedClientMutationContextId } from '@shared-server/rallar-system/client-state/inbox/authenticated-client-mutation-ingress.ts';
-import type { ClientSession } from '@shared/api/client-types.ts';
+import type { ClientEvent, ClientSession } from '@shared/api/client-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import type { Either } from '@shared/resilience/Either.ts';
 
 import {
@@ -23,15 +25,18 @@ import {
 const SCOPE: StateScope = { applicationId: 'ar-eye-hunter', workspaceId: 'default' };
 
 // One browser session opens connection A and then connection B. A's ticket was issued by inbox row 11 and B's by the
-// later row 12, so B is the newer connection whatever order the two connects are enqueued or committed in.
+// later row 12, so B is the newer connection whatever order the two connects are enqueued or committed in. The clocks
+// disagree with the numbers: A's process says A started after B.
 const A_TICKET_ROW = 11;
 const B_TICKET_ROW = 12;
+const A_START_OFFSET_MS = 10;
+const B_START_OFFSET_MS = 0;
 
 describe('connection generations of one session through the AppInbox', () => {
     it('LATE: keeps B current when A\'s connect commits after B\'s', async () => {
         const harness = await createHarness();
-        const a = closeFacts(harness.authSession, 'generation-a', 0);
-        const b = closeFacts(harness.authSession, 'generation-b', 10);
+        const a = closeFacts(harness.authSession, 'generation-a', A_START_OFFSET_MS);
+        const b = closeFacts(harness.authSession, 'generation-b', B_START_OFFSET_MS);
         const connectA = await harness.startAuthorisedWsConnect({ ...a, ticketGenerationVersion: A_TICKET_ROW });
         await delayEntry(harness.queue, connectA);
         await harness.startAuthorisedWsConnect({ ...b, ticketGenerationVersion: B_TICKET_ROW });
@@ -55,8 +60,8 @@ describe('connection generations of one session through the AppInbox', () => {
 
     it('FROZEN: keeps B current when A\'s connect is enqueued only after B committed', async () => {
         const harness = await createHarness();
-        const a = closeFacts(harness.authSession, 'generation-a', 0);
-        const b = closeFacts(harness.authSession, 'generation-b', 10);
+        const a = closeFacts(harness.authSession, 'generation-a', A_START_OFFSET_MS);
+        const b = closeFacts(harness.authSession, 'generation-b', B_START_OFFSET_MS);
         await harness.startAuthorisedWsConnect({ ...b, ticketGenerationVersion: B_TICKET_ROW });
         await dequeueNext(harness.reader);
 
@@ -71,22 +76,23 @@ describe('connection generations of one session through the AppInbox', () => {
         });
     });
 
-    it('consumes the superseded connect\'s ticket and records no holder for it', async () => {
+    it('writes nothing for a superseded connect but its ticket\'s consumption', async () => {
         const harness = await createHarness();
-        const a = closeFacts(harness.authSession, 'generation-a', 0);
-        const b = closeFacts(harness.authSession, 'generation-b', 10);
+        const a = closeFacts(harness.authSession, 'generation-a', A_START_OFFSET_MS);
+        const b = closeFacts(harness.authSession, 'generation-b', B_START_OFFSET_MS);
         await harness.startAuthorisedWsConnect({ ...b, ticketGenerationVersion: B_TICKET_ROW });
         await dequeueNext(harness.reader);
+        const afterB = await readWrittenRows(harness);
+
         await harness.startAuthorisedWsConnect({ ...a, ticketGenerationVersion: A_TICKET_ROW });
+        expect(await harness.runtimeRepository.findAllEntries(WS_AUTH_TICKETS_NAMESPACE)).toHaveLength(1);
         await dequeueNext(harness.reader);
 
-        expect(await harness.runtimeRepository.findAllEntries('auth-sessions:ws-tickets')).toEqual([]);
-        expect(
-            await harness.clientState.connectionHolders.readGenerationRecord({
-                sessionId: harness.authSession.sessionId,
-                generationId: 'generation-a'
-            })
-        ).toBeNull();
+        // Client rows, lifecycle guard, holder record, ticket, events and outbox: exactly what B's connect left.
+        expect(await readWrittenRows(harness)).toEqual(afterB);
+        expect(await harness.runtimeRepository.findAllEntries(WS_AUTH_TICKETS_NAMESPACE)).toEqual([]);
+        expect(afterB.events).toHaveLength(1);
+        expect(afterB.outbox.size).toBeGreaterThan(0);
     });
 });
 
@@ -94,7 +100,7 @@ describe('a WebSocket ticket row without a generation version', () => {
     it('fails its connect in one attempt, as any malformed row does, and writes nothing', async () => {
         const harness = await createHarness();
         await harness.startAuthorisedWsConnect(closeFacts(harness.authSession, 'generation-unnumbered', 0));
-        const [storageKey, stored] = [...harness.runtimeRepository.data].find(([key]) => key.includes('ws-tickets'))!;
+        const [storageKey, stored] = [...harness.runtimeRepository.data].find(([key]) => key.includes(WS_AUTH_TICKETS_NAMESPACE))!;
         const { generationVersion: _generationVersion, ...unnumbered } = JSON.parse(stored.value);
         harness.runtimeRepository.data.set(storageKey, { ...stored, value: JSON.stringify(unnumbered) });
         const beforeConnect = new Map(harness.runtimeRepository.data);
@@ -127,27 +133,45 @@ describe('an HTTP connect\'s generation version through the AppInbox', () => {
         const b = closeFacts(harness.authSession, 'generation-b', 10);
         await harness.startAuthorisedWsConnect({ ...b, ticketGenerationVersion: 1_000 });
         await dequeueNext(harness.reader);
+        const afterB = await readWrittenRows(harness);
 
         const written = await connectOverHttp(harness, 'http-generation');
 
         expect(written.right?.result.event).toBeNull();
+        expect(await readWrittenRows(harness)).toEqual(afterB);
         expect(await readStoredSession(harness)).toMatchObject({ generationId: 'generation-b', generationVersion: 1_000 });
     });
 
     it('replaces a generation numbered lower than its own row, with no start instant of its own', async () => {
         const harness = await createHarness();
         const olderHttp = await connectOverHttp(harness, 'http-generation-1');
-        const olderVersion = (await readStoredSession(harness))!.generationVersion;
 
         const written = await connectOverHttp(harness, 'http-generation-2');
 
         expect(olderHttp.right?.result.event?.eventType).toBe('session-connected');
         expect(written.right?.result.event?.eventType).toBe('session-connected');
-        const stored = await readStoredSession(harness);
-        expect(stored).toMatchObject({ generationId: 'http-generation-2', status: 'active' });
-        expect(stored!.generationVersion).toBeGreaterThan(olderVersion);
+        expect(await readStoredSession(harness)).toMatchObject({
+            generationId: 'http-generation-2',
+            generationVersion: 2,
+            status: 'active'
+        });
     });
 });
+
+interface WrittenRows {
+    readonly runtime: ReadonlyMap<string, unknown>;
+    readonly events: readonly ClientEvent[];
+    readonly outbox: ReadonlyMap<string, ResourceEntry>;
+}
+
+/** Every row the harness's committed transactions stored outside the inbox itself. */
+async function readWrittenRows(harness: AppInboxWsCloseHarness): Promise<WrittenRows> {
+    return {
+        runtime: new Map(harness.runtimeRepository.data),
+        events: await harness.clientState.listEvents({ ...SCOPE, principalId: harness.authSession.clientId }),
+        outbox: new Map(harness.outboxEntries)
+    };
+}
 
 async function readStoredSession(harness: AppInboxWsCloseHarness): Promise<ClientSession | undefined> {
     return await harness.clients.findSession({

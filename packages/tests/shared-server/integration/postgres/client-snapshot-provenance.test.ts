@@ -90,7 +90,7 @@ describe('Postgres client snapshot provenance transaction', () => {
                     trace: createPostgresAppInboxWorkerTrace()
                 });
                 await runtime.authSessions.putSession(authSession);
-                const ticketDigest = await putAuthorisedWsTestTicket(runtime.authSessions, authSession);
+                const ticketDigest = await putAuthorisedWsTestTicket(runtime.authSessions, { session: authSession, generationVersion: 1 });
                 const result = await runtime.runUntilCompletion(() =>
                     runtime.client.writeAuthorisedWsClientConnect({
                         authSession,
