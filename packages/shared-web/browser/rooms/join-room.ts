@@ -340,6 +340,7 @@ async function disconnectRoomSession(
         }
     }, toRallarCommandOptions(options)).run();
     fence.assertCurrent(context);
+    input.stateStore.departRoom(roomRef);
     if (source) {
         const minRevision = sourceBeforeDisconnect && sourceSession
             ? sourceBeforeDisconnect.causalRevision.presenceRevision + 1

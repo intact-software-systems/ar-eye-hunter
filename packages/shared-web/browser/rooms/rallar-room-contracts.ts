@@ -71,6 +71,18 @@ export interface RallarRoomState {
     readonly members: readonly RallarRoomMember[];
 }
 
+/**
+ * How a restore of this page's presence in one entered room ended after its socket was replaced or its presence
+ * expired: `restored`; `retrying`, after a failure that may pass; `failed`, until the socket is next replaced; or
+ * `ended`, when the room no longer lists this member, so the page no longer returns to it.
+ */
+export interface RallarRoomPresenceRestoreEvent {
+    readonly roomRef: GroupRef;
+    readonly status: 'restored' | 'retrying' | 'failed' | 'ended';
+    /** The failure a `retrying` or `failed` restore met. */
+    readonly error: Error | undefined;
+}
+
 export interface RallarRoomPresenceWaitOptions extends RallarScopedOperationOptions {
     readonly expect?: RallarReadinessExpectation;
     readonly timeoutMs?: number;

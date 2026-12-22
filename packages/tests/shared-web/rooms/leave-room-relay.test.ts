@@ -273,6 +273,7 @@ function createLeaveRoomHarness(input: LeaveRoomHarnessInput): LeaveRoomHarness 
             stateStore: {
                 findGroupSnapshot: () => snapshot,
                 resolveCurrentRoomRef: () => ROOM_REF,
+                departRoom: () => {},
                 clearCurrentRoomIfMatches: () => {
                     clearedCurrent = true;
                 },

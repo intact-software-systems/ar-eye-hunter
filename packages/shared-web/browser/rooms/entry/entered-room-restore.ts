@@ -12,9 +12,9 @@ import { ApiHttpError } from '../../api/http-error.ts';
 import { isRetryableApiViewFailure } from '../../api/read-api-view.ts';
 import { toAuthSessionKey } from '../../auth/to-auth-session-key.ts';
 import type { ApiMiddleware } from '../../rallar-connection-facade.ts';
-import type { RallarWsLifecycleKind } from '../../rallar-realtime-facade.ts';
 import { readStateGroupSnapshot } from '../../state-read/point-read.ts';
 import type { CreateBrowserRallarRoomsInput } from '../browser-rallar-rooms.ts';
+import type { RallarRoomPresenceRestoreEvent } from '../rallar-room-contracts.ts';
 import {
     toRoomPresenceLeaseExpiresAtEpochMs,
     type GroupRef,
@@ -25,7 +25,6 @@ import { captureRoomSession } from '../room-session-fence.ts';
 import {
     isActiveMember,
     isConfirmedPresence,
-    needsPresenceRestore,
     readRestoreSnapshot,
     RestoredPresenceExpiredError,
     sendPresenceReconnect,
@@ -33,7 +32,13 @@ import {
     type PresenceRestore
 } from './presence-reconnect.ts';
 
-export namespace SelectedRoomRecovery {
+export namespace EnteredRoomRestore {
+    /** The page's socket as a restore sees it: not ready while closed or while a room change runs. */
+    export interface Socket {
+        readonly epoch: number;
+        readonly ready: boolean;
+    }
+
     export interface Input
         extends
             Pick<
@@ -42,142 +47,124 @@ export namespace SelectedRoomRecovery {
             > {
         readonly timers: Timers;
         readonly newPresenceGenerationId: () => string;
-        selected(): GroupRef | undefined;
+        readonly socket: () => Socket;
+        readonly isEntered: () => boolean;
+        readonly depart: (room: GroupRef) => void;
+        readonly publish: (event: RallarRoomPresenceRestoreEvent) => void;
     }
 }
 
-/** Restores expired or disconnected presence only in the same explicitly selected room. */
-export class SelectedRoomRecovery {
-    private readonly input: SelectedRoomRecovery.Input;
+/** Restores this page's presence in one entered room, over one socket. */
+export class EnteredRoomRestore {
+    private readonly input: EnteredRoomRestore.Input;
+    private readonly room: GroupRef;
+    private readonly epoch: number;
     private readonly retries = new FailureBackoff({ baseMs: 1_000, maxMs: 30_000 });
-    private interrupted?: GroupRef;
-    private socketEpoch = 0;
-    private socketOpen = false;
-    private changing = 0;
+    private requested = false;
     private pending?: { owner: string; settled: Promise<void>; };
     private cancelRetry?: () => void;
     // A lost PUT receipt is not evidence that presence was never committed.
     private unconfirmed?: PresenceReconnect;
 
-    constructor(input: SelectedRoomRecovery.Input) {
+    constructor(room: GroupRef, input: EnteredRoomRestore.Input) {
+        this.room = room;
         this.input = input;
+        this.epoch = input.socket().epoch;
     }
 
-    observePresence(snapshot: GroupSnapshot | undefined, context: ApiMiddleware): void {
-        const room = this.input.selected();
-        const window = context.serverTime.readWindow().right;
-        if (!this.socketOpen || this.changing || !room || !window) {
-            return;
-        }
-        const session = this.input.requireSession();
-        const connectionGenerationId = context.middleware.ownWsConnectionGeneration.readKnown();
+    /** Asks for a restore, which starts once the socket is ready. */
+    request(): void {
+        this.requested = true;
+        this.resume();
+    }
+
+    resume(): void {
+        const socket = this.input.socket();
         if (
-            needsPresenceRestore({ room, session, snapshot, nowEpochMs: window.latestEpochMs, connectionGenerationId })
-        ) {
-            this.interrupted = room;
-            this.resume();
-        }
-    }
-
-    onSocket(kind: RallarWsLifecycleKind): void {
-        if (kind === 'close' || kind === 'disconnected') {
-            this.socketOpen = false;
-            this.socketEpoch++;
-            this.unconfirmed = undefined;
-            this.pending = undefined;
-            this.cancelRetry?.();
-            this.cancelRetry = undefined;
-            this.retries.recordSuccess();
-            this.interrupted = kind === 'close' ? this.input.selected() : undefined;
-        }
-        if (kind === 'open' || kind === 'connected') {
-            this.socketOpen = true;
-            this.resume();
-        }
-    }
-
-    async changeRoom<T>(operation: () => Promise<T>): Promise<T> {
-        this.changing++;
-        try {
-            // Finish any issued presence write before the departure reads the old generation.
-            if (this.pending) {
-                const fence = captureRoomSession(this.input.requireSession, undefined);
-                if (this.pending.owner === toAuthSessionKey(fence.session)) {
-                    await this.pending.settled;
-                    fence.assertCurrent();
-                }
-            }
-            this.discardObsoletePresence();
-            const unresolved = this.unconfirmed;
-            if (unresolved && unresolved.room === this.input.selected()) {
-                await this.confirmPresence(unresolved);
-            }
-            return await operation();
-        }
-        finally {
-            this.changing--;
-            this.resume();
-        }
-    }
-
-    private resume(): void {
-        const room = this.interrupted;
-        if (
-            !this.socketOpen || this.changing || this.pending || this.cancelRetry || !room ||
-            this.input.selected() !== room
+            !this.requested || !socket.ready || socket.epoch !== this.epoch || this.pending || this.cancelRetry ||
+            !this.input.isEntered()
         ) {
             return;
         }
-        this.interrupted = undefined;
-        const epoch = this.socketEpoch;
+        this.requested = false;
         const owner = toAuthSessionKey(this.input.requireSession());
-        const settled: Promise<void> = this.restore(room, epoch).then(
-            () => this.retries.recordSuccess(),
-            (error) => this.restoreFailed(room, epoch, toError(error))
+        const settled: Promise<void> = this.restore().then(
+            (outcome) => this.settleRestore(outcome),
+            (error) => this.restoreFailed(toError(error))
         ).finally(() => {
-            if (this.pending?.settled === settled) {
-                this.pending = undefined;
-                this.resume();
-            }
+            this.pending = undefined;
+            this.resume();
         });
         this.pending = { owner, settled };
     }
 
-    /** A transient failure keeps the same socket's selection armed for a backoff retry. */
-    private restoreFailed(room: GroupRef, epoch: number, error: Error): void {
-        if (this.input.selected() !== room || epoch !== this.socketEpoch) {
+    cancel(): void {
+        this.cancelRetry?.();
+        this.cancelRetry = undefined;
+        this.requested = false;
+        this.unconfirmed = undefined;
+    }
+
+    /** The attempt this session has in flight, if any; it settles without rejecting. */
+    readPending(owner: string): Promise<void> | undefined {
+        return this.pending?.owner === owner ? this.pending.settled : undefined;
+    }
+
+    /** Resolves a write whose reply was lost, so a departure names the presence generation the server holds. */
+    async confirmUnresolved(): Promise<void> {
+        this.discardObsoletePresence();
+        if (this.unconfirmed) {
+            await this.confirmPresence(this.unconfirmed);
+        }
+    }
+
+    private settleRestore(outcome: 'restored' | 'ended'): void {
+        this.retries.recordSuccess();
+        if (outcome === 'ended') {
+            this.input.depart(this.room);
+        }
+        this.publish(outcome, undefined);
+    }
+
+    /** A transient failure keeps the room requested for a backoff retry on the same socket. */
+    private restoreFailed(error: Error): void {
+        if (!this.isCurrent()) {
             return;
         }
-        console.warn('Selected room presence recovery failed', error);
+        console.warn('Room presence restore failed', error);
         if (!isRetryableApiViewFailure(error)) {
+            this.publish('failed', error);
             return;
         }
-        this.interrupted = room;
-        const retryAtMs = this.retries.recordFailure(this.input.timers.nowMs());
+        this.requested = true;
+        const nowMs = this.input.timers.nowMs();
         this.cancelRetry = this.input.timers.schedule(() => {
             this.cancelRetry = undefined;
             this.resume();
-        }, retryAtMs - this.input.timers.nowMs());
+        }, this.retries.recordFailure(nowMs) - nowMs);
+        this.publish('retrying', error);
     }
 
-    private async restore(room: GroupRef, epoch: number): Promise<void> {
+    private publish(status: RallarRoomPresenceRestoreEvent['status'], error: Error | undefined): void {
+        this.input.publish({ roomRef: { ...this.room }, status, error });
+    }
+
+    private async restore(): Promise<'restored' | 'ended'> {
+        const { room, epoch } = this;
         const fence = captureRoomSession(this.input.requireSession, undefined);
         const context = await this.input.connect();
         const restore: PresenceRestore = { room, scope: toStateScope(room), epoch, fence, context };
         this.assertCurrent(restore);
         this.discardObsoletePresence();
         if (this.unconfirmed) {
-            await this.confirmPresence(this.unconfirmed);
-            return;
+            return await this.confirmPresence(this.unconfirmed);
         }
-        const { connectionGenerationId, snapshot } = await readRestoreSnapshot(
-            restore,
-            () => this.assertCurrent(restore)
-        );
+        const read = await readRestoreSnapshot(restore, () => this.assertCurrent(restore));
         this.assertCurrent(restore);
-        if (!isActiveMember(snapshot, fence.session)) {
-            return;
+        if (!read || !isActiveMember(read.snapshot, fence.session)) {
+            return 'ended';
         }
+        const { connectionGenerationId, snapshot } = read;
         const latestEpochMs = readBrowserServerExpiryEpochMs(restore.context.serverTime);
         if (
             snapshot.activeSessions.some((row) =>
@@ -187,12 +174,15 @@ export class SelectedRoomRecovery {
             )
         ) {
             await this.accept(restore, snapshot);
-            return;
+            return 'restored';
         }
-        await this.reconnect(restore, connectionGenerationId);
+        return await this.reconnect(restore, connectionGenerationId);
     }
 
-    private async reconnect(restore: PresenceRestore, connectionGenerationId: string): Promise<void> {
+    private async reconnect(
+        restore: PresenceRestore,
+        connectionGenerationId: string
+    ): Promise<'restored' | 'ended'> {
         const { room, fence } = restore;
         const generationId = this.input.newPresenceGenerationId();
         const publicationKey = await this.input.readPublicationKey();
@@ -231,6 +221,7 @@ export class SelectedRoomRecovery {
         };
         try {
             await this.sendPresence(reconnect);
+            return 'restored';
         }
         catch (error) {
             this.assertCurrent(restore);
@@ -241,7 +232,7 @@ export class SelectedRoomRecovery {
                 throw error;
             }
             this.unconfirmed = reconnect;
-            await this.confirmPresence(reconnect);
+            return await this.confirmPresence(reconnect);
         }
     }
 
@@ -254,8 +245,9 @@ export class SelectedRoomRecovery {
     }
 
     /** Resolve the original PUT before departure uses the recovered generation. */
-    private async confirmPresence(reconnect: PresenceReconnect): Promise<void> {
+    private async confirmPresence(reconnect: PresenceReconnect): Promise<'restored' | 'ended'> {
         const { room, fence } = reconnect;
+        let outcome: 'restored' | 'ended' = 'restored';
         this.assertCurrent(reconnect);
         try {
             const { snapshot } = await new Command(
@@ -272,6 +264,9 @@ export class SelectedRoomRecovery {
             else if (isActiveMember(snapshot, fence.session)) {
                 await this.sendPresence(reconnect);
             }
+            else {
+                outcome = 'ended';
+            }
         }
         catch (error) {
             if (error instanceof RestoredPresenceExpiredError && this.unconfirmed === reconnect) {
@@ -280,11 +275,13 @@ export class SelectedRoomRecovery {
             if (!(error instanceof ApiHttpError && (error.status === 403 || error.status === 404))) {
                 throw error;
             }
+            outcome = 'ended';
         }
         this.assertCurrent(reconnect);
         if (this.unconfirmed === reconnect) {
             this.unconfirmed = undefined;
         }
+        return outcome;
     }
 
     private async accept(restore: PresenceRestore, snapshot: GroupSnapshot): Promise<void> {
@@ -302,7 +299,7 @@ export class SelectedRoomRecovery {
         const unresolved = this.unconfirmed;
         if (
             unresolved && (
-                unresolved.room !== this.input.selected() || unresolved.epoch !== this.socketEpoch ||
+                !this.isCurrent() ||
                 toAuthSessionKey(unresolved.fence.session) !== toAuthSessionKey(this.input.requireSession())
             )
         ) {
@@ -310,10 +307,14 @@ export class SelectedRoomRecovery {
         }
     }
 
+    private isCurrent(): boolean {
+        return this.input.isEntered() && this.input.socket().epoch === this.epoch;
+    }
+
     private assertCurrent(restore: PresenceRestore): void {
         restore.fence.assertCurrent(restore.context);
-        if (this.input.selected() !== restore.room || restore.epoch !== this.socketEpoch) {
-            throw new DOMException('Socket or room selection changed', 'AbortError');
+        if (!this.isCurrent()) {
+            throw new DOMException('Socket or room entry changed', 'AbortError');
         }
     }
 }

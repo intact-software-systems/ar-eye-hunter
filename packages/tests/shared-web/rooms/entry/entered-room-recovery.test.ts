@@ -8,7 +8,8 @@ import { createDefaultBrowserServerClockFixture } from '../../connection/browser
 
 import { decodeJsonWireText } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
-import { SelectedRoomRecovery } from '@shared-web/browser/rooms/entry/selected-room-recovery.ts';
+import { EnteredRoomRecovery } from '@shared-web/browser/rooms/entry/entered-room-recovery.ts';
+import type { RallarRoomPresenceRestoreEvent } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { RallarGroupPresencePolicy } from '@shared-web/browser/session/group-presence-policy.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
@@ -41,11 +42,18 @@ function fixture(groupPresence?: RallarGroupPresencePolicy) {
         session: { clientId: 'watcher', sessionId: 'watcher' },
         middleware: { heartbeat: { groupPresence } }
     });
-    let selected: GroupRef | undefined = room;
+    let entered: readonly GroupRef[] = [room];
+    let cached: readonly GroupSnapshot[] = [];
     let session = ctx.session;
     const adopted: GroupSnapshot[] = [];
-    const owner = new SelectedRoomRecovery({
-        selected: () => selected,
+    const restores: RallarRoomPresenceRestoreEvent[] = [];
+    const owner = new EnteredRoomRecovery({
+        selected: () => entered.at(-1),
+        entered: () => entered,
+        depart: (left) => {
+            entered = entered.filter((candidate) => candidate !== left);
+        },
+        findSnapshot: (wanted) => cached.find((candidate) => candidate.group.groupId === wanted.groupId),
         timers,
         newPresenceGenerationId: () => crypto.randomUUID(),
         requireSession: () => session,
@@ -57,8 +65,26 @@ function fixture(groupPresence?: RallarGroupPresencePolicy) {
             adopted.push(...input.groups);
         }
     });
+    owner.onRestore((event) => {
+        restores.push(event);
+    });
     return {
         owner,
+        restores,
+        get entered() {
+            return entered;
+        },
+        enter(...rooms: readonly GroupRef[]) {
+            entered = rooms;
+        },
+        observe(...snapshots: readonly GroupSnapshot[]) {
+            cached = snapshots;
+            owner.observePresence(ctx);
+        },
+        observeRooms(...snapshots: readonly GroupSnapshot[]) {
+            cached = snapshots;
+            owner.observeRooms(session);
+        },
         get context() {
             return ctx;
         },
@@ -66,7 +92,7 @@ function fixture(groupPresence?: RallarGroupPresencePolicy) {
         serverTime,
         timers,
         select(ref: GroupRef | undefined) {
-            selected = ref;
+            entered = ref ? [ref] : [];
         },
         logout() {
             session = { ...session, sessionId: 'replacement' };
@@ -196,7 +222,7 @@ it('restores an authorized selected room after silent expiry without a socket-cl
         });
     });
     test.owner.onSocket('connected');
-    test.owner.observePresence(snapshot, test.context);
+    test.observe(snapshot);
     await test.owner.changeRoom(async () => {});
     expect(methods).toEqual(['GET', 'PUT']);
     expect(test.adopted.at(-1)?.activeSessions.some((row) => row.principalId === 'watcher')).toBe(true);
@@ -231,7 +257,7 @@ it.each(['delayed receipt', 'lost receipt', 'expired rejection'] as const)('reso
         });
     });
     test.owner.onSocket('connected');
-    test.owner.observePresence(snapshot, test.context);
+    test.observe(snapshot);
     await issued.promise;
     await test.timers.advance(8_000);
     release.resolve();
@@ -269,7 +295,7 @@ it('aborts a stalled presence write at the configured deadline without adopting 
         });
     });
     test.owner.onSocket('connected');
-    test.owner.observePresence(snapshot, test.context);
+    test.observe(snapshot);
     await aborted.promise;
     test.select(undefined);
     await test.owner.changeRoom(async () => {});
@@ -310,7 +336,7 @@ it.each(['selection', 'session'] as const)('does not let an unresolved receipt b
         });
     });
     test.owner.onSocket('connected');
-    test.owner.observePresence(snapshot, test.context);
+    test.observe(snapshot);
     await issued.promise;
     await expect(test.owner.changeRoom(async () => {})).rejects.toMatchObject({ status: 503 });
     unavailable = false;
@@ -328,7 +354,7 @@ it.each(['selection', 'session'] as const)('does not let an unresolved receipt b
         test.replaceSession();
     }
     await test.owner.changeRoom(async () => {});
-    test.owner.observePresence(current, test.context);
+    test.observe(current);
     await test.timers.advance(1_000);
     await test.owner.changeRoom(async () => {});
     const restored = test.adopted.at(-1);
@@ -474,7 +500,7 @@ it('ends the attempt without polling when the reply names another room', async (
     test.owner.onSocket('open');
     await test.owner.changeRoom(async () => {});
     expect(warnings).toEqual([
-        'Selected room presence recovery failed: Selected room did not confirm presence on the replacement socket.'
+        'Room presence restore failed: The room did not confirm presence on the replacement socket.'
     ]);
     expect(methods).toEqual(['GET', 'PUT']);
     expect(test.adopted).toEqual([]);
@@ -514,7 +540,114 @@ it('withholds a replacement lease when clock uncertainty consumes its useful lif
         return pointRead(snapshot);
     });
     test.owner.onSocket('connected');
-    test.owner.observePresence(snapshot, test.context);
+    test.observe(snapshot);
     await test.owner.changeRoom(async () => {});
     expect(writes).toEqual([]);
+});
+
+const second = { ...room, groupId: 'second' };
+
+function inRoom(ref: GroupRef, body: GroupSnapshot = snapshot): GroupSnapshot {
+    return {
+        ...body,
+        group: { ...body.group, ...ref },
+        members: body.members.map((member) => ({ ...member, groupId: ref.groupId })),
+        activeSessions: body.activeSessions.map((row) => ({ ...row, groupId: ref.groupId }))
+    };
+}
+
+/** A server that shows both rooms to the watcher and writes each presence it is asked for. */
+function serveRooms(answer: (groupId: string, method: string) => Response | Promise<Response> | undefined): string[] {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+        const method = init?.method ?? 'GET';
+        const groupId = String(url).includes('/groups/second') ? 'second' : 'selected';
+        calls.push(`${method} ${groupId}`);
+        const answered = await answer(groupId, method);
+        if (answered) {
+            return answered;
+        }
+        const body = inRoom({ ...room, groupId });
+        if (method === 'GET') {
+            return pointRead(body);
+        }
+        const request = decodePresenceRequest(init?.body);
+        return Response.json({
+            ...body,
+            onlineMemberCount: 2,
+            activeSessions: [...body.activeSessions, { ...initial.activeSessions[1], groupId, ...request }]
+        });
+    });
+    return calls;
+}
+
+it('restores every room the page entered, not only the one it entered last', async () => {
+    const test = fixture();
+    test.enter(second, room);
+    const calls = serveRooms(() => undefined);
+    test.owner.onSocket('close');
+    test.owner.onSocket('open');
+    await test.owner.changeRoom(async () => {});
+    expect([...calls].sort()).toEqual(['GET second', 'GET selected', 'PUT second', 'PUT selected']);
+    expect(test.restores.map((event) => [event.roomRef.groupId, event.status]).sort())
+        .toEqual([['second', 'restored'], ['selected', 'restored']]);
+});
+
+it('restores one room while another room cannot be read, and tells the application about both', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const test = fixture();
+    test.enter(second, room);
+    let available = false;
+    serveRooms((groupId) => groupId === 'second' && !available ? new Response('unavailable', { status: 503 }) : undefined);
+    test.owner.onSocket('close');
+    test.owner.onSocket('open');
+    await test.owner.changeRoom(async () => {});
+    expect(test.restores.map((event) => [event.roomRef.groupId, event.status]).sort())
+        .toEqual([['second', 'retrying'], ['selected', 'restored']]);
+    expect(test.restores.find((event) => event.status === 'retrying')?.error).toMatchObject({ status: 503 });
+    available = true;
+    await test.timers.advance(1_000);
+    await test.owner.changeRoom(async () => {});
+    expect(test.restores.at(-1)).toMatchObject({ roomRef: second, status: 'restored' });
+});
+
+it.each([403, 404])('ends a room the server answers %s for, and never asks for it again', async (status) => {
+    const test = fixture();
+    test.enter(second, room);
+    const calls = serveRooms((groupId) => groupId === 'second' ? new Response('gone', { status }) : undefined);
+    for (let socket = 0; socket < 2; socket++) {
+        test.owner.onSocket('close');
+        test.owner.onSocket('open');
+        await test.owner.changeRoom(async () => {});
+    }
+    expect(calls.filter((call) => call.endsWith('second'))).toEqual(['GET second']);
+    expect(test.restores.filter((event) => event.roomRef.groupId === 'second').map((event) => event.status))
+        .toEqual(['ended']);
+    expect(test.entered).toEqual([room]);
+});
+
+it('does not return to a room that removed the member, even when the member is added there again', async () => {
+    const test = fixture();
+    test.enter(second, room);
+    const calls = serveRooms(() => undefined);
+    const removed = inRoom(second);
+    test.observeRooms({ ...removed, members: removed.members.filter((member) => member.principalId !== 'watcher') });
+    test.owner.onSocket('close');
+    test.owner.onSocket('open');
+    await test.owner.changeRoom(async () => {});
+    expect([...calls].sort()).toEqual(['GET selected', 'PUT selected']);
+});
+
+it('restores a room entered over a socket that closed before the entry finished', async () => {
+    const test = fixture();
+    test.enter(room);
+    const calls = serveRooms(() => undefined);
+    await test.owner.changeRoom(async () => {
+        test.owner.onSocket('close');
+        test.owner.onSocket('open');
+        test.enter(room, second);
+    });
+    await test.owner.changeRoom(async () => {});
+    expect(calls).toContain('PUT second');
+    expect(calls).toContain('PUT selected');
 });

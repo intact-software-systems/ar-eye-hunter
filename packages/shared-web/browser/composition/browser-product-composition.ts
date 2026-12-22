@@ -14,7 +14,7 @@ import { BrowserRallarStatsRuntime } from '@shared-web/browser/stats/browser-ral
 import type { RallarStatsOperations } from '@shared-web/browser/stats/rallar-stats-operations.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
-import { SelectedRoomRecovery } from '../rooms/entry/selected-room-recovery.ts';
+import { EnteredRoomRecovery } from '../rooms/entry/entered-room-recovery.ts';
 
 import type { RallarTargetedChannelDefinition } from '../rallar-facade-contract.ts';
 import type {
@@ -74,8 +74,11 @@ export interface CreateBrowserDirectorCompositionInput {
 export function createBrowserRoomsComposition(
     input: CreateBrowserRoomsCompositionInput
 ): BrowserRoomsComposition {
-    const recovery = new SelectedRoomRecovery({
-        selected: input.state.selectedForRecovery,
+    const recovery = new EnteredRoomRecovery({
+        selected: () => input.state.roomStateStore.selectedRoom(),
+        entered: () => input.state.roomStateStore.enteredRooms(),
+        depart: (room) => input.state.roomStateStore.departRoom(room),
+        findSnapshot: (room) => input.state.roomStateStore.findGroupSnapshot(room),
         timers: createDefaultTimers(),
         newPresenceGenerationId: () => crypto.randomUUID(),
         requireSession: input.session.requireSession,
@@ -86,13 +89,17 @@ export function createBrowserRoomsComposition(
     input.realtime.wsController.facade.onLifecycle((event) => recovery.onSocket(event.kind), { emitCurrent: false });
     input.state.stateStore.onAfterEmit(() => {
         const context = input.session.readMiddleware();
-        if (context?.middleware.heartbeat.groupPresence) {
-            const snapshot = input.state.roomStateStore.findGroupSnapshot(input.state.selectedForRecovery());
-            recovery.observePresence(snapshot, context);
+        if (!context) {
+            return;
+        }
+        recovery.observeRooms(context.session);
+        if (context.middleware.heartbeat.groupPresence) {
+            recovery.observePresence(context);
         }
     });
     const rooms = createBrowserRallarRooms({
         changeRoom: (operation) => recovery.changeRoom(operation),
+        onPresenceRestore: (listener) => recovery.onRestore(listener),
         stateStore: input.state.roomStateStore,
         roomEvents: input.stateEvents.roomEvents,
         ws: input.realtime.wsController.facade,

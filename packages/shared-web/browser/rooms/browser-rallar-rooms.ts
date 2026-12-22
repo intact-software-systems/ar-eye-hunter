@@ -76,6 +76,7 @@ import type {
     RallarRoomInviteOptions,
     RallarRoomJoinCodeOptions,
     RallarRoomLifecycleOptions,
+    RallarRoomPresenceRestoreEvent,
     RallarRoomPresenceWaitOptions,
     RallarRoomPresenceWaitResult,
     RallarRoomSession,
@@ -122,6 +123,7 @@ import {
 
 export interface CreateBrowserRallarRoomsInput {
     readonly changeRoom: <T>(operation: () => Promise<T>) => Promise<T>;
+    readonly onPresenceRestore: (listener: (event: RallarRoomPresenceRestoreEvent) => void) => RallarUnsubscribe;
     readonly stateStore: RallarRoomStateStorePort;
     readonly roomEvents: RallarRoomEventsPort;
     readonly ws: Pick<RallarWsFacade, 'onLifecycle' | 'status'>;
@@ -238,6 +240,8 @@ export interface BrowserRallarRooms extends RoomTimeOperations, RoomDirectorOper
     selected(): GroupRef | undefined;
     onChange(listener: RallarStateListener<RallarRoomState>, options?: RallarOnChangeOptions): RallarUnsubscribe;
     onEvent(listener: RallarStateEventListener<GroupEvent>, options?: RallarRoomEventOptions): RallarUnsubscribe;
+    /** Hears how each restore of this page's presence ends, for every room the page entered. */
+    onPresenceRestore(listener: (event: RallarRoomPresenceRestoreEvent) => void): RallarUnsubscribe;
 }
 
 interface CreateRoomEntryOperationsInput {
@@ -330,6 +334,7 @@ function createRoomReadOperations(
     | 'selected'
     | 'onChange'
     | 'onEvent'
+    | 'onPresenceRestore'
 > {
     return {
         watchAccess: (room, listener, options) => watchRoomAccess(input, room, listener, options?.signal),
@@ -342,14 +347,15 @@ function createRoomReadOperations(
         replayEvents: async (eventInput, listener) => await input.roomEvents.replay(eventInput, listener),
         current: () => input.stateStore.state().currentRoom,
         selected: () => {
-            const room = input.stateStore.selectedForRecovery();
+            const room = input.stateStore.selectedRoom();
             return room ? { ...room } : undefined;
         },
         onChange: (
             listener: RallarStateListener<RallarRoomState>,
             options: RallarOnChangeOptions = {}
         ) => input.stateStore.onChange(listener, options),
-        onEvent: (listener, options = {}) => input.roomEvents.onEvent(listener, options)
+        onEvent: (listener, options = {}) => input.roomEvents.onEvent(listener, options),
+        onPresenceRestore: (listener) => input.onPresenceRestore(listener)
     };
 }
 
@@ -434,7 +440,12 @@ function createRoomMembershipOperations(
     return {
         invite: async (room, principalId, options = {}) =>
             await createRoomInvite({ ...input, room, principalId, options }),
-        acceptInvite: async (room, options = {}) => await acceptRoomInvite({ ...input, room, options }),
+        acceptInvite: async (room, options = {}) =>
+            await input.changeRoom(async () => {
+                const snapshot = await acceptRoomInvite({ ...input, room, options });
+                input.stateStore.enterRoom(snapshot.group);
+                return snapshot;
+            }),
         revokeInvite: async (room, principalId, options = {}) =>
             await revokeRoomInvite({ ...input, room, principalId, options }),
         rotateJoinCode: async (room, options = {}) => await rotateRoomJoinCode({ ...input, room, options }),

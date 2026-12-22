@@ -502,6 +502,16 @@ and the stated limits.
 
 `rooms.onChange(listener, options?)` subscribes to derived room state.
 
+`rooms.onPresenceRestore(listener)` hears how each restore of this page's presence
+ends after its socket was replaced or its presence expired, once per room and
+outcome: `{ roomRef, status, error }`. `restored`: the page is in the room again.
+`retrying`: a failure that may pass, tried again with a bounded backoff. `failed`:
+not tried again until the socket is next replaced; join the room to try sooner.
+`ended`: the room no longer lists this member, or is gone, and the page does not
+return to it. `error` is set for `retrying` and `failed`. Each room costs about
+four to nine requests, so at the default 300 state requests a minute a page in
+about 50 rooms meets `429` and finishes through the retries.
+
 `rooms.onEvent(listener, options?)` subscribes to group state-sync events received over WS.
 
 `rooms.listEvents(input)` lists persisted group events.
@@ -1495,15 +1505,18 @@ unsubscribes, the held subscriptions renew on the owner's own timer at the 20 s
 session heartbeat cadence and
 re-subscribe under the new connection generation whenever the socket reopens, a
 tab whose socket was replaced sends nothing, and session end releases them. On
-the same reopen the page restores the session's presence in its current room,
-the one it explicitly selected, under a fresh presence generation and the new
+the same reopen the page restores the session's presence in every room it
+entered and has not left, whichever call entered it (create, join, quick join,
+move or `acceptInvite`), each under a fresh presence generation and the new
 connection generation, so the reopened session is in the audience again.
 Presence commits before its summary, so the restore adopts the room only once a
 snapshot read floored at the write reply's revision lists the written
 generation, as entering a room does; a failure that may pass is retried on the
-same socket with a bounded backoff, and a room change waits for the restore's
-write. A room the page is still a member of but has not selected keeps the
-closed presence until the page enters it again. While the session holds a live
+same socket with a bounded backoff, and a room change waits for the restores'
+writes in flight. Each room is restored on its own, so one that fails holds up no
+other, and `rooms.onPresenceRestore(listener)` tells the app how each ended. The
+page does not return to a room it left, was removed from or moved out of, nor to
+one that only another page, or an earlier load of this page, entered. While the session holds a live
 socket, a presence connect that names a connection generation none of its live
 sockets holds is refused `403 stale-generation`, which ends that socket's
 restore; the next reopen starts a new one. Otherwise, a presence connect

@@ -91,16 +91,16 @@ describe('room state store current-room projection', () => {
         let session = stateMocks.session;
         const store = new RoomStateStore({ runtime, readSession: () => session, stateCache: createRallarStateCacheReadPort() });
         expect(store.resolveCurrentRoomRef()).toEqual(current.group);
-        expect(store.selectedForRecovery()).toBeUndefined();
+        expect(store.selectedRoom()).toBeUndefined();
         store.setCurrentRoom(current);
-        const previous = store.selectedForRecovery();
+        const previous = store.selectedRoom();
         store.clearCurrentRoomIfMatches(current.group, true);
-        expect(store.selectedForRecovery()).toBeUndefined();
+        expect(store.selectedRoom()).toBeUndefined();
         store.setCurrentRoom(current);
-        expect(store.selectedForRecovery()).toEqual(previous);
-        expect(store.selectedForRecovery()).not.toBe(previous);
+        expect(store.selectedRoom()).toEqual(previous);
+        expect(store.selectedRoom()).not.toBe(previous);
         session = { ...session, sessionId: 'replacement' };
-        expect(store.selectedForRecovery()).toBeUndefined();
+        expect(store.selectedRoom()).toBeUndefined();
     });
 
     it('projects active members and orders display names before username fallbacks', async () => {
