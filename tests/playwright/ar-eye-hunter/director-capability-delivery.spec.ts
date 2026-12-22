@@ -1,7 +1,14 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { installAnimationFrameGate } from '../../../packages/shared-test/install-animation-frame-gate.ts';
+
 import { installLiveRtcFault } from '../dropworks/live-rtc-trial.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
+import {
+    findConfirmingSessions,
+    readFirstDirectorSend,
+    RECEIPT_FRAME_MARK
+} from './director-message-receipt.ts';
 import {
     observeDirectorPoseFrames,
     type DirectorFramePose,
@@ -9,6 +16,8 @@ import {
 } from './director-pose-frames.ts';
 import { DirectorShotArrivals, type DirectorShotArrival } from './director-shot-arrivals.ts';
 import { enterDirectedArena } from './enter-directed-arena.ts';
+import { getArenaDiagnosticsValue } from './get-arena-diagnostics-value.ts';
+import { MarkedPageFrames } from './marked-page-frames.ts';
 
 /**
  * How long a shot the test gave up on may still reach the guest's count: a shot lives 5 s, and the page needs a moment
@@ -24,6 +33,17 @@ const COUNT_DRAWN_MS = 1_000;
 
 /** A page drops a player 10 s after the last new pose, looking every 2 s; the rest is room for a stalled page. */
 const POSE_FORGOTTEN_MS = 14_000;
+
+const DIRECTOR_SNAPSHOT_MARK = 'room.ar-eye-hunter.director.snapshot.v1';
+
+/** The arena's snapshots: the director topic's, and those on the game's own RTC lane. */
+const SNAPSHOT_FRAME_MARKS: readonly string[] = [DIRECTOR_SNAPSHOT_MARK, '"kind":"snapshot"'];
+
+/** The reason the Diagnostics drawer's "Request sync" states in its request. */
+const DRAWER_SYNC_MARK = 'diagnostics-drawer';
+
+/** A director sends its last changed snapshot within 1 s and answers a request within 250 ms; past this it owes none. */
+const SNAPSHOTS_SETTLED_MS = 3_000;
 
 /** One player's shots, and where the other player's page counts the ones it is shown. */
 interface ShotExchange {
@@ -109,8 +129,8 @@ roomBrowserTest(
         await enterDirectedArena(alice, bob);
         await bob.getByRole('button', { name: 'Diag', exact: true }).click();
         // The guest drops a director's output until it has accepted that director.
-        await expect(getDiagnosticsValue(bob, 'Fresh')).toHaveText('yes');
-        const shownShots = getDiagnosticsValue(bob, 'Shots');
+        await expect(getArenaDiagnosticsValue(bob, 'Fresh')).toHaveText('yes');
+        const shownShots = getArenaDiagnosticsValue(bob, 'Shots');
         const exchange: ShotExchange = { director: alice, arrivals, shownShots };
 
         await fireUntilShownOver(exchange, 'rtc');
@@ -174,6 +194,56 @@ roomBrowserTest(
     }
 );
 
+roomBrowserTest(
+    'the director confirms the request of a guest without an arena, and the guest is shown the arena',
+    async ({ page: alice, guest: bob }) => {
+        roomBrowserTest.setTimeout(240_000);
+        roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local API-v1 memory fixture.');
+        await alice.addInitScript(installAnimationFrameGate);
+        const aliceFrames = await MarkedPageFrames.observe(alice, { marks: SNAPSHOT_FRAME_MARKS, withheldMarks: [] });
+        const bobFrames = await MarkedPageFrames.observe(bob, {
+            marks: [DRAWER_SYNC_MARK, RECEIPT_FRAME_MARK],
+            withheldMarks: SNAPSHOT_FRAME_MARKS
+        });
+        await enterDirectedArena(alice, bob);
+        await bob.getByRole('button', { name: 'Diag', exact: true }).click();
+        await bob.getByText('Stats', { exact: true }).click();
+        await expect(getArenaDiagnosticsValue(bob, 'Fresh')).toHaveText('yes');
+
+        // The director's scene sends a snapshot whenever its arena changes. With that scene paused, and every snapshot
+        // it owed kept from the guest, only an answer to the guest's own request can bring the guest the arena.
+        await alice.evaluate(() => window.dispatchEvent(new Event('test-pause-animation-frames')));
+        await expect.poll(() => readTimeSinceLastSnapshot(aliceFrames), {
+            message: 'the director has sent every snapshot it owed',
+            timeout: 30_000
+        }).toBeGreaterThan(SNAPSHOTS_SETTLED_MS);
+        await bobFrames.withholdEvery([]);
+        const wave = bob.locator('.arena-details div').filter({ has: bob.getByText('Wave', { exact: true }) })
+            .locator('dd');
+        await expect(wave, 'the guest holds no arena yet').toHaveText('arming');
+        await bob.getByRole('button', { name: 'Request sync', exact: true }).click();
+        await expect(wave, 'the guest is shown the arena it asked for').toHaveText(/^\d+ [a-z]+$/);
+
+        const request = readFirstDirectorSend(await bobFrames.read(), DRAWER_SYNC_MARK);
+        expect(request, 'the request asks the room\'s director to confirm it, and claims nothing').toMatchObject({
+            topicId: 'room.ar-eye-hunter.director',
+            delivery: { ownership: 'shared', reliability: 'at-least-once', ack: 'group-leader' }
+        });
+        const director = readFirstDirectorSend(await aliceFrames.read(), DIRECTOR_SNAPSHOT_MARK).senderId;
+        await expect.poll(async () => findConfirmingSessions(await bobFrames.read(), request.msgId), {
+            message: 'the director\'s confirmation comes back to the guest'
+        }).toEqual([director]);
+    }
+);
+
+/** How long ago the page sent a snapshot; 0 while it has sent none. */
+async function readTimeSinceLastSnapshot(frames: MarkedPageFrames): Promise<number> {
+    const last = (await frames.read()).findLast(({ direction, text }) =>
+        direction === 'sent' && SNAPSHOT_FRAME_MARKS.some((mark) => text.includes(mark))
+    );
+    return last === undefined ? 0 : Date.now() - last.atEpochMs;
+}
+
 function readNewestPose(poseFrames: readonly DirectorPoseFrameArrival[], username: string): DirectorFramePose {
     const pose = poseFrames.findLast(({ poses }) => poses.some((candidate) => candidate.username === username))
         ?.poses.find((candidate) => candidate.username === username);
@@ -181,11 +251,6 @@ function readNewestPose(poseFrames: readonly DirectorPoseFrameArrival[], usernam
         throw new Error(`No pose frame brought ${username}'s pose.`);
     }
     return pose;
-}
-
-function getDiagnosticsValue(page: Page, label: string): Locator {
-    return page.getByRole('complementary', { name: 'Arena diagnostics' }).locator('.diagnostics-row')
-        .filter({ has: page.getByText(label, { exact: true }) }).locator('strong');
 }
 
 /**
@@ -221,12 +286,12 @@ async function handOverShotBetweenNewerOnes(exchange: ShotExchange): Promise<num
     let lateShotEndsAtMs = 0;
     await expect(async () => {
         shown = Number(await shownShots.innerText()) + 1;
-        await arrivals.withholdNextRtcShot();
+        await arrivals.withholdNextShot();
         await fireShot(director);
-        await expect.poll(() => arrivals.isRtcShotWithheld(), { timeout: SHOT_SETTLED_MS }).toBe(true);
+        await expect.poll(() => arrivals.isShotWithheld(), { timeout: SHOT_SETTLED_MS }).toBe(true);
         await fireShot(director);
         await expect(shownShots, 'the newer shot is shown').toHaveText(String(shown), { timeout: SHOT_SETTLED_MS });
-        const late = await arrivals.handOverWithheldRtcShot();
+        const late = await arrivals.handOverWithheldShot();
         lateShotEndsAtMs = Date.now() + late.remainingMs;
         expect(late.remainingMs, 'the late shot is handed over well within its lifetime')
             .toBeGreaterThan(LATE_SHOT_MARGIN_MS);
