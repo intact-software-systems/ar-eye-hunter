@@ -7669,7 +7669,6 @@ option texts were the drafted options with their costs. The shortened wording sh
   that jumps ahead by more than 60 s expires them at once.
 - Code and tests: `packages/shared/webrtc/qrtc-data-channel.ts` (`QRtcDataChannel.Clocks`),
   `packages/shared/webrtc/rtc-data-channel-send-queue.ts`,
-  `packages/shared/webrtc/rtc-send-rejection.ts`,
   `packages/shared-web/browser/connection/initialise-browser-middleware.ts`;
   `packages/tests/shared/webrtc/rtc-send-deadline-clock.test.ts`,
   `tests/playwright/rallar-black-box/full-stack-device-clock-skew.spec.ts`

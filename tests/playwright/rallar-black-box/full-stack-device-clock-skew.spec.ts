@@ -25,6 +25,14 @@ interface NoticeInput {
     readonly ttlMs: number;
 }
 
+interface NoticeOutcome {
+    readonly marker: string;
+    readonly state: string;
+    readonly rtcHops: number | undefined;
+    readonly relay: readonly string[];
+    readonly farRecipient: readonly string[];
+}
+
 interface OpenMemberInput {
     readonly page: Page;
     readonly user: FullStackUser;
@@ -97,8 +105,8 @@ test('a device clock that is wrong by more than a message lifetime loses no RTC 
             { timeout: 30_000 }
         ).toEqual({ state: 'acknowledged', rtcHops: 1 });
 
-        const outcomes: Record<string, unknown> = {};
-        const expected: Record<string, unknown> = {};
+        const outcomes: NoticeOutcome[] = [];
+        const expected: NoticeOutcome[] = [];
         for (const strategy of ['rtc', 'rtc-with-ws-fallback'] as const) {
             for (const skewMs of [SKEW_MS, -SKEW_MS]) {
                 for (const skewed of ['sender', 'relay'] as const) {
@@ -106,17 +114,19 @@ test('a device clock that is wrong by more than a message lifetime loses no RTC 
                     // The clock moves while the page is connected, as when a device corrects its time.
                     await setSkew([path[skewed]], skewMs);
                     const outcome = await sendNotice(path, marker, strategy);
-                    outcomes[marker] = {
+                    outcomes.push({
+                        marker,
                         ...outcome,
                         relay: await readCarriers(path.relay, marker),
                         farRecipient: await readCarriers(path.farRecipient, marker)
-                    };
-                    expected[marker] = {
+                    });
+                    expected.push({
+                        marker,
                         state: 'acknowledged',
                         rtcHops: 1,
                         relay: ['rtc'],
                         farRecipient: ['rtc']
-                    };
+                    });
                     await setSkew([path[skewed]], 0);
                 }
             }

@@ -7,7 +7,12 @@ import type { TransportFaultPort } from '../transport-faults/transport-fault-por
 
 import { OnQRtcMessageCallback, QRtcClientCallbacks } from './qrtc-client-callbacks.ts';
 import { QRtcPeerConnection } from './qrtc-peer-connection.ts';
-import { readRtcQueuedSendRejection, RtcDataChannelSendQueue } from './rtc-data-channel-send-queue.ts';
+import {
+    computeRtcDeadlineRejection,
+    readRtcQueuedSendRejection,
+    RtcDataChannelSendQueue,
+    type RtcSendRejection
+} from './rtc-data-channel-send-queue.ts';
 import { toRtcRetiredNativeSnapshot } from './rtc-native-observation-boundary.ts';
 import {
     readRtcNativeEventError,
@@ -15,7 +20,6 @@ import {
     toRtcNativeErrorIsTyped,
     toRtcUnavailable
 } from './rtc-native-observation-values.ts';
-import { computeRtcDeadlineRejection, type RtcSendRejection } from './rtc-send-rejection.ts';
 import type { RtcSignalingDiagnostics } from './rtc-signaling-diagnostics.ts';
 
 export type RtcDataChannelPayload =

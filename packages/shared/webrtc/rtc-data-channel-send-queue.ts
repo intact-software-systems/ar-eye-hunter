@@ -1,5 +1,10 @@
 import type { QRtcDataChannel, RtcDataChannelOverflowMode } from './qrtc-data-channel.ts';
-import { computeRtcDeadlineRejection, type RtcSendRejection } from './rtc-send-rejection.ts';
+
+/** Why a send never reached the native channel. */
+export interface RtcSendRejection {
+    readonly status: 'cancelled' | 'expired' | 'closed';
+    readonly reason: string;
+}
 
 export namespace RtcDataChannelSendQueue {
     export interface QueuedSend<TPayload> {
@@ -164,6 +169,19 @@ export class RtcDataChannelSendQueue<TPayload> {
             this.indexQueuedSend(this.items[index], index);
         }
     }
+}
+
+/** Without a server time the deadline cannot be judged, so the send is refused, and never called expired. */
+export function computeRtcDeadlineRejection(
+    expiresAtEpochMs: number,
+    serverExpiryEpochMs: number | undefined
+): RtcSendRejection | undefined {
+    if (serverExpiryEpochMs === undefined) {
+        return { status: 'closed', reason: 'Server time is unavailable to judge the send deadline' };
+    }
+    return expiresAtEpochMs <= serverExpiryEpochMs
+        ? { status: 'expired', reason: 'Send deadline elapsed before native submission' }
+        : undefined;
 }
 
 export function readRtcQueuedSendRejection<TPayload>(
