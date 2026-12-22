@@ -170,7 +170,7 @@ describe('Rallar room realtime channel', () => {
         });
         const first = await channel.send({ x: 1 });
         expect(first.results).toMatchObject([{ result: { status: 'queued', key: 'default-key' } }]);
-        expect(connection.ensurePeerLaneOpen).toHaveBeenCalledWith('peer-ready', 'motion', { timeoutMs: 123 });
+        expect(connection.ensurePeerLaneOpen).toHaveBeenCalledWith('peer-ready', 'motion', expect.objectContaining({ timeoutMs: 123 }));
         ready.native.bufferedAmount = 0;
         await ready.native.drain();
         expect(ready.native.sent).toEqual([]);
@@ -179,7 +179,7 @@ describe('Rallar room realtime channel', () => {
         ready.native.bufferedAmount = 64 * 1024 + 1;
         const second = await channel.send({ x: 2 }, { key: 'override-key', maxAgeMs: 60_000, now: Date.now, openTimeoutMs: 456 });
         expect(second.results).toMatchObject([{ result: { status: 'queued', key: 'override-key' } }]);
-        expect(connection.ensurePeerLaneOpen).toHaveBeenCalledWith('peer-ready', 'motion', { timeoutMs: 456 });
+        expect(connection.ensurePeerLaneOpen).toHaveBeenCalledWith('peer-ready', 'motion', expect.objectContaining({ timeoutMs: 456 }));
         ready.native.bufferedAmount = 0;
         await ready.native.drain();
         expect(ready.native.sent).toEqual([JSON.stringify({ x: 2 })]);

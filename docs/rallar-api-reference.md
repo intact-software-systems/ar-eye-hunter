@@ -3482,6 +3482,20 @@ Room realtime send statuses are `sent`, `partial`, `halted`, `not-ready`,
 result `sent`, `queued` or `replaced`); it is not a delivery receipt. Surface
 every other status as degraded.
 
+A realtime send waits for its lane to open, for at most `openTimeoutMs`. What
+waits follows the lane's own rules:
+
+- On a lane whose `overflow` is `replace-by-key`, a newer send takes the place
+  of the older one of its `key` to that peer. The older send resolves at once
+  with the data-channel result `dropped`. Sends of other keys, sends without a
+  `key`, and every send on a lane with another `overflow` keep waiting.
+- `maxAgeMs` counts from the call. A value that is older than that when the lane
+  opens is not sent and resolves `expired`; a value the open lane then queues
+  has only what is left of its age.
+
+Neither result counts as accepted, so a room send that ends this way for every
+peer is `failed`, and for some of them `partial`.
+
 `sendRoomRealtimeWithWsTopUp(channels, input)` from `browser/rallar-realtime.ts`
 gets a short-lived payload to the named room sessions (`recipientPeerIds`). It
 sends the payload once on a room realtime channel (`channels.realtime`); that
