@@ -23,6 +23,7 @@ import {
     readInMemoryQueueDuePage,
     type InMemoryQueueDueSelection
 } from './in-memory/in-memory-queue-due-read.ts';
+import { InMemoryQueueRowNumbers, toObservedStoredRow } from './in-memory/in-memory-queue-row-numbers.ts';
 import { InMemoryQueueWorkIndex } from './in-memory/in-memory-queue-work-index.ts';
 import { matchesQueueBoxCompletedRetention, type QueueBoxCompletedRetention } from './queue-box-completed-retention.ts';
 import {
@@ -103,8 +104,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
     private readonly data: Map<ResourceEntryKeyString, ResourceEntry>;
     private readonly now: () => Temporal.Instant;
     private workIndex = new InMemoryQueueWorkIndex();
-    /** The last row number given: the counterpart of PostgreSQL's `resource_inbox.ri_row_id` sequence. */
-    private lastRowNumber = 0;
+    private readonly rowNumbers = new InMemoryQueueRowNumbers();
     private readonly changes = new SynchronousNotifications<ResourceEntryKeyString>((error) =>
         console.error('Queue change observer failed', error)
     );
@@ -164,25 +164,10 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
     }
 
     private storeEntry(key: string, unnumbered: ResourceEntry): void {
-        const entry = this.toNumberedEntry(key, unnumbered);
+        const entry = this.rowNumbers.toNumberedEntry(unnumbered, this.data.get(key));
         this.workIndex.replace(key, this.data.get(key), entry);
         this.data.set(key, entry);
         this.notifyChange(key);
-    }
-
-    /**
-     * A row takes its number once, when its key is first stored, and keeps it through every later write: numbers rise
-     * strictly in insert order, as PostgreSQL's one-at-a-time sequence gives them.
-     */
-    private toNumberedEntry(key: string, entry: ResourceEntry): ResourceEntry {
-        if (entry.db !== undefined) {
-            return entry;
-        }
-        const stored = this.data.get(key)?.db;
-        if (stored === undefined) {
-            this.lastRowNumber += 1;
-        }
-        return { ...entry, db: stored ?? { id: String(this.lastRowNumber) } };
     }
 
     private removeEntry(key: string): void {
@@ -322,7 +307,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
                 workIndex.remove(key, this.data.get(key));
             }
             else {
-                const numbered = this.toNumberedEntry(key, entry);
+                const numbered = this.rowNumbers.toNumberedEntry(entry, this.data.get(key));
                 written.set(key, numbered);
                 workIndex.replace(key, this.data.get(key), numbered);
             }
@@ -792,12 +777,4 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
     async readExpiryReached(expiryTs: Temporal.Instant): Promise<boolean> {
         return Temporal.Instant.compare(this.now(), expiryTs) >= 0;
     }
-}
-
-/**
- * A caller that observed an entry without the row number this store gave it observed the stored row: it holds no
- * number that could name another row. One that carries a number is compared by it.
- */
-function toObservedStoredRow(observed: ResourceEntry, stored: ResourceEntry | undefined): ResourceEntry {
-    return observed.db === undefined && stored?.db !== undefined ? { ...observed, db: stored.db } : observed;
 }

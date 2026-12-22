@@ -28,7 +28,7 @@ import {
 } from '../../src/composition/create-api-v1-route-installers.ts';
 import { releaseAuthorisedWsCloseFacts } from '../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { authenticationRequired } from '../../src/services/request-auth-service.ts';
-import { createClientSnapshot } from '../client-state/client-state-route-test-runtime.ts';
+import { createActiveClientSession, createClientSnapshot } from '../client-state/client-state-route-test-runtime.ts';
 import { createGroupStateRouteSnapshotWithMember, TEST_GROUP_SCOPE } from '../group-state/group-state-route-test-runtime.ts';
 import { createTracedApiTestApp } from '../services/create-traced-api-test-app.ts';
 
@@ -189,7 +189,17 @@ test('the installed websocket route answers a socket clock request with the inst
         rtcTopologyDelivery: { publisherStreamId: INSTALLED_HOLDER_ID },
         appClientInboxService: {
             ...input.runtime.appClientInboxService,
-            writeAuthorisedWsClientConnect: async () => Either.ofRight({ status: 'ok', result: { snapshot: createClientSnapshot('player'), event: null } })
+            writeAuthorisedWsClientConnect: async (connect) =>
+                Either.ofRight({
+                    status: 'ok',
+                    result: {
+                        snapshot: {
+                            ...createClientSnapshot('player'),
+                            activeSessions: [createActiveClientSession(connect.authSession.sessionId, connect.generationId)]
+                        },
+                        event: null
+                    }
+                })
         }
     };
     const app = createTracedApiTestApp();

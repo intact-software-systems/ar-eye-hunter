@@ -1,11 +1,11 @@
 import { test } from 'bun:test';
+import type { WSEvents } from 'hono/ws';
 import assert from 'node:assert/strict';
 
 import {
     toAuthorisedWsClientConnection,
     type ToAuthorisedWsClientConnectEnqueueInput
 } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
-import type { ClientSession } from '@shared/api/client-types.ts';
 import { toResourceEntryWithKey } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
@@ -16,7 +16,7 @@ import {
     readAuthorisedWsConnectionGenerationVersion,
     releaseAuthorisedWsCloseFacts
 } from '../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
-import { createClientSnapshot, TEST_SCOPE } from './client-state/client-state-route-test-runtime.ts';
+import { createActiveClientSession, createClientSnapshot } from './client-state/client-state-route-test-runtime.ts';
 import { PGliteTestSocket } from './db/pglite-test-socket.ts';
 import { createTracedApiTestApp } from './services/create-traced-api-test-app.ts';
 
@@ -161,7 +161,7 @@ test('websocket route registers no socket for a written connect whose result nam
 interface WrittenConnectRoute {
     readonly app: ReturnType<typeof createTracedApiTestApp>;
     readonly enqueued: ToAuthorisedWsClientConnectEnqueueInput[];
-    readonly upgrades: unknown[];
+    readonly upgrades: WSEvents<ConnectionContext.Socket>[];
     readonly disconnectReasons: string[];
 }
 
@@ -178,7 +178,7 @@ function createWrittenConnectRouteApp(
         appClientInboxService: {
             writeAuthorisedWsClientConnect: async (input) => {
                 route.enqueued.push(input);
-                const active = { ...activeSession('session-1', toActiveGenerationId(input)), generationVersion };
+                const active = { ...createActiveClientSession('session-1', toActiveGenerationId(input)), generationVersion };
                 return Either.ofRight({
                     status: 'ok',
                     result: { snapshot: { ...createClientSnapshot('player'), activeSessions: [active] }, event: null }
@@ -195,27 +195,6 @@ function createWrittenConnectRouteApp(
         }
     });
     return route;
-}
-
-function activeSession(sessionId: string, generationId: string): ClientSession {
-    return {
-        ...TEST_SCOPE,
-        principalId: 'player',
-        clientInstanceId: 'player',
-        sessionId,
-        generationId,
-        generationVersion: 1,
-        presenceState: 'online',
-        transport: 'ws',
-        connectionId: generationId,
-        authenticatedAtEpochMs: 1,
-        connectedAtEpochMs: 1,
-        lastHeartbeatAtEpochMs: 1,
-        expiresAtEpochMs: 1_800_000_000_000,
-        status: 'active',
-        disconnectedAtEpochMs: null,
-        disconnectReason: null
-    };
 }
 
 const ROUTE_INPUT = {

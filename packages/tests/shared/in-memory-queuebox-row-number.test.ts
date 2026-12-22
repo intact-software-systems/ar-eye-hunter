@@ -65,3 +65,14 @@ function createEntry(resourceId: string): ResourceEntry {
         dequeueAudit: { attempts: 0 }
     };
 }
+
+describe('an in-memory queue row restored with its number', () => {
+    it('keeps every later row above it', async () => {
+        const queue = new InMemoryQueueBox();
+        await queue.enqueue({ ...createEntry('restored'), db: { id: '40' } });
+
+        await queue.enqueue(createEntry('later'));
+
+        expect((await queue.getItem(createEntry('later').key))?.db?.id).toBe('41');
+    });
+});
