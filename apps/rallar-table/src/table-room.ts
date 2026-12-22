@@ -63,7 +63,7 @@ export async function createTable(game: TableRoom['game'], signal: AbortSignal):
     const created = await rallar.rooms.createAndSwitch({
         ...scope,
         displayName: game.name,
-        metadata: { gameId: game.id },
+        metadata: { gameId: game.id, rulesVersion: game.version },
         joinMode: 'code',
         directoryListing: 'unlisted',
         maxMembers: 2,
@@ -112,9 +112,13 @@ export async function joinTable(form: FormData, signal: AbortSignal): Promise<Ei
         signal
     });
     const room = rallar.rooms.session(group);
-    if (group.metadata.gameId !== game.id) {
+    if (group.metadata.gameId !== game.id || group.metadata.rulesVersion !== game.version) {
         await room.leave();
-        return Either.ofLeft('This table is for a different game. Use the original link from your friend.');
+        return Either.ofLeft(
+            group.metadata.gameId === game.id
+                ? 'The rules have changed. Update both browsers and create a new table.'
+                : 'This table is for a different game. Use the original link from your friend.'
+        );
     }
     return Either.ofRight({ room, game });
 }

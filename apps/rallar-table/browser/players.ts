@@ -1,0 +1,71 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+    expect,
+    type Page
+} from '@playwright/test';
+
+import type { Invitation } from '../src/table-room.ts';
+
+export async function register(page: Page) {
+    await page.getByLabel('Username').fill('table' + randomUUID().replaceAll('-', '').slice(0, 12));
+    await page.getByLabel('Password').fill(randomUUID() + 'Ab7!');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByText(/Signed in as/)).toBeVisible({ timeout: 15000 });
+}
+
+export async function play(page: Page, path: string[]) {
+    await expect(page.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 15000 });
+    for (const square of path) {
+        await page.getByRole('button', { name: new RegExp('^' + square + ' ') }).click();
+    }
+}
+
+export async function readBoard(page: Page, name = 'Checkers board') {
+    const squares = page.getByRole('group', { name }).getByRole('button');
+    await expect(squares).toHaveCount(64);
+    return squares.evaluateAll((buttons) =>
+        buttons.map((button) => button.getAttribute('aria-label')?.replace(/ available$/, '')).sort()
+    );
+}
+
+export async function createInvitation(host: Page, title: RegExp): Promise<Invitation> {
+    await host.goto('/');
+    await host.getByRole('button', { name: title }).click();
+    await host.getByRole('button', { name: 'Friend' }).click();
+    await register(host);
+    await expect(host.getByRole('heading', { name: title })).toBeVisible();
+    await host.getByRole('button', { name: 'Create table' }).click();
+    await expect(host.getByRole('heading', { name: 'Share with one friend' })).toBeVisible();
+    const link = await host.getByLabel('Table link').inputValue();
+    const code = await host.getByLabel('Join code').inputValue();
+    expect(link.includes(code)).toBe(false);
+    return { link, code };
+}
+
+export async function startTable(host: Page, guest: Page, title = /Checkers/): Promise<Invitation> {
+    const { link, code } = await createInvitation(host, title);
+    await host.getByRole('button', { name: 'Ready' }).click();
+    await guest.goto(link);
+    await register(guest);
+    await expect.soft(guest.getByText(/host.*cheat/i)).toBeVisible({ timeout: 1000 });
+    const join = guest.getByRole('button', { name: 'Join table' });
+    await guest.getByLabel('Join code').fill('wrongcode');
+    await join.click();
+    await expect(guest.getByRole('alert')).toBeVisible();
+    await guest.getByLabel('Join code').fill(code);
+    await join.click();
+    await expect(guest.getByRole('button', { name: 'Ready' })).toBeEnabled();
+    await expect.soft(guest.getByRole('heading', { name: title })).toBeVisible({ timeout: 1000 });
+    await expect.soft(guest.getByText('How to play')).toBeVisible({ timeout: 1000 });
+    await guest.getByRole('button', { name: 'Ready' }).click();
+    await expect(host.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 20000 });
+    return { link, code };
+}
+
+export async function reconnect(page: Page) {
+    await page.context().setOffline(true);
+    await expect(page.getByText(/Reconnecting/).first()).toBeVisible();
+    await page.context().setOffline(false);
+    await page.getByRole('button', { name: 'Reconnect' }).click();
+}

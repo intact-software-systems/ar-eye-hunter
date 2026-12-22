@@ -1,70 +1,6 @@
-import { randomUUID } from 'node:crypto';
-
-import {
-    expect,
-    test,
-    type Page
-} from '@playwright/test';
-
-import type { Invitation } from '../src/table-room.ts';
-
-async function register(page: Page) {
-    await page.getByLabel('Username').fill('table' + randomUUID().replaceAll('-', '').slice(0, 12));
-    await page.getByLabel('Password').fill(randomUUID() + 'Ab7!');
-    await page.getByRole('button', { name: 'Create account' }).click();
-    await expect(page.getByText(/Signed in as/)).toBeVisible({ timeout: 15000 });
-}
-
-async function play(page: Page, path: string[]) {
-    await expect(page.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 15000 });
-    for (const square of path) {
-        await page.getByRole('button', { name: new RegExp('^' + square + ' ') }).click();
-    }
-}
-
-async function readBoard(page: Page) {
-    const squares = page.getByRole('group', { name: 'Checkers board' }).getByRole('button');
-    await expect(squares).toHaveCount(64);
-    return squares.evaluateAll((buttons) =>
-        buttons.map((button) => button.getAttribute('aria-label')?.replace(/ available$/, '')).sort()
-    );
-}
-
+import { expect, test, type Page } from '@playwright/test';
+import { createInvitation, play, readBoard, reconnect, register, startTable } from './players.ts';
 const opening = [['a3', 'b4'], ['b6', 'a5'], ['b2', 'a3'], ['a7', 'b6'], ['b4', 'c5']];
-
-async function createInvitation(host: Page, title: RegExp): Promise<Invitation> {
-    await host.goto('/');
-    await host.getByRole('button', { name: title }).click();
-    await host.getByRole('button', { name: 'Friend' }).click();
-    await register(host);
-    await expect(host.getByRole('heading', { name: title })).toBeVisible();
-    await host.getByRole('button', { name: 'Create table' }).click();
-    await expect(host.getByRole('heading', { name: 'Share with one friend' })).toBeVisible();
-    const link = await host.getByLabel('Table link').inputValue();
-    const code = await host.getByLabel('Join code').inputValue();
-    expect(link.includes(code)).toBe(false);
-    return { link, code };
-}
-
-async function startTable(host: Page, guest: Page, title = /Checkers/): Promise<Invitation> {
-    const { link, code } = await createInvitation(host, title);
-    await host.getByRole('button', { name: 'Ready' }).click();
-    await guest.goto(link);
-    await register(guest);
-    await expect.soft(guest.getByText(/host.*cheat/i)).toBeVisible({ timeout: 1000 });
-    const join = guest.getByRole('button', { name: 'Join table' });
-    await guest.getByLabel('Join code').fill('wrongcode');
-    await join.click();
-    await expect(guest.getByRole('alert')).toBeVisible();
-    await guest.getByLabel('Join code').fill(code);
-    await join.click();
-    await expect(guest.getByRole('button', { name: 'Ready' })).toBeEnabled();
-    await expect.soft(guest.getByRole('heading', { name: title })).toBeVisible({ timeout: 1000 });
-    await expect.soft(guest.getByText('How to play')).toBeVisible({ timeout: 1000 });
-    await guest.getByRole('button', { name: 'Ready' }).click();
-    await expect(host.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 20000 });
-    return { link, code };
-}
 
 async function playOpening(host: Page, guest: Page) {
     for (const [i, path] of opening.entries()) {
@@ -174,26 +110,37 @@ test('two accounts share complete turns, recover and rematch', async ({ browser 
     await host.close();
 });
 
-test('one browser session cannot take both sides or join the same table twice', async ({ page }) => {
-    await page.goto('/');
-    await page.getByRole('button', { name: /Checkers/ }).click();
-    await page.getByRole('button', { name: 'Friend' }).click();
-    await register(page);
-    await page.getByRole('button', { name: 'Create table' }).click();
-    await expect(page.getByText('Share with one friend')).toBeVisible();
+test('one browser session blocks a second tab until the host finishes closing its table', async ({ page }) => {
+    const { link } = await createInvitation(page, /Checkers/);
     const other = await page.context().newPage();
-    await other.goto(await page.getByLabel('Table link').inputValue());
-    await expect(other.getByText(/Signed in as|already open/)).toBeVisible();
-    if (await other.getByText(/Signed in as/).isVisible()) {
-        await other.getByLabel('Join code').fill(await page.getByLabel('Join code').inputValue());
-        await other.getByRole('button', { name: 'Join table' }).click();
-    }
-    await expect(other.getByRole('alert')).toBeVisible();
+    await other.goto(link);
+    await expect(other.getByRole('alert')).toContainText(/already open/);
+    await expect(other.getByRole('button', { name: 'Create account' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Ready' })).toBeEnabled();
-    await page.getByRole('button', { name: 'Game library' }).click();
     await other.getByRole('button', { name: 'Game library' }).click();
-    await other.getByRole('button', { name: 'Join with code' }).click();
+
+    const archive = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await page.route('**/groups/*/requests/*', async (route) => {
+        if (route.request().method() === 'PUT' && route.request().postDataJSON().status === 'archived') {
+            archive.resolve();
+            await release.promise;
+        }
+        await route.continue();
+    });
+    try {
+        await page.getByRole('button', { name: 'Game library' }).click();
+        await archive.promise;
+        await other.getByRole('button', { name: 'Join with code' }).click();
+        await expect(other.getByRole('alert')).toContainText(/already open/);
+        await expect(other.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+    }
+    finally {
+        release.resolve();
+    }
     await expect(other.getByText(/Signed in as/)).toBeVisible();
+    await expect(other.getByRole('alert')).toHaveCount(0);
+    await expect(other.getByRole('button', { name: 'Join table' })).toBeEnabled();
 });
 
 test('a guest Morris mill survives idle synchronization and is discarded on resignation', async ({ browser }) => {
@@ -284,10 +231,7 @@ test('two Morris players capture, reconnect, fly, finish and swap sides', async 
             await expect(page.getByRole('listitem')).toHaveCount(i + 1);
         }
         if (i === 17) {
-            await guest.context().setOffline(true);
-            await expect(guest.getByText(/Reconnecting/).first()).toBeVisible();
-            await guest.context().setOffline(false);
-            await guest.getByRole('button', { name: 'Reconnect' }).click();
+            await reconnect(guest);
             await expect(guest.getByText('Friend’s turn', { exact: true })).toBeVisible();
         }
     }
@@ -313,6 +257,7 @@ test('an edited game in a table link is rejected and the original link still wor
     ]);
     const { group } = await creation.json();
     expect(group.metadata.gameId).toBe('nine-mens-morris');
+    expect(group.metadata.rulesVersion).toBe(1);
     const edited = new URL(link);
     edited.searchParams.set('game', 'checkers');
 
@@ -328,6 +273,31 @@ test('an edited game in a table link is rejected and the original link still wor
     await join.click();
     await expect(guest.getByRole('heading', { name: /Morris/ })).toBeVisible();
     await expect(guest.getByRole('button', { name: 'Ready' })).toBeEnabled();
+    await guest.close();
+    await host.close();
+});
+
+test('a newer host rules version is rejected before Ready and the seat is released', async ({ browser }) => {
+    const host = await browser.newPage();
+    const guest = await browser.newPage();
+    await host.route('**/groups/requests/*', async (route) => {
+        const body = route.request().postDataJSON();
+        await route.continue({
+            postData: JSON.stringify({ ...body, metadata: { ...body.metadata, rulesVersion: 2 } })
+        });
+    });
+    const { link, code } = await createInvitation(host, /Reversi/);
+    await guest.goto(link);
+    await register(guest);
+    await guest.getByLabel('Join code').fill(code);
+    const departure = guest.waitForResponse((response) =>
+        response.request().method() === 'PUT' &&
+        /\/groups\/[^/]+\/members\/[^/]+\/requests\//.test(new URL(response.url()).pathname)
+    );
+    await guest.getByRole('button', { name: 'Join table' }).click();
+    await expect(guest.getByRole('alert')).toContainText(/rules have changed/);
+    await expect(guest.getByRole('button', { name: 'Ready' })).toHaveCount(0);
+    expect((await departure).ok()).toBe(true);
     await guest.close();
     await host.close();
 });

@@ -1,7 +1,12 @@
-import type { Match, Seat, TurnState } from '../table-match.ts';
+import type {
+    Match,
+    Seat,
+    TurnState
+} from '../table-match.ts';
 import { seatOf, type TableSnapshot } from './table-protocol.ts';
 
 export interface OnlineView<P extends TurnState> {
+    readonly boardGeneration: number;
     readonly match: Match<P> | undefined;
     readonly seat: Seat;
     readonly status: string;
@@ -13,6 +18,7 @@ export interface OnlineView<P extends TurnState> {
 }
 
 interface OnlineViewState<P extends TurnState> {
+    readonly boardGeneration: number;
     readonly snapshot: TableSnapshot<P> | undefined;
     readonly principal: string;
     readonly owner: string;
@@ -34,6 +40,7 @@ export function computeOnlineView<P extends TurnState>(state: OnlineViewState<P>
     const active = connected && !pending && seat !== undefined;
     const canRematch = active && snapshot?.phase === 'finished' && !snapshot.votes.includes(principal);
     return {
+        boardGeneration: state.boardGeneration,
         match: snapshot?.phase === 'lobby' ? undefined : snapshot?.match,
         seat: seat ?? (principal === state.owner ? 0 : 1),
         connected,
@@ -71,4 +78,14 @@ function computeStatusMessage(state: OnlineViewState<TurnState>, connected: bool
         return 'Waiting for the other player to accept the rematch…';
     }
     return state.message || 'Connected';
+}
+
+// A sync can deliver a missed turn or merely refresh an unchanged board with a pending selection.
+export function shouldResetBoard(
+    previous: TableSnapshot<TurnState> | undefined,
+    snapshot: TableSnapshot<TurnState>,
+    recovering: boolean
+): boolean {
+    const resync = recovering || ('resync' in snapshot && snapshot.resync === true);
+    return resync && !!previous && previous.match.revision !== snapshot.match.revision;
 }

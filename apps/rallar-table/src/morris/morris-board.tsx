@@ -1,13 +1,11 @@
 import {
-    useEffect,
     useLayoutEffect,
-    useRef,
     useState
 } from 'react';
 
 import type { BoardProps } from '../table-match.ts';
+import { useBoardScene } from '../use-board-scene.ts';
 
-import type { MorrisScene } from './morris-scene.ts';
 import {
     colours,
     legalTurns,
@@ -123,7 +121,7 @@ function computePrompt(position: Position, preview: Selection | undefined) {
 }
 
 function Surface({ board, available, selected, step, disabled, select }: SurfaceProps) {
-    const { canvas, visible } = useScene(board);
+    const { canvas, visible } = useBoardScene(board, loadScene);
     return (
         <div className="morris-surface" role="group" aria-label="Nine Men’s Morris board">
             <svg aria-hidden="true" viewBox="0 0 8 8">
@@ -170,43 +168,7 @@ function Surface({ board, available, selected, step, disabled, select }: Surface
     );
 }
 
-function useScene(board: Position['board']) {
-    const canvas = useRef<HTMLCanvasElement>(null);
-    const scene = useRef<MorrisScene | undefined>(undefined);
-    const [visible, setVisible] = useState(false);
-    useLayoutEffect(() => {
-        if (visible) {
-            scene.current?.draw(board);
-        }
-    }, [visible, board]);
-
-    useEffect(() => {
-        const element = canvas.current!;
-        const controller = new AbortController();
-        const { signal } = controller;
-        const lost = (event: Event) => {
-            event.preventDefault();
-            setVisible(false);
-        };
-        const restored = () => setVisible(true);
-        void import('./morris-scene.ts').then(({ MorrisScene }) => {
-            if (signal.aborted) {
-                return;
-            }
-            scene.current = new MorrisScene(element, centres);
-            element.addEventListener('webglcontextlost', lost, { signal });
-            element.addEventListener('webglcontextrestored', restored, { signal });
-            setVisible(true);
-        }).catch(() => {
-            if (!signal.aborted) {
-                setVisible(false);
-            }
-        });
-        return () => {
-            controller.abort();
-            scene.current?.dispose();
-            scene.current = undefined;
-        };
-    }, []);
-    return { canvas, visible };
+async function loadScene() {
+    const { MorrisScene } = await import('./morris-scene.ts');
+    return (canvas: HTMLCanvasElement) => new MorrisScene(canvas, centres);
 }

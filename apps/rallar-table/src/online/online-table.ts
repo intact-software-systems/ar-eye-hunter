@@ -1,4 +1,8 @@
-import { rallar, type RallarDirectorStatus, type RallarRoomSession } from '@shared-web/browser/rallar.ts';
+import {
+    rallar,
+    type RallarDirectorStatus,
+    type RallarRoomSession
+} from '@shared-web/browser/rallar.ts';
 import {
     createRallarGameMatch,
     type RallarGameEnvelope,
@@ -8,7 +12,11 @@ import {
 import type { AuthSession } from '@shared/api/api-config.ts';
 
 import type { TableRules, TurnState } from '../table-match.ts';
-import { computeOnlineView, type OnlineView } from './online-view.ts';
+import {
+    computeOnlineView,
+    shouldResetBoard,
+    type OnlineView
+} from './online-view.ts';
 import { TableAuthority } from './table-authority.ts';
 import { TableCommands, type TableAction } from './table-commands.ts';
 import { TablePresence } from './table-presence.ts';
@@ -17,7 +25,6 @@ import {
     isTableIntent,
     isTableSnapshot,
     sameParticipant,
-    seatOf,
     type TableDecoder,
     type TableIntent,
     type TableSnapshot
@@ -71,6 +78,7 @@ export class OnlineTable<P extends TurnState, A> {
     private started = false;
     private ended = false;
     private needsSync = true;
+    private boardGeneration = 0;
     private syncAt = -Infinity;
     private message = '';
 
@@ -84,7 +92,10 @@ export class OnlineTable<P extends TurnState, A> {
             roomRef: config.room.roomRef,
             directorAppointmentPolicy: 'metadata-owner-admin',
             autoSnapshotIntervalMs: false,
-            readSnapshot: () => this.readSnapshot(),
+            readSnapshot: () => {
+                const snapshot = this.readSnapshot();
+                return snapshot && { ...snapshot, resync: true };
+            },
             onIntent: (envelope) => this.receiveIntent(envelope),
             onSnapshot: (envelope) => this.receiveSnapshot(envelope)
         });
@@ -212,16 +223,12 @@ export class OnlineTable<P extends TurnState, A> {
         if ((this.needsSync || !this.authority) && now - this.syncAt >= interval) {
             this.requestSnapshot();
         }
-        if (this.needsSync) {
-            return;
-        }
         const snapshot = this.snapshot;
         const local = this.presence.localParticipant();
-        if (!snapshot || !local) {
+        if (this.needsSync || !snapshot || !local) {
             return;
         }
-        const seat = seatOf(snapshot, local.principalId);
-        if (seat === undefined || !sameParticipant(snapshot.seats[seat], local)) {
+        if (!snapshot.seats.some((seat) => sameParticipant(seat, local))) {
             this.commands.confirmReadiness(snapshot);
         }
         else {
@@ -304,6 +311,9 @@ export class OnlineTable<P extends TurnState, A> {
 
     private acceptSnapshot(snapshot: TableSnapshot<P>): void {
         const recovering = this.needsSync;
+        if (shouldResetBoard(this.snapshot, snapshot, recovering)) {
+            this.boardGeneration++;
+        }
         this.snapshot = snapshot;
         this.needsSync = false;
         this.syncAt = this.dependencies.now();
@@ -318,6 +328,7 @@ export class OnlineTable<P extends TurnState, A> {
     private view(): OnlineView<P> {
         return computeOnlineView({
             snapshot: this.snapshot,
+            boardGeneration: this.boardGeneration,
             principal: this.presence.principal,
             owner: this.presence.owner,
             transportConnected: this.dependencies.connected(),

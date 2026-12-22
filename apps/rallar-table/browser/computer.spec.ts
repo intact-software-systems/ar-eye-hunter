@@ -52,10 +52,9 @@ test('touch play and leaving during computer search', async ({ browser }) => {
     await expect(page.getByText('Thinking…')).toBeVisible();
     await expect(page.locator('body')).toHaveAttribute('data-held-worker', '1');
     await page.getByRole('button', { name: 'Game library' }).tap();
-    await page.getByRole('button', { name: /Checkers/ }).tap();
+    await page.getByRole('button', { name: /Reversi/ }).tap();
     await page.getByRole('button', { name: /Start game/ }).tap();
-    await page.getByRole('button', { name: /^a3 / }).tap();
-    await page.getByRole('button', { name: /^b4 / }).tap();
+    await page.getByRole('button', { name: /^c4 / }).tap();
     await expect(page.getByRole('listitem')).toHaveCount(2);
     await expect(page.locator('canvas')).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
@@ -65,7 +64,8 @@ test('touch play and leaving during computer search', async ({ browser }) => {
 for (
     const { game, scene, level, choices, opening, pieces } of [
         { game: 'Checkers', scene: 'checkers', level: 'Easy', choices: 4, opening: ['a3', 'b4'], pieces: 24 },
-        { game: 'Nine Men’s Morris', scene: 'morris', level: 'Medium', choices: 24, opening: ['a7'], pieces: 2 }
+        { game: 'Nine Men’s Morris', scene: 'morris', level: 'Medium', choices: 24, opening: ['a7'], pieces: 2 },
+        { game: 'Reversi', scene: 'reversi', level: 'Hard', choices: 4, opening: ['c4'], pieces: 6 }
     ]
 ) {
     test('finish ' + game + ' with only the accessible board', async ({ page }) => {

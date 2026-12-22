@@ -1,7 +1,14 @@
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
-import type { Match, Outcome, Seat, TableRules, TurnState } from '../table-match.ts';
+import {
+    resignationReason,
+    type Match,
+    type Outcome,
+    type Seat,
+    type TableRules,
+    type TurnState
+} from '../table-match.ts';
 
 export interface TableParticipant {
     readonly principalId: string;
@@ -121,10 +128,24 @@ function isAcknowledgement(value: unknown): value is TableAcknowledgement {
 }
 
 function isMatch<P extends TurnState>(value: unknown, isPosition: TableDecoder<P>): value is Match<P> {
-    return isApiJsonObject(value) && isIdentifier(value.id) && isRevision(value.revision) &&
-        isPosition(value.position) &&
-        Array.isArray(value.history) && value.history.every((entry) => typeof entry === 'string') &&
-        (value.result === undefined || isOutcome(value.result));
+    if (
+        !isApiJsonObject(value) || !isIdentifier(value.id) || !isRevision(value.revision) ||
+        !isPosition(value.position) || !Array.isArray(value.history) ||
+        !value.history.every((entry) => typeof entry === 'string')
+    ) {
+        return false;
+    }
+    const boardResult = value.position.result;
+    if (value.result === undefined) {
+        return boardResult === undefined;
+    }
+    if (!isOutcome(value.result)) {
+        return false;
+    }
+    if (boardResult) {
+        return value.result.winner === boardResult.winner && value.result.reason === boardResult.reason;
+    }
+    return value.result.reason === resignationReason && value.result.winner !== 'draw';
 }
 
 export function isTableSnapshot<P extends TurnState, A>(
@@ -146,13 +167,13 @@ export function isTableSnapshot<P extends TurnState, A>(
     ) {
         return false;
     }
-    const [red, ivory] = value.seats;
-    if (red && ivory && (red.principalId === ivory.principalId || red.sessionId === ivory.sessionId)) {
+    const [first, second] = value.seats;
+    if (first && second && (first.principalId === second.principalId || first.sessionId === second.sessionId)) {
         return false;
     }
     return (value.previousMatchId === null || isIdentifier(value.previousMatchId)) &&
         (value.phase === 'lobby' ||
-            (red !== null && ivory !== null &&
+            (first !== null && second !== null &&
                 (value.phase === 'active' && value.match.result === undefined ||
                     value.phase === 'finished' && value.match.result !== undefined)));
 }
@@ -171,12 +192,8 @@ export function compareSnapshots(
     if (snapshot.serial < previous.serial) {
         return 'stale';
     }
-    if (snapshot.match.id === previous.match.id) {
-        if (snapshot.match.revision < previous.match.revision) {
-            return 'stale';
-        }
-    }
-    else if (!isRematchTransition(previous, snapshot)) {
+    const sameMatch = snapshot.match.id === previous.match.id;
+    if (sameMatch ? snapshot.match.revision < previous.match.revision : !isRematchTransition(previous, snapshot)) {
         return 'stale';
     }
     return snapshot.serial > previous.serial + 1 && !recovering ? 'sync' : 'accept';

@@ -88,34 +88,30 @@ function useLobbySession(
     const current = useRef<TableRoom | undefined>(undefined);
     useEffect(() => {
         const closed = Promise.withResolvers<void>();
+        const { signal } = lifetime;
         async function holdSession() {
-            if (!navigator.locks) {
-                setError('Friend play needs a secure browser connection with Web Locks.');
+            if (signal.aborted) {
                 return;
             }
-            await navigator.locks.request('rallar-table:online', { ifAvailable: true }, async (lock) => {
-                if (lifetime.signal.aborted) {
-                    return;
-                }
-                if (!lock) {
-                    setError('Friend play is already open in another tab. Return there or play the computer here.');
-                    return;
-                }
-                const username = await startAccount(lifetime.signal);
-                if (lifetime.signal.aborted) {
-                    return;
-                }
-                setUser(username);
-                setBusy(false);
-                await closed.promise;
-                await pending.current;
-                if (current.current) {
-                    await leaveTable(current.current);
-                }
-            });
+            setError('');
+            const username = await startAccount(signal);
+            if (signal.aborted) {
+                return;
+            }
+            setUser(username);
+            setBusy(false);
+            await closed.promise;
+            await pending.current;
+            if (current.current) {
+                await leaveTable(current.current);
+            }
         }
-        void holdSession().catch(() => {
-            if (lifetime.signal.aborted) {
+
+        void requestSession(signal, setError, holdSession).catch((cause) => {
+            if (signal.aborted && cause === signal.reason) {
+                return;
+            }
+            if (signal.aborted) {
                 console.warn('Table cleanup interrupted');
             }
             else {
@@ -128,4 +124,26 @@ function useLobbySession(
         };
     }, [lifetime]);
     return { lifetime, pending, current };
+}
+
+async function requestSession(
+    signal: AbortSignal,
+    setError: (error: string) => void,
+    holdSession: () => Promise<void>
+) {
+    if (!navigator.locks) {
+        setError('Friend play needs a secure browser connection with Web Locks.');
+        return;
+    }
+    const name = 'rallar-table:online';
+    await navigator.locks.request(name, { ifAvailable: true }, (lock) => {
+        if (signal.aborted) {
+            return;
+        }
+        if (lock) {
+            return holdSession();
+        }
+        setError('Friend play is already open in another tab. Waiting for it to close.');
+        return navigator.locks.request(name, { signal }, holdSession);
+    });
 }

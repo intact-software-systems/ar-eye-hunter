@@ -1,4 +1,5 @@
 import { Either } from '@shared/resilience/Either.ts';
+import { morrisGame } from '../games.ts';
 
 import type {
     Seat,
@@ -48,8 +49,7 @@ export const points: readonly string[] = [
 ];
 
 export const morris: TableRules<Position, Action> = {
-    id: 'nine-mens-morris',
-    version: 1,
+    ...morrisGame,
     initial() {
         return { side: 0, board: points.map(() => null), reserves: [9, 9], prior: [] };
     },

@@ -1,10 +1,10 @@
 import { GameSetup, type SetupProps } from '../game-setup.tsx';
+import { checkersGame } from '../games.ts';
 import type { TableRules } from '../table-match.ts';
 import { CheckersBoard } from './checkers-board.tsx';
 import { applyTurn, createPosition, type Position } from './checkers.ts';
 export const checkers: TableRules<Position, readonly string[]> = {
-    id: 'checkers',
-    version: 1,
+    ...checkersGame,
     initial: () => createPosition(),
     apply: applyTurn,
     describe: (path) => path.join('–')

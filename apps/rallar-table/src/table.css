@@ -88,7 +88,7 @@ header {
 
 .catalogue {
     display:grid;
-    grid-template-columns:repeat(auto-fit,minmax(min(100%, 385px),1fr));
+    grid-template-columns:repeat(auto-fit,minmax(min(100%, max(320px, 30%)),1fr));
     gap:clamp(20px,3vw,40px);
 }
 

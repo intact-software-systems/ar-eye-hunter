@@ -1,11 +1,12 @@
 # Rallar Table decisions
 
-| Id          | Decision                                               | Status   |
-| ----------- | ------------------------------------------------------ | -------- |
-| [RT1](#rt1) | Accept a complete turn in one operation                | In force |
-| [RT2](#rt2) | Keep the game independent of its opponent and renderer | In force |
-| [RT3](#rt3) | Use the creator as director for casual games           | In force |
-| [RT4](#rt4) | Submit a Morris mill and removal as one turn           | In force |
+| Id          | Decision                                                | Status   |
+| ----------- | ------------------------------------------------------- | -------- |
+| [RT1](#rt1) | Accept a complete turn in one operation                 | In force |
+| [RT2](#rt2) | Keep the game independent of its opponent and renderer  | In force |
+| [RT3](#rt3) | Use the creator as director for casual games            | In force |
+| [RT4](#rt4) | Submit a Morris mill and removal as one turn            | In force |
+| [RT5](#rt5) | Check room compatibility and use the accepted next seat | In force |
 
 ### RT1
 
@@ -70,3 +71,20 @@
 - Code and tests: `apps/rallar-table/src/morris`, `apps/rallar-table/tests/morris`,
   `apps/rallar-table/browser/friend.spec.ts`
 - Source: [Rallar Table Morris](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT5
+
+- Date: 2026-12-22
+- Status: In force
+- Question: What identifies compatible players and dictates the next turn?
+- Options: Infer the game from its link and alternate seats, or check the room and use the accepted position.
+- Decision: The room records the game ID and rules version. A mismatched guest leaves before Ready.
+  A second tab waits for the first to finish closing. Take the next seat from the accepted board.
+  Reversi automatically skips a player with no move, retaining one revision per placement.
+  On recovery replace a missed position without replaying motion. An unchanged revision keeps
+  pending input. The match and board must agree on a terminal result except for resignation.
+- Reason: Display names can change, moves can be missed, and a forced pass gives the same
+  seat another turn. A game-specific network command for passing would add another failure point.
+- Code and tests: `apps/rallar-table/src/online`, `apps/rallar-table/src/reversi`,
+  `apps/rallar-table/tests/online`, `apps/rallar-table/browser/reversi.spec.ts`
+- Source: [Rallar Table Phase 1](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)

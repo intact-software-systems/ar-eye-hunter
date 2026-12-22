@@ -1,4 +1,9 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import {
+    afterEach,
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import type { RallarDirectorStatus } from '@shared-web/browser/rallar.ts';
 import {
@@ -13,7 +18,12 @@ import { createGroupSnapshotFixture } from '../../../../packages/tests/shared-we
 
 import { OnlineTable, type OnlineView } from '../../src/online/online-table.ts';
 import type { TableIntent, TableSnapshot } from '../../src/online/table-protocol.ts';
-import { isCell, isPlacement, placement, type Placement } from '../placement.ts';
+import {
+    isCell,
+    isPlacement,
+    placement,
+    type Placement
+} from '../placement.ts';
 
 const roomRef = { applicationId: 'table', workspaceId: 'default', groupId: 'room' };
 const host = 'host';
@@ -202,7 +212,9 @@ it('uses the same placement decision on both clients, repairs a failed send and 
     await vi.advanceTimersByTimeAsync(1000);
     expect(room.view(host).canPlay).toBe(true);
     expect(room.view(guest).canPlay).toBe(false);
+    const initialBoard = room.view(guest).boardGeneration;
     owner.play(7);
+    expect(room.view(guest).boardGeneration).toBe(initialBoard);
     expect(room.view(guest).match?.position.marks).toEqual([7]);
     room.failure = 'before-delivery';
     friend.play(4);
@@ -227,9 +239,12 @@ it('uses the same placement decision on both clients, repairs a failed send and 
     expect(room.view(guest).pending).toBe(false);
     expect(room.sent.filter((envelope) => envelope.payload.kind === 'turn' && envelope.payload.action === 3)).toHaveLength(1);
     room.failure = 'after-delivery';
+    const beforeMissedTurn = room.view(guest).boardGeneration;
     owner.play(2);
     expect(room.view(guest).match?.history).toEqual(['7', '4', '6', '3']);
     await vi.advanceTimersByTimeAsync(6000);
+    const recoveredBoard = room.view(guest).boardGeneration;
+    expect(recoveredBoard).not.toBe(beforeMissedTurn);
     expect(room.view(guest).match).toEqual(room.view(host).match);
 
     room.disconnected.add(guest);
@@ -246,6 +261,7 @@ it('uses the same placement decision on both clients, repairs a failed send and 
     friend.sync();
     await vi.advanceTimersByTimeAsync(3000);
     expect(room.view(host).connected).toBe(true);
+    expect(room.view(guest).boardGeneration).toBe(recoveredBoard);
     expect(room.view(guest).match).toEqual(room.view(host).match);
     await room.ports.get(host)?.onIntent?.(retried[0]);
     owner.resign();

@@ -49,11 +49,16 @@ export function playTurn<P extends TurnState, A>(rules: TableRules<P, A>, match:
         result: position.result
     };
 }
+export const resignationReason = 'Resignation';
 export function resign<P extends TurnState>(match: Match<P>, seat: Seat): Match<P> {
     if (match.result) {
         return match;
     }
-    return { ...match, revision: match.revision + 1, result: { winner: seat === 0 ? 1 : 0, reason: 'Resignation' } };
+    return {
+        ...match,
+        revision: match.revision + 1,
+        result: { winner: seat === 0 ? 1 : 0, reason: resignationReason }
+    };
 }
 
 export interface BoardProps<P extends TurnState, A> {

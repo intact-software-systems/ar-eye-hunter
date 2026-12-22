@@ -1,4 +1,8 @@
-import { useEffect, useState, type ComponentType } from 'react';
+import {
+    useEffect,
+    useState,
+    type ComponentType
+} from 'react';
 
 import { GameTable } from '../game-table.tsx';
 import type { BoardProps, TurnState } from '../table-match.ts';
@@ -57,6 +61,7 @@ export function OnlineMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A
             ]}
             board={
                 <Board
+                    key={view.boardGeneration}
                     position={match.position}
                     seat={seat}
                     disabled={offline || !view.canPlay}

@@ -1,0 +1,4 @@
+// Room admission needs the rules identity before loading a game's board or engine.
+export const checkersGame = { id: 'checkers', version: 1 } as const;
+export const morrisGame = { id: 'nine-mens-morris', version: 1 } as const;
+export const reversiGame = { id: 'reversi', version: 1 } as const;
