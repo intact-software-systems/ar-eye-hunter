@@ -4,7 +4,6 @@ import { decodeALNackPayload } from '@shared/al-contracts/al-control-value-codec
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
 import { toALOutboundMessage } from '@shared/alm/outbound/to-al-outbound-message.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
-import { Either } from '@shared/resilience/Either.ts';
 import type { QRtcSignalingMessage } from '@shared/webrtc/qrtc-signaling-contracts.ts';
 import type { ToApiWsUrlInput } from '@shared/websocket/to-api-ws-url.ts';
 import {
@@ -37,7 +36,6 @@ export namespace SessionOwnershipProofSocket {
         readonly opened: boolean;
         readonly open: boolean;
         readonly closes: readonly Close[];
-        readonly framesAfterClose: number;
         readonly framesByTopic: Readonly<Record<string, number>>;
     }
 
@@ -61,7 +59,6 @@ export class SessionOwnershipProofSocket extends ClusterProofSocket {
     #opened = false;
     #errored = false;
     #closedByProof = false;
-    #framesAfterClose = 0;
 
     private constructor(target: ToApiWsUrlInput, input: SessionOwnershipProofSocket.ConnectInput) {
         super(target, {
@@ -142,7 +139,7 @@ export class SessionOwnershipProofSocket extends ClusterProofSocket {
     }
 
     /** The ids of the messages this sender's server refused with a NACK. */
-    readRefusedMessageIds(): readonly string[] {
+    getRefusedMessageIds(): readonly string[] {
         return this.frames
             .filter((frame) => frame.payload.typeId === AL_CONTROL_NACK_TYPE_ID)
             .map((frame) => decodeALNackPayload(JSON.parse(frame.payload.resource)).msgId);
@@ -170,16 +167,7 @@ export class SessionOwnershipProofSocket extends ClusterProofSocket {
             opened: this.#opened,
             open: this.open,
             closes: this.#closes,
-            framesAfterClose: this.#framesAfterClose,
             framesByTopic
         };
-    }
-
-    /** Every frame is kept; one that arrives after the socket's close is counted, since none may. */
-    protected override setFrame(_frame: ALMessage): Either<Error, true> {
-        if (this.#closes.length > 0) {
-            this.#framesAfterClose += 1;
-        }
-        return Either.ofRight(true);
     }
 }

@@ -6,14 +6,7 @@ import { writeFile } from 'node:fs/promises';
 import type { ManagedApiServerPlan } from '../../managed-api/with-managed-api-server-plans.mts';
 import { ApiV1RtcTopologyProofApi, type ProofSession } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
 import {
-    computeClosedSocketViolations,
-    computeLateCloseViolations,
-    computeOpenSocketViolations,
-    computeRepeatViolations,
-    computeRetiredDeliveryViolations,
-    computeRetirementViolations,
-    computeSettledDeliveryViolations,
-    computeSingleOwnerViolations,
+    computeSessionOwnershipViolations,
     type SessionOwnershipLateCloseReading
 } from './compute-session-ownership-violations.mts';
 import { SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
@@ -43,13 +36,13 @@ const LATE_CLOSE_SETTLE_MS = 2_000;
 const PROCESSES = ['A', 'B', 'C'] as const;
 
 const PROPERTIES = {
-    'stale-socket': 'within the bound the server closes the socket on A the session left for B; signals sent during ' +
-        'the handover arrive at most once, and signals sent after it arrive once each on B and never on A',
+    'stale-socket': 'within the bound the server closes the socket on A the session left for B; signals arrive at ' +
+        'most once, never on A after the handover, and a batch sent after it arrives whole on B',
     'simultaneous-reconnect': 'within the bound one of the sockets on B and C stays open and the server closes the ' +
         'other and the socket on A; signals arrive at most once, never on a socket the session left, and a batch ' +
         'arrives whole on the surviving socket',
     'delayed-close': 'the late close of the socket on A leaves the session connected under the generation of its ' +
-        'socket on B, which stays open and takes each signal once'
+        'socket on B, which stays open and takes a batch whole, each signal once'
 } as const;
 
 export namespace SessionOwnershipClusterScenario {
@@ -167,47 +160,48 @@ export class SessionOwnershipClusterScenario {
         catch (error) {
             setupFailure = toError(error).message;
         }
-        const sockets = trial.sockets.map((socket) => socket.toState());
         return {
             scenario,
             property: PROPERTIES[scenario],
             handoverAtEpochMs: trial.handoverAtEpochMs,
-            sockets,
+            sockets: trial.sockets.map((socket) => socket.toState()),
             batches: trial.batches,
             lateClose: trial.lateClose,
             setupFailure,
-            violations: setupFailure === null ? [...violations, ...sockets.flatMap(computeClosedSocketViolations)] : []
+            violations
         };
     }
 
     /**
      * (a) The recipient connects on B while its socket on A stays open. The handover batch leaves at once and is
-     * held only to at-most-once; the settled batch leaves once the server closed the socket on A, or, as today,
-     * once the bound passed without that close, so what the socket on A then still takes is on record.
+     * held only to at-most-once; settled batches leave once the server closed the socket on A, or, as today, once
+     * the bound passed without that close, so what the socket on A then still takes is on record.
      */
     async #proveStaleSocket(trial: SessionOwnershipClusterScenario.Trial): Promise<readonly string[]> {
         const parties = await this.#connectParties(trial);
         const successor = await this.#openSocket(trial, parties.recipient, 'B');
-        trial.handoverAtEpochMs = Date.now();
-        const recipientSockets = [parties.predecessor, successor];
-        const handover = await this.#sendBatch(trial, parties, {
+        const handoverAtEpochMs = Date.now();
+        trial.handoverAtEpochMs = handoverAtEpochMs;
+        await this.#sendBatch(trial, parties, {
             phase: 'handover',
-            recipientSockets,
+            recipientSockets: [parties.predecessor, successor],
             isSettled: () => parties.predecessor.closedByServer,
             timeoutMs: HANDOVER_BOUND_MS
         });
-        const settled = await this.#sendBatch(trial, parties, {
-            phase: 'settled',
-            recipientSockets,
-            isSettled: (batch) => batch.isWholeOn(successor),
-            timeoutMs: SIGNAL_DELIVERY_TIMEOUT_MS
+        const successors = [successor.toState()];
+        const recovered = await this.#sendUntilWhole(trial, parties, {
+            survivors: [successor],
+            retired: [parties.predecessor]
         });
-        return [
-            ...computeRetirementViolations(parties.predecessor.toState(), HANDOVER_BOUND_MS),
-            ...computeRepeatViolations(handover),
-            ...computeOpenSocketViolations(successor.toState()),
-            ...computeSettledDeliveryViolations(settled, 'B')
-        ];
+        return computeSessionOwnershipViolations({
+            handoverAtEpochMs,
+            boundMs: HANDOVER_BOUND_MS,
+            retired: [parties.predecessor.toState()],
+            successors,
+            batches: trial.batches,
+            recovered,
+            lateClose: null
+        });
     }
 
     /**
@@ -216,27 +210,27 @@ export class SessionOwnershipClusterScenario {
      */
     async #proveSimultaneousReconnect(trial: SessionOwnershipClusterScenario.Trial): Promise<readonly string[]> {
         const parties = await this.#connectParties(trial);
-        const successors = await this.#openSimultaneously(trial, parties.recipient, ['B', 'C']);
-        trial.handoverAtEpochMs = Date.now();
+        const candidates = await this.#openSimultaneously(trial, parties.recipient, ['B', 'C']);
+        const handoverAtEpochMs = Date.now();
+        trial.handoverAtEpochMs = handoverAtEpochMs;
         await waitForOutcome(
-            () => parties.predecessor.closedByServer && successors.filter((socket) => socket.open).length === 1,
+            () => parties.predecessor.closedByServer && candidates.filter((socket) => socket.open).length === 1,
             HANDOVER_BOUND_MS
         );
-        const survivors = successors.filter((socket) => socket.open);
-        const candidates = successors.map((socket) => socket.toState());
-        const retired = [parties.predecessor, ...successors.filter((socket) => !socket.open)];
-        const recovered = await this.#sendUntilWhole(trial, parties, { survivors, retired });
-        return [
-            ...computeRetirementViolations(parties.predecessor.toState(), HANDOVER_BOUND_MS),
-            ...computeSingleOwnerViolations(candidates, HANDOVER_BOUND_MS),
-            ...trial.batches.flatMap(computeRepeatViolations),
-            ...trial.batches.flatMap((batch) =>
-                computeRetiredDeliveryViolations(batch, retired.map((socket) => socket.process))
-            ),
-            ...(recovered
-                ? []
-                : [`none of ${trial.batches.length} settled batches arrived whole on a socket that stayed open`])
-        ];
+        const successors = candidates.map((socket) => socket.toState());
+        const recovered = await this.#sendUntilWhole(trial, parties, {
+            survivors: candidates.filter((socket) => socket.open),
+            retired: [parties.predecessor, ...candidates.filter((socket) => !socket.open)]
+        });
+        return computeSessionOwnershipViolations({
+            handoverAtEpochMs,
+            boundMs: HANDOVER_BOUND_MS,
+            retired: [parties.predecessor.toState()],
+            successors,
+            batches: trial.batches,
+            recovered,
+            lateClose: null
+        });
     }
 
     /**
@@ -248,10 +242,16 @@ export class SessionOwnershipClusterScenario {
         const parties = await this.#connectParties(trial);
         const activeGenerationOnPredecessor = await this.#readActiveGeneration(trial, parties);
         const successor = await this.#openSocket(trial, parties.recipient, 'B');
-        trial.handoverAtEpochMs = Date.now();
-        const activeGenerationBeforeClose = await this.#readActiveGeneration(trial, parties);
+        const handoverAtEpochMs = Date.now();
+        trial.handoverAtEpochMs = handoverAtEpochMs;
+        const activeGenerationBeforeClose = await this.#readSuccessorGeneration(
+            trial,
+            parties,
+            activeGenerationOnPredecessor
+        );
         parties.predecessor.close('session-ownership-late-close');
-        await waitForOutcome(() => parties.predecessor.closes.length > 0, LATE_CLOSE_EVENT_TIMEOUT_MS);
+        const closed = await waitForOutcome(() => parties.predecessor.closes.length > 0, LATE_CLOSE_EVENT_TIMEOUT_MS);
+        assert.ok(closed, 'The late close of the socket on A reaches the proof');
         await pauseFor(LATE_CLOSE_SETTLE_MS);
         const lateClose = {
             activeGenerationOnPredecessor,
@@ -259,17 +259,40 @@ export class SessionOwnershipClusterScenario {
             activeGenerationAfterClose: await this.#readActiveGeneration(trial, parties)
         };
         trial.lateClose = lateClose;
-        const settled = await this.#sendBatch(trial, parties, {
-            phase: 'settled',
-            recipientSockets: [parties.predecessor, successor],
-            isSettled: (batch) => batch.isWholeOn(successor),
-            timeoutMs: SIGNAL_DELIVERY_TIMEOUT_MS
+        const recovered = await this.#sendUntilWhole(trial, parties, {
+            survivors: [successor],
+            retired: [parties.predecessor]
         });
-        return [
-            ...computeLateCloseViolations(lateClose),
-            ...computeOpenSocketViolations(successor.toState()),
-            ...computeSettledDeliveryViolations(settled, 'B')
-        ];
+        return computeSessionOwnershipViolations({
+            handoverAtEpochMs,
+            boundMs: HANDOVER_BOUND_MS,
+            retired: [],
+            successors: [successor.toState()],
+            batches: trial.batches,
+            recovered,
+            lateClose
+        });
+    }
+
+    /**
+     * The generation the client snapshot names once it names the socket on B: the first reading that differs from
+     * the one taken on A alone. A snapshot that never does within the bound judges nothing about a late close, since
+     * the disconnect of A would then rightly retire the generation it still names; that is a setup failure.
+     */
+    async #readSuccessorGeneration(
+        trial: SessionOwnershipClusterScenario.Trial,
+        parties: SessionOwnershipClusterScenario.Parties,
+        activeGenerationOnPredecessor: string | null
+    ): Promise<string> {
+        const deadline = Date.now() + HANDOVER_BOUND_MS;
+        while (true) {
+            const generation = await this.#readActiveGeneration(trial, parties);
+            if (generation !== null && generation !== activeGenerationOnPredecessor) {
+                return generation;
+            }
+            assert.ok(Date.now() < deadline, 'The client snapshot names the generation of the socket on B');
+            await pauseFor(25);
+        }
     }
 
     /** Two fresh sessions in the trial's workspace. */
@@ -298,14 +321,14 @@ export class SessionOwnershipClusterScenario {
     async #connectSocket(
         trial: SessionOwnershipClusterScenario.Trial,
         session: ProofSession,
-        process: SessionOwnershipProofSocket.Process
+        apiProcess: SessionOwnershipProofSocket.Process
     ): Promise<SessionOwnershipProofSocket> {
-        const plan = this.#input.plans[PROCESSES.indexOf(process)]!;
+        const plan = this.#input.plans[PROCESSES.indexOf(apiProcess)]!;
         const socket = await SessionOwnershipProofSocket.connect({
             api: this.#api,
             session: { ...session, wsBaseUrl: plan.baseUrl.replace(/^http/, 'ws') },
             scope: trial.scope,
-            process
+            process: apiProcess
         });
         trial.sockets.push(socket);
         return socket;
@@ -315,10 +338,10 @@ export class SessionOwnershipClusterScenario {
     async #openSocket(
         trial: SessionOwnershipClusterScenario.Trial,
         session: ProofSession,
-        process: SessionOwnershipProofSocket.Process
+        apiProcess: SessionOwnershipProofSocket.Process
     ): Promise<SessionOwnershipProofSocket> {
-        const socket = await this.#connectSocket(trial, session, process);
-        assert.deepEqual(await socket.settleOpen(), 'open', `The server opens ${session.label} on ${process}`);
+        const socket = await this.#connectSocket(trial, session, apiProcess);
+        assert.deepEqual(await socket.settleOpen(), 'open', `The server opens ${session.label} on ${apiProcess}`);
         return socket;
     }
 
@@ -326,10 +349,10 @@ export class SessionOwnershipClusterScenario {
     async #openSimultaneously(
         trial: SessionOwnershipClusterScenario.Trial,
         session: ProofSession,
-        processes: readonly SessionOwnershipProofSocket.Process[]
+        apiProcesses: readonly SessionOwnershipProofSocket.Process[]
     ): Promise<readonly SessionOwnershipProofSocket[]> {
         const connects = await Promise.allSettled(
-            processes.map((process) => this.#connectSocket(trial, session, process))
+            apiProcesses.map((apiProcess) => this.#connectSocket(trial, session, apiProcess))
         );
         const sockets = connects.map((connect) => {
             if (connect.status === 'rejected') {
@@ -383,9 +406,11 @@ export class SessionOwnershipClusterScenario {
         });
         await waitForOutcome(() => plan.isSettled(batch), plan.timeoutMs);
         await pauseFor(QUIET_WINDOW_MS);
-        assert.deepEqual(batch.readRefusedMessageIds(), [], 'The server admits every signal of the sender');
         const observation = batch.toObservation(plan.recipientSockets);
         trial.batches.push(observation);
+        // The relay sends no NACK for a signal it could not deliver, so a NACK here is the sender's own refusal.
+        // A view that NACKs a signal it drops on an uncertain route needs this check to tell the two apart.
+        assert.deepEqual(batch.getRefusedMessageIds(), [], 'The server admits every signal of the sender');
         return observation;
     }
 

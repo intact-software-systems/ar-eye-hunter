@@ -73,8 +73,8 @@ processes and release the run database.
   reconnects on another process while its earlier socket is open, on two processes at once, and with a late close of
   the earlier socket, and a sender on A relays batches of RTC signals to it. It states what the live-delivery plan's
   route view must provide (`plans/active/live-delivery.md`, slice 1): within a bound the server closes each socket
-  the session left, no signal arrives twice, and signals sent after the handover arrive once each on the one current
-  socket; a signal sent during the handover may be dropped. It is no release lane: the stale-socket and
+  the session left, no signal arrives twice, and a batch sent after the handover arrives whole, once each, on the one
+  remaining socket within a bounded number of attempts; a signal sent during the handover may be dropped. It is no release lane: the stale-socket and
   simultaneous-reconnect scenarios fail until that view exists, and the delayed-close scenario passes. Every scenario
   is carried out, a setup failure is recorded apart from a property violation, and
   `session-ownership-cluster-proof.json` records each socket's closes and each batch's deliveries either way.

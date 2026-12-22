@@ -50,8 +50,8 @@ export class SessionOwnershipSignalBatch {
     }
 
     /** The batch's signals the sender's server refused: such a batch observes nothing about its recipient. */
-    readRefusedMessageIds(): readonly string[] {
-        return this.#input.sender.readRefusedMessageIds().filter((messageId) => this.#messageIds.has(messageId));
+    getRefusedMessageIds(): readonly string[] {
+        return this.#input.sender.getRefusedMessageIds().filter((messageId) => this.#messageIds.has(messageId));
     }
 
     toObservation(recipientSockets: readonly SessionOwnershipProofSocket[]): SessionOwnershipSignalBatch.Observation {
