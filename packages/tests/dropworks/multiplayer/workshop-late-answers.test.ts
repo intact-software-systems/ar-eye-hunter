@@ -89,19 +89,18 @@ describe('Dropworks reads the room never answers', () => {
 
     it('tells the host of a player’s failed save as a problem that ends with the retry', async () => {
         const { room, host, guests: [guest] } = await openWorkshop(['guest']);
-        const showProblem = vi.spyOn(host.events, 'showProblem');
         room.givesUpSave = () => true;
         void draw(guest, 7);
         await settleWorkshop();
-        expect(showProblem).toHaveBeenCalledWith({ message: ROOM_SILENT, strokeId: undefined, isRetried: true });
-        showProblem.mockClear();
         await host.connection.act({ kind: 'board', board: 'drawbridge' });
-        expect(showProblem.mock.calls.map(([problem]) => problem.isRetried)).toEqual([false]);
+        expect(host.events.shownProblems).toEqual([
+            { message: ROOM_SILENT, strokeId: undefined, isRetried: true },
+            { message: ROOM_SILENT, strokeId: undefined, isRetried: false }
+        ]);
     });
 
     it('ends the problem of a player’s failed save with its retry, though the host acted meanwhile', async () => {
         const { room, host, guests: [guest] } = await openWorkshop(['guest']);
-        const showProblem = vi.spyOn(host.events, 'showProblem');
         const release = room.holdSaves();
         room.givesUpSave = () => true;
         void draw(guest, 7);
@@ -109,6 +108,6 @@ describe('Dropworks reads the room never answers', () => {
         const ready = host.connection.act({ kind: 'ready' });
         release();
         await ready;
-        expect(showProblem.mock.calls.map(([problem]) => problem.isRetried)).toEqual([true]);
+        expect(host.events.shownProblems.map((problem) => problem.isRetried)).toEqual([true]);
     });
 });

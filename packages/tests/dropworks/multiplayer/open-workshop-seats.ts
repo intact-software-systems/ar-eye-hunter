@@ -9,6 +9,7 @@ import type { FakeWorkshopSeat } from './fake-workshop-room.ts';
 export class RecordedEvents implements WorkshopConnection.Events {
     readonly rounds: WorkshopConnection.Round[] = [];
     readonly problems: string[] = [];
+    readonly shownProblems: WorkshopConnection.Problem[] = [];
     readonly motions: WorldMotion[] = [];
     incompatibles = 0;
     waits = 0;
@@ -19,8 +20,9 @@ export class RecordedEvents implements WorkshopConnection.Events {
 
     showAppointment(): void {}
 
-    showProblem({ message }: WorkshopConnection.Problem): boolean {
-        this.problems.push(message);
+    showProblem(problem: WorkshopConnection.Problem): boolean {
+        this.problems.push(problem.message);
+        this.shownProblems.push(problem);
         return false;
     }
 
