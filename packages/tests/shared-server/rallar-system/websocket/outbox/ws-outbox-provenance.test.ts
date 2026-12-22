@@ -6,9 +6,11 @@ import {
 } from 'vitest';
 
 import { toDomain } from '@shared-server/queuebox/postgres/resource-inbox-row-codec.ts';
+import { computeSha256CanonicalJson } from '@shared-server/rallar-system/protocol/compute-sha256-canonical-json.ts';
 import {
     computeWsOutboxProvenanceDigest,
     computeWsOutboxProvenanceRecord,
+    decodeWsOutboxProvenance,
     toWsOutboxProvenanceKey,
     WS_OUTBOX_PROVENANCE_NAMESPACE,
     WsOutboxProvenanceReader,
@@ -328,6 +330,149 @@ describe('row-bound WS producer provenance', () => {
             .toEqual({ admittedAudience: ['peer'], recipientScope: { applicationId: 'app', workspaceId: 'workspace' } });
     });
 });
+
+describe('admitted connections of a WS producer proof', () => {
+    const peerConnection = { generationId: 'generation-1', generationVersion: 2 };
+
+    it('decodes a proof without admitted connections to a proof with no such key', async () => {
+        const { proof } = await createFixture(['peer']);
+        const decoded = decodeWsOutboxProvenance(JSON.parse(JSON.stringify(proof)));
+        expect(decoded).toEqual(proof);
+        expect(Object.keys(decoded)).not.toContain('admittedConnections');
+    });
+
+    it('decodes the connection of each admitted session it names', async () => {
+        const { proof } = await createFixture(['peer', 'other']);
+        const stored = { ...proof, admittedConnections: { peer: peerConnection } };
+        expect(decodeWsOutboxProvenance(JSON.parse(JSON.stringify(stored)))).toEqual(stored);
+    });
+
+    it.each([
+        { fault: 'a list in place of the record', value: [peerConnection], refusal: 'Stored admission value must be a plain record' },
+        { fault: 'an empty record', value: {}, refusal: 'WS producer provenance names no admitted connection' },
+        { fault: 'a session outside the admitted audience', value: { stranger: peerConnection }, refusal: 'Persisted AL section has unknown fields' },
+        {
+            fault: 'a connection with an extra field',
+            value: { peer: { ...peerConnection, connectionId: 'c' } },
+            refusal: 'Persisted AL section has unknown fields'
+        },
+        {
+            fault: 'a connection without a generation version',
+            value: { peer: { generationId: 'generation-1' } },
+            refusal: 'Persisted AL section is missing mandatory fields'
+        },
+        { fault: 'a connection that is not a record', value: { peer: 'generation-1' }, refusal: 'Stored admission value must be a plain record' },
+        { fault: 'an empty generation id', value: { peer: { ...peerConnection, generationId: '' } }, refusal: 'Stored admission identifier is invalid' },
+        {
+            fault: 'a generation version of zero',
+            value: { peer: { ...peerConnection, generationVersion: 0 } },
+            refusal: 'WS producer provenance connection generation version must be at least 1'
+        },
+        {
+            fault: 'a fractional generation version',
+            value: { peer: { ...peerConnection, generationVersion: 1.5 } },
+            refusal: 'Stored admission counter or timestamp is invalid'
+        },
+        {
+            fault: 'a generation version that is not a number',
+            value: { peer: { ...peerConnection, generationVersion: '2' } },
+            refusal: 'Stored admission counter or timestamp is invalid'
+        },
+        { fault: 'a null in place of the record', value: null, refusal: 'Stored admission value must be a plain record' }
+    ])('refuses $fault', async ({ value, refusal }) => {
+        const { proof } = await createFixture(['peer']);
+        expect(() => decodeWsOutboxProvenance({ ...proof, admittedConnections: { peer: peerConnection } })).not.toThrow();
+        expect(() => decodeWsOutboxProvenance({ ...proof, admittedConnections: value })).toThrow(new TypeError(refusal));
+    });
+
+    it.each([
+        { kind: 'scoped-world-broadcast', target: { kind: 'scoped-world-broadcast', scope: { applicationId: 'app', workspaceId: 'workspace' } } },
+        {
+            kind: 'scoped-account-view',
+            target: { kind: 'scoped-account-view', principalRef: { applicationId: 'app', workspaceId: 'workspace', principalId: 'alice' } }
+        }
+    ])('refuses admitted connections on a $kind target, which freezes no audience', async ({ target }) => {
+        const { proof } = await createFixture(['peer']);
+        expect(() => decodeWsOutboxProvenance({ ...proof, target })).not.toThrow();
+        expect(() => decodeWsOutboxProvenance({ ...proof, target, admittedConnections: { peer: peerConnection } }))
+            .toThrow(new TypeError('WS producer provenance names connections without a frozen audience'));
+    });
+
+    it('keeps the digest of a proof without admitted connections unchanged', async () => {
+        const { entry, proof } = await createFixture(['peer']);
+        const { digest, ...facts } = proof;
+        expect(digest).toBe(computeSha256CanonicalJson({
+            ...facts,
+            row: {
+                key: entry.key,
+                typeId: entry.typeId,
+                resource: entry.resource,
+                audit: {
+                    date: entry.audit.date.toString(),
+                    createdBy: entry.audit.createdBy,
+                    createdTs: entry.audit.createdTs.toString(),
+                    expiryTs: entry.audit.expiryTs.toString()
+                }
+            }
+        }));
+    });
+
+    it('binds the admitted connections into the digest', async () => {
+        const { entry, proof } = await createFixture(['peer']);
+        const digests = [
+            proof,
+            { ...proof, admittedConnections: { peer: peerConnection } },
+            { ...proof, admittedConnections: { peer: { ...peerConnection, generationVersion: 3 } } },
+            { ...proof, admittedConnections: { peer: { ...peerConnection, generationId: 'generation-2' } } }
+        ].map((candidate) => computeWsOutboxProvenanceDigest(entry, candidate));
+        expect(new Set(digests).size).toBe(4);
+    });
+
+    it('reads a stored proof carrying admitted connections as the same producer authority as one without', async () => {
+        const fixture = await createFixture(['peer']);
+        const withoutConnections = await fixture.reader.readProducerProvenance(fixture.message, fixture.entry);
+        const candidate = { ...fixture.proof, admittedConnections: { peer: peerConnection } };
+        await storeProof(fixture, { ...candidate, digest: computeWsOutboxProvenanceDigest(fixture.entry, candidate) });
+
+        expect(await fixture.reader.readProducerProvenance(fixture.message, fixture.entry)).toEqual(withoutConnections);
+        expect(withoutConnections).toEqual({ admittedAudience: ['peer'], recipientScope: { applicationId: 'app', workspaceId: 'workspace' } });
+    });
+
+    it.each([
+        { change: 'altered', stored: { admittedConnections: { peer: { ...peerConnection, generationVersion: 3 } } } },
+        { change: 'removed', stored: {} }
+    ])('fails verification when the admitted connections are $change after digesting', async ({ stored }) => {
+        const fixture = await createFixture(['peer']);
+        const admittedConnections = { peer: peerConnection };
+        const { digest: _digest, ...facts } = fixture.proof;
+        const digest = computeWsOutboxProvenanceDigest(fixture.entry, { ...facts, admittedConnections });
+        await storeProof(fixture, { ...facts, ...stored, digest });
+
+        await expect(fixture.reader.readProducerProvenance(fixture.message, fixture.entry)).rejects.toMatchObject({
+            name: 'ALAdmissionCorruptionError',
+            cause: { message: 'WS producer provenance digest differs from its exact row' }
+        });
+    });
+
+    it('fails verification when admitted connections are added to a proof digested without them', async () => {
+        const fixture = await createFixture(['peer']);
+        await storeProof(fixture, { ...fixture.proof, admittedConnections: { peer: peerConnection } });
+
+        await expect(fixture.reader.readProducerProvenance(fixture.message, fixture.entry)).rejects.toMatchObject({
+            name: 'ALAdmissionCorruptionError',
+            cause: { message: 'WS producer provenance digest differs from its exact row' }
+        });
+    });
+});
+
+async function storeProof(fixture: WsOutboxProvenanceFixture, proof: WsOutboxProvenance): Promise<void> {
+    await fixture.repository.upsert({
+        namespace: WS_OUTBOX_PROVENANCE_NAMESPACE,
+        key: fixture.key,
+        value: JSON.stringify(proof),
+        expireAtTimestamp: proof.expiresAtMs
+    });
+}
 
 function toWorldFanoutRow(resourceId: string): WsOutboxMessageRow {
     const message = newALBroadcastMessage(

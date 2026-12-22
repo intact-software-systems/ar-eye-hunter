@@ -7181,3 +7181,33 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared-server/rallar-system/middleware/rallar-middleware-group-delta-delivery.test.ts`.
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1225.
+
+### D1140
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it: "#1225 part (a), the send-time connection check: you
+  ruled its new proof field optional. A run showed that a row written by a new process and read by
+  an old one during a rolling deploy fails as corrupt (`unknown fields`), is marked non-retryable
+  and is never delivered. How should (a) handle a rolling deploy?" The earlier question it names,
+  as the coordinating session put it: "For part (a)'s new proof field: optional or required?"
+- Options: three, in the order shown: "Readers first, two steps (Recommended)", shown as: "ship the
+  decoder that accepts the field first; the writer starts writing it in a later release; no row
+  lost in either deploy; two releases and a note in the upgrade rule"; "State as a limit"; "Old
+  decoders ignore unknown fields". The text of the last two beyond their labels is not recorded
+  here. For the earlier question, two: "Optional field (Recommended)"; "Required field".
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Readers first, two
+  steps (Recommended)". Not picked: "State as a limit", "Old decoders ignore unknown fields". On the
+  earlier question, the same day, the maintainer's own words: "Optional field". Worded by the
+  implementing session, not said by the maintainer: the WS outbox producer proof's decoder accepts
+  an optional `admittedConnections` field, a record from a session id of the proof's admitted
+  audience to that session's connection (`generationId`, `generationVersion`), and the proof's
+  digest binds the field when it is present and is unchanged when it is absent; no producer writes
+  the field until a later release than the one that carries this decoder.
+- Reason, as the question gives it: the question's own text above.
+- Code and tests: `packages/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts`
+  (`decodeWsOutboxProvenance`, `computeWsOutboxProvenanceDigest`);
+  `packages/tests/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.test.ts`;
+  `docs/rallar-alm-upgrade-rule.md` ("A field added to a row another API process reads").
+- Source: the maintainer, 2026-12-22, by two question cards of the coordinating session, relayed by
+  it; D1136 part (a).

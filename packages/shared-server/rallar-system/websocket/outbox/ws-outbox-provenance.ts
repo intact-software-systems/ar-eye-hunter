@@ -54,7 +54,14 @@ export interface WsOutboxProvenance {
         | WsOutboxScopedPrincipalBroadcastTarget
         | WsOutboxScopedPrincipalUnicastTarget
         | WsOutboxScopedWorldBroadcastTarget;
+    /** The connection of each audience session the producer admitted; absent when the producer named none. */
+    readonly admittedConnections?: Readonly<Record<string, WsOutboxAdmittedConnection>>;
     readonly digest: string;
+}
+
+export interface WsOutboxAdmittedConnection {
+    readonly generationId: string;
+    readonly generationVersion: number;
 }
 
 /** The proof facts a producer names for its WS outbox row; the row itself supplies the rest. */
@@ -278,6 +285,7 @@ export function computeWsOutboxProvenanceDigest(
         senderId: proof.senderId,
         expiresAtMs: proof.expiresAtMs,
         target: proof.target,
+        ...(proof.admittedConnections === undefined ? {} : { admittedConnections: proof.admittedConnections }),
         row: {
             key: entry.key,
             typeId: entry.typeId,
@@ -303,7 +311,7 @@ export function decodeWsOutboxProvenance(value: unknown): WsOutboxProvenance {
         'expiresAtMs',
         'target',
         'digest'
-    ]);
+    ], ['admittedConnections']);
     if (
         proof.version !== 1 ||
         (proof.producerKind !== 'view-invalidation' && proof.producerKind !== 'state-sync' &&
@@ -317,6 +325,7 @@ export function decodeWsOutboxProvenance(value: unknown): WsOutboxProvenance {
     if (!/^[0-9a-f]{64}$/u.test(digest)) {
         throw new TypeError('WS producer provenance digest is malformed');
     }
+    const target = decodeWsOutboxProvenanceTarget(proof.target);
     return {
         version: 1,
         producerKind: proof.producerKind,
@@ -325,9 +334,37 @@ export function decodeWsOutboxProvenance(value: unknown): WsOutboxProvenance {
         messageId: decodeALAdmissionString(proof.messageId),
         senderId: decodeALAdmissionString(proof.senderId),
         expiresAtMs: decodeALAdmissionNumber(proof.expiresAtMs),
-        target: decodeWsOutboxProvenanceTarget(proof.target),
+        target,
+        ...('admittedConnections' in proof
+            ? { admittedConnections: decodeWsOutboxAdmittedConnections(proof.admittedConnections, target) }
+            : {}),
         digest
     };
+}
+
+function decodeWsOutboxAdmittedConnections(
+    value: unknown,
+    target: WsOutboxProvenance['target']
+): Readonly<Record<string, WsOutboxAdmittedConnection>> {
+    if (!('admittedAudience' in target)) {
+        throw new TypeError('WS producer provenance names connections without a frozen audience');
+    }
+    const connections = Object.entries(decodeALAdmissionRecord(value, [], target.admittedAudience));
+    if (connections.length === 0) {
+        throw new TypeError('WS producer provenance names no admitted connection');
+    }
+    return Object.fromEntries(
+        connections.map(([sessionId, connection]) => [sessionId, decodeWsOutboxAdmittedConnection(connection)])
+    );
+}
+
+function decodeWsOutboxAdmittedConnection(value: unknown): WsOutboxAdmittedConnection {
+    const connection = decodeALAdmissionRecord(value, ['generationId', 'generationVersion']);
+    const generationVersion = decodeALAdmissionNumber(connection.generationVersion);
+    if (generationVersion < 1) {
+        throw new TypeError('WS producer provenance connection generation version must be at least 1');
+    }
+    return { generationId: decodeALAdmissionString(connection.generationId), generationVersion };
 }
 
 function decodeWsOutboxProvenanceTarget(value: unknown): WsOutboxProvenance['target'] {
