@@ -7148,7 +7148,7 @@ option texts were the drafted options with their costs. The shortened wording sh
     composition roots inject now reads through it, as do the transport runtime, the HTTP fallback
     (`send-api-http-request.ts`) and `rallar.auth.isLoggedIn()`. A stopped tab emits one
     `{ authenticated: false, reason: 'replaced' }`, ends its deliveries and disconnects; it neither
-    clears nor revokes nor purges. Its own login re-pins it.
+    clears nor revokes, and it purges none of its own session's rows. Its own login re-pins it.
   - A tab holds the shared Web Lock `rallar:auth-session-held:<sessionId>` while pinned. A login
     purges a previous session's rows only when no tab holds it; without Web Locks it purges, as
     before. The shared hold lives in `packages/shared/web-locks/shared-lock-holds.ts`, which the
@@ -7158,7 +7158,9 @@ option texts were the drafted options with their costs. The shortened wording sh
     re-pin a stopped tab, because apps call it as a getter (Relic's runtime polls it), and a re-pin
     there would make the tab follow, the option not picked. This departs from the design's "its
     login or restore re-pins it".
-  - Fail-closed comparisons at five sites in two files stay on the raw store:
+  - Under `packages/shared-web/browser`, four files read the raw store, which
+    `browser-stored-session-read-boundary.test.ts` holds: the pin, the lifecycle (the session a
+    login replaces, and the end's guards), and two files of fail-closed comparisons at five sites:
     `initialise-browser-middleware.ts:614, 1002` and
     `create-browser-web-socket-queue-box.ts:105, 118, 146` compare the stored session with the
     connection's own and refuse on a mismatch; none sends as another session.
@@ -7171,7 +7173,8 @@ option texts were the drafted options with their costs. The shortened wording sh
     it is the tab's first read after the other tab's login. A logout in a tab that followed ends
     the session it runs as, the newer one: it clears and revokes that session and disconnects the
     old session's connection.
-  - The tab's own end always tells its app (`logout`, `expired`, `unauthorized`), also when
+  - The tab's own end of the session it runs as tells its app (`logout`, `expired`,
+    `unauthorized`), also when
     another tab logs in while the end's revoke is awaited; only the tab's own login in between
     replaces the notice.
   - A connection the tab still has as a session it followed away from is cleaned where it is
@@ -7186,7 +7189,8 @@ option texts were the drafted options with their costs. The shortened wording sh
     deleted unless another open tab runs as it. `packages/shared-web/browser/rooms/README.md`
     states this for application developers.
   - The black box's "Restore session" and its read after a logout take the tab's session through
-    the facade. Its recipe runtime still fills `{auth.*}` placeholders from the stored session
+    the facade; where the facade module fails to load, the read after a logout is the stored
+    session, since that page has pinned none. Its recipe runtime still fills `{auth.*}` placeholders from the stored session
     (`create-rallar-black-box-browser-test-runtime.ts`), a stated limit of that test tool.
 - Tests: `session-auth-lifecycle-notifications.test.ts`, "uses current auth for an operation even
   while cached middleware belongs to the previous session", is unchanged: its replacement is the
@@ -7203,7 +7207,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   `resolve-tab-session-change.ts`, `session-auth-lifecycle.ts`,
   `packages/shared/web-locks/shared-lock-holds.ts`; tests under
   `packages/tests/shared-web/session/` (`browser-tab-session.test.ts`,
-  `resolve-tab-session-change.test.ts`, `browser-auth-session-cleanup.test.ts`),
+  `resolve-tab-session-change.test.ts`, `browser-auth-session-cleanup.test.ts`,
+  `browser-stored-session-read-boundary.test.ts`),
   `packages/tests/shared/web-locks/shared-lock-holds.test.ts`,
   `packages/tests/shared-web/api/send-api-http-request.test.ts`,
   `packages/tests/relic-hunters/relic-web-api.test.ts`,

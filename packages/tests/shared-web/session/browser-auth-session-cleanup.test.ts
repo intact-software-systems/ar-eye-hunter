@@ -9,6 +9,7 @@ import {
 
 import { toBrowserSessionALRuntimeStoreIds } from '@shared-web/browser/al-runtime/browser-al-runtime-identity.ts';
 import type { BrowserConnectedMiddleware } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
+import type { RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type { RallarAuthFacade, RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import { ALStorageSchemaMismatchError } from '@shared/alm/open-indexed-db-admission-database.ts';
@@ -18,7 +19,7 @@ import { createAuthSessionApiHttpError } from '../auth-session-contract-fixtures
 import type * as ContractModules from '../auth-session-contract-modules.ts';
 import { createDeferred } from '../browser-lifecycle-fixtures.ts';
 import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
-import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
+import { FakeBroadcastChannel, installFakeBroadcastChannelPerTest, waitFor } from '../data/rallar-data-test-runtime.ts';
 import { readAuthSessionContractMocks, resetAuthSessionContractMocks } from './browser-auth-session-contract-fixture.ts';
 
 const rtcCaptureReceipt = await vi.hoisted(async () => (await import('../rtc/browser-rtc-capture-fixture.ts')).createBrowserRtcCaptureReceiptFixture());
@@ -671,7 +672,7 @@ describe('a second login in another tab of the origin', () => {
             connected: facade.isConnected()
         }).toEqual({
             states: [{ authenticated: false, reason: 'logout', session: undefined }],
-            ended: ['clear', 'revoke:session-2'],
+            ended: ['clear', 'revoke:principal-1/session-2'],
             steps: ['disconnect', 'purge:session-1 in rallar-server:default', 'purge:session-2 in rallar-server:default'],
             session: undefined,
             connected: false
@@ -692,6 +693,51 @@ describe('a second login in another tab of the origin', () => {
         await facadeA.connect();
 
         expect(steps.filter((step) => step.startsWith('purge:'))).toEqual([]);
+    });
+
+    it('keeps the old session\'s rows when the app disconnects the connection it still had as the old one while another tab still runs as it', async () => {
+        const tabA = await import('@shared-web/browser/rallar.ts');
+        const steps = recordDisconnectAndPurgeSteps();
+        const stored = storeSessionInSharedKey(mocks.ctx.session);
+        const facadeA = tabA.createRallarFacade();
+        await facadeA.connect();
+        vi.resetModules();
+        const tabB = await import('@shared-web/browser/rallar.ts');
+        await tabB.createRallarFacade().connect();
+        stored.write(SAME_USER_AGAIN);
+        const followed = facadeA.session();
+
+        await facadeA.disconnect();
+
+        expect({ followed, steps }).toEqual({ followed: SAME_USER_AGAIN, steps: ['disconnect'] });
+    });
+
+    // The stop's disconnect cleans the connection the tab still had as the session it followed away from; the session
+    // it stops as stays valid at the server, so its rows and the stored key are left alone. Each facade of the page
+    // stops, the module's own `rallar` beside this one, and each asks for the purge of the page's one connection.
+    it('purges the old session\'s rows, and not its own, when it stops after it followed', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const steps = recordDisconnectAndPurgeSteps();
+        const stored = storeSessionInSharedKey(mocks.ctx.session);
+        const facade = createRallarFacade();
+        await facade.connect();
+        const states = recordAuthStates(facade);
+        const ended = recordSessionEnds();
+        stored.write(SAME_USER_AGAIN);
+        const followed = facade.session();
+        stored.write(ANOTHER_USER_LATER);
+
+        const stopped = facade.session();
+        await waitFor(() => !facade.isConnected() && steps.some((step) => step.startsWith('purge:')));
+
+        expect({ followed, stopped, states, steps: Array.from(new Set(steps)), ended, stored: mocks.readSession() }).toEqual({
+            followed: SAME_USER_AGAIN,
+            stopped: undefined,
+            states: [{ authenticated: false, reason: 'replaced', session: undefined }],
+            steps: ['disconnect', 'purge:session-1 in rallar-server:default'],
+            ended: [],
+            stored: ANOTHER_USER_LATER
+        });
     });
 
     it('purges a live tab\'s rows when another tab logs in where the runtime has no Web Locks', async () => {
@@ -763,7 +809,7 @@ describe('a login or end whose read of a session\'s hold fails', () => {
         expect({ logout, states, ended, steps, connected: facade.isConnected(), logged: failure.logged() }).toEqual({
             logout: undefined,
             states: [{ authenticated: false, reason: 'logout', session: undefined }],
-            ended: ['clear', 'revoke:session-1'],
+            ended: ['clear', 'revoke:principal-1/session-1'],
             steps: ['disconnect'],
             connected: false,
             logged: [failure.error]
@@ -811,6 +857,33 @@ describe('a session the app activates in, or ends locally from, its tab', () => 
         expect(statesInTheSameTurn).toEqual([{ authenticated: true, reason: 'login', session: OTHER_TAB_SESSION }]);
     });
 
+    // D1135: only the tab's own login replaces the notice of its own end, and it does from the moment it is stored.
+    it('tells of its login only, when the end of the session it replaces finishes after the login stored the new one', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        storeSessionInSharedKey(mocks.ctx.session);
+        const connection = await recordConnectionAuthRefusals();
+        const facade = createRallarFacade();
+        await facade.connect();
+        const sessionStore = await openSessionDataStore(facade);
+        const states = recordAuthStates(facade);
+        const loginPurge = deferFirstPurge();
+        mocks.loginToApi.mockResolvedValue(OTHER_TAB_SESSION);
+
+        const login = facade.auth.login({ username: 'principal-2', password: 'password-2' });
+        await sessionStore.closing();
+        const oldEnd = connection.refuseAsUnauthorized();
+        await loginPurge.started;
+        await oldEnd;
+        loginPurge.finish();
+        await login;
+
+        expect({ states, stored: mocks.readSession(), session: facade.session() }).toEqual({
+            states: [{ authenticated: true, reason: 'login', session: OTHER_TAB_SESSION }],
+            stored: OTHER_TAB_SESSION,
+            session: OTHER_TAB_SESSION
+        });
+    });
+
     it('ends the tab\'s session locally, clearing it without revoking it at the server', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         recordDisconnectAndPurgeSteps();
@@ -842,6 +915,8 @@ describe('a session the app activates in, or ends locally from, its tab', () => 
 const OTHER_TAB_SESSION = { ...mocks.ctx.session, sessionId: 'session-2', clientId: 'principal-2', accessToken: 'token-2' };
 /** The same user logged in again in another tab: the same `clientId`, a new session. */
 const SAME_USER_AGAIN = { ...mocks.ctx.session, sessionId: 'session-2', accessToken: 'token-2' };
+/** Another user logged in after that, in another tab. */
+const ANOTHER_USER_LATER = { ...mocks.ctx.session, sessionId: 'session-3', clientId: 'principal-2', accessToken: 'token-3' };
 
 interface SharedSessionKey {
     write(session: typeof mocks.ctx.session): void;
@@ -879,6 +954,72 @@ function deferRevoke(): DeferredRevoke {
         return result.promise;
     });
     return { started: started.promise, finish: () => result.resolve({ loggedOut: true }) };
+}
+
+interface DeferredPurge {
+    /** Settles when the page has asked for the purge that is held open. */
+    readonly started: Promise<void>;
+    finish(): void;
+}
+
+/** Holds the page's first purge open, as slow storage would, until `finish`; its later purges complete at once. */
+function deferFirstPurge(): DeferredPurge {
+    const started = createDeferred<void>();
+    const held = createDeferred<void>();
+    let purges = 0;
+    mocks.deleteBrowserALRuntimeEntriesForSession.mockImplementation(async () => {
+        purges += 1;
+        if (purges === 1) {
+            started.resolve();
+            await held.promise;
+        }
+        return { dbNames: [], storeName: 'entries', keyPrefixes: [], scanned: 0, deleted: 0 };
+    });
+    return { started: started.promise, finish: () => held.resolve() };
+}
+
+interface ConnectionAuthRefusals {
+    /** The server answers 401 to the session of the page's latest connection, as to a heartbeat sent before a disconnect. */
+    refuseAsUnauthorized(): Promise<void>;
+}
+
+/** Call it before the page connects, and after the test loaded the page's modules: a 401 is told by their error class. */
+async function recordConnectionAuthRefusals(): Promise<ConnectionAuthRefusals> {
+    const { ApiHttpError } = await import('@shared-web/browser/api/http-error.ts');
+    let reportRefusal: ((error: Error) => void | Promise<void>) | undefined;
+    const connect = mocks.initialiseMiddleware.getMockImplementation();
+    mocks.initialiseMiddleware.mockImplementation(async (session, rtcSignalingTopicId, options) => {
+        reportRefusal = options.onAuthInvalid;
+        return await connect!(session, rtcSignalingTopicId, options);
+    });
+    return {
+        refuseAsUnauthorized: async () => await reportRefusal?.(new ApiHttpError('POST', '/api/heartbeat', 401, 'Unauthorized'))
+    };
+}
+
+interface SessionDataStore {
+    /** Settles in the turn after the page began closing the store, while that close is still awaited. */
+    closing(): Promise<void>;
+}
+
+/**
+ * A data store the app keeps in its session's scope, which a login or end of that session closes and waits for. Its
+ * change channel closes first, in the same turn, so that is where the close is seen to begin.
+ */
+async function openSessionDataStore(facade: { data: Pick<RallarDataFacade, 'open'>; }): Promise<SessionDataStore> {
+    const before = FakeBroadcastChannel.openNames();
+    await facade.data.open('draft', { scope: 'session', sync: true, hydrate: 'lazy' });
+    const channels = FakeBroadcastChannel.openNames().filter((name) => !before.includes(name));
+    return {
+        async closing() {
+            for (let turn = 0; channels.some((name) => FakeBroadcastChannel.openNames().includes(name)); turn += 1) {
+                if (turn === 1_000) {
+                    throw new Error('The page did not close the session\'s data store.');
+                }
+                await Promise.resolve();
+            }
+        }
+    };
 }
 
 /** A second tab: its own module graph over the same shared key. */
@@ -948,7 +1089,7 @@ function toEventsActedBeforeTold(events: readonly string[], acted: string): read
     return actedAt !== -1 && (toldAt === -1 || toldAt > actedAt) ? events.slice(0, actedAt + 1) : [];
 }
 
-/** What the page did to end a session: `clear` for its stored key, `revoke` for the server's copy. */
+/** What the page did to end a session: `clear` for its stored key, `revoke:<clientId>/<sessionId>` for the server's copy. */
 function recordSessionEnds(): string[] {
     const ended: string[] = [];
     mocks.clearSession.mockImplementation(() => {
@@ -956,7 +1097,7 @@ function recordSessionEnds(): string[] {
         mocks.readSession.mockReturnValue(undefined);
     });
     mocks.logoutFromApi.mockImplementation(async (options) => {
-        ended.push(`revoke:${options?.authSession?.sessionId}`);
+        ended.push(`revoke:${options?.authSession?.clientId}/${options?.authSession?.sessionId}`);
         return { loggedOut: true };
     });
     return ended;

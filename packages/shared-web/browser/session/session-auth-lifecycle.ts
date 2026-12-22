@@ -188,19 +188,19 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
 
     /**
      * A connection still running as an earlier session than `session`, which the tab followed away from (D1135), also
-     * ends that session's deliveries, and its rows are purged unless another tab holds it.
+     * ends that session's deliveries, and its rows are purged unless another tab holds it. Any other disconnect is the
+     * connection lifecycle's own promise, which concurrent callers share.
      */
-    private async disconnectAs(session: AuthSession | undefined): Promise<void> {
+    private disconnectAs(session: AuthSession | undefined): Promise<void> {
         this.guestExpiry?.stop();
         this.guestExpiry = undefined;
         const followedFrom = this.readFollowedFromSession(session);
-        if (followedFrom) {
-            this.input.sessionDeliveries.endSession(followedFrom);
+        if (!followedFrom || !session) {
+            return this.input.connectionLifecycle.disconnect();
         }
-        await this.input.connectionLifecycle.disconnect();
-        if (followedFrom && session) {
-            await this.deleteReplacedSessionALRuntimeEntries(followedFrom, session);
-        }
+        this.input.sessionDeliveries.endSession(followedFrom);
+        return this.input.connectionLifecycle.disconnect()
+            .then(() => this.deleteReplacedSessionALRuntimeEntries(followedFrom, session));
     }
 
     /** The session the connection still runs as, when it is not `session`. */
@@ -239,12 +239,13 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
         this.input.sessionDeliveries.beginSession(session);
         writeSession(session, session.guestRoom ? 'memory' : undefined);
         this.input.tabSession.pin(session);
+        // The login is in effect from here: an end of an earlier session that is still under way tells the app nothing.
+        this.loginGeneration += 1;
         // The pin let go of this tab's hold, so the purge asks about the other tabs only. A failed purge or hold read
         // never fails the login; a failed close of the previous session's data scopes, above, does.
         for (const previousSession of previousSessions) {
             await this.deleteReplacedSessionALRuntimeEntries(previousSession, session);
         }
-        this.loginGeneration += 1;
         this.input.authRuntime.endedAuthSessionKeys().delete(toAuthSessionKey(session));
         this.scheduleAuthExpiry(session);
         this.emitAuthState('login', session);
@@ -568,9 +569,10 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
     }
 
     /**
-     * Another tab stored another session, or none: this tab stops as its own, once. It tells the app first, then ends
-     * its deliveries, timers and connection. It neither clears the stored session, nor revokes, nor purges: its own
-     * session stays valid at the server, and its hold keeps the session's rows for as long as the tab lives.
+     * Another tab stored another session, or none: this tab stops as its own, once. It clears its expiry timer, ends
+     * its deliveries, tells the app, then disconnects, which cleans a connection it still had as a session it followed
+     * away from. It neither clears the stored session nor revokes, and its own session's rows stay: that session stays
+     * valid at the server, and the tab's hold keeps its rows for as long as the tab lives.
      */
     private stopAsReplaced(session: AuthSession): void {
         this.input.authRuntime.endedAuthSessionKeys().add(toAuthSessionKey(session));
