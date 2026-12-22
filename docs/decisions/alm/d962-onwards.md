@@ -7485,3 +7485,35 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: none.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1231.
+
+### D1153
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: none. The maintainer's earlier answer of the same day, for the claim and release
+  notices of #1229 only, is recorded with that pull request.
+- Question: as the coordinating session put it on a question card: "On `main`, two incoming paths
+  already send a PostgreSQL NOTIFY outside AppInbox: the RTC signal relay (when the recipient is
+  connected to another API process) and live WebSocket publications to other processes. NOTIFY writes
+  no row. I checked: neither the direct-write registry, its check, nor the AppInbox service reference
+  mentions NOTIFY, so nothing says whether it is allowed. Today you ruled on it once, for #1229's
+  claim and release notices only ("NOTIFY only"). How should NOTIFY be treated from here?"
+- Options, word for word, in the order shown:
+  - "State the rule once (Recommended)": "Write into the AppInbox service reference that a NOTIFY
+    which writes no row is not a database write under the rule, and list the paths that use it, the
+    two existing ones included. New ones then need no ruling. Documents only, its own small pull
+    request."
+  - "Record, rule each one": "List the two existing paths in the registry as found and keep asking you
+    for every new NOTIFY on an incoming path. The check could be extended to fail on an unlisted one;
+    that cost is not measured."
+  - "Leave it": "No record. #1229's notices stand on their own ruling, and the next NOTIFY raises the
+    same question again."
+- Decision: the maintainer, 2026-12-22: "State the rule once (Recommended)". The rule and the list
+  stand in "Writes outside AppInbox" of the canonical service reference. Worded by the coordinating
+  session, not said by the maintainer: a statement that writes a row and notifies is a database write
+  for its row, and a change that adds a path adds it to the list.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `.agents/skills/rallar-code-writing/references/convergent-service-writing.md`. The
+  list was read from every caller of the notification port in `packages/shared-server` and
+  `apps/api-v1/src`; no code or test changes.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session.
