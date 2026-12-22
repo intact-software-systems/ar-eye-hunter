@@ -7357,3 +7357,80 @@ option texts were the drafted options with their costs. The shortened wording sh
   prototyped and did not keep, and its runs on PostgreSQL. Those runs measured 8 writes a signal
   and a close about 6 s after the cut, where the question says 7 to 9 and about 9.5 s; the limits
   page carries the measured figures.
+
+### D1145
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D780 (the rule item 24 would have extended from dispatches to four more commits),
+  D1111 (#1200, which removed the fifth), D1129 (the pause of the browser hop-order sender path,
+  where the one measurement was taken).
+- Question: as the coordinating session put it: "Readiness plan row 5 (queue item 24: narrow the
+  sender's version fence so four outbound commits fence on their own message when they read no row
+  the sender's messages share). It was listed as merged but is not built: #1199 was inventory only;
+  #1200 removed one of the five commits; the other four still fence the sender. Building it changes
+  which fence rows commits on incoming control paths write in the approved `alm-outbound-admission`
+  store, so it needs a "writes outside AppInbox" question first. Evidence: no exit criterion names
+  it (a performance narrowing, not loss or duplication); the one measurement found the fence lost a
+  commit in 2 of 40 hold windows and is "not the mechanism of the red gap cells"; the path measured
+  is the browser sender path already paused. Not verified: what the four fenced commits cost on the
+  server today. What should happen to row 5?"
+- Options, word for word:
+  - "Not 1.0 work, state as a limit (Recommended)": "Item 24 leaves the 1.0 rows and the limits
+    page states it as a performance limit. A measurement showing the fence costing a production
+    path reopens it. Row 5 closes that way."
+  - "Measure the server cost first": "A session measures what the four fenced commits cost on the
+    server today (evidence only, no product change), then this question comes back with the
+    figure."
+  - "Prepare the doctrine question": "A session re-reads the four commits in code, fills the two
+    gaps, and the "writes outside AppInbox" question is put to you in the rule's words before any
+    code."
+  - "Leave row 5 open, unqueued".
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Not 1.0 work, state as
+  a limit (Recommended)". Item 24 leaves the readiness plan's 1.0 rows, and row 5 closes that way.
+  The message end, each ACK window, the first-hop wait's commits and a repair hint's follow-up keep
+  the sender's version fence, as `plans/backlog.md` states it; only the message end was read in
+  code. Nothing is built, so no "This writes outside AppInbox" question is put; a session that takes
+  item 24 up again puts it first, in the rule's words. What reopens it: a measurement that shows the
+  fence costing a production path.
+- Reason, as the question gives it: the question's own text above.
+- Code and tests: `packages/shared/alm/outbound/message-end/to-al-outbound-message-end-bundle.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1231.
+
+### D1148
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1141 (the logged-out socket's fix; id to verify at merge, its entry is on #1234's
+  branch), D1142 (#1236), D1136 (part (a)), D1132 (#1229's slice).
+- Question: as the coordinating session put it on a question card: "Should four findings from today
+  count toward ALM 1.0's exit? The criteria's words do not settle it: criterion 2 says "No silent
+  loss or duplication is known" in the 1.0 modes, criterion 6 says "The trust contract is written
+  and true", and "1.0 modes" names neither RTC signalling nor session sockets. The findings: (a) a
+  logged-out session's socket still receives and sends (#1234, draft, red-then-green tests); (b) a
+  relayed signal written 8 times on database loss (#1236, merged today); (c) every signal reaching 2
+  or 3 of one session's sockets (#1229's proofs, draft, no fix built, waits on #1224); (d) state
+  frames to a session's stale socket (ruled, writer not built, waits on #1224 and #1230). Nothing
+  here was re-run by the plan session; it read the pull requests."
+- Options, word for word, in the order shown:
+  - "Split: (a),(b) rows; (c),(d) limits (Recommended)": "(a) under criterion 6 and (b) under
+    criterion 2, each closed by its pull request merged ((b) already is). (c) and (d) are printed on
+    the limits page until #1224's chain lands. 1.0 waits on #1234 only."
+  - "All four are rows": ""1.0 modes" is read to include what the 1.0 carriers stand on. 1.0 waits
+    on #1234, #1229's ownership view and the stale-socket writer; (c) and (d) both stand behind
+    #1224."
+  - "None are rows": "Platform session work beside ALM 1.0. Each closes whenever its pull request
+    merges; the limits page states what is left. 1.0 could be declared with these stated only as
+    limits."
+  - "Amend the criteria": "You name signalling and session sockets in criterion 1's scope, or
+    exclude them, and the rows follow from the new wording. Tell me the wording."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Split: (a),(b) rows;
+  (c),(d) limits (Recommended)". The readiness plan gains row 19 under criterion 6 (the logged-out
+  session's socket; closed when #1234 merges) and row 20 under criterion 2 (the relayed signal
+  written again; closed by #1236, merged at `470e525`). (c) and (d) are not rows and are stated as
+  limits. No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1231.
