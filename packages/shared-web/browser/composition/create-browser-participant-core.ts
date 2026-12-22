@@ -43,7 +43,8 @@ export function createBrowserParticipantCore(input: CreateBrowserParticipantCore
     const { foundation } = input;
     const state = createBrowserStateComposition({
         runtime: foundation.runtime,
-        stateRuntime: foundation.stateRuntime
+        stateRuntime: foundation.stateRuntime,
+        tabSession: foundation.tabSession
     });
     const { session, stateEvents, messaging } = createBrowserParticipantSessionMessaging({ ...input, state });
     const realtime = createBrowserRealtimeCoreComposition({

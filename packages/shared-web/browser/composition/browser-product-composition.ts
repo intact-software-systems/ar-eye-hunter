@@ -12,7 +12,6 @@ import { createBrowserRallarRooms, type BrowserRallarRooms } from '@shared-web/b
 import type { RallarSessionController } from '@shared-web/browser/session/rallar-session-controller.ts';
 import { BrowserRallarStatsRuntime } from '@shared-web/browser/stats/browser-rallar-stats-runtime.ts';
 import type { RallarStatsOperations } from '@shared-web/browser/stats/rallar-stats-operations.ts';
-import { readSession } from '@shared/api/auth.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { SelectedRoomRecovery } from '../rooms/entry/selected-room-recovery.ts';
@@ -105,7 +104,7 @@ export function createBrowserRoomsComposition(
         readEarliestServerEpochMs: () => input.session.readMiddleware()?.serverTime.readWindow().right?.earliestEpochMs,
         requireSession: input.session.requireSession,
         readPublicationKey: input.session.readPublicationKey,
-        readSession,
+        readSession: input.session.readSession,
         resolveOperationOptions: input.session.resolveOperationOptions,
         resolveOperationScope: input.session.resolveOperationScope,
         resolveDefaultRoom: input.state.resolveDefaultRoom,
@@ -159,7 +158,7 @@ export function createBrowserCallsComposition(
         connect: async () => {
             await input.session.acquireConnection();
         },
-        readSession,
+        readSession: input.session.readSession,
         requireSession: input.session.requireSession,
         resolveRoomRef: (room) => input.state.roomStateStore.resolveRoomRef(room),
         resolveTargetPeerIds: (target) => input.realtime.realtimeTargeted.resolvePeerIds(target),
@@ -182,7 +181,7 @@ export function createBrowserDirectorComposition(
     const directorStatus = new BrowserDirectorStatusRuntime({
         readWindow: () => input.session.readMiddleware()?.serverTime.readWindow().right,
         roomStateStore: input.state.roomStateStore,
-        readSession,
+        readSession: input.session.readSession,
         resolveDefaultRoom: input.state.resolveDefaultRoom
     });
     const directorAppointments = new BrowserDirectorAppointmentRuntime({
@@ -197,7 +196,7 @@ export function createBrowserDirectorComposition(
     });
     const relayTransport = new BrowserDirectorRelayTransport({
         messages: input.messaging.messages,
-        readSession,
+        readSession: input.session.readSession,
         isWebSocketDown: () =>
             input.session.readMiddleware()?.middleware.webSocketQueueBox.readHealth().isOpen === false
     });
@@ -206,7 +205,7 @@ export function createBrowserDirectorComposition(
         transport: relayTransport,
         messages: input.messaging.messages,
         timers: createDefaultTimers(),
-        readSession
+        readSession: input.session.readSession
     });
     const director: RallarDirectorFacade = {
         appoint: async (room, options) => await directorAppointments.appoint(room, options),
