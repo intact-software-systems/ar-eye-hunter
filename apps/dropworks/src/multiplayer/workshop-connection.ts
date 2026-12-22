@@ -7,6 +7,7 @@ import {
     RoomDirectorSuccessionRuntime
 } from '@shared-web/game/director/room-director-succession-runtime.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { Either } from '@shared/resilience/Either.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import type { RemoteClockDeadlineComparison } from '@shared/resilience/remote-clock.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
@@ -121,8 +122,7 @@ const WORKSHOP_EDIT_MESSAGES: Readonly<Record<WorkshopEdits.Rejection, string>> 
     'waiting-for-host': 'Waiting for host',
     'drawing-interrupted': 'Drawing interrupted',
     'attempt-changed': 'Attempt changed',
-    'reservation-unavailable': 'Board full or reservation unavailable',
-    'edit-declined': 'The host declined this drawing edit.'
+    'reservation-unavailable': 'Board full or reservation unavailable'
 };
 
 const HEARTBEAT_MS = 1500;
@@ -178,12 +178,12 @@ export class WorkshopConnection {
             principalId,
             drafts,
             counter: this.counter,
-            refused: (refusal, strokeId) => this.showProblem(WORKSHOP_EDIT_MESSAGES[refusal], strokeId),
+            refused: (strokeId) => this.showProblem(WORKSHOP_EDIT_MESSAGES['reservation-unavailable'], strokeId),
             unstored: (message) => this.showProblem(message, undefined)
         });
         this.receiver = new WorkshopReceiver({ own, session, events: dependencies.events });
         this.input = new WorkshopInput({
-            reserve: (strokeId) => this.toInputOutcome(this.edits.reserveStroke(this.role, strokeId)),
+            reserve: (strokeId, queued) => this.toInputOutcome(this.edits.reserveStroke(this.role, strokeId, queued)),
             keep: (strokeId, ink) => this.edits.keepStroke(this.role, strokeId, ink),
             getKeptStrokeIds: () => this.edits.getKeptStrokeIds(),
             settle: (strokeId, kept) => this.toInputOutcome(this.edits.settleStroke(this.role, strokeId, kept)),
@@ -422,10 +422,16 @@ export class WorkshopConnection {
         }
     }
 
-    /** Kept edits are resent in stroke order, so a stroke begun meanwhile reserves after them (B2). */
+    /**
+     * Kept edits are resent in stroke order, so a stroke begun meanwhile reserves after them (B2). The player was told
+     * when an edit was interrupted, so another interruption of its resend is not told again.
+     */
     private resendKept(): void {
         if (this.role?.getState() !== undefined && this.input.pending === null && this.edits.hasKept()) {
-            void this.input.act('resend', () => this.toInputOutcome(this.edits.resendKept(this.role)));
+            void this.input.act('resend', async () => {
+                await this.edits.resendKept(this.role, []);
+                return Either.ofRight(null);
+            });
         }
     }
 

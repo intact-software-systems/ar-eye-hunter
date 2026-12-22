@@ -61,3 +61,6 @@ export async function passUntilFree(seats: readonly OpenedSeat[], input: OpenedS
     }
     expect(input.pending).toBeNull();
 }
+
+/** The guest hears nothing of the host, which still hears the guest. */
+export const LOSE_HOST_ANSWERS: FakeWorkshopRoom['delivers'] = (sent, to) => !(sent.from === 'host' && to === 'guest');

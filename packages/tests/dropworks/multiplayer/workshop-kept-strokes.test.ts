@@ -4,9 +4,7 @@ import { WORKSHOP_PROTOCOL } from '../../../../apps/dropworks/src/multiplayer/wo
 import { settleWorkshop } from './fake-workshop-room.ts';
 import type { FakeWorkshopRoom } from './fake-workshop-room.ts';
 import { openSeat, openWorkshop, readSavedDrawing } from './open-workshop-seats.ts';
-import { appoint, draw, passTime, readActions, readSavedMarks, toInk } from './play-workshop-seats.ts';
-
-const LOSE_HOST_ANSWERS: FakeWorkshopRoom['delivers'] = (sent, to) => !(sent.from === 'host' && to === 'guest');
+import { appoint, draw, LOSE_HOST_ANSWERS, passTime, readActions, readSavedMarks, toInk } from './play-workshop-seats.ts';
 
 describe('Dropworks finished drawings a guest keeps (D1163)', () => {
     it('saves a drawing finished while its reservation waited behind a save longer than the silence limit', async () => {
@@ -41,6 +39,7 @@ describe('Dropworks finished drawings a guest keeps (D1163)', () => {
         const finishes = marks.map((mark) => draw(guest, mark));
         expect(guest.connection.input.beginStroke()).toBeUndefined();
         expect(guest.events.problems.at(-1)).toMatch(/16 shapes.*awaiting confirmation/);
+        await settleWorkshop();
         guest.seat.closeSocket();
         await Promise.all(finishes);
         await settleWorkshop();
@@ -198,44 +197,49 @@ describe('Dropworks finished drawings a guest keeps (D1163)', () => {
         expect(readSavedMarks(room)).toEqual([7]);
         expect(guest.events.problems).toEqual(['This device has no space left.']);
     });
-});
 
-describe('Dropworks host that answers guests while it saves (D1163)', () => {
-    it('keeps its guests connected through a long save, and tells them nothing the save has not stored', async () => {
-        const { room, host, guests: [guest, other] } = await openWorkshop(['guest', 'other']);
-        const saved = readSavedDrawing(room)?.sequence ?? 0;
-        const sentBefore = room.sent.length;
-        const release = room.holdSaves();
-        void draw(host, 5);
-        await passTime([host, guest, other], 20_000);
-        expect([guest.events.waits, other.events.waits]).toEqual([1, 1]);
-        const answers = room.sent.slice(sentBefore).filter((sent) => sent.from === 'host').map((sent) => sent.packet);
-        expect(answers.length).toBeGreaterThan(0);
-        for (const answer of answers) {
-            expect(answer.type).toBe('pulse');
-            expect(answer.type === 'pulse' && answer.sequence).toBe(saved);
-        }
-        expect(guest.connection.getState()?.strokes).toHaveLength(1);
-        release();
-        await passTime([host, guest, other], 3000);
-        expect(guest.connection.getState()?.strokes).toHaveLength(2);
+    it.each([
+        ['never reached the host', (sent: FakeWorkshopRoom.Sent) => sent.from !== 'guest'],
+        ['was saved but its answer was lost', LOSE_HOST_ANSWERS]
+    ])('undoes one drawing once when the Undo %s', async (_case, delivers) => {
+        const { room, host, guests: [guest] } = await openWorkshop(['guest']);
+        await draw(guest, 1);
+        await draw(guest, 2);
+        room.delivers = delivers;
+        void guest.connection.act({ kind: 'undo' });
+        await passTime([host, guest], 8000);
+        room.delivers = () => true;
+        await passTime([host, guest], 9000);
+        expect(readSavedMarks(room)).toEqual([1]);
     });
 
-    it('sends a guest that missed the last round it published that round again, not the one it is saving', async () => {
+    it('tells once of a drawing the board had no place for, and does not send it when a place is free again', async () => {
         const { room, host, guests: [guest] } = await openWorkshop(['guest']);
-        room.delivers = LOSE_HOST_ANSWERS;
-        await draw(host, 5);
-        const published = readSavedDrawing(room)?.sequence ?? 0;
+        room.delivers = (sent) => sent.packet.type !== 'action';
+        void draw(guest, 1);
+        for (let mark = 101; mark <= 115; mark++) {
+            await draw(host, mark);
+        }
         room.delivers = () => true;
+        await passTime([host, guest], 6000);
+        expect(guest.events.problems).toEqual(['Board full or reservation unavailable']);
+        await host.connection.act({ kind: 'undo' });
+        await passTime([host, guest], 6000);
+        expect(readSavedMarks(room)).not.toContain(1);
+        expect(guest.events.problems).toHaveLength(1);
+    });
+
+    it('saves the host’s drawing once when its connection drops during the save', async () => {
+        const { room, host } = await openWorkshop([]);
         const release = room.holdSaves();
-        void draw(host, 6);
-        await passTime([host, guest], 3000);
-        expect(guest.connection.getState()?.strokes).toHaveLength(2);
-        expect(guest.connection.isConnected()).toBe(true);
-        const answers = room.sent.filter((sent) => sent.from === 'host').slice(-2).map((sent) => sent.packet);
-        expect(answers.map((answer) => 'sequence' in answer && answer.sequence)).toEqual([published, published]);
+        void draw(host, 7);
+        await settleWorkshop();
+        host.seat.closeSocket();
+        host.seat.openSocket();
+        await settleWorkshop();
         release();
-        await passTime([host, guest], 3000);
-        expect(guest.connection.getState()?.strokes).toHaveLength(3);
+        await passTime([host], 6000);
+        expect(readSavedMarks(room)).toEqual([7]);
+        expect(readSavedDrawing(room)?.reservations).toEqual([]);
     });
 });

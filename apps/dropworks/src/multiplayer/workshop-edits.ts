@@ -1,5 +1,4 @@
 import { Either } from '@shared/resilience/Either.ts';
-import { SingleFlight } from '@shared/resilience/single-flight.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { mayDraw } from '../challenges/one-line.ts';
@@ -12,11 +11,11 @@ import type { WorkshopCommand } from './workshop-protocol.ts';
 import type { WorkshopRole } from './workshop-role.ts';
 
 export namespace WorkshopEdits {
-    /** The host judged the edit and did not take it, so the edit is over. */
-    export type Refusal = 'reservation-unavailable' | 'edit-declined';
-
-    /** After a rejection that is no refusal the host may not have judged the edit: a kept one is sent again. */
-    export type Rejection = WorkshopRole.CommandRejection | 'waiting-for-host' | Refusal;
+    /**
+     * Only `reservation-unavailable` is the host's refusal, which ends the edit: the board has no place for it. After
+     * any other rejection the edit was not saved for a reason that passes, and a kept one is sent again.
+     */
+    export type Rejection = WorkshopRole.CommandRejection | 'waiting-for-host' | 'reservation-unavailable';
 
     export type Outcome = Either<Rejection, null>;
 
@@ -34,8 +33,8 @@ export namespace WorkshopEdits {
         readonly principalId: string;
         readonly drafts: Pick<WorkshopDrafts, 'getAll' | 'append' | 'remove'>;
         readonly counter: TimeSeededCounter;
-        /** The host refused a kept drawing or undo that was sent again. */
-        readonly refused: (refusal: Refusal, strokeId: string) => void;
+        /** The host refused a kept drawing that was sent again. */
+        readonly refused: (strokeId: string) => void;
         /** The device could not store its kept edits: they are still sent, but a reload would lose them. */
         readonly unstored: (message: string) => void;
     }
@@ -51,7 +50,6 @@ const OUTCOME_ACCEPTED: WorkshopEdits.Outcome = Either.ofRight(null);
  */
 export class WorkshopEdits {
     private readonly dependencies: WorkshopEdits.Dependencies;
-    private readonly deliveries = new SingleFlight<string, WorkshopEdits.Outcome>();
 
     constructor(dependencies: WorkshopEdits.Dependencies) {
         this.dependencies = dependencies;
@@ -87,34 +85,44 @@ export class WorkshopEdits {
         return finish;
     }
 
-    /** Takes a place for the stroke; a refusal ends it, even when its player has finished it meanwhile. */
-    async reserveStroke(role: WorkshopRole | undefined, strokeId: string): Promise<WorkshopEdits.Outcome> {
+    /**
+     * Takes a place for the stroke once every edit kept before it is judged, so it overtakes none; `queued` names the
+     * strokes that still wait for their own turn. A refusal ends the stroke, even one its player has finished meanwhile.
+     */
+    async reserveStroke(
+        role: WorkshopRole | undefined,
+        strokeId: string,
+        queued: readonly string[]
+    ): Promise<WorkshopEdits.Outcome> {
+        const resent = await this.resendKept(role, queued);
+        if (resent.left !== undefined) {
+            return resent;
+        }
         const reserved = await this.takePlace(role, strokeId);
-        if (isRefusal(reserved.left)) {
+        if (reserved.left === 'reservation-unavailable') {
             await this.store(this.dependencies.drafts.remove({ kind: 'finish', strokeId }));
         }
         return reserved;
     }
 
-    /** Sends the kept stroke, then releases a reservation it still holds on the same drawing and join. */
-    async settleStroke(
+    /**
+     * Sends the kept stroke; one that was not saved keeps its place for the next send. Without a stroke, only the place
+     * is given back.
+     */
+    settleStroke(
         role: WorkshopRole | undefined,
         strokeId: string,
         kept: DrawingContribution | null
     ): Promise<WorkshopEdits.Outcome> {
-        const isSameConnection = watchConnection(role);
-        try {
-            return kept === null ? OUTCOME_ACCEPTED : await this.sendKept(role, kept);
-        }
-        finally {
-            if (role !== undefined && isSameConnection() && isReserved(role, strokeId)) {
-                await this.request(role, { kind: 'release', strokeId });
-            }
-        }
+        return kept === null ? this.request(role, { kind: 'release', strokeId }) : this.sendKept(role, kept);
     }
 
-    /** Undoes the player's latest confirmed stroke. */
+    /** Undoes the player's latest stroke, once every edit kept before the undo is judged. */
     async undo(role: WorkshopRole | undefined): Promise<WorkshopEdits.Outcome> {
+        const resent = await this.resendKept(role, []);
+        if (resent.left !== undefined) {
+            return resent;
+        }
         const strokes = role?.getDrawing()?.state.strokes ?? [];
         const latest = strokes.findLast((stroke) => stroke.owner === this.dependencies.principalId);
         if (latest === undefined) {
@@ -130,37 +138,38 @@ export class WorkshopEdits {
         return await this.sendKept(role, undo);
     }
 
-    toggleReady(role: WorkshopRole | undefined): Promise<WorkshopEdits.Outcome> {
+    /** A vote for the drop waits until every kept edit is judged, so no drop starts without one. */
+    async toggleReady(role: WorkshopRole | undefined): Promise<WorkshopEdits.Outcome> {
         const ready = role?.getState()?.ready.includes(this.dependencies.own) ?? false;
-        return this.request(role, { kind: 'ready', ready: !ready });
+        const resent = ready ? OUTCOME_ACCEPTED : await this.resendKept(role, []);
+        return resent.left === undefined ? await this.request(role, { kind: 'ready', ready: !ready }) : resent;
     }
 
     /**
-     * Sends every kept edit in the order its player made them. A refused one is reported and the next is sent; at the
-     * first the host may not have judged, it and the rest stay kept.
+     * Sends every kept edit but the queued strokes, in the order its player made them. A refused one is reported and
+     * the next is sent; at the first that was not judged, it and the rest stay kept.
      */
-    async resendKept(role: WorkshopRole | undefined): Promise<WorkshopEdits.Outcome> {
-        for (const kept of this.dependencies.drafts.getAll()) {
-            const { left } = await this.sendKept(role, kept);
-            if (isRefusal(left)) {
-                this.dependencies.refused(left, kept.strokeId);
+    async resendKept(role: WorkshopRole | undefined, queued: readonly string[]): Promise<WorkshopEdits.Outcome> {
+        const waiting = this.dependencies.drafts.getAll().filter((kept) => !queued.includes(kept.strokeId));
+        for (const kept of waiting) {
+            const sent = await this.sendKept(role, kept);
+            if (sent.left === 'reservation-unavailable') {
+                this.dependencies.refused(kept.strokeId);
             }
-            else if (left !== undefined) {
-                return Either.ofLeft(left);
+            else if (sent.left !== undefined) {
+                return sent;
             }
         }
         return OUTCOME_ACCEPTED;
     }
 
-    /** Sends one kept edit until the host has judged it; a call while it is being sent joins that send. */
-    private sendKept(role: WorkshopRole | undefined, kept: DrawingContribution): Promise<WorkshopEdits.Outcome> {
-        return this.deliveries.run(kept.kind + ':' + kept.strokeId, async () => {
-            const delivered = await this.deliver(role, kept);
-            if (delivered.left === undefined || isRefusal(delivered.left)) {
-                await this.store(this.dependencies.drafts.remove(kept));
-            }
-            return delivered;
-        });
+    /** Sends one kept edit, and keeps it no longer once the host has judged it. */
+    private async sendKept(role: WorkshopRole | undefined, kept: DrawingContribution): Promise<WorkshopEdits.Outcome> {
+        const delivered = await this.deliver(role, kept);
+        if (delivered.left === undefined || delivered.left === 'reservation-unavailable') {
+            await this.store(this.dependencies.drafts.remove(kept));
+        }
+        return delivered;
     }
 
     /**
@@ -181,14 +190,11 @@ export class WorkshopEdits {
                 return this.isDone(role, kept) ? OUTCOME_ACCEPTED : reserved;
             }
         }
-        const requested = await this.requestJudged(role, { kind: 'contribution', event: kept });
-        if (requested.left !== undefined || this.isDone(role, kept)) {
-            return requested;
-        }
-        // A finish whose place was released before it arrived was not refused: it takes a place again.
-        return Either.ofLeft(
-            kept.kind === 'finish' && !isReserved(role, kept.strokeId) ? 'drawing-interrupted' : 'edit-declined'
-        );
+        const requested = await this.request(role, { kind: 'contribution', event: kept });
+        // The host applies a finish whose place is held, so one that is not shown was not saved, or its place was gone.
+        return requested.left !== undefined || this.isDone(role, kept)
+            ? requested
+            : Either.ofLeft('drawing-interrupted');
     }
 
     private async takePlace(role: WorkshopRole | undefined, strokeId: string): Promise<WorkshopEdits.Outcome> {
@@ -196,21 +202,35 @@ export class WorkshopEdits {
         if (role === undefined || state?.mode !== 'drawing') {
             return Either.ofLeft('drawing-interrupted');
         }
-        const requested = await this.requestJudged(role, { kind: 'reserve', strokeId });
+        const released = await this.releaseLeftPlaces(role, strokeId);
+        if (released.left !== undefined) {
+            return released;
+        }
+        const requested = mayDraw(state, this.dependencies.own)
+            ? await this.request(role, { kind: 'reserve', strokeId })
+            : OUTCOME_ACCEPTED;
         if (requested.left !== undefined || isReserved(role, strokeId)) {
             return requested;
         }
+        // With room on the board, the host lost the save or the place, or the pen is another player's for now.
         const drawing = role.getDrawing()?.state;
-        const isRefused = drawing === undefined || isBoardFull(drawing) || !mayDraw(state, this.dependencies.own);
-        // With room on the board, the place was granted and then released: the drawing was interrupted, not refused.
-        return Either.ofLeft(isRefused ? 'reservation-unavailable' : 'drawing-interrupted');
+        return Either.ofLeft(
+            drawing !== undefined && isBoardFull(drawing) ? 'reservation-unavailable' : 'drawing-interrupted'
+        );
     }
 
-    /** A host that lost its connection answers a command it never judged. */
-    private async requestJudged(role: WorkshopRole, request: WorkshopEdits.Request): Promise<WorkshopEdits.Outcome> {
-        const isSameConnection = watchConnection(role);
-        const requested = await this.request(role, request);
-        return requested.left !== undefined || isSameConnection() ? requested : Either.ofLeft('drawing-interrupted');
+    /** Edits go one at a time, so another place this seat still holds is one whose release was lost. */
+    private async releaseLeftPlaces(role: WorkshopRole, strokeId: string): Promise<WorkshopEdits.Outcome> {
+        const reservations = role.getDrawing()?.state.reservations ?? [];
+        for (const held of reservations) {
+            if (held.sessionId === this.dependencies.own && held.strokeId !== strokeId) {
+                const released = await this.request(role, { kind: 'release', strokeId: held.strokeId });
+                if (released.left !== undefined) {
+                    return released;
+                }
+            }
+        }
+        return OUTCOME_ACCEPTED;
     }
 
     /** The role's drawing shows a finished stroke as the player's own, or no longer shows an undone one. */
@@ -230,17 +250,6 @@ export class WorkshopEdits {
             this.dependencies.unstored(toError(error).message);
         }
     }
-}
-
-function isRefusal(rejection: WorkshopEdits.Rejection | undefined): rejection is WorkshopEdits.Refusal {
-    return rejection === 'reservation-unavailable' || rejection === 'edit-declined';
-}
-
-/** Whether the role still serves the drawing and join it serves now. */
-function watchConnection(role: WorkshopRole | undefined): () => boolean {
-    const drawing = role?.getDrawing();
-    const join = role?.getJoin();
-    return () => role !== undefined && role.isConnected() && role.getDrawing() === drawing && role.getJoin() === join;
 }
 
 function isReserved(role: WorkshopRole, strokeId: string): boolean {

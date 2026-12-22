@@ -31,6 +31,19 @@ describe('Dropworks finished drawings nothing overtakes or strands (D1163)', () 
         expect(readSavedMarks(room)).toEqual([7]);
     });
 
+    it('keeps a drawing whose place the room refused to a host it had already replaced', async () => {
+        const { room, host, guests: [guest, other] } = await openWorkshop(['guest', 'other']);
+        const announce = room.holdDirectorNews();
+        await appoint(room, host, 'other');
+        void draw(guest, 7);
+        await settleWorkshop();
+        expect(readSavedDrawing(room)?.reservations).toEqual([]);
+        announce();
+        await passTime([host, guest, other], 9000);
+        expect(readSavedMarks(room)).toEqual([7]);
+        expect(guest.events.problems).not.toContain('Board full or reservation unavailable');
+    });
+
     it('keeps the host’s own drawing while the room’s roster misses the host', async () => {
         const { room, host } = await openWorkshop([]);
         const stroke = host.connection.input.beginStroke();
@@ -94,6 +107,8 @@ describe('Dropworks finished drawings nothing overtakes or strands (D1163)', () 
         expect(other.connection.getState()?.epoch).toBe(3);
         room.delivers = () => false;
         void draw(other, 7);
+        await settleWorkshop();
+        const asked = readActions(room, 'other').filter((action) => action.command.kind === 'reserve').length;
         for (const { seat } of [host, guest, other]) {
             seat.closeSocket();
         }
@@ -103,6 +118,7 @@ describe('Dropworks finished drawings nothing overtakes or strands (D1163)', () 
         }
         await passTime([host, guest, other], 6000);
         expect(host.connection.getState()?.players).toEqual(['host', 'other']);
+        expect(readActions(room, 'other').filter((action) => action.command.kind === 'reserve')).toHaveLength(asked);
         room.delivers = () => true;
         await passTime([host, guest, other], 9000);
         expect(readSavedDrawing(room)?.strokes.map((stroke) => stroke.packed[0])).toEqual([7]);
@@ -134,5 +150,20 @@ describe('Dropworks finished drawings nothing overtakes or strands (D1163)', () 
         await passTime([host], 6000);
         expect(lost).toBeGreaterThan(1);
         expect(readSavedMarks(room)).toEqual([1, 2]);
+    });
+
+    it('undoes the drawing whose save was lost, not the one before it', async () => {
+        const { room, host } = await openWorkshop([]);
+        await draw(host, 1);
+        const second = host.connection.input.beginStroke();
+        expect(await second?.granted).toBe(true);
+        room.losesSave = () => true;
+        await host.connection.input.endStroke(toInk(2), second?.strokeId ?? '');
+        await host.connection.act({ kind: 'undo' });
+        expect(readSavedMarks(room)).toEqual([1]);
+        room.losesSave = () => false;
+        await host.connection.act({ kind: 'undo' });
+        await passTime([host], 6000);
+        expect(readSavedMarks(room)).toEqual([1]);
     });
 });

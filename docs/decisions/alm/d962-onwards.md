@@ -7510,12 +7510,14 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Keep and resend it
   (Recommended)". Worded by the implementing session, not said by the maintainer: a command queue
   still ends with its connection, so nothing stamped with an earlier join enters a later one; what
-  is sent after a reconnect is the kept drawing, under the new join. A drawing the host judged and
-  refused is over: the player is told and it is not sent again. A drawing still under the pen is
-  not kept. While the host saves, it answers a joined guest only from the round it last published.
+  is sent after a reconnect is the kept drawing, under the new join. A drawing is refused only
+  when the board has no place for it: the player is told and it is not sent again. After any other
+  failure it stays kept, no later drawing or Undo of its player overtakes it, and the player's Ready
+  waits for it. A drawing still under the pen is not kept. While the host saves, it answers a joined guest only from the round it last published.
 - Reason, as the chosen option gives it: the option's own text above.
 - Code and tests: `apps/dropworks/src/multiplayer/`;
-  `packages/tests/dropworks/multiplayer/workshop-kept-strokes.test.ts`. The test it changes,
+  `packages/tests/dropworks/multiplayer/workshop-kept-strokes.test.ts`, and
+  `workshop-kept-order.test.ts` and `workshop-host-answers.test.ts` beside it. The test it changes,
   "admits up to sixteen local gestures and sends none of the queued ones after a disconnect", came
   from #1103, whose JavaScript form gave its reason: "no queued reservation, finish or release may
   enter a later connection".

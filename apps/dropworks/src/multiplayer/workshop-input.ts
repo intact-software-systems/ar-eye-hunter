@@ -25,7 +25,8 @@ export namespace WorkshopInput {
     export type Outcome = Either<string, null>;
 
     export interface Dependencies {
-        reserve(strokeId: string): Promise<Outcome>;
+        /** `queued` names every stroke of this input, this one included: the others wait for their own turn. */
+        reserve(strokeId: string, queued: readonly string[]): Promise<Outcome>;
         /** The player lifted the pen: the drawing is kept from now on, whatever happens to its reservation. */
         keep(strokeId: string, ink: DrawingInk): DrawingContribution;
         /** The strokes kept until the host confirms or refuses them, those of an earlier connection included. */
@@ -169,7 +170,7 @@ export class WorkshopInput {
         if (!this.isTracked(stroke) || stroke.ending === 'cancelled') {
             return false;
         }
-        const reserved = await this.dependencies.reserve(stroke.strokeId);
+        const reserved = await this.dependencies.reserve(stroke.strokeId, [...this.strokes.keys()]);
         if (reserved.left !== undefined) {
             this.failStroke(stroke, reserved.left);
             return false;

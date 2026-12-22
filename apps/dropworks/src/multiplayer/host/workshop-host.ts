@@ -10,6 +10,7 @@ import {
 } from '../workshop-role.ts';
 import type { WorkshopRole } from '../workshop-role.ts';
 import { WorkshopRound } from '../workshop-round.ts';
+import { resolvePublishedAnswer, toPulse } from './resolve-published-answer.ts';
 import { WorkshopHostDrawing } from './workshop-host-drawing.ts';
 
 export namespace WorkshopHost {
@@ -107,7 +108,9 @@ export class WorkshopHost implements WorkshopRole {
     receive(packet: WorkshopPacket.Control | WorkshopPacket.Motion, seat: GroupPresenceSession): void {
         const sender = seat.sessionId;
         if (packet.type === 'hello') {
-            const answer = this.resolvePublishedAnswer(packet, sender);
+            const answer = this.members.has(sender)
+                ? resolvePublishedAnswer(this.published, packet, sender)
+                : undefined;
             if (answer === undefined) {
                 void this.dependencies.enqueue(() => this.answerHello(packet, sender));
             }
@@ -166,26 +169,6 @@ export class WorkshopHost implements WorkshopRole {
             this.state = state;
             this.dependencies.rendered(state, changed);
         }
-    }
-
-    /**
-     * The answer that changes nothing and so need not wait behind a save: a guest whose join the host admitted, in the
-     * published attempt and with no later drawing, is told the round last published. Undefined when the hello must take
-     * its turn.
-     */
-    private resolvePublishedAnswer(
-        packet: WorkshopPacket.Hello,
-        sender: string
-    ): WorkshopPacket.State | WorkshopPacket.Pulse | undefined {
-        const published = this.published;
-        if (
-            published === undefined || !this.members.has(sender) || published.joins[sender] !== packet.join ||
-            published.state.epoch !== packet.epoch || packet.sequence > published.sequence ||
-            packet.revision > published.state.revision
-        ) {
-            return undefined;
-        }
-        return packet.revision === published.state.revision ? toPulse(published) : published;
     }
 
     private async answerHello(packet: WorkshopPacket.Hello, sender: string): Promise<void> {
@@ -328,14 +311,4 @@ export class WorkshopHost implements WorkshopRole {
             this.dependencies.transport.sendControl(packet, recipients);
         }
     }
-}
-
-function toPulse(state: WorkshopPacket.State): WorkshopPacket.Pulse {
-    return {
-        type: 'pulse',
-        directorEpoch: state.directorEpoch,
-        epoch: state.state.epoch,
-        revision: state.state.revision,
-        sequence: state.sequence
-    };
 }
