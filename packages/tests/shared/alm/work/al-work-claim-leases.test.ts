@@ -568,6 +568,36 @@ describe('the live claims of a work loop', () => {
         });
     });
 
+    it.each([
+        { reserved: 'as pending work', recovered: false, taken: { owed: 0, lost: 0, released: 1 }, lost: 0, aborted: false },
+        { reserved: 'from a lease that ran out', recovered: true, taken: { owed: 0, lost: 1, released: 0 }, lost: 1, aborted: true }
+    ])(
+        'answers a claim whose row is reserved again $reserved while its release at the ceiling is in flight: lost $lost',
+        async ({ recovered, taken: expectedTaken, lost, aborted }) => {
+            const releaseAnswer = Promise.withResolvers<void>();
+            const run = startClaimLeases({ answers: Array.from({ length: 10 }, () => 'renew'), releaseAnswer: releaseAnswer.promise });
+            const release = { claim: toTestClaim('a', LEASE_MS), outcome: { status: 'retry' } } as const;
+            const newer = { ...toTestClaim('a', AL_WORK_CLAIM_HOLD_CEILING_MS + HALF_LEASE_MS), recovered };
+            run.hold([release.claim]);
+            run.claims.owe(release);
+            const signal = run.claims.getSignal(release.claim.entry.key);
+
+            const advancing = run.timers.advance(AL_WORK_CLAIM_HOLD_CEILING_MS - HALF_LEASE_MS);
+            await vi.waitFor(() => expect(run.releases).toHaveLength(1), { interval: 1 });
+            run.hold([newer]);
+            releaseAnswer.resolve();
+            await advancing;
+            const taken = await run.claims.takeReleases([release]);
+
+            expect({
+                taken: { owed: taken.owed.length, lost: taken.lost.length, released: taken.released.length },
+                lost: run.claims.takeLostCount(),
+                aborted: signal.aborted,
+                newerHeld: run.claims.isHeld(newer)
+            }).toEqual({ taken: expectedTaken, lost, aborted, newerHeld: true });
+        }
+    );
+
     it('renews a claim while its lease ends within the hold ceiling, and lets it lapse at the renewal past it', async () => {
         const leases = startClaimLeases({ answers: Array<ClaimLeasesAnswer>(2 * AL_WORK_CLAIM_HOLD_CEILING_MS / LEASE_MS).fill('renew') });
         const claim = toTestClaim('a', LEASE_MS);
@@ -689,6 +719,8 @@ interface ClaimLeasesInput {
     readonly reportFailure?: (error: Error) => void;
     /** How many of the releases the leases write themselves the store rejects, the first ones; by default none. */
     readonly rejectedReleases?: number;
+    /** Each release the leases write themselves answers once the store wrote it and this settled; by default at once. */
+    readonly releaseAnswer?: Promise<void>;
 }
 
 function startClaimLeases(input: ClaimLeasesInput): ClaimLeasesRun {
@@ -718,6 +750,7 @@ function startClaimLeases(input: ClaimLeasesInput): ClaimLeasesRun {
                 if (releases.length <= (input.rejectedReleases ?? 0)) {
                     throw new Error('The store did not answer the release');
                 }
+                await input.releaseAnswer;
             },
             // The store holds no row: a finished claim a renewal leaves out reads as taken over.
             readEntry: async () => undefined

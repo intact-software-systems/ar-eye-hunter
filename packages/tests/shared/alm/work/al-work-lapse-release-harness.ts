@@ -58,6 +58,8 @@ export interface LapseReleaseHarness {
     readonly runs: string[];
     /** Each release write that named rows, as `<seconds since the start>:<rows>`; a rejected one as `<seconds>:rejected:<rows>`. */
     readonly releaseWrites: string[];
+    /** Each renewal asked, as `<seconds since the start>:<rows>`. */
+    readonly renewals: string[];
     readonly batches: ALWorkBatchDiagnostics[];
     /** Runs one batch and resolves at its end. */
     runBatch(): Promise<ALWorkBatchDiagnostics>;
@@ -78,6 +80,12 @@ export interface LapseReleaseHarness {
     rejectNextRelease(): void;
     /** Holds every release write that names rows until the returned function is called. */
     holdReleases(): () => void;
+    /** Holds the answer of every renewal, after the store renewed, until the returned function is called. */
+    holdRenewalAnswers(): () => void;
+    /** Makes the next read of a row reject. */
+    rejectNextRowRead(): void;
+    /** Moves the work clock, and the store's with it, ahead with no timer running on the way. */
+    skip(ms: number): void;
     recoveryPointCount(): number;
     pendingTimerCount(): number;
 }
@@ -85,40 +93,46 @@ export interface LapseReleaseHarness {
 /** What the harness's parts share: the clock, the queue, and what the test scripted and reads back. */
 interface LapseReleaseState {
     readonly timers: ManualTimers;
-    /** What the named release writes have moved the work clock past the timers' own time. */
-    readonly written: { ms: number; };
+    /** What the named release writes and `skip` have moved the work clock past the timers' own time. */
+    readonly skipped: { ms: number; };
     readonly startMs: number;
     readonly queue: QueueBoxResourceEntryRepository;
     readonly rows: Map<string, LapseReleaseRow>;
     readonly gates: Map<string, PromiseWithResolvers<void>>;
     readonly runs: string[];
     readonly releaseWrites: string[];
+    readonly renewals: string[];
     readonly batches: ALWorkBatchDiagnostics[];
     readonly batchEnds: ((event: ALWorkBatchDiagnostics) => void)[];
     rejectNextRelease: boolean;
+    rejectNextRowRead: boolean;
     releaseGate: Promise<void>;
+    renewalAnswerGate: Promise<void>;
 }
 
 export async function startLapseReleaseHarness(input: LapseReleaseHarnessInput): Promise<LapseReleaseHarness> {
     // A row stamps its own due time from the wall clock as it is built, so the work clock starts past it.
     const timers = createManualTimers(Date.now() + 1_000);
-    const written = { ms: 0 };
+    const skipped = { ms: 0 };
     const state: LapseReleaseState = {
         timers,
-        written,
+        skipped,
         startMs: timers.nowMs(),
         queue: await createALWorkTestQueue(
             input.storage,
-            () => Temporal.Instant.fromEpochMilliseconds(timers.nowMs() + written.ms)
+            () => Temporal.Instant.fromEpochMilliseconds(timers.nowMs() + skipped.ms)
         ),
         rows: new Map(Object.entries(input.rows)),
         gates: new Map(),
         runs: [],
         releaseWrites: [],
+        renewals: [],
         batches: [],
         batchEnds: [],
         rejectNextRelease: false,
-        releaseGate: Promise.resolve()
+        rejectNextRowRead: false,
+        releaseGate: Promise.resolve(),
+        renewalAnswerGate: Promise.resolve()
     };
     const storageHealth = new ALStorageHealth({ storeId: 'lapse-release', storage: () => undefined });
     const recoveryPoints = vi.spyOn(storageHealth, 'recordRecoveryPoint');
@@ -148,6 +162,7 @@ function toLapseReleaseControls(
         workLoop,
         runs,
         releaseWrites: state.releaseWrites,
+        renewals: state.renewals,
         batches,
         runBatch: () => {
             const ended = new Promise<ALWorkBatchDiagnostics>((resolve) => state.batchEnds.push(resolve));
@@ -184,12 +199,25 @@ function toLapseReleaseControls(
             state.releaseGate = held.promise;
             return () => held.resolve();
         },
+        holdRenewalAnswers: () => {
+            const held = Promise.withResolvers<void>();
+            state.renewalAnswerGate = held.promise;
+            // A case that fails while it holds the answers must not leave the loop's disposal waiting for them.
+            onTestFinished(() => held.resolve());
+            return () => held.resolve();
+        },
+        rejectNextRowRead: () => {
+            state.rejectNextRowRead = true;
+        },
+        skip: (ms) => {
+            state.skipped.ms += ms;
+        },
         pendingTimerCount: () => timers.pendingCount()
     };
 }
 
 function readNowMs(state: LapseReleaseState): number {
-    return state.timers.nowMs() + state.written.ms;
+    return state.timers.nowMs() + state.skipped.ms;
 }
 
 function getGate(state: LapseReleaseState, row: string): PromiseWithResolvers<void> {
@@ -217,7 +245,10 @@ function createQueuePort(state: LapseReleaseState): ALWorkQueuePort {
     });
 }
 
-/** The port the loop writes through: it logs, times, rejects and holds the release writes that name rows. */
+/**
+ * The port the loop writes through: it logs, times, rejects and holds the release writes that name rows, logs each
+ * renewal and holds its answer, and rejects a row read.
+ */
 function createLoggingPort(state: LapseReleaseState, finalized: string | undefined): ALWorkQueuePort {
     const port = createQueuePort(state);
     const toRows = (entries: readonly { readonly entry: ResourceEntry; }[]) => entries.map(({ entry }) => entry.key.contextId).join(',');
@@ -232,6 +263,19 @@ function createLoggingPort(state: LapseReleaseState, finalized: string | undefin
             sweepLeft = false;
             return await port.claimObserved([(await port.readEntry(newWorkEntry('AL_TEST', finalized).key))!]);
         },
+        renewAll: async (leases) => {
+            state.renewals.push(`${toSeconds()}:${toRows(leases)}`);
+            const renewed = await port.renewAll(leases);
+            await state.renewalAnswerGate;
+            return renewed;
+        },
+        readEntry: async (key) => {
+            if (state.rejectNextRowRead) {
+                state.rejectNextRowRead = false;
+                throw new Error('The store did not answer the read');
+            }
+            return await port.readEntry(key);
+        },
         releaseAll: async (releases) => {
             const rows = toRows(releases.map((release) => release.claim));
             if (releases.length > 0 && state.rejectNextRelease) {
@@ -241,7 +285,7 @@ function createLoggingPort(state: LapseReleaseState, finalized: string | undefin
             }
             if (releases.length > 0) {
                 state.releaseWrites.push(`${toSeconds()}:${rows}`);
-                state.written.ms += LAPSE_RELEASE_WRITE_MS;
+                state.skipped.ms += LAPSE_RELEASE_WRITE_MS;
                 await state.releaseGate;
             }
             await port.releaseAll(releases);

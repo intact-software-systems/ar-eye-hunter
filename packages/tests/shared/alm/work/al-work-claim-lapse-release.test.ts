@@ -116,6 +116,106 @@ describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past it
             .toEqual({ writes: ['20.0:a', '26.0:b'], completed: 2, lost: 0 });
     });
 
+    it('releases the claims past their ceiling before it asks for the renewal, so a renewal answered late leaves their rows to no other owner', async () => {
+        const harness = await start({ a: FINISHED_ROW, b: HELD_ROW });
+        const batch = harness.runBatch();
+        await harness.running('b');
+        await harness.advanceTo(19_000);
+        await harness.expedite('x', HELD_ROW);
+        await harness.advanceTo(20_000);
+        await harness.finish('b');
+        await harness.advanceTo(54_000);
+        const answerRenewals = harness.holdRenewalAnswers();
+
+        // The leases of a and b end at 60 s; the renewal of x asked at 55 s is answered at 61 s.
+        const advancing = harness.advanceTo(55_000);
+        await vi.waitFor(() => expect(harness.renewals.at(-1)).toBe('55.0:x'), { interval: 1 });
+        await vi.waitFor(async () => expect(await harness.readStatus('a')).toBe('COMPLETED'), { interval: 1 });
+        harness.skip(5_500);
+        const claimedElsewhere = await harness.claimElsewhere();
+        harness.skip(500);
+        answerRenewals();
+        await advancing;
+        await harness.finish('x');
+        const ended = await batch;
+
+        expect({
+            claimedElsewhere,
+            writes: harness.releaseWrites,
+            a: await harness.readStatus('a'),
+            b: await harness.readStatus('b'),
+            completed: ended.completedCount,
+            lost: ended.lostClaimCount
+        }).toEqual({ claimedElsewhere: [], writes: ['55.0:a,b', '61.0:x'], a: 'COMPLETED', b: 'COMPLETED', completed: 3, lost: 0 });
+    });
+
+    it('writes the release of the claims past their ceiling, then that of the claim the same renewal was refused for its row\'s end', async () => {
+        const harness = await start({ a: FINISHED_ROW, b: HELD_ROW });
+        const batch = harness.runBatch();
+        await harness.running('b');
+        await harness.advanceTo(49_000);
+        await harness.expedite('e', { held: false, answer: 'completed', expiresAfterMs: 67_000 });
+        await harness.expedite('y', HELD_ROW);
+        await harness.advanceTo(50_000);
+        await harness.finish('b');
+        await harness.running('y');
+
+        // e is reserved at 50 s: the renewal at 55 s would carry its lease to 65 s, within half a lease of its row's end at 67 s.
+        await harness.advanceTo(55_000);
+        const atCeiling = { a: await harness.readStatus('a'), b: await harness.readStatus('b'), e: await harness.readStatus('e') };
+        await harness.finish('y');
+        const ended = await batch;
+
+        expect(atCeiling).toEqual({ a: 'COMPLETED', b: 'COMPLETED', e: 'COMPLETED' });
+        expect({ writes: harness.releaseWrites, completed: ended.completedCount, lost: ended.lostClaimCount })
+            .toEqual({ writes: ['55.0:a,b', '55.0:e', '55.0:y'], completed: 4, lost: 0 });
+    });
+
+    it('reads a refused claim\'s row again a tenth of the lease after a read the store did not answer, and loses nothing', async () => {
+        const failures = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        onTestFinished(() => failures.mockRestore());
+        const harness = await start({ a: { held: false, answer: 'completed', expiresAfterMs: 32_000 }, b: HELD_ROW });
+        const batch = harness.runBatch();
+        await harness.running('b');
+        await harness.advanceTo(19_000);
+        harness.rejectNextRowRead();
+
+        await harness.advanceTo(20_000);
+        const afterFailedRead = await harness.readStatus('a');
+        await harness.advanceTo(21_000);
+        const afterRetry = await harness.readStatus('a');
+        await harness.finish('b');
+        const ended = await batch;
+
+        expect({ afterFailedRead, afterRetry, writes: harness.releaseWrites, completed: ended.completedCount, lost: ended.lostClaimCount })
+            .toEqual({ afterFailedRead: 'RESERVED', afterRetry: 'COMPLETED', writes: ['21.0:a', '21.0:b'], completed: 2, lost: 0 });
+    });
+
+    it('states the time of a release a renewal wrote with its own batch, also when that batch\'s release is rejected', async () => {
+        const failures = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        onTestFinished(() => failures.mockRestore());
+        const harness = await start({ a: { held: false, answer: 'completed', expiresAfterMs: 32_000 }, b: HELD_ROW });
+        const batch = harness.runBatch();
+        await harness.running('b');
+        await harness.advanceTo(26_000);
+        harness.rejectNextRelease();
+        await harness.finish('b');
+        const failed = await batch;
+
+        await harness.expedite('c', FINISHED_ROW);
+        await vi.waitFor(() => expect(harness.batches).toHaveLength(2), { interval: 1 });
+
+        expect({
+            writes: harness.releaseWrites,
+            failed: { end: failed.end, releaseDurationMs: failed.releaseDurationMs },
+            next: { end: harness.batches[1].end, releaseDurationMs: harness.batches[1].releaseDurationMs }
+        }).toEqual({
+            writes: ['20.0:a', '26.0:rejected:b', '26.0:c'],
+            failed: { end: 'failed', releaseDurationMs: LAPSE_RELEASE_WRITE_MS },
+            next: { end: 'drained', releaseDurationMs: LAPSE_RELEASE_WRITE_MS }
+        });
+    });
+
     it('releases a finalization claim at the renewal that would lapse it while the selection runs on', async () => {
         const harness = await startLapseReleaseHarness({ storage, rows: { a: HELD_ROW }, grouped: false, finalized: 'f' });
         const batch = harness.runBatch();
@@ -213,20 +313,22 @@ describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past it
         const advancing = harness.advanceTo(55_000);
         await vi.waitFor(() => expect(harness.releaseWrites).toEqual(['55.0:a']), { interval: 1 });
         harness.open('b');
-        await new Promise((resolve) => setTimeout(resolve, 20));
-        const endedWhileWriting = harness.batches.length;
+        // Nothing between the claim's answer and the batch's wait for the release in flight reads the store or a
+        // timer, so one turn of the event loop runs all of it.
+        await new Promise((resolve) => setImmediate(resolve));
+        const whileWriting = { ended: harness.batches.length, writes: [...harness.releaseWrites] };
         openReleases();
         await advancing;
         const ended = await batch;
 
         expect({
-            endedWhileWriting,
+            whileWriting,
             a: await harness.readStatus('a'),
             writes: harness.releaseWrites,
             completed: ended.completedCount,
             lost: ended.lostClaimCount
         })
-            .toEqual({ endedWhileWriting: 0, a: 'COMPLETED', writes: ['55.0:a'], completed: 1, lost: 1 });
+            .toEqual({ whileWriting: { ended: 0, writes: ['55.0:a'] }, a: 'COMPLETED', writes: ['55.0:a'], completed: 1, lost: 1 });
     });
 
     it('releases a finished claim that answered retry for its retry, which another owner may then claim while the batch runs on', async () => {

@@ -6,16 +6,11 @@ import { createALWorkQueuePort, type ALWorkClaim, type ALWorkRelease } from '@sh
 import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box-types.ts';
 import { EntityStatus, NEVER_EXPIRE_TS, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
+import type { RenewalQueue } from '../../queuebox/queue-reservation-renewal-contract.ts';
 import { createManualTimers, type ManualTimers } from '../../resilience/manual-timers.ts';
 
 const LAPSE_TYPE_ID = 'lapse-release.v1';
 const LEASE_MS = 10_000;
-
-/** A queue and the clock it keeps for itself, which its reservations stamp and its rows' ends are compared against. */
-export interface LapseReleaseQueue {
-    readonly queue: QueueBoxResourceEntryRepository;
-    readClock(): Promise<Temporal.Instant>;
-}
 
 /** One loop's live claims over the queue's real work port, on a loop clock that starts at 0 and is moved by hand. */
 interface LapseReleaseLeases {
@@ -81,8 +76,11 @@ async function takeAll(held: LapseReleaseLeases): Promise<Record<'owed' | 'lost'
     return { owed: toResourceIds(taken.owed), lost: toResourceIds(taken.lost), released: toResourceIds(taken.released) };
 }
 
-/** `createQueue` answers a new, empty queue for every case. */
-export function describeALWorkClaimLapseReleaseContract(storeName: string, createQueue: () => Promise<LapseReleaseQueue>): void {
+/** `createQueue` answers a new, empty queue for every case, with the clock its reservations stamp and its rows' ends are compared against. */
+export function describeALWorkClaimLapseReleaseContract(
+    storeName: string,
+    createQueue: () => Promise<Pick<RenewalQueue, 'queue' | 'readClock'>>
+): void {
     describe(`releasing a finished claim where it would lapse on the ${storeName} queue`, () => {
         it('releases a finished claim at the renewal past its hold ceiling, and lets the one still running lapse unreleased', async () => {
             const { queue } = await createQueue();
