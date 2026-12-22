@@ -7181,3 +7181,45 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared-server/rallar-system/middleware/rallar-middleware-group-delta-delivery.test.ts`.
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1225.
+
+### D1145
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D780 (the rule item 24 would have extended from dispatches to four more commits),
+  D1111 (#1200, which removed the fifth), D1129 (the pause of the browser hop-order sender path,
+  where the one measurement was taken).
+- Question: as the coordinating session put it: "Readiness plan row 5 (queue item 24: narrow the
+  sender's version fence so four outbound commits fence on their own message when they read no row
+  the sender's messages share). It was listed as merged but is not built: #1199 was inventory only;
+  #1200 removed one of the five commits; the other four still fence the sender. Building it changes
+  which fence rows commits on incoming control paths write in the approved `alm-outbound-admission`
+  store, so it needs a "writes outside AppInbox" question first. Evidence: no exit criterion names
+  it (a performance narrowing, not loss or duplication); the one measurement found the fence lost a
+  commit in 2 of 40 hold windows and is "not the mechanism of the red gap cells"; the path measured
+  is the browser sender path already paused. Not verified: what the four fenced commits cost on the
+  server today. What should happen to row 5?"
+- Options, word for word:
+  - "Not 1.0 work, state as a limit (Recommended)": "Item 24 leaves the 1.0 rows and the limits
+    page states it as a performance limit. A measurement showing the fence costing a production
+    path reopens it. Row 5 closes that way."
+  - "Measure the server cost first": "A session measures what the four fenced commits cost on the
+    server today (evidence only, no product change), then this question comes back with the
+    figure."
+  - "Prepare the doctrine question": "A session re-reads the four commits in code, fills the two
+    gaps, and the "writes outside AppInbox" question is put to you in the rule's words before any
+    code."
+  - "Leave row 5 open, unqueued".
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Not 1.0 work, state
+  as a limit (Recommended)". Item 24 leaves the readiness plan's 1.0 rows, and row 5 closes that
+  way. The message end, each ACK window, the first-hop wait's commits and a repair hint's follow-up
+  keep the sender's version fence as they have it. Nothing is built, so no "This writes outside
+  AppInbox" question is put; a session that takes item 24 up again puts it first, in the rule's
+  words. What reopens it: a measurement that shows the fence costing a production path. The limits
+  page's entry follows in a pull request of its own.
+- Reason, as the question gives it: the question's own text above.
+- Code and tests: none. The fence as it stands:
+  `packages/shared/alm/outbound/message-end/to-al-outbound-message-end-bundle.ts`.
+  `plans/active/alm-v1-production-readiness.md`, `plans/active/alm-gap-cells-evidence.md`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1231.

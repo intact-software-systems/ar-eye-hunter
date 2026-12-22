@@ -84,30 +84,30 @@ three of S7's. One defect in the limits page itself: six entries are still label
 
 **The eighteen rows**, each against its item's acceptance in section 7:
 
-| #  | Item                                   | Verdict                                                                                                                                                                                                                                             |
-| -- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1  | Fallback hand-over (T1 5b)             | Closed by #1204, with stated limits (D1119; the limits page). But `hand-over-mid-stream`, the cell that carries its acceptance, was red in 2 `main` observation runs after #1204 merged, on a signature #1204 did not address (below).              |
-| 2  | Cancel during admission (item 40)      | Closed in full by #1198: not a bug, pinned by a test (ran, green); the remaining window is R9's stated limit.                                                                                                                                       |
-| 3  | Work-claim renewal (item 41 / R28)     | Not closed in full. #1203, #1213 and #1220 (D1131) are on `main`. Left: a claim finished early in a batch that outlives the 60 s hold ceiling runs again (#1227, open).                                                                             |
-| 4  | Lease-end index (item 23)              | Closed by #1197, with one limit printed "Stated; not ruled".                                                                                                                                                                                        |
-| 5  | Sender's version fence (item 24)       | Not closed. #1199 diagnosed it and #1200 (D1111) removed one sender-fenced commit. The narrowing item 24 asks for is not built and its "This writes outside AppInbox" question is not put; the message end still fences the sender unconditionally. |
-| 6  | Two relayed gap cells                  | Paused (D1129), by the analysis session's reading of the ruling, not the maintainer's words. `relayed-gap-renewal` was red in 8 of the last 44 `main` runs of its leg.                                                                              |
-| 7  | Two receipt leftovers (item 11)        | Not closed in full. Item 11 has four leftovers: one fixed (#1198), one answered (#1027, #1178), one printed "Stated; not ruled", one in the backlog only. The limit #1198 kept is not in the limits page.                                           |
-| 8  | Ordered room track cap (item 38)       | Paused (D1129). What it leaves is printed in the limits page as "Decision deferred": nothing bounds how many hop-ordered room tracks a session opens.                                                                                               |
-| 9  | Upgrade reclaim and two-tab check (C2) | Closed in full by #1146 and #1197 (ran: the unit tests; the two-page Playwright spec was not run).                                                                                                                                                  |
-| 10 | Tab signal and rehearsal               | Signal closed (#1205). Rehearsal: the local script and its record are on `main` (#1221); the hosted row is left (D1133). One follow-up inside D1116's question 8 is recorded as provisional, decided by the analysis session.                       |
-| 11 | Gate `rtc` and the fallback            | Not started. Neither carrier meets D702's rule today (below).                                                                                                                                                                                       |
-| 12 | Hosted prerequisites                   | Being prepared (#1233, draft, documents only). The host secret is dropped for the rung (ruled 2026-12-22).                                                                                                                                          |
-| 13 | Hosted runs                            | Not started. After 12.                                                                                                                                                                                                                              |
-| 14 | Fault step and the first rung          | Not started. Needs the campaign's go-ahead (section 8, decision 13).                                                                                                                                                                                |
-| 15 | A game consumer per 1.0 mode           | Open. Ruled 2026-12-22 what counts (#1235, draft); the lanes are not built.                                                                                                                                                                         |
-| 16 | The receipt record's `end`             | Open. Its measurement harness is draft #1232; no measurement or ruling is on `main`.                                                                                                                                                                |
-| 17 | Measured capacity                      | Not started. After 14.                                                                                                                                                                                                                              |
-| 18 | Edge order: a late release wake        | Closed in full by #1202 (ran: the edge-order tests, green); the timers' lateness is a stated limit for 1.0.                                                                                                                                         |
+| #  | Item                                   | Verdict                                                                                                                                                                                                                                                                             |
+| -- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1  | Fallback hand-over (T1 5b)             | Closed by #1204, with stated limits (D1119; the limits page). But `hand-over-mid-stream`, the cell that carries its acceptance, was red in 2 `main` observation runs after #1204 merged, on a signature #1204 did not address (below).                                              |
+| 2  | Cancel during admission (item 40)      | Closed in full by #1198: not a bug, pinned by a test (ran, green); the remaining window is R9's stated limit.                                                                                                                                                                       |
+| 3  | Work-claim renewal (item 41 / R28)     | Not closed in full. #1203, #1213 and #1220 (D1131) are on `main`. Left: a claim finished early in a batch that outlives the 60 s hold ceiling runs again (#1227, open).                                                                                                             |
+| 4  | Lease-end index (item 23)              | Closed by #1197, with one limit printed "Stated; not ruled".                                                                                                                                                                                                                        |
+| 5  | Sender's version fence (item 24)       | Closed by ruling, not built (D1145, 2026-12-22: "Not 1.0 work, state as a limit (Recommended)"). #1199 diagnosed it and #1200 (D1111) removed one of five sender-fenced commits; the other four keep the sender's fence, the message end unconditionally. The limits entry is owed. |
+| 6  | Two relayed gap cells                  | Paused (D1129), by the analysis session's reading of the ruling, not the maintainer's words. `relayed-gap-renewal` was red in 8 of the last 44 `main` runs of its leg.                                                                                                              |
+| 7  | Two receipt leftovers (item 11)        | Not closed in full. Item 11 has four leftovers: one fixed (#1198), one answered (#1027, #1178), one printed "Stated; not ruled", one in the backlog only. The limit #1198 kept is not in the limits page.                                                                           |
+| 8  | Ordered room track cap (item 38)       | Paused (D1129). What it leaves is printed in the limits page as "Decision deferred": nothing bounds how many hop-ordered room tracks a session opens.                                                                                                                               |
+| 9  | Upgrade reclaim and two-tab check (C2) | Closed in full by #1146 and #1197 (ran: the unit tests; the two-page Playwright spec was not run).                                                                                                                                                                                  |
+| 10 | Tab signal and rehearsal               | Signal closed (#1205). Rehearsal: the local script and its record are on `main` (#1221); the hosted row is left (D1133). One follow-up inside D1116's question 8 is recorded as provisional, decided by the analysis session.                                                       |
+| 11 | Gate `rtc` and the fallback            | Not started. Neither carrier meets D702's rule today (below).                                                                                                                                                                                                                       |
+| 12 | Hosted prerequisites                   | Being prepared (#1233, draft, documents only). The host secret is dropped for the rung (ruled 2026-12-22).                                                                                                                                                                          |
+| 13 | Hosted runs                            | Not started. After 12.                                                                                                                                                                                                                                                              |
+| 14 | Fault step and the first rung          | Not started. Needs the campaign's go-ahead (section 8, decision 13).                                                                                                                                                                                                                |
+| 15 | A game consumer per 1.0 mode           | Open. Ruled 2026-12-22 what counts (#1235, draft); the lanes are not built.                                                                                                                                                                                                         |
+| 16 | The receipt record's `end`             | Open. Its measurement harness is draft #1232; no measurement or ruling is on `main`.                                                                                                                                                                                                |
+| 17 | Measured capacity                      | Not started. After 14.                                                                                                                                                                                                                                                              |
+| 18 | Edge order: a late release wake        | Closed in full by #1202 (ran: the edge-order tests, green); the timers' lateness is a stated limit for 1.0.                                                                                                                                                                         |
 
-So the block of 2026-12-20 read three rows as merged that are not closed in full: 3, 5 and 7. Row 10 still lacks
-its hosted row, as that block said. With rows 11 to 17 that makes eleven rows with something left, and rows 6 and 8
-paused. Row 1 is closed, and its cell has been red twice since.
+So the block of 2026-12-20 read three rows as merged that were not closed in full: 3, 5 and 7. Row 5 was closed
+by ruling while this block was written (D1145). Row 10 still lacks its hosted row, as that block said. With rows 11
+to 17 that makes ten rows with something left, and rows 6 and 8 paused. Row 1 is closed, and its cell has been red twice since.
 
 **Merged since the block of 2026-12-20:**
 
@@ -216,9 +216,16 @@ What the count shows beyond the two cells row 6 names:
   #1214, is paused (D1129).
 - Over `ws`, the required carrier, the same cell was red once after #1195 (run 50696159744, 43 of 66, at 3.55 ms an
   operation, among green `ws` runs at 3.2 to 4.2). D1129 says the `ws` run of the cell is not affected; that does not
-  hold as written, since #1195 put the held backlog on the `ws` sender too. Whether the 23 were late, told or lost is
-  not in the log. The WS server in between asks again and does not skip, so late is the likeliest, not established.
-  The other `ws` red (48779755769, before #1195) is a different failure: the sender's own `send-65` timed out.
+  hold as written, since #1195 put the held backlog on the `ws` sender too. The run's artifact was read for this
+  block: the 23 missing, seqs 44 to 66, were late. Twenty-two had reached the WS server, which had asked for the gap
+  before each, and one was still at the sender; each had 149 s or more of its lifetime left; neither page records a
+  skip, a give-up, a stale refusal or an end. The receiver counted seqs 1 to 43 in order and was still taking
+  deliveries 18 ms before its 27 s window closed. The time went at the sender: after the release its backlog left in
+  due-time order, not sequence order, and seq 2, which closes the gap, left in the fifth batch, 22.6 s after the
+  release. So it is the cell's window against a slow, out-of-order drain of the browser sender, the behaviour #1214
+  would have changed, and no loss is shown. The artifact ends 2 s after the failure and holds no server record, so
+  what became of the 23 afterwards is not shown. The other `ws` red (48779755769, before #1195) is a different
+  failure: the sender's own `send-65` timed out.
 - Under D702's second condition, two cells red in the window have no entry in the ledger's causes at all
   (`edge-order-late-join` over `rtc`, `hand-over-left-out`), and the `ws` reds of `buffered-track-drains` fall under
   an entry marked fixed by #882.
@@ -248,8 +255,7 @@ Can start now, each beside the others:
 - Settle whether `hand-over-mid-stream`'s red is a loss or the cell's budget (one red run's family artifact, or a
   local run under load, settles it), and read why `buffered-track-drains` was red over `ws` in run
   50696159744. Evidence first; no product change.
-- Row 5: put item 24's "This writes outside AppInbox" question to the maintainer. Nothing is built until it is
-  answered.
+- Row 5's limits entry (D1145), with the limits page's other leftovers above.
 - Rule the entries the limits page marks "Stated; not ruled".
 
 Already under way in other sessions: #1227's fix (row 3), the receipt record's `end` measurement (row 16), the evidence for
@@ -3402,7 +3408,7 @@ all.
 | Milestone            | Outcome                                                                       | Closes                          | State on 2026-12-22                                                                                                                                                                    |
 | -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                                                                         |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R5, R11, R13, R15 to R17, R20 to R22, T1 to T3, T5, T6 closed (T1 by #1204); R1 closed (#1002, #1150). No Blocker left. Left: the leftovers under criterion 2, #1227, item 24.     |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R5, R11, R13, R15 to R17, R20 to R22, T1 to T3, T5, T6 closed (T1 by #1204); R1 closed (#1002, #1150). No Blocker left. Left: the leftovers under criterion 2 and #1227.           |
 | C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. `ws` full scope required (G1, D794). No `unproven` proof left (T6, #1173). `rtc` and the fallback observed, neither at ten green; row 6 paused (D1129).               |
 | D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 and S7 closed; signing in #1005; S8 built in #1039. Caps enforced (#1029, #1126, #1150). One finding to be asked.                                                             |
 | E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                                                                 |
@@ -4160,7 +4166,9 @@ and added one row to the matrix.
     fence are gone. Read on 2026-12-19 against the relayed gap cells (`plans/active/alm-gap-cells-evidence.md`): the
     sender fence lost a commit in 2 of 40 hold windows, once each; in one red it put 1.5 s on the path ahead of the
     missing request, and whether that decided the cell is not shown. Item 24 is not their mechanism; it stays a
-    narrowing of which commits fence the sender.
+    narrowing of which commits fence the sender. Ruled on 2026-12-22 (D1145): "Not 1.0 work, state as a limit
+    (Recommended)". The item leaves the 1.0 queue unbuilt, no doctrine question is put, and a measurement that
+    shows the fence costing a production path reopens it.
 25. **Granted-topic hardening. Done: #1045.** Ruled on 2026-12-02: "Harden now, state two
     (Recommended)". The five fixes, each with a test that was red before it: a token that joins a
     topic the page already holds asks the server again, so a grant given back resumes at that
