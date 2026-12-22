@@ -7190,7 +7190,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   named M2 in the campaign document, which stands for the loss fault; applies the condition of the readiness plan's decision 13 (the rung's go-ahead is asked again
   "when the workload family runs hosted and the hosted fault step exists") without changing it; settles which of
   two texts holds for the ruling of 2026-11-27 named M1 in the campaign document.
-- Question: seven questions on ALM 1.0's hosted proof chain (the readiness plan's rows 12, 13, 14 and 17), each put
+- Question: eight questions on ALM 1.0's hosted proof chain (the readiness plan's rows 12, 13, 14 and 17), each put
   to the maintainer on a question card by the coordinating session and relayed by it, in this order.
   1. "ALM 1.0's hosted proof chain (rows 12, 13, 14, 17: hosted prerequisites, hosted runs, the fault step and
      first rung of about 14 hosted runs, measured capacity) is serial and cannot start: row 12 needs a host secret
@@ -7231,6 +7231,12 @@ option texts were the drafted options with their costs. The shortened wording sh
      with no time by which a dropped session must be back, and passes trivially if no session sat on the stopped
      replica (about 5 of 15 land on each by chance). Not verified: what a stopped replica does to a room's RTC
      traffic at all; only the hosted run shows it."
+  8. Correcting 5: "A correction to a card I showed you: you picked "Pose, 1,867 bytes" for the first rung on the
+     statement that the three sizes are "pinned byte for byte by tests". For 1,867 that was false. It is the
+     per-pose event AR Eye's director sent until #1078; the game no longer builds it, and no test pins it (it
+     survives as one literal in a browser spec). What AR Eye sends today, pinned by tests: the lane pose, 1,524
+     bytes; the director's pose frame for six players, 7,137 bytes (one per 100 ms). The other two sizes (464 and
+     21,084) were pinned as stated. Which size should the rung carry?"
 - Options: as shown, in the order shown.
   1. "Prepare, ask me again (Recommended)", shown as: a session does everything row 12 allows without the secret
      (the Metered ICE check, runner capacity, the exact secret and steps needed, the run list and cost for rows 13
@@ -7270,10 +7276,15 @@ option texts were the drafted options with their costs. The shortened wording sh
      frame arrives once. Simplest; says nothing about reconnect time and can pass without touching any session."
      "Add a receipted point": "A new receipted workload point for fault 1 so the 45 s rule applies as originally
      written. More build before the rung."
+  8. "Lane pose, 1,524 bytes (Recommended)": "The current, pinned frame nearest what you picked. One constant from
+     the pinned table; nothing unpinned in the rung." "Keep 1,867 bytes": "The retired event. Comparable with the
+     family's existing local pose point, which was measured at that size. Pinned by no test." "Director pose
+     frame, 7,137 bytes": "What the director actually publishes to a room today for six players."
 - Decision: the maintainer, 2026-12-22, by their own pick on each card: 1. "Prepare, ask me again (Recommended)".
   2. "Build first, no hosted run yet (Recommended)". 3. "Three carriers, 16 runs (Recommended)". 4. "Drop it for
   the rung (Recommended)". 5. "Pose, 1,867 bytes (Recommended)". 6. "Defaults, checked at the start
-  (Recommended)". 7. "Live claim plus a reconnect bound (Recommended)". No hosted run is dispatched under this entry; the rung's go-ahead and the two guidance
+  (Recommended)". 7. "Live claim plus a reconnect bound (Recommended)". 8. "Lane pose, 1,524 bytes (Recommended)", which replaces
+  the answer to 5: the false statement on card 5 came from the preparing session's evidence. No hosted run is dispatched under this entry; the rung's go-ahead and the two guidance
   runs are asked again together once the listed parts are built and proven locally.
 - Reason, as the question or the chosen option gives it: the texts above. For 2, the coordinating session gave the
   production restarts as its reason for recommending the first option.
