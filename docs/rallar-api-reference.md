@@ -3482,20 +3482,26 @@ Room realtime send statuses are `sent`, `partial`, `halted`, `not-ready`,
 result `sent`, `queued` or `replaced`); it is not a delivery receipt. Surface
 every other status as degraded.
 
-A realtime send waits for its lane to open, for at most `openTimeoutMs`; a room
-send without a ready peer first waits for the room, for at most `waitTimeoutMs`.
-When the lane opens, what waited follows the lane's own rules, for each peer:
+A realtime send waits for its lane to open, for at most `openTimeoutMs`. A room
+send without a ready peer first waits for the room's peers, for at most
+`waitTimeoutMs`, unless `waitForReady` is false. When its wait ends, a value
+follows the lane's own rules, for each peer:
 
-- On a lane whose `overflow` is `replace-by-key`, only the newest value of a
-  `key` is sent. An older one resolves with the data-channel result `dropped`.
-  Values of other keys, values without a `key`, and every value on a lane with
-  another `overflow` are all sent, in order.
+- On a lane whose `overflow` is `replace-by-key`, a value gives way to a newer
+  one of its `key` that was sent, or still waits, and resolves with the
+  data-channel result `dropped`. Every value with another `key`, without a
+  `key`, or on a lane with another `overflow` is sent.
 - `maxAgeMs` counts from the call. A value older than that is not sent and
   resolves `expired`; a value the open lane then queues has only what is left of
   its age.
 
 Neither result counts as accepted, so a room send that ends this way for every
 ready peer is `failed`, and for some of them `partial`.
+
+A room send that waits is sent when the wait for all of the room's peers ends,
+so one slow peer can make it follow a later send, or expire. Use one kind of
+send per `key`: a direct send gives way to a newer room send of its `key` even
+if that one then expires.
 
 `sendRoomRealtimeWithWsTopUp(channels, input)` from `browser/rallar-realtime.ts`
 gets a short-lived payload to the named room sessions (`recipientPeerIds`). It

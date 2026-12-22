@@ -93,7 +93,7 @@ export class BrowserRoomRealtimeRuntime {
         sendOptions: RallarRoomRealtimeJsonSendOptions<T>
     ): Promise<RallarRoomRealtimeSendResult> {
         const realtimeOptions = toRealtimeSendOptions(defaults, sendOptions);
-        const request = this.input.waitingSends.createRequest((realtimeOptions.now ?? Date.now)());
+        const request = this.input.waitingSends.createRequest(realtimeOptions);
         const laneId = this.input.resolveLaneId(sendOptions.laneId ?? defaults.laneId);
         const room = this.resolveRoom(defaults, sendOptions);
         if (!room) {
@@ -104,17 +104,20 @@ export class BrowserRoomRealtimeRuntime {
             return { ...noRoomResult(laneId), reason: 'Cannot resolve room realtime identity.' };
         }
         await this.input.connect();
-        const { rtc } = this.input.rtc.roomStatus(roomRef, { laneId });
         const { key } = realtimeOptions;
         const sendToRoom = async () =>
             await this.sendToRoom(request, { ...realtimeOptions, data }, { roomRef, laneId, defaults, sendOptions });
-        return key && rtc.readyPeerIds.length === 0
-            ? await this.input.waitingSends.waitDuring(
+        if (!key) {
+            return await sendToRoom();
+        }
+        const { rtc } = this.input.rtc.roomStatus(roomRef, { laneId });
+        return rtc.readyPeerIds.length > 0
+            ? await sendToRoom()
+            : await this.input.waitingSends.waitDuring(
                 request,
                 rtc.desiredPeerIds.map((peerId) => ({ peerId, laneId, key })),
                 sendToRoom
-            )
-            : await sendToRoom();
+            );
     }
 
     private async sendToRoom<T>(

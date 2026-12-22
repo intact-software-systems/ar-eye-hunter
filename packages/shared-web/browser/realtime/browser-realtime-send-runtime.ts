@@ -66,7 +66,7 @@ export class BrowserRealtimeSendRuntime {
     async sendJson<T>(
         input: RallarRealtimeJsonSendInput<T>
     ): Promise<readonly RallarRealtimeSendResult[]> {
-        return await this.sendRequestedJson(this.createRequest(input), input);
+        return await this.sendRequestedJson(this.input.waitingSends.createRequest(input), input);
     }
 
     /** Sends JSON for a request that may already have waited for its room. */
@@ -81,7 +81,7 @@ export class BrowserRealtimeSendRuntime {
         input: RallarRealtimeBinarySendInput
     ): Promise<readonly RallarRealtimeSendResult[]> {
         return await this.sendToPeers(
-            this.createRequest(input),
+            this.input.waitingSends.createRequest(input),
             input,
             (channel, options) => channel.sendBinary(input.data, options)
         );
@@ -101,10 +101,6 @@ export class BrowserRealtimeSendRuntime {
                 }),
             on: (listener) => this.input.onJson<T>(laneId, listener)
         };
-    }
-
-    private createRequest(sendOptions: RallarRealtimeSendOptions): BrowserRealtimeWaitingSends.Request {
-        return this.input.waitingSends.createRequest((sendOptions.now ?? Date.now)());
     }
 
     private async sendToPeers(
@@ -152,10 +148,10 @@ export class BrowserRealtimeSendRuntime {
             waitingTarget && channel.input.flowControl?.overflow === 'replace-by-key' &&
             this.input.waitingSends.isReplaced(request, waitingTarget)
         ) {
-            return toUnsentResult('dropped', 'Replaced by a newer value of its key before the lane opened', key);
+            return toUnsentResult('dropped', 'Replaced by a newer value of its key while it waited', key);
         }
         if (maxAgeMs !== undefined && (now ?? Date.now)() - request.requestedAtMs > maxAgeMs) {
-            return toUnsentResult('expired', 'Expired before the lane opened', key);
+            return toUnsentResult('expired', 'Expired while it waited', key);
         }
         const result = send.submit(channel, { key, maxAgeMs, now: () => request.requestedAtMs });
         if (waitingTarget && isAcceptedDataChannelResult(result)) {

@@ -3,7 +3,8 @@ import {
     beforeEach,
     describe,
     expect,
-    it
+    it,
+    vi
 } from 'vitest';
 
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
@@ -61,11 +62,10 @@ describe('a lane that accepted its channel', () => {
             return lane.sendRaw('x'.repeat(bytes), { key: `value-${index}` });
         });
         const channel = await receiveChromiumChannel();
-        await openChromiumChannel(channel);
+        await openChromiumChannel(lane, channel);
         await Promise.all(waiting);
-        await readTaskEnd();
 
-        expect(lane.readHealth()).toMatchObject({ bufferedAmount: 0, queuedItemCount: 0 });
+        await vi.waitFor(() => expect(lane.readHealth()).toMatchObject({ bufferedAmount: 0, queuedItemCount: 0 }));
         expect(lane.sendRaw('later').status).toBe('sent');
     });
 
@@ -84,7 +84,7 @@ describe('a lane that accepted its channel', () => {
         expect(lane.readHealth()).toMatchObject({ state: 'Connecting', readyState: 'connecting' });
         expect(lane.sendRaw('too-early')).toMatchObject({ status: 'closed', reason: 'Data channel not open' });
 
-        await openChromiumChannel(channel);
+        await openChromiumChannel(lane, channel);
         expect(lane.readHealth()).toMatchObject({ state: 'Open', readyState: 'open' });
         expect(opened).toEqual(['sent']);
         expect(channel.sent).toEqual(['from-open']);
@@ -157,14 +157,14 @@ describe('a lane that accepted its channel', () => {
     it('waits again when the peer replaces its open channel', async () => {
         const lane = createLane({});
         lane.connect(false);
-        await openChromiumChannel(await receiveChromiumChannel());
+        await openChromiumChannel(lane, await receiveChromiumChannel());
         const replacement = await receiveChromiumChannel();
         replacement.readyState = 'open';
 
         expect(lane.readHealth()).toMatchObject({ state: 'Connecting', readyState: 'connecting' });
         expect(lane.sendRaw('too-early').status).toBe('closed');
 
-        await openChromiumChannel(replacement);
+        await openChromiumChannel(lane, replacement);
         expect(lane.sendRaw('later').status).toBe('sent');
         expect(replacement.sent).toEqual(['later']);
     });
@@ -183,7 +183,7 @@ describe('a lane that accepted its channel', () => {
         lane.connect(false);
         const wait = lane.waitUntilOpen(1_000);
         const channel = await receiveChromiumChannel();
-        const opening = openChromiumChannel(channel);
+        const opening = openChromiumChannel(lane, channel);
         await channel.close();
         await opening;
 
@@ -244,13 +244,13 @@ async function receiveChromiumChannel(): Promise<ChromiumAcceptedChannel> {
 }
 
 /** Runs the open event with every microtask it starts, which is its whole task, and only then starts the reports. */
-async function openChromiumChannel(channel: ChromiumAcceptedChannel): Promise<void> {
+async function openChromiumChannel(lane: QRtcDataChannel, channel: ChromiumAcceptedChannel): Promise<void> {
     void channel.open();
     for (let turn = 0; turn < MICROTASKS_OF_ONE_TASK; turn++) {
         await Promise.resolve();
     }
     channel.startReporting();
-    await readTaskEnd();
+    await lane.waitUntilOpen(1_000);
 }
 
 async function readTaskEnd(): Promise<void> {

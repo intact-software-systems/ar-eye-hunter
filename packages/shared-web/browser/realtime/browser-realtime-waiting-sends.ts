@@ -1,3 +1,5 @@
+import type { RallarRealtimeSendOptions } from '@shared-web/browser/rallar-realtime-facade.ts';
+
 export namespace BrowserRealtimeWaitingSends {
     /** One send as the application asked for it; a later send has a higher order. */
     export interface Request {
@@ -23,9 +25,9 @@ export class BrowserRealtimeWaitingSends {
     private readonly entries = new Map<string, BrowserRealtimeWaitingSends.Entry>();
     private lastOrder = 0;
 
-    createRequest(requestedAtMs: number): BrowserRealtimeWaitingSends.Request {
+    createRequest({ now }: Pick<RallarRealtimeSendOptions, 'now'>): BrowserRealtimeWaitingSends.Request {
         this.lastOrder += 1;
-        return { order: this.lastOrder, requestedAtMs };
+        return { order: this.lastOrder, requestedAtMs: (now ?? Date.now)() };
     }
 
     /** Counts the send as waiting for each target until `send` settles. */

@@ -42,7 +42,7 @@ describe('realtime sends that wait for their lane to open', () => {
 
         const replaced = {
             status: 'dropped',
-            reason: 'Replaced by a newer value of its key before the lane opened',
+            reason: 'Replaced by a newer value of its key while it waited',
             key: 'alice',
             bufferedAmount: 0
         };
@@ -88,7 +88,7 @@ describe('realtime sends that wait for their lane to open', () => {
         await lane.open();
         expect(await stale).toEqual({
             status: 'expired',
-            reason: 'Expired before the lane opened',
+            reason: 'Expired while it waited',
             key: 'stale',
             bufferedAmount: 0
         });
