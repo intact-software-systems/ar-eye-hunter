@@ -11,6 +11,7 @@ import { decodeJsonWireText, type JsonWireValue } from '@shared-server/rallar-sy
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import { BrowserOwnWsConnectionGeneration } from '@shared-web/browser/connection/browser-own-ws-connection-generation.ts';
 import { initHeartbeat, stopHeartbeat } from '@shared-web/browser/session/browser-session-heartbeat.ts';
+import { BROWSER_STATE_CACHE_TTL_MS } from '@shared-web/browser/state-cache/initialise-browser-cache-repositories.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
@@ -81,7 +82,10 @@ class HeartbeatServer {
                     }))
                 });
             }
-            return new Response('Presence not found', { status: 404 });
+            return Response.json({
+                code: 'group-mutation-rejected',
+                message: 'Group presence session not found: alice'
+            }, { status: 400 });
         });
     }
 }
@@ -562,18 +566,22 @@ describe('heartbeat group recovery', () => {
         expect(groupSnapshots.findGroupStateSnapshotByRef(server.groups[0].group)).toBe(recovered);
     });
 
-    it('does not restore presence removed between recovery and renewal', async () => {
+    it('drops a room removed between recovery and renewal at the next room list, without rejoining it', async () => {
         const server = new HeartbeatServer();
         const joined = server.groups[0];
         server.readGroups = () => {
+            const listed = Response.json(server.groups);
             server.groups = [];
-            return Response.json([joined]);
+            return listed;
         };
         server.install();
         await initHeartbeat(client, { ...serverTime, publicationKey: null, authSession: session, scope });
         await deliverDelayedFirstHeartbeat();
         expect(server.requests.filter((request) => request.path.includes('/groups/private-room/sessions/')))
             .toHaveLength(1);
+
+        await vi.advanceTimersByTimeAsync(BROWSER_STATE_CACHE_TTL_MS * 2);
+        expect(server.requests.filter((request) => request.method === 'PUT')).toEqual([]);
         expect(groupSnapshots.findGroupStateSnapshotByRef(joined.group)).toBeUndefined();
     });
 

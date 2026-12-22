@@ -11,10 +11,8 @@ import { CommandsOrchestrator, type CommandsOrchestratorPolicies } from '@shared
 import { readStateClientSnapshot } from '../state-read/point-read.ts';
 
 import {
-    isStateWorkflowNotFoundError,
     requireStateWorkflowResult,
-    toApiMutationWorkflowRequestId,
-    tolerateStateWorkflowNotFound
+    toApiMutationWorkflowRequestId
 } from '@shared-web/browser/state-read/state-workflow-support.ts';
 
 import { ApiHttpError } from '../api/http-error.ts';
@@ -27,7 +25,7 @@ import {
 
 export const DEFAULT_STATE_HEARTBEAT_TTL_MSECS = 120000;
 
-export type StateHeartbeatWorkflowValue = ClientSnapshot | GroupSnapshot | undefined;
+export type StateHeartbeatWorkflowValue = ClientSnapshot | GroupSnapshot;
 
 export interface RefreshStateHeartbeatOptions {
     /** The browser's own generation; the group heartbeats fall back to it when a group snapshot lacks the session. */
@@ -49,7 +47,6 @@ export interface RefreshStateHeartbeatOptions {
 export interface RefreshStateHeartbeatResult {
     readonly client: ClientSnapshot;
     readonly groups: GroupSnapshot[];
-    readonly missingGroups: GroupSnapshot[];
     readonly heartbeatAtEpochMs: number;
     readonly expiresAtEpochMs: number;
 }
@@ -180,11 +177,7 @@ function groupHeartbeatStep(input: GroupHeartbeatStepInput) {
                 options: { requestId, signal, authSession: input.authSession },
                 scope: input.scope
             }),
-        {
-            errorOnNull: false,
-            shouldRetry: (error, attempt) => shouldRetryHeartbeat(error, attempt, input.commandPolicy),
-            fallback: (error) => tolerateStateWorkflowNotFound(error, undefined)
-        }
+        { shouldRetry: (error, attempt) => shouldRetryHeartbeat(error, attempt, input.commandPolicy) }
     );
 }
 
@@ -213,22 +206,14 @@ function clientHeartbeatRequest(
 function heartbeatResult(input: HeartbeatResultInput): RefreshStateHeartbeatResult {
     const client = requireStateWorkflowResult(input.results, 'client');
     validateAuthoritativeClientSnapshot(client, input.scope);
-    const groups: GroupSnapshot[] = [];
-    const missingGroups: GroupSnapshot[] = [];
-    for (const snapshot of input.joinedGroups) {
-        const result = input.results.get(`group:${snapshot.group.groupId}`);
-        if (result === undefined) {
-            missingGroups.push(snapshot);
-        }
-        else {
-            validateAuthoritativeGroupSnapshot(result, input.scope);
-            groups.push(result);
-        }
-    }
+    const groups = input.joinedGroups.map((snapshot) => {
+        const group = requireStateWorkflowResult(input.results, `group:${snapshot.group.groupId}`);
+        validateAuthoritativeGroupSnapshot(group, input.scope);
+        return group;
+    });
     return {
         client,
         groups,
-        missingGroups,
         heartbeatAtEpochMs: input.heartbeatAtEpochMs,
         expiresAtEpochMs: input.expiresAtEpochMs
     };
@@ -239,9 +224,6 @@ function shouldRetryHeartbeat(
     attempt: number,
     commandPolicy: HeartbeatCommandPolicy
 ): boolean {
-    if (isStateWorkflowNotFoundError(error)) {
-        return false;
-    }
     if (error instanceof ApiHttpError && error.status === 401) {
         return false;
     }
