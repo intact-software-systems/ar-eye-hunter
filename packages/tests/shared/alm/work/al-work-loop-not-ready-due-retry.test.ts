@@ -1,5 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { AL_OUTBOUND_WORK_LEASE_MS } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { AL_WORK_READINESS_MEMORY_MS, ALWorkLoop, type ALWorkBatchDiagnostics } from '@shared/alm/work/al-work-loop.ts';
@@ -170,6 +170,29 @@ describe('a batch that runs a due not-ready row again', () => {
         expect(batch.ended).toMatchObject({ claimedCount: 3, completedCount: 3, rescheduledCount: 0, end: 'drained' });
     });
 
+    it('states the row\'s run in the next batch as its first, after it ran twice in this one', async () => {
+        const batch = await runNotReadyBatch({
+            ...NOT_READY_BATCH_DEFAULTS,
+            rows: [NOT_READY_ROW, 'w-01', 'w-02'],
+            runClaim: async (claim, { runs, timers }) => {
+                if (claim.entry.key.contextId !== NOT_READY_ROW) {
+                    await timers.advance(SLOW_CLAIM_MS);
+                    return { status: 'completed' };
+                }
+                return runs.filter((row) => row === NOT_READY_ROW).length < 3
+                    ? { status: 'not-ready', readyAtMs: timers.nowMs() + NOT_READY_RETRY_MS }
+                    : { status: 'completed' };
+            }
+        });
+        const firstBatch = [...batch.claimRuns];
+        await batch.timers.advance(NOT_READY_RETRY_MS);
+        batch.workLoop.committed(AL_WORK_UNDESCRIBED_COMMIT);
+        await vi.waitFor(() => expect(batch.claimRuns.length).toBeGreaterThan(firstBatch.length), { interval: 1 });
+
+        expect(firstBatch).toContain(`${NOT_READY_ROW}:claimed:2`);
+        expect(batch.claimRuns.slice(firstBatch.length)).toEqual([`${NOT_READY_ROW}:claimed:1`]);
+    });
+
     it('runs a row again ahead of each successor a completion hands its place to, and counts it once', async () => {
         const chain = toNotReadyBatchRows('d', 15);
         const batch = await runNotReadyBatch({
@@ -235,6 +258,31 @@ describe('a batch that runs a due not-ready row again', () => {
         // The renewal read the row back as ended and wrote nothing: the batch's release is the one write.
         expect(toReleasedRows(batch)).toEqual([['w-01:completed', 'w-02:completed', 'w-03:completed', 'w-04:completed']]);
         expect(batch.ended).toMatchObject({ claimedCount: 5, completedCount: 4, rescheduledCount: 0, lostClaimCount: 1 });
+    });
+
+    it('runs a held row again in the gap where a lost one fell due before it', async () => {
+        const lostRow = 'a-lost';
+        const batch = await runNotReadyBatch({
+            ...NOT_READY_BATCH_DEFAULTS,
+            rows: [lostRow, 'b-held', 'w-01', 'w-02', 'w-03', 'w-04'],
+            leaseMs: SHORT_LEASE_MS,
+            lostRow,
+            runClaim: async (claim, { runs, timers }) => {
+                const row = claim.entry.key.contextId;
+                if (row.startsWith('w-')) {
+                    await timers.advance(SLOW_CLAIM_MS);
+                    return { status: 'completed' };
+                }
+                // Both fall due while `w-03` runs, behind the renewal half a lease in, which answers `a-lost` as lost.
+                const retryMs = SHORT_LEASE_MS / 2 + (row === lostRow ? NOT_READY_RETRY_MS : NOT_READY_RETRY_MS + 10);
+                return runs.filter((ran) => ran === row).length === 1
+                    ? { status: 'not-ready', readyAtMs: timers.nowMs() + retryMs }
+                    : { status: 'completed' };
+            }
+        });
+
+        expect(batch.runs).toEqual([lostRow, 'b-held', 'w-01', 'w-02', 'w-03', 'b-held', 'w-04']);
+        expect(batch.ended).toMatchObject({ claimedCount: 6, completedCount: 5, rescheduledCount: 0, lostClaimCount: 1 });
     });
 
     it('runs nothing again once the loop is disposed mid-batch, and releases the row for the time it asked', async () => {

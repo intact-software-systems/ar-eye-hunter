@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import {
     FINISHED_ROW,
@@ -12,14 +12,17 @@ import { newWorkEntry } from './al-work-test-entries.ts';
 
 const NOT_READY_ONCE_HELD_ROW: LapseReleaseRow = { held: true, answer: 'not-ready-once', expiresAfterMs: undefined };
 
+/** The renewal at 5 s is its last: the one at 10 s would carry its lease to 20 s, within half a lease of its end. */
+const NOT_READY_ONCE_ENDING_ROW: LapseReleaseRow = { held: false, answer: 'not-ready-once', expiresAfterMs: 22_000 };
+
 /**
  * `a` answers not-ready for 50 ms later, `b` runs until it is finished, and `c` keeps the batch a claim to run, so `a`
  * may run again in the gap behind `b`.
  */
-async function startNotReadyBesideHeld(): Promise<LapseReleaseHarness> {
+async function startNotReadyBesideHeld(a: LapseReleaseRow): Promise<LapseReleaseHarness> {
     return await startLapseReleaseHarness({
         storage: 'memory',
-        rows: { a: NOT_READY_ONCE_HELD_ROW, b: HELD_ROW, c: FINISHED_ROW },
+        rows: { a, b: HELD_ROW, c: FINISHED_ROW },
         grouped: false,
         finalized: undefined
     });
@@ -27,7 +30,7 @@ async function startNotReadyBesideHeld(): Promise<LapseReleaseHarness> {
 
 describe('a not-ready row at the renewal that would carry its claim past its hold ceiling', () => {
     it('is written no release while its second run in the batch is in flight: its claim lapses as any running claim does', async () => {
-        const harness = await startNotReadyBesideHeld();
+        const harness = await startNotReadyBesideHeld(NOT_READY_ONCE_HELD_ROW);
         const batch = harness.runBatch();
         await harness.running('b');
         const signal = harness.workLoop.getClaimSignal(newWorkEntry('AL_TEST', 'a').key);
@@ -54,7 +57,7 @@ describe('a not-ready row at the renewal that would carry its claim past its hol
     });
 
     it('is not run again while that renewal writes its not-ready release, and stays counted as rescheduled', async () => {
-        const harness = await startNotReadyBesideHeld();
+        const harness = await startNotReadyBesideHeld(NOT_READY_ONCE_HELD_ROW);
         const batch = harness.runBatch();
         await harness.running('b');
         const answerReleases = harness.holdReleases();
@@ -72,5 +75,74 @@ describe('a not-ready row at the renewal that would carry its claim past its hol
         expect(await harness.readStatus('a')).toBe('RETRY');
         // `b` and `c` were running or unrun at the ceiling, and lapsed.
         expect(ended).toMatchObject({ claimedCount: 3, completedCount: 0, rescheduledCount: 1, lostClaimCount: 2 });
+    });
+});
+
+describe('a due not-ready row in a gap that comes once a renewal would let its claim lapse', () => {
+    it.each([
+        {
+            gap: 'past the hold ceiling, before the renewal timer has run',
+            a: NOT_READY_ONCE_HELD_ROW,
+            reachGap: async (harness: LapseReleaseHarness) => harness.skip(55_000),
+            // `b` finished before the renewal, which releases it with `a`; `c` had not run and lapsed.
+            expected: { runs: ['a', 'b'], writes: ['55.0:a,b'], completed: 1, lost: 1 }
+        },
+        {
+            gap: 'after the store rejected the release its renewal at the hold ceiling wrote',
+            a: NOT_READY_ONCE_HELD_ROW,
+            reachGap: async (harness: LapseReleaseHarness) => {
+                await harness.advanceTo(54_000);
+                harness.rejectNextRelease();
+                await harness.advanceTo(55_000);
+                harness.skip(1_000);
+            },
+            // `b` was running and `c` had not run at the ceiling, and both lapsed.
+            expected: { runs: ['a', 'b'], writes: ['55.0:rejected:a', '56.0:a'], completed: 0, lost: 2 }
+        },
+        {
+            gap: 'between its last renewal and its hold ceiling',
+            a: NOT_READY_ONCE_HELD_ROW,
+            reachGap: async (harness: LapseReleaseHarness) => await harness.advanceTo(52_000),
+            expected: { runs: ['a', 'b', 'c'], writes: ['52.0:a,b,c'], completed: 2, lost: 0 }
+        },
+        {
+            gap: 'when the store will refuse the renewal for the row\'s end, before the renewal timer has run',
+            a: NOT_READY_ONCE_ENDING_ROW,
+            reachGap: async (harness: LapseReleaseHarness) => {
+                await harness.advanceTo(5_000);
+                harness.skip(5_000);
+            },
+            expected: { runs: ['a', 'b', 'c'], writes: ['10.0:a', '10.0:b,c'], completed: 2, lost: 0 }
+        },
+        {
+            gap: 'after the store refused its renewal for the row\'s end and rejected its release',
+            a: NOT_READY_ONCE_ENDING_ROW,
+            reachGap: async (harness: LapseReleaseHarness) => {
+                await harness.advanceTo(9_000);
+                harness.rejectNextRelease();
+                await harness.advanceTo(10_000);
+                harness.skip(1_000);
+            },
+            expected: { runs: ['a', 'b', 'c'], writes: ['10.0:rejected:a', '11.0:a', '11.0:b,c'], completed: 2, lost: 0 }
+        }
+    ])('is released for its retry, not run again and not lost, $gap', async ({ a, reachGap, expected }) => {
+        const failures = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        onTestFinished(() => failures.mockRestore());
+        const harness = await startNotReadyBesideHeld(a);
+        const batch = harness.runBatch();
+        await harness.running('b');
+        await reachGap(harness);
+        harness.open('a');
+        await harness.finish('b');
+        const ended = await batch;
+
+        expect({
+            runs: harness.runs,
+            writes: harness.releaseWrites,
+            completed: ended.completedCount,
+            lost: ended.lostClaimCount,
+            rescheduled: ended.rescheduledCount,
+            a: await harness.readStatus('a')
+        }).toEqual({ ...expected, rescheduled: 1, a: 'RETRY' });
     });
 });
