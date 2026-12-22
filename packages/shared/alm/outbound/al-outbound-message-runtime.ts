@@ -669,7 +669,8 @@ export namespace ALOutboundMessageRuntime {
         /** Aborted by `cancel(msgId, traceId)`, by disposal, and by its claim's loss (`isALWorkClaimLost`). */
         readonly signal: AbortSignal;
         readonly expiresAtMs: number | undefined;
-        readonly leaseUntilMs: number | undefined;
+        /** The claim's lease end as the carrier submits: as last renewed while held, never before its first. */
+        getLeaseUntilMs(): number;
     }
 
     export interface Clock {
