@@ -34,7 +34,7 @@ import { toCapabilityDelivery, toDirectorAttemptState } from './to-director-atte
 
 interface ArenaDirectorAppointmentInput {
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
-    readonly arenaSnapshotRef: RefObject<ArenaSnapshot | undefined>;
+    readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     readonly offerAnswers: ArenaDirectorOfferAnswers;
     readonly stateRecovery: Pick<ArenaDirectorStateRecovery, 'waitForRelease'>;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;

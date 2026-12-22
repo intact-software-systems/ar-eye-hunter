@@ -18,7 +18,7 @@ const ARENA_RELIABLE_SNAPSHOT_MIN_INTERVAL_MS = 1_000;
 interface ArenaNetworkTransportSupportInput {
     readonly nowMs: () => number;
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
-    readonly arenaSnapshotRef: RefObject<ArenaSnapshot | undefined>;
+    readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     readonly directorStatusRef: RefObject<RallarDirectorStatus>;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
     readonly networkGenerationRef: RefObject<number>;
