@@ -235,13 +235,13 @@ The platform disconnects a page as soon as it is hidden, frozen or left, and whe
 
 - **`suspended()`** is called at once when the page is disconnected this way. The app stops sending until `rejoin` resolves.
 - **`rejoin(signal)`** is called once the page is both visible and online. It must connect and enter the page's room, and reject when it could not. If the room is gone, the app shows that and resolves. The signal aborts when the attempt no longer counts, because another tab took the connection, the page was suspended again, 30 seconds passed, or `stop()` was called. The next attempt can start while an aborted one still runs, so the aborted one must change nothing more.
-- **`failed(error)`** is called with the last failure after six attempts, spread over 15.5 s of waiting, or at once after an `ApiHttpError` of 401, 403 or 404. Nothing more is attempted; offer the player a button that calls the app's own reconnect. An attempt that fails while the page is hidden or offline is not counted.
+- **`failed(error)`** is called with the last failure after six attempts, spread over 15.5 s of waiting, or at once after an `ApiHttpError` of 401, 403 or 404. Nothing more is attempted; offer the player a button that calls `resume()`. An attempt that fails while the page is hidden or offline is not counted.
 
 A page hidden while it connects for the first time fails that connect and hears no `disconnected` event. An app that wants the same way back calls `resume()` when a connect failed and the page was hidden meanwhile.
 
 Call `stop()` before the app disconnects or signs out by itself: a suspended page is already disconnected, so `rallar.disconnect()` then delivers no event, and the page would connect again when it is shown.
 
-It never acts on `connection-replaced`. Only the player may take the connection back from another tab: two visible tabs that each reconnect by themselves would take it from each other in turns. Show that ending with a button that calls the app's own reconnect.
+It never acts on `connection-replaced`. Only the player may take the connection back from another tab: two visible tabs that each reconnect by themselves would take it from each other in turns. Show that ending with a button that calls `resume()`.
 
 ```ts
 const wayBack = startRejoinAfterSuspension({
@@ -249,6 +249,7 @@ const wayBack = startRejoinAfterSuspension({
     suspended: () => showStatus('Rejoining...'),
     rejoin: async (signal) => {
         await rallar.connect();
+        signal.throwIfAborted();
         await rallar.rooms.join(roomRef);
         if (!signal.aborted) {
             showStatus('Connected');

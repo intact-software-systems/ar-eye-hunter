@@ -69,7 +69,7 @@ export default function App({ pageReload }: AppProps) {
                     <ArenaDisconnectionNotice
                         disconnection={disconnection}
                         error={arena.error}
-                        onReconnect={() => void arena.reconnect()}
+                        onReconnect={arena.reconnect}
                     />
                 )
                 : (

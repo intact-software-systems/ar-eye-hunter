@@ -110,6 +110,7 @@ const mockRallar = vi.hoisted(() => ({
         state: vi.fn(),
         onChange: vi.fn(),
         refresh: vi.fn(),
+        leave: vi.fn(() => Promise.resolve()),
         directory: vi.fn(),
         quickJoin: vi.fn<RallarFacade['rooms']['quickJoin']>(),
         create: vi.fn(),

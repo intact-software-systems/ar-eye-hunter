@@ -28,7 +28,7 @@ export interface RejoinAfterSuspensionInput {
 }
 
 export interface RejoinAfterSuspension {
-    /** Starts the way back for a connect that failed because the page was hidden, which no lifecycle event tells. */
+    /** Starts the way back without its event: a connect failed because the page was hidden, or its player asks for it. */
     resume(): void;
     stop(): void;
 }

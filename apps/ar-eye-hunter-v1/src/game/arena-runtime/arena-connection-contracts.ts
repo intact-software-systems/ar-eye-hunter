@@ -185,7 +185,7 @@ export interface ArenaConnection {
     ): Promise<void>;
     logout(): Promise<void>;
     /** The player's way out of a disconnection; it takes the connection from any other tab of the session. */
-    reconnect(): Promise<void>;
+    reconnect(): void;
     refreshRooms(): Promise<void>;
     changeDirectoryOrder(order: GroupDirectoryOrder): Promise<void>;
     createArenaRoom(

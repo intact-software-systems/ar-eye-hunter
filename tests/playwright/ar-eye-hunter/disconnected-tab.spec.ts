@@ -111,7 +111,7 @@ roomBrowserTest(
         await expect(page.getByRole('region', { name: 'Room moderation', exact: true }).getByRole('status'))
             .toContainText('was banned');
         await setVisibility(bob, 'visible');
-        await expect(bob.getByText(/^You are no longer in your arena\./)).toBeVisible();
+        await expect(bob.getByText(/^You are not in an arena\./)).toBeVisible();
         await expect(activeArena(bob)).toHaveCount(0);
         await expect(bob.getByRole('button', { name: 'New Arena', exact: true })).toBeEnabled();
     }

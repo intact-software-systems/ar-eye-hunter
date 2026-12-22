@@ -362,6 +362,8 @@ async function leaveArenaRoom(
         return;
     }
     input.setError(undefined);
+    // A connection that ends meanwhile must not bring its player back.
+    arenaRoomEntry.cancel();
     try {
         await rallar.rooms.leave(roomId);
         await refreshRooms();

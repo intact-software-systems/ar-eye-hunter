@@ -69,36 +69,21 @@ type ArenaSessionStart =
 
 interface ArenaConnectionSessionActions {
     connect(): Promise<void>;
-    reconnect(): Promise<void>;
+    reconnect(): void;
 }
-
-interface ArenaConnectionOwner extends ArenaConnectionSessionLifecycleInput {
-    /** The arena this page was in when its connection ended, until it is connected again. */
-    readonly arenaToReturnToRef: RefObject<string | undefined>;
-}
-
-type ArenaReturn =
-    | { readonly kind: 'connected'; }
-    | { readonly kind: 'superseded'; }
-    | { readonly kind: 'failed'; readonly error: Error; };
 
 export function useArenaConnectionSessionLifecycle(
-    lifecycle: ArenaConnectionSessionLifecycleInput
+    input: ArenaConnectionSessionLifecycleInput
 ): ArenaConnectionSessionActions {
-    const arenaToReturnToRef = useRef<string | undefined>(undefined);
-    const input: ArenaConnectionOwner = { ...lifecycle, arenaToReturnToRef };
     const rejoiningRef = useRef<RejoinAfterSuspension | undefined>(undefined);
     const connect = useCallback(() => connectArenaSession(input, () => rejoiningRef.current?.resume()), [
         input.bumpNetworkGeneration,
         input.currentNetworkSignal,
         input.isCurrentNetworkGeneration
     ]);
-    const reconnect = useCallback(() => reconnectArena(input), [
-        input.bumpNetworkGeneration,
-        input.currentNetworkSignal,
-        input.isCurrentNetworkGeneration
-    ]);
-    // Declared before the effect that connects, so an end of the first connection is heard.
+    const reconnect = useCallback(() => rejoiningRef.current?.resume(), []);
+    const signedOut = input.connectionState === 'signed-out';
+    // Declared before the effect that connects, so an end of the first connection is heard. A sign-out ends a rejoin.
     useEffect(() => {
         const rejoining = startArenaRejoining(input);
         const stopTakeovers = observeArenaTakeovers(input);
@@ -110,7 +95,8 @@ export function useArenaConnectionSessionLifecycle(
     }, [
         input.bumpNetworkGeneration,
         input.currentNetworkSignal,
-        input.isCurrentNetworkGeneration
+        input.isCurrentNetworkGeneration,
+        signedOut
     ]);
     useEffect(() => {
         void connect();
@@ -144,7 +130,7 @@ export function useArenaConnectionSessionLifecycle(
     return { connect, reconnect };
 }
 
-function startArenaRejoining(input: ArenaConnectionOwner): RejoinAfterSuspension {
+function startArenaRejoining(input: ArenaConnectionSessionLifecycleInput): RejoinAfterSuspension {
     return startRejoinAfterSuspension({
         ws: rallar.ws,
         suspended: () => {
@@ -153,19 +139,13 @@ function startArenaRejoining(input: ArenaConnectionOwner): RejoinAfterSuspension
         },
         rejoin: async (signal) => {
             signal.addEventListener('abort', () => endArenaConnection(input), { once: true });
-            const outcome = await enterArenaAgain(input);
-            if (outcome.kind === 'superseded') {
-                throw new Error('The connection ended before the arena was entered.');
-            }
-            if (outcome.kind === 'failed') {
-                throw outcome.error;
-            }
+            await enterArenaAgain(input);
         },
         failed: (error) => showRejoinFailed(input, error)
     });
 }
 
-function observeArenaTakeovers(input: ArenaConnectionOwner): () => void {
+function observeArenaTakeovers(input: ArenaConnectionSessionLifecycleInput): () => void {
     return rallar.ws.onLifecycle((event) => {
         if (event.kind === 'disconnected' && event.reason === CONNECTION_REPLACED_CLOSE.reason) {
             endArenaConnection(input);
@@ -176,73 +156,70 @@ function observeArenaTakeovers(input: ArenaConnectionOwner): () => void {
 }
 
 /**
- * Room entry stops, so its next start reads the arena this tab saved and enters it, as a page load does. That can be
- * another one than the page was in, or none, so the page's own is kept unless its player was entering another. The
- * generation ends a connect still running, whose failure this end explains.
+ * Room entry stops, so its next start reads the arena this tab saved and enters it, as a page load does. A refused entry
+ * saved an arena its player never got into, so the one they are in is saved over it. The generation ends a connect still
+ * running, whose failure this end explains.
  */
-function endArenaConnection(input: ArenaConnectionOwner): void {
-    const entering = arenaRoomEntry.getState().status;
-    if (input.roomIdRef.current && entering !== 'pending' && entering !== 'joining') {
-        input.arenaToReturnToRef.current = input.roomIdRef.current;
-    }
+function endArenaConnection(input: ArenaConnectionSessionLifecycleInput): void {
+    const refused = isEntryRefused(arenaRoomEntry.getState().failure);
+    const principalId = rallar.session()?.clientId;
     input.bumpNetworkGeneration();
     arenaRoomEntry.stop();
     input.setError(undefined);
+    if (refused && input.roomIdRef.current && principalId) {
+        arenaRoomEntry.returnTo({ ...ARENA_ROOM_SCOPE, groupId: input.roomIdRef.current }, principalId);
+    }
 }
 
-function showArenaLeft(input: ArenaConnectionOwner): void {
+/** Another attempt cannot change the answer. */
+function isEntryRefused(failure: RallarRoomEntry.Failure | null): boolean {
+    return failure !== null && failure.kind !== 'transport' && failure.kind !== 'partial';
+}
+
+function showArenaLeft(input: ArenaConnectionSessionLifecycleInput): void {
     input.roomIdRef.current = undefined;
     input.setRoomId(undefined);
     input.clearRoomScopedArenaState();
     input.setDirectorStatus(rallar.director.status(undefined));
 }
 
-function showRejoinFailed(input: ArenaConnectionOwner, error: Error): void {
+function showRejoinFailed(input: ArenaConnectionSessionLifecycleInput, error: Error): void {
     endArenaConnection(input);
     showArenaLeft(input);
     input.setError(error.message);
     input.setConnectionState('rejoin-failed');
 }
 
-/** The player's one attempt; an end of the connection during it states what is shown instead. */
-async function reconnectArena(input: ArenaConnectionOwner): Promise<void> {
-    input.setError(undefined);
-    input.setConnectionState('rejoining');
-    const outcome = await enterArenaAgain(input);
-    if (outcome.kind === 'failed') {
-        showRejoinFailed(input, outcome.error);
-    }
-}
-
-/** A page that had an arena is connected without it when the arena is closed to its player, who is then told. */
-async function enterArenaAgain(input: ArenaConnectionOwner): Promise<ArenaReturn> {
+/** Connects without an arena when it is closed to its player, who is then told; rejects when it could not connect. */
+async function enterArenaAgain(input: ArenaConnectionSessionLifecycleInput): Promise<void> {
     const start = await startArenaSession(input);
-    if (start.kind === 'failed' || start.kind === 'superseded') {
-        return start;
+    if (start.kind === 'failed') {
+        throw start.error;
+    }
+    if (start.kind === 'superseded') {
+        throw new Error('The connection ended before the arena was entered.');
     }
     const failure = start.kind === 'started' ? start.entry.failure : null;
-    if (failure && (failure.kind === 'transport' || failure.kind === 'partial')) {
-        return { kind: 'failed', error: new Error(failure.message) };
+    if (failure && !isEntryRefused(failure)) {
+        throw new Error(failure.message);
     }
     if (start.kind === 'signed-out' || start.roomState.currentRoomId !== input.roomIdRef.current) {
         showArenaLeft(input);
     }
-    const hadArena = input.arenaToReturnToRef.current !== undefined;
     showArenaStart(input, start);
-    if (failure && hadArena) {
+    if (failure) {
         const createdAtEpochMs = input.nowMs();
         input.setPresenceNotices([{
             id: `rejoin:${createdAtEpochMs}`,
             kind: 'left',
-            message: `You are no longer in your arena. ${failure.message}`,
+            message: `You are not in an arena. ${failure.message}`,
             createdAtEpochMs
         }]);
     }
-    return { kind: 'connected' };
 }
 
 /** A page hidden during its connect cannot finish it, so that failure is left to `rejoin`. */
-async function connectArenaSession(input: ArenaConnectionOwner, rejoin: () => void): Promise<void> {
+async function connectArenaSession(input: ArenaConnectionSessionLifecycleInput, rejoin: () => void): Promise<void> {
     input.setConnectionState('connecting');
     input.setError(undefined);
     const activity = new BrowserActivity();
@@ -265,10 +242,9 @@ async function connectArenaSession(input: ArenaConnectionOwner, rejoin: () => vo
 }
 
 function showArenaStart(
-    input: ArenaConnectionOwner,
+    input: ArenaConnectionSessionLifecycleInput,
     start: ArenaSessionStarted | ArenaSessionSignedOut
 ): void {
-    input.arenaToReturnToRef.current = undefined;
     if (start.kind === 'signed-out') {
         input.setConnectionState('signed-out');
         input.setSession(undefined);
@@ -280,18 +256,9 @@ function showArenaStart(
     input.setConnectionState('connected');
 }
 
-function startRoomEntry(arenaToReturnTo: string | undefined): RallarRoomEntry.State {
-    const saved = arenaRoomEntry.start();
-    const principalId = rallar.session()?.clientId;
-    if (!arenaToReturnTo || !principalId) {
-        return saved;
-    }
-    return arenaRoomEntry.returnTo({ ...ARENA_ROOM_SCOPE, groupId: arenaToReturnTo }, principalId).right ?? saved;
-}
-
 /** Connects and enters the tab's arena; `superseded` once a later connect, or an end of the connection, overtook it. */
-async function startArenaSession(input: ArenaConnectionOwner): Promise<ArenaSessionStart> {
-    const destination = startRoomEntry(input.arenaToReturnToRef.current);
+async function startArenaSession(input: ArenaConnectionSessionLifecycleInput): Promise<ArenaSessionStart> {
+    const destination = arenaRoomEntry.start();
     void arenaRecentRooms.start();
     const generation = input.bumpNetworkGeneration();
     const signal = input.currentNetworkSignal();
