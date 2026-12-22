@@ -3542,7 +3542,7 @@ open on row 19 (D1148), and criteria 2, 3, 5, 7 and 8 are open.
    2026-12-22, criteria 4, 5 and 10 (A2); criterion 1's mark still names 3 `unproven` proofs, where the matrix holds
    none. A10: four written exceptions are in the registry, `alm-receipt-record/confirmation-row`,
    `alm-receipt-record/ended-head` (D1147), `alm-inbound-admission/parked-message` and
-   `alm-outbound-admission/pending-ack-refused-list`, all `approved`, the second since #988 met P5 and P6. The
+   `alm-outbound-admission/pending-ack-refused-list`, all `approved`, the parked message since #988 met P5 and P6. The
    second path is written since #986: "the transport admission path", with eight requirements in the canonical
    service reference, a contract test and the guard, and the inbound and outbound admission stores `approved` on it.
    The receipt record stays `under-review`. The review and the doctrine on `main` stated questions 4, 7, 8 and 9 as
