@@ -7725,6 +7725,64 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
 
+### D1158
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it on a question card: "If a player duplicates their AR
+  Eye Hunter tab, the new tab takes over the connection. The old tab keeps showing its arena, score
+  and Quick Join as if nothing happened, with no notice at the top. In a browser run, New Arena in
+  the old tab then made no arena; the only hint was an error further down the panel. Reloading the
+  old tab reconnects it and cuts off the other one. Only one tab being live is a limit you already
+  accepted. The gap is that the app does not say so: by reading, it never updates its connection
+  state after a disconnect. The run used a script to stand in for the browser's Duplicate command.
+  Should this be fixed now?"
+- Options, word for word, in the order shown:
+  - "Own small PR now (Recommended)": "A new session, test first: the app notices it was
+    disconnected and says so, with a way to reconnect in that tab. Game code only, no platform
+    change expected. Cost not measured."
+  - "After the current PRs": "Goes in the backlog with the evidence. Nothing is lost by waiting
+    except that players see the silent state until then."
+  - "Leave it": "No change. The limits page tells developers that only one tab is live; the game
+    shows players nothing."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Own small PR now
+  (Recommended)".
+- Second question, the same day, after a run in a windowed browser showed that a hidden page loses its
+  connection for another reason than a takeover: "How should AR Eye Hunter recover when a player
+  switches to another browser tab and comes back?
+
+  In a real Chrome run on today's main, with only one tab playing, switching away for 10 seconds and
+  returning lost the arena with no message. The platform ends a page's connection as soon as the page
+  is hidden, on purpose. By reading, Dropworks and Grumpy Town already recover by themselves; AR Eye
+  Hunter does not re-enter its room.
+
+  It also changes the duplicate-tab case: the old tab is hidden, so it loses its connection for this
+  reason, and only the tab being looked at is normally connected. The separate "another tab took over"
+  ending appears only when both tabs are visible, such as in two windows."
+- Options, word for word, in the order shown:
+  - "Rejoin automatically (Recommended)": "Looking at the tab again reconnects and re-enters the same
+    room, as the other two games do. The notice with a Reconnect button is kept for a real takeover
+    between two visible tabs, or when rejoining fails. The two-window case must be shown not to pass
+    the connection back and forth."
+  - "Always a button": "What the session is building now: every return shows a notice and the player
+    presses Reconnect once, even with one tab. Never takes a connection without a click."
+  - "Notice only for duplicates": "Only the original case is fixed; a single-tab player still loses
+    the arena silently after switching away."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Rejoin automatically
+  (Recommended)".
+- The way back is a public part of shared-web rather than game code. The coordinating session chose
+  that place for it the same day and relayed a further ruling of the maintainer, D1165, which makes
+  it the way back the platform offers.
+- Reason, as the chosen options give it: the options' own texts above.
+- Code and tests: `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`,
+  `packages/tests/shared-web/connection/rejoin-after-suspension.test.ts`,
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`,
+  `apps/ar-eye-hunter-v1/src/arena-ui/arena-disconnection-notice.tsx`,
+  `packages/tests/ar-eye-hunter-v1/arena-disconnection.test.ts`,
+  `tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts`.
+- Source: the maintainer's answers of 2026-12-22 to two question cards of the coordinating session,
+  relayed by it.
+
 ### D1159
 
 - Date: 2026-12-22
@@ -7957,8 +8015,8 @@ Card G, a dead tab's message, asked on its own after the six:
   part (Recommended)". The entry stands under "Carriers" on the limits page. It names the shared part
   as the standard way back once #1246 is on `main`.
 - Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: none here; the part is planned for #1246 and was not in its pushed commits when this was
-  written. The run's scripts are not kept.
+- Code and tests: none here; the part is `startRejoinAfterSuspension` of #1246 (D1158). The run's
+  scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
 

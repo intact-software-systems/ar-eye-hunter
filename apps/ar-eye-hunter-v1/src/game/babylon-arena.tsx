@@ -28,7 +28,9 @@ export function BabylonArena(props: BabylonArenaProps) {
             {!props.roomReady && (
                 <div className="arena-blocker">
                     <div className="arena-blocker__panel">
-                        Solo systems hot. Join or create a Rallar room for peer chaos.
+                        {props.rejoining
+                            ? 'Reconnecting...'
+                            : 'Solo systems hot. Join or create a Rallar room for peer chaos.'}
                     </div>
                 </div>
             )}
