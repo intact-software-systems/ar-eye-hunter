@@ -4,7 +4,6 @@ import { toError } from '@shared/resilience/to-error.ts';
 import assert from 'node:assert/strict';
 import type { ManagedApiServerPlan } from '../../managed-api/with-managed-api-server-plans.mts';
 import type { ApiV1RtcTopologyProofApi, ProofSession } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
-import { writeAuthLogout } from '../write-auth-logout.mts';
 import { SessionOwnershipProcessFaults } from './session-ownership-process-faults.mts';
 import { SESSION_OWNERSHIP_PROCESSES, SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
 import { SessionOwnershipSignalBatch } from './session-ownership-signal-batch.mts';
@@ -232,11 +231,8 @@ export class SessionOwnershipTrial {
 
     /** Logs the session out on A, as the auth logout proof does; answers when the server reported it effective. */
     async writeLogout(session: ProofSession): Promise<number> {
-        const response = await writeAuthLogout({
-            apiBaseUrl: this.#toPlan('A').baseUrl,
-            session,
-            requestId: `session-ownership-${crypto.randomUUID()}`
-        });
+        const requestId = `session-ownership-${crypto.randomUUID()}`;
+        const response = await this.#input.api.writeLogout(session, requestId, this.#toPlan('A').baseUrl);
         assert.deepEqual(response.status, 200, 'The server logs the session out');
         assert.deepEqual(await response.json(), { loggedOut: true });
         return Date.now();

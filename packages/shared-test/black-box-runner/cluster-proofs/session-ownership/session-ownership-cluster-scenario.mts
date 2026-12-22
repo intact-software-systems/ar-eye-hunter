@@ -42,7 +42,7 @@ export namespace SessionOwnershipClusterScenario {
  * held, and a logged-out session receives nothing. A signal sent while a route is uncertain may be dropped.
  * Every scenario is carried out and recorded, a thrown setup failure included; the run fails afterwards, naming
  * each property that did not hold and each scenario that could not be carried out or is missing from the results.
- * A logged-out session's socket that the server leaves open is recorded, not judged: that close is not ruled.
+ * The logout properties are decision D1141: the server closes a logged-out session's sockets and delivers nothing.
  *
  * Every process runs the queue workers, as in production. With them on A alone, a paused process resumed past its
  * lease stops within milliseconds and writes nothing, which hides what it writes when it holds work.
@@ -120,8 +120,8 @@ function resolveScenarios(filter: string | undefined): readonly SessionOwnership
         return SCENARIOS;
     }
     const names = filter.split(',').map((name) => name.trim());
-    const unknown = names.filter((name) => SCENARIOS.every((scenario) => scenario.name !== name));
-    assert.deepEqual(unknown, [], `${SCENARIO_FILTER_VARIABLE} names only scenarios of the proof`);
+    const unrecognized = names.filter((name) => SCENARIOS.every((scenario) => scenario.name !== name));
+    assert.deepEqual(unrecognized, [], `${SCENARIO_FILTER_VARIABLE} names only scenarios of the proof`);
     return SCENARIOS.filter((scenario) => names.includes(scenario.name));
 }
 
@@ -136,12 +136,12 @@ async function judgeScenario(
 ): Promise<SessionOwnershipClusterScenario.Result> {
     const startedAtEpochMs = Date.now();
     const failures: string[] = [];
-    const violations = await scenario.prove(trial).catch((error: unknown) => {
+    const violations = await scenario.prove(trial).catch((error) => {
         failures.push(toError(error).message);
         return [];
     });
     const evidence = trial.toEvidence();
-    await trial.release().catch((error: unknown) => {
+    await trial.release().catch((error) => {
         failures.push(`the cluster was not given back whole: ${toError(error).message}`);
     });
     return {

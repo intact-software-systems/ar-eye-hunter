@@ -166,6 +166,11 @@ export class SessionOwnershipProofSocket extends ClusterProofSocket {
         return this.frames.filter((_frame, index) => this.#arrivalsEpochMs[index]! >= epochMs);
     }
 
+    /** When each frame of the topic arrived, in arrival order. */
+    getArrivalsEpochMs(topicId: string): readonly number[] {
+        return this.#arrivalsEpochMs.filter((_arrival, index) => this.frames[index]!.route.topicId === topicId);
+    }
+
     /** When the latest frame arrived; `null` before the first. */
     get lastFrameAtEpochMs(): number | null {
         return this.#arrivalsEpochMs.at(-1) ?? null;

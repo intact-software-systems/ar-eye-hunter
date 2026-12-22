@@ -1,19 +1,94 @@
-import type { SessionOwnershipSignalBatch } from './session-ownership-signal-batch.mts';
+import type { SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
+
+/** One socket a session held when it was logged out, as it stood once the scenario had ended. */
+export interface RevokedSocketObservation {
+    readonly process: SessionOwnershipProofSocket.Process;
+    /** Whether the socket is on the process that served the logout request. */
+    readonly onServingProcess: boolean;
+    /** When the logout frame reached the socket. */
+    readonly logoutFrameAtEpochMs: number;
+    /** The socket's first close; `null` while it is open. */
+    readonly close: SessionOwnershipProofSocket.Close | null;
+    /** Signals sent after the server reported the logout that reached the socket before its logout frame. */
+    readonly signalFramesBeforeLogoutFrame: number;
+    /** Those that reached it at or after its logout frame. */
+    readonly signalFramesAfterLogoutFrame: number;
+}
+
+export interface SessionRevocationObservations {
+    readonly sockets: readonly RevokedSocketObservation[];
+    /** How long after a socket's logout frame the server has to close it. */
+    readonly closeBoundMs: number;
+    /**
+     * Frames the other session took of signals a logged-out socket sent after its logout frame; `null` when no
+     * such socket was open to send.
+     */
+    readonly relayedFromLoggedOutSocket: number | null;
+}
+
+const LOGOUT_CLOSE = { code: 1000, reason: 'auth-logout' } as const;
 
 /**
- * No unauthorized receipt: no socket of a logged-out session takes a signal sent after the server reported the
- * logout. The sockets stand for a client that does not cooperate: one that keeps its socket open past the logout
- * frame. Whether the server owes such a socket a close is not ruled, so the close is a reading, not a violation.
+ * Each way the observations depart from decision D1141, the ruling on logout ("server closes, plus hook"), one
+ * named violation per part:
+ * - `close`: the server closes each socket of the session, code 1000 and reason `auth-logout`, within the bound
+ *   after the logout frame reached it;
+ * - `serving-process receipt`: on the process that served the logout, no signal sent after its 200 reaches a
+ *   socket of the session;
+ * - `peer receipt`: on another process, no signal reaches a socket of the session after that socket's logout frame;
+ * - `relay after logout`: a signal a socket of the session sends after its logout frame is not relayed.
+ *
+ * A signal that reaches a peer's socket between the 200 and that socket's logout frame is the ruling's stated
+ * limit: a reading, not a violation.
  */
-export function computeSessionRevocationViolations(
-    batches: readonly SessionOwnershipSignalBatch.Observation[]
-): readonly string[] {
-    return batches.flatMap((batch) =>
-        batch.deliveries
-            .filter((delivery) => delivery.signalFrames > 0)
-            .map((delivery) =>
-                `${batch.phase} batch: the socket on ${delivery.process} of the logged-out session received ` +
-                `${delivery.signalFrames} frames for ${delivery.distinctSignals} of ${batch.signalsSent} signals; expected none`
-            )
-    );
+export function computeSessionRevocationViolations(observed: SessionRevocationObservations): readonly string[] {
+    const relayed = observed.relayedFromLoggedOutSocket ?? 0;
+    return [
+        ...observed.sockets.flatMap((socket) => computeLogoutCloseViolations(socket, observed.closeBoundMs)),
+        ...observed.sockets.flatMap(computeReceiptViolations),
+        ...(relayed === 0
+            ? []
+            : [`relay after logout: ${relayed} frames of signals a logged-out socket sent were relayed; expected none`])
+    ];
+}
+
+function computeLogoutCloseViolations(socket: RevokedSocketObservation, closeBoundMs: number): readonly string[] {
+    const { close } = socket;
+    if (close === null || close.closedBy !== 'server') {
+        const standing = close === null ? 'still open' : 'closed by the proof';
+        return [`close: the server did not close the socket on ${socket.process} (${standing})`];
+    }
+    const afterMs = close.closedAtEpochMs - socket.logoutFrameAtEpochMs;
+    return [
+        ...(close.code === LOGOUT_CLOSE.code && close.reason === LOGOUT_CLOSE.reason
+            ? []
+            : [
+                `close: the socket on ${socket.process} closed with ${close.code} '${close.reason}'; ` +
+                `expected ${LOGOUT_CLOSE.code} '${LOGOUT_CLOSE.reason}'`
+            ]),
+        ...(afterMs <= closeBoundMs
+            ? []
+            : [
+                `close: the socket on ${socket.process} closed ${afterMs} ms after its logout frame; ` +
+                `expected within ${closeBoundMs} ms`
+            ])
+    ];
+}
+
+function computeReceiptViolations(socket: RevokedSocketObservation): readonly string[] {
+    const received = socket.onServingProcess
+        ? socket.signalFramesBeforeLogoutFrame + socket.signalFramesAfterLogoutFrame
+        : socket.signalFramesAfterLogoutFrame;
+    if (received === 0) {
+        return [];
+    }
+    return socket.onServingProcess
+        ? [
+            `serving-process receipt: the socket on ${socket.process} received ${received} signal frames after ` +
+            `the logout's 200; expected none`
+        ]
+        : [
+            `peer receipt: the socket on ${socket.process} received ${received} signal frames after its logout ` +
+            `frame; expected none`
+        ];
 }

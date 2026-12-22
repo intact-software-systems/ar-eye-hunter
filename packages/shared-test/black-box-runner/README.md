@@ -81,11 +81,14 @@ processes and release the run database.
     each socket the session left, no signal arrives twice, and a batch sent after the handover arrives whole, once
     each, on the one remaining socket within a bounded number of attempts; a signal sent during the handover may be
     dropped. Stale-socket and simultaneous-reconnect fail until the view exists; delayed-close passes.
-  - revocation (`session-revocation-scenarios.mts`): the session is logged out holding one socket, or a stale and a
-    current one, and keeps them open past the `auth.session.logout` frame, as a client that does not cooperate
-    would. Once the server reported the logout, no signal reaches a socket of the session. Both fail today: the
-    sockets keep receiving. Whether the server closes such a socket, when, and who closed it is recorded as
-    readings and judged by nothing: that close is not ruled.
+  - revocation (`session-revocation-scenarios.mts`): the session is logged out on A holding one socket there, or a
+    stale socket on A and a current one on B, and keeps them open past the `auth.session.logout` frame, as a client
+    that does not cooperate would. It states decision D1141 ("server closes, plus hook"), each part a named
+    violation: the server closes each socket (1000, `auth-logout`) within the bound after its logout frame
+    (`close`); A delivers no signal after the logout's 200 (`serving-process receipt`); B delivers none after the
+    socket's logout frame (`peer receipt`); a signal a logged-out socket sends after its frame is not relayed
+    (`relay after logout`). What B's socket takes between the 200 and its logout frame is the ruling's stated
+    limit, recorded as a reading. Both scenarios fail until the fix for D1141 lands.
   - process faults (`session-process-fault-scenarios.mts`): process B, holding the session's socket, is paused past
     its lease and resumed, crashed and restarted, or partitioned from the database, and the session moves to C.
     Signals arrive at most once, a batch sent once the loss bound has passed arrives whole on the new socket, and
@@ -101,7 +104,7 @@ processes and release the run database.
   Every scenario is carried out, a setup failure is recorded apart from a property violation, and
   `session-ownership-cluster-proof.json` records the scenarios expected and, per scenario, its wall time, each
   socket's closes and frames by topic, each batch's deliveries and refusals, the scenario's own readings
-  (generations, fault instants, frames after a resume, closes after a logout) and any part of the property that
+  (generations, fault instants, frames after a resume, frames and closes around a logout frame) and any part of the property that
   was not exercised, which is named and fails nothing. A scenario missing from the results fails the run. Lost or
   reordered ownership notices are not stated: no such notice exists yet.
 
