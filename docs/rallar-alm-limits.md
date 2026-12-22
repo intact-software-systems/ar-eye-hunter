@@ -364,9 +364,14 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws` and the WS leg of `rtc-with-ws-fallback`; receipted sends.
   - Removed by: Nothing ruled; it goes to the design of the receipt rules below (decision 10).
   - Source: `ALOutboundFirstHopWait` in [`al-outbound-first-hop-wait.ts`](../packages/shared/alm/outbound/first-hop/al-outbound-first-hop-wait.ts); [outbound README, "Server receipts on WS"](../packages/shared/alm/outbound/README.md#server-receipts-on-ws). [R10]
-- **Stated limit for 1.0.** A gap renewal can come after the first-hop wait ran out (about 8 s): it finds the message ended and is served nothing. A request past one receiver's repair budget (4 by default) ends the message `repair-exhausted` for every receiver, and its other receivers lose their remaining receipt retries.
-  - Applies to: Every carrier; receipted hop-ordered sends. The first-hop wait is the WS client's: `ws` and the WS leg of `rtc-with-ws-fallback`.
+- **Stated; not ruled.** A gap renewal can come after the first-hop wait ran out (about 8 s): it finds the message ended and is served nothing, so the receiver that asked can miss the message.
+  - Applies to: `ws` and the WS leg of `rtc-with-ws-fallback`, whose WS client owns the first-hop wait; receipted hop-ordered sends.
   - Removed by: Nothing ruled.
+  - Source: [API reference](rallar-api-reference.md#ordering-repair-and-resynchronization) ("An in-window gap is repaired by the sender"). [R10]
+
+- **Stated limit for 1.0.** A request past one receiver's repair budget (4 by default) ends the message `repair-exhausted` for every receiver, and its other receivers lose their remaining receipt retries.
+  - Applies to: Every carrier; receipted hop-ordered sends.
+  - Removed by: Nothing planned.
   - Source: [API reference](rallar-api-reference.md#ordering-repair-and-resynchronization) ("An in-window gap is repaired by the sender"). Ruled 2026-12-22 ([D1160](decisions/alm/d962-onwards.md#d1160)). [R10]
 - **Stated limit for 1.0.** A repair budget is counted by the receiver's request number: a receiver's requests numbered 1 to `maxRepairs` are served, each charged once however many hops report it, and a higher number finds the budget spent. A request lost on its way counts as spent.
   - Applies to: Every carrier; ordered sends with repair.

@@ -7551,12 +7551,13 @@ option texts were the drafted options with their costs. The shortened wording sh
 
 - Date: 2026-12-22
 - Status: In force
-- Other entries: D1157 (which entries need a ruling), D1126, D1129, D1109.
+- Other entries: D1157 (which entries need a ruling), D1120, D1126, D1129.
 - Question: seven question cards of the coordinating session, each quoted word for word below, on the
   limits page's entries that can lose, repeat or hold back a 1.0 message.
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: every case on the cards
-  is a stated limit for 1.0, eighteen entries in all. Each says so on the limits page.
-- Not covered: the two WS-server ordering entries (D1159), R18 and R7.
+  is a stated limit for 1.0, eighteen entries in all, one of them split off for it. Each says so on the limits page.
+- Not covered: the two WS-server ordering entries (D1159), R18, R7, and a gap renewal that
+  comes after the first-hop wait ran out, which was on no card and shared an entry with card E's case.
 - Facts on card C that were wrong, found by the review of #1240 as the cards were answered: the member
   under (1) is one that a newer layout moves below a relay, not a new joiner, and the hand-over to
   WebSocket is inferred for one of its four cases and not checked for the other three; under (2) the
