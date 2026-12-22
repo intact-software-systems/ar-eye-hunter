@@ -1,4 +1,5 @@
-import type { RtcDataChannelOverflowMode } from './qrtc-data-channel.ts';
+import type { QRtcDataChannel, RtcDataChannelOverflowMode } from './qrtc-data-channel.ts';
+import { computeRtcDeadlineRejection, type RtcSendRejection } from './rtc-send-rejection.ts';
 
 export namespace RtcDataChannelSendQueue {
     export interface QueuedSend<TPayload> {
@@ -20,6 +21,17 @@ export namespace RtcDataChannelSendQueue {
         readonly key?: string;
         readonly droppedOldest: boolean;
         readonly displaced: QueuedSend<TPayload> | undefined;
+    }
+
+    export interface RejectedSend<TPayload> {
+        readonly queued: QueuedSend<TPayload>;
+        readonly rejection: RtcSendRejection;
+    }
+
+    /** One reading of both clocks. The server's is undefined when it is not held, or when no queued send needs it. */
+    export interface Times {
+        readonly deviceEpochMs: number;
+        readonly serverExpiryEpochMs: number | undefined;
     }
 }
 
@@ -87,15 +99,20 @@ export class RtcDataChannelSendQueue<TPayload> {
         return true;
     }
 
-    removeExpired(nowMs: number): readonly RtcDataChannelSendQueue.QueuedSend<TPayload>[] {
-        const removed: RtcDataChannelSendQueue.QueuedSend<TPayload>[] = [];
+    removeRejected(clocks: QRtcDataChannel.Clocks): readonly RtcDataChannelSendQueue.RejectedSend<TPayload>[] {
+        if (this.items.length === 0) {
+            return [];
+        }
+        const times = readQueueTimes(this.items, clocks);
+        const removed: RtcDataChannelSendQueue.RejectedSend<TPayload>[] = [];
         const retained: RtcDataChannelSendQueue.QueuedSend<TPayload>[] = [];
-        for (const item of this.items) {
-            if (isRtcQueuedSendExpired(item, nowMs)) {
-                removed.push(item);
+        for (const queued of this.items) {
+            const rejection = computeQueuedSendRejection(queued, times);
+            if (rejection) {
+                removed.push({ queued, rejection });
             }
             else {
-                retained.push(item);
+                retained.push(queued);
             }
         }
         if (removed.length > 0) {
@@ -105,19 +122,13 @@ export class RtcDataChannelSendQueue<TPayload> {
         return removed;
     }
 
-    nextExpiryAtMs(): number | undefined {
-        let earliest = Infinity;
-        for (const item of this.items) {
-            if (item.maxAgeMs !== undefined) {
-                const dueAtMs = item.createdAtEpochMs + item.maxAgeMs + 1;
-                if (Number.isFinite(dueAtMs)) {
-                    earliest = Math.min(earliest, dueAtMs);
-                }
-            }
-            if (item.expiresAtEpochMs !== undefined && Number.isFinite(item.expiresAtEpochMs)) {
-                earliest = Math.min(earliest, item.expiresAtEpochMs);
-            }
+    /** How long until the first queued send must be judged again; undefined when none has a limit. */
+    readNextExpiryDelayMs(clocks: QRtcDataChannel.Clocks): number | undefined {
+        if (this.items.length === 0) {
+            return undefined;
         }
+        const times = readQueueTimes(this.items, clocks);
+        const earliest = Math.min(...this.items.map((queued) => computeExpiryDelayMs(queued, times)));
         return Number.isFinite(earliest) ? earliest : undefined;
     }
 
@@ -155,10 +166,49 @@ export class RtcDataChannelSendQueue<TPayload> {
     }
 }
 
-export function isRtcQueuedSendExpired<TPayload>(
+export function readRtcQueuedSendRejection<TPayload>(
     queued: RtcDataChannelSendQueue.QueuedSend<TPayload>,
-    nowMs: number
-): boolean {
-    return (queued.expiresAtEpochMs !== undefined && nowMs >= queued.expiresAtEpochMs) ||
-        (queued.maxAgeMs !== undefined && nowMs - queued.createdAtEpochMs > queued.maxAgeMs);
+    clocks: QRtcDataChannel.Clocks
+): RtcSendRejection | undefined {
+    return computeQueuedSendRejection(queued, readQueueTimes([queued], clocks));
+}
+
+function readQueueTimes<TPayload>(
+    items: readonly RtcDataChannelSendQueue.QueuedSend<TPayload>[],
+    clocks: QRtcDataChannel.Clocks
+): RtcDataChannelSendQueue.Times {
+    const isServerTimeNeeded = items.some((queued) => queued.expiresAtEpochMs !== undefined);
+    return {
+        deviceEpochMs: clocks.readDeviceEpochMs(),
+        serverExpiryEpochMs: isServerTimeNeeded ? clocks.readServerExpiryEpochMs() : undefined
+    };
+}
+
+function computeQueuedSendRejection<TPayload>(
+    queued: RtcDataChannelSendQueue.QueuedSend<TPayload>,
+    times: RtcDataChannelSendQueue.Times
+): RtcSendRejection | undefined {
+    const deadlineRejection = queued.expiresAtEpochMs === undefined
+        ? undefined
+        : computeRtcDeadlineRejection(queued.expiresAtEpochMs, times.serverExpiryEpochMs);
+    if (deadlineRejection) {
+        return deadlineRejection;
+    }
+    return queued.maxAgeMs !== undefined && times.deviceEpochMs - queued.createdAtEpochMs > queued.maxAgeMs
+        ? { status: 'expired', reason: 'Queued payload expired' }
+        : undefined;
+}
+
+/** A deadline that no server time can judge is due at once: its send is refused when it is judged. */
+function computeExpiryDelayMs<TPayload>(
+    queued: RtcDataChannelSendQueue.QueuedSend<TPayload>,
+    times: RtcDataChannelSendQueue.Times
+): number {
+    const ageDelayMs = queued.maxAgeMs === undefined
+        ? Infinity
+        : queued.createdAtEpochMs + queued.maxAgeMs + 1 - times.deviceEpochMs;
+    const deadlineDelayMs = queued.expiresAtEpochMs === undefined
+        ? Infinity
+        : queued.expiresAtEpochMs - (times.serverExpiryEpochMs ?? queued.expiresAtEpochMs);
+    return Math.min(ageDelayMs, deadlineDelayMs);
 }

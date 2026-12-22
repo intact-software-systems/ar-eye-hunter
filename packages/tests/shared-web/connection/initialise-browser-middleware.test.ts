@@ -88,6 +88,7 @@ const SESSION: AuthSession = {
 const TRANSPORT_DEPENDENCIES: BrowserTransportDependencies = {
     rttCreationNowEpochMs: Date.now,
     nowEpochMs: Date.now,
+    readServerExpiryEpochMs: Date.now,
     workNowEpochMs: Date.now,
     publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
@@ -277,6 +278,7 @@ describe('native observation handoff cleanup', () => {
             createOfferId: () => 'offer',
             faultPort: createPassThroughTransportFaultPort(),
             signalingDiagnostics: capture.diagnostics,
+            readServerExpiryEpochMs: () => Date.now(),
             writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
@@ -337,6 +339,7 @@ describe('the inbound stores a connect hands its two carriers', () => {
             timers: { ...createDefaultTimers(), nowMs: () => 1 },
             createOfferId: () => 'offer',
             faultPort: createPassThroughTransportFaultPort(),
+            readServerExpiryEpochMs: () => Date.now(),
             writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
@@ -782,6 +785,7 @@ function createConnectionService(): WebRtcConnectionService {
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs: () => Date.now(),
         timers: createDefaultTimers(),
+        readServerExpiryEpochMs: () => Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });

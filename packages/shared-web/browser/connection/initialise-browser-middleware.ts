@@ -206,6 +206,7 @@ export interface BrowserRttEgressInput {
 
 export interface InitialiseBrowserTransportInput {
     readonly nowEpochMs: () => number;
+    readonly readServerExpiryEpochMs: rtcEngine.InitialiseRtcConnectionServiceInput['readServerExpiryEpochMs'];
     readonly rttCreationNowEpochMs: () => number;
     readonly workNowEpochMs: () => number;
     readonly connectionId: RtcSignalingDiagnostics.Readout<string>;
@@ -246,6 +247,7 @@ export type BrowserTransportDependencies = Pick<
     | 'publicationCrypto'
     | 'publicationVerifier'
     | 'nowEpochMs'
+    | 'readServerExpiryEpochMs'
     | 'workNowEpochMs'
     | 'rttCreationNowEpochMs'
     | 'wsTopicPolicy'
@@ -355,6 +357,7 @@ export async function initialiseMiddleware(
         );
         const transportInput = createBrowserTransportInput(session, { ...options, signal: serverClock.signal }, {
             nowEpochMs: () => readBrowserServerExpiryEpochMs(serverClock),
+            readServerExpiryEpochMs: () => serverClock.readWindow().right?.latestEpochMs,
             rttCreationNowEpochMs: () => readBrowserServerCreationEpochMs(serverClock),
             workNowEpochMs: () => serverClock.readWorkEpochMs(),
             publicationCrypto,
@@ -864,6 +867,7 @@ async function initialiseBrowserRtcConnection(
     const groupPeerLedger = createBrowserGroupPeerLedger(input);
     const initialization = await rtcEngine.initialiseRtcConnectionService({
         creationEpochMs: input.rttCreationNowEpochMs,
+        readServerExpiryEpochMs: input.readServerExpiryEpochMs,
         rtcCaptureConfiguration: input.options.rtcCaptureConfiguration,
         connectionId: input.connectionId,
         webSocketQueueBox: input.webSocketTransport.webSocketQueueBox,

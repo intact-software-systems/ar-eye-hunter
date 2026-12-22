@@ -1196,6 +1196,7 @@ async function withClockService(
         timers: { ...createDefaultTimers(), nowMs: nowEpochMs },
         faultPort: createPassThroughTransportFaultPort(),
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
+        readServerExpiryEpochMs: () => Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     };

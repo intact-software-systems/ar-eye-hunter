@@ -481,6 +481,7 @@ function createObservedService(diagnostics: RtcSignalingDiagnostics, timeoutEnab
         timers: { ...createDefaultTimers(), nowMs: () => 1 },
         faultPort: createPassThroughTransportFaultPort(),
         signalingDiagnostics: diagnostics,
+        readServerExpiryEpochMs: () => Date.now(),
         writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });
