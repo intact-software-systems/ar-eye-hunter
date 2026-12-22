@@ -83,6 +83,12 @@ export interface AuthoritativeTopologyReceipt {
     readonly acceptedConfig: ApiJsonValue;
 }
 
+const AUTHORISED_WS_COMMAND_TYPES: ReadonlySet<string> = new Set([
+    AppInboxType.CLIENT_AUTHORISED_WS_CONNECT,
+    AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT,
+    AppInboxType.CLIENT_AUTHORISED_WS_CONNECT_ABANDON
+]);
+
 /** The group commands whose durable result is their receipt alone, with no snapshot to compare. */
 const GROUP_RECEIPT_RESULT_COMMAND_TYPES: ReadonlySet<string> = new Set([
     AppInboxType.GROUP_PRESENCE_CONNECT,
@@ -119,22 +125,7 @@ export function validatePersistedAppInboxResult(
             : invalid(result, 'malformed-failure-result');
     }
     if (input.commandType.startsWith('CLIENT_')) {
-        if (
-            (input.commandType === 'CLIENT_AUTHORISED_WS_CONNECT' ||
-                input.commandType === 'CLIENT_AUTHORISED_WS_CONNECT_ABANDON') &&
-            exactKeys(result, ['status', 'sessionId', 'generationId']) &&
-            result.status === 'inactive' &&
-            nonEmptyString(result.sessionId) &&
-            nonEmptyString(result.generationId)
-        ) {
-            return { valid: true, result };
-        }
-        if (
-            input.commandType === 'CLIENT_AUTHORISED_WS_DISCONNECT' &&
-            exactKeys(result, ['status', 'generationId']) &&
-            result.status === 'inactive' &&
-            nonEmptyString(result.generationId)
-        ) {
+        if (isUnwrittenAuthorisedWsResult(input.commandType, result)) {
             return { valid: true, result };
         }
         if (!validateClientWritten(result)) {
@@ -332,6 +323,16 @@ function toResultReceipt(receipt: AuthoritativeResultReceipt): ResultEvidenceRec
         commandHash: receipt.commandHash,
         outcome: receipt.outcome
     };
+}
+
+/** A WebSocket command that wrote no client mutation names only its generation, and so has no receipt to match. */
+function isUnwrittenAuthorisedWsResult(commandType: string, result: ApiJsonObject): boolean {
+    return AUTHORISED_WS_COMMAND_TYPES.has(commandType) &&
+        exactKeys(result, ['status', 'sessionId', 'generationId']) &&
+        (result.status === 'inactive' ||
+            (result.status === 'ticket-rejected' && commandType === AppInboxType.CLIENT_AUTHORISED_WS_CONNECT)) &&
+        nonEmptyString(result.sessionId) !== undefined &&
+        nonEmptyString(result.generationId) !== undefined;
 }
 
 function validateClientWritten(value: ApiJsonValue): boolean {
