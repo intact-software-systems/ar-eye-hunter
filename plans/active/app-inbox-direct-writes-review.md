@@ -1408,13 +1408,24 @@ AppInbox `end`s and 60 percent beside direct ones.
 `[read]` unless marked.
 
 - **One mutation path.** Moving the `end` leaves the record's `count` (an approved exception) and
-  its `open` (decided with the inbound store) written directly, and leaves the three `end`s no
-  incoming frame starts: the deadline worker's, a server publication's at its dequeue
-  (`writeOwnReceiptOpening`) and the ACK-window repair's (`planRepairMessage`, reached only for
-  an `ack-timeout` request, which only the server's own work row carries; `[ran]` in the unit
-  suites, where the 3 calls that reached this `end` all came from a work-row claim and the 9 that
-  came from an incoming control had no view). So the store has two write paths and the head keeps
-  its fence either way (section 5: "AppInbox does not remove that").
+  its `open` (decided with the inbound store) written directly, and leaves the `end`s no incoming
+  frame starts: the deadline worker's, a server publication's at its dequeue
+  (`writeOwnReceiptOpening`), the ACK-window repair's (`planRepairMessage`'s branch for an
+  `ack-timeout` request, which only the server's own work row carries), a replayed pending
+  admission's, and the server's own record of an unsent recipient at a row's dequeue or a claimed
+  send. So the store has two write paths and the head keeps its fence either way (section 5:
+  "AppInbox does not remove that").
+- **The entries to the `end`, each run.** `[ran]` after the ruling, every entry to
+  `ALReceiptRecord.end` was enumerated by code search and run through to a committed `end`, with
+  new tests where none existed. Incoming: a session's ACK; an outside-audience NACK; a receipted
+  data frame whose opened head is complete; a re-sent copy that finds the head open and complete;
+  and three the question put to the maintainer did not name, which reach the same
+  `acceptAck` -> `endReceipt` through the server's own record of an unsent recipient
+  (`writeOutsideAudience`): an incoming NACK or repair control whose repair drops a session (also
+  run on PostgreSQL), a cluster notice, and a socket opening. Such a record ends a head only when
+  a confirmation was counted before it. Two earlier readings by this session were wrong and are
+  recorded in the pull request and in D1147: that the ACK-window branch was an incoming path, and
+  then that an incoming repair control never ends a head.
 - **Idempotency.** A request key of the message makes a second `end` the queue's duplicate, with a
   durable result row. The direct `end` is already idempotent on the head's fence: the loser reads
   `conflict` and writes nothing. `[ran]` both variants ended each message exactly once.
