@@ -1,4 +1,8 @@
-import { lazy, Suspense, useState } from 'react';
+import {
+    lazy,
+    Suspense,
+    useState
+} from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { catalogue } from './catalogue.ts';
@@ -11,7 +15,7 @@ if (incoming) {
 }
 type Selection = { readonly mode: 'setup'; readonly game: typeof catalogue[number]; } | {
     readonly mode: 'friend';
-    readonly title?: string;
+    readonly game?: typeof catalogue[number];
     readonly link: string;
 };
 function RallarTable() {
@@ -23,13 +27,7 @@ function RallarTable() {
     }
     function screen() {
         if (current?.mode === 'friend') {
-            return (
-                <FriendLobby
-                    title={current.title}
-                    link={current.link}
-                    leave={leave}
-                />
-            );
+            return <FriendLobby game={current.game} link={current.link} leave={leave} />;
         }
         if (current) {
             const Game = current.game.load;
@@ -37,7 +35,7 @@ function RallarTable() {
                 <Game
                     game={current.game}
                     leave={leave}
-                    friend={() => setCurrent({ mode: 'friend', title: current.game.name, link: '' })}
+                    friend={() => setCurrent({ mode: 'friend', game: current.game, link: '' })}
                 />
             );
         }

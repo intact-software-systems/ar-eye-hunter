@@ -7,8 +7,20 @@ import {
 } from '@shared-web/browser/rallar.ts';
 import { readRoomEntryDestination, toRoomEntryUrl } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { createDefaultRallarGameLanePresets } from '@shared-web/game/mod.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import { catalogue } from './catalogue.ts';
+
+export interface Invitation {
+    readonly link: string;
+    readonly code: string;
+}
+export interface TableRoom {
+    readonly game: typeof catalogue[number];
+    readonly room: RallarRoomSession;
+    readonly invitation?: Invitation;
+}
+
 const scope = { applicationId: 'rallar-table', workspaceId: 'default' };
 const start: RallarStartOptions = {
     connect: true,
@@ -42,28 +54,15 @@ export async function authenticate(form: FormData, register: boolean, signal: Ab
     }
     return result.session.username;
 }
+
 export async function logout(signal: AbortSignal) {
     await rallar.auth.logout({ signal });
 }
 
-export interface Invitation {
-    readonly link: string;
-    readonly code: string;
-}
-export interface TableRoom {
-    readonly game: typeof catalogue[number];
-    readonly room: RallarRoomSession;
-    readonly invitation?: Invitation;
-}
-
-export async function createTable(title: string, signal: AbortSignal): Promise<TableRoom> {
-    const game = catalogue.find((entry) => entry.name === title);
-    if (!game) {
-        throw new Error('Unknown game');
-    }
+export async function createTable(game: TableRoom['game'], signal: AbortSignal): Promise<Either<string, TableRoom>> {
     const created = await rallar.rooms.createAndSwitch({
         ...scope,
-        displayName: title,
+        displayName: game.name,
         joinMode: 'code',
         directoryListing: 'unlisted',
         maxMembers: 2,
@@ -80,37 +79,43 @@ export async function createTable(title: string, signal: AbortSignal): Promise<T
             joinCode: null,
             participation: 'player'
         }).right;
-        if (!link) {
-            throw new Error('Cannot share this table');
+        if (link) {
+            const url = new URL(link);
+            url.searchParams.set('game', game.id);
+            return Either.ofRight({ room, game, invitation: { link: url.href, code: code.joinCode } });
         }
-        const url = new URL(link);
-        url.searchParams.set('game', game.id);
-        return { room, game, invitation: { link: url.href, code: code.joinCode } };
     }
     catch (error) {
         await rallar.rooms.archive(room.roomRef);
         throw error;
     }
+    await rallar.rooms.archive(room.roomRef);
+    return Either.ofLeft('Cannot share this table.');
 }
 
-export async function joinTable(form: FormData, signal: AbortSignal): Promise<TableRoom> {
+export async function joinTable(form: FormData, signal: AbortSignal): Promise<Either<string, TableRoom>> {
     const link = String(form.get('link')).trim();
-    const url = new URL(link);
-    const game = catalogue.find((entry) => entry.id === url.searchParams.get('game'));
+    const url = URL.parse(link);
+    const game = catalogue.find((entry) => entry.id === url?.searchParams.get('game'));
     const destination = readRoomEntryDestination(link, scope).right;
     if (
         !game || !destination || destination.intent !== 'join' || destination.joinCode !== null ||
-        url.origin !== location.origin
+        url?.origin !== location.origin
     ) {
-        throw new Error('Invalid table link');
+        return Either.ofLeft('Check the table link and try again.');
     }
-    const room = await rallar.rooms.enter({
+    const { group } = await rallar.rooms.join({
         roomRef: destination.roomRef,
         joinCode: String(form.get('code')).trim(),
         participation: 'player',
         signal
     });
-    return { room, game };
+    const room = rallar.rooms.session(group);
+    if (group.displayName !== game.name) {
+        await room.leave();
+        return Either.ofLeft('This table is for a different game. Use the original link from your friend.');
+    }
+    return Either.ofRight({ room, game });
 }
 
 export function accessFailure(error: Error, fallback: string) {

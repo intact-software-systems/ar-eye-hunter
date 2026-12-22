@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
 async function register(page: Page) {
     await page.getByLabel('Username').fill('table' + randomUUID().replaceAll('-', '').slice(0, 12));
@@ -26,16 +30,22 @@ async function readBoard(page: Page) {
 
 const opening = [['a3', 'b4'], ['b6', 'a5'], ['b2', 'a3'], ['a7', 'b6'], ['b4', 'c5']];
 
-async function startTable(host: Page, guest: Page, title = /Checkers/) {
+async function createInvitation(host: Page, title: RegExp) {
     await host.goto('/');
     await host.getByRole('button', { name: title }).click();
     await host.getByRole('button', { name: 'Friend' }).click();
     await register(host);
+    await expect(host.getByRole('heading', { name: title })).toBeVisible();
     await host.getByRole('button', { name: 'Create table' }).click();
     await expect(host.getByRole('heading', { name: 'Share with one friend' })).toBeVisible();
     const link = await host.getByLabel('Table link').inputValue();
     const code = await host.getByLabel('Join code').inputValue();
     expect(link.includes(code)).toBe(false);
+    return { link, code };
+}
+
+async function startTable(host: Page, guest: Page, title = /Checkers/) {
+    const { link, code } = await createInvitation(host, title);
     await host.getByRole('button', { name: 'Ready' }).click();
     await guest.goto(link);
     await register(guest);
@@ -184,6 +194,39 @@ test('one browser session cannot take both sides or join the same table twice', 
     await expect(other.getByText(/Signed in as/)).toBeVisible();
 });
 
+test('a guest Morris mill survives idle synchronization and is discarded on resignation', async ({ browser }) => {
+    test.setTimeout(90000);
+    const host = await browser.newPage();
+    const guest = await browser.newPage();
+    await startTable(host, guest, /Morris/);
+    await play(host, ['b2']);
+    await play(guest, ['d7']);
+    await play(host, ['a7']);
+    await play(guest, ['d5']);
+    await play(host, ['a1']);
+    await play(guest, ['d6']);
+    await expect(guest.getByText('Mill! Remove a stone')).toBeVisible();
+    const board = guest.getByRole('group', { name: /Morris board/ });
+    await expect(board.getByText('d', { exact: true })).toBeVisible({ timeout: 1000 });
+    await expect(board.getByText('6', { exact: true })).toBeVisible({ timeout: 1000 });
+
+    // Leave the choice open across the guest's five-second idle snapshot request.
+    await guest.waitForTimeout(6500);
+    await expect(guest.getByRole('button', { name: 'a7 Ivory available' })).toBeVisible({ timeout: 1000 });
+    await expect(guest.getByRole('button', { name: 'd6 Onyx' })).toBeVisible();
+    await guest.getByRole('button', { name: 'Resign', exact: true }).click();
+    await guest.getByText('Confirm resignation').click();
+    await expect(guest.getByText('You lost')).toBeVisible();
+    await expect(host.getByText('You won')).toBeVisible();
+    for (const page of [host, guest]) {
+        await expect(page.getByRole('button', { name: 'd6 empty', exact: true })).toBeDisabled();
+        await expect(page.getByText('Onyx 7')).toBeVisible();
+        await expect(page.getByRole('listitem')).toHaveText(['b2', 'd7', 'a7', 'd5', 'a1']);
+    }
+    await guest.close();
+    await host.close();
+});
+
 test('two Morris players capture, reconnect, fly, finish and swap sides', async ({ browser }) => {
     test.setTimeout(150000);
     const host = await browser.newPage();
@@ -255,6 +298,29 @@ test('two Morris players capture, reconnect, fly, finish and swap sides', async 
     await play(guest, ['d7']);
     await expect(host.getByRole('listitem')).toHaveText(['d7']);
     expect(await guest.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    await guest.close();
+    await host.close();
+});
+
+test('an edited game in a table link is rejected and the original link still works', async ({ browser }) => {
+    const host = await browser.newPage();
+    const guest = await browser.newPage();
+    const { link, code } = await createInvitation(host, /Morris/);
+    const edited = new URL(link);
+    edited.searchParams.set('game', 'checkers');
+
+    await guest.goto(edited.href);
+    await register(guest);
+    await guest.getByLabel('Join code').fill(code);
+    const join = guest.getByRole('button', { name: 'Join table' });
+    await join.click();
+    await expect(guest.getByRole('alert')).toContainText(/different game/i);
+    await expect(guest.getByRole('button', { name: 'Ready' })).toHaveCount(0);
+
+    await guest.getByLabel('Table link').fill(link);
+    await join.click();
+    await expect(guest.getByRole('heading', { name: /Morris/ })).toBeVisible();
+    await expect(guest.getByRole('button', { name: 'Ready' })).toBeEnabled();
     await guest.close();
     await host.close();
 });

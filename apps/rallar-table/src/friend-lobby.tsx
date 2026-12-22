@@ -4,7 +4,7 @@ import type { TableRoom } from './table-room.ts';
 import { useLobby } from './use-lobby.ts';
 
 interface LobbyProps {
-    readonly title?: string;
+    readonly game?: TableRoom['game'];
     readonly link: string;
     readonly leave: () => void;
 }
@@ -44,7 +44,7 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
     return (
         <main className="page lobby">
             <button className="link back" onClick={props.leave}>← Game library</button>
-            <h1>Play a friend</h1>
+            <h1>{props.game && !table ? `Play ${props.game.name} with a friend` : 'Play a friend'}</h1>
             <p>
                 Play with someone you trust. The host can cheat by modifying the game in their browser. The match ends
                 if the host closes the tab.
@@ -67,7 +67,7 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
                             </div>
                             {table
                                 ? <Waiting table={table} ready={() => setReady(true)} />
-                                : <ChooseTable title={props.title} link={props.link} enter={enter} />}
+                                : <ChooseTable game={props.game} link={props.link} enter={enter} />}
                         </>
                     )
                     : <Account login={login} />}
@@ -100,17 +100,17 @@ function Account({ login }: { readonly login: (form: FormData, register: boolean
 }
 
 function ChooseTable(
-    { link, enter, title }: {
+    { link, enter, game }: {
         readonly link: string;
-        readonly enter: (request: FormData | string) => void;
-        readonly title?: string;
+        readonly enter: (request: FormData | TableRoom['game']) => void;
+        readonly game?: TableRoom['game'];
     }
 ) {
     return (
         <>
-            {title && (
+            {game && (
                 <>
-                    <button className="primary" onClick={() => enter(title)}>Create table</button>
+                    <button className="primary" onClick={() => enter(game)}>Create table</button>
                     <h2>Or join a table</h2>
                 </>
             )}

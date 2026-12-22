@@ -1,4 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+    useEffect,
+    useRef,
+    useState
+} from 'react';
 
 import { toError } from '@shared/resilience/to-error.ts';
 
@@ -17,8 +21,8 @@ export function useLobby() {
     const [user, setUser] = useState<string>();
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState('');
-    const { lifetime, pending, current } = useLobbySession(setUser, setBusy, setError);
     const [table, setTable] = useState<TableRoom>();
+    const { lifetime, pending, current } = useLobbySession(setUser, setBusy, setError);
     function run(action: (signal: AbortSignal) => Promise<void>, message: string) {
         const { signal } = lifetime;
         setError('');
@@ -35,20 +39,22 @@ export function useLobby() {
                 }
             });
     }
-    function enter(request: FormData | string) {
+
+    function enter(request: FormData | TableRoom['game']) {
         run(
             async (signal) => {
-                const joined = typeof request === 'string'
-                    ? await createTable(request, signal)
-                    : await joinTable(request, signal);
-                current.current = joined;
+                const result = request instanceof FormData
+                    ? await joinTable(request, signal)
+                    : await createTable(request, signal);
+                current.current = result.right;
                 if (!signal.aborted) {
-                    setTable(joined);
+                    setError(result.left ?? '');
+                    setTable(result.right);
                 }
             },
-            typeof request === 'string'
-                ? 'Could not create the table. Try again.'
-                : 'Check the table link and code. The code may have expired or the table may be full.'
+            request instanceof FormData
+                ? 'Check the table link and code. The code may have expired or the table may be full.'
+                : 'Could not create the table. Try again.'
         );
     }
 

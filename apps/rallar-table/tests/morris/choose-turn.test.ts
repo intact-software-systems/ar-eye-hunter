@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
+import { chooseTurn } from '../../src/morris/choose-turn.ts';
 import { morris, type Position } from '../../src/morris/morris.ts';
-import { chooseTurn } from '../../src/morris/search.ts';
 
 it('samples legal placements on Easy', () => {
     expect(chooseTurn(morris.initial(), 'Easy', 0)).toEqual({ from: null, to: 0, remove: null });

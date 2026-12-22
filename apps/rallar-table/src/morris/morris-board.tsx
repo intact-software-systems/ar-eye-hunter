@@ -31,12 +31,15 @@ interface SurfaceProps {
     readonly select: (index: number) => void;
 }
 
-const centres = points.map((point) => ({ x: 'abcdefg'.indexOf(point[0]) + 1, y: 8 - Number(point[1]) }));
+const files = Array.from('abcdefg');
+const centres = points.map((point) => ({ x: files.indexOf(point[0]) + 1, y: 8 - Number(point[1]) }));
 
 export function MorrisBoard({ position, seat, disabled, onTurn }: BoardProps<Position, Action>) {
     const [preview, setPreview] = useState<Selection>();
     const locked = disabled || position.side !== seat || !!position.result;
-    useLayoutEffect(() => setPreview(undefined), [position, locked]);
+    // Idle snapshots recreate the same position while the player is choosing a capture.
+    const boardKey = position.board.join(',');
+    useLayoutEffect(() => setPreview(undefined), [boardKey, position.side, position.reserves[seat], locked]);
 
     const turns = locked ? [] : legalTurns(position);
     const from = preview?.from ?? null;
@@ -124,6 +127,14 @@ function Surface({ board, available, selected, step, disabled, select }: Surface
     return (
         <div className="morris-surface" role="group" aria-label="Nine Men’s Morris board">
             <svg aria-hidden="true" viewBox="0 0 8 8">
+                <g fill="#6a4328" fontSize=".28" fontWeight="600" textAnchor="middle" dominantBaseline="central">
+                    {files.map((file, index) => (
+                        <g key={file}>
+                            <text x={index + 1} y="7.73">{file}</text>
+                            <text x=".27" y={7 - index}>{index + 1}</text>
+                        </g>
+                    ))}
+                </g>
                 <path
                     d="M1 1H7V7H1Z M2 2H6V6H2Z M3 3H5V5H3Z M1 4H3 M5 4H7 M4 1V3 M4 5V7"
                     strokeWidth=".043"

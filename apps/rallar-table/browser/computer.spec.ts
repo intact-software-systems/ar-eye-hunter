@@ -58,26 +58,34 @@ test('touch play and leaving during computer search', async ({ browser }) => {
     await page.close();
 });
 
-test('finish a full game with only the accessible board', async ({ page }) => {
-    test.setTimeout(120000);
-    await page.route('**/checkers-scene.ts*', (route) => route.abort());
-    await page.goto('/');
-    await page.getByRole('button', { name: /Checkers/ }).click();
-    await page.getByRole('button', { name: 'Easy' }).click();
-    await page.getByRole('button', { name: /Start game/ }).click();
-    const available = page.getByRole('button', { name: / available$/ });
-    const result = page.getByRole('button', { name: 'Rematch' });
-    await expect(page.locator('.flat .piece')).toHaveCount(24);
-    for (let step = 0; step < 500; step++) {
-        await expect(available.first().or(result)).toBeVisible();
-        if (await result.isVisible()) {
-            break;
+for (
+    const { game, scene, level, choices } of [
+        { game: 'Checkers', scene: 'checkers', level: 'Easy', choices: 4 },
+        { game: 'Nine Men’s Morris', scene: 'morris', level: 'Medium', choices: 24 }
+    ]
+) {
+    test('finish ' + game + ' with only the accessible board', async ({ page }) => {
+        test.setTimeout(120000);
+        await page.route('**/' + scene + '-scene.ts*', (route) => route.abort());
+        await page.goto('/');
+        await page.getByRole('button', { name: game }).click();
+        await page.getByRole('button', { name: level }).click();
+        await page.getByRole('button', { name: /Start game/ }).click();
+        const available = page.getByRole('button', { name: / available$/ });
+        const result = page.getByRole('button', { name: 'Rematch' });
+        await expect(page.locator('canvas')).toBeHidden();
+        await expect(available).toHaveCount(choices);
+        for (let step = 0; step < 500; step++) {
+            await expect(available.first().or(result)).toBeVisible();
+            if (await result.isVisible()) {
+                break;
+            }
+            await available.first().click();
         }
-        await available.first().click();
-    }
-    await expect(result).toBeVisible();
-    await expect(page.getByRole('status')).toContainText(/You won|You lost|Draw/);
-});
+        await expect(result).toBeVisible();
+        await expect(page.getByRole('status')).toContainText(/You won|You lost|Draw/);
+    });
+}
 
 test('retry a failed search and ignore a queued worker error after rematch', async ({ page }) => {
     await holdWorkerRequests(page, 2);

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { applyTurn, createPosition, legalTurns, preview, type Board, type Position } from '../../src/checkers/checkers.ts';
-import { chooseTurn } from '../../src/checkers/search.ts';
+import { chooseTurn } from '../../src/checkers/choose-turn.ts';
 
 function play(position: Position, path: string) {
     const result = applyTurn(position, path.split(' '));

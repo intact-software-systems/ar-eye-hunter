@@ -5,6 +5,7 @@
 | [RT1](#rt1) | Accept a complete turn in one operation                | In force |
 | [RT2](#rt2) | Keep the game independent of its opponent and renderer | In force |
 | [RT3](#rt3) | Use the creator as director for casual games           | In force |
+| [RT4](#rt4) | Submit a Morris mill and removal as one turn           | In force |
 
 ### RT1
 
@@ -52,3 +53,20 @@
 - Code and tests: `apps/rallar-table/src/online`, `apps/rallar-table/src/table-room.ts`,
   `apps/rallar-table/tests/online`, `apps/rallar-table/browser/friend.spec.ts`
 - Source: [Rallar Table friend play](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT4
+
+- Date: 2026-12-22
+- Status: In force
+- Question: How should a Morris player form a mill and take a stone?
+- Options: Synchronize an intermediate capture phase or submit the complete choice together.
+- Decision: Preview the placement or movement locally and submit it with one removal, including
+  when two mills close. Protect stones in mills unless all opposing stones are in mills.
+  Ivory opens. After placement a player with three stones may fly. A third occurrence with
+  the same player to move or 100 movement turns without capture draws the game.
+- Reason: Both opponents can validate one complete action through the same rules. A background
+  refresh must preserve a pending choice. Resigning discards it. A single history entry records
+  the accepted move and removal.
+- Code and tests: `apps/rallar-table/src/morris`, `apps/rallar-table/tests/morris`,
+  `apps/rallar-table/browser/friend.spec.ts`
+- Source: [Rallar Table Morris](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)

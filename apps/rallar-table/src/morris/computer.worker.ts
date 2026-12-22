@@ -1,7 +1,7 @@
 import type { SearchRequest } from '../computer-match.tsx';
 import type { Turn } from '../table-match.ts';
+import { chooseTurn } from './choose-turn.ts';
 import type { Action, Position } from './morris.ts';
-import { chooseTurn } from './search.ts';
 
 self.onmessage = function replyToTurn ({ data }: MessageEvent<SearchRequest<Position>>) {
     const { id, revision, position, level } = data;
