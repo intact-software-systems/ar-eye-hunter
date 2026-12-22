@@ -39,6 +39,10 @@ export function toALInboundOpenedHopsRow(
         : undefined;
 }
 
+/**
+ * A row that owes a hop needs the stored envelope its retried forward reads, and the volatile lane's sweep refuses to
+ * run over one without it. That sweep may have released the envelope while no row owed a hop, so none is added then.
+ */
 function toLatePlacedHopsRow(
     read: ALInboundMessageReadDto,
     current: ALPendingAckSnapshot | undefined,
@@ -47,7 +51,10 @@ function toLatePlacedHopsRow(
     const added = read.retriedCopyNextHopPeerIds.filter((peerId) =>
         peerId !== read.fromPeerId && current?.expectedFromPeerIds.includes(peerId) !== true
     );
-    if (!isALLogicalReceiptMode(read.plan.ack.algo) || added.length === 0) {
+    if (
+        !isALLogicalReceiptMode(read.plan.ack.algo) || added.length === 0 ||
+        read.observations.storedMessage?.retainUntilMs === undefined
+    ) {
         return undefined;
     }
     return trackALPendingAckSnapshot({

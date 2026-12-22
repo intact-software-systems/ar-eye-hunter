@@ -25,7 +25,7 @@ import type {
     ALInboundPlanner
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { toALInboundMessageKey, toALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
-import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import type { ALInboundMessageRuntime, ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundOrderedDelivery } from '@shared/alm/inbound/al-inbound-ordered-delivery.ts';
 import type { ALInboundBufferedCopyCarrier } from '@shared/alm/inbound/al-inbound-ordering-validation.ts';
 import {
@@ -43,6 +43,7 @@ import {
 import { readALInboundEffectFacts } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
 import { toRtcPublicationHandlingPlan, toRtcRoomSnapshotHandlingPlan } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
+import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import {
     afterEach,
@@ -1573,6 +1574,36 @@ describe('a receiver relay row complete before a newer layout placed a frozen re
         ]);
         // The parent may have lost the relay's own ACK, so it goes again, as it does for a peer that opens no row.
         expect(toRepeatedAcks(retried).map((ack) => [ack.toPeerId, ack.status])).toEqual([[INBOUND_TEST_SENDER_PEER_ID, 'delivered']]);
+    });
+
+    /** Every work row of `stores` completed, as the lane leaves them once the first copy was delivered and answered. */
+    async function completeAllWork(stores: ALVolatileInboundRuntimeStores): Promise<void> {
+        const entries = await Promise.all((await stores.workQueue.getAllKeys()).map((key) => stores.workQueue.getItem(key)));
+        const reserved = await stores.workQueue.reserveEntries({
+            typeIds: new Set(entries.map((entry) => entry!.typeId)),
+            statusIds: new Set([EntityStatus.NEW]),
+            reservationInput: entries.length
+        });
+        await stores.workQueue.releaseEntries(
+            [...reserved.values()].map((entry) => ({ entry, disposition: { status: EntityStatus.COMPLETED, delayMs: null } }))
+        );
+    }
+
+    // Stated limit (D1161): the volatile lane's 60 s sweep releases an envelope no row owes, and a resend after it has no copy to pass down.
+    it('pin: opens no row once the volatile sweep released the envelope, so the next sweep still meets no owed hop without one', async () => {
+        const stores = createVolatileALInboundRuntimeStores({ namespace: 'late-placed-swept' }, undefined);
+        const store = stores.admissionStore;
+        expect(await store.commitBundle(await computeArrival(store, msg, { peer: createRelayPeer([]), carrier: 'rtc' }))).toBe('committed');
+        await completeAllWork(stores);
+        stores.evictExpired();
+
+        const retried = await computeArrival(store, toRetriedHopCopy(msg), { peer: PLACED_RELAY_PEER, carrier: 'rtc' });
+        expect(await store.commitBundle(retried)).toBe('committed');
+
+        expect(() => stores.evictExpired()).not.toThrow();
+        expect(toOpenedRows(retried)).toEqual([]);
+        expect(toForwardedRetryPeerIds(retried)).toEqual([]);
+        expect(toRepeatedAcks(retried).map((ack) => ack.toPeerId)).toEqual([INBOUND_TEST_SENDER_PEER_ID]);
     });
 
     function toForwardedRetryPeerIds(bundle: ALInboundCommitBundle): readonly (readonly string[])[] {
