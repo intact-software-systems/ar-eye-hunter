@@ -345,6 +345,7 @@ function cancelledTournament(): NonNullable<BabylonArenaProps['tournament']> {
 }
 
 function previewProps(): BabylonArenaProps {
+    const snapshot = toArenaSnapshot(createInitialArenaState(44, 1_000), undefined, 1_000);
     return {
         localSessionId: undefined,
         localUsername: 'local',
@@ -361,7 +362,7 @@ function previewProps(): BabylonArenaProps {
         remoteShots: [],
         remotePlayerHits: [],
         remoteEvents: [],
-        arenaSnapshot: toArenaSnapshot(createInitialArenaState(44, 1_000), undefined, 1_000),
+        getArenaSnapshot: () => snapshot,
         onLocalPose: () => {},
         onLocalShot: () => {},
         onPlayerHitIntent: () => {},

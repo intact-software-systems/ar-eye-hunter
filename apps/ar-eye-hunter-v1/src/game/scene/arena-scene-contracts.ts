@@ -51,7 +51,8 @@ export interface BabylonArenaProps {
     readonly remoteShots: readonly RemoteShot[];
     readonly remotePlayerHits: readonly PlayerHitAccepted[];
     readonly remoteEvents: readonly ArenaEvent[];
-    readonly arenaSnapshot?: ArenaSnapshot;
+    /** The arena accepted now, which can be ahead of the last React render; a frame publishes against it. */
+    readonly getArenaSnapshot: () => ArenaSnapshot | undefined;
     readonly onLocalPose: (pose: Omit<PlayerPose, 'sessionId' | 'username' | 'color'>) => void;
     readonly onLocalShot: (
         shot: Omit<ShotIntent, 'sessionId' | 'username' | 'color'>,

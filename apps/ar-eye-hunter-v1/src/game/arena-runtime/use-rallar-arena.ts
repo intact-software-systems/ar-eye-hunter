@@ -386,6 +386,11 @@ function useArenaGameActions(
 function toArenaConnectionView(input: ArenaConnectionViewInput): ArenaConnection {
     const { state, matchDelivery, presence, connectionActions, gameActions, tournament, handOverDirector, reconnect } =
         input;
+    const arenaSnapshot = tournament.mode === 'casual'
+        ? state.arenaSnapshot
+        : tournament.snapshot?.state
+        ? toArenaSnapshot(tournament.snapshot.state.arena, state.roomId, tournament.snapshot.observedAtEpochMs)
+        : undefined;
     return {
         tournament,
         session: state.session,
@@ -417,11 +422,8 @@ function toArenaConnectionView(input: ArenaConnectionViewInput): ArenaConnection
         aiStatus: state.aiStatus,
         aiError: state.aiError,
         activeEvent: state.activeEvent,
-        arenaSnapshot: tournament.mode === 'casual'
-            ? state.arenaSnapshot
-            : tournament.snapshot?.state
-            ? toArenaSnapshot(tournament.snapshot.state.arena, state.roomId, tournament.snapshot.observedAtEpochMs)
-            : undefined,
+        arenaSnapshot,
+        getArenaSnapshot: () => tournament.mode === 'casual' ? state.arenaSnapshotRef.current : arenaSnapshot,
         remoteEvents: state.remoteEvents,
         remotePlayers: state.remotePlayers,
         remoteShots: state.remoteShots,

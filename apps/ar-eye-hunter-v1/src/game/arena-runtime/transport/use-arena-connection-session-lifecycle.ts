@@ -43,8 +43,8 @@ interface ArenaConnectionSessionLifecycleInput {
     readonly setConnectionState: Dispatch<SetStateAction<ArenaConnectionState>>;
     readonly setDirectorStatus: Dispatch<SetStateAction<RallarDirectorStatus>>;
     readonly setError: Dispatch<SetStateAction<string | undefined>>;
-    readonly arenaSnapshotRef: RefObject<ArenaSnapshot | undefined>;
-    readonly setArenaSnapshot: Dispatch<SetStateAction<ArenaSnapshot | undefined>>;
+    readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
+    readonly setArenaSnapshot: (snapshot: ArenaSnapshot | undefined) => void;
     readonly setPresenceNotices: Dispatch<SetStateAction<readonly ArenaPresenceNotice[]>>;
     readonly setRemotePlayers: Dispatch<SetStateAction<ReadonlyMap<string, RemotePlayer>>>;
     readonly setRoomId: Dispatch<SetStateAction<string | undefined>>;
@@ -315,7 +315,6 @@ function startArenaSessionSubscriptions(input: ArenaConnectionSessionLifecycleIn
                     );
                     if (players.length !== snapshot.players.length) {
                         const next = { ...snapshot, players };
-                        input.arenaSnapshotRef.current = next;
                         input.setArenaSnapshot(next);
                     }
                 }
