@@ -11,6 +11,12 @@ import type { Timers } from '@shared/resilience/timers.ts';
 
 import { decodeTownMatchFrame, type TownMatchFrame } from '../match-protocol.ts';
 
+/**
+ * Both ends judge expiry by the latest server time their clock sample allows, so its round trip (up to 500 ms) comes
+ * out of this lifetime. Receivers still refuse an older sequence and hold a frame for at most 250 ms (D1167).
+ */
+const LIVE_WS_TTL_MS = 1_000;
+
 export namespace TownMatchTransport {
     export interface Dependencies {
         readonly timers: Pick<Timers, 'nowMs'>;
@@ -82,7 +88,7 @@ export class TownMatchTransport {
             recipientPeerIds,
             rtcKey: JSON.stringify([frame.roomRef, frame.epoch, frame.matchId, frame.action.kind]),
             rtcMaxAgeMs: 100,
-            wsTtlMs: 250,
+            wsTtlMs: LIVE_WS_TTL_MS,
             signal: this.lifetime.signal
         });
         if (this.lifetime.signal.aborted) {

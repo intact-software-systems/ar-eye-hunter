@@ -788,8 +788,8 @@ Fixed offsets do not cover clock jumps or drift.
 A bounded wire probe confirmed fresh, active director status in both browsers.
 The clock-behind host sent one hundred observed match frames whose absolute
 expiry was already four to eight milliseconds before the test machine observed
-them; the peer received no match frames. Grumpy Town currently gives agreement messages
-a two-second transport lifetime and controls 250 milliseconds, while the message
+them; the peer received no match frames. Grumpy Town gave agreement messages
+a two-second transport lifetime and controls 250 milliseconds (one second since D1167), while the message
 builder stamps absolute expiry from the sender's wall clock. This evidence
 identifies cross-clock expiry as the next investigation boundary. Temporary
 instrumentation was removed; runtime deadlines were not widened.
