@@ -54,6 +54,7 @@ export interface ReceiptEndCluster {
 export interface ReceiptEndClusterInput {
     readonly delayMs: number;
     readonly onAppInboxCommitted: (msgId: string, outcome: ReceiptEndOutcome) => void;
+    readonly onBackgroundCommitted: (commandId: string) => void;
     /** Wraps one instance's undelayed handle, for a statement trace; the identity elsewhere. */
     readonly toInstanceSql: (sql: PSqlSql) => PSqlSql;
 }
@@ -86,7 +87,8 @@ export async function createReceiptEndCluster(input: ReceiptEndClusterInput): Pr
                 sql,
                 namespace: RECEIPT_NAMESPACE,
                 nowMs: Date.now,
-                onCommitted: input.onAppInboxCommitted
+                onCommitted: input.onAppInboxCommitted,
+                onBackgroundCommitted: input.onBackgroundCommitted
             })
         });
     }
@@ -112,7 +114,7 @@ function createRecord(sql: PSqlSql): ALReceiptRecord {
 }
 
 interface AdminClient {
-    unsafe(text: string): Promise<unknown>;
+    unsafe(text: string): PromiseLike<object>;
     end(): Promise<void>;
 }
 

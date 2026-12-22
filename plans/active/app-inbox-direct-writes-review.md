@@ -3,7 +3,8 @@
 Status: a review ruled on but for the receipt record. All ten questions of section 11 are answered:
 1, 4, 5, 6, 7, 8, 9 and 10 on 2026-11-29, 2 and 3 on 2026-11-28. The receipt record's `open` and
 `end`, which question 2's answer left open, are not ruled: the `open` follows question 1's answer
-unless the maintainer rules otherwise, and the `end` is ruled after its measurement. The inbound and
+unless the maintainer rules otherwise, and the `end` is ruled after its measurement, which ran on
+2026-12-22 (section 12). The inbound and
 outbound admission stores are recorded as `approved` on the transport admission path in
 `docs/app-inbox-direct-write-registry.md`, and two single-row exceptions are recorded there, both
 `approved` since #988 met the parked message's conditions P5 and P6. It answers nothing on the
@@ -1234,3 +1235,176 @@ the confirmation-row exception, and stay with the store, under review, until its
 approved or widened. (A first version of that question wrongly put these writes on the transport
 admission path, which the receipt record is not on; its answer is superseded.) The registry's
 confirmation-row entry now says so in its `excludedPaths`.
+
+## 12. The receipt record's `end`, measured (2026-12-22)
+
+The measurement the ruling "Measure first, then decide (Recommended)" ordered (D831; ruling 5 of
+2026-11-28 above). It answers nothing on the maintainer's behalf. Every figure here is `[ran]`
+unless it says `[read]` or `[derived]`.
+
+**What was open, and how it was read.** The ruling's words are "the one-command-per-message
+AppInbox `end` is measured once on a quiet machine". The question's own text is not kept (D831:
+"Reason not recorded"), so the workload, the baseline, the measured span and a pass line are not
+the maintainer's: they are this measurement's reading, agreed with the orchestrating session before
+the long runs. **No pass line exists.** The points 2 and 10 messages a second are the record's own
+cells (28 and 140 ACKs a second, section 7 option (b)) at one `end` per message; 50 and 200 were
+added to find where each variant stops keeping up.
+
+**The machine.** A shared 4-CPU, 15 GB cloud container, **not the quiet machine the ruling asked
+for**: the driver, the three instances and PostgreSQL 16.16 share its four CPUs, and its 1-minute
+load was 0.5 to 2.3 during the main set and up to 6.8 after the 200-a-second cells. `main` at
+`6979daa70`, which is before #1224's `trans_inbox_seq` migration; that migration touches AppInbox's
+enqueue, so the AppInbox figures predate it.
+
+**The harness.** `packages/tests/shared-server/integration/postgres/receipt-end-measurement/`
+(`npm run perf:alm:receipt-end`, registered in `tests/manual-suites.json`). Test code only; no
+product file is changed and no write outside AppInbox is added.
+
+- _direct_: `ALReceiptRecord.end(ref)` as `main` writes it.
+- _AppInbox prototype_: one AppInbox command per message; context = the message, request key = the
+  message. The handler runs the record's own `end` for its reads and its computation outside the
+  transaction, and the statements that computed (the head's conditional update and the
+  `AL_RECEIPT_ENDED` insert) run inside AppInbox's transaction with its result row and its
+  finalization. AppInbox as api-v1 composes it: K = 4, H = 16, engine wake on enqueue,
+  retryable-conflict classification, one-day finished retention.
+- Three instances over one database cloned per repetition, each on a pool of ten; `+5 ms` is a
+  wait injected on every round trip (`create-delayed-p-sql-sql.ts`), as the record's own cells use.
+- Span: from "a caller decides to end the message" to "the ended head and its `AL_RECEIPT_ENDED`
+  row are committed". The terminal receipt's delivery is the worker's later step in both variants
+  ("Keep two steps") and is outside the span.
+- Variants back to back, order alternated per repetition, every cell's first repetition before any
+  cell's second. Five repetitions of the main set (121 tests, 32 minutes), three of the added cells.
+  Every repetition ended every message exactly once.
+
+### What the `end` writes today
+
+`[read]` `packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.end`; `[ran]`
+one message with 14 recipients, traced statement by statement.
+
+|                                        | direct (`main`)                                                                                                                                      | AppInbox prototype                                                                                                                                                               |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Round trips                            | 7                                                                                                                                                    | 17                                                                                                                                                                               |
+| Transactions                           | 1                                                                                                                                                    | 3                                                                                                                                                                                |
+| Statements                             | 3 reads outside the transaction (the head; the 14 confirmations; the work row), then the head's conditional update and the `AL_RECEIPT_ENDED` insert | enqueue insert; probe; claim update; the same 3 reads; a second probe; then the head update, the `AL_RECEIPT_ENDED` insert, the command row's finish and the result row's insert |
+| Rows written                           | 1 updated (`runtime_state_store`), 1 inserted (`resource_inbox`)                                                                                     | 3 inserted, 3 updated                                                                                                                                                            |
+| Rows it leaves beyond the record's own | none                                                                                                                                                 | 2: the finished command row and its result row, kept `appInbox.finishedRetentionMs` (one day on api-v1)                                                                          |
+
+One call per message; there is no batch. Under load the totals per `end` were 7.0 round trips
+direct (6.4 at 64 callers) and 13.6 to 20.9 through AppInbox, fewer as claims share a pass.
+`[derived]` At one day's retention the two kept rows are 345 600 live rows at a sustained 2
+messages a second, 1 728 000 at 10, 8 640 000 at 50 and 34 560 000 at 200, where the record's own
+rows live at most 31 minutes. No figure here says a deployment sustains such a rate for a day.
+
+### Latency and throughput
+
+Median of the repetitions' figures, with the lowest and highest repetition in brackets.
+
+Paced, the whole receipt (open, 14 counts over 100 ms, `end`); decided-to-committed, ms:
+
+| Messages/s | +ms     | direct p50       | direct p95       | AppInbox p50     | AppInbox p95        | AppInbox enqueue returns, p50 | Both keep up |
+| ---------- | ------- | ---------------- | ---------------- | ---------------- | ------------------- | ----------------------------- | ------------ |
+| 2          | 0       | 3.5 (3.3–4.4)    | 6.0 (4.5–7.2)    | 12.3 (11.3–15.5) | 14.9 (12.8–21.0)    | 2.2                           | yes          |
+| 2          | 5       | 35.3 (35.1–36.7) | 36.7 (36.0–39.1) | 91.4 (91.0–93.0) | 95.3 (93.9–98.3)    | 18.1                          | yes          |
+| 10         | 0       | 3.3 (3.0–4.0)    | 4.7 (4.5–7.2)    | 11.8 (10.9–12.3) | 14.2 (13.2–17.9)    | 2.1                           | yes          |
+| 10         | 5       | 34.6 (34.4–34.7) | 36.5 (36.4–36.6) | 89.8 (89.2–90.3) | 94.2 (92.5–102.1)   | 17.7                          | yes          |
+| 50         | 0       | 3.0 (2.8–3.6)    | 5.6 (5.5–6.9)    | 11.6 (11.5–13.7) | 18.0 (17.3–20.0)    | 1.8                           | yes          |
+| 50         | 5       | 36.1 (35.7–36.4) | 39.9 (39.3–40.9) | 92.2 (91.2–97.8) | 107.0 (106.5–138.9) | 18.8                          | yes          |
+| 200        | 0 and 5 | seconds          | seconds          | seconds          | seconds             | seconds                       | **neither**  |
+
+At 200 messages a second (2 800 ACKs a second) the harness completed about 80 messages a second at
++0 ms and 34 to 39 at +5 ms with either variant: the counts and opens, which are the same direct
+writes in both, overload this machine and its pools before either `end` does. That cell says
+nothing about the `end`.
+
+Back to back, `end` only, on messages opened and counted beforehand:
+
+| Callers | +ms | direct ends/s       | AppInbox ends/s  | direct p50 / p95 ms | AppInbox p50 / p95 ms |
+| ------- | --- | ------------------- | ---------------- | ------------------- | --------------------- |
+| 1       | 0   | 335 (303–353)       | 101 (95–109)     | 2.7 / 4.2           | 9.6 / 13.4            |
+| 1       | 5   | 27.8 (27.6–28.0)    | 10.9 (10.8–11.1) | 35.7 / 37.2         | 91.3 / 94.7           |
+| 4       | 0   | 923 (770–1 029)     | 279 (251–292)    | 3.6 / 7.6           | 13.2 / 22.3           |
+| 4       | 5   | 113 (112–113)       | 42.9 (42.2–43.1) | 35.1 / 37.9         | 93.8 / 98.5           |
+| 16      | 0   | 1 009 (924–1 195)   | 409 (345–427)    | 14.3 / 26.2         | 36.2 / 57.5           |
+| 16      | 5   | 420 (416–429)       | 161 (157–163)    | 36.5 / 43.3         | 93.7 / 142.2          |
+| 64      | 0   | 1 364 (1 144–1 450) | 437 (390–481)    | 41.9 / 94.9         | 142.8 / 178.5         |
+| 64      | 5   | 916 (880–977)       | 235 (229–237)    | 63.6 / 92.4         | 265.4 / 289.6         |
+
+So: through AppInbox the `end` takes 2.5 to 4.2 times as long and saturates at 26 to 41 percent of
+the direct rate. At +5 ms the latencies are the round-trip counts times 5 ms (7 × 5 = 35; about
+18 × 5 = 91), so the difference is the round trips and not this machine. In absolute terms it is
+about 9 ms more a message at +0 ms and about 56 ms more at +5 ms, on a receipt whose deadline is
+tens of seconds, and both variants keep up at 2, 10 and 50 messages a second.
+
+### What the `end` costs the other mutations on AppInbox
+
+Eight callers send another kind of AppInbox command back to back (a stand-in: one read outside and
+one statement inside its transaction, less than a join or a login does), alone and beside the
+`end`. Three repetitions; the background's own commands a second and enqueue-to-committed p95.
+
+| Beside               | +ms | Background commands/s | Background p95 ms | `end`s/s beside it |
+| -------------------- | --- | --------------------- | ----------------- | ------------------ |
+| nothing              | 0   | 576 (513–594)         | 20.9              |                    |
+| 1 caller, direct     | 0   | 582 (565–668)         | 19.9              | 150                |
+| 1 caller, AppInbox   | 0   | 608 (546–684)         | 19.0              | 64                 |
+| 64 callers, direct   | 0   | 107 (95–131)          | 110.6             | 1 056              |
+| 64 callers, AppInbox | 0   | 56 (42–58)            | 172.7             | 413                |
+| nothing              | 5   | 99.2 (98.4–99.2)      | 86.2              |                    |
+| 1 caller, direct     | 5   | 100.3 (99.2–101.2)    | 85.3              | 27.6               |
+| 1 caller, AppInbox   | 5   | 104.5 (104.4–104.5)   | 85.9              | 12.3               |
+| 64 callers, direct   | 5   | 59.7 (58.0–63.5)      | 164.4             | 729                |
+| 64 callers, AppInbox | 5   | 28.5 (28.2–28.6)      | 303.2             | 213                |
+
+At one caller, which at +5 ms is 12 `end`s a second and so about the record's own five-publisher
+rate, the background is not measurably changed. Under a flood of 64 callers the background slows
+with either variant, since they share the database and the pools, and about twice as much with
+AppInbox, which also takes the lane's slots: at +5 ms it keeps 29 percent of its rate beside
+AppInbox `end`s and 60 percent beside direct ones.
+
+### What this setup can and cannot resolve
+
+- Repeats of the same direct cell differ by up to 1.35 times in p50 at +0 ms and by 1.01 to 1.09
+  times at +5 ms. The AppInbox to direct ratios are 2.5 to 4.2. So the direction and rough size of
+  the difference are resolved; a difference under about a third at +0 ms, or a tenth at +5 ms,
+  would not be.
+- The +0 ms throughputs are bound by this machine's four shared CPUs and are not another
+  machine's. The round trips, transactions and rows are the same on any machine.
+- Not measured: the real WS server (the harness drives the record and AppInbox directly); a real
+  network (the 5 ms is an injected wait); real commands as background; a cluster of machines;
+  #1224's `trans_inbox_seq`; an AppInbox `end` whose terminal `WS_OUTBOX` row rides the same
+  transaction; a deadline `end` through AppInbox.
+- A quiet-machine run needs: a machine with nothing else on it, PostgreSQL 16 with a migrated
+  database nothing else is connected to, Node 26 and Bun, and
+  `DATABASE_URL=<that database> RECEIPT_END_OUT=<results.jsonl> npm run perf:alm:receipt-end`
+  (about an hour at five repetitions with the added cells; `RECEIPT_END_RUNS`,
+  `RECEIPT_END_CELLS` and `RECEIPT_END_DELAYS_MS` narrow it). Ideally PostgreSQL on a second
+  machine, so `+0 ms` is a real link.
+
+### The sides that are not performance
+
+`[read]` unless marked.
+
+- **One mutation path.** Moving the `end` leaves the record's `count` (an approved exception) and
+  its `open` (decided with the inbound store) written directly, and leaves the deadline worker's
+  `end`, which a queue row starts, so the store has two write paths and the head keeps its fence
+  either way (section 5: "AppInbox does not remove that").
+- **Idempotency.** A request key of the message makes a second `end` the queue's duplicate, with a
+  durable result row. The direct `end` is already idempotent on the head's fence: the loser reads
+  `conflict` and writes nothing. `[ran]` both variants ended each message exactly once.
+- **Retry.** The gain that is real. Today an `end` on an incoming path that fails is not retried:
+  a re-sent copy or the deadline work ends the receipt, so without a re-send it reads `complete` only at its deadline. An AppInbox
+  command is retried within its 20 attempts. A failed enqueue leaves the same fallback.
+- **Authorization recheck.** Nothing to recheck: `end(ref)` carries no principal and decides from
+  the head and its confirmations, which every attempt of either variant reads again.
+- **Cost in code and in the store's requirements.** The record lives in `packages/shared` and
+  serves memory, IndexedDB and PostgreSQL through one port (requirement 8 of the transport
+  admission path); AppInbox lives in `packages/shared-server`. An AppInbox `end` needs a port the
+  WS server calls, an AppInbox operation family behind it on PostgreSQL and the direct `end` on
+  memory, a retention rule for its finished rows, and the record's contract and integration suites
+  and pinned costs restated. The prototype reuses the record's computed commit by holding back its
+  transaction; the product would need that seam made public.
+- **D770 and criterion 8.** D770 is on A3's list ("D770 goes with the receipt record's `end`").
+  Criterion 8 needs "every database write on an incoming path ... behind AppInbox or in the registry
+  with the maintainer's quoted approval". The receipt record is `under-review`, so until the `end`
+  is ruled, by an approval quoted in the registry or by a move, criterion 8 cannot be marked;
+  either ruling confirms or changes D770 for the `end`. The `open` still follows question 1's
+  answer "unless the maintainer rules otherwise", with no ruling of its own.

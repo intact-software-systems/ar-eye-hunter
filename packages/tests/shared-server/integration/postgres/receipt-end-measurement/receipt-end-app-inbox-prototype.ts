@@ -29,6 +29,7 @@ import { createPostgresSqlCall } from '../test-support/create-postgres-sql-call.
 
 /** At most 36 characters; the low-level client requires the topic to equal an `app:` type. */
 const RECEIPT_END_TYPE = 'app:alm-receipt:end';
+const BACKGROUND_TYPE = 'app:alm-receipt:background';
 const SERVICE_ID = 'receipt-end-measurement';
 
 /** api-v1's defaults (`apps/api-v1/resources/configuration/defaults-config.json`, `appInbox`). */
@@ -49,11 +50,19 @@ export interface ReceiptEndAppInboxInput {
     readonly nowMs: () => number;
     /** Called once the AppInbox transaction that ran a message's `end` has committed, on the instance that ran it. */
     readonly onCommitted: (msgId: string, outcome: ReceiptEndOutcome) => void;
+    /** Called once a background command's transaction has committed, on the instance that ran it. */
+    readonly onBackgroundCommitted: (commandId: string) => void;
 }
 
 export interface ReceiptEndAppInbox {
     /** One AppInbox command for one message's `end`; resolves when the command's queue row is committed. */
     enqueue(ref: ALReceiptRecordRef): Promise<void>;
+    /**
+     * One command of another kind on the same AppInbox, in a context of its own: a stand-in for the other mutations
+     * that share its lane. It reads once outside its transaction and sends one statement inside it, which is less
+     * than a join or a login does.
+     */
+    enqueueBackground(commandId: string): Promise<void>;
     start(): void;
     stop(): Promise<void>;
 }
@@ -125,6 +134,26 @@ export function createReceiptEndAppInbox(input: ReceiptEndAppInboxInput): Receip
             return result;
         }
     });
+    handlerRuntime.registry.registerHandler<string, JsonWireValue>({
+        type: BACKGROUND_TYPE,
+        decodeCommand: (value) => String(value),
+        encodeResult: (result) => result,
+        writeQueuedCommand: async (commandId, context) => {
+            await sql`select 1 as background_read`;
+            const completionInput = {
+                ...handlerRuntime.transactionWriter.readCompletionFacts(context),
+                status: EntityStatus.COMPLETED,
+                durableResult: { accepted: true }
+            } as const;
+            const result = await handlerRuntime.transactionWriter.writeComputedMutation(
+                context,
+                computeAppInboxCompletion(completionInput),
+                async (transaction) => void await transaction`select 1 as background_write`
+            );
+            input.onBackgroundCommitted(commandId);
+            return result;
+        }
+    });
     const resilience = createApiV1MiddlewareResilience(
         RECEIPT_END_APP_INBOX_DEFAULTS.circuitBreaker,
         RECEIPT_END_APP_INBOX_DEFAULTS.retry
@@ -141,10 +170,21 @@ export function createReceiptEndAppInbox(input: ReceiptEndAppInboxInput): Receip
         enqueue: async (ref) => {
             await queueEntryWriter.enqueue({
                 type: RECEIPT_END_TYPE,
+                topicId: RECEIPT_END_TYPE,
                 traceId: ref.msgId,
                 resourceId: ref.msgId,
                 contextId: ref.msgId,
                 data: { originPeerId: ref.originPeerId, msgId: ref.msgId }
+            });
+        },
+        enqueueBackground: async (commandId) => {
+            await queueEntryWriter.enqueue({
+                type: BACKGROUND_TYPE,
+                topicId: BACKGROUND_TYPE,
+                traceId: commandId,
+                resourceId: commandId,
+                contextId: commandId,
+                data: commandId
             });
         },
         start: () => engine.start(),
@@ -168,20 +208,16 @@ async function computeReceiptEnd(
     ref: ALReceiptRecordRef
 ): Promise<ComputedReceiptEnd> {
     const { sql, namespace, nowMs } = dependencies;
-    const kept: PSqlTransactionWrite<unknown>[] = [];
+    const kept: PSqlTransactionWrite<void>[] = [];
     const keeping: PSqlSql = Object.assign(createPostgresSqlCall(sql, sql), {
         begin: async <T>(write: PSqlTransactionWrite<T>): Promise<T> => {
-            kept.push(write);
+            kept.push(async (transaction) => void await write(transaction));
             return undefined as T;
         }
     });
     const backend = new PSqlAdmissionWorkBackend({ sql: keeping, namespace, nowMs });
     const ended = await new ALReceiptRecord({ backend, namespace, nowMs }).end(ref);
-    const write = kept[0];
-    return {
-        outcome: ended.left === undefined ? 'ended' : ended.left.kind,
-        write: write === undefined ? undefined : async (transaction) => void await write(transaction)
-    };
+    return { outcome: ended.left === undefined ? 'ended' : ended.left.kind, write: kept[0] };
 }
 
 function decodeReceiptEndCommand(value: JsonWireValue): ALReceiptRecordRef {

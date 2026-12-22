@@ -44,7 +44,7 @@
     ],
     "owner": "Knut-Helge Vik",
     "command": "DATABASE_URL=postgres://app:app@localhost:5432/<a migrated database nothing else is connected to> RECEIPT_END_OUT=<results.jsonl> npm run perf:alm:receipt-end",
-    "reason": "Evidence for the maintainer's ruling on the receipt record's `end` (D831, \"Measure first, then decide (Recommended)\"), not a gate: the `end` as `main` writes it against a prototype of one AppInbox command per message, on three instances over one PostgreSQL at +0 and +5 ms a round trip, paced at 2 and 10 messages a second and back to back at 1, 4, 16 and 64 callers. Five repetitions take about forty minutes and clone the named database once each, and the figures compare only between repetitions on one quiet machine with no second load, so a lane would report noise."
+    "reason": "Evidence for the maintainer's ruling on the receipt record's `end` (D831, \"Measure first, then decide (Recommended)\"), not a gate: the `end` as `main` writes it against a prototype of one AppInbox command per message, on three instances over one PostgreSQL at +0 and +5 ms a round trip, paced at 2, 10, 50 and 200 messages a second, back to back at 1, 4, 16 and 64 callers, and beside a background of other AppInbox commands. Five repetitions take about an hour and clone the named database once each, and the figures compare only between repetitions on one quiet machine with no second load, so a lane would report noise."
   },
   {
     "paths": [

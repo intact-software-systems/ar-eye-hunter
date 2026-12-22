@@ -24,19 +24,24 @@ import {
 // `end` ("Measure first, then decide (Recommended)"), not a gate: its figures compare only between repetitions on one
 // machine with no second load. See `tests/manual-suites.json` for the command.
 
-type Variant = 'direct' | 'app-inbox';
+/** `background-alone` ends nothing: it is the shared-lane cell's baseline, the background commands by themselves. */
+type Variant = 'direct' | 'app-inbox' | 'background-alone';
 
 /**
  * `paced`: messages arrive at a rate; each is opened, counted by its recipients over `ACK_SPREAD_MS` and ended by the
  * counts that read the set complete, as the WS server does. `closed`: messages are opened and counted beforehand, and
- * `concurrency` callers end them back to back.
+ * `concurrency` callers end them back to back. `shared-lane`: a closed cell beside `backgroundCallers` callers that
+ * each send another kind of AppInbox command back to back, for what the `end` costs the mutations that share AppInbox.
  */
 type MeasuredCell =
     | Readonly<{ name: string; kind: 'paced'; messagesPerSecond: number; messages: number; }>
-    | Readonly<{ name: string; kind: 'closed'; concurrency: number; messages: number; }>;
+    | Readonly<{ name: string; kind: 'closed'; concurrency: number; messages: number; }>
+    | Readonly<{ name: string; kind: 'shared-lane'; concurrency: number; messages: number; backgroundCallers: number; }>;
 
 interface MeasuredMessage {
     readonly opening: ALReceiptRecordOpening;
+    /** `performance.now()` when a paced message was due to arrive; undefined for a prepared one. */
+    readonly dueAt: number | undefined;
     /** `performance.now()` when the first caller decided to end the message. */
     decidedAt: number | undefined;
     /** How long that caller's call took: the whole `end` when direct, the enqueue when AppInbox. */
@@ -63,6 +68,15 @@ interface RepetitionResult {
     readonly messages: number;
     readonly wallMs: number;
     readonly endsPerSecond: number;
+    /** A paced cell's offered rate; null elsewhere. */
+    readonly offeredPerSecond: number | null;
+    /** A paced cell: from a message's due arrival to its end committed, its open and fourteen counts included. */
+    readonly dueToCommittedMs: Summary | null;
+    /** `decidedToCommittedMs` p50 of the first and of the last tenth of the messages: a backlog shows as growth. */
+    readonly firstTenthP50Ms: number;
+    readonly lastTenthP50Ms: number;
+    /** The shared-lane cell's background commands over the span the ends ran; null elsewhere. */
+    readonly background: Readonly<{ commandsPerSecond: number; enqueuedToCommittedMs: Summary; }> | null;
     /** From the decision to end a message to its ended head and `AL_RECEIPT_ENDED` row committed. */
     readonly decidedToCommittedMs: Summary;
     /** The deciding caller's own call: the whole `end` when direct, the enqueue alone when AppInbox. */
@@ -82,15 +96,24 @@ const OUT = process.env.RECEIPT_END_OUT;
 const RUNS = Number(process.env.RECEIPT_END_RUNS ?? 3);
 const DELAYS_MS = (process.env.RECEIPT_END_DELAYS_MS ?? '0,5').split(',').map(Number);
 const VARIANTS: readonly Variant[] = ['direct', 'app-inbox'];
+const SHARED_LANE_VARIANTS: readonly Variant[] = ['background-alone', 'direct', 'app-inbox'];
+/** How long the background runs when nothing is ended beside it. */
+const BACKGROUND_ALONE_MS = 10_000;
 
 const CELLS: readonly MeasuredCell[] = [
     // The record's own points, one `end` per message: 28 ACKs a second, and five publishers' 140.
     { name: 'paced-2', kind: 'paced', messagesPerSecond: 2, messages: 40 },
     { name: 'paced-10', kind: 'paced', messagesPerSecond: 10, messages: 200 },
+    // Past the record's points, to find where each variant stops keeping up: 700 and 2 800 ACKs a second.
+    { name: 'paced-50', kind: 'paced', messagesPerSecond: 50, messages: 1_000 },
+    { name: 'paced-200', kind: 'paced', messagesPerSecond: 200, messages: 4_000 },
     { name: 'closed-1', kind: 'closed', concurrency: 1, messages: 200 },
     { name: 'closed-4', kind: 'closed', concurrency: 4, messages: 400 },
     { name: 'closed-16', kind: 'closed', concurrency: 16, messages: 800 },
-    { name: 'closed-64', kind: 'closed', concurrency: 64, messages: 1_600 }
+    { name: 'closed-64', kind: 'closed', concurrency: 64, messages: 1_600 },
+    // One caller is the `end` at about the record's own rate once a round trip costs 5 ms; 64 is the flood.
+    { name: 'shared-lane-1', kind: 'shared-lane', concurrency: 1, messages: 300, backgroundCallers: 8 },
+    { name: 'shared-lane', kind: 'shared-lane', concurrency: 64, messages: 1_600, backgroundCallers: 8 }
 ];
 const SELECTED_CELLS = CELLS.filter((cell) => (process.env.RECEIPT_END_CELLS?.split(',') ?? CELLS.map(({ name }) => name)).includes(cell.name));
 
@@ -154,14 +177,15 @@ for (let run = 1; run <= RUNS; run += 1) {
     for (const cell of SELECTED_CELLS) {
         for (const delayMs of DELAYS_MS) {
             // Alternates which variant goes first, so neither always runs on the machine the other warmed.
-            for (const variant of run % 2 === 1 ? VARIANTS : VARIANTS.toReversed()) {
+            const variants = cell.kind === 'shared-lane' ? SHARED_LANE_VARIANTS : VARIANTS;
+            for (const variant of run % 2 === 1 ? variants : variants.toReversed()) {
                 measureIt(`receipt end ${cell.name} +${delayMs} ms ${variant} run ${run}`, async () => {
                     const result = await measureRepetition(cell, variant, delayMs, run);
                     if (OUT !== undefined) {
                         appendFileSync(OUT, `${JSON.stringify(result)}\n`);
                     }
                     console.log(toRow(result));
-                    expect(result.outcomes).toEqual({ ended: cell.messages });
+                    expect(result.outcomes).toEqual(variant === 'background-alone' ? {} : { ended: cell.messages });
                 }, TEST_TIMEOUT_MS);
             }
         }
@@ -174,6 +198,8 @@ interface MeasuredRun {
     readonly outcomes: Record<string, number>;
     /** Records an `end`'s answer, and the commit time of the one that ended the message. */
     readonly commit: (msgId: string, outcome: ReceiptEndOutcome) => void;
+    /** Background commands in flight, by id, each resolved when its transaction commits. */
+    readonly background: Map<string, PromiseWithResolvers<void>>;
 }
 
 async function openRun(input: { delayMs: number; toInstanceSql: (sql: PSqlSql) => PSqlSql; }): Promise<MeasuredRun> {
@@ -190,16 +216,19 @@ async function openRun(input: { delayMs: number; toInstanceSql: (sql: PSqlSql) =
             outcomes[outcome] = (outcomes[outcome] ?? 0) + 1;
         }
     };
+    const background = new Map<string, PromiseWithResolvers<void>>();
     const cluster = await createReceiptEndCluster({
         delayMs: input.delayMs,
         onAppInboxCommitted: commit,
+        onBackgroundCommitted: (commandId) => background.get(commandId)?.resolve(),
         toInstanceSql: input.toInstanceSql
     });
-    return { cluster, messages, outcomes, commit };
+    return { cluster, messages, outcomes, commit, background };
 }
 
-function newMessage(run: MeasuredRun): MeasuredMessage {
+function newMessage(run: MeasuredRun, dueAt: number | undefined): MeasuredMessage {
     const message: MeasuredMessage = {
+        dueAt,
         opening: {
             originPeerId: 'origin',
             msgId: crypto.randomUUID(),
@@ -221,7 +250,7 @@ function newMessage(run: MeasuredRun): MeasuredMessage {
 
 /** Opens and fully counts messages on the undelayed handle, so only their `end` is left. */
 async function prepareMessages(run: MeasuredRun, count: number): Promise<readonly MeasuredMessage[]> {
-    const messages = Array.from({ length: count }, () => newMessage(run));
+    const messages = Array.from({ length: count }, () => newMessage(run, undefined));
     const { preparation } = run.cluster;
     for (let start = 0; start < messages.length; start += 8) {
         await Promise.all(
@@ -256,11 +285,15 @@ async function endMessage(run: MeasuredRun, variant: Variant, message: MeasuredM
     }
 }
 
-async function runClosedCell(run: MeasuredRun, variant: Variant, cell: MeasuredCell & { kind: 'closed'; }): Promise<void> {
-    const messages = await prepareMessages(run, cell.messages);
-    await markMeasuredSpan(run);
+/** Ends prepared messages back to back from `concurrency` callers; resolves when the last one is committed. */
+async function endPreparedMessages(
+    run: MeasuredRun,
+    variant: Variant,
+    input: { messages: readonly MeasuredMessage[]; concurrency: number; }
+): Promise<void> {
+    const { messages } = input;
     let next = 0;
-    await Promise.all(Array.from({ length: cell.concurrency }, async () => {
+    await Promise.all(Array.from({ length: input.concurrency }, async () => {
         while (next < messages.length) {
             const index = next;
             next += 1;
@@ -270,20 +303,67 @@ async function runClosedCell(run: MeasuredRun, variant: Variant, cell: MeasuredC
     }));
 }
 
+async function runClosedCell(run: MeasuredRun, variant: Variant, cell: MeasuredCell & { kind: 'closed'; }): Promise<void> {
+    const messages = await prepareMessages(run, cell.messages);
+    await markMeasuredSpan(run);
+    await endPreparedMessages(run, variant, { messages, concurrency: cell.concurrency });
+}
+
+/** The background runs from before the first `end` until the last one is committed, or alone for a fixed time. */
+async function runSharedLaneCell(
+    run: MeasuredRun,
+    variant: Variant,
+    cell: MeasuredCell & { kind: 'shared-lane'; }
+): Promise<NonNullable<RepetitionResult['background']>> {
+    const messages = variant === 'background-alone' ? [] : await prepareMessages(run, cell.messages);
+    await markMeasuredSpan(run);
+    const spans: number[] = [];
+    let running = true;
+    const callers = Array.from({ length: cell.backgroundCallers }, async (_unused, caller) => {
+        while (running) {
+            const commandId = crypto.randomUUID();
+            const committed = Promise.withResolvers<void>();
+            run.background.set(commandId, committed);
+            const enqueuedAt = performance.now();
+            await run.cluster.instances[caller % RECEIPT_END_INSTANCE_COUNT]!.appInbox.enqueueBackground(commandId);
+            await committed.promise;
+            run.background.delete(commandId);
+            spans.push(performance.now() - enqueuedAt);
+        }
+    });
+    // The background is at its own steady rate before the first `end` joins it.
+    await sleep(1_000);
+    const measuredFrom = spans.length;
+    const measuredAt = performance.now();
+    await (variant === 'background-alone'
+        ? sleep(BACKGROUND_ALONE_MS)
+        : endPreparedMessages(run, variant, { messages, concurrency: cell.concurrency }));
+    const measured = spans.slice(measuredFrom);
+    const measuredMs = performance.now() - measuredAt;
+    running = false;
+    await Promise.all(callers);
+    return {
+        commandsPerSecond: round2(measured.length / (measuredMs / 1_000)),
+        enqueuedToCommittedMs: summarize(measured)
+    };
+}
+
 async function runPacedCell(run: MeasuredRun, variant: Variant, cell: MeasuredCell & { kind: 'paced'; }): Promise<void> {
     await markMeasuredSpan(run);
     const startedAt = performance.now();
     const inFlight: Promise<void>[] = [];
     for (let index = 0; index < cell.messages; index += 1) {
-        await sleep(Math.max(0, startedAt + index * (1_000 / cell.messagesPerSecond) - performance.now()));
-        inFlight.push(runPacedMessage(run, variant, index));
+        const dueAt = startedAt + index * (1_000 / cell.messagesPerSecond);
+        await sleep(Math.max(0, dueAt - performance.now()));
+        inFlight.push(runPacedMessage(run, variant, { index, dueAt }));
     }
     await Promise.all(inFlight);
 }
 
 /** Admitted on one instance; each recipient's ACK is counted on the instance its index names, as sessions spread. */
-async function runPacedMessage(run: MeasuredRun, variant: Variant, index: number): Promise<void> {
-    const message = newMessage(run);
+async function runPacedMessage(run: MeasuredRun, variant: Variant, arrival: { index: number; dueAt: number; }): Promise<void> {
+    const { index } = arrival;
+    const message = newMessage(run, arrival.dueAt);
     const { instances } = run.cluster;
     expect((await instances[index % RECEIPT_END_INSTANCE_COUNT]!.record.open(message.opening)).right).toBeDefined();
     await Promise.all(RECIPIENTS.map(async (recipientPeerId, recipientIndex) => {
@@ -321,21 +401,29 @@ async function measureRepetition(cell: MeasuredCell, variant: Variant, delayMs: 
     const loadAtStart = loadavg()[0]!;
     const run = await openRun({ delayMs, toInstanceSql: (sql) => sql });
     try {
-        if (variant === 'app-inbox') {
+        // The background needs AppInbox whichever way the messages end; elsewhere a direct `end` runs without it.
+        if (variant === 'app-inbox' || cell.kind === 'shared-lane') {
             run.cluster.instances.forEach(({ appInbox }) => appInbox.start());
         }
         const before = await run.cluster.readRowCounts();
         const startedAt = performance.now();
+        let background: RepetitionResult['background'] = null;
         if (cell.kind === 'closed') {
             await runClosedCell(run, variant, cell);
+        }
+        else if (cell.kind === 'shared-lane') {
+            background = await runSharedLaneCell(run, variant, cell);
         }
         else {
             await runPacedCell(run, variant, cell);
         }
         const finished = [...run.messages.values()];
+        const spans = finished.map(({ decidedAt, committedAt }) => (committedAt ?? NaN) - (decidedAt ?? NaN));
+        const tenth = Math.max(1, Math.floor(finished.length / 10));
         const measuredFrom = Math.min(...finished.map(({ decidedAt }) => decidedAt ?? Infinity));
-        const wallMs = Math.max(...finished.map(({ committedAt }) => committedAt ?? 0)) -
-            (cell.kind === 'closed' ? measuredFrom : startedAt);
+        const wallMs = finished.length === 0
+            ? 0
+            : Math.max(...finished.map(({ committedAt }) => committedAt ?? 0)) - (cell.kind === 'paced' ? startedAt : measuredFrom);
         const { statements, transactions } = run.cluster.counts;
         const after = await run.cluster.readRowCounts();
         return {
@@ -345,14 +433,21 @@ async function measureRepetition(cell: MeasuredCell, variant: Variant, delayMs: 
             run: repetition,
             messages: finished.length,
             wallMs: round2(wallMs),
-            endsPerSecond: round2(finished.length / (wallMs / 1_000)),
-            decidedToCommittedMs: summarize(finished.map(({ decidedAt, committedAt }) => (committedAt ?? NaN) - (decidedAt ?? NaN))),
+            endsPerSecond: finished.length === 0 ? 0 : round2(finished.length / (wallMs / 1_000)),
+            offeredPerSecond: cell.kind === 'paced' ? cell.messagesPerSecond : null,
+            dueToCommittedMs: cell.kind === 'paced'
+                ? summarize(finished.map(({ dueAt, committedAt }) => (committedAt ?? NaN) - (dueAt ?? NaN)))
+                : null,
+            firstTenthP50Ms: summarize(spans.slice(0, tenth)).p50,
+            lastTenthP50Ms: summarize(spans.slice(-tenth)).p50,
+            background,
+            decidedToCommittedMs: summarize(spans),
             callMs: summarize(finished.map(({ callMs }) => callMs ?? NaN)),
-            endCallsPerMessage: round2(finished.reduce((sum, { endCalls }) => sum + endCalls, 0) / finished.length),
+            endCallsPerMessage: round2(finished.reduce((sum, { endCalls }) => sum + endCalls, 0) / Math.max(1, finished.length)),
             outcomes: { ...run.outcomes },
-            statementsPerMessage: round2(statements / finished.length),
-            transactionsPerMessage: round2(transactions / finished.length),
-            roundTripsPerMessage: round2((statements + 2 * transactions) / finished.length),
+            statementsPerMessage: round2(statements / Math.max(1, finished.length)),
+            transactionsPerMessage: round2(transactions / Math.max(1, finished.length)),
+            roundTripsPerMessage: round2((statements + 2 * transactions) / Math.max(1, finished.length)),
             rows: { before, after },
             load: { atStart: round2(loadAtStart), atEnd: round2(loadavg()[0]!) }
         };
@@ -378,6 +473,10 @@ function toRow(result: RepetitionResult): string {
         `${result.endsPerSecond}/s`,
         `decided→committed p50 ${span.p50} p95 ${span.p95} p99 ${span.p99} max ${span.max} ms`,
         `call p50 ${result.callMs.p50} ms`,
+        ...(result.dueToCommittedMs === null ? [] : [`due→committed p50 ${result.dueToCommittedMs.p50} p95 ${result.dueToCommittedMs.p95} ms`]),
+        ...(result.background === null ? [] : [
+            `background ${result.background.commandsPerSecond}/s p50 ${result.background.enqueuedToCommittedMs.p50} p95 ${result.background.enqueuedToCommittedMs.p95} ms`
+        ]),
         `${result.roundTripsPerMessage} round trips/message`,
         `load ${result.load.atStart}→${result.load.atEnd}`
     ].join(' | ');
