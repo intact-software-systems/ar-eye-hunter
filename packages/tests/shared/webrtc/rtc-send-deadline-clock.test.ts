@@ -21,12 +21,14 @@ let runtime: NativeRtcRuntime;
 let channel: QRtcDataChannel;
 let peer: QRtcPeerConnection;
 let isServerClockCalibrated: boolean;
+let onServerClockRead: () => void;
 
 beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(SERVER_START_EPOCH_MS);
     runtime = installNativeRtcRuntime();
     isServerClockCalibrated = true;
+    onServerClockRead = () => {};
 });
 
 afterEach(async () => {
@@ -139,7 +141,101 @@ describe('RTC send deadline clock', () => {
 
         expect(outcomes).toEqual(['closed']);
         expect(native.sent).toEqual(['no deadline']);
+        expect(channel.readHealth().counters.droppedStale).toBe(0);
     });
+
+    it('closes a waiting send once at its deadline when the server time was lost meanwhile, and arms nothing more', async () => {
+        const { native, readServerEpochMs } = await openChannel();
+        const outcomes: string[] = [];
+        const idleTimerCount = vi.getTimerCount();
+        native.bufferedAmount = 10;
+        channel.sendRaw('waiting', {
+            expiresAtEpochMs: readServerEpochMs() + LIFETIME_MS,
+            onSettled: ({ status }) => {
+                outcomes.push(status);
+            }
+        });
+        expect(vi.getTimerCount()).toBe(idleTimerCount + 1);
+
+        isServerClockCalibrated = false;
+        await vi.advanceTimersByTimeAsync(LIFETIME_MS - 1);
+        expect(outcomes).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1);
+
+        expect(outcomes).toEqual(['closed']);
+        expect(vi.getTimerCount()).toBe(idleTimerCount);
+    });
+
+    it.each([
+        { limit: 'maxAgeMs', invalid: { maxAgeMs: Number.NaN } },
+        { limit: 'creation time', invalid: { maxAgeMs: 100, now: () => Number.NaN } },
+        { limit: 'deadline', invalid: { expiresAtEpochMs: Number.NaN } }
+    ])('ends a waiting send by its timer while one whose $limit is not a number waits beside it', async ({ invalid }) => {
+        const { native, readServerEpochMs } = await openChannel();
+        const outcomes: string[] = [];
+        native.bufferedAmount = 10;
+        channel.sendRaw('invalid', invalid);
+        channel.sendRaw('waiting', {
+            expiresAtEpochMs: readServerEpochMs() + LIFETIME_MS,
+            onSettled: ({ status }) => {
+                outcomes.push(status);
+            }
+        });
+
+        await vi.advanceTimersByTimeAsync(LIFETIME_MS);
+
+        expect(outcomes).toEqual(['expired']);
+        expect(channel.readHealth().counters.droppedStale).toBe(1);
+    });
+
+    // Reading a server clock that has ended can close the connection, and its channels, before the read returns.
+    it('settles a send once when reading the server time closes the channel', async () => {
+        const { native, readServerEpochMs } = await openChannel();
+        const outcomes: string[] = [];
+        const idleTimerCount = vi.getTimerCount();
+        const expiresAtEpochMs = readServerEpochMs() + LIFETIME_MS;
+        onServerClockRead = () => channel.reset();
+
+        const result = channel.sendRaw('closing', {
+            expiresAtEpochMs,
+            onSettled: ({ status }) => {
+                outcomes.push(status);
+            }
+        });
+        await vi.advanceTimersByTimeAsync(LIFETIME_MS);
+
+        expect(result.status).toBe('closed');
+        expect(outcomes).toEqual(['closed']);
+        expect(native.sent).toEqual([]);
+        expect(vi.getTimerCount()).toBe(idleTimerCount);
+    });
+
+    it.each(['timer', 'drain'] as const)(
+        'settles a waiting send once when reading the server time at its %s closes the channel',
+        async (trigger) => {
+            const { native, readServerEpochMs } = await openChannel();
+            const outcomes: string[] = [];
+            const idleTimerCount = vi.getTimerCount();
+            native.bufferedAmount = 10;
+            channel.sendRaw('waiting', {
+                expiresAtEpochMs: readServerEpochMs() + LIFETIME_MS,
+                onSettled: ({ status }) => {
+                    outcomes.push(status);
+                }
+            });
+            onServerClockRead = () => channel.reset();
+
+            if (trigger === 'drain') {
+                native.bufferedAmount = 0;
+                await native.drain();
+            }
+            await vi.advanceTimersByTimeAsync(LIFETIME_MS);
+
+            expect(outcomes).toEqual(['closed']);
+            expect(native.sent).toEqual([]);
+            expect(vi.getTimerCount()).toBe(idleTimerCount);
+        }
+    );
 });
 
 /** Moves the device's wall clock only: timers and the server's time go on as before. */
@@ -162,7 +258,10 @@ async function openChannel() {
     channel = new QRtcDataChannel(peer, {
         faultPort: createPassThroughTransportFaultPort(),
         clocks: {
-            readServerExpiryEpochMs: () => isServerClockCalibrated ? readServerEpochMs() : undefined,
+            readServerExpiryEpochMs: () => {
+                onServerClockRead();
+                return isServerClockCalibrated ? readServerEpochMs() : undefined;
+            },
             readDeviceEpochMs: () => Date.now()
         },
         peerId: 'peer',

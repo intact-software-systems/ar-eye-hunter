@@ -19,6 +19,12 @@ interface Delivery {
 
 type NoticeStrategy = 'rtc' | 'rtc-with-ws-fallback';
 
+interface NoticeInput {
+    readonly marker: string;
+    readonly strategy: NoticeStrategy;
+    readonly ttlMs: number;
+}
+
 interface OpenMemberInput {
     readonly page: Page;
     readonly user: FullStackUser;
@@ -41,7 +47,10 @@ const pageUrl = '/@fs' + fileURLToPath(new URL('../../../examples/room-scoreboar
 const MESSAGE_TTL_MS = 5_000;
 /** More than the lifetime, so a deadline judged by the skewed clock has passed before the first send. */
 const SKEW_MS = 6_000;
-/** More than the 15 s for which a replaced room layout stays routable. */
+/**
+ * More than both windows of a replaced room layout: a sender still forwards over it for 7.5 s, half of the 15 s for which
+ * a receiver still admits it.
+ */
 const OVERLAP_SKEW_MS = 20_000;
 /** A tree of three members with at most two neighbors each is a path: one end's message reaches the other by a relay. */
 const PATH_TOPOLOGY = { topologyKind: 'tree', degreeLimit: 2, meshParamK: 1 } as const;
@@ -65,10 +74,23 @@ test('a device clock that is wrong by more than a message lifetime loses no RTC 
         // The room must first have settled on its default full mesh, or a half-joined room would pass for the path.
         await waitForNeighborCounts(members, [2, 2, 2]);
         await setSkew(members, -OVERLAP_SKEW_MS);
+        // Each end of the path sends from its own page as it adopts the path, well inside the time it still forwards.
+        await Promise.all(
+            members.map((member) =>
+                member.evaluate(({ sendOnceReshaped }, input) => sendOnceReshaped(input), {
+                    marker: 'overlap',
+                    strategy: 'rtc' as const,
+                    ttlMs: MESSAGE_TTL_MS
+                })
+            )
+        );
         await owner.evaluate(({ shapeRoom }, topology) => shapeRoom(topology), PATH_TOPOLOGY);
         const path = toRoomPath(members, await waitForNeighborCounts(members, [1, 1, 2]));
-        // For a while after the reshape a sender still sends over the replaced full mesh as well.
-        expect(await sendNotice(path, 'overlap', 'rtc')).toEqual({ state: 'acknowledged', rtcHops: 2 });
+        // Two hops: the path's one neighbor, and the other end over the full mesh the path replaced.
+        for (const end of [path.sender, path.farRecipient]) {
+            expect(await end.evaluate(({ readReshapeOutcome }) => readReshapeOutcome()))
+                .toEqual({ state: 'acknowledged', rtcHops: 2 });
+        }
         await setSkew(members, 0);
         await expect.poll(
             () => sendNotice(path, 'control', 'rtc'),
@@ -149,8 +171,9 @@ function toRoomPath(members: readonly Member[], neighborCounts: readonly number[
 }
 
 async function openMember({ page, user, roomRef, createsRoom }: OpenMemberInput) {
-    await page.addInitScript(() => {
-        window.deviceClockSkewMs = 0;
+    // The page loads, signs in, connects and joins on a clock that is already wrong.
+    await page.addInitScript((skewMs) => {
+        window.deviceClockSkewMs = skewMs;
         const SystemDate = Date;
         const readDeviceEpochMs = () => SystemDate.now() + window.deviceClockSkewMs;
         globalThis.Date = new Proxy(SystemDate, {
@@ -158,7 +181,7 @@ async function openMember({ page, user, roomRef, createsRoom }: OpenMemberInput)
                 Reflect.construct(target, values.length > 0 ? values : [readDeviceEpochMs()]),
             get: (target, key) => key === 'now' ? readDeviceEpochMs : Reflect.get(target, key)
         });
-    });
+    }, SKEW_MS);
     await page.goto(pageUrl);
     return await page.evaluateHandle(async ({ packagesUrl, roomRef, createsRoom, apiBaseUrl, username, password }) => {
         const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(
@@ -188,18 +211,31 @@ async function openMember({ page, user, roomRef, createsRoom }: OpenMemberInput)
             await rallar.rooms.join(roomRef);
         }
         const lane = rallar.realtime.room({ roomRef });
+        const readNeighborCounts = () => {
+            const { desiredPeerIds, readyPeerIds } = lane.status().rtc;
+            return { desired: desiredPeerIds.length, ready: readyPeerIds.length };
+        };
+        const send = async ({ marker, strategy, ttlMs }: NoticeInput) => {
+            const handle = await notices.send(marker, { strategy, ttlMs, ack: 'all-logical-recipients' });
+            const outcome = await handle.wait({ timeoutMs: ttlMs * 2 });
+            const { state, evidence } = outcome.lifecycle;
+            return { state, rtcHops: evidence.rtcHopAcceptance?.acceptedPeerIds.length };
+        };
+        let reshapeOutcome: ReturnType<typeof send> | undefined;
         return {
             deliveries,
-            readNeighborCounts() {
-                const { desiredPeerIds, readyPeerIds } = lane.status().rtc;
-                return { desired: desiredPeerIds.length, ready: readyPeerIds.length };
+            readNeighborCounts,
+            send,
+            /** Sends as soon as this page's own accepted layout leaves it one neighbor. The path's middle never sends. */
+            sendOnceReshaped(input: NoticeInput): void {
+                const timer = setInterval(() => {
+                    if (readNeighborCounts().desired === 1) {
+                        clearInterval(timer);
+                        reshapeOutcome = send(input);
+                    }
+                }, 20);
             },
-            async send({ marker, strategy, ttlMs }: { marker: string; strategy: NoticeStrategy; ttlMs: number; }) {
-                const handle = await notices.send(marker, { strategy, ttlMs, ack: 'all-logical-recipients' });
-                const outcome = await handle.wait({ timeoutMs: ttlMs * 2 });
-                const { state, evidence } = outcome.lifecycle;
-                return { state, rtcHops: evidence.rtcHopAcceptance?.acceptedPeerIds.length };
-            },
+            readReshapeOutcome: () => reshapeOutcome,
             async shapeRoom(topology: object): Promise<void> {
                 const response = await fetch(
                     `${apiBaseUrl}/api/state/apps/${roomRef.applicationId}/workspaces/${roomRef.workspaceId}` +

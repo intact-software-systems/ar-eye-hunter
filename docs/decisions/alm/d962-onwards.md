@@ -7658,8 +7658,15 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Also corrected here, the same mixing of clocks: a replaced room layout is dated by the server's
   clock, which its overlap was already judged by (a device 20 s off lost the overlap whole, in
   Chromium); and `messages.readUsage()` reads the session's memory bound at the server's time (on a
-  fast device the read released admissions that were still held). Other comparisons the search
-  found, in the games and on the server, are listed in the pull request and not changed.
+  fast device the read released admissions that were still held). A replaced layout is dated no
+  earlier than the one recorded before it, since the earliest server time can step back with a less
+  precise sample; the older layout so keeps its open overlap.
+- Not corrected here: a player whose device is ahead by more than what is left of the presence lease
+  (120 s by default) can still go silent in a game match, because the match judges the lease by the
+  device's clock. That gets its own pull request. The other comparisons the search found, in the
+  games and on the server, are listed in the pull request.
+- Unchanged: the page's cached room snapshots live 60 s of elapsed device time, so a device clock
+  that jumps ahead by more than 60 s expires them at once.
 - Code and tests: `packages/shared/webrtc/qrtc-data-channel.ts` (`QRtcDataChannel.Clocks`),
   `packages/shared/webrtc/rtc-data-channel-send-queue.ts`,
   `packages/shared/webrtc/rtc-send-rejection.ts`,

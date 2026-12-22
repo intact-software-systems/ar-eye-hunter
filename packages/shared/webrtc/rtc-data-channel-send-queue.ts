@@ -199,7 +199,10 @@ function computeQueuedSendRejection<TPayload>(
         : undefined;
 }
 
-/** A deadline that no server time can judge is due at once: its send is refused when it is judged. */
+/**
+ * A deadline that no server time can judge is due at once: its send is refused when it is judged. A limit that is not a
+ * finite number is never due, so it cannot hide the limits of the sends beside it.
+ */
 function computeExpiryDelayMs<TPayload>(
     queued: RtcDataChannelSendQueue.QueuedSend<TPayload>,
     times: RtcDataChannelSendQueue.Times
@@ -210,5 +213,5 @@ function computeExpiryDelayMs<TPayload>(
     const deadlineDelayMs = queued.expiresAtEpochMs === undefined
         ? Infinity
         : queued.expiresAtEpochMs - (times.serverExpiryEpochMs ?? queued.expiresAtEpochMs);
-    return Math.min(ageDelayMs, deadlineDelayMs);
+    return Math.min(...[ageDelayMs, deadlineDelayMs].filter(Number.isFinite));
 }

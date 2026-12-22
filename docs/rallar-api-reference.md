@@ -1092,6 +1092,13 @@ track no receipt unless the send states `ack` (or `qos.ack`); without one,
 `qos: { durability: { algo: 'local-outbox' } }`, or to a checkpointed memory
 send with `qos: { durability: { algo: 'local-checkpoint' } }`.
 
+A message's deadline (`ttlMs`, or the default lifetime) is a time on the server's
+clock, which the page keeps by its own calibration, so a device whose clock is
+wrong neither shortens nor prolongs it. It is judged by the latest time it can be
+on the server, so a send loses the uncertainty of that calibration from its
+lifetime. Without a calibrated server time, an RTC send that has a deadline is
+refused, not called expired (D1166).
+
 A room send's `contextId` is its room id, which is also its default. The
 browser refuses a room send whose `contextId` names anything else at the call,
 on every strategy and on both lanes: `send()` throws one `$.contextId` issue,
@@ -2043,10 +2050,6 @@ gets its answer as a separate reply message, correlated by id.
   `timeout` leaves the request alive and claims no failure; the first `timeout`
   ends every wait of that request, and later waits read `timeout` at once.
   `aborted` ends only its own wait.
-  The deadline is a time on the server's clock, which the page keeps by its own
-  calibration, so a device whose clock is wrong neither shortens nor prolongs it.
-  It is judged by the latest time it can be on the server, so a send loses the
-  uncertainty of that calibration from its lifetime (D1166).
 - **`undelivered`.** The request is terminal in a state other than `acknowledged`
   (`rejected`, `failed`, `expired`, `superseded`, `cancelled`, `unobservable`), so
   no reply can arrive through this observation; `transport-accepted` counts as

@@ -1110,7 +1110,9 @@ export class QRtcDataChannel {
         queued: RtcDataChannelSendQueue.QueuedSend<RtcQueuedPayload>,
         rejection: RtcSendRejection
     ): void {
-        this.counters.droppedStale += 1;
+        if (rejection.status === 'expired') {
+            this.counters.droppedStale += 1;
+        }
         this.settleQueuedSend(queued, { ...rejection, submissionAttempted: false });
     }
 
