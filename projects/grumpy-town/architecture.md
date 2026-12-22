@@ -70,8 +70,7 @@ Only an owner or admin appoints the first host of a town (D1164). Once an appoin
 recorded and its 500 ms reconnect window has passed, any present non-spectator may claim the role,
 the returning host included, whether or not an owner is online; the match continues under whoever
 claims it (D1156). An application heartbeat timeout is not permission to bypass this policy.
-The server currently appoints the authenticated requesting session; do not assume
-the UI can assign an arbitrary peer through a nonexistent API.
+A claim appoints the requesting session; an owner or admin may also appoint another present member.
 
 Candidate scoring cannot grant authority. A selected eligible candidate must
 successfully appoint through Rallar, and peers must observe that appointment.
@@ -221,7 +220,7 @@ draw calls, transparent overdraw, checkpoint memory and network envelopes separa
 
 Start with two real authenticated clients, then four mixed devices. Test
 150 ms RTT/30 ms jitter/1% loss, stale input, duplicate dash/rescue, host close,
-phone background, simultaneous candidates, online-owner eligibility blockage,
+phone background, simultaneous candidates, a claim while an owner stays online,
 stale old-host outputs, checkpoint gaps, rescue during handover, timer pause,
 multiple winners and rematch. Confirm independent clients agree after recovery.
 
