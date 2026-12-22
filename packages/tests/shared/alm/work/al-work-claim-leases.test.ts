@@ -598,6 +598,18 @@ describe('the live claims of a work loop', () => {
         }
     );
 
+    it('writes no release when every finished claim a renewal left out reads back as no longer held', async () => {
+        const run = startClaimLeases({ answers: [] });
+        const release = { claim: toTestClaim('a', LEASE_MS), outcome: { status: 'completed' } } as const;
+        run.hold([release.claim]);
+        run.claims.owe(release);
+
+        await run.timers.advance(HALF_LEASE_MS);
+
+        expect({ renewals: run.renewals.length, releases: run.releases, lost: run.claims.takeLostCount() })
+            .toEqual({ renewals: 1, releases: [], lost: 1 });
+    });
+
     it('renews a claim while its lease ends within the hold ceiling, and lets it lapse at the renewal past it', async () => {
         const leases = startClaimLeases({ answers: Array<ClaimLeasesAnswer>(2 * AL_WORK_CLAIM_HOLD_CEILING_MS / LEASE_MS).fill('renew') });
         const claim = toTestClaim('a', LEASE_MS);

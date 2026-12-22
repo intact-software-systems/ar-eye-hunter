@@ -171,6 +171,30 @@ describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past it
             .toEqual({ writes: ['55.0:a,b', '55.0:e', '55.0:y'], completed: 4, lost: 0 });
     });
 
+    it('releases a claim the renewal was refused for its row\'s end without waiting for the release of the claims past their ceiling, and counts the time both writes share once', async () => {
+        const harness = await start({ a: FINISHED_ROW, b: HELD_ROW });
+        const batch = harness.runBatch();
+        await harness.running('b');
+        await harness.advanceTo(49_000);
+        await harness.expedite('e', { held: false, answer: 'completed', expiresAfterMs: 67_000 });
+        await harness.expedite('y', HELD_ROW);
+        await harness.advanceTo(50_000);
+        await harness.finish('b');
+        await harness.running('y');
+        const openReleases = harness.holdReleases();
+
+        const advancing = harness.advanceTo(55_000);
+        await vi.waitFor(() => expect(harness.releaseWrites).toEqual(['55.0:a,b', '55.0:e']), { interval: 1 });
+        openReleases();
+        await advancing;
+        await harness.finish('y');
+        const ended = await batch;
+
+        // The write of a and b runs from 55.000 s to 55.014 s and that of e from 55.007 s to 55.014 s; the batch's own takes 7 ms.
+        expect({ e: await harness.readStatus('e'), completed: ended.completedCount, lost: ended.lostClaimCount, releaseDurationMs: ended.releaseDurationMs })
+            .toEqual({ e: 'COMPLETED', completed: 4, lost: 0, releaseDurationMs: 3 * LAPSE_RELEASE_WRITE_MS });
+    });
+
     it('reads a refused claim\'s row again a tenth of the lease after a read the store did not answer, and loses nothing', async () => {
         const failures = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         onTestFinished(() => failures.mockRestore());
@@ -304,7 +328,7 @@ describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past it
             .toEqual({ a: 'COMPLETED', writes: ['55.0:rejected:a', '55.0:a'], completed: 1, lost: 1 });
     });
 
-    it('ends the batch only once a release in flight at the lapse has landed, and writes that release once', async () => {
+    it('ends the batch only once a release in flight at the lapse has landed, and writes and times that release once', async () => {
         const harness = await start({ a: FINISHED_ROW, b: HELD_ROW });
         const batch = harness.runBatch();
         await harness.running('b');
@@ -317,6 +341,7 @@ describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past it
         // timer, so one turn of the event loop runs all of it.
         await new Promise((resolve) => setImmediate(resolve));
         const whileWriting = { ended: harness.batches.length, writes: [...harness.releaseWrites] };
+        harness.skip(100);
         openReleases();
         await advancing;
         const ended = await batch;
@@ -326,9 +351,17 @@ describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past it
             a: await harness.readStatus('a'),
             writes: harness.releaseWrites,
             completed: ended.completedCount,
-            lost: ended.lostClaimCount
-        })
-            .toEqual({ whileWriting: { ended: 0, writes: ['55.0:a'] }, a: 'COMPLETED', writes: ['55.0:a'], completed: 1, lost: 1 });
+            lost: ended.lostClaimCount,
+            releaseDurationMs: ended.releaseDurationMs
+        }).toEqual({
+            whileWriting: { ended: 0, writes: ['55.0:a'] },
+            a: 'COMPLETED',
+            writes: ['55.0:a'],
+            completed: 1,
+            lost: 1,
+            // The batch waited 100 ms for the release in flight, which counts once.
+            releaseDurationMs: LAPSE_RELEASE_WRITE_MS + 100
+        });
     });
 
     it('releases a finished claim that answered retry for its retry, which another owner may then claim while the batch runs on', async () => {

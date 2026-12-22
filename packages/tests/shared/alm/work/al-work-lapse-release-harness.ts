@@ -197,6 +197,8 @@ function toLapseReleaseControls(
         holdReleases: () => {
             const held = Promise.withResolvers<void>();
             state.releaseGate = held.promise;
+            // A case that fails while it holds the writes must not leave the loop's disposal waiting for them.
+            onTestFinished(() => held.resolve());
             return () => held.resolve();
         },
         holdRenewalAnswers: () => {
