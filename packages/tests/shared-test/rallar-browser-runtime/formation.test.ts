@@ -562,6 +562,7 @@ it('forwards changes, layout events and room status as diagnostics', () => {
         'rallar.browser.formation.changed',
         'rallar.browser.formation.layout',
         'rallar.browser.formation.layout-timing',
+        'rallar.browser.formation.room-status',
         'rallar.browser.formation.room-status'
     ]);
 });
