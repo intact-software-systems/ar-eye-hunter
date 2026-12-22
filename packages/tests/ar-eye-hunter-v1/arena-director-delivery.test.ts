@@ -582,6 +582,43 @@ describe('arena match lifecycle delivery', () => {
         });
     });
 
+    it('asks for a reconnection, not a refresh, when a rematch click finds no server time to prove presence by', async () => {
+        await renderDirector(arena, createMatchFixture(Date.now() - 62_000).ended);
+        mockRallar.deadlineAfter.mockReturnValue(undefined);
+        await act(async () => {
+            await expect(arena.current?.setRematchReady(true)).rejects.toThrow('Reconnect to the arena, then try Play again.');
+        });
+        expect(mockMatch.sendIntent.mock.calls).toEqual([]);
+    });
+
+    it('neither accepts nor refuses a rematch command while the director holds no server time', async () => {
+        const now = Date.now();
+        const ended = createMatchFixture(now - 62_000).ended;
+        await renderDirector(arena, ended);
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+        const shown = arena.current?.arenaSnapshot;
+        mockMatch.publishEvent.mockClear();
+        mockMatch.publishSnapshot.mockClear();
+        mockRallar.deadlineAfter.mockReturnValue(undefined);
+        await act(async () => {
+            await config?.onIntent?.(directorEnvelope({
+                protocol: 'ar-eye-hunter.v1',
+                kind: 'match-rematch-intent',
+                command: {
+                    kind: 'ready',
+                    ready: true,
+                    sessionId: session.sessionId,
+                    completedGameId: ended.match!.matchId,
+                    settingsKey: 'duration:60000:0',
+                    participationKey: 'any'
+                }
+            }, now));
+        });
+        expect(arena.current?.arenaSnapshot).toBe(shown);
+        expect(mockMatch.publishEvent.mock.calls).toEqual([]);
+        expect(mockMatch.publishSnapshot.mock.calls).toEqual([]);
+    });
+
     it('reports a nonthrowing rematch delivery failure instead of presenting it as sent', async () => {
         const now = Date.now();
         await renderDirector(arena, createMatchFixture(now - 62_000).ended);

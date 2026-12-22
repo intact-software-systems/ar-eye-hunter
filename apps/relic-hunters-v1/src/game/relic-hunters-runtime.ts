@@ -1,5 +1,3 @@
-import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
-import { startScheduledGameplay } from '@shared-web/browser/rooms/sessions/start-scheduled-gameplay.ts';
 import {
     decodeRelicSnapshotPayload,
     hasUnfinishedRelicParticipation,
@@ -29,8 +27,10 @@ import type { RallarRoomDirectory } from '@shared-web/browser/rooms/directory/ra
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { RallarRoomMove } from '@shared-web/browser/rooms/move/rallar-room-move.ts';
 import type { RallarRecentRooms } from '@shared-web/browser/rooms/recent-rooms/rallar-recent-rooms.ts';
+import { startScheduledGameplay } from '@shared-web/browser/rooms/sessions/start-scheduled-gameplay.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
+import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupJoinMode, GroupSnapshot } from '@shared/api/group-types.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import type { RallarGameAuthorityClientStatus } from '@shared/rallar-game/mod.ts';
@@ -54,6 +54,7 @@ import {
 } from './relic-snapshot-ordering.ts';
 import { createRelicRoomName } from './runtime/create-relic-room-name.ts';
 import { deliverRelicCommand } from './runtime/deliver-relic-command.ts';
+import type { RelicServerClock } from './runtime/read-relic-round-clock.ts';
 import {
     createRelicRematchDraft,
     type RelicCommandDraft,
@@ -94,6 +95,7 @@ export namespace RelicHuntersRuntime {
         readonly recentRooms: RallarRecentRooms;
         readonly directory: RallarRoomDirectory;
         readonly timers: Timers;
+        readonly serverClock: RelicServerClock;
         restoreSession(): AuthSession | undefined;
         start(options: RallarStartOptions): Promise<Pick<RallarStartResult, 'session' | 'connected' | 'roomState'>>;
         subscriptions(): RallarSubscriptionScope;
@@ -129,6 +131,7 @@ export namespace RelicHuntersRuntime {
         readonly roomMove: RallarRoomMove;
         readonly roomEntry: RallarRoomEntry;
         readonly recentRooms: RallarRecentRooms;
+        readonly serverClock: RelicServerClock;
         readonly participation: 'player' | 'spectator' | undefined;
         readonly onlinePlayerCount: number;
         readonly session: AuthSession | undefined;
@@ -208,6 +211,7 @@ export class RelicHuntersRuntime {
         this.admission = new RelicExpeditionParticipation(deps);
         this.roundRepair = new RelicRoundDeadlineRepair({
             timers: deps.timers,
+            serverClock: deps.serverClock,
             refresh: () => this.hydrateRoom('timeout-repair')
         }, { intervalMs: SNAPSHOT_REPAIR_INTERVAL_MS });
         const session = deps.restoreSession();
@@ -215,6 +219,7 @@ export class RelicHuntersRuntime {
             roomMove: deps.roomMove,
             roomEntry: deps.roomEntry,
             recentRooms: deps.recentRooms,
+            serverClock: deps.serverClock,
             session,
             playerId: session?.sessionId,
             connectionState: session ? 'connecting' : 'signed-out',
@@ -1151,7 +1156,7 @@ export class RelicHuntersRuntime {
             snapshot: this.connection.snapshot,
             room: this.deps.roomState().currentRoom,
             sessionId: this.connection.session?.sessionId,
-            now: this.deps.timers.nowMs(),
+            serverClock: this.deps.serverClock,
             request: input
         });
         return draft ? this.sendCommand(draft) : Promise.resolve();
@@ -1180,8 +1185,14 @@ export class RelicHuntersRuntime {
             if (input.kind === 'start-expedition') {
                 const room = this.deps.roomState().currentRoom;
                 if (room && readGroupSessionSchedule(room.group.metadata)?.liveStandby) {
-                    await startScheduledGameplay({ room: room.group, session: attempt.session, isCurrent: () => this.current(attempt, true) });
-                    if (!this.current(attempt, true)) return;
+                    await startScheduledGameplay({
+                        room: room.group,
+                        session: attempt.session,
+                        isCurrent: () => this.current(attempt, true)
+                    });
+                    if (!this.current(attempt, true)) {
+                        return;
+                    }
                 }
             }
             const outcome = await deliverRelicCommand({

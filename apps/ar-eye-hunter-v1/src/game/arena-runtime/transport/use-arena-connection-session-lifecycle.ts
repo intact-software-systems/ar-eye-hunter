@@ -17,7 +17,7 @@ import type {
     DirectorAttemptSource,
     DirectorAttemptState
 } from '../arena-connection-contracts.ts';
-import { isArenaPlayerSession, isCurrentArenaSpectator } from '../arena-participation.ts';
+import { isCurrentArenaSpectator, keepsArenaPlayerSession } from '../arena-participation.ts';
 import { arenaRecentRooms, arenaRoomEntry } from '../arena-room-entry.ts';
 
 interface ArenaConnectionSessionLifecycleInput {
@@ -143,7 +143,7 @@ function startArenaSessionSubscriptions(input: ArenaConnectionSessionLifecycleIn
                 const snapshot = input.arenaSnapshotRef.current;
                 if (snapshot) {
                     const players = snapshot.players.filter((player) =>
-                        isArenaPlayerSession(state.currentRoom, player.sessionId, input.nowMs())
+                        keepsArenaPlayerSession(state.currentRoom, player.sessionId)
                     );
                     if (players.length !== snapshot.players.length) {
                         const next = { ...snapshot, players };
@@ -152,9 +152,7 @@ function startArenaSessionSubscriptions(input: ArenaConnectionSessionLifecycleIn
                 }
                 input.setRemotePlayers((previous) =>
                     new Map(
-                        [...previous].filter(([sessionId]) =>
-                            isArenaPlayerSession(state.currentRoom, sessionId, input.nowMs())
-                        )
+                        [...previous].filter(([sessionId]) => keepsArenaPlayerSession(state.currentRoom, sessionId))
                     )
                 );
                 input.setRooms(state.rooms);

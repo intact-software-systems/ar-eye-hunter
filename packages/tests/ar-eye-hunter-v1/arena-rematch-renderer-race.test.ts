@@ -88,7 +88,7 @@ function isReady(state: ArenaSimulationState | ArenaSnapshot | undefined): boole
 describe('accepted rematch state across renderer publication', () => {
     it('adopts an accepted cancellation at the same revision as an independent renderer advance', () => {
         const base = readyMatch();
-        const scene = new ArenaSceneState(base);
+        const scene = new ArenaSceneState(base, { compareDeadline: () => 'before' });
         const local = { roomId: 'arena-1', sessionId: session.sessionId, epoch: 1, local: true, fresh: true, freshUntilEpochMs: Infinity };
         scene.reconcile({ snapshot: snapshot(base), authority: local });
         const predicted = spawnWeaponPickup(base, 62_000);
@@ -147,7 +147,7 @@ describe('accepted rematch state across renderer publication', () => {
         await act(async () => {
             arena.current!.publishArenaSnapshot(observed, undefined);
         });
-        const scene = new ArenaSceneState(base);
+        const scene = new ArenaSceneState(base, { compareDeadline: () => 'before' });
         const local = { roomId: 'arena-1', sessionId: session.sessionId, epoch: 1, local: true, fresh: true, freshUntilEpochMs: Infinity };
         scene.reconcile({ snapshot: observed, authority: local });
         const first = snapshot(spawnWeaponPickup(base, 62_000));

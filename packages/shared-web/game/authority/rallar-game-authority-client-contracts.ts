@@ -15,7 +15,7 @@ import type {
 
 export type RallarGameAuthorityClientRallarFacade = Pick<
     RallarFacade,
-    'session' | 'subscriptions' | 'rooms' | 'messages' | 'rtc'
+    'deadlineAfter' | 'session' | 'subscriptions' | 'rooms' | 'messages' | 'rtc'
 >;
 
 export interface RallarGameAuthorityPeerAssistOptions<TSnapshot> {

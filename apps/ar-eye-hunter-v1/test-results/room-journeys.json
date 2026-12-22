@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "application": "ar-eye-hunter",
+  "environment": "local-api-memory-built-spa-chromium",
+  "sourceRevision": null,
+  "workers": 1,
+  "runStatus": "passed",
+  "observations": [],
+  "issues": []
+}

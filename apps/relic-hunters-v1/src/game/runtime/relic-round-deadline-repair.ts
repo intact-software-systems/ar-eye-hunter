@@ -2,6 +2,8 @@ import type { RelicPublicSnapshot } from '@relic-hunters/mod.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
+import { readRelicRoundDeadline, type RelicServerClock } from './read-relic-round-clock.ts';
+
 interface RelicRoundRepair {
     readonly key: string;
     readonly deadlineEpochMs: number;
@@ -10,6 +12,7 @@ interface RelicRoundRepair {
 export namespace RelicRoundDeadlineRepair {
     export interface Dependencies {
         readonly timers: Timers;
+        readonly serverClock: Pick<RelicServerClock, 'deadlineAfter'>;
         refresh(): Promise<void>;
     }
     export interface Config {
@@ -40,10 +43,12 @@ export class RelicRoundDeadlineRepair {
             return;
         }
         this.key = repair.key;
-        this.cancelDeadline = this.dependencies.timers.schedule(
-            () => this.start(),
-            Math.max(0, repair.deadlineEpochMs - this.dependencies.timers.nowMs())
-        );
+        // Without a server time the round may have just begun, so the first refresh waits its whole length.
+        const serverEpochMs = this.dependencies.serverClock.deadlineAfter(0);
+        const waitMs = serverEpochMs === undefined
+            ? snapshot.roundTimeLimitMs
+            : Math.max(0, repair.deadlineEpochMs - serverEpochMs);
+        this.cancelDeadline = this.dependencies.timers.schedule(() => this.start(), waitMs);
     }
 
     clear(): void {
@@ -65,7 +70,8 @@ export class RelicRoundDeadlineRepair {
 }
 
 function timedOutRoundRepair(snapshot: RelicPublicSnapshot): RelicRoundRepair | undefined {
-    if (snapshot.phase !== 'planning' || snapshot.roundStartedAtEpochMs === undefined) {
+    const deadlineEpochMs = readRelicRoundDeadline(snapshot);
+    if (deadlineEpochMs === undefined) {
         return undefined;
     }
     const active = snapshot.players.filter((player) => !player.escaped && !player.defeated).length;
@@ -73,7 +79,6 @@ function timedOutRoundRepair(snapshot: RelicPublicSnapshot): RelicRoundRepair | 
     if (active === 0 || submitted >= active) {
         return undefined;
     }
-    const deadlineEpochMs = snapshot.roundStartedAtEpochMs + snapshot.roundTimeLimitMs;
     return {
         key: [snapshot.roomId, snapshot.createdAtEpochMs, snapshot.round, deadlineEpochMs, active, submitted].join(':'),
         deadlineEpochMs

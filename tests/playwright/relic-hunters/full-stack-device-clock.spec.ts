@@ -1,32 +1,57 @@
-import { expect } from '@playwright/test';
-import { roomBrowserTest } from '../room-browser-fixture.ts';
+import { expect, type Page } from '@playwright/test';
+import { roomBrowserTest, setDeviceClockAhead } from '../room-browser-fixture.ts';
 import { joinRelicHuntersWithKeeper } from '../room-player-journey.ts';
 import { registerRelicHunter, waitForExpeditionScene } from './relic-browser-room-workflow.ts';
 
-for (const skewMs of [0, 61_000, 130_000]) {
-    roomBrowserTest(
-        `a hunter whose device clock is ${skewMs / 1000} s fast plays a round`,
-        async ({ page: host, guest }) => {
-            await guest.addInitScript((offsetMs) => {
-                const systemNow = Date.now;
-                Date.now = () => systemNow() + offsetMs;
-            }, skewMs);
-            await registerRelicHunter(host, 'clock-keeper');
-            await host.getByRole('button', { name: 'New unlisted room', exact: true }).click();
-            await waitForExpeditionScene(host);
-            const roomId = readRoomId(await host.getByLabel('Room link', { exact: true }).inputValue());
-            await registerRelicHunter(guest, 'clock-hunter');
-            await guest.getByLabel('Room reference', { exact: true }).fill(roomId);
-            await guest.getByRole('button', { name: 'Enter room', exact: true }).click();
-            await waitForExpeditionScene(guest);
-            await joinRelicHuntersWithKeeper(host, guest);
-            await host.locator('.lobby-begin-btn').click();
-            await expect(guest.getByRole('button', { name: 'Submit Plan' })).toBeEnabled();
-            await host.getByRole('button', { name: 'Submit Plan' }).click();
-            await guest.getByRole('button', { name: 'Submit Plan' }).click();
-            await expect(guest.getByRole('region', { name: 'Round review', exact: true })).toBeVisible();
+roomBrowserTest('a hunter whose device clock is 130 s fast plays a round', async ({ page: host, guest }) => {
+    await setDeviceClockAhead(guest, 130_000);
+    await beginExpedition(host, guest);
+
+    await expect(guest.getByRole('button', { name: 'Submit Plan' })).toBeEnabled();
+    await host.getByRole('button', { name: 'Submit Plan' }).click();
+    await guest.getByRole('button', { name: 'Submit Plan' }).click();
+
+    await expect(guest.getByRole('region', { name: 'Round review', exact: true })).toBeVisible();
+});
+
+// The planning round lasts 60 s of server time, so this case waits one whole round; each device proves one direction.
+roomBrowserTest(
+    'a device 61 s slow and one 20 s fast both submit their plan when the round ends on the server',
+    async ({ page: host, guest }) => {
+        roomBrowserTest.setTimeout(180_000);
+        await setDeviceClockAhead(host, -61_000);
+        await setDeviceClockAhead(guest, 20_000);
+        await beginExpedition(host, guest);
+        await expect(host.getByRole('button', { name: 'Submit Plan' })).toBeVisible();
+        const startedAtMs = performance.now();
+
+        const [slowSeconds, fastSeconds] = await Promise.all(
+            [host, guest].map(async (page) => {
+                await page.getByText(/Plan locked/).first().waitFor({ timeout: 90_000 });
+                return (performance.now() - startedAtMs) / 1_000;
+            })
+        );
+
+        for (const seconds of [slowSeconds, fastSeconds]) {
+            expect(seconds).toBeGreaterThan(50);
+            expect(seconds).toBeLessThan(70);
         }
-    );
+        await expect(host.getByRole('region', { name: 'Round review', exact: true })).toBeVisible();
+        await expect(guest.getByRole('region', { name: 'Round review', exact: true })).toBeVisible();
+    }
+);
+
+async function beginExpedition(host: Page, guest: Page): Promise<void> {
+    await registerRelicHunter(host, 'clock-keeper');
+    await host.getByRole('button', { name: 'New unlisted room', exact: true }).click();
+    await waitForExpeditionScene(host);
+    const roomId = readRoomId(await host.getByLabel('Room link', { exact: true }).inputValue());
+    await registerRelicHunter(guest, 'clock-hunter');
+    await guest.getByLabel('Room reference', { exact: true }).fill(roomId);
+    await guest.getByRole('button', { name: 'Enter room', exact: true }).click();
+    await waitForExpeditionScene(guest);
+    await joinRelicHuntersWithKeeper(host, guest);
+    await host.locator('.lobby-begin-btn').click();
 }
 
 function readRoomId(link: string): string {

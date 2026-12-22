@@ -24,6 +24,7 @@ import {
 } from '../src/game/scene/networking.ts';
 
 const rallarMock = vi.hoisted(() => ({
+    deadlineAfter: vi.fn<RallarFacade['deadlineAfter']>(),
     onJson: vi.fn<RallarFacade['realtime']['onJson']>(),
     room: vi.fn<(defaults: RallarRoomRealtimeJsonDefaults) => void>(),
     roomSend: vi.fn<RallarRoomRealtimeJsonChannel<RelicMotionPayload>['send']>(),
@@ -36,6 +37,7 @@ vi.mock(import('@shared-web/browser/rallar.ts'), async (importOriginal) => {
         ...original,
         rallar: {
             ...original.rallar,
+            deadlineAfter: rallarMock.deadlineAfter,
             realtime: {
                 ...original.rallar.realtime,
                 onJson: rallarMock.onJson,
@@ -63,6 +65,7 @@ describe('Relic scene realtime motion networking', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.spyOn(Date, 'now').mockReturnValue(1000);
+        rallarMock.deadlineAfter.mockImplementation((durationMs) => 1000 + durationMs);
         rallarMock.room.mockReset();
         rallarMock.roomSend.mockResolvedValue({
             status: 'sent',
@@ -118,12 +121,39 @@ describe('Relic scene realtime motion networking', () => {
         ).toBe(true);
         await broadcastLocalPosition(runtime);
         expect(rallarMock.roomSend).toHaveBeenCalledTimes(1);
-        vi.mocked(Date.now).mockReturnValue(2000);
+        rallarMock.deadlineAfter.mockImplementation((durationMs) => 2000 + durationMs);
         expect(
             applyRelicMotionPayload({ runtime, payload: motionPayload({ pid: 'bob-session', seq: 2 }), senderPeerId: 'bob-session', receivedAtEpochMs: 1500 })
         ).toBe(false);
         await broadcastLocalPosition(runtime);
         expect(rallarMock.roomSend).toHaveBeenCalledTimes(1);
+    });
+
+    it('moves hunters on a device whose clock is past their leases', async () => {
+        vi.mocked(Date.now).mockReturnValue(10_000_000_000_000);
+        const runtime = sceneRuntime();
+
+        expect(
+            applyRelicMotionPayload({ runtime, payload: motionPayload({ pid: 'bob-session', seq: 1 }), senderPeerId: 'bob-session', receivedAtEpochMs: 1000 })
+        ).toBe(true);
+        await broadcastLocalPosition(runtime);
+        expect(rallarMock.roomSend).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the hunters it shows while the page holds no server time, and neither moves nor sends one', async () => {
+        const runtime = sceneRuntime();
+        applyRelicMotionPayload({ runtime, payload: motionPayload({ pid: 'bob-session', seq: 1 }), senderPeerId: 'bob-session', receivedAtEpochMs: 1000 });
+        const shown = runtime.motion.buffer.sample('bob-session', 1100);
+        rallarMock.deadlineAfter.mockReturnValue(undefined);
+
+        expect(
+            applyRelicMotionPayload({ runtime, payload: motionPayload({ pid: 'bob-session', seq: 2 }), senderPeerId: 'bob-session', receivedAtEpochMs: 1050 })
+        ).toBe(false);
+        await broadcastLocalPosition(runtime);
+
+        expect(shown).toBeDefined();
+        expect(runtime.motion.buffer.sample('bob-session', 1100)).toEqual(shown);
+        expect(rallarMock.roomSend).not.toHaveBeenCalled();
     });
 
     it('sends local avatar motion through a Rallar room realtime channel', async () => {

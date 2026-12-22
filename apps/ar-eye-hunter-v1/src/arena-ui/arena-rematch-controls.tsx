@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
+import { useRallarGameParticipants } from '@shared-react/use-rallar-game-participants.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
 import { evaluateRallarGameRematchStart, type RallarGameParticipant } from '@shared/rallar-game/rematch.ts';
 
 import type { ArenaMatchState } from '@ar-eye-hunter/arena-contracts.ts';
@@ -19,9 +20,9 @@ interface ArenaRematchControlsProps {
 
 export function ArenaRematchControls({ match, arena, pageReload }: ArenaRematchControlsProps) {
     const rematch = match.rematch ?? createArenaRematch(match).right;
-    const participants = readRallarGameParticipants(
+    const participants = useRallarGameParticipants(
         arena.rooms.find((room) => room.roomId === arena.roomId)?.snapshot,
-        Date.now()
+        rallar
     );
     const sessionId = arena.session?.sessionId;
     const member = participants.find((participant) => participant.sessionId === sessionId);

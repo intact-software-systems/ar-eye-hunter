@@ -31,7 +31,7 @@ export async function acceptArenaMatchInput(
     const { input, acceptedPoses } = owner;
     if (
         !input.isCurrentNetworkGeneration(owner.generation) ||
-        !isCurrentArenaPlayerSession(envelope.senderId, input.nowMs())
+        !isCurrentArenaPlayerSession(envelope.senderId)
     ) {
         return;
     }

@@ -20,6 +20,7 @@ import {
 } from './game-view-model.ts';
 import { isRelicInputTarget } from './is-relic-input-target.ts';
 import type { RelicHuntersRuntime } from './relic-hunters-runtime.ts';
+import { readRelicRoundClock } from './runtime/read-relic-round-clock.ts';
 import { deriveSceneObjective, type SceneObjective } from './scene/objectives.ts';
 import { playActionSound, playUiSound } from './sound.ts';
 import type { RelicPreferences } from './use-relic-preferences.ts';
@@ -66,7 +67,7 @@ export function useRelicTurn(
         revealedEvents
     });
     const actions = useRelicTurnActions({ game, selection, viewModel, enableAmbient: preferences.enableAmbient });
-    const timeRemainingMs = useRelicRoundClock(game.snapshot, viewModel.turnStatus.canSubmit, actions.submit);
+    const timeRemainingMs = useRelicRoundClock(game, viewModel.turnStatus.canSubmit, actions.submit);
     useRelicTurnKeyboard({
         phase: game.snapshot?.phase,
         actions,
@@ -224,21 +225,20 @@ function useRelicReviewContinuation(game: RelicHuntersRuntime.Connection, isAdmi
 }
 
 function useRelicRoundClock(
-    snapshot: RelicPublicSnapshot | undefined,
+    { snapshot, serverClock }: Pick<RelicHuntersRuntime.Connection, 'snapshot' | 'serverClock'>,
     canSubmit: boolean,
     submit: () => Promise<void>
 ): number | null {
     const [remaining, setRemaining] = useState<number | null>(null);
     const submitted = useRef<string | undefined>(undefined);
     const tick = useEffectEvent(() => {
-        if (!snapshot || snapshot.phase !== 'planning' || !snapshot.roundStartedAtEpochMs) {
-            setRemaining(null);
+        const { remainingMs, isOver } = readRelicRoundClock(snapshot, serverClock);
+        setRemaining(remainingMs);
+        if (!snapshot || !isOver) {
             return;
         }
-        const next = snapshot.roundStartedAtEpochMs + snapshot.roundTimeLimitMs - Date.now();
-        setRemaining(next);
         const key = `${toRelicRoundTrackKey(snapshot)}:${snapshot.round}`;
-        if (next <= 0 && submitted.current !== key && canSubmit) {
+        if (submitted.current !== key && canSubmit) {
             submitted.current = key;
             void submit();
         }

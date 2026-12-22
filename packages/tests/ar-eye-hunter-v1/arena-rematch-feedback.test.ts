@@ -12,6 +12,7 @@ import {
     arenaMembershipSnapshot,
     ArenaRuntimeTestHarness,
     freshDirectorStatus,
+    mockRallar,
     session
 } from './arena-runtime-test-harness.ts';
 
@@ -280,6 +281,29 @@ it('reports lost participation instead of silently resetting an in-flight confir
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('participation changed');
 });
 
+it.each([
+    ['ahead of', 130_000],
+    ['behind', -130_000]
+])('offers Play again while the player\'s lease lasts on the server, on a device %s it', async (_direction, skewMs) => {
+    const serverEpochMs = Date.now();
+    mockRallar.deadlineAfter.mockImplementation((durationMs) => serverEpochMs + durationMs);
+    vi.useFakeTimers({ toFake: ['Date'], now: serverEpochMs + skewMs });
+    await renderResult();
+    expect(button('Play again').disabled).toBe(false);
+
+    mockRallar.deadlineAfter.mockReturnValue(Number.MAX_SAFE_INTEGER);
+    await renderResult();
+    expect(button('Play again').disabled).toBe(true);
+});
+
+it('keeps an awaited confirmation while the page holds no server time', async () => {
+    await act(async () => button('Play again').click());
+    mockRallar.deadlineAfter.mockReturnValue(undefined);
+    await renderResult();
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.textContent).toContain('Waiting for the director');
+});
+
 it('reports a tied native score without naming a tournament winner or offering casual rematch', async () => {
     const tied: ArenaMatchState = {
         ...completed,
@@ -313,4 +337,8 @@ function button(label: string): HTMLButtonElement {
         throw new Error(`Missing visible control: ${label}`);
     }
     return result;
+}
+
+async function renderResult(): Promise<void> {
+    await act(async () => root.render(createElement(MatchWinnerOverlay, { match: completed, arena, pageReload, onReturnToBracket: () => {} })));
 }
