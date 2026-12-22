@@ -7212,17 +7212,22 @@ option texts were the drafted options with their costs. The shortened wording sh
   session's connection: `generationId`, and `generationVersion`, the client session's connect
   counter and not group presence's connect time. The proof's digest binds the field when it is
   present and is unchanged when it is absent. A process of this release carries a field it reads
-  from the proof into the captured policy it stores, unchanged, and no part of it acts on the
-  field. No producer writes the field until a later release than this one.
+  from the proof into the captured policy it stores: each entry unchanged for a session its dequeue
+  re-check keeps, and no field when it keeps none of the named sessions. No part of it acts on the
+  field. The field enters through a proof only, never through an enqueue plan. No producer writes
+  the field until a later release than this one.
 - Reason, as the question or the chosen option gives it: the question's own text above, and the
   chosen option's "No row is lost in either deploy."
 - Code and tests: `packages/shared/alm/outbound/admission/al-outbound-admitted-connections.ts`,
   `packages/shared/alm/outbound/admission/al-outbound-admission-validation.ts`,
   `packages/shared/alm/outbound/al-outbound-message-effects.ts`,
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-dequeue-authority.ts`,
   `packages/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts`;
   `packages/tests/shared/alm/outbound/admission/al-outbound-admitted-connections.test.ts`,
   `packages/tests/shared/alm/outbound-admitted-audience.test.ts`,
   `packages/tests/shared/alm/al-outbound-pending-admission.test.ts`,
+  `packages/tests/shared/services/ws-dequeue-authority.test.ts`,
+  `packages/tests/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance-dequeue.test.ts`,
   `packages/tests/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.test.ts`;
   `docs/rallar-alm-upgrade-rule.md`.
 - Source: the maintainer, 2026-12-22, by two question cards of the coordinating session, relayed by

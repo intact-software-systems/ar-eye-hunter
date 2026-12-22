@@ -296,10 +296,10 @@ window. One field is a ruled exception to the second half: it is added across tw
 2026-12-22 for this field, D1140: "Readers first, two steps (Recommended)"):
 
 1. One release ships the decoders that accept `admittedConnections` as optional, and carries a
-   field it reads from one stored shape into the next unchanged. Nothing produces the field and
-   nothing acts on it.
-2. A later release starts producing it, once every running API process is of the first release or
-   later.
+   field it reads from the proof into the policy it stores, each entry unchanged for a session its
+   dequeue re-check keeps. Nothing produces the field and nothing acts on it.
+2. A later release starts producing it, in proofs only and never in an enqueue plan, once every
+   running API process is of the first release or later.
 
 Two stored shapes will carry the field, each behind a decoder that takes an exact key list: the WS
 outbox producer proof
