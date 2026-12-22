@@ -67,8 +67,8 @@ export interface LossyLink {
     expiresAtMs(msgId: string): number;
     /** Closes the origin's socket: the carrier refuses each send as not ready until it opens. */
     closeSocket(): void;
-    /** Opens the closed socket once the carrier has refused `msgId` again, so every other queued send is written first. */
-    openSocketAfterRefusing(msgId: string): void;
+    /** Opens the closed socket for `msgId` first: every other queued send is refused as not ready until it is written. */
+    openSocketWritingFirst(msgId: string): void;
     /** Hands each chat message the server delivers to its own consumer, `consume`. */
     consumeAtServer(consume: (msg: ALMessage) => Promise<void>): void;
 }
@@ -97,7 +97,7 @@ export interface LossyLinkInput {
 export function createLossyLinkTo(server: LossyLinkServer, input: LossyLinkInput): LossyLink {
     const { losses, lostReceiptsOf, orderingKey } = input;
     let socketOpen = true;
-    let opensAfterRefusing: string | undefined;
+    let writesFirst: string | undefined;
     const remainingLosses = new Map(Object.entries(losses));
     const carrierPriorSeqs: Record<string, number | undefined> = {};
     const firstCopies = new Map<string, ALMessage>();
@@ -116,11 +116,11 @@ export function createLossyLinkTo(server: LossyLinkServer, input: LossyLinkInput
         planRepairMessage: undefined,
         hopPeerIds: ['server'],
         sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
-            if (!socketOpen) {
-                socketOpen = lifecycle.canonicalMessage.id.msgId === opensAfterRefusing;
+            const copy = lifecycle.canonicalMessage;
+            if (!socketOpen || (writesFirst !== undefined && copy.id.msgId !== writesFirst)) {
                 return { status: 'not-ready', submissionAttempted: false, retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS };
             }
-            const copy = lifecycle.canonicalMessage;
+            writesFirst = undefined;
             carrierPriorSeqs[copy.id.msgId] ??= copy.ordering?.carrierPriorSeq;
             if (!firstCopies.has(copy.id.msgId)) {
                 firstCopies.set(copy.id.msgId, copy);
@@ -168,10 +168,10 @@ export function createLossyLinkTo(server: LossyLinkServer, input: LossyLinkInput
         expiresAtMs: (msgId) => firstCopies.get(msgId)!.constraints!.expiresAtMs!,
         closeSocket: () => {
             socketOpen = false;
-            opensAfterRefusing = undefined;
         },
-        openSocketAfterRefusing: (msgId) => {
-            opensAfterRefusing = msgId;
+        openSocketWritingFirst: (msgId) => {
+            writesFirst = msgId;
+            socketOpen = true;
         },
         consumeAtServer: (consume) => {
             server.instance.service.onInboxMessageDo('chat.message.v1', { onMessage: consume });

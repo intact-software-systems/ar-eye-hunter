@@ -99,7 +99,7 @@ export async function expectAwaitedSendOfOutageToArrive(link: LossyLink): Promis
     link.closeSocket();
     await link.send(2);
     await sendValuesOfOneKey(link);
-    link.openSocketAfterRefusing('chat-2');
+    link.openSocketWritingFirst('chat-35');
     await link.run(3_000);
 
     expect(await link.receivedByPeer()).toEqual(['chat-1', 'chat-2', 'chat-35']);
