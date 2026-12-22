@@ -80,7 +80,7 @@ export async function startTable(host: Page, guest: Page, title = /Checkers/): P
     await expect.soft(guest.getByRole('heading', { name: title })).toBeVisible({ timeout: 1000 });
     await expect.soft(guest.getByText('How to play')).toBeVisible({ timeout: 1000 });
     await guest.getByRole('button', { name: 'Ready' }).click();
-    await expect(host.getByText('Your turn', { exact: true })).toBeVisible({ timeout: 20000 });
+    await expect(host.getByText(/^(Your turn|Friend’s turn)$/)).toBeVisible({ timeout: 20000 });
     return { link, code };
 }
 

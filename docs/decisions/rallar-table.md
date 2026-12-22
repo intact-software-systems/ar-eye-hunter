@@ -10,6 +10,7 @@
 | [RT6](#rt6) | Use chess.js with the bounded worker                        | In force |
 | [RT7](#rt7) | Play Copenhagen Hnefatafl with explicit end conditions      | In force |
 | [RT8](#rt8) | Share a room link by QR and reveal the join code separately | In force |
+| [RT9](#rt9) | Keep accepted rolls and bonus turns in the match            | In force |
 
 ### RT1
 
@@ -145,3 +146,18 @@
 - Code and tests: `apps/rallar-table/src/read-invitation.ts`, `apps/rallar-table/src/table-invitation.tsx`,
   `apps/rallar-table/src/qr-scanner.tsx`, `apps/rallar-table/browser/scanner.spec.ts`
 - Source: [Phase 2 invitations](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT9
+
+- Date: 2026-12-22
+- Status: In force
+- Question: Where do dice rolls and bonus turns belong?
+- Options: Let each board roll on display or have the match owner supply accepted rolls.
+- Decision: Roll at creation and after a valid nonterminal turn. Use the prior roll in notation.
+  Backgammon plays single games without a cube. Kalah starts with four seeds in each of twelve
+  pits. An empty landing pit captures only with seeds opposite. The rules choose the next seat.
+- Reason: Reconnecting must preserve the dice. Only the match owner needs randomness, and
+  the worker can evaluate legal choices independently. A Kalah bonus uses the same turn path.
+- Code and tests: `apps/rallar-table/src/dice.ts`, `apps/rallar-table/tests/backgammon.test.ts`,
+  `apps/rallar-table/tests/mancala.test.ts`
+- Source: [Phase 2 games](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)

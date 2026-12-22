@@ -31,7 +31,7 @@ export function isPosition(value: unknown, history: readonly string[]): value is
     for (const text of history) {
         const [from, to] = text.split('–');
         const action = { from: squares.indexOf(from), to: squares.indexOf(to) };
-        if (text !== hnefatafl.describe(action)) {
+        if (text !== hnefatafl.describe(action, expected)) {
             return false;
         }
         const next = hnefatafl.apply(expected, action).right;

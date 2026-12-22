@@ -27,7 +27,7 @@ it('places nine per side before movement and records the placement', () => {
     expect(initial.board[0]).toBeNull();
     expect(next.side).toBe(1);
     expect(colours[next.side]).toBe('Onyx');
-    expect(morris.describe(action)).toBe('a7');
+    expect(morris.describe(action, initial)).toBe('a7');
     expect(morris.apply(next, action).left).toBeTruthy();
     expect(morris.apply(next, { from: 0, to: 1, remove: null }).left).toBeTruthy();
 });
@@ -43,7 +43,7 @@ it('requires exactly one unprotected victim even when two mills close', () => {
     expect(next.board[0]).toBe(0);
     expect(next.side).toBe(1);
     expect(next.reserves).toEqual([4, 5]);
-    expect(morris.describe(capture)).toBe('a7×f2');
+    expect(morris.describe(capture, position)).toBe('a7×f2');
 });
 
 it('slides only along connected edges without crossing the empty centre', () => {
@@ -56,7 +56,7 @@ it('slides only along connected edges without crossing the empty centre', () => 
     const next = morris.apply(position, move).right!;
     expect(next.board[0]).toBeNull();
     expect(next.board[1]).toBe(0);
-    expect(morris.describe(move)).toBe('a7–d7×g7');
+    expect(morris.describe(move, position)).toBe('a7–d7×g7');
 });
 
 it('flies at three, captures from a protected mill when forced and wins at two', () => {

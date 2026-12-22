@@ -22,7 +22,7 @@ export function isPosition(value: unknown, history: readonly string[]): value is
     let expected = fourInARow.initial();
     for (const move of history) {
         const column = Number(move) - 1;
-        if (move !== fourInARow.describe(column)) {
+        if (move !== fourInARow.describe(column, expected)) {
             return false;
         }
         const next = fourInARow.apply(expected, column).right;

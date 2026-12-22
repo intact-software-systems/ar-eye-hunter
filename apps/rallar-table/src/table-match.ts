@@ -14,7 +14,7 @@ export interface TableRules<P extends TurnState, A> {
     readonly version: number;
     initial(): P;
     apply(position: P, action: A): Either<string, P>;
-    describe(action: A): string;
+    describe(action: A, before: P): string;
 }
 export interface Match<P extends TurnState> {
     readonly id: string;
@@ -44,7 +44,7 @@ export function playTurn<P extends TurnState, A>(rules: TableRules<P, A>, match:
     return {
         ...match,
         position,
-        history: [...match.history, rules.describe(turn.action)],
+        history: [...match.history, rules.describe(turn.action, match.position)],
         revision: match.revision + 1,
         result: position.result
     };

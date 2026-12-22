@@ -1,5 +1,14 @@
 import { lazy } from 'react';
-import { checkersGame, chessGame, fourInARowGame, hnefataflGame, morrisGame, reversiGame } from './games.ts';
+import {
+    backgammonGame,
+    checkersGame,
+    chessGame,
+    fourInARowGame,
+    hnefataflGame,
+    mancalaGame,
+    morrisGame,
+    reversiGame
+} from './games.ts';
 
 export const catalogue = [{
     ...checkersGame,
@@ -61,4 +70,24 @@ export const catalogue = [{
     help: lazy(async () => ({ default: (await import('./hnefatafl/hnefatafl-game.tsx')).HnefataflHelp })),
     load: lazy(async () => ({ default: (await import('./hnefatafl/hnefatafl-game.tsx')).HnefataflGame })),
     friend: lazy(async () => ({ default: (await import('./hnefatafl/friend-match.tsx')).FriendMatch }))
+}, {
+    ...backgammonGame,
+    name: 'Backgammon',
+    image: '/backgammon.webp',
+    category: 'Strategy',
+    duration: '15–30 min',
+    objective: 'Roll the dice, hit exposed checkers and race home.',
+    help: lazy(async () => ({ default: (await import('./backgammon/backgammon-game.tsx')).BackgammonHelp })),
+    load: lazy(async () => ({ default: (await import('./backgammon/backgammon-game.tsx')).BackgammonGame })),
+    friend: lazy(async () => ({ default: (await import('./backgammon/friend-match.tsx')).FriendMatch }))
+}, {
+    ...mancalaGame,
+    name: 'Mancala',
+    image: '/mancala.webp',
+    category: 'Strategy',
+    duration: '10–20 min',
+    objective: 'Sow seeds and fill your store.',
+    help: lazy(async () => ({ default: (await import('./mancala/mancala-game.tsx')).MancalaHelp })),
+    load: lazy(async () => ({ default: (await import('./mancala/mancala-game.tsx')).MancalaGame })),
+    friend: lazy(async () => ({ default: (await import('./mancala/friend-match.tsx')).FriendMatch }))
 }];
