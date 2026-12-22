@@ -3,7 +3,7 @@ import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/brow
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
-import { readSession } from '@shared/api/auth.ts';
+import { browserTabSession } from '@shared-web/browser/session/browser-tab-session.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 /** One browser-wide bound matches the existing shared session/carrier work owner. */
@@ -46,7 +46,11 @@ const deliveries = new BrowserRallarDeliveryRegistry({
         readMiddleware: () => browserTransportRuntime.readMiddleware()
     })
 });
-const sessionDeliveries = new BrowserSessionDeliveries(deliveries, browserTransportRuntime, readSession);
+const sessionDeliveries = new BrowserSessionDeliveries(
+    deliveries,
+    browserTransportRuntime,
+    () => browserTabSession.read()
+);
 // Never unsubscribed: the composition lives as long as the page.
 sessionDeliveries.onSessionEnd(() => publicationStages.stopStage());
 

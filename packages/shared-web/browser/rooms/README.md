@@ -123,7 +123,9 @@ lobby without surrendering its membership. A temporary player uses distinct
 room credentials for those two connections under the same player identity.
 Start a guest visit with `auth.activateGuest({room, access, username})` using
 the admission Rallar returned for that room. After a page reload, restore the same player
-by passing their previously saved room admission to `activateGuest` again. A signed-out event
+by passing their previously saved room admission to `activateGuest` again. A guest visit is a login
+in its tab: it leaves a signed-in account's stored session in place, but deletes that account
+session's unsent local messages unless another open tab still runs as it (D1135). A signed-out event
 watcher waits for authentication. With an active court visit, the watcher retrieves the
 same player's lobby grant from the protected credential store before reading the event.
 
@@ -141,7 +143,6 @@ pending offer on their private event view. Pass its `offerId` to
 `cancel-handover` or `accept-handover`. Acceptance rechecks presence,
 authorization and server time. The former organizer then loses event management
 and roster access; occupied courts keep their existing clock and allocation.
-
 
 ### Scheduled guest reservations
 

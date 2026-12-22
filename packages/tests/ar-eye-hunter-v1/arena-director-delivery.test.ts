@@ -1,4 +1,12 @@
 // @vitest-environment happy-dom
+// First: its auth mock must be in place before a shared-web module binds the page's tab session (D1135).
+import {
+    createRallarTestFacade,
+    getRallarFacadeMocks,
+    resetRallarFacadeTestRuntime,
+    setRallarFacadeRoomSnapshots
+} from '../shared-web/messages/rallar-facade-test-runtime.ts';
+
 import {
     answerDirectorOfferWithoutArena,
     arenaMembershipSnapshot,
@@ -58,12 +66,6 @@ import {
 
 import { finishArenaMatchIfDue, startArenaMatch } from '@ar-eye-hunter/arena-match.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
-import {
-    createRallarTestFacade,
-    getRallarFacadeMocks,
-    resetRallarFacadeTestRuntime,
-    setRallarFacadeRoomSnapshots
-} from '../shared-web/messages/rallar-facade-test-runtime.ts';
 import { createMessageDelivery, type MessageDeliveryFixture } from '../shared-web/messages/test-message-delivery.ts';
 
 /** The director's own Rallar session and room cache, for the one case that sends a match output through the real relay. */
