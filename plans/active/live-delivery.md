@@ -349,6 +349,12 @@ is built on both rather than repeating either:
   past its lease wrote frames to its old sockets after fencing itself. Safe expiry may activate a
   successor only once that is closed.
 
+Ruled on 2026-12-22, the maintainer's words: "1219 option B2". #1219 lands as the record: this
+plan, D1132 and the baseline. The implementation has its own pull request. It starts with the
+three-process proof scenarios the harness lacks (simultaneous reconnect, delayed close, reordered
+notices), so they fail for the right reason until the view arrives. The view is not built before
+#1224's order value and #1225's lease-loss order are on `main`.
+
 Start with the [stale-socket regression](../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-cluster-delivery.test.ts),
 the [authorized socket registry](../../apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts)
 and the [durable snapshot boundary](../../packages/shared-server/rallar-system/client-state/snapshot/cached-client-state-service.ts).
