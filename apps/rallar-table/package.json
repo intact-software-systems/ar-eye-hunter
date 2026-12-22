@@ -1,0 +1,24 @@
+{
+  "name": "rallar-table",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run tests",
+    "test:browser": "playwright test --config playwright.config.ts"
+  },
+  "dependencies": { "react": "^19.2.7", "react-dom": "^19.2.7", "three": "0.180.0" },
+  "devDependencies": {
+    "@playwright/test": "1.65.0",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@types/three": "0.180.0",
+    "@vitejs/plugin-react": "^6.0.3",
+    "typescript": "7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0"
+  }
+}

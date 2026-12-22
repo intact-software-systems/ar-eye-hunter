@@ -1,5 +1,6 @@
 import { Either } from '@shared/resilience/Either.ts';
 
+import { boardAfterPath, capturePaths, destinations, files, isKing, rank, sideOf } from './movement.ts';
 export type Piece = 'red' | 'redKing' | 'ivory' | 'ivoryKing';
 export type Side = 0 | 1;
 export type Board = Readonly<Record<string, Piece | undefined>>;
@@ -10,15 +11,6 @@ export interface Position {
     readonly occurrences: Readonly<Record<string, number>>;
     readonly result?: { readonly winner: Side | 'draw'; readonly reason: string; };
 }
-
-interface DestinationQuery {
-    readonly board: Board;
-    readonly square: string;
-    readonly piece: Piece;
-    readonly distance: 1 | 2;
-}
-
-const files = 'abcdefgh';
 
 export function createPosition(board: Board = initialBoard(), side: Side = 0): Position {
     const position: Position = { board: { ...board }, side, quiet: 0, occurrences: { [positionKey(board, side)]: 1 } };
@@ -105,96 +97,7 @@ function initialBoard(): Board {
     return board;
 }
 
-function rank(square: string): number {
-    return Number(square[1]);
-}
-
-function sideOf(piece: Piece): Side {
-    return piece === 'red' || piece === 'redKing' ? 0 : 1;
-}
-
-function isKing(piece: Piece): boolean {
-    return piece === 'redKing' || piece === 'ivoryKing';
-}
-
-function crown(piece: Piece, square: string): Piece {
-    if (piece === 'red' && rank(square) === 8) {
-        return 'redKing';
-    }
-    if (piece === 'ivory' && rank(square) === 1) {
-        return 'ivoryKing';
-    }
-    return piece;
-}
-
 function positionKey(board: Board, side: Side): string {
     const occupied = Object.keys(board).filter((square) => board[square]).sort();
     return `${side}:${occupied.map((square) => `${square}:${board[square]}`).join(',')}`;
-}
-
-function destinations({ board, square, piece, distance }: DestinationQuery): string[] {
-    const landings: string[] = [];
-    const column = files.indexOf(square[0]);
-    const row = rank(square);
-    const directions = isKing(piece) ? [-1, 1] : [sideOf(piece) === 0 ? 1 : -1];
-    for (const horizontal of [-1, 1]) {
-        for (const vertical of directions) {
-            const targetColumn = column + horizontal * distance;
-            const targetRow = row + vertical * distance;
-            if (targetColumn < 0 || targetColumn >= 8 || targetRow < 1 || targetRow > 8) {
-                continue;
-            }
-            const landing = `${files[targetColumn]}${targetRow}`;
-            if (board[landing]) {
-                continue;
-            }
-            if (distance === 2) {
-                const captured = board[`${files[column + horizontal]}${row + vertical}`];
-                if (!captured || sideOf(captured) === sideOf(piece)) {
-                    continue;
-                }
-            }
-            landings.push(landing);
-        }
-    }
-    return landings;
-}
-
-function capturePaths(board: Board, piece: Piece, path: string[]): string[][] {
-    const from = path[path.length - 1];
-    const landings = destinations({ board, square: from, piece, distance: 2 });
-    if (!landings.length) {
-        return path.length > 1 ? [path] : [];
-    }
-    const paths: string[][] = [];
-    for (const landing of landings) {
-        const extended = [...path, landing];
-        if (crown(piece, landing) !== piece) {
-            paths.push(extended);
-        }
-        else {
-            paths.push(...capturePaths(boardAfterPath(board, [from, landing]), piece, extended));
-        }
-    }
-    return paths;
-}
-
-function boardAfterPath(board: Board, path: readonly string[]): Board {
-    const moved = { ...board };
-    for (let index = 1; index < path.length; index++) {
-        const from = path[index - 1];
-        const landing = path[index];
-        const piece = moved[from];
-        if (!piece) {
-            throw new Error('Legal path has no moving piece.');
-        }
-        delete moved[from];
-        if (Math.abs(rank(landing) - rank(from)) === 2) {
-            const middleColumn = (files.indexOf(from[0]) + files.indexOf(landing[0])) / 2;
-            const middleRow = (rank(from) + rank(landing)) / 2;
-            delete moved[`${files[middleColumn]}${middleRow}`];
-        }
-        moved[landing] = crown(piece, landing);
-    }
-    return moved;
 }
