@@ -1,8 +1,8 @@
-import { isApiJsonObject } from '@shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 import type { Outcome } from '../table-match.ts';
 
-export function matchesOutcome(value: unknown, expected: Outcome | undefined): boolean {
+export function matchesOutcome(value: ApiJsonValue | undefined, expected: Outcome | undefined): boolean {
     if (!expected) {
         return value === undefined;
     }

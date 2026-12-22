@@ -8,6 +8,7 @@
 | [RT4](#rt4) | Submit a Morris mill and removal as one turn            | In force |
 | [RT5](#rt5) | Check room compatibility and use the accepted next seat | In force |
 | [RT6](#rt6) | Use chess.js with the bounded worker                    | In force |
+| [RT7](#rt7) | Play Copenhagen Hnefatafl with explicit end conditions  | In force |
 
 ### RT1
 
@@ -108,3 +109,23 @@
 - Code and tests: `apps/rallar-table/src/chess`, `apps/rallar-table/tests/chess.test.ts`,
   `apps/rallar-table/browser/chess.spec.ts`
 - Source: [Rallar Table Chess](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT7
+
+- Date: 2026-12-22
+- Status: In force
+- Question: Which rules should govern king capture and the end of a siege?
+- Options: A simplified corner race or [Copenhagen Hnefatafl](https://aagenielsen.dk/copenhagen_rules.php)
+  with explicit rulings for repetition, exit forts and scarce forces.
+- Decision: Use the Copenhagen 11×11 layout, hostile throne and corners, shieldwalls and a strong
+  king. The attacker must close the trap. The king can escape at a corner or form an exit fort.
+  For this table a fort needs a mobile edge king, an interior with no attackers and guards
+  protected against capture on both axes. Encirclement wins for the attackers. A player
+  without a move loses. A third occurrence with the same side to move loses for the defenders.
+  A lone king against one attacker draws.
+- Reason: Both browsers and the computer must reach the same result without an adjudicator.
+  Recording prior positions since the last capture suffices for repetition. Verify the
+  recorded board and repetition history by replaying accepted turns on receipt.
+- Code and tests: `apps/rallar-table/src/hnefatafl`, `apps/rallar-table/tests/hnefatafl.test.ts`,
+  `apps/rallar-table/browser/hnefatafl.spec.ts`
+- Source: [Rallar Table Hnefatafl](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)

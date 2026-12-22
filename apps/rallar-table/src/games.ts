@@ -4,3 +4,4 @@ export const morrisGame = { id: 'nine-mens-morris', version: 1 } as const;
 export const reversiGame = { id: 'reversi', version: 1 } as const;
 export const fourInARowGame = { id: 'four-in-a-row', version: 1 } as const;
 export const chessGame = { id: 'chess', version: 1 } as const;
+export const hnefataflGame = { id: 'hnefatafl', version: 1 } as const;

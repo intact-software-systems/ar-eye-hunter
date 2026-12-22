@@ -1,5 +1,8 @@
 # Rallar Table
 
+Play Checkers, Nine Men’s Morris, Reversi, Four in a Row, Chess or Copenhagen Hnefatafl.
+All six support a computer opponent at three levels and a friend over Rallar.
+
 From the repository root with workspace dependencies installed, run
 `npm --workspace rallar-table run dev` and open http://127.0.0.1:5181.
 Choose a game, a level and a side. Computer play works without

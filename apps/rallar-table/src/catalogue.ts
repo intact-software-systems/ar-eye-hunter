@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { checkersGame, chessGame, fourInARowGame, morrisGame, reversiGame } from './games.ts';
+import { checkersGame, chessGame, fourInARowGame, hnefataflGame, morrisGame, reversiGame } from './games.ts';
 
 export const catalogue = [{
     ...checkersGame,
@@ -51,4 +51,14 @@ export const catalogue = [{
     help: lazy(async () => ({ default: (await import('./chess/chess-game.tsx')).ChessHelp })),
     load: lazy(async () => ({ default: (await import('./chess/chess-game.tsx')).ChessGame })),
     friend: lazy(async () => ({ default: (await import('./chess/friend-match.tsx')).FriendMatch }))
+}, {
+    ...hnefataflGame,
+    name: 'Hnefatafl',
+    image: '/hnefatafl.webp',
+    category: 'Strategy',
+    duration: '20–45 min',
+    objective: 'Lead the king to safety or close the siege.',
+    help: lazy(async () => ({ default: (await import('./hnefatafl/hnefatafl-game.tsx')).HnefataflHelp })),
+    load: lazy(async () => ({ default: (await import('./hnefatafl/hnefatafl-game.tsx')).HnefataflGame })),
+    friend: lazy(async () => ({ default: (await import('./hnefatafl/friend-match.tsx')).FriendMatch }))
 }];
