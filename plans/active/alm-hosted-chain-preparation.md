@@ -687,7 +687,9 @@ window.
 
 ### 11.5 What remains, in order
 
-1. The fix of the re-plan loss (11.7), which is not this pull request's, or a ruling that the rung runs without it.
+1. The fix of the re-plan loss (11.7) on `main`: #1249, required before the go-ahead is asked for. It ends the losses
+   the clocks cause. Overtaken frames and one unexplained loss remain (11.8), so how the judge reads them must be
+   settled before a hosted run.
 2. A hosted figures and judge step over the exported results and events, with the retention it needs. It lists every
    admitted frame that did not arrive beside the layout changes of the window.
 3. Fault 1: a point variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's
@@ -763,7 +765,49 @@ deliveries a run; lost deliveries recounted from the raw events for 16 of the 21
 | Odd agents 8 s behind                        | `rtc`                  | 1    | 15               |
 | No re-plan; agree, and 5 s behind to 4 ahead | `rtc`                  | 2    | 0, 0             |
 
-Every one of these runs was reported as passed. Not verified: that one common clock for the stamp and the test mends
-it; how often a refinement happens in a real room; an edge that takes longer than the 7.5 s overlap to open. The
-finding went to the orchestrating session and to the session on `claude/rtc-deadline-server-clock`. Whether the fix
-must be on `main` before the rung's go-ahead is with the orchestrating session; recommended here: yes.
+Every one of these runs was reported as passed. The gates that let them pass are the manifests' own 5 % ones: a
+subscriber passes from 570 of 600 frames observed, and the publisher from 570 of 600 admitted. The hosted judge
+(11.5, item 2) counts each admitted frame at each subscriber instead.
+
+The finding went to the orchestrating session and to #1249, which puts the stamp and the test on one clock.
+
+### 11.8 The same runs with #1249's fix
+
+Ran on a local merge of this branch with #1249 at `097e218`; its later head `f2628754` has the same product code. Same
+driver, 15 agents, 90 frames, 1,260 deliveries a run. "Withdrawn" is a frame the publisher's own page replaced with the
+next one before sending it: it was never admitted, so it is not a lost delivery.
+
+| Clocks                                  | Carrier                | Without the fix | With it: lost of the admitted | Withdrawn frames |
+| --------------------------------------- | ---------------------- | --------------- | ----------------------------- | ---------------- |
+| 5 s behind to 4 s ahead                 | `rtc`                  | 39, 47, 17, 16  | 0, 0, 0, 2                    | 0                |
+| All 4 s ahead                           | `rtc`                  | 16              | 4, 2, 1                       | 0                |
+| 5 s behind to 4 s ahead                 | `rtc-with-ws-fallback` | 0, 23           | 6, 0                          | 1 in the first   |
+| All 4 s ahead                           | `rtc-with-ws-fallback` | 22              | 3, 0                          | 0                |
+| Odd agents 8 s behind                   | `rtc`                  | 15              | 0                             | 0                |
+| Agree                                   | `rtc`                  | 0 in seven runs | 0, 0, 2                       | 0                |
+| Agree, three busy processes on the host | `rtc`                  | 3, 2            | 3, 0                          | 1 on each side   |
+
+A third busy run without the fix never started and is not counted.
+
+**What is left is not the clocks'.** It happens with clocks that agree, and without the fix. Two kinds:
+
+- **Overtaken.** The frame is latest-wins: a receiver that already holds a newer frame refuses the older one ("Message
+  superseded by"), and does not pass it on. In every losing run with the fix but one, at least one of the agents that
+  missed the frame had refused it so; others in those runs got no copy at all, which fits an agent above them having
+  refused it but was not traced for each. It happened within about 1.1 s of a layout change, on frames 0.8 to 2.5 s old.
+- **Not explained.** One run with agreeing clocks and the fix (frame 47, 2 deliveries): two layouts were accepted about
+  0.4 s apart, and agent 09 held the frame with an open connection to agent 12, its child in the layout just replaced,
+  and sent it no copy. No refusal is recorded. Not traced further, and not shown to be the fix's or older.
+
+**The open question.** A judge that fails every missing frame can fail a run in which latest-wins did what it is
+declared to do, more so on a busy host. It goes to the orchestrating session with this table.
+
+**How long a new connection takes to open.** From a layout's acceptance to the lane being ready, over 35 runs and about
+1,970 connections: half within 0.6 s, the slowest 4.4 s, on the loaded host. None came near the 7.5 s for which the old
+edge still forwards. Two readings of 13.2 s are one connection's two ends, opened in 0.4 s by the next layout and timed
+from the previous one. Loopback only: a hosted network was not measured.
+
+**The bundle budget.** This branch and #1249 each set the headless budget to 487 KiB. Together they measure 487.23, so
+the test fails on the merge: whichever merges second raises it to 488.
+
+Not verified: how often a refinement happens in a real room; any of this on hosted machines.
