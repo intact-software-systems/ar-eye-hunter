@@ -16,14 +16,6 @@
   },
   {
     "paths": [
-      "tests/playwright/ar-eye-hunter/pickup-claim.spec.ts"
-    ],
-    "owner": "Knut-Helge Vik",
-    "command": "RALLAR_ARENA_FULL_STACK=1 npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts tests/playwright/ar-eye-hunter/pickup-claim.spec.ts --project=desktop-delivery",
-    "reason": "Proves the arena pickup's exclusive claim from a real walk in two browsers. It awaits a stability reading outside the authoring container before the AR Eye game lane selects it."
-  },
-  {
-    "paths": [
       "tests/playwright/ar-eye-hunter/mobile-controls.spec.ts"
     ],
     "owner": "Knut-Helge Vik",

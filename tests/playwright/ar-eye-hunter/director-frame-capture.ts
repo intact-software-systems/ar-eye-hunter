@@ -127,7 +127,7 @@ export function findOverloadedNackMsgIds(text: string): string[] {
     });
 }
 
-export type RtcFramePayload = string | Blob | ArrayBuffer | ArrayBufferView;
+type RtcFramePayload = string | Blob | ArrayBuffer | ArrayBufferView;
 
 interface RtcLaneFrame {
     channel: RTCDataChannel;
@@ -139,7 +139,7 @@ interface RtcLaneFrame {
 // The four functions below run in the page: the init script carries their source, so each may use only its own
 // arguments, the page's globals, and the other functions the init script defines beside it.
 
-export function toRtcFrameText(payload: RtcFramePayload): string | undefined {
+function toRtcFrameText(payload: RtcFramePayload): string | undefined {
     if (typeof payload === 'string') {
         return payload;
     }
@@ -177,7 +177,7 @@ function createLaneFrameCounter(records: PageCaptureRecords): (frame: RtcLaneFra
 }
 
 /** Calls `record` for every frame of every data channel the page opens or is offered. */
-export function observeRtcChannels(
+function observeRtcChannels(
     record: (channel: RTCDataChannel, direction: 'sent' | 'received', payload: RtcFramePayload) => void
 ): void {
     const observed = new WeakSet<RTCDataChannel>();
