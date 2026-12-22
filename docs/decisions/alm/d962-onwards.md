@@ -7397,3 +7397,40 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: `packages/shared/alm/outbound/message-end/to-al-outbound-message-end-bundle.ts`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1231.
+
+### D1148
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1141 (the logged-out socket's fix; id to verify at merge, its entry is on #1234's
+  branch), D1142 (#1236), D1136 (part (a)), D1132 (#1229's slice).
+- Question: as the coordinating session put it on a question card: "Should four findings from today
+  count toward ALM 1.0's exit? The criteria's words do not settle it: criterion 2 says "No silent
+  loss or duplication is known" in the 1.0 modes, criterion 6 says "The trust contract is written
+  and true", and "1.0 modes" names neither RTC signalling nor session sockets. The findings: (a) a
+  logged-out session's socket still receives and sends (#1234, draft, red-then-green tests); (b) a
+  relayed signal written 8 times on database loss (#1236, merged today); (c) every signal reaching 2
+  or 3 of one session's sockets (#1229's proofs, draft, no fix built, waits on #1224); (d) state
+  frames to a session's stale socket (ruled, writer not built, waits on #1224 and #1230). Nothing
+  here was re-run by the plan session; it read the pull requests."
+- Options, word for word, in the order shown:
+  - "Split: (a),(b) rows; (c),(d) limits (Recommended)": "(a) under criterion 6 and (b) under
+    criterion 2, each closed by its pull request merged ((b) already is). (c) and (d) are printed on
+    the limits page until #1224's chain lands. 1.0 waits on #1234 only."
+  - "All four are rows": ""1.0 modes" is read to include what the 1.0 carriers stand on. 1.0 waits
+    on #1234, #1229's ownership view and the stale-socket writer; (c) and (d) both stand behind
+    #1224."
+  - "None are rows": "Platform session work beside ALM 1.0. Each closes whenever its pull request
+    merges; the limits page states what is left. 1.0 could be declared with these stated only as
+    limits."
+  - "Amend the criteria": "You name signalling and session sockets in criterion 1's scope, or
+    exclude them, and the rows follow from the new wording. Tell me the wording."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Split: (a),(b) rows;
+  (c),(d) limits (Recommended)". The readiness plan gains row 19 under criterion 6 (the logged-out
+  session's socket; closed when #1234 merges) and row 20 under criterion 2 (the relayed signal
+  written again; closed by #1236, merged at `470e525`). (c) and (d) are not rows and are stated as
+  limits. No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1231.

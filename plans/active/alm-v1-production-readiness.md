@@ -45,19 +45,19 @@ three times, were run here on a PostgreSQL 16 API (31 runs, under "Row 6 against
 cell, and no cluster recipe, PostgreSQL integration test, Playwright spec or hosted run, was run for this block; those
 stand on their merged pull requests and on the workflow runs named below.
 
-**The eight criteria.** Two are met (1 and 4), one has each part it lists met with a point to be asked (6), and five
-are open (2, 3, 5, 7, 8).
+**The eight criteria.** Two are met (1 and 4) and six are open (2, 3, 5, 6, 7, 8); criterion 6 has each part it lists
+met and is open on row 19 by the ruling D1148.
 
-| # | Criterion                     | State on `main`                      | Exactly what is missing                                                                                                                                                                                                                                                                                                         |
-| - | ----------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 | Scope is named                | Met                                  | Nothing. Ran: `alm-carrier-matrix.test.ts`, 56 of 56; 31 capabilities, `UNPROVEN_CELLS` empty. Read: the limits page and the guide label the five preview capabilities and name edge order and the exclusive claim as 1.0 modes.                                                                                                |
-| 2 | No silent loss or duplication | Open; its Blocker half is met        | Every Blocker of sections 5.1 and 5.7 is closed, R1 included. Left: five leftovers that are neither closed nor printed in the limits page, listed below. To be asked: whether a relayed signal delivered twice and #1229's duplicate count under "in the 1.0 modes".                                                            |
-| 3 | The gate holds                | Open                                 | `ws` is required (D794). `rtc` and `rtc-with-ws-fallback` are observed and neither meets D702's rule: of their last ten `main` runs `rtc` was green in 4 and the fallback in 8. Row 11 is not started, and row 6 stands against it; ruled 2026-12-22 to be asked again after the work loop fix (D1146) has runs.                |
-| 4 | A crash is survivable         | Met                                  | Nothing. The stated bound is 126 s by default since #1201, not 90 s. Read: the three recipes, their place in the required `black-box` cluster lane, and the 1,000-socket proof's assertion under 60 s. The proof's 60 s assertion failed once on this pull request's gate, at 63.2 s; see the note before "Not verified" below. |
-| 5 | The first rung is passed      | Open                                 | All of it: nothing is hosted. Rows 12, 13, 14 and 17.                                                                                                                                                                                                                                                                           |
-| 6 | The trust contract            | Listed parts met; "true" to be asked | S3 and S7 are closed, S1 and S2 are ruled and built, and what a relay or a co-member can still do is stated. Whether one finding not yet ruled, a logged-out session's socket, touches "true" is to be asked (below).                                                                                                           |
-| 7 | There is an upgrade rule      | Open                                 | One thing: the hosted rehearsal row, recorded at the maintainer's next real deploy (D1133).                                                                                                                                                                                                                                     |
-| 8 | It is adopted                 | Open                                 | A game per 1.0 mode (row 15); the receipt record store, still `under-review` (row 16, with D770); A1's measured capacity (row 17).                                                                                                                                                                                              |
+| # | Criterion                     | State on `main`                          | Exactly what is missing                                                                                                                                                                                                                                                                                                               |
+| - | ----------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 | Scope is named                | Met                                      | Nothing. Ran: `alm-carrier-matrix.test.ts`, 56 of 56; 31 capabilities, `UNPROVEN_CELLS` empty. Read: the limits page and the guide label the five preview capabilities and name edge order and the exclusive claim as 1.0 modes.                                                                                                      |
+| 2 | No silent loss or duplication | Open; its Blocker half is met            | Every Blocker of sections 5.1 and 5.7 is closed, R1 included. Left: five leftovers that are neither closed nor printed in the limits page, listed below. Ruled 2026-12-22 (D1148): the relayed signal written again is a row under this criterion, closed by #1236 on `main`; #1229's and D1136 part (a) are to be printed as limits. |
+| 3 | The gate holds                | Open                                     | `ws` is required (D794). `rtc` and `rtc-with-ws-fallback` are observed and neither meets D702's rule: of their last ten `main` runs `rtc` was green in 4 and the fallback in 8. Row 11 is not started, and row 6 stands against it; ruled 2026-12-22 to be asked again after the work loop fix (D1146) has runs.                      |
+| 4 | A crash is survivable         | Met                                      | Nothing. The stated bound is 126 s by default since #1201, not 90 s. Read: the three recipes, their place in the required `black-box` cluster lane, and the 1,000-socket proof's assertion under 60 s. The proof's 60 s assertion failed once on this pull request's gate, at 63.2 s; see the note before "Not verified" below.       |
+| 5 | The first rung is passed      | Open                                     | All of it: nothing is hosted. Rows 12, 13, 14 and 17.                                                                                                                                                                                                                                                                                 |
+| 6 | The trust contract            | Open on row 19 (D1148); listed parts met | S3 and S7 are closed, S1 and S2 are ruled and built, and what a relay or a co-member can still do is stated. Ruled 2026-12-22 (D1148): the logged-out socket is a row under this criterion, closed when #1234 merges; until then the criterion is open on it.                                                                         |
+| 7 | There is an upgrade rule      | Open                                     | One thing: the hosted rehearsal row, recorded at the maintainer's next real deploy (D1133).                                                                                                                                                                                                                                           |
+| 8 | It is adopted                 | Open                                     | A game per 1.0 mode (row 15); the receipt record store, still `under-review` (row 16, with D770); A1's measured capacity (row 17).                                                                                                                                                                                                    |
 
 Criterion 2, the evidence. R1 is closed: the typed refusal is on `main` (#1002, merged 2026-12-03; the server's
 per-track rate, #1150, merged 2026-12-10), and the limits page states the ceiling as measured on `main` in the
@@ -77,9 +77,9 @@ are of Should items:
   the limits page.
 - R18, classed "see R1": no closure and no entry of its own; R1's closure does not say whether its replay shortfall
   is closed.
-- D1136 part (a), the send-time connection check: ruled ("Both checks") and not built; the window it leaves on `ws`
-  in a cluster is in `plans/active/live-delivery.md` and #1225 only. It is in no table of 5.1 or 5.7, so whether the
-  criterion counts it is to be asked with the findings below.
+- D1136 part (a), the send-time connection check: ruled ("Both checks") and not built; the window it leaves on `ws` in
+  a cluster is in `plans/active/live-delivery.md` and #1225 only. It is in no table of 5.1 or 5.7, and is ruled not a
+  row, owed as a limits entry (D1148).
 
 Printed, so not counted against the criterion, but not ruled: the limits page's entries marked "Stated; not ruled",
 among them item 11's third leftover (a first-hop attempt charged with no frame written), row 4's lease-end limit and
@@ -111,8 +111,9 @@ three of S7's. One defect in the limits page itself: six entries are still label
 
 So the block of 2026-12-20 read three rows as merged that were not closed in full: 3, 5 and 7. Row 5 was closed by
 ruling while this block was written (D1145). Row 10 still lacks its hosted row, as that block said. With rows 11 to 17
-that makes ten rows with something left, and rows 6 and 8 paused. Row 1 is closed, and its cell has been red twice
-since.
+that makes ten rows with something left, and rows 6 and 8 paused; the ruling D1148 below adds two rows to the eighteen
+of the table above, 19 (open, so eleven with something left) and 20 (closed). Row 1 is closed, and its cell has been
+red twice since.
 
 **Merged since the block of 2026-12-20:**
 
@@ -128,7 +129,8 @@ since.
 - #1225 (2026-12-22, D1136 part b): on a topology delivery health failure the API stops cluster notices and closes
   its sockets before it joins queue work. Part (a) is ruled and not built; it waits for #1224.
 
-**Open and bearing on criterion 2 or 6. None is a new row by this block; #1227 is what is left of row 3.**
+**Open and bearing on criterion 2 or 6. #1227 is what is left of row 3; two of the others became rows by the ruling at
+the end of this list (D1148).**
 
 - #1227 (draft, tests only): a work claim finished early in a batch that outlives the 60 s hold ceiling is not
   released and runs again. Its three red tests read an RTC send sent twice, an unordered inbound message handed over
@@ -137,26 +139,34 @@ since.
   at-least-once entry (R8), so by this reading criterion 2's second sentence does not count it; the fix corrects
   that entry's "(not measured)".
 - A logged-out session's socket still receives and sends. Reported by the session of #1229 to the orchestrating
-  session; its evidence is on no pull request yet and was not read for this block. As reported: a Bun test with a
-  real API process and a raw socket that ignores the logout frame failed 3 of 3 on `main` (it receives an RTC signal
-  after logout, can still send one that is relayed, and durable principal frames still arrive), and the spec
+  session; its evidence is now on #1234 (draft), read for the ruling below and not re-run. As reported: a Bun test
+  with a real API process and a raw socket that ignores the logout frame failed 3 of 3 on `main` (it receives an RTC
+  signal after logout, can still send one that is relayed, and durable principal frames still arrive), and the spec
   `full-stack-auth-multi-session.spec.ts` fails on `main` in Chromium, with no server close in 15 s, and seems to run
   in no CI lane. Ruled on 2026-12-22 "Server closes, plus hook (Recommended)" (D1141), being built on the branch
   `claude/logout-closes-session-sockets`.
-- A relayed signal is delivered twice when a process loses the database. Reported the same way and not read here:
-  with one process cut off from the database a relayed signal reached a local socket twice, intermittently (10, 0, 6
-  and 0 frames for 5 signals in four runs); the cause is read and not isolated. Not ruled; that session is making it
-  deterministic.
+- A relayed signal is delivered twice when a process loses the database. Reported the same way and not read here: with
+  one process cut off from the database a relayed signal reached a local socket twice, intermittently (10, 0, 6 and 0
+  frames for 5 signals in four runs); the cause is read and not isolated. Ruled on 2026-12-22 (D1142) and fixed by
+  #1236, merged at `470e525`; row 20 (D1148).
 - #1229 itself (draft, live delivery slice 1, red by design; read) holds another duplication: one session with
   sockets on two or three API processes gets every relayed RTC signal on each socket.
 - D1136 part (a), the send-time connection check: ruled on 2026-12-22 "Readers first, two steps (Recommended)"
   (D1140, as reported); its reader is draft #1230. It waits for #1224 (draft, tests: two connections of one session
   can order wrongly across API processes).
-- Whether any of these makes a row is the maintainer's, to be asked once the evidence is published. The logged-out
-  socket would touch criterion 6 ("written and true": the guide states what a revoked or departed party can still
-  cause, and neither it nor the limits page names a logged-out session's socket). The relayed signal delivered twice
-  and #1229's would touch criterion 2 ("in the 1.0 modes"; section 5.1 holds no item for RTC signalling), and D1136
-  part (a) with them.
+- Whether any of these makes a row was the maintainer's, and is ruled in the next item (D1148). The question's basis:
+  The logged-out socket would touch criterion 6 ("written and true": the guide states what a revoked or departed party
+  can still cause, and neither it nor the limits page names a logged-out session's socket). The relayed signal
+  delivered twice and #1229's would touch criterion 2 ("in the 1.0 modes"; section 5.1 holds no item for RTC
+  signalling), and D1136 part (a) with them.
+- **Ruled on 2026-12-22 (D1148), on what the four pull requests publish; nothing was re-run here.** "Split: (a),(b)
+  rows; (c),(d) limits (Recommended)". Two rows join the eighteen. Row 19, under criterion 6: a logged-out session's
+  socket still receives and sends; it closes when #1234 merges (draft; D1141). Row 20, under criterion 2: a relayed
+  signal written again on a failed read or publication (8 frames a signal on `main` before it, as #1236 states);
+  closed by #1236, merged at `470e525`, whose limits entry also prints what is left, a database that hangs. Not rows,
+  and printed on the limits page until #1224's chain lands: every signal reaching two or three of one session's
+  sockets (#1229's proofs), and state frames to a session's stale socket (D1136 part (a)). The two limits entries are
+  owed and follow with the limits page's other leftovers. So ALM 1.0 waits on #1234 for criterion 6.
 
 **Rulings of 2026-12-22, made while this block was written.** Each is as the orchestrating session relayed it; the
 pull request named holds the question, every option and the answer word for word, and none was read here beyond its
@@ -323,9 +333,9 @@ ruling and its entry are not edited.
 
 Can start now, each beside the others:
 
-- The limits page's leftovers under criterion 2: print the limit #1198 kept, check item 11's fourth leftover and
-  R7's and print or remove each, give R18 a line, and correct the six "#1210" labels. Documents only; it meets
-  `docs/rallar-alm-limits.md`, which #1227 also changes.
+- The limits page's leftovers under criterion 2, with the two entries D1148 asks for: print the limit #1198 kept,
+  check item 11's fourth leftover and R7's and print or remove each, give R18 a line, and correct the six "#1210"
+  labels. Documents only; it meets `docs/rallar-alm-limits.md`, which #1227 also changes.
 - Row 5's limits entry (D1145), with the limits page's other leftovers above.
 - For the maintainer: rule the entries the limits page marks "Stated; not ruled".
 
@@ -346,7 +356,7 @@ Waits:
 | Row 16, D770 and criterion 8's AppInbox clause                 | The `end` measurement, then the maintainer's ruling: a written exception or AppInbox. The record's `open` follows the older stores' ruling unless the maintainer rules otherwise.                                                                                                   |
 | Row 11, and criterion 3                                        | `rtc`: the runs of D1146's pull request, then the question again (ruled 2026-12-22). The fallback: D1146's fix and its runs. Then, for each carrier, ten green counted runs, a recorded cause for every failure the ledger has read, and its own pull request (D702).               |
 | D1136 part (a)                                                 | #1224, then #1230.                                                                                                                                                                                                                                                                  |
-| Whether the findings, #1229's and D1136 part (a) are a 1.0 row | Their evidence, published, then the maintainer's ruling.                                                                                                                                                                                                                            |
+| Whether the findings, #1229's and D1136 part (a) are a 1.0 row | Ruled 2026-12-22 (D1148). Row 19 waits on #1234's merge; row 20 is closed; the two limits entries wait on the limits pull request.                                                                                                                                                  |
 
 Rows 12 to 14 and 17 are one chain, and it is the longest: its preparation is in #1233 and no hosted run of it has
 been made, and criterion 5 and part of criterion 8 stand on it. The deploy for row 10, the lanes for row 15 and the
@@ -3398,8 +3408,8 @@ ruled as written on 2026-11-27 (decision 4).
 Where each stands, re-read on 2026-12-22 against `main` at `6979daa`; the first block of section 1
 holds the evidence, what ran and what was only read. Criterion 8 gained its sentence on A10 on
 2026-11-27, by the maintainer's ruling that the revisit happens before ALM is completed; no other
-criterion is changed on `main`. Criteria 1 and 4 are met, criterion 6 has each part it lists met with
-a point to be asked, and criteria 2, 3, 5, 7 and 8 are open.
+criterion is changed on `main`. Criteria 1 and 4 are met, criterion 6 has each part it lists met and is
+open on row 19 (D1148), and criteria 2, 3, 5, 7 and 8 are open.
 
 1. _Scope is named._ Ruled (decision 4): 1.0 covers the modes with consumers and evidence, and the
    preview capabilities are promoted one by one when each has a consumer, hosted evidence and its
@@ -3419,8 +3429,9 @@ a point to be asked, and criteria 2, 3, 5, 7 and 8 are open.
    S4, P9 and G9 are closed. Still open under this criterion, read on 2026-12-22: five
    leftovers that are neither closed nor printed in the limits page (R7's leftover stall; item 11's fourth leftover; the
    limit #1198 kept; R18; and D1136 part (a), which is in no table of 5.1 or 5.7), listed in section 1. #1227's double
-   run is printed in the limits page's claim-renewal entry, and its fix is ruled and being built. To be asked: whether the
-   relayed signal delivered twice and #1229's duplication, both in section 1, count under this criterion.
+   run is printed in the limits page's claim-renewal entry, and its fix is ruled and being built. Ruled on 2026-12-22 (D1148): the
+   relayed signal written again counts under this criterion as row 20 and is closed by #1236; #1229's duplication and
+   D1136 part (a) do not, and are owed as limits entries.
 3. _The gate holds._ Open. The `rtc` three-agent leg's recipe is fixed by #966 and passed 7 of 10
    pinned runs. The lane wait for the knock-on is on `main` (#980). With it in place,
    `relayed-unreceipted-gap-renewal` has failed on 1 of 3 runs on record, at its gap-request wait,
@@ -3445,7 +3456,7 @@ a point to be asked, and criteria 2, 3, 5, 7 and 8 are open.
 5. _The first rung is passed._ Open. The workload family has fifteen local points (#923, #933, #953, #995, #1009, #1031)
    and nothing hosted. The campaign's fault leg 2 and its recovery rule for `live` are reworded by
    ruling (P1). No go-ahead now (decision 13).
-6. _The trust contract is written._ Each part it lists is met; whether it is "true" is to be asked. S3 is closed: the server half by #937, the refusal at the
+6. _The trust contract is written._ Open on row 19 (D1148); each part it lists is met. S3 is closed: the server half by #937, the refusal at the
    call by #943; no RTC receiver checks the context, a stated limit. S7 is closed: on `main` are its
    contract (#964), the socket ingress moved to its own owner (#978), the counting slice (#994), the
    live stream key as a digest (#1008), the live-id refusal (#1018), own-stream supersedence (#1019),
@@ -3455,7 +3466,7 @@ a point to be asked, and criteria 2, 3, 5, 7 and 8 are open.
    figures. S1 and S2 are closed: every ordinary RTC room send is signed (decision 3, #1005). What a
    relay or a co-member can still do is stated in the guide's "Trust and revocation" and in the limits
    page's entries for S3 to S8; no single page is titled the trust contract. Three of S7's limits
-   entries are "Stated; not ruled". To be asked: whether the logged-out session's socket that section 1 names touches "true".
+   entries are "Stated; not ruled". Ruled on 2026-12-22 (D1148): the logged-out session's socket that section 1 names is row 19 under this criterion, closed when #1234 merges.
 7. _There is an upgrade rule._ Open. Ruled (decision 5); written since #1001
    (`docs/rallar-alm-upgrade-rule.md`). The reclaim (C2) is built (#1146) and checked in real
    browsers (#1197). The signal to an open tab is built (C1, #1205); the rehearsal (G5) ran as a local script on
@@ -3497,7 +3508,7 @@ all.
 | A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                                                                         |
 | B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R5, R11, R13, R15 to R17, R20 to R22, T1 to T3, T5, T6 closed (T1 by #1204); R1 closed (#1002, #1150). No Blocker left. Left: the leftovers under criterion 2 and #1227.           |
 | C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. `ws` full scope required (G1, D794). No `unproven` proof left (T6, #1173). `rtc` and the fallback observed, neither at ten green; row 6 paused (D1129).               |
-| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 and S7 closed; signing in #1005; S8 built in #1039. Caps enforced (#1029, #1126, #1150). One finding to be asked.                                                             |
+| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 and S7 closed; signing in #1005; S8 built in #1039. Caps enforced (#1029, #1126, #1150). Open on row 19 (#1234; D1148).                                                       |
 | E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                                                                 |
 | F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A5, A6, C3 closed; rule written (#1001). C1, C2 closed; G5 waits for its hosted row. A3: only D770 left (D1066, D1067). Left: A4, the receipt record's `end`, A1's capacity. |
 
