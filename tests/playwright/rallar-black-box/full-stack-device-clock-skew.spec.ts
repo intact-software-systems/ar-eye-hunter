@@ -60,6 +60,9 @@ const SKEW_MS = 6_000;
  * a receiver still admits it.
  */
 const OVERLAP_SKEW_MS = 20_000;
+/** A layout dated this far ahead of the server's time was not in its overlap until the server had caught up. */
+const SMALL_OVERLAP_SKEW_MS = 3_000;
+const FULL_MESH_TOPOLOGY = { topologyKind: 'mesh', degreeLimit: 5, meshParamK: 2 } as const;
 /** A tree of three members with at most two neighbors each is a path: one end's message reaches the other by a relay. */
 const PATH_TOPOLOGY = { topologyKind: 'tree', degreeLimit: 2, meshParamK: 1 } as const;
 
@@ -81,29 +84,10 @@ test('a device clock that is wrong by more than a message lifetime loses no RTC 
         ];
         // The room must first have settled on its default full mesh, or a half-joined room would pass for the path.
         await waitForNeighborCounts(members, [2, 2, 2]);
-        await setSkew(members, -OVERLAP_SKEW_MS);
-        // Each end of the path sends from its own page as it adopts the path, well inside the time it still forwards.
-        await Promise.all(
-            members.map((member) =>
-                member.evaluate(({ sendOnceReshaped }, input) => sendOnceReshaped(input), {
-                    marker: 'overlap',
-                    strategy: 'rtc' as const,
-                    ttlMs: MESSAGE_TTL_MS
-                })
-            )
-        );
-        await owner.evaluate(({ shapeRoom }, topology) => shapeRoom(topology), PATH_TOPOLOGY);
-        const path = toRoomPath(members, await waitForNeighborCounts(members, [1, 1, 2]));
-        // Two hops: the path's one neighbor, and the other end over the full mesh the path replaced.
-        for (const end of [path.sender, path.farRecipient]) {
-            expect(await end.evaluate(({ readReshapeOutcome }) => readReshapeOutcome()))
-                .toEqual({ state: 'acknowledged', rtcHops: 2 });
-        }
-        await setSkew(members, 0);
-        await expect.poll(
-            () => sendNotice(path, 'control', 'rtc'),
-            { timeout: 30_000 }
-        ).toEqual({ state: 'acknowledged', rtcHops: 1 });
+        await sendWhileReshaping(members, -OVERLAP_SKEW_MS);
+        await owner.evaluate(({ shapeRoom }, topology) => shapeRoom(topology), FULL_MESH_TOPOLOGY);
+        await waitForNeighborCounts(members, [2, 2, 2]);
+        const path = await sendWhileReshaping(members, SMALL_OVERLAP_SKEW_MS);
 
         const outcomes: NoticeOutcome[] = [];
         const expected: NoticeOutcome[] = [];
@@ -137,6 +121,36 @@ test('a device clock that is wrong by more than a message lifetime loses no RTC 
         await Promise.all([second.close(), third.close()]);
     }
 });
+
+/**
+ * Reshapes the full mesh to a path on skewed clocks, then sets the clocks right. Each end of the path sends from its own
+ * page as it adopts the path, well inside the time it still forwards over the mesh.
+ */
+async function sendWhileReshaping(members: readonly Member[], skewMs: number): Promise<RoomPath> {
+    await setSkew(members, skewMs);
+    await Promise.all(
+        members.map((member) =>
+            member.evaluate(({ sendOnceReshaped }, input) => sendOnceReshaped(input), {
+                marker: `overlap ${skewMs}`,
+                strategy: 'rtc' as const,
+                ttlMs: MESSAGE_TTL_MS
+            })
+        )
+    );
+    await members[0].evaluate(({ shapeRoom }, topology) => shapeRoom(topology), PATH_TOPOLOGY);
+    const path = toRoomPath(members, await waitForNeighborCounts(members, [1, 1, 2]));
+    // Two hops: the path's one neighbor, and the other end over the full mesh the path replaced.
+    for (const end of [path.sender, path.farRecipient]) {
+        expect(await end.evaluate(({ readReshapeOutcome }) => readReshapeOutcome()), `clocks off by ${skewMs} ms`)
+            .toEqual({ state: 'acknowledged', rtcHops: 2 });
+    }
+    await setSkew(members, 0);
+    await expect.poll(
+        () => sendNotice(path, 'control', 'rtc'),
+        { timeout: 30_000 }
+    ).toEqual({ state: 'acknowledged', rtcHops: 1 });
+    return path;
+}
 
 async function sendNotice(path: RoomPath, marker: string, strategy: NoticeStrategy) {
     return await path.sender.evaluate(({ send }, input) => send(input), { marker, strategy, ttlMs: MESSAGE_TTL_MS });
