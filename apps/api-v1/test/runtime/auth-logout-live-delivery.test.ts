@@ -36,11 +36,6 @@ const CLOSE_BOUND_MS = 1_500;
 /** How long the addressee of a logged-out socket's signal is watched after the still-logged-in control frame arrived. */
 const SILENCE_WINDOW_MS = 1_000;
 
-interface SocketClose {
-    readonly code: number;
-    readonly reason: string;
-}
-
 interface PrincipalChange {
     readonly requestId: string;
     readonly displayName: string;
@@ -69,7 +64,7 @@ interface LogoutAnswer {
 interface UpgradeOutcome {
     readonly opened: boolean;
     readonly error: string;
-    readonly close: SocketClose;
+    readonly close: ClusterProofSocket.Close;
 }
 
 /**
@@ -78,23 +73,17 @@ interface UpgradeOutcome {
  * tells it to.
  */
 class CloseRecordingSocket extends ClusterProofSocket {
-    readonly #closes: SocketClose[] = [];
     #closedAtMs: number | undefined;
 
     private constructor(target: ToApiWsUrlInput, policy: ClusterProofSocket.Policy) {
         super(target, policy);
-        this.socket.addEventListener('close', (event) => {
+        this.socket.addEventListener('close', () => {
             this.#closedAtMs ??= performance.now();
-            this.#closes.push({ code: event.code, reason: event.reason });
         });
     }
 
     static async open(target: ToApiWsUrlInput, policy: ClusterProofSocket.Policy): Promise<CloseRecordingSocket> {
         return await new CloseRecordingSocket(target, policy).start();
-    }
-
-    get closes(): readonly SocketClose[] {
-        return this.#closes;
     }
 
     get closedAtMs(): number | undefined {

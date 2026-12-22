@@ -7317,7 +7317,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 
 - Date: 2026-12-22
 - Status: In force
-- Question: two, each as the coordinating session showed it on a question card. First: "Logout on
+- Question: three, each as the coordinating session showed it on a question card. First: "Logout on
   main today: a client that ignores the logout frame keeps receiving live frames and can still send
   signals that get relayed (test with a real API process fails 3 of 3). Both fixes were prototyped
   and turn the three tests green with no new database write. What should the server do with a
@@ -7327,7 +7327,13 @@ option texts were the drafted options with their costs. The shortened wording sh
   topology replay, durable room rows planned earlier) reach an open socket without checking the
   session's authorisation, read in code; a real process showed the logout row completes at once
   with no retries when the session has no socket there; no client code reads the logout frame, and
-  its payload is what the close itself carries."
+  its payload is what the close itself carries." Third, on the same day: "Logout (#1234): after the
+  server closes a logged-out session's socket, the page keeps showing the user as logged in until
+  its next session heartbeat is refused: 47 s and 50 s in two real-browser runs; then it shows the
+  login form. It only happens when the session is logged out from outside that browser (raw HTTP or
+  another device with the same token); in four two-tab runs the other tab stopped within 40 ms by
+  itself. In that window the socket is closed, reconnect is off, and any HTTP call gets 401 and ends
+  the session sooner. Should the page end its session at the close?"
 - Options: for the first question, four, in the order shown. "Server closes, plus hook
   (Recommended)": the server stops delivering and closes the session's sockets when the logout
   frame is written (41 production lines, prototyped), plus an immediate in-memory stop on the
@@ -7345,9 +7351,16 @@ option texts were the drafted options with their costs. The shortened wording sh
   serving process refuses delivery to and from the socket and closes when the logout frame is
   written, so every client sees frame then close. Needs new registry state; the send paths listed
   still reach the socket until then; if the logout row is never delivered the socket stays open and
-  mute."
+  mute." For the third question, two, each quoted as shown. "Leave it, state it as a limit
+  (Recommended)": "The limits page says a page logged out from elsewhere shows the login form at
+  its next refused heartbeat, up to about 50 s later. No change to the session code #1222 just
+  merged." "End the session at the close": "The page ends its session as 'unauthorized' when it
+  receives the auth-logout close. Read from code only, not prototyped: a new branch in the session
+  connection lifecycle and a callback into the auth lifecycle; clearing the shared stored session
+  stops sibling tabs as 'replaced'. Built test first, in #1234 or its own pull request."
 - Decision: the maintainer, 2026-12-22, by their own pick on each card, relayed by the coordinating
-  session: "Server closes, plus hook (Recommended)", then "Close at once (Recommended)". Worded by
+  session: "Server closes, plus hook (Recommended)", then "Close at once (Recommended)", then "Leave it,
+  state it as a limit (Recommended)". Worded by
   the implementing session, not said by the maintainer: a process that handles a session's
   `auth.session.logout` row closes the socket it holds for that session with `1000 'auth-logout'`
   after its attempt to write the frame, whether or not the frame was written, and also when the
@@ -7356,12 +7369,12 @@ option texts were the drafted options with their costs. The shortened wording sh
   in hand, without waiting for the frame, so a client connected there receives the close and no
   logout frame. Neither close writes to the database beyond what every socket close already
   enqueues through AppInbox.
-- Reason, as the question or the chosen option gives it: the two questions' own text and the picked
+- Reason, as the question or the chosen option gives it: the three questions' own text and the picked
   options' text above.
 - Code and tests: `packages/shared/alm/outbound/admission/al-session-invalidation-authority.ts`
   (`AL_SESSION_INVALIDATION_CLOSE`),
   `packages/shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts`
-  (`closeInvalidatedSession`),
+  (`closeInvalidatedSession`, `closeLoggedOutSessionSocket`),
   `packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts`
   (`writePreparedRecipient`), `packages/shared/websocket/ws-client-reconnect.ts`,
   `apps/api-v1/src/routes/auth/register-auth-credential-mutation-routes.ts`;
@@ -7369,5 +7382,5 @@ option texts were the drafted options with their costs. The shortened wording sh
   `apps/api-v1/test/runtime/auth-logout-live-delivery.test.ts`,
   `apps/api-v1/test/config-route-auth-logout.test.ts`,
   `packages/shared-test/black-box-runner/cluster-proofs/api-v1-auth-logout-cluster-proof.mts`.
-- Source: the maintainer, 2026-12-22, by two question cards of the coordinating session, relayed
+- Source: the maintainer, 2026-12-22, by three question cards of the coordinating session, relayed
   by it; #1234. The id was given by the coordinating session.
