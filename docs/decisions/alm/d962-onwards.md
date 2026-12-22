@@ -7191,23 +7191,34 @@ option texts were the drafted options with their costs. The shortened wording sh
   an old one during a rolling deploy fails as corrupt (`unknown fields`), is marked non-retryable
   and is never delivered. How should (a) handle a rolling deploy?" The earlier question it names,
   as the coordinating session put it: "For part (a)'s new proof field: optional or required?"
-- Options: three, in the order shown: "Readers first, two steps (Recommended)", shown as: "ship the
-  decoder that accepts the field first; the writer starts writing it in a later release; no row
-  lost in either deploy; two releases and a note in the upgrade rule"; "State as a limit"; "Old
-  decoders ignore unknown fields". The text of the last two beyond their labels is not recorded
-  here. For the earlier question, two: "Optional field (Recommended)"; "Required field".
+- Options: three, in the order shown. "Readers first, two steps (Recommended)": "Ship the decoder
+  that accepts the field first; the writer starts writing it in a later release. No row is lost in
+  either deploy. Costs two releases and a note in the upgrade rule." "State as a limit": "One
+  release. Rows a new process writes while old processes still run can be dropped undelivered
+  during the deploy window; written into the limits page and the upgrade rule." "Old decoders
+  ignore unknown fields": "Change the proof decoder to tolerate unknown fields. One release, but it
+  loosens a strict decoder that today treats unknown fields as corruption, for every future field
+  too." For the earlier question, two buttons, "Optional field" and "Required field", under the
+  implementing session's text: "the proof gains a field. "Optional field (Recommended)": old proofs
+  still read; a new proof read by a not-yet-upgraded process is still rejected and its row never
+  delivered (shown), so the writer side must deploy after every reader, or the limit is stated.
+  "Required field": both directions reject during a rolling deploy."
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Readers first, two
   steps (Recommended)". Not picked: "State as a limit", "Old decoders ignore unknown fields". On the
   earlier question, the same day, the maintainer's own words: "Optional field". Worded by the
-  implementing session, not said by the maintainer: the WS outbox producer proof's decoder accepts
-  an optional `admittedConnections` field, a record from a session id of the proof's admitted
-  audience to that session's connection (`generationId`, `generationVersion`), and the proof's
-  digest binds the field when it is present and is unchanged when it is absent; no producer writes
-  the field until a later release than the one that carries this decoder.
-- Reason, as the question gives it: the question's own text above.
-- Code and tests: `packages/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts`
-  (`decodeWsOutboxProvenance`, `computeWsOutboxProvenanceDigest`);
+  implementing session, not said by the maintainer: the two stored shapes that will carry the
+  field, the WS outbox producer proof and the captured outbound policy, each decode an optional
+  `admittedConnections` field, a record from a session id of the admitted audience to that
+  session's connection: `generationId`, and `generationVersion`, the client session's connect
+  counter and not group presence's connect time. The proof's digest binds the field when it is
+  present and is unchanged when it is absent. No producer writes the field until a later release
+  than the one that carries these decoders.
+- Reason, as the question or the chosen option gives it: the question's own text above, and the
+  chosen option's "no row lost in either deploy".
+- Code and tests: `packages/shared/alm/outbound/admission/al-outbound-admitted-connections.ts`,
+  `packages/shared/alm/outbound/admission/al-outbound-admission-validation.ts`,
+  `packages/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts`;
   `packages/tests/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.test.ts`;
-  `docs/rallar-alm-upgrade-rule.md` ("A field added to a row another API process reads").
+  `docs/rallar-alm-upgrade-rule.md`.
 - Source: the maintainer, 2026-12-22, by two question cards of the coordinating session, relayed by
   it; D1136 part (a).

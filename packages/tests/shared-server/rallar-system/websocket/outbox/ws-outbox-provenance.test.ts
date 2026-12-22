@@ -347,42 +347,10 @@ describe('admitted connections of a WS producer proof', () => {
         expect(decodeWsOutboxProvenance(JSON.parse(JSON.stringify(stored)))).toEqual(stored);
     });
 
-    it.each([
-        { fault: 'a list in place of the record', value: [peerConnection], refusal: 'Stored admission value must be a plain record' },
-        { fault: 'an empty record', value: {}, refusal: 'WS producer provenance names no admitted connection' },
-        { fault: 'a session outside the admitted audience', value: { stranger: peerConnection }, refusal: 'Persisted AL section has unknown fields' },
-        {
-            fault: 'a connection with an extra field',
-            value: { peer: { ...peerConnection, connectionId: 'c' } },
-            refusal: 'Persisted AL section has unknown fields'
-        },
-        {
-            fault: 'a connection without a generation version',
-            value: { peer: { generationId: 'generation-1' } },
-            refusal: 'Persisted AL section is missing mandatory fields'
-        },
-        { fault: 'a connection that is not a record', value: { peer: 'generation-1' }, refusal: 'Stored admission value must be a plain record' },
-        { fault: 'an empty generation id', value: { peer: { ...peerConnection, generationId: '' } }, refusal: 'Stored admission identifier is invalid' },
-        {
-            fault: 'a generation version of zero',
-            value: { peer: { ...peerConnection, generationVersion: 0 } },
-            refusal: 'WS producer provenance connection generation version must be at least 1'
-        },
-        {
-            fault: 'a fractional generation version',
-            value: { peer: { ...peerConnection, generationVersion: 1.5 } },
-            refusal: 'Stored admission counter or timestamp is invalid'
-        },
-        {
-            fault: 'a generation version that is not a number',
-            value: { peer: { ...peerConnection, generationVersion: '2' } },
-            refusal: 'Stored admission counter or timestamp is invalid'
-        },
-        { fault: 'a null in place of the record', value: null, refusal: 'Stored admission value must be a plain record' }
-    ])('refuses $fault', async ({ value, refusal }) => {
+    it('refuses the connection of a session outside its target audience', async () => {
         const { proof } = await createFixture(['peer']);
-        expect(() => decodeWsOutboxProvenance({ ...proof, admittedConnections: { peer: peerConnection } })).not.toThrow();
-        expect(() => decodeWsOutboxProvenance({ ...proof, admittedConnections: value })).toThrow(new TypeError(refusal));
+        expect(() => decodeWsOutboxProvenance({ ...proof, admittedConnections: { stranger: peerConnection } }))
+            .toThrow(new TypeError('Persisted AL section has unknown fields'));
     });
 
     it.each([
@@ -390,15 +358,37 @@ describe('admitted connections of a WS producer proof', () => {
         {
             kind: 'scoped-account-view',
             target: { kind: 'scoped-account-view', principalRef: { applicationId: 'app', workspaceId: 'workspace', principalId: 'alice' } }
-        }
+        },
+        { kind: 'account-view', target: { kind: 'account-view', accountView: { version: 1, principalId: 'alice' } } }
     ])('refuses admitted connections on a $kind target, which freezes no audience', async ({ target }) => {
         const { proof } = await createFixture(['peer']);
         expect(() => decodeWsOutboxProvenance({ ...proof, target })).not.toThrow();
         expect(() => decodeWsOutboxProvenance({ ...proof, target, admittedConnections: { peer: peerConnection } }))
-            .toThrow(new TypeError('WS producer provenance names connections without a frozen audience'));
+            .toThrow(new TypeError('Admitted connections require a frozen audience'));
     });
 
-    it('keeps the digest of a proof without admitted connections unchanged', async () => {
+    it('decodes the connection of the one session a logout proof invalidates, and of no other', async () => {
+        const { proof } = await createFixture(['peer']);
+        const target = {
+            kind: 'exact-invalidated-session',
+            sessionInvalidation: {
+                kind: 'auth-session-invalidation',
+                sessionId: 'peer',
+                requestId: 'request',
+                invalidatedAtMs: 2,
+                issuedAtMs: 1,
+                expiresAtMs: 3
+            },
+            admittedAudience: ['peer']
+        };
+        const stored = { ...proof, target, admittedConnections: { peer: peerConnection } };
+
+        expect(decodeWsOutboxProvenance(JSON.parse(JSON.stringify(stored)))).toEqual(stored);
+        expect(() => decodeWsOutboxProvenance({ ...stored, admittedConnections: { other: peerConnection } }))
+            .toThrow(new TypeError('Persisted AL section has unknown fields'));
+    });
+
+    it('digests a proof without admitted connections over its facts and row only', async () => {
         const { entry, proof } = await createFixture(['peer']);
         const { digest, ...facts } = proof;
         expect(digest).toBe(computeSha256CanonicalJson({

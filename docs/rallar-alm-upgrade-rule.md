@@ -289,26 +289,27 @@ What the page sees:
   rejected with the same error (also raised as an unhandled rejection), no `storage` event was
   stated, and closing the session raised the error again.
 
-## A field added to a row another API process reads
+## The `admittedConnections` field: readers first
 
-Rule 1 stands: a decoder refuses what it does not know. So a field added to a stored row that an
-API process of the previous build can read is added in two releases, readers first (ruled
-2026-12-22, D1140: "Readers first, two steps (Recommended)"):
+Rule 1 stands: a decoder refuses what it does not know. One field is added across two releases
+because of it (ruled 2026-12-22 for this field, D1140: "Readers first, two steps (Recommended)"):
 
-1. One release ships the decoder that accepts the field as optional. Nothing writes it.
-2. A later release starts writing it, once every running API process carries that decoder.
+1. One release ships the decoders that accept `admittedConnections` as optional. Nothing writes it.
+2. A later release starts writing it, once every running API process carries those decoders.
 
-The case that drew the ruling is the WS outbox producer proof. Its decoder takes an exact key list
-([`decodeWsOutboxProvenance`](../packages/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts)),
-so a proof with one more key, read by a process of the previous build, fails as corrupt (`Persisted
-AL section has unknown fields`); the row is marked non-retryable after one attempt and is never
-delivered (shown by a scratch test in #1225, not kept). The first release for that proof's
-`admittedConnections` field is the reader; no producer writes the field yet.
+Two stored shapes carry the field, each behind a decoder that takes an exact key list: the WS
+outbox producer proof
+([`decodeWsOutboxProvenance`](../packages/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts))
+and the captured outbound policy an API process reads to send another process's row
+([`decodeALOutboundCapturedPolicy`](../packages/shared/alm/outbound/admission/al-outbound-admission-validation.ts)).
+A proof with one more key, read by a process whose decoder does not list it, fails as corrupt
+(`Persisted AL section has unknown fields`); that is what the two-step order avoids. The first
+release is the readers; no producer writes the field yet, so no skew cost exists to list.
 
-Where this applies: wherever two API builds run against one database. The hosted rollout stops
-every replica before it starts the new build (rule 2), so there an old process reads a new row only
-after a rollback to the previous build. A rolling deploy, which the rehearsal does not run, meets it
-on every release that adds such a field.
+Where the order matters: wherever two API builds run against one database. The hosted rollout stops
+every replica before it starts the new build (rule 2), so there a process without the decoders
+reads a row carrying the field only after a rollback past the readers' release. A rolling deploy,
+which the rehearsal does not run, meets it on the release that starts writing.
 
 ## The rehearsal
 

@@ -1,6 +1,7 @@
 import type { ALNackReason } from '../../../al-contracts/al-control.ts';
 import {
     requireOptionalPersistedALNonEmptyString,
+    requireOptionalPersistedALStringArray,
     requireOptionalPersistedALUniqueStringArray,
     requirePersistedALBoolean,
     requirePersistedALNonEmptyString,
@@ -27,6 +28,10 @@ import { isALTerminalNackReason } from '../../delivery/is-al-terminal-nack-reaso
 import { decodeALOutboundMessageReference, type ALOutboundMessageReference } from '../al-outbound-canonical-message.ts';
 import type { ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';
 import { decodeALOutboundSendAttemptIdentity, toALOutboundEffectId } from '../to-al-outbound-effect-id.ts';
+import {
+    decodeALOutboundAdmittedConnections,
+    type ALOutboundAdmittedConnection
+} from './al-outbound-admitted-connections.ts';
 import { decodeALAccountViewAuthority, type ALAccountViewAuthority } from './al-outbound-scope-authority.ts';
 import {
     decodeALSessionInvalidationAuthority,
@@ -94,6 +99,13 @@ export interface ALOutboundCapturedPolicy {
      * asserts the same generation; an admitted session without an entry is never sent.
      */
     readonly admittedConnectionGenerationIds?: Readonly<Record<string, string>>;
+    /**
+     * The connection the producer admitted for each audience session, keyed within the admitted audience; absent when
+     * the producer named none. `generationVersion` is the client session's connect counter,
+     * `ClientSession.generationVersion` in `packages/shared/api/client-types.ts`: a safe integer of at least 1 where
+     * larger is newer. It is not `GroupPresenceSession.generationVersion`, which is a connect timestamp.
+     */
+    readonly admittedConnections?: Readonly<Record<string, ALOutboundAdmittedConnection>>;
     /** On the origin's logically receipted RTC row: the first key record a plan stated, by keyed counted recipient; never replaced. */
     readonly receiptProofKeys?: ALReceiptProofKeys;
     readonly recipientScope?: StateScope;
@@ -244,6 +256,7 @@ export function decodeALOutboundCapturedPolicy(value: unknown): ALOutboundCaptur
         'recordsSentPositions',
         'admittedAudience',
         'admittedConnectionGenerationIds',
+        'admittedConnections',
         'receiptProofKeys',
         'recipientScope',
         'principalTargetId',
@@ -255,7 +268,7 @@ export function decodeALOutboundCapturedPolicy(value: unknown): ALOutboundCaptur
         if (
             policy.recipientScope !== undefined || policy.principalTargetId !== undefined ||
             policy.sessionInvalidation !== undefined || policy.admittedAudience !== undefined ||
-            policy.admittedConnectionGenerationIds !== undefined
+            policy.admittedConnectionGenerationIds !== undefined || policy.admittedConnections !== undefined
         ) {
             throw new TypeError('Account-view authority cannot carry scoped, session or frozen audience authority');
         }
@@ -273,6 +286,12 @@ export function decodeALOutboundCapturedPolicy(value: unknown): ALOutboundCaptur
     requireOptionalPersistedALUniqueStringArray(policy.admittedAudience, 'captured admitted audience');
     if (policy.admittedConnectionGenerationIds !== undefined) {
         decodeALOutboundCapturedConnectionGenerations(policy.admittedConnectionGenerationIds, policy.admittedAudience);
+    }
+    if (policy.admittedConnections !== undefined) {
+        decodeALOutboundAdmittedConnections(
+            policy.admittedConnections,
+            requireOptionalPersistedALStringArray(policy.admittedAudience, 'captured admitted audience')
+        );
     }
     if (policy.receiptProofKeys !== undefined) {
         decodeALOutboundCapturedReceiptProofKeys(policy.receiptProofKeys);

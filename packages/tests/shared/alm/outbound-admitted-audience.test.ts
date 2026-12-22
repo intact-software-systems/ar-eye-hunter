@@ -32,6 +32,7 @@ import {
     applyALOutboundCapturedPolicy,
     captureALOutboundPolicy,
     decodeALOutboundCapturedPolicy,
+    decodeALOutboundSentMessage,
     type ALStoredOutboundMessage
 } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import { ALOutboundCapturedPolicyTiming } from '@shared/alm/outbound/admission/al-outbound-captured-policy-timing.ts';
@@ -62,8 +63,9 @@ import { attachTestWebSocket } from '../websocket/attach-test-web-socket.ts';
 
 // Corruption scenarios deliberately replace the stored reference after the row is written; the row of a message
 // that has not ended writes no end marker.
-interface CapturedAudienceStoredMessage extends Omit<ALStoredOutboundMessage, 'reference' | 'ended'> {
+interface CapturedAudienceStoredMessage extends Omit<ALStoredOutboundMessage, 'reference' | 'ended' | 'policy'> {
     reference: ALStoredOutboundMessage['reference'];
+    policy: ALStoredOutboundMessage['policy'];
 }
 
 interface CapturedAudienceFixture {
@@ -741,6 +743,62 @@ describe('captured outbound audience read', () => {
         fixture.stored.reference = { ...reference, expiresAtMs: reference.expiresAtMs + 1 };
         await expect(fixture.store.readCapturedPolicy(fixture.message, fixture.entry))
             .rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+    });
+});
+
+describe('admitted connections of a captured outbound policy', () => {
+    const admittedConnections = { 'session-a': { generationId: 'generation-a', generationVersion: 2 } };
+    const decode = (policy: object) => () => decodeALOutboundCapturedPolicy(JSON.parse(JSON.stringify(policy)));
+
+    it('decodes a stored policy naming the connection of an admitted session, alone and inside its sent row', async () => {
+        const fixture = await createFixture(['session-a', 'session-b']);
+        const policy = { ...fixture.stored.policy, admittedConnections };
+
+        expect(decodeALOutboundCapturedPolicy(JSON.parse(JSON.stringify(policy)))).toEqual(policy);
+        const row = JSON.parse(JSON.stringify({ ...fixture.stored, policy }));
+        expect(decodeALOutboundSentMessage(row, fixture.message.id.msgId).policy).toEqual(policy);
+        fixture.stored.policy = policy;
+        expect(await fixture.store.readCapturedPolicy(fixture.message, fixture.entry)).toEqual(policy);
+    });
+
+    it('decodes a stored policy without admitted connections to a policy with no such key, and no plan writes one', async () => {
+        const fixture = await createFixture(['session-a']);
+        const decoded = decodeALOutboundCapturedPolicy(JSON.parse(JSON.stringify(fixture.stored.policy)));
+
+        expect(decoded).toEqual(fixture.stored.policy);
+        expect(Object.keys(decoded)).not.toContain('admittedConnections');
+    });
+
+    it.each([
+        {
+            fault: 'a session outside the admitted audience',
+            value: { 'session-c': admittedConnections['session-a'] },
+            refusal: 'Persisted AL section has unknown fields'
+        },
+        { fault: 'no connection', value: {}, refusal: 'Admitted connections name no session' },
+        {
+            fault: 'a generation version of zero',
+            value: { 'session-a': { generationId: 'generation-a', generationVersion: 0 } },
+            refusal: 'Admitted connection generation version must be at least 1'
+        }
+    ])('refuses a stored policy whose admitted connections name $fault', async ({ value, refusal }) => {
+        const fixture = await createFixture(['session-a', 'session-b']);
+        expect(decode({ ...fixture.stored.policy, admittedConnections: value })).toThrow(new TypeError(refusal));
+    });
+
+    it('refuses admitted connections on a stored policy that freezes no audience', async () => {
+        const { admittedAudience: _audience, ...withoutAudience } = (await createFixture(['session-a'])).stored.policy;
+        expect(decode(withoutAudience)).not.toThrow();
+        expect(decode({ ...withoutAudience, admittedConnections }))
+            .toThrow(new TypeError('Admitted connections require a frozen audience'));
+    });
+
+    it('refuses admitted connections together with account-view authority', async () => {
+        const { admittedAudience: _audience, ...withoutAudience } = (await createFixture(['session-a'])).stored.policy;
+        const accountView = { ...withoutAudience, accountView: { version: 1, principalId: 'alice' } };
+        expect(decode(accountView)).not.toThrow();
+        expect(decode({ ...accountView, admittedConnections }))
+            .toThrow(new TypeError('Account-view authority cannot carry scoped, session or frozen audience authority'));
     });
 });
 

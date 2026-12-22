@@ -463,7 +463,9 @@ function toALOutboundRetainedDispatchPlan<TPrepared>(
     } satisfies
         & ALOutboundDispatchPlan<TPrepared>
         & {
-            [Field in Exclude<keyof ALOutboundCapturedPolicy, 'persist'>]: ALOutboundDispatchPlan<TPrepared>[Field];
+            // `admittedConnections` is read from a stored policy only: no plan carries it until a release writes it.
+            [Field in Exclude<keyof ALOutboundCapturedPolicy, 'persist' | 'admittedConnections'>]:
+                ALOutboundDispatchPlan<TPrepared>[Field];
         };
 }
 
