@@ -3284,9 +3284,11 @@ A receiver judges a room send against the room snapshot it holds:
   server alone.
 - After a dropped WebSocket reconnects, a room send over WS waits until the
   room shows the page's presence on the new connection, and then goes out in
-  its own time to live (D1176). A page that is not restored to the room, such
-  as a member removed while it was offline, sends nothing there: the send ends
-  `expired`.
+  its own time to live (D1176). A page sends nothing in a room it is not
+  restored to: its sends there wait and end `expired` until the app enters the
+  room again. That includes a page whose own server clock ran out during the
+  outage (`disconnected`, its reason starting with `server-clock-ended:`), and
+  a member removed while it was offline, who cannot enter again.
 - On RTC a sender whose session is absent while its member is present waits as
   `not-yet-in-sync` at its own roster (presence is not the roster) and is fenced
   in a roster beyond its stamp; the WS server, whose presence is its own

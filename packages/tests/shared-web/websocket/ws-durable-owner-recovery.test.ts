@@ -70,7 +70,13 @@ it('a fresh WS owner recovers the same pending IndexedDB original with a fresh f
         remaining: 'until-cleared',
         match: { typeId: 'reload.original', msgId: undefined, controlType: undefined }
     });
-    const old = await openRecoveryOwner({ sessionId, principalId: sessionId, faults: oldFaults, beforeOpenDelayMs: 0 });
+    const old = await openRecoveryOwner({
+        sessionId,
+        principalId: sessionId,
+        faults: oldFaults,
+        beforeOpenDelayMs: 0,
+        ownWsConnectionGeneration: { readKnown: () => `ws-generation-${sessionId}` }
+    });
     const original = {
         ...newALUnicastMessage({
             createdAtEpochMs: Date.now(),
@@ -99,7 +105,13 @@ it('a fresh WS owner recovers the same pending IndexedDB original with a fresh f
 
     // Recreate both runtime store wrappers and transport owners while keeping the same real IndexedDB namespace/session.
     const freshFaults = createScriptedTransportFaultPort();
-    const fresh = await openRecoveryOwner({ sessionId, principalId: sessionId, faults: freshFaults, beforeOpenDelayMs: 100 });
+    const fresh = await openRecoveryOwner({
+        sessionId,
+        principalId: sessionId,
+        faults: freshFaults,
+        beforeOpenDelayMs: 100,
+        ownWsConnectionGeneration: { readKnown: () => `ws-generation-${sessionId}` }
+    });
     await fresh.drain();
     await fresh.drain();
     expect(old.native.sent).toEqual([]);
@@ -150,7 +162,13 @@ it('retains the restored room original until actual scoped presence authorizes i
         remaining: 'until-cleared',
         match: { typeId: 'reload.room-original', msgId: undefined, controlType: undefined }
     });
-    const old = await openRecoveryOwner({ sessionId, principalId, faults: oldFaults, beforeOpenDelayMs: 0 });
+    const old = await openRecoveryOwner({
+        sessionId,
+        principalId,
+        faults: oldFaults,
+        beforeOpenDelayMs: 0,
+        ownWsConnectionGeneration: { readKnown: () => `ws-generation-${sessionId}` }
+    });
     const original: ALMessage = {
         ...newALBroadcastMessage({
             createdAtEpochMs: Date.now(),
@@ -260,7 +278,13 @@ it('keeps another scoped room and canonical bootstrap/control traffic moving whi
     const roomA = { applicationId: 'app', workspaceId: 'A', groupId: 'same-id' };
     const roomB = { ...roomA, workspaceId: 'B' };
     setGroupStateSnapshot(createGroupSnapshotFixture({ ...roomB, sessionIds: [sessionId] }));
-    const owner = await openRecoveryOwner({ sessionId, principalId: sessionId, faults: createScriptedTransportFaultPort(), beforeOpenDelayMs: 0 });
+    const owner = await openRecoveryOwner({
+        sessionId,
+        principalId: sessionId,
+        faults: createScriptedTransportFaultPort(),
+        beforeOpenDelayMs: 0,
+        ownWsConnectionGeneration: { readKnown: () => `ws-generation-${sessionId}` }
+    });
     const held = createRoomOriginal(sessionId, roomA);
     const ready = createRoomOriginal(sessionId, roomB);
     const signaling = newALUnicastMessage({
@@ -320,7 +344,14 @@ it('rechecks current room presence and auth after same-document reopen without l
         match: { typeId: 'reload.original', msgId: undefined, controlType: undefined }
     } as const;
     faults.inject(fault);
-    const owner = await openRecoveryOwner({ sessionId, principalId: sessionId, faults, beforeOpenDelayMs: 0 });
+    let openGeneration = `ws-generation-${sessionId}`;
+    const owner = await openRecoveryOwner({
+        sessionId,
+        principalId: sessionId,
+        faults,
+        beforeOpenDelayMs: 0,
+        ownWsConnectionGeneration: { readKnown: () => openGeneration }
+    });
     const original = createRoomOriginal(sessionId, ref);
     await owner.service.enqueueOutboxIfAbsent(original);
     await owner.drain();
@@ -334,13 +365,17 @@ it('rechecks current room presence and auth after same-document reopen without l
     if (!reopened || reopened === owner.native) {
         throw new Error('Reconnect must open a new native socket');
     }
+    openGeneration = 'ws-generation-reopened';
     reopened.open();
     await connecting;
     faults.inject({ ...fault, remaining: 0 });
     await vi.advanceTimersByTimeAsync(2_000);
     await owner.drain();
     expect(reopened.sent).toEqual([]);
-    setGroupStateSnapshot(snapshot);
+    setGroupStateSnapshot({
+        ...snapshot,
+        activeSessions: snapshot.activeSessions.map((session) => ({ ...session, connectionGenerationId: openGeneration }))
+    });
     writeSession(createTestAuthSession(sessionId, 'successor-session'));
     await vi.advanceTimersByTimeAsync(2_000);
     await owner.drain();
@@ -409,7 +444,13 @@ it.each(['expiry', 'cancel', 'dispose'] as const)('never resurrects room work af
     const sessionId = crypto.randomUUID();
     writeSession(createTestAuthSession(sessionId, sessionId));
     const ref = { applicationId: 'app', workspaceId: 'A', groupId: ending };
-    const owner = await openRecoveryOwner({ sessionId, principalId: sessionId, faults: createScriptedTransportFaultPort(), beforeOpenDelayMs: 0 });
+    const owner = await openRecoveryOwner({
+        sessionId,
+        principalId: sessionId,
+        faults: createScriptedTransportFaultPort(),
+        beforeOpenDelayMs: 0,
+        ownWsConnectionGeneration: { readKnown: () => `ws-generation-${sessionId}` }
+    });
     const original = createRoomOriginal(sessionId, ref);
     await owner.service.enqueueOutboxIfAbsent(original);
     await owner.drain();
@@ -436,7 +477,13 @@ it('does not invent an unsubmitted refusal after the default callback writes and
     writeSession(createTestAuthSession(sessionId, sessionId));
     const ref = { applicationId: 'app', workspaceId: 'A', groupId: 'callbacks' };
     setGroupStateSnapshot(createGroupSnapshotFixture({ ...ref, sessionIds: [sessionId] }));
-    const owner = await openRecoveryOwner({ sessionId, principalId: sessionId, faults: createScriptedTransportFaultPort(), beforeOpenDelayMs: 0 });
+    const owner = await openRecoveryOwner({
+        sessionId,
+        principalId: sessionId,
+        faults: createScriptedTransportFaultPort(),
+        beforeOpenDelayMs: 0,
+        ownWsConnectionGeneration: { readKnown: () => `ws-generation-${sessionId}` }
+    });
     const observed: string[] = [];
     owner.service.onOutboxMessageDo('remove-authority', {
         onMessage: async () => {

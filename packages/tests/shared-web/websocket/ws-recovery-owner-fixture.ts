@@ -35,8 +35,8 @@ export interface OpenRecoveryOwnerInput {
     readonly storage?: ALStorageEventSink;
     /** The scope whose database the session's stores open; absent, the default scope. */
     readonly scope?: StateScope;
-    /** The open socket's generation; absent, the one a room snapshot fixture names for this session. */
-    readonly ownWsConnectionGeneration?: Pick<BrowserOwnWsConnectionGeneration, 'readKnown'>;
+    /** The open socket's generation, as the page knows it. */
+    readonly ownWsConnectionGeneration: Pick<BrowserOwnWsConnectionGeneration, 'readKnown'>;
 }
 
 export interface RecoveryOwner {
@@ -55,7 +55,7 @@ export async function openRecoveryOwner({
     beforeOpenDelayMs,
     storage,
     scope = defaultStateScope(),
-    ownWsConnectionGeneration = { readKnown: () => `ws-generation-${sessionId}` }
+    ownWsConnectionGeneration
 }: OpenRecoveryOwnerInput): Promise<RecoveryOwner> {
     configureBrowserALRuntimeStores(sessionId, { scope, diagnosticsPorts: toRallarDiagnosticsPorts({ storage }) });
     const engine = new InboxOutboxEngine();

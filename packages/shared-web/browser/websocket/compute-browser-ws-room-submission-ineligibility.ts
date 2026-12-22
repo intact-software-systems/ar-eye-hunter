@@ -55,7 +55,7 @@ export function computeBrowserWsRoomSubmissionIneligibility(input: BrowserWsRoom
     if (
         !session || !isSameGroupRef(ref, session) || session.principalId !== client.clientId ||
         session.status !== 'active' || session.disconnectedAtEpochMs !== null || session.expiresAtEpochMs <= nowMs ||
-        connectionGenerationId === undefined || session.connectionGenerationId !== connectionGenerationId
+        session.connectionGenerationId !== connectionGenerationId
     ) {
         return 'Room submission is awaiting live sender presence';
     }
