@@ -297,7 +297,7 @@ export class WorkshopConnection {
             session,
             transport,
             enqueue: (operation) => this.enqueue(operation),
-            enqueueAction: (operation) => this.enqueue(operation, true),
+            enqueueAction: (operation) => this.queue(operation),
             clock: this.dependencies.timers,
             signal: this.signal,
             rendered: (state, changed) => this.showState(state, changed),
@@ -397,9 +397,7 @@ export class WorkshopConnection {
             this.needsRoomConnection = false;
         }
         catch (error) {
-            if (!signal.aborted) {
-                this.showProblem(toError(error).message, undefined);
-            }
+            this.showProblem(toError(error).message, undefined);
         }
     }
 
@@ -429,13 +427,15 @@ export class WorkshopConnection {
 
     /**
      * Kept edits are resent in stroke order, so a stroke begun meanwhile reserves after them (B2). The player was told
-     * when an edit was interrupted, so another interruption of its resend is not told again; `enqueue` tells a failed
-     * save.
+     * when an edit was interrupted, so another interruption of its resend is not told again; a failed save is told as
+     * the problem of the shape it leaves waiting.
      */
     private resendKept(): void {
         if (this.role?.getState() !== undefined && this.input.pending === null && this.edits.getKept().length > 0) {
             void this.input.act('resend', async () => {
-                await this.edits.resendKept(this.role, []).catch(() => {});
+                await this.edits.resendKept(this.role, []).catch((error) =>
+                    this.showProblem(toError(error).message, this.edits.getKeptStrokeIds()[0])
+                );
                 return Either.ofRight(null);
             });
         }
@@ -452,23 +452,30 @@ export class WorkshopConnection {
         }
     }
 
-    /** Runs one operation after every operation queued before it; a failure is told to the player. */
-    private enqueue<T>(operation: () => Promise<T>, isAction = false): Promise<T> {
+    /** Runs one operation after every operation queued before it. */
+    private queue<T>(operation: () => Promise<T>): Promise<T> {
         const signal = this.signal;
-        const queued = this.serial.run('workshop', () => {
+        return this.serial.run('workshop', () => {
             signal.throwIfAborted();
             return operation();
         });
-        queued.catch((error) => {
-            if (!signal.aborted) {
-                this.showProblem(toError(error).message, undefined, isAction);
-            }
-        });
+    }
+
+    /** Queues another player's edit or the seat's own upkeep, whose failure nobody else tells the player. */
+    private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+        const queued = this.queue(operation);
+        queued.catch((error) => this.showProblem(toError(error).message, undefined, false));
         return queued;
     }
 
-    /** A stroke the board was still drawing when it failed is cleared from the other players' boards too. */
+    /**
+     * A stroke the board was still drawing when it failed is cleared from the other players' boards too. A seat that has
+     * left tells nothing.
+     */
     private showProblem(message: string, strokeId: string | undefined, isAction = this.input.pending !== null): void {
+        if (this.signal.aborted) {
+            return;
+        }
         const isRetried = this.edits.isRetried(strokeId, isAction);
         if (this.events.showProblem({ message, strokeId, isRetried })) {
             this.sendPreview(null);

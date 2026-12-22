@@ -96,7 +96,7 @@ describe('Dropworks reads the room never answers', () => {
         expect(showProblem).toHaveBeenCalledWith({ message: ROOM_SILENT, strokeId: undefined, isRetried: true });
         showProblem.mockClear();
         await host.connection.act({ kind: 'board', board: 'drawbridge' });
-        expect(showProblem.mock.calls.map(([problem]) => problem.isRetried)).toEqual([false, false]);
+        expect(showProblem.mock.calls.map(([problem]) => problem.isRetried)).toEqual([false]);
     });
 
     it('ends the problem of a player’s failed save with its retry, though the host acted meanwhile', async () => {

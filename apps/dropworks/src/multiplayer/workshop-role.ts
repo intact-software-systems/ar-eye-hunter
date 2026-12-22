@@ -33,7 +33,7 @@ export namespace WorkshopRole {
         readonly session: { snapshot(): GroupSnapshot | undefined; };
         readonly transport: Pick<WorkshopTransport, 'sendControl' | 'sendLive'>;
         readonly enqueue: Enqueue;
-        /** Queues what this seat's own player asked for: its failure is not tried again unless the edit is kept. */
+        /** Queues what this seat's own player asked for; whoever asked tells the player of its failure. */
         readonly enqueueAction: Enqueue;
         /** The clock the seat's heartbeat runs on. */
         readonly clock: Pick<Timers, 'nowMs'>;

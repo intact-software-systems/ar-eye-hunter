@@ -273,4 +273,17 @@ describe('Dropworks drawings a round shows as waiting (D1163)', () => {
         expect(guest.connection.getState()?.mode).toBe('running');
         expect(guest.events.rounds.at(-1)?.kept).toEqual([]);
     });
+
+    it('keeps telling the host that its shape is not confirmed while every resend fails', async () => {
+        const { room, host } = await openWorkshop([]);
+        const showProblem = vi.spyOn(host.events, 'showProblem');
+        room.losesSave = () => true;
+        const stroke = host.connection.input.beginStroke();
+        await host.connection.input.endStroke(toInk(7), stroke?.strokeId ?? '');
+        await passTime([host], 6000);
+        expect(showProblem.mock.calls.length).toBeGreaterThan(1);
+        for (const [problem] of showProblem.mock.calls) {
+            expect(problem).toMatchObject({ strokeId: stroke?.strokeId, isRetried: true });
+        }
+    });
 });
