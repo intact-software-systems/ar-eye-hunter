@@ -90,6 +90,24 @@ transaction policy governs it. Store code that both a browser and a server run
 is inside the rule wherever a change alters what the server writes to its
 database.
 
+A PostgreSQL `NOTIFY` that writes no row is not a database write under this
+rule, on an incoming path or any other, and needs no approval under it (D1153).
+A statement that writes a row and notifies is a database write for its row.
+`npm run check:direct-writes` does not see a `NOTIFY`. The paths that send one,
+all through the notification port in
+`apps/api-v1/src/db/api-v1-database-lifecycle.ts`, are:
+
+- incoming: the RTC signal relay, for a signal that no current socket of its
+  own process took (`install-rtc-signaling-ws-topic.ts`);
+- incoming when a topic handler publishes: a live WebSocket publication
+  (`publish-rallar-server-live-ws-notice.ts`);
+- not incoming: the cluster notice of an outbox row a worker sends
+  (`queue-box-pub-sub-bridge.ts`);
+- not incoming: the AppInbox completion notice
+  (`app-inbox-completion-notice.ts`).
+
+A change that adds a path adds it to this list.
+
 A plan, decision record, question, or pull request that adds, moves, or widens
 such a write:
 
