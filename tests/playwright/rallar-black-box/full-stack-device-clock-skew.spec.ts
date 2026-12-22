@@ -228,12 +228,15 @@ async function openMember({ page, user, roomRef, createsRoom }: OpenMemberInput)
             send,
             /** Sends as soon as this page's own accepted layout leaves it one neighbor. The path's middle never sends. */
             sendOnceReshaped(input: NoticeInput): void {
-                const timer = setInterval(() => {
-                    if (readNeighborCounts().desired === 1) {
-                        clearInterval(timer);
-                        reshapeOutcome = send(input);
-                    }
-                }, 20);
+                const reshaped = new Promise<void>((resolve) => {
+                    const timer = setInterval(() => {
+                        if (readNeighborCounts().desired === 1) {
+                            clearInterval(timer);
+                            resolve();
+                        }
+                    }, 20);
+                });
+                reshapeOutcome = reshaped.then(() => send(input));
             },
             readReshapeOutcome: () => reshapeOutcome,
             async shapeRoom(topology: object): Promise<void> {
