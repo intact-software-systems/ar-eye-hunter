@@ -21,6 +21,7 @@ import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
+import { TOWN_ROOM_REFRESH_TIMEOUT_MS } from './agreement/town-match-recovery-window.ts';
 import { toTownHostWaitReason, townHostPolicy } from './town-host-policy.ts';
 import type { TownMatchIdentity } from './town-match.ts';
 
@@ -168,7 +169,7 @@ export class TownMatchRoom {
         }
         this.lastRefreshAt = now;
         await browser.rooms.session(this.roomRef).refresh({
-            timeoutMs: 1000,
+            timeoutMs: TOWN_ROOM_REFRESH_TIMEOUT_MS,
             maxAttempts: 1,
             signal: this.lifetime.signal
         });

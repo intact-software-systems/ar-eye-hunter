@@ -7,6 +7,10 @@ import {
 import { writeFile } from 'node:fs/promises';
 
 import { decodeTownMatchSnapshot } from '../../../apps/grumpy-town/src/match/agreement/match-snapshot.ts';
+import {
+    TOWN_MATCH_MAX_COMMIT_SILENCE_MS,
+    TOWN_ROOM_REFRESH_TIMEOUT_MS
+} from '../../../apps/grumpy-town/src/match/agreement/town-match-recovery-window.ts';
 import type { TownMatchFrame } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
 import {
     decodeMatchWire,
@@ -360,7 +364,7 @@ test('the same match continues after its host briefly disconnects with a proposa
                 .toBeGreaterThan(baselineTick + 30);
             await expect(page.locator('#round-results')).toBeHidden();
         }
-        // Either the returning host or the other player may run the match (D1156), never both or neither.
+        // The match settles on one host: the returning one or the other player (D1156).
         await expect.poll(async () =>
             (await Promise.all(pages.map((page) => page.locator('#online-game').getAttribute('data-director')))).sort()
         ).toEqual(['false', 'true']);
@@ -467,7 +471,8 @@ test('a silent backup pauses confirmed play and resumes without replaying contro
         dropMatchMessages = true;
         for (const player of [alice, bob]) {
             await expect(player.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
-                timeout: 15000
+                // The longest silence the match allows, then a room refresh its loop may be waiting for.
+                timeout: TOWN_MATCH_MAX_COMMIT_SILENCE_MS + TOWN_ROOM_REFRESH_TIMEOUT_MS
             });
         }
     }
