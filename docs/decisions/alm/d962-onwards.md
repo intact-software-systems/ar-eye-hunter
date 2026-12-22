@@ -7210,6 +7210,16 @@ option texts were the drafted options with their costs. The shortened wording sh
   code on the guest page reads the session first; 3 change the platform so a guest activation does
   not count the stored account as replaced, then move Grumpy Town onto it. The maintainer, relayed
   by the coordinating session: "Move to facade".
+- Fourth question, 2026-12-22, as the coordinating session put it: "#1222: under your ruling
+  "Follow quietly", when the same user logs in again in a second tab, the first tab moves to the
+  new session and at its next connect deletes its own unsent messages (they are keyed to the old
+  session). A unit test asserts this; the question put to you on 2026-12-21 did not mention it. On
+  main today the second tab's login deletes them instead. What should #1222 do about the first
+  tab's unsent messages?", with three options: "Keep, state as a limit (Recommended)", #1222 lands
+  as built, the loss is written into the limits page, and carrying them over can be queued later;
+  "Carry them over, separate PR"; "Carry them over in #1222". The maintainer, relayed by the
+  coordinating session: "Keep, state as a limit (Recommended)". The limit is stated in
+  `docs/rallar-alm-limits.md`, under "Delivery and repeats".
 - What it means in code, worded by the coordinating and building sessions, not said by the
   maintainer:
   - One decision, high in the call path: `resolveTabSessionChange(pinned, stored)`
