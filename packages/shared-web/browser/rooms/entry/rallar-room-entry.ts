@@ -652,7 +652,14 @@ function toEntryFailure(error: Error, destination: RallarRoomEntry.Destination):
             };
         }
     }
-    if (error instanceof ApiHttpError && error.status >= 400 && error.status < 500) {
+    if (error instanceof ApiHttpError && error.status === 429) {
+        return {
+            kind: 'transport',
+            message: 'The server is taking no more entries right now. Wait a moment and retry.',
+            admittedRoom: null
+        };
+    }
+    if (error instanceof ApiHttpError && error.status >= 400 && error.status < 500 && error.status !== 408) {
         return {
             kind: 'denied',
             message: 'Room entry was denied. Check that the room and invitation or code are still valid.',
