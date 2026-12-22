@@ -11,6 +11,7 @@ import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-c
 import type { AppInboxOptions } from '@shared-server/rallar-system/app-inbox/app-inbox-options.ts';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
+import type { PresentedWsTicket } from '@shared-server/rallar-system/auth/ws-ticket/auth-ws-ticket-consumption.ts';
 import { type ClientStateService } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
 import { createClientStateService } from '@shared-server/rallar-system/client-state/client-state-service.ts';
 import { AppClientInboxService } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts';
@@ -58,6 +59,8 @@ export interface PGliteAppInboxWsCloseHarness {
     readonly groups: GroupStateRepository;
     /** Starts an upgrade's connect with a fresh ticket; it waits for its result while the test drives the queue. */
     startAuthorisedWsConnect(input: ToAuthorisedWsClientConnectionInput): Promise<ResourceEntry>;
+    /** The ticket a started connect presented, as its upgrade route read it. */
+    presentedTicketOf(generationId: string): PresentedWsTicket;
 }
 interface PGliteStateInboxConsumerInput {
     readonly sql: PGliteSql;
@@ -111,6 +114,7 @@ export async function createPGliteAppInboxWsCloseHarness(sql: PGliteSql): Promis
     const { client, group } = createPGliteStateInboxConsumers({ ...consumers, reader });
     createPGliteStateInboxConsumers({ ...consumers, reader: secondReader });
     const ticketRows = createTestInboxRowNumbers();
+    const presentedTickets = new Map<string, PresentedWsTicket>();
     return {
         authority,
         runtime,
@@ -123,16 +127,24 @@ export async function createPGliteAppInboxWsCloseHarness(sql: PGliteSql): Promis
         groupState,
         clients: new ClientStateRepository(runtime, new PSqlClientStateEventRepository(sql)),
         groups,
+        presentedTicketOf: (generationId) => {
+            const presentedTicket = presentedTickets.get(generationId);
+            if (presentedTicket === undefined) {
+                throw new Error(`No authorised connect was started for ${generationId}`);
+            }
+            return presentedTicket;
+        },
         startAuthorisedWsConnect: async (input) => {
-            const ticketDigest = await putAuthorisedWsTestTicket(authSessions, {
+            const presentedTicket = await putAuthorisedWsTestTicket(authSessions, {
                 session: input.authSession,
                 ticket: `${input.generationId}-ticket`,
                 generationVersion: ticketRows.issueTicketGenerationVersion()
             });
+            presentedTickets.set(input.generationId, presentedTicket);
             const queued = await readPGliteQueuedKeys(sql);
             void client.writeAuthorisedWsClientConnect({
                 ...input,
-                ticketDigest,
+                ...presentedTicket,
                 holderId: TEST_WS_CONNECTION_HOLDER_ID,
                 traceId: 'trace-pglite-app-inbox-ws-close-harness'
             });

@@ -159,7 +159,7 @@ async function connect(
     { ticketGenerationVersion, connectedAtEpochMs }: RetentionConnect
 ): Promise<void> {
     const authSession = { ...connection.authSession, accessToken: `${connection.principalId}-retention-token` };
-    const ticketDigest = await putAuthorisedWsTestTicket(harness.runtime.authSessions, {
+    const presentedTicket = await putAuthorisedWsTestTicket(harness.runtime.authSessions, {
         session: authSession,
         ticket: `${connection.generationId}-${harness.runId}`,
         generationVersion: ticketGenerationVersion
@@ -168,7 +168,7 @@ async function connect(
         harness.runtime.client.writeAuthorisedWsClientConnect({
             authSession,
             generationId: connection.generationId,
-            ticketDigest,
+            ...presentedTicket,
             holderId: TEST_WS_CONNECTION_HOLDER_ID,
             traceId: 'trace-client-session-retention',
             input: { ...harness.scope, clientInstanceId: connection.clientInstanceId, connectedAtEpochMs }

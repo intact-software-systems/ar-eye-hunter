@@ -45,6 +45,7 @@ async function createTicketFixture(ticketExpiresAtEpochMs = NOW + 30_000): Promi
         session,
         claim: {
             ticketDigest: await hashAuthSecret('raw-ticket'),
+            ticketIssuedAtEpochMs: NOW - 10,
             clientId: session.clientId,
             sessionId: session.sessionId,
             sessionIssuedAtEpochMs: session.issuedAtEpochMs,
@@ -96,6 +97,15 @@ describe('WebSocket ticket consumption inside the authorised connect', () => {
         expect(validateAuthWsTicketConsumption({ ...claim, capturedAtEpochMs: NOW + 60_000 }, read)).toEqual([
             'ticket-expired',
             'session-expired'
+        ]);
+    });
+
+    it('rejects a ticket issued again under the digest the connect presented', async () => {
+        const { sessions, claim } = await createTicketFixture();
+        const read = await readTicketConsumptionFixture(sessions, claim);
+
+        expect(validateAuthWsTicketConsumption({ ...claim, ticketIssuedAtEpochMs: NOW - 3_600_010 }, read)).toEqual([
+            'ticket-issued-again'
         ]);
     });
 

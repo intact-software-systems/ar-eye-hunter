@@ -183,12 +183,17 @@ async function connectWs(
     session: IssuedAuthSession,
     { ticket, generationId }: WsConnection
 ): Promise<AuthorisedWsClientMutationResult> {
+    const stored = await runtime.services.authSessions.findWebSocketTicketByDigestEntry(await hashAuthSecret(ticket));
+    if (stored === undefined) {
+        throw new Error(`The ticket of ${generationId} is not live`);
+    }
     const written = await dequeueUntilSettled(
         runtime,
         runtime.services.client.writeAuthorisedWsClientConnect({
             authSession: session,
             generationId,
-            ticketDigest: await hashAuthSecret(ticket),
+            ticketDigest: stored.value.ticketDigest,
+            ticketIssuedAtEpochMs: stored.value.issuedAtEpochMs,
             holderId: TEST_WS_CONNECTION_HOLDER_ID,
             traceId: 'trace-expired-request',
             input: { ...SCOPE, connectedAtEpochMs: Date.now() }

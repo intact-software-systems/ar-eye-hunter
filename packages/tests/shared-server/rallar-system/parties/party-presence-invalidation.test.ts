@@ -404,7 +404,7 @@ describe('party views follow semantic client presence', () => {
                 disconnectedSessionRetentionMs: 600000
             });
             const session = fixture.party.sessions[0]!;
-            const ticketDigest = await putAuthorisedWsTestTicket(fixture.party.auth, {
+            const presentedTicket = await putAuthorisedWsTestTicket(fixture.party.auth, {
                 session,
                 generationVersion: fixture.party.inboxRowNumbers.issueTicketGenerationVersion()
             });
@@ -412,7 +412,7 @@ describe('party views follow semantic client presence', () => {
                 const pending = service.writeAuthorisedWsClientConnect({
                     authSession: session,
                     generationId,
-                    ticketDigest,
+                    ...presentedTicket,
                     holderId: TEST_WS_CONNECTION_HOLDER_ID,
                     traceId: 'ws-presence-test',
                     input: {

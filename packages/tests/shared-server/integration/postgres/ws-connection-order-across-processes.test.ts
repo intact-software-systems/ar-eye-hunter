@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { PresentedWsTicket } from '@shared-server/rallar-system/auth/ws-ticket/auth-ws-ticket-consumption.ts';
 import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
 import { CLIENT_STATE_SESSIONS_NAMESPACE } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
 
@@ -32,7 +33,7 @@ interface Clocks {
 
 interface NumberedConnection {
     readonly connection: ClientAuthorisedWsSessionConnectAppInboxPayload;
-    readonly ticketDigest: string;
+    readonly presentedTicket: PresentedWsTicket;
 }
 
 interface OrderRun {
@@ -107,7 +108,7 @@ async function putNumberedConnection(
     const generationId = `${process.idPrefix}-${run.runId}`;
     return {
         connection: toWsCloseInterleavingConnection(run, generationId, process.nowEpochMs + process.offsetMs),
-        ticketDigest: await putAuthorisedWsTestTicket(run.closing.authSessions, {
+        presentedTicket: await putAuthorisedWsTestTicket(run.closing.authSessions, {
             session: run.authSession,
             ticket: `${generationId}-ticket`,
             generationVersion: GENERATION_VERSION[name]
@@ -138,7 +139,7 @@ async function runOperation(
     // socket's own disconnect always follows its connect, and the abandon is that disconnect once the ticket is spent.
     const abandon = await worker.client.enqueueAuthorisedWsClientConnectAbandon({
         connection: numbered.connection,
-        ticketDigest: numbered.ticketDigest,
+        ...numbered.presentedTicket,
         disconnectedAtEpochMs: numbered.connection.generationStartedAtEpochMs + 100,
         reason: 'websocket-connect-failed'
     });
@@ -149,12 +150,12 @@ async function runOperation(
 async function writeConnect(
     worker: PostgresAppInboxWorkerRuntime,
     run: WsCloseInterleavingRun,
-    { connection, ticketDigest }: NumberedConnection
+    { connection, presentedTicket }: NumberedConnection
 ): Promise<string | undefined> {
     const result = await worker.client.writeAuthorisedWsClientConnect({
         authSession: run.authSession,
         generationId: connection.generationId,
-        ticketDigest,
+        ...presentedTicket,
         holderId: run.runId,
         traceId: 'trace-ws-connection-order',
         input: {

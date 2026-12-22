@@ -51,7 +51,7 @@ test('PGlite client connect conflicts when its abandon commits after its read', 
         const staleConnect = dequeueNext(harness.reader);
         await pause.reached;
 
-        await enqueueConnectAbandon(harness.client, { ...connectInput, disconnectedAtEpochMs: connectedAtEpochMs + 1, reason: 'websocket-connect-failed' });
+        await enqueueConnectAbandon(harness, { ...connectInput, disconnectedAtEpochMs: connectedAtEpochMs + 1, reason: 'websocket-connect-failed' });
         await dequeueNext(harness.secondReader);
         pause.resume();
         await staleConnect;
@@ -234,7 +234,7 @@ test('PGlite client abandon spends the ticket of a delayed AppInbox connect row'
 
         const connectEntry = await harness.startAuthorisedWsConnect(connectInput);
         await delay(sql, connectEntry.key);
-        await enqueueConnectAbandon(harness.client, { ...connectInput, disconnectedAtEpochMs: connectedAtEpochMs + 1, reason: 'websocket-connect-failed' });
+        await enqueueConnectAbandon(harness, { ...connectInput, disconnectedAtEpochMs: connectedAtEpochMs + 1, reason: 'websocket-connect-failed' });
         await dequeueNext(harness.reader);
         await release(sql, connectEntry.key);
         await dequeueNext(harness.reader);

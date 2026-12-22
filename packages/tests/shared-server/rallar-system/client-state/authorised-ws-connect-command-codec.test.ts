@@ -32,20 +32,22 @@ const CONNECTION: ClientAuthorisedWsSessionConnectAppInboxPayload = {
     expiresAtEpochMs: 1_700_000_060_000
 };
 
+const PRESENTED_TICKET = { ticketDigest: 'ticket-digest', ticketIssuedAtEpochMs: 1_700_000_000_500 };
 const HOLDER_ID = '00000000-0000-4000-8000-0000000000a1';
 
 describe('the stored authorised WebSocket connect command', () => {
     it('names the process that enqueued it as the holder of its generation', () => {
         expect(decodeClientAuthorisedWsTicketConnectAppInboxPayload({
             connection: CONNECTION,
-            ticketDigest: 'ticket-digest',
+            ...PRESENTED_TICKET,
             holderId: HOLDER_ID
-        })).toEqual({ connection: CONNECTION, ticketDigest: 'ticket-digest', holderId: HOLDER_ID });
+        })).toEqual({ connection: CONNECTION, ...PRESENTED_TICKET, holderId: HOLDER_ID });
     });
 
-    it('refuses a previous build\'s holder-less connect, or an empty holder, as a malformed command', () => {
-        const previousBuild = { connection: CONNECTION, ticketDigest: 'ticket-digest' };
-        for (const stored of [previousBuild, { ...previousBuild, holderId: '' }]) {
+    it('refuses a previous build\'s connect, without its ticket\'s issue time or its holder, or an empty holder, as a malformed command', () => {
+        const holderless = { connection: CONNECTION, ...PRESENTED_TICKET };
+        const withoutIssueTime = { connection: CONNECTION, ticketDigest: PRESENTED_TICKET.ticketDigest, holderId: HOLDER_ID };
+        for (const stored of [withoutIssueTime, holderless, { ...holderless, holderId: '' }]) {
             const decoding = (): ClientAuthorisedWsTicketConnectAppInboxPayload => decodeClientAuthorisedWsTicketConnectAppInboxPayload(stored);
             expect(decoding, JSON.stringify(Object.keys(stored))).toThrow(TypeError);
             expect(classifyAppInboxError(captureError(decoding))).toMatchObject({
@@ -65,11 +67,11 @@ describe('the stored authorised WebSocket connect command', () => {
 
     it('names the ticket of the connect an abandon ends, and refuses one that names none', () => {
         const close = { connection: CONNECTION, disconnectedAtEpochMs: 1_700_000_002_000, reason: 'websocket-connect-failed' };
-        const abandon = { ...close, ticketDigest: 'ticket-digest' };
+        const abandon = { ...close, ...PRESENTED_TICKET };
 
         expect(decodeClientAuthorisedWsConnectAbandonAppInboxPayload(abandon)).toEqual(abandon);
         expect(() => decodeClientAuthorisedWsConnectAbandonAppInboxPayload(close)).toThrow(TypeError);
-        expect(() => decodeClientAuthorisedWsConnectAbandonAppInboxPayload({ ...close, ticketDigest: '' })).toThrow(TypeError);
+        expect(() => decodeClientAuthorisedWsConnectAbandonAppInboxPayload({ ...abandon, ticketDigest: '' })).toThrow(TypeError);
     });
 });
 

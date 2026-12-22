@@ -387,7 +387,7 @@ interface StartFixtureConnectInput extends FixtureConnect {
 async function startFixtureConnect(
     { sql, sessions, client, generationId, ticketGenerationVersion, connectedAtEpochMs }: StartFixtureConnectInput
 ): Promise<StartedConnect> {
-    const ticketDigest = await putAuthorisedWsTestTicket(sessions, {
+    const presentedTicket = await putAuthorisedWsTestTicket(sessions, {
         session: SESSION,
         ticket: `${generationId}-ticket`,
         generationVersion: ticketGenerationVersion
@@ -395,7 +395,7 @@ async function startFixtureConnect(
     const result = client.writeAuthorisedWsClientConnect({
         authSession: SESSION,
         generationId,
-        ticketDigest,
+        ...presentedTicket,
         holderId: TEST_WS_CONNECTION_HOLDER_ID,
         traceId: 'trace-pglite-authorised-ws-connect-write',
         input: { applicationId: 'app-1', workspaceId: 'default', connectedAtEpochMs }

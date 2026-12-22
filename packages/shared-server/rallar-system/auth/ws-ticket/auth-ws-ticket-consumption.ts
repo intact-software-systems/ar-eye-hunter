@@ -8,9 +8,17 @@ import { WS_AUTH_TICKETS_NAMESPACE } from '../persistence/auth-storage-keys.ts';
 import type { PersistedAuthSession } from '../persistence/persisted-auth-session.ts';
 import type { PersistedWebSocketTicket } from '../persistence/persisted-auth-ticket.ts';
 
-/** The ticket an upgrade presented and the session the route read for it, captured when the connect was enqueued. */
-export interface AuthWsTicketConsumptionClaim {
+/**
+ * One issue of a ticket. A repeated issue request stores the same digest again once its finished row expired, so the
+ * issue time the upgrade route read tells the ticket it was presented from the one that replaced it.
+ */
+export interface PresentedWsTicket {
     readonly ticketDigest: string;
+    readonly ticketIssuedAtEpochMs: number;
+}
+
+/** The ticket an upgrade presented and the session the route read for it, captured when the connect was enqueued. */
+export interface AuthWsTicketConsumptionClaim extends PresentedWsTicket {
     readonly clientId: string;
     readonly sessionId: string;
     readonly sessionIssuedAtEpochMs: number;
@@ -26,6 +34,7 @@ export interface AuthWsTicketConsumptionRead {
 export type AuthWsTicketConsumptionIssue =
     | 'ticket-missing'
     | 'ticket-expired'
+    | 'ticket-issued-again'
     | 'ticket-session-differs'
     | 'session-missing'
     | 'session-differs'
@@ -46,6 +55,9 @@ export function validateAuthWsTicketConsumption(
     else if (ticket.expiresAtEpochMs <= claim.capturedAtEpochMs) {
         issues.push('ticket-expired');
     }
+    if (ticket !== undefined && !isPresentedWsTicket(ticket, claim)) {
+        issues.push('ticket-issued-again');
+    }
     if (ticket !== undefined && (ticket.sessionId !== claim.sessionId || ticket.clientId !== claim.clientId)) {
         issues.push('ticket-session-differs');
     }
@@ -65,6 +77,11 @@ export function validateAuthWsTicketConsumption(
         issues.push('session-expired');
     }
     return issues;
+}
+
+/** Whether the row stored under the presented digest still is that ticket: the identity a connect and its abandon share. */
+export function isPresentedWsTicket(stored: PersistedWebSocketTicket, presented: PresentedWsTicket): boolean {
+    return stored.issuedAtEpochMs === presented.ticketIssuedAtEpochMs;
 }
 
 export function computeAuthWsTicketConsumption(

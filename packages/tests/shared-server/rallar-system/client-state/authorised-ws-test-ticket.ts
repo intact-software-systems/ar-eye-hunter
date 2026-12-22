@@ -1,5 +1,6 @@
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import type { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
+import type { PresentedWsTicket } from '@shared-server/rallar-system/auth/ws-ticket/auth-ws-ticket-consumption.ts';
 
 type TestTicketSession = Readonly<{ clientId: string; sessionId: string; expiresAtEpochMs: number; }>;
 
@@ -15,14 +16,15 @@ interface AuthorisedWsTestTicket {
 export async function putAuthorisedWsTestTicket(
     sessions: Pick<AuthSessionRepository, 'putWebSocketTicket'>,
     { session, ticket = `${session.sessionId}-ws-ticket`, generationVersion }: AuthorisedWsTestTicket
-): Promise<string> {
+): Promise<PresentedWsTicket> {
+    const issuedAtEpochMs = Date.now() - 1;
     await sessions.putWebSocketTicket({
         ticket,
         sessionId: session.sessionId,
         clientId: session.clientId,
-        issuedAtEpochMs: Date.now() - 1,
+        issuedAtEpochMs,
         expiresAtEpochMs: Math.min(session.expiresAtEpochMs, Date.now() + 60_000),
         generationVersion
     });
-    return await hashAuthSecret(ticket);
+    return { ticketDigest: await hashAuthSecret(ticket), ticketIssuedAtEpochMs: issuedAtEpochMs };
 }

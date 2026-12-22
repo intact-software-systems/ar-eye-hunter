@@ -42,10 +42,8 @@ export function createClientStateService(
     });
     const service: ClientStateService = {
         connectionHolders: createWsConnectionHolderRecordReader({ repository: runtimeRepository, nowMs }),
-        readStoredWsTicket: async (ticketDigest) => {
-            const read = await authSessionRepository.readWebSocketTicketByDigestEntry(ticketDigest);
-            return read.value?.entry ?? read.expiredEntry ?? null;
-        },
+        readStoredWsTicket: async (ticketDigest) =>
+            await authSessionRepository.readStoredWebSocketTicketByDigestEntry(ticketDigest),
         listSnapshots: async (scope) => await repositoryFor(runtimeRepository).listSnapshots(scope),
         readSnapshot: async (ref) => await repositoryFor(runtimeRepository).readSnapshot(ref),
         readPresenceSnapshot: async (ref) => await repositoryFor(runtimeRepository).readPresenceSnapshot(ref),

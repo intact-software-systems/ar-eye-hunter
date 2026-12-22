@@ -1,6 +1,7 @@
 import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
+import type { PresentedWsTicket } from '@shared-server/rallar-system/auth/ws-ticket/auth-ws-ticket-consumption.ts';
 import type { ClientStateService } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
 import { createClientStateService } from '@shared-server/rallar-system/client-state/client-state-service.ts';
 import { AppClientInboxService } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts';
@@ -62,6 +63,8 @@ export interface AppInboxWsCloseHarness {
     revokeAuthSession(): Promise<void>;
     /** Starts an upgrade's connect with a fresh ticket; it waits for its result while the test drives the queue. */
     startAuthorisedWsConnect(input: StartAuthorisedWsConnectInput): Promise<ResourceEntry>;
+    /** The ticket a started connect presented, as its upgrade route read it. */
+    presentedTicketOf(generationId: string): PresentedWsTicket;
     /** What the upgrade route is answered for a started connect, once the test has driven the queue past it. */
     readAuthorisedWsConnectResult(generationId: string): Promise<Either<AppInboxFailure, AuthorisedWsClientMutationResult>>;
 }
@@ -148,6 +151,7 @@ export async function createAppInboxWsCloseHarness(
     const { client, group } = installWsCloseReader(reader, dependencies, SERVICE_ID);
     const second = installWsCloseReader(secondReader, dependencies, SECOND_SERVICE_ID);
     const ticketRows = createTestInboxRowNumbers();
+    const presentedTickets = new Map<string, PresentedWsTicket>();
     const connectResults = new Map<string, Promise<Either<AppInboxFailure, AuthorisedWsClientMutationResult>>>();
     return {
         queue,
@@ -166,11 +170,12 @@ export async function createAppInboxWsCloseHarness(
         outboxEntries: database.outboxEntries,
         revokeAuthSession: async () => await authSessions.deleteSession(authSession),
         startAuthorisedWsConnect: async (input) => {
-            const ticketDigest = await putAuthorisedWsTestTicket(authSessions, {
+            const presentedTicket = await putAuthorisedWsTestTicket(authSessions, {
                 session: input.authSession,
                 ticket: toWsCloseHarnessTicket(input.generationId),
                 generationVersion: input.ticketGenerationVersion ?? ticketRows.issueTicketGenerationVersion()
             });
+            presentedTickets.set(input.generationId, presentedTicket);
             const queuedKeys = new Set((await queue.readEntries()).map((entry) => JSON.stringify(entry.key)));
             connectResults.set(
                 input.generationId,
@@ -178,12 +183,19 @@ export async function createAppInboxWsCloseHarness(
                     authSession: input.authSession,
                     generationId: input.generationId,
                     input: input.input,
-                    ticketDigest,
+                    ...presentedTicket,
                     holderId: input.holderId ?? TEST_WS_CONNECTION_HOLDER_ID,
                     traceId: 'trace-app-inbox-ws-close-harness'
                 })
             );
             return await waitForNewQueuedEntry(queue, queuedKeys);
+        },
+        presentedTicketOf: (generationId) => {
+            const presentedTicket = presentedTickets.get(generationId);
+            if (presentedTicket === undefined) {
+                throw new Error(`No authorised connect was started for ${generationId}`);
+            }
+            return presentedTicket;
         },
         readAuthorisedWsConnectResult: async (generationId) => {
             const result = connectResults.get(generationId);

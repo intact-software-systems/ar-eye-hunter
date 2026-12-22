@@ -59,7 +59,7 @@ describe('AppInbox websocket close convergence', () => {
         });
         const staleConnect = dequeueNext(harness.reader);
         await pause.reached;
-        await enqueueConnectAbandon(harness.client, facts);
+        await enqueueConnectAbandon(harness, facts);
         await dequeueNext(harness.secondReader);
         authoritativeWrites.length = 0;
         pause.resume();
@@ -181,7 +181,7 @@ describe('AppInbox websocket close convergence', () => {
             AppInboxType.CLIENT_AUTHORISED_WS_CONNECT
         );
         await delayEntry(harness.queue, connect);
-        await enqueueConnectAbandon(harness.client, facts);
+        await enqueueConnectAbandon(harness, facts);
         await dequeueNext(harness.reader);
         await releaseEntry(harness.queue, connect);
         await dequeueNext(harness.reader);

@@ -150,7 +150,7 @@ export function decodeClientAuthorisedWsTicketConnectAppInboxPayload(
     const payload = requireJsonWireObject(value, 'Authorised WebSocket ticket connect AppInbox payload');
     requireExactKeys(
         payload,
-        ['connection', 'ticketDigest', 'holderId'],
+        ['connection', 'ticketDigest', 'ticketIssuedAtEpochMs', 'holderId'],
         'Authorised WebSocket ticket connect AppInbox payload'
     );
     return {
@@ -158,6 +158,7 @@ export function decodeClientAuthorisedWsTicketConnectAppInboxPayload(
             requireJsonWireValue(payload.connection, 'Authorised WebSocket connection')
         ),
         ticketDigest: decodeString(payload.ticketDigest, 'Authorised WebSocket ticket digest'),
+        ticketIssuedAtEpochMs: decodeEpoch(payload.ticketIssuedAtEpochMs, 'Authorised WebSocket ticket issue time'),
         holderId: decodeString(payload.holderId, 'Authorised WebSocket connection holder id')
     };
 }
@@ -192,7 +193,7 @@ export function decodeClientAuthorisedWsConnectAbandonAppInboxPayload(
     const payload = requireJsonWireObject(value, 'Authorised WebSocket connect abandon AppInbox payload');
     requireExactKeys(
         payload,
-        ['connection', 'ticketDigest', 'disconnectedAtEpochMs', 'reason'],
+        ['connection', 'ticketDigest', 'ticketIssuedAtEpochMs', 'disconnectedAtEpochMs', 'reason'],
         'Authorised WebSocket connect abandon AppInbox payload'
     );
     return {
@@ -200,6 +201,7 @@ export function decodeClientAuthorisedWsConnectAbandonAppInboxPayload(
             requireJsonWireValue(payload.connection, 'Authorised WebSocket connection')
         ),
         ticketDigest: decodeString(payload.ticketDigest, 'Authorised WebSocket ticket digest'),
+        ticketIssuedAtEpochMs: decodeEpoch(payload.ticketIssuedAtEpochMs, 'Authorised WebSocket ticket issue time'),
         disconnectedAtEpochMs: decodeEpoch(
             payload.disconnectedAtEpochMs,
             'Authorised WebSocket connect abandon time'

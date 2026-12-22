@@ -2,6 +2,7 @@ import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/persistence/persisted-auth-session.ts';
 import type { PersistedWebSocketTicket } from '@shared-server/rallar-system/auth/persistence/persisted-auth-ticket.ts';
+import type { PresentedWsTicket } from '@shared-server/rallar-system/auth/ws-ticket/auth-ws-ticket-consumption.ts';
 import { type RegisterAuthorisedWsClientInput } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
 import type {
     AppClientInboxService
@@ -85,18 +86,17 @@ async function upgradeAuthorisedWebSocket(
     const requestUrl = new URL(context.req.url);
     const ticket = requestUrl.searchParams.get('ticket');
     const ticketDigest = ticket ? await hashAuthSecret(ticket) : undefined;
-    const session = ticketDigest ? await readTicketedWsSession(input, { sessionId, ticketDigest }) : undefined;
-    if (!ticketDigest || session === undefined) {
+    const ticketed = ticketDigest ? await readTicketedWsSession(input, { sessionId, ticketDigest }) : undefined;
+    if (ticketed === undefined) {
         return toWsTicketRejectionResponse(context, { sessionId, generationId: null });
     }
-    const guest = await authorizeGuestSocket(input, { session, requestUrl });
+    const guest = await authorizeGuestSocket(input, { session: ticketed.session, requestUrl });
     if (guest.status === 'rejected') {
         return toWsTicketRejectionResponse(context, { sessionId, generationId: null });
     }
     await input.readiness;
     const connect = createAuthorisedWsConnect(input, {
-        session,
-        ticketDigest,
+        ...ticketed,
         traceId: readApiRequestTraceId(context),
         requestUrl,
         userAgent: context.req.header('user-agent')
@@ -155,6 +155,11 @@ interface TicketedWsSessionRead {
     readonly ticketDigest: string;
 }
 
+/** The session an upgrade's live ticket names, and that ticket as it was read. */
+interface TicketedWsSession extends PresentedWsTicket {
+    readonly session: PersistedAuthSession;
+}
+
 /**
  * Session ids are visible to every room peer, so only a live ticket bound to the path's session reaches the
  * session read and the session's lane; the connect's guarded delete still decides whether the ticket is spent.
@@ -162,7 +167,7 @@ interface TicketedWsSessionRead {
 async function readTicketedWsSession(
     input: RegisterWsRoutesInput,
     request: TicketedWsSessionRead
-): Promise<PersistedAuthSession | undefined> {
+): Promise<TicketedWsSession | undefined> {
     const ticket = await input.readWsConnectTicket(request.ticketDigest);
     if (
         ticket === undefined || ticket.sessionId !== request.sessionId ||
@@ -171,12 +176,12 @@ async function readTicketedWsSession(
         return undefined;
     }
     const session = await input.readWsConnectSession(request.sessionId);
-    return session?.sessionId === ticket.sessionId && session.clientId === ticket.clientId ? session : undefined;
+    return session?.sessionId === ticket.sessionId && session.clientId === ticket.clientId
+        ? { session, ticketDigest: ticket.ticketDigest, ticketIssuedAtEpochMs: ticket.issuedAtEpochMs }
+        : undefined;
 }
 
-interface CreateAuthorisedWsConnectInput {
-    readonly session: PersistedAuthSession;
-    readonly ticketDigest: string;
+interface CreateAuthorisedWsConnectInput extends TicketedWsSession {
     readonly traceId: string;
     readonly requestUrl: URL;
     readonly userAgent: string | undefined;
@@ -192,6 +197,7 @@ function createAuthorisedWsConnect(
             authSession: request.session,
             generationId: generation.generationId,
             ticketDigest: request.ticketDigest,
+            ticketIssuedAtEpochMs: request.ticketIssuedAtEpochMs,
             holderId: input.holderId,
             traceId: request.traceId,
             input: toAuthorisedWsClientInput(
@@ -322,7 +328,8 @@ async function writeUnwrittenConnectResponse(
     await enqueueGenerationEnd(async () => {
         await input.appClientInboxService.enqueueAuthorisedWsClientConnectAbandon({
             ...toGenerationDisconnect(input, connect, 'websocket-connect-failed'),
-            ticketDigest: connect.enqueue.ticketDigest
+            ticketDigest: connect.enqueue.ticketDigest,
+            ticketIssuedAtEpochMs: connect.enqueue.ticketIssuedAtEpochMs
         });
     });
     const failure = written?.left;

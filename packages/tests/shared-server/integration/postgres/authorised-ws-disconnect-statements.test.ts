@@ -113,7 +113,7 @@ async function connectMeasuredSocket(
         await runtime.client.writeAuthorisedWsClientConnect({
             authSession,
             generationId: connection.generationId,
-            ticketDigest: await putAuthorisedWsTestTicket(runtime.authSessions, { session: authSession, generationVersion: 1 }),
+            ...await putAuthorisedWsTestTicket(runtime.authSessions, { session: authSession, generationVersion: 1 }),
             holderId: runId,
             traceId: 'trace-authorised-ws-disconnect-statements',
             input

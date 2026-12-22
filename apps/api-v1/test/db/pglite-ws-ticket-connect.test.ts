@@ -224,7 +224,7 @@ function releaseRegisteredFacts(fixture: WsConnectFixture): void {
 test('a WebSocket connect consumes its ticket in its own transaction: one lane item per player, registered after the commit', async () => {
     await withPGliteSql(async (sql) => {
         const fixture = await createWsConnectFixture(sql);
-        const ticketDigest = await putAuthorisedWsTestTicket(fixture.sessions, { session: SESSION, ticket: 'player-ticket', generationVersion: 1 });
+        const presentedTicket = await putAuthorisedWsTestTicket(fixture.sessions, { session: SESSION, ticket: 'player-ticket', generationVersion: 1 });
         const before = sql.getExecutorCounters?.().statements ?? 0;
 
         const response = await requestUpgrade(fixture, 'player-ticket');
@@ -232,7 +232,7 @@ test('a WebSocket connect consumes its ticket in its own transaction: one lane i
 
         assert.equal(response.status, 101);
         assert.deepEqual(await readQueuedRows(sql), [{ type: 'CLIENT_AUTHORISED_WS_CONNECT', status: 'COMPLETED' }]);
-        assert.deepEqual(await fixture.sessions.readWebSocketTicketByDigestEntry(ticketDigest), {
+        assert.deepEqual(await fixture.sessions.readWebSocketTicketByDigestEntry(presentedTicket.ticketDigest), {
             value: undefined,
             expiredEntry: undefined
         });
@@ -252,7 +252,7 @@ test('a WebSocket connect consumes its ticket in its own transaction: one lane i
 test('an upgrade whose process no longer holds its liveness lease is answered 409, upgrades nothing and spends its ticket', async () => {
     await withPGliteSql(async (sql) => {
         const fixture = await createWsConnectFixture(sql, () => undefined, 1);
-        const ticketDigest = await putAuthorisedWsTestTicket(fixture.sessions, { session: SESSION, ticket: 'player-ticket', generationVersion: 1 });
+        const presentedTicket = await putAuthorisedWsTestTicket(fixture.sessions, { session: SESSION, ticket: 'player-ticket', generationVersion: 1 });
         await new Promise((resolve) => setTimeout(resolve, 20));
 
         const response = await requestUpgrade(fixture, 'player-ticket');
@@ -261,7 +261,7 @@ test('an upgrade whose process no longer holds its liveness lease is answered 40
         assert.deepEqual(await response.json(), { error: 'WebSocket generation is no longer active' });
         assert.deepEqual(fixture.upgradedSockets, []);
         assert.deepEqual(await readQueuedRows(sql), [{ type: 'CLIENT_AUTHORISED_WS_CONNECT', status: 'COMPLETED' }]);
-        assert.deepEqual(await fixture.sessions.readWebSocketTicketByDigestEntry(ticketDigest), {
+        assert.deepEqual(await fixture.sessions.readWebSocketTicketByDigestEntry(presentedTicket.ticketDigest), {
             value: undefined,
             expiredEntry: undefined
         });
@@ -404,12 +404,12 @@ test('a connect whose ticket was spent after its read conflicts on the guarded d
     await withPGliteSql(async (sql) => {
         const harness = await createPGliteAppInboxWsCloseHarness(sql);
         const sessions = new AuthSessionRepository(harness.runtime);
-        const ticketDigest = await putAuthorisedWsTestTicket(sessions, { session: harness.authority, ticket: 'shared-ticket', generationVersion: 1 });
+        const presentedTicket = await putAuthorisedWsTestTicket(sessions, { session: harness.authority, ticket: 'shared-ticket', generationVersion: 1 });
         const connectInScope = (applicationId: string, generationId: string) =>
             harness.client.writeAuthorisedWsClientConnect({
                 authSession: harness.authority,
                 generationId,
-                ticketDigest,
+                ...presentedTicket,
                 holderId: TEST_WS_CONNECTION_HOLDER_ID,
                 traceId: 'trace-pglite-ws-ticket-connect',
                 input: { applicationId, workspaceId: 'default', connectedAtEpochMs: Date.now() }

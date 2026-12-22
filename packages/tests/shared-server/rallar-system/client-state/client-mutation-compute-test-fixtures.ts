@@ -251,6 +251,7 @@ export function authorisedConnectOperationInput(): ComputeAuthorisedWsConnectOpe
         connection,
         ticketClaim: {
             ticketDigest: ticket.ticketDigest,
+            ticketIssuedAtEpochMs: ticket.issuedAtEpochMs,
             clientId: authSession.clientId,
             sessionId: authSession.sessionId,
             sessionIssuedAtEpochMs: authSession.issuedAtEpochMs,

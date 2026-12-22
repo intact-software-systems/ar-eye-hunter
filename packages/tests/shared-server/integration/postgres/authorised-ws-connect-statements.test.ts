@@ -73,12 +73,12 @@ describe('Postgres authorised WebSocket connect statements', () => {
             const worker = createConnectRuntime(sql, 'connect-worker');
             const authSession = toPostgresRunAuthSession('bob', runId, Date.now());
             await enqueuing.authSessions.putSession(authSession);
-            const ticketDigest = await putAuthorisedWsTestTicket(enqueuing.authSessions, { session: authSession, generationVersion: 1 });
+            const presentedTicket = await putAuthorisedWsTestTicket(enqueuing.authSessions, { session: authSession, generationVersion: 1 });
 
             const result = await worker.dequeueUntilSettled(enqueuing.client.writeAuthorisedWsClientConnect({
                 authSession,
                 generationId: `${authSession.sessionId}-generation`,
-                ticketDigest,
+                ...presentedTicket,
                 holderId: runId,
                 traceId: 'trace-authorised-ws-connect-statements',
                 input: { ...toConnectScope(runId), clientInstanceId: 'browser', connectedAtEpochMs: Date.now() }
@@ -192,13 +192,13 @@ async function prepareConnect(
     authSession: IssuedAuthSession
 ): Promise<(holderId: string) => Promise<string | undefined>> {
     await runtime.authSessions.putSession(authSession);
-    const ticketDigest = await putAuthorisedWsTestTicket(runtime.authSessions, { session: authSession, generationVersion: 1 });
+    const presentedTicket = await putAuthorisedWsTestTicket(runtime.authSessions, { session: authSession, generationVersion: 1 });
     return async (holderId) => {
         const result = await runtime.runUntilCompletion(() =>
             runtime.client.writeAuthorisedWsClientConnect({
                 authSession,
                 generationId: `${authSession.sessionId}-generation`,
-                ticketDigest,
+                ...presentedTicket,
                 holderId,
                 traceId: 'trace-authorised-ws-connect-statements',
                 input: { ...scope, clientInstanceId: 'browser', connectedAtEpochMs: Date.now() }

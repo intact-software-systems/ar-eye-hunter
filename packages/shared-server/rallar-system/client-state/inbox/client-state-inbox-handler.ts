@@ -5,6 +5,7 @@ import type { AppInboxMutationTransactionWriter } from '../../app-inbox/handler/
 import { toAppInboxRowNumber } from '../../app-inbox/to-app-inbox-row-number.ts';
 import type { AppOutboxInsert } from '../../app-outbox/app-outbox-insert.ts';
 import {
+    isPresentedWsTicket,
     writeAuthWsTicketConsumption,
     type AuthWsTicketConsumptionClaim
 } from '../../auth/ws-ticket/auth-ws-ticket-consumption.ts';
@@ -244,20 +245,24 @@ export class ClientStateInboxHandler {
     /**
      * Ends a connect whose outcome its route never saw. While the ticket row is stored, expired or not, that connect
      * has not committed, and the row's guarded delete is what stops it: the connect's own delete then finds none. Once
-     * the row is gone the connect either committed or never can, so the ticket is read before the session.
+     * the row is gone, or holds the ticket issued again in its place, the connect either committed or never can: the
+     * ordinary disconnect then ends whatever that generation opened. So the ticket is read before the session.
      */
     async writeQueuedAuthorisedWsConnectAbandon(
-        { ticketDigest, ...disconnect }: ClientAuthorisedWsConnectAbandonAppInboxPayload,
+        { ticketDigest, ticketIssuedAtEpochMs, ...disconnect }: ClientAuthorisedWsConnectAbandonAppInboxPayload,
         context: AppInboxMessageContext<AuthorisedWsClientMutationResult>
     ): Promise<AuthorisedWsClientMutationResult> {
         const storedTicket = await this.dependencies.wsTickets.readStoredWsTicket(ticketDigest);
-        if (storedTicket === null) {
+        if (
+            storedTicket === null ||
+            !isPresentedWsTicket(storedTicket.value, { ticketDigest, ticketIssuedAtEpochMs })
+        ) {
             return await this.writeQueuedAuthorisedWsDisconnect(disconnect, context);
         }
         readClientMutationAuthority(context.enqueue.authority, 'disconnectAuthorisedWsSession');
         const computed = computeUncommittedWsConnectAbandon({
             connection: disconnect.connection,
-            storedTicket,
+            storedTicket: storedTicket.entry,
             completionFacts: this.dependencies.transactionWriter.readCompletionFacts(context)
         });
         return await this.dependencies.transactionWriter.writeComputedMutation(
@@ -616,6 +621,7 @@ function toAuthWsTicketConsumptionClaim(
     const { authSession } = ticketConnect.connection;
     return {
         ticketDigest: ticketConnect.ticketDigest,
+        ticketIssuedAtEpochMs: ticketConnect.ticketIssuedAtEpochMs,
         clientId: authSession.clientId,
         sessionId: authSession.sessionId,
         sessionIssuedAtEpochMs: authSession.issuedAtEpochMs,

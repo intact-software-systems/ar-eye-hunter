@@ -87,7 +87,7 @@ export async function connectThrough(
 /** Stores the login and its socket's ticket, as the API's ticket issue does, and gives the connect that redeems it. */
 export async function writeSocketConnectTicket(run: LostHolderRun, instance: LostHolderInstance, socket: HeldSocket) {
     await instance.runtime.authSessions.putSession(socket.authSession);
-    const ticketDigest = await putAuthorisedWsTestTicket(instance.runtime.authSessions, {
+    const presentedTicket = await putAuthorisedWsTestTicket(instance.runtime.authSessions, {
         session: socket.authSession,
         ticket: `${socket.generationId}-${run.runId}`,
         generationVersion: socket.ticketGenerationVersion
@@ -96,7 +96,7 @@ export async function writeSocketConnectTicket(run: LostHolderRun, instance: Los
         await instance.runtime.client.writeAuthorisedWsClientConnect({
             authSession: socket.authSession,
             generationId: socket.generationId,
-            ticketDigest,
+            ...presentedTicket,
             holderId: instance.holderId,
             traceId: 'trace-lost-ws-connection-holder',
             input: { ...run.scope, clientInstanceId: 'browser', connectedAtEpochMs: socket.connectedAtEpochMs }

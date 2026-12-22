@@ -150,7 +150,8 @@ test('websocket route registers no socket for a written connect whose result nam
     assert.deepEqual(route.ends, [{
         generationId: connection.generationId,
         reason: 'websocket-connect-failed',
-        ticketDigest: route.enqueued[0]!.ticketDigest
+        ticketDigest: route.enqueued[0]!.ticketDigest,
+        ticketIssuedAtEpochMs: 1
     }]);
     assert.equal(
         hasAuthorisedWsCloseFacts({
@@ -177,7 +178,12 @@ test.each<[outcome: string, writeConnect: () => ConnectOutcome]>([
     const connect = route.enqueued[0]!;
     assert.ok(response.status >= 500);
     assert.equal(route.upgrades.length, 0);
-    assert.deepEqual(route.ends, [{ generationId: connect.generationId, reason: 'websocket-connect-failed', ticketDigest: connect.ticketDigest }]);
+    assert.deepEqual(route.ends, [{
+        generationId: connect.generationId,
+        reason: 'websocket-connect-failed',
+        ticketDigest: connect.ticketDigest,
+        ticketIssuedAtEpochMs: connect.ticketIssuedAtEpochMs
+    }]);
 });
 
 test.each<[reason: string, arrange: (route: WrittenConnectRoute, client: AbortController) => void]>([
@@ -207,13 +213,14 @@ test.each<[reason: string, arrange: (route: WrittenConnectRoute, client: AbortCo
     );
 
     assert.equal(response.status, 500);
-    assert.deepEqual(route.ends, [{ generationId: route.enqueued[0]!.generationId, reason, ticketDigest: null }]);
+    assert.deepEqual(route.ends, [{ generationId: route.enqueued[0]!.generationId, reason, ticketDigest: null, ticketIssuedAtEpochMs: null }]);
 });
 
 interface GenerationEnd {
     readonly generationId: string;
     readonly reason: string;
     readonly ticketDigest: string | null;
+    readonly ticketIssuedAtEpochMs: number | null;
 }
 
 type ConnectOutcome = Awaited<ReturnType<AppClientInboxService['writeAuthorisedWsClientConnect']>>;
@@ -262,11 +269,11 @@ function createConnectRouteApp({ writeConnect, upgrade }: ConnectRouteInput): Wr
                 return writeConnect(input);
             },
             enqueueAuthorisedWsClientDisconnect: async ({ connection, reason }) => {
-                route.ends.push({ generationId: connection.generationId, reason, ticketDigest: null });
+                route.ends.push({ generationId: connection.generationId, reason, ticketDigest: null, ticketIssuedAtEpochMs: null });
                 return toResourceEntryWithKey({ topicId: 'disconnect', contextId: 'context', resourceId: reason }, 'APP_INBOX', {});
             },
-            enqueueAuthorisedWsClientConnectAbandon: async ({ connection, reason, ticketDigest }) => {
-                route.ends.push({ generationId: connection.generationId, reason, ticketDigest });
+            enqueueAuthorisedWsClientConnectAbandon: async ({ connection, reason, ticketDigest, ticketIssuedAtEpochMs }) => {
+                route.ends.push({ generationId: connection.generationId, reason, ticketDigest, ticketIssuedAtEpochMs });
                 return toResourceEntryWithKey({ topicId: 'abandon', contextId: 'context', resourceId: reason }, 'APP_INBOX', {});
             }
         },

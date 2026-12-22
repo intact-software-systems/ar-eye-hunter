@@ -8,6 +8,7 @@ import type {
     UpsertClientPrincipalRequest
 } from '@shared/api/state-types.ts';
 import { AppInboxType } from '../../app-inbox/app-inbox-contracts.ts';
+import type { PresentedWsTicket } from '../../auth/ws-ticket/auth-ws-ticket-consumption.ts';
 import type { RegisterAuthorisedWsClientInput } from '../client-state-service-contracts.ts';
 
 export type ClientPrincipalUpsertAppInboxPayload = Readonly<{
@@ -68,6 +69,8 @@ export type ClientAuthorisedWsSessionConnectAppInboxPayload = Readonly<{
 export type ClientAuthorisedWsTicketConnectAppInboxPayload = Readonly<{
     connection: ClientAuthorisedWsSessionConnectAppInboxPayload;
     ticketDigest: string;
+    /** The issue time of the ticket the route read, which a ticket issued again under the same digest does not have. */
+    ticketIssuedAtEpochMs: number;
     holderId: string;
 }>;
 
@@ -83,7 +86,7 @@ export type ClientAuthorisedWsSessionDisconnectAppInboxPayload = Readonly<{
  */
 export type ClientAuthorisedWsConnectAbandonAppInboxPayload =
     & ClientAuthorisedWsSessionDisconnectAppInboxPayload
-    & Readonly<{ ticketDigest: string; }>;
+    & PresentedWsTicket;
 
 export const CLIENT_STATE_INBOX_REGISTRATION_TYPES = [
     AppInboxType.CLIENT_PRINCIPAL_UPSERT,

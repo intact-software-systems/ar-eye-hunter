@@ -192,12 +192,12 @@ async function commitClientSnapshot(sql: PSqlSql, recipient: SnapshotRecipient):
         trace: createPostgresAppInboxWorkerTrace()
     });
     await runtime.authSessions.putSession(authSession);
-    const ticketDigest = await putAuthorisedWsTestTicket(runtime.authSessions, { session: authSession, generationVersion: 1 });
+    const presentedTicket = await putAuthorisedWsTestTicket(runtime.authSessions, { session: authSession, generationVersion: 1 });
     const result = await runtime.runUntilCompletion(() =>
         runtime.client.writeAuthorisedWsClientConnect({
             authSession,
             generationId: 'generation',
-            ticketDigest,
+            ...presentedTicket,
             holderId: TEST_WS_CONNECTION_HOLDER_ID,
             traceId: 'trace-client-snapshot-cluster-bridge',
             input: {

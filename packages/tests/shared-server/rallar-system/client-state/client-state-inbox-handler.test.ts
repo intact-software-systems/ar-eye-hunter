@@ -12,11 +12,12 @@ import {
     type AppInboxMessageContext
 } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { encodeAppInboxResult } from '@shared-server/rallar-system/app-inbox/app-inbox-registration-codecs.ts';
+import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import { authTicketDigestKey, WS_AUTH_TICKETS_NAMESPACE } from '@shared-server/rallar-system/auth/persistence/auth-storage-keys.ts';
 import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/persistence/persisted-auth-session.ts';
 import type { PersistedWebSocketTicket } from '@shared-server/rallar-system/auth/persistence/persisted-auth-ticket.ts';
-import type { AuthWsTicketConsumptionRead } from '@shared-server/rallar-system/auth/ws-ticket/auth-ws-ticket-consumption.ts';
+import type { AuthWsTicketConsumptionRead, PresentedWsTicket } from '@shared-server/rallar-system/auth/ws-ticket/auth-ws-ticket-consumption.ts';
 import {
     CLIENT_EXPIRED_SESSION_PAGE_SIZE,
     type ClientExpiredSessionPageInput,
@@ -124,14 +125,24 @@ const CONNECTION = toAuthorisedWsClientConnection({
     }
 });
 const TICKET_DIGEST = 'alice-ticket-digest';
+const PRESENTED_TICKET: PresentedWsTicket = { ticketDigest: TICKET_DIGEST, ticketIssuedAtEpochMs: SESSION.issuedAtEpochMs };
 const TICKET_GENERATION_VERSION = 41;
 const ABANDON: ClientAuthorisedWsConnectAbandonAppInboxPayload = {
     connection: CONNECTION,
-    ticketDigest: TICKET_DIGEST,
+    ...PRESENTED_TICKET,
     disconnectedAtEpochMs: 800,
     reason: 'websocket-connect-failed'
 };
 const FAR_FUTURE_EPOCH_MS = Date.parse('9999-12-31T23:59:59.999Z');
+const STORED_TICKET: PersistedWebSocketTicket = {
+    ticketDigest: TICKET_DIGEST,
+    accessTokenDigest: 'alice-access-digest',
+    sessionId: SESSION.sessionId,
+    clientId: SESSION.clientId,
+    issuedAtEpochMs: PRESENTED_TICKET.ticketIssuedAtEpochMs,
+    expiresAtEpochMs: FAR_FUTURE_EPOCH_MS,
+    generationVersion: TICKET_GENERATION_VERSION
+};
 const CURRENT_AUDIT: AuditStamp = {
     atEpochMs: 500,
     actor: { kind: 'service', serviceId: SERVICE_ID },
@@ -257,7 +268,7 @@ describe('ClientStateInboxHandler phases', () => {
             toAuthorisedWsClientConnectEnqueue({
                 authSession: SESSION,
                 generationId: CONNECTION.generationId,
-                ticketDigest: TICKET_DIGEST,
+                ...PRESENTED_TICKET,
                 holderId: TEST_WS_CONNECTION_HOLDER_ID,
                 traceId: 'trace-client-state-inbox-handler',
                 input: {
@@ -270,7 +281,7 @@ describe('ClientStateInboxHandler phases', () => {
         );
 
         const result = await fixture.handler.writeQueuedAuthorisedWsConnect(
-            { connection: CONNECTION, ticketDigest: TICKET_DIGEST, holderId: TEST_WS_CONNECTION_HOLDER_ID },
+            { connection: CONNECTION, ...PRESENTED_TICKET, holderId: TEST_WS_CONNECTION_HOLDER_ID },
             context
         );
 
@@ -358,7 +369,7 @@ describe('ClientStateInboxHandler phases', () => {
     ])('abandons a connect whose ticket row is $ticket by deleting that row, and reads no session', async ({ expireAtEpochMs }) => {
         const fixture = createHandlerFixture({ sessionPresent: true });
         const key = authTicketDigestKey(TICKET_DIGEST);
-        await fixture.runtimeRepository.upsert({ namespace: WS_AUTH_TICKETS_NAMESPACE, key, value: '{}', expireAtTimestamp: expireAtEpochMs });
+        await storeHandlerTicket(fixture.runtimeRepository, STORED_TICKET, expireAtEpochMs);
 
         const result = await fixture.handler.writeQueuedAuthorisedWsConnectAbandon(ABANDON, createAbandonContext());
 
@@ -373,6 +384,19 @@ describe('ClientStateInboxHandler phases', () => {
         const result = await fixture.handler.writeQueuedAuthorisedWsConnectAbandon(ABANDON, createAbandonContext());
 
         expect(result.status).toBe('ok');
+        expect(fixture.actions.slice(0, 4)).toEqual(['ticket.read', 'completion.read', 'holder.read', 'domain.read']);
+        expect(fixture.actions).toContain('domain.write');
+    });
+
+    it('leaves a ticket issued again to its own connect and closes the generation of the abandoned one', async () => {
+        const fixture = createHandlerFixture({ sessionPresent: true });
+        const issuedAgain = { ...STORED_TICKET, issuedAtEpochMs: STORED_TICKET.issuedAtEpochMs + 3_600_000 };
+        await storeHandlerTicket(fixture.runtimeRepository, issuedAgain, FAR_FUTURE_EPOCH_MS);
+
+        const result = await fixture.handler.writeQueuedAuthorisedWsConnectAbandon(ABANDON, createAbandonContext());
+
+        expect(result.status).toBe('ok');
+        expect(await fixture.runtimeRepository.findEntry(WS_AUTH_TICKETS_NAMESPACE, authTicketDigestKey(TICKET_DIGEST))).toBeDefined();
         expect(fixture.actions.slice(0, 4)).toEqual(['ticket.read', 'completion.read', 'holder.read', 'domain.read']);
         expect(fixture.actions).toContain('domain.write');
     });
@@ -653,7 +677,7 @@ function createHandlerFixture(options: HandlerFixtureOptions): ClientHandlerFixt
         wsTickets: {
             readStoredWsTicket: async (ticketDigest) => {
                 actions.push('ticket.read');
-                return await runtimeRepository.findEntry(WS_AUTH_TICKETS_NAMESPACE, authTicketDigestKey(ticketDigest)) ?? null;
+                return await new AuthSessionRepository(runtimeRepository).readStoredWebSocketTicketByDigestEntry(ticketDigest);
             }
         },
         expiryCandidates: {
@@ -761,15 +785,7 @@ async function readHandlerTicket(
     ticketDigest: string,
     ticketPresent: boolean
 ): Promise<AuthWsTicketConsumptionRead> {
-    const ticket: PersistedWebSocketTicket = {
-        ticketDigest: TICKET_DIGEST,
-        accessTokenDigest: 'alice-access-digest',
-        sessionId: SESSION.sessionId,
-        clientId: SESSION.clientId,
-        issuedAtEpochMs: SESSION.issuedAtEpochMs,
-        expiresAtEpochMs: FAR_FUTURE_EPOCH_MS,
-        generationVersion: TICKET_GENERATION_VERSION
-    };
+    const ticket = STORED_TICKET;
     const session: PersistedAuthSession = {
         clientId: SESSION.clientId,
         username: SESSION.username,
@@ -792,9 +808,22 @@ async function readHandlerTicket(
         return { ticket: null, session: storedSession };
     }
     const key = authTicketDigestKey(ticketDigest);
-    await runtimeRepository.upsert({ namespace: WS_AUTH_TICKETS_NAMESPACE, key, value: JSON.stringify(ticket), expireAtTimestamp: FAR_FUTURE_EPOCH_MS });
+    await storeHandlerTicket(runtimeRepository, ticket, FAR_FUTURE_EPOCH_MS);
     const entry = await runtimeRepository.findEntry(WS_AUTH_TICKETS_NAMESPACE, key);
     return { ticket: entry === undefined ? null : { entry, value: ticket }, session: storedSession };
+}
+
+async function storeHandlerTicket(
+    runtimeRepository: FakeRuntimeStateRepository,
+    ticket: PersistedWebSocketTicket,
+    expireAtTimestamp: number
+): Promise<void> {
+    await runtimeRepository.upsert({
+        namespace: WS_AUTH_TICKETS_NAMESPACE,
+        key: authTicketDigestKey(ticket.ticketDigest),
+        value: JSON.stringify(ticket),
+        expireAtTimestamp
+    });
 }
 
 function createHandlerTransactionWriter(

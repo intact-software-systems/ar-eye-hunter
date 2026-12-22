@@ -430,11 +430,11 @@ async function connectAccount(runtime: ApiV1Runtime, principalId: string, releas
     const generationId = crypto.randomUUID();
     const now = Date.now();
     const input = { ...SCOPE, clientInstanceId: `browser-${principalId}`, connectedAtEpochMs: now, expiresAtEpochMs: now + 60000 };
-    const ticketDigest = await putAuthorisedWsTestTicket(runtime.authSessionRepository, { session, generationVersion: 1 });
+    const presentedTicket = await putAuthorisedWsTestTicket(runtime.authSessionRepository, { session, generationVersion: 1 });
     const connected = await runtime.appClientInboxService.writeAuthorisedWsClientConnect({
         authSession: session,
         generationId,
-        ticketDigest,
+        ...presentedTicket,
         holderId: runtime.rtcTopologyDelivery.publisherStreamId,
         input,
         traceId: `connect-${principalId}`

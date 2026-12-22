@@ -21,6 +21,8 @@ export interface ToAuthorisedWsClientConnectionInput {
 
 export interface ToAuthorisedWsClientConnectEnqueueInput extends ToAuthorisedWsClientConnectionInput {
     readonly ticketDigest: string;
+    /** The ticket's own issue time, as the route read it. */
+    readonly ticketIssuedAtEpochMs: number;
     /** The enqueuing process, which holds the socket whichever server's worker runs the connect. */
     readonly holderId: string;
     /** The upgrade request's trace: it rides the admitted envelope, never the stored connect command. */
@@ -51,6 +53,7 @@ export function toAuthorisedWsClientConnectEnqueue(
             {
                 connection,
                 ticketDigest: input.ticketDigest,
+                ticketIssuedAtEpochMs: input.ticketIssuedAtEpochMs,
                 holderId: input.holderId
             } satisfies ClientAuthorisedWsTicketConnectAppInboxPayload,
             'Authorized WebSocket connect AppInbox command'
@@ -116,6 +119,7 @@ export function toAuthorisedWsClientConnectAbandonEnqueue(
             {
                 connection,
                 ticketDigest: input.ticketDigest,
+                ticketIssuedAtEpochMs: input.ticketIssuedAtEpochMs,
                 disconnectedAtEpochMs: input.disconnectedAtEpochMs,
                 reason: input.reason
             } satisfies ClientAuthorisedWsConnectAbandonAppInboxPayload,
