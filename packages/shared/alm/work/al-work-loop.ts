@@ -485,7 +485,7 @@ export class ALWorkLoop<TSuccession = never> {
     /**
      * Aborts once this loop loses the claim of the row at `key`, to a renewal that found it taken over, ended or
      * expired: work that waits on the claim stops, and its outcome is discarded. Already aborted for a row the loop
-     * holds no claim on.
+     * holds no claim on, one whose finished claim it released among them.
      */
     getClaimSignal(key: Key): AbortSignal {
         return this.leases.getSignal(key);
@@ -1003,14 +1003,15 @@ export class ALWorkLoop<TSuccession = never> {
         const { clock, port, storageHealth } = this.dependencies;
         const startedAtMs = clock.nowMs();
         const { owed, lost } = await this.leases.takeReleases(releases);
+        // Taken before the batch's write: one the store rejects would leave it to the next batch's count.
+        progress.releaseDurationMs = this.leases.takeLapseReleaseDurationMs();
         subtractALWorkLostOutcomes(progress, lost);
         // Every claim still held that is not retained is one this batch threw past: renewing it would hold its row for
         // the process's life.
         this.leases.dropUnretained();
         await port.releaseAll(owed);
         const endedAtMs = clock.nowMs();
-        progress.releaseDurationMs = computeALWorkElapsedMs(startedAtMs, endedAtMs) +
-            this.leases.takeLapseReleaseDurationMs();
+        progress.releaseDurationMs += computeALWorkElapsedMs(startedAtMs, endedAtMs);
         if (releases.length > 0) {
             storageHealth?.recordRecoveryPoint(endedAtMs);
         }
