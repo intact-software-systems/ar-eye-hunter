@@ -36,7 +36,6 @@ import {
 } from '@shared/al-contracts/al-contract.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
-import { readSession } from '@shared/api/auth.ts';
 import { resolveGroupPublicationPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES } from '@shared/api/rallar-validation.ts';
@@ -266,13 +265,13 @@ function createBrowserRtcComposition(
 ): BrowserRtcComposition {
     const wsController = new BrowserRallarWsController({
         readMiddleware: input.session.readMiddleware,
-        readSession,
+        readSession: input.session.readSession,
         readConnectState: () => input.runtime.readConnectState()
     });
     const rtcController = new BrowserRallarRtcController({
         refreshIceConfig: (options) => input.transportRuntime.refreshIceConfig(options),
         readMiddleware: input.session.readMiddleware,
-        readSession,
+        readSession: input.session.readSession,
         readWsStatus: () => wsController.facade.status(),
         resolveRoomTransportTarget: input.state.resolveRoomTransportTarget,
         subscribeRoomTransportTarget: input.state.subscribeRoomTransportTarget,
@@ -300,7 +299,7 @@ function createBrowserRealtimeChannelComposition(
     const ownerInput = {
         connect: async () => await input.session.acquireConnection(),
         readMiddleware: input.session.readMiddleware,
-        readSession,
+        readSession: input.session.readSession,
         readDefaultRoom: input.state.resolveDefaultRoom,
         readCurrentRoomRef: () => input.state.roomStateStore.resolveCurrentRoomRef(),
         resolveRoomRef: (room: string | GroupRef) => input.state.roomStateStore.resolveRoomRef(room),

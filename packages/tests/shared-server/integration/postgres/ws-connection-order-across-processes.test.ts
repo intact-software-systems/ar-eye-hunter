@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
 import { CLIENT_STATE_SESSIONS_NAMESPACE } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
 
-import { putNumberedAuthorisedWsTestTicket } from '../../rallar-system/client-state/authorised-ws-test-ticket.ts';
+import { putAuthorisedWsTestTicket } from '../../rallar-system/client-state/authorised-ws-test-ticket.ts';
 import type { PostgresAppInboxWorkerRuntime } from './test-support/postgres-app-inbox-worker-runtime.ts';
 import { racePastHeldCommit } from './test-support/race-past-held-commit.ts';
 import {
@@ -109,7 +109,7 @@ async function putNumberedConnection(
     return {
         connection: toWsCloseInterleavingConnection(run, generationId, process.nowEpochMs + process.offsetMs),
         generationVersion,
-        ticketDigest: await putNumberedAuthorisedWsTestTicket(run.closing.authSessions, {
+        ticketDigest: await putAuthorisedWsTestTicket(run.closing.authSessions, {
             session: run.authSession,
             ticket: `${generationId}-ticket`,
             generationVersion

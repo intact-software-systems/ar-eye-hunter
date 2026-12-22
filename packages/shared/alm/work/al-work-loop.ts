@@ -488,10 +488,20 @@ export class ALWorkLoop<TSuccession = never> {
 
     /**
      * The claim's lease end as last renewed, on the store's clock; 0 once the claim is not held (lost, lapsed, replaced
-     * or released). The inbound lane reads it for a session's delivery end (`ALInboundHeldClaim.getLeaseUntilMs`).
+     * or released). `getClaimRenewedLeaseUntilMs` reads it.
      */
     getClaimLeaseUntilMs(claim: ALWorkClaim): number {
         return this.leases.getLeaseUntilMs(claim);
+    }
+
+    /**
+     * The claim's lease end as last renewed while it was held, on the store's clock, and never earlier than the lease
+     * end it was claimed with: that first end once the claim is not held. The inbound lane reads it for a session's
+     * delivery end (`ALInboundHeldClaim.getLeaseUntilMs`), the outbound lane for an RTC attempt's lease as the carrier
+     * submits.
+     */
+    getClaimRenewedLeaseUntilMs(claim: ALWorkClaim): number {
+        return Math.max(claim.leaseUntilMs, this.getClaimLeaseUntilMs(claim));
     }
 
     /**

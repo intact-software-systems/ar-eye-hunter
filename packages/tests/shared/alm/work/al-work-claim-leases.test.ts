@@ -422,6 +422,23 @@ describe('a work loop renewing its live claims', () => {
             .toEqual({ heldBeforeLapse: true, afterLapse: 0 });
     });
 
+    it('answers a held claim\'s renewed lease end, and its first lease end once it lapsed', async () => {
+        const harness = await startRenewalHarness({ answers: { a: 'gated' } });
+        void harness.runBatch();
+        await expect.poll(() => harness.log).toEqual(['run:a']);
+        const claim = harness.claims.get('a')!;
+        const claimedAtMs = (await harness.readRow('a'))!.dequeueAudit.startTs!.epochMilliseconds;
+
+        await harness.advance(HALF_LEASE_MS);
+        const renewed = harness.workLoop.getClaimRenewedLeaseUntilMs(claim);
+        await harness.advance(AL_WORK_CLAIM_HOLD_CEILING_MS - 2 * HALF_LEASE_MS);
+
+        expect({ renewed, afterLapse: harness.workLoop.getClaimRenewedLeaseUntilMs(claim) }).toEqual({
+            renewed: claimedAtMs + HALF_LEASE_MS + LEASE_MS,
+            afterLapse: claim.leaseUntilMs
+        });
+    });
+
     it('answers an aborted signal for a row it holds no claim on', () => {
         const harness = startIdleLoop();
 

@@ -10,7 +10,7 @@ import {
 } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
-import { putNumberedAuthorisedWsTestTicket } from '../../rallar-system/client-state/authorised-ws-test-ticket.ts';
+import { putAuthorisedWsTestTicket } from '../../rallar-system/client-state/authorised-ws-test-ticket.ts';
 import {
     createRuntimeStatePostgresSql,
     requirePostgresClient,
@@ -116,7 +116,7 @@ async function connectMeasuredSocket(
         await runtime.client.writeAuthorisedWsClientConnect({
             authSession,
             generationId: connection.generationId,
-            ticketDigest: await putNumberedAuthorisedWsTestTicket(runtime.authSessions, {
+            ticketDigest: await putAuthorisedWsTestTicket(runtime.authSessions, {
                 session: authSession,
                 ticket: `${runId}-ticket`,
                 generationVersion: TICKET_GENERATION_VERSION

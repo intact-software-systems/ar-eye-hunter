@@ -1,4 +1,4 @@
-import { onTestFinished, vi } from 'vitest';
+import { afterEach, onTestFinished, vi } from 'vitest';
 
 import type { BrowserConnectedMiddleware } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type * as RoomGroupStateMutationWorkflowsModule from '@shared-web/browser/rooms/room-group-state-mutation-workflows.ts';
@@ -21,6 +21,7 @@ import {
 
 import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
 import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
+import { endPageTabSession } from '../session/end-page-tab-session.ts';
 
 interface RoomSnapshotScopeFixture {
     readonly applicationId?: string;
@@ -167,6 +168,9 @@ vi.mock(import('@shared/repository/overlays-repository.ts'), async (importOrigin
 export function getRoomWorkflowMocks(): typeof roomWorkflowMocks {
     return roomWorkflowMocks;
 }
+
+// The tests change the stored session between them, as new pages would; each starts as a fresh tab (D1135).
+afterEach(endPageTabSession);
 
 export function resetRoomWorkflowTestRuntime(): void {
     vi.clearAllMocks();

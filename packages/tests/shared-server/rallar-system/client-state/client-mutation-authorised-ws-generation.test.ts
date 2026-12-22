@@ -90,6 +90,9 @@ it('orders websocket generations by their versions, not by start time, and boots
             connectedAtEpochMs: 100
         })
     ]);
+    expect(scenario.superseded.result?.event).toBeNull();
+    expect(scenario.superseded.result?.snapshot).toEqual(scenario.laterCommit.result?.snapshot);
+    expect(scenario.entriesAfterSuperseded).toBe(scenario.entriesBeforeSuperseded);
     await expect(
         scenario.service.registerAuthorisedWsClientSession(scenario.authSession, 'generation-b', {
             applicationId: CLIENT_MUTATION_SERVICE_SCOPE.applicationId,
@@ -216,6 +219,9 @@ interface OrderedGenerationScenario {
     readonly earlierCommit: ClientStateWritten;
     readonly expiresAtEpochMs: number;
     readonly laterCommit: ClientStateWritten;
+    readonly superseded: ClientStateWritten;
+    readonly entriesBeforeSuperseded: number;
+    readonly entriesAfterSuperseded: number;
     readonly runtimeRepository: FakeRuntimeStateRepository;
     readonly service: ClientStatePhaseTestDriver;
 }
@@ -247,8 +253,20 @@ async function runOrderedGenerationScenario(expiresAtEpochMs: number): Promise<O
         connectedAtEpochMs: 100,
         expiresAtEpochMs
     });
+    // A ticket issued before both, whose connect runs last with the latest start.
+    const entriesBeforeSuperseded = runtimeRepository.data.size;
+    const superseded = await service.registerAuthorisedWsClientSession(authSession, 'generation-superseded', {
+        ...CLIENT_MUTATION_SERVICE_SCOPE,
+        displayName: 'Ignored Old Display',
+        connectedAtEpochMs: 300,
+        expiresAtEpochMs,
+        ticketGenerationVersion: 1
+    });
     return {
         authSession,
+        superseded,
+        entriesBeforeSuperseded,
+        entriesAfterSuperseded: runtimeRepository.data.size,
         earlierCommit,
         expiresAtEpochMs,
         laterCommit,

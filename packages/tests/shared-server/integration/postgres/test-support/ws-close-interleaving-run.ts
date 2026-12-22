@@ -18,7 +18,7 @@ import {
 import type { StateScope } from '@shared/api/state-types.ts';
 
 import { createWorkerHold, type WorkerHold } from '../../../../shared/alm/create-worker-hold.ts';
-import { putNumberedAuthorisedWsTestTicket } from '../../../rallar-system/client-state/authorised-ws-test-ticket.ts';
+import { putAuthorisedWsTestTicket } from '../../../rallar-system/client-state/authorised-ws-test-ticket.ts';
 import {
     createRuntimeStatePostgresSql,
     requirePostgresClient,
@@ -132,7 +132,7 @@ export async function writeWsCloseInterleavingConnect(
     const request = {
         authSession: run.authSession,
         generationId: connection.generationId,
-        ticketDigest: await putNumberedAuthorisedWsTestTicket(runtime.authSessions, {
+        ticketDigest: await putAuthorisedWsTestTicket(runtime.authSessions, {
             session: run.authSession,
             ticket: connection.generationId,
             generationVersion: toWsCloseInterleavingGenerationVersion(connection)

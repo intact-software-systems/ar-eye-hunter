@@ -193,7 +193,7 @@ async function commitClientSnapshot(sql: PSqlSql, recipient: SnapshotRecipient):
         trace: createPostgresAppInboxWorkerTrace()
     });
     await runtime.authSessions.putSession(authSession);
-    const ticketDigest = await putAuthorisedWsTestTicket(runtime.authSessions, authSession);
+    const ticketDigest = await putAuthorisedWsTestTicket(runtime.authSessions, { session: authSession, generationVersion: 1 });
     const result = await runtime.runUntilCompletion(() =>
         runtime.client.writeAuthorisedWsClientConnect({
             authSession,

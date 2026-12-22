@@ -278,7 +278,7 @@ async function connect(
 ): Promise<string> {
     const nowEpochMs = Date.now();
     const authSession = await putSession(harness, `${label}-${harness.runId}`);
-    const ticketDigest = await putAuthorisedWsTestTicket(runtime.authSessions, authSession);
+    const ticketDigest = await putAuthorisedWsTestTicket(runtime.authSessions, { session: authSession, generationVersion: 1 });
     const result = await runtime.runUntilCompletion(() =>
         runtime.client.writeAuthorisedWsClientConnect({
             authSession,

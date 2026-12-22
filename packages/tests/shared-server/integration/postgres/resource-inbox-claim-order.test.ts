@@ -20,8 +20,8 @@ interface InvertedRows {
 }
 
 describe('Postgres resource inbox NEW claim order', () => {
-    // The row-id sequence caches a block per session, so an older row can hold a higher id than a younger one.
-    postgresIt('claims the older NEW row first when a younger row drew a lower id from another session', async () => {
+    // A row's id is drawn before its transaction commits and its age is stamped apart, so the two orders can disagree.
+    postgresIt('claims the older NEW row first when a younger row holds a lower id', async () => {
         await withInvertedRows(async (storage, rows) => {
             expect(rows.youngerRowId).toBeLessThan(rows.olderRowId);
 
@@ -35,7 +35,7 @@ describe('Postgres resource inbox NEW claim order', () => {
         });
     });
 
-    postgresIt('names the older NEW row its context head when a younger row drew a lower id from another session', async () => {
+    postgresIt('names the older NEW row its context head when a younger row holds a lower id', async () => {
         await withInvertedRows(async (storage) => {
             const contextClaim: ResourceInboxContextClaim = { excludedContextIds: new Set() };
 
@@ -89,10 +89,7 @@ function toAppInboxEntry(resourceId: string, createdAt: Temporal.Instant): Resou
     return QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.APP_INBOX, createdAt);
 }
 
-/**
- * The inbox sequence hands out one id at a time, so two sessions no longer hold interleaved id blocks. The younger row
- * is given the lower of two drawn ids outright: an id order that disagrees with the rows' ages.
- */
+/** The younger row is given the lower of two drawn ids outright: an id order that disagrees with the rows' ages. */
 async function withInvertedRows(
     verify: (storage: ResourceInboxTestStorage, rows: InvertedRows) => Promise<void>
 ): Promise<void> {

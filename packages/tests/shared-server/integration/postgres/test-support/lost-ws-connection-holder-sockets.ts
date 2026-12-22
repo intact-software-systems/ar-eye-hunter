@@ -15,6 +15,8 @@ export interface HeldSocket {
     readonly authSession: IssuedAuthSession;
     readonly generationId: string;
     readonly connectedAtEpochMs: number;
+    /** The inbox row number of its ticket's issue: a reconnected session's is the greater. */
+    readonly ticketGenerationVersion: number;
 }
 
 /** Each browser joins its rooms after its socket opened. */
@@ -31,7 +33,8 @@ export function toHeldSocket(run: LostHolderRun, principalId: string): HeldSocke
     return {
         authSession: toPostgresRunAuthSession(principalId, run.runId, run.atEpochMs),
         generationId: `${principalId}-generation-1`,
-        connectedAtEpochMs: run.atEpochMs
+        connectedAtEpochMs: run.atEpochMs,
+        ticketGenerationVersion: 1
     };
 }
 
@@ -40,7 +43,8 @@ export function toReconnectedSocket(socket: HeldSocket, connectedAtEpochMs: numb
     return {
         ...socket,
         generationId: socket.generationId.replace(/-1$/, '-2'),
-        connectedAtEpochMs
+        connectedAtEpochMs,
+        ticketGenerationVersion: socket.ticketGenerationVersion + 1
     };
 }
 
@@ -83,7 +87,11 @@ export async function connectThrough(
 /** Stores the login and its socket's ticket, as the API's ticket issue does, and gives the connect that redeems it. */
 export async function writeSocketConnectTicket(run: LostHolderRun, instance: LostHolderInstance, socket: HeldSocket) {
     await instance.runtime.authSessions.putSession(socket.authSession);
-    const ticketDigest = await putAuthorisedWsTestTicket(instance.runtime.authSessions, socket.authSession, `${socket.generationId}-${run.runId}`);
+    const ticketDigest = await putAuthorisedWsTestTicket(instance.runtime.authSessions, {
+        session: socket.authSession,
+        ticket: `${socket.generationId}-${run.runId}`,
+        generationVersion: socket.ticketGenerationVersion
+    });
     return async () =>
         await instance.runtime.client.writeAuthorisedWsClientConnect({
             authSession: socket.authSession,

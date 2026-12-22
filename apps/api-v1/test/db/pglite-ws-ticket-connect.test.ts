@@ -225,7 +225,7 @@ function releaseRegisteredFacts(fixture: WsConnectFixture): void {
 test('a WebSocket connect consumes its ticket in its own transaction: one lane item per player, registered after the commit', async () => {
     await withPGliteSql(async (sql) => {
         const fixture = await createWsConnectFixture(sql);
-        const ticketDigest = await putAuthorisedWsTestTicket(fixture.sessions, SESSION, 'player-ticket');
+        const ticketDigest = await putAuthorisedWsTestTicket(fixture.sessions, { session: SESSION, ticket: 'player-ticket', generationVersion: 1 });
         const before = sql.getExecutorCounters?.().statements ?? 0;
 
         const response = await requestUpgrade(fixture, 'player-ticket');
@@ -253,7 +253,7 @@ test('a WebSocket connect consumes its ticket in its own transaction: one lane i
 test('an upgrade whose process no longer holds its liveness lease is answered 409, upgrades nothing and spends its ticket', async () => {
     await withPGliteSql(async (sql) => {
         const fixture = await createWsConnectFixture(sql, () => undefined, 1);
-        const ticketDigest = await putAuthorisedWsTestTicket(fixture.sessions, SESSION, 'player-ticket');
+        const ticketDigest = await putAuthorisedWsTestTicket(fixture.sessions, { session: SESSION, ticket: 'player-ticket', generationVersion: 1 });
         await new Promise((resolve) => setTimeout(resolve, 20));
 
         const response = await requestUpgrade(fixture, 'player-ticket');
@@ -298,7 +298,7 @@ test('an upgrade with a ticket issued again over its own expired request is answ
 test('a WebSocket connect is admitted under the trace of its upgrade request', async () => {
     await withPGliteSql(async (sql) => {
         const fixture = await createWsConnectFixture(sql);
-        await putAuthorisedWsTestTicket(fixture.sessions, SESSION, 'player-ticket');
+        await putAuthorisedWsTestTicket(fixture.sessions, { session: SESSION, ticket: 'player-ticket', generationVersion: 1 });
 
         assert.equal((await requestUpgrade(fixture, 'player-ticket')).status, 101);
 
@@ -346,7 +346,7 @@ test('a garbage, expired or foreign ticket for a known session is answered 401 w
 test('an upgrade with a ticket row that carries no generation version is answered 500 and enqueues nothing, until the row expires', async () => {
     await withPGliteSql(async (sql) => {
         const fixture = await createWsConnectFixture(sql);
-        await putAuthorisedWsTestTicket(fixture.sessions, SESSION, 'player-ticket');
+        await putAuthorisedWsTestTicket(fixture.sessions, { session: SESSION, ticket: 'player-ticket', generationVersion: 1 });
         await sql`update runtime_state_store set store_value = (store_value::jsonb - 'generationVersion')::text
                   where store_namespace = ${WS_AUTH_TICKETS_NAMESPACE}`;
 
@@ -364,7 +364,7 @@ test('an upgrade with a ticket row that carries no generation version is answere
 test('a replayed WebSocket ticket is answered 401 and never upgrades or displaces the live socket', async () => {
     await withPGliteSql(async (sql) => {
         const fixture = await createWsConnectFixture(sql);
-        await putAuthorisedWsTestTicket(fixture.sessions, SESSION, 'player-ticket');
+        await putAuthorisedWsTestTicket(fixture.sessions, { session: SESSION, ticket: 'player-ticket', generationVersion: 1 });
         const live = await requestUpgrade(fixture, 'player-ticket');
         assert.equal(live.status, 101);
         openUpgradedSocket(fixture);
@@ -388,7 +388,7 @@ test('a replayed WebSocket ticket is answered 401 and never upgrades or displace
 test('two upgrades racing on one ticket: the conditional delete admits exactly one', async () => {
     await withPGliteSql(async (sql) => {
         const fixture = await createWsConnectFixture(sql);
-        await putAuthorisedWsTestTicket(fixture.sessions, SESSION, 'player-ticket');
+        await putAuthorisedWsTestTicket(fixture.sessions, { session: SESSION, ticket: 'player-ticket', generationVersion: 1 });
 
         const statuses = (await Promise.all([
             requestUpgrade(fixture, 'player-ticket'),
@@ -405,7 +405,7 @@ test('a connect whose ticket was spent after its read conflicts on the guarded d
     await withPGliteSql(async (sql) => {
         const harness = await createPGliteAppInboxWsCloseHarness(sql);
         const sessions = new AuthSessionRepository(harness.runtime);
-        const ticketDigest = await putAuthorisedWsTestTicket(sessions, harness.authority, 'shared-ticket');
+        const ticketDigest = await putAuthorisedWsTestTicket(sessions, { session: harness.authority, ticket: 'shared-ticket', generationVersion: 1 });
         const connectInScope = (applicationId: string, generationId: string) =>
             harness.client.writeAuthorisedWsClientConnect({
                 authSession: harness.authority,
@@ -456,7 +456,7 @@ async function waitForQueuedConnectKey(reader: InboxQueueReader, sql: PGliteSql,
 test('a connect that commits after shutdown began is refused before the upgrade and closes its generation', async () => {
     await withPGliteSql(async (sql) => {
         const fixture = await createWsConnectFixture(sql);
-        await putAuthorisedWsTestTicket(fixture.sessions, SESSION, 'player-ticket');
+        await putAuthorisedWsTestTicket(fixture.sessions, { session: SESSION, ticket: 'player-ticket', generationVersion: 1 });
         fixture.socketServer.stopAcceptingConnections(1001, 'server-shutting-down');
 
         assert.equal((await requestUpgrade(fixture, 'player-ticket')).status, 500);
@@ -474,7 +474,7 @@ test('an upgrade that fails after its connect committed closes that generation b
         const fixture = await createWsConnectFixture(sql, () => {
             throw new TypeError('client went away before the upgrade');
         });
-        await putAuthorisedWsTestTicket(fixture.sessions, SESSION, 'player-ticket');
+        await putAuthorisedWsTestTicket(fixture.sessions, { session: SESSION, ticket: 'player-ticket', generationVersion: 1 });
 
         assert.equal((await requestUpgrade(fixture, 'player-ticket')).status, 500);
         assert.equal(fixture.socketServer.connections.has(SESSION.sessionId), false);

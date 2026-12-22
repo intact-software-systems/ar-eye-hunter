@@ -5253,6 +5253,16 @@ The question and its options, word for word as put to the maintainer:
     hand-over), `page-reload-at-safe-point.test.ts`,
     `packages/tests/shared-web/game/room-director-succession-runtime.test.ts`.
   - The rehearsal (Q5) is not built in #1205; its follow-up is `plans/active/alm-tab-signal-upgrade.md`.
+  - Q5's local script, the follow-up pull request's calls (2026-12-21; builder's calls, not maintainer rulings): the
+    previous build is `main` `595cec6b41`; the new build is that commit with `AL_ADMISSION_SCHEMA_ID` changed, made for
+    the rehearsal and never merged. The SPA is served as the deploy builds it (`vite build`, `vite preview`); the ALM in
+    its tab is the build's browser runtime bundled from the same checkout with the same page build and injected into
+    the tab, because the SPA's bundle exposes no handle to its facade, and the Vite dev server reloads every tab when it
+    comes back. Each engine runs two contexts, the new tab logged in as another user or on the old tab's stored
+    session, since the plan named neither. The record is held to eight checks (seven when the first two runs were made;
+    `tabs-present`, that the record is complete, was added after); the other seven restate the upgrade rule or #1070
+    (`tests/playwright/alm-upgrade-rehearsal/compute-alm-upgrade-rehearsal-checks.ts`); the plan set no pass criteria
+    of its own. Result in `docs/rallar-alm-upgrade-rule.md`, "The rehearsal".
 - Source: the maintainer's answers in the session of 2026-12-19, relayed by the coordinating session; #1205.
 
 The questions were drafted with a plain explanation, the options and their costs as recorded in #1205's plan entry
@@ -6686,7 +6696,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1129
 
 - Date: 2026-12-20
-- Status: In force; amended by D1130
+- Status: In force; amended by D1130, D1131
 - Other entries: amends D1120 (O5, and the merge-order and `buffered-track-drains` rulings, which
   name #1214 as the change that removes the outage loss).
 - Question: three draft pull requests change how a browser page sends a hop-ordered track (one
@@ -6819,6 +6829,7 @@ option texts were the drafted options with their costs. The shortened wording sh
       at 50.75 ms per operation), and the re-plan exposure job failed it on a normal runner (23.97
       ms per operation) with both send-2 handles still queued; cause undetermined; that it is new with
       #1195 is not shown.
+      - Amended by D1131: why they were not ready is answered there.
     - A partial local matrix, stopped by this ruling: `edge-order-late-join`, `rtc` two-agent, on
       `main` `e8f7246718` and #1215 `6ecb2b6b76`, alternating; 11 of 36 planned runs finished and
       all 11 passed (`main` 3 unthrottled and 3 at 6x, #1215 3 and 2). 7 of the 11 started without
@@ -6941,3 +6952,536 @@ option texts were the drafted options with their costs. The shortened wording sh
   `plans/active/alm-ordered-delivery.md`, `plans/active/alm-v1-production-readiness.md`.
 - Source: the maintainer in person, 2026-12-20, by a question card of the coordinating session,
   relayed by it; #1218.
+- Record, verbatim from the source:
+  The source is the coordinating session's copy of each option's text as the card showed it, added
+  on 2026-12-21; the sentence above that says it is not recorded predates it.
+  1. "Build nothing now (Recommended)": "Keep the design in the repository until an app sends ordered messages between pages. No wire change, no storage drop, nothing for shipped apps to notice. Consistent with today's pause of the browser ordered-send path. This is my recommendation and the orchestrator's note; the design's builder recommends the next option instead."
+  2. "The report for gaps only": "The builder's recommendation. One signed report replaces the two messages a page sends for a missing message. Confirmations, relays and receipts stay as today. A wire change over RTC: until old tabs reload, old and new tabs get no gap repair between them and the app is told the skip. Unit level: 24 messages, about 30 kB, against 64 and about 79 kB today."
+  3. "Gaps and confirmations": "The plan's full version. Fewest messages (unit level: 5, about 8 kB). Three more decisions for you: relays lose 'Fix at the relay', a preview receipt kind must be refused, and when a sender hears of a delivery."
+  4. "No report; ask once per gap": "No wire change. A page stops asking again for every message held behind a gap (what closed #1172 did). Loses the repeat that covers a lost first ask. Unit level: 26 messages, about 31 kB. Changes nothing for Relic on the shipped WebSocket path."
+
+### D1131
+
+- Date: 2026-12-21
+- Status: In force
+- Other entries: amends D1129 (its note on run 50666729901, "why they were not ready is not
+  determined", is answered here; and its note that the cause of the relayed cells' failure was
+  undetermined gains the `relayed-gap-renewal` finding below, for its reopen condition).
+- Question: in run 50666729901 (`main` at `e8f7246718`), why did seqs 63 and 64 of
+  `buffered-track-drains` over `rtc` stay not-ready, and why did both send-2 handles of
+  `relayed-gap-renewal` over `rtc` three-agent (the re-plan exposure job) stay `queued`? Asked by
+  the maintainer in person on 2026-12-21, relayed by the coordinating session: evidence first.
+  The findings below led to a second question, put to the maintainer on 2026-12-21 by the
+  coordinating session on a question card, as its copy shows it: "#1220: a browser message sent
+  over RTC that waits more than 10 s inside a busy batch is refused by its own carrier, although
+  the channel is open, and goes back behind older work. On main's hosted run 16 of 16 such sends
+  were refused (13 were then never sent, because the receiver had left). No shipped app sends
+  this way today; it would reach CRDT over RTC, AI results over RTC, the director relay. The
+  inbound side already lets such work run while the page owns it. Should the outbound side?"
+- Options, as shown: "Let the send go out (Recommended)", shown with "built on draft #1220; needs
+  a bundle-budget raise of about 0.2 KiB; does not turn the two red rtc observation tests green";
+  "Leave it, state the limit"; "Leave it until an app uses it"; "Refused send to the front". The
+  coordinating session's copy gives only the labels for the last three options.
+- Decision: "Let the send go out (Recommended)", the maintainer's own pick on the card. An
+  outbound RTC send attempt takes its deadline from its claim's lease as last renewed while the
+  claim is held (`ALWorkLoop.getClaimRenewedLeaseUntilMs`), read when the carrier submits, never
+  earlier than the claim's first lease end; the dequeue hold still ends at the first lease end.
+  It does not turn the two red `rtc` observation cells green, as the card says; hosted run
+  50712297997 at `7583439500` sent 4 of 4 late claims, against 16 of 16 refused on `main`. A
+  batch held past the renewal at which its claims lapse, about 50 to 55 s after its reservation
+  (no renewal carries a lease past the 60 s hold ceiling), sends a claim it already finished
+  again, on `main` alike (#1227); this change can widen that, since a send it no longer refuses
+  is then exposed too (not measured). The findings that led to it, read from the run's artifacts
+  and from the code at `7463ca0023`.
+  Times count from each cell's first command (`buffered-track-drains` 1797794536367,
+  `relayed-gap-renewal` 1797794160835, epoch ms), so they run about 0.5 s earlier than D1129's
+  figures for the same run.
+  - Why 63 and 64 were not ready, which D1129 left undetermined: an outbound RTC send attempt took
+    its deadline from its claim's first lease end (`AL_OUTBOUND_WORK_LEASE_MS`, 10 s,
+    `packages/shared/alm/outbound/al-outbound-work-entry.ts:111-113`, passed on at
+    `lane/al-outbound-store-lane.ts:733`), though the work loop renews the claim; the RTC carrier
+    passed it to the channel as the send's expiry
+    (`packages/shared/multicast/rtc-outbound-submission.ts:148`) and answered an expired send that
+    was never submitted as not-ready, "RTC attempt lease elapsed before native submission."
+    (`:228-235`). The inbound lane already read the renewed lease
+    (`packages/shared/alm/inbound/lane/al-inbound-store-lane.ts:615`). In the run one batch
+    reserved 16 sends at 64.04 s and reached 13 of them only at 80.58 s, with the RTC lane still
+    open; all 13 were refused so. Released for a retry due 50 ms later behind rows due earlier,
+    they were next claimed at 96.99 s, after the receiver had left, and stayed not-ready until
+    their deadline (about 198 s, `computeBufferedTrackTtlMs`), where the lane stated them
+    expired. A unit test reproduces the refusal on `595cec6b41` and on `84b353ee88`, before #1195.
+    The refusal is not confined to hop order: it applies to any browser RTC send through the
+    outbound lane, a relay's forward rows included, which the lane admits as its own rows
+    (`packages/shared/multicast/web-rtc-overlay-multicast-manager.ts:625`) and sends through the
+    same carrier.
+  - What made the batch long in that run was hop-order control traffic. Before its 4th claim the
+    batch ran 16 waiting control-admission turns, gap NACKs and repairs, one after another from
+    64.86 to 73.67 s, 8.8 s in all, as D947 rules: between two claims a batch runs the page of
+    turns waiting (`packages/shared/alm/work/al-work-loop.ts`, `shiftClaim`), and time spent
+    running turns counts toward no bound (`packages/shared/resilience/bounded-turn-queue.ts`). 75
+    more admissions found the page full and ran at arrival, beside them, 0.3 to 5.2 s each; the
+    batch recorded 97 backend-fence and 46 message-version control-admission commit conflicts. Why
+    a turn cost 0.01 to 3.2 s is not determined. Then 40 expedited control claims ran to 80.28 s.
+  - The `relayed-gap-renewal` finding, added to D1129's reopen notes: on the paused browser
+    hop-order path, and not a send that never ends. The receivers had given up seq 2 before either
+    origin released it; the relay refused each copy as stale (`before-entry`) and forwarded none,
+    so the receipt still owed a recipient and the handle stayed `queued` while the receipt had
+    attempts left, as a best-effort receipt does. The sender's receipt was charged at 84.21, 88.94
+    and 93.73 s and the owner's at 89.26 and 92.62 s; the 30 s handle reads ended at 94.03 and
+    95.56 s and the pages closed. That the sender's next window, due at 95.74 s, would have
+    exhausted the receipt is inferred, not observed: the send's own `maxAttempts` was not read (the
+    default is 3, `packages/shared/al-contracts/normalize-al-qos-policy.ts:332`). Not determined:
+    why the receiver's second gap request came 10.7 s after its first.
+- Reason, as the second question gives it: "The inbound side already lets such work run while
+  the page owns it." The first question's reason: "evidence first".
+- Code and tests: `packages/shared/alm/work/al-work-loop.ts` (`getClaimRenewedLeaseUntilMs`),
+  `packages/shared/alm/outbound/al-outbound-message-runtime.ts` (`SendLifecycle.getLeaseUntilMs`),
+  `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`,
+  `packages/shared/alm/inbound/lane/al-inbound-store-lane.ts`,
+  `packages/shared/multicast/rtc-outbound-submission.ts`;
+  `packages/tests/shared/multicast/rtc-outbound-transport-results.test.ts`,
+  `packages/tests/shared/alm/work/al-work-claim-leases.test.ts`.
+- Source: #1220; ALM Conformance Observation runs 50666729901 (artifacts 17384291063 and
+  17383176993) and 50712297997.
+
+### D1132
+
+- Date: 2026-12-21
+- Status: In force
+- Question: Live delivery, slice 1 (`plans/active/live-delivery.md`). This entry records two questions:
+  - May fencing rely on the existing topology delivery stream lease?
+  - How long may fencing hold back live messages for a browser whose old server froze or died?
+- Options: recorded below, with the selected option first. The text of each option beyond its label is not recorded
+  here.
+- Decision:
+  - Fencing relies on the existing lease: "Yes, rely on it (Recommended)".
+  - The longest hold is today's lease: "Today's lease, about 2 min (Recommended)".
+- Reason, as the questions give it:
+  - Each server already renews the lease. The renewal is a database write that exists today outside AppInbox
+    (`update:rtc_topology_delivery_stream`, recorded in `docs/app-inbox-direct-write-registry.md`). Fencing gives it a
+    second job with no new row or column.
+  - A healthy old server confirms at once, measured usable in 65 to 71 ms. If the old server froze or died, the only
+    proof is its lease running out. How often a server freezes or dies is not measured.
+- Code and tests: none. `plans/active/live-delivery.md`.
+- Source: the maintainer in person, 2026-12-21, by question cards of the coordinating session, relayed by it; #1219.
+
+> Live delivery, lease reliance. Each server process already renews a 2-minute ownership lease in the database every
+> 10 s. That is a database write that exists today outside AppInbox and is recorded in the direct-write registry. The
+> live-delivery design would give the lease a second job, "fencing": deciding that an old server has stopped serving a
+> browser that reconnected elsewhere. No new row or column is added; the lease's meaning widens. Note: "fenced means
+> silent" is not true on main yet; the stale-socket finding (#1225) closes that. May fencing rely on the existing lease?
+>
+> Selected: "Yes, rely on it (Recommended)"
+>
+> Other options: "No, its own record"
+
+> Live delivery, reconnect delay. With fencing, a browser that reconnects to another server gets live messages, such as
+> RTC connection setup, only once its old server has provably stopped. A healthy old server confirms at once, measured
+> usable in 65 to 71 ms. If the old server froze or died, the only proof is its lease running out. How long may fencing
+> hold back live messages for such a browser? How often a server freezes or dies is not measured.
+>
+> Selected: "Today's lease, about 2 min (Recommended)"
+>
+> Other options: "Shorten the lease, e.g. 30 s" / "Separate short lease"
+
+### D1133
+
+- Date: 2026-12-21
+- Status: In force
+- Other entries: completes D1116 Q5 (the rehearsal's two parts) and answers the question #1221 put;
+  D733 (the two windows it named).
+- Question: as the coordinating session showed it on a question card: "Upgrade rehearsal (G5, exit
+  criterion 7). The local two-build rehearsal ran 8 of 8 checks on two build pairs in Chromium,
+  WebKit and Firefox, and is on main (#1221). Still missing: one hosted row from a real deploy with
+  an operator page open. Not rehearsed: two older upgrade windows (D733's copyCarriers and
+  al.control.nack.v5), because no build that carries the reload signal can come before them. Do G5
+  and criterion 7 close once the hosted row is recorded?"
+- Options: two, in the order shown: "Close with the hosted row (Recommended)"; "Also rehearse the
+  old windows". The text of each option beyond its label is not recorded here.
+- Decision: the maintainer, in person, 2026-12-21, by their own pick on the card: "Close with the
+  hosted row (Recommended)". Not picked: "Also rehearse the old windows". Worded by the coordinating
+  session, not said by the maintainer: G5, row 10 and exit criterion 7 of the readiness plan close
+  when the hosted row is recorded at the next real deploy, and D733's `copyCarriers` and
+  `al.control.nack.v5` windows are not rehearsed and stay stated limits on the limits page.
+- Reason, as the question gives it: no build that carries #1205's reload signal can come before
+  those two windows.
+- Code and tests: none. `docs/rallar-alm-upgrade-rule.md`, `docs/rallar-alm-limits.md`,
+  `plans/active/alm-tab-signal-upgrade.md`, `plans/active/alm-v1-production-readiness.md`.
+- Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
+  relayed by it; #1221.
+
+### D1134
+
+- Date: 2026-12-21
+- Status: In force
+- Other entries: D726 (`copyCarriers`, the first stored-row shape change made without a schema
+  change). The finding is #1223's (limits page, "Upgrade skew").
+- Question: as the coordinating session showed it on a question card: "#1195 changed the shape of
+  one stored browser row (a held ordered message) without bumping the storage version. A page that
+  reloads onto the new build while holding such an old row silently refuses every later message on
+  that ordered stream until the row expires and a 60 s sweep deletes it. Shown by a test (#1223).
+  Relic's window has closed; a state-sync row could still be live until about 19:03Z today (read
+  from code, 24 h default lifetime; no affected page is known). What should be done?"
+- Options: the picked label, "Add a review check (Recommended)", is recorded. The other options'
+  labels as shown on the card are not recorded here. #1223's body proposed, in this order: add a
+  review-time check; change the schema id now; treat an undecodable slot as expired and tell the
+  app; state it and do nothing.
+- Decision: the maintainer, in person, 2026-12-21, by their own pick on the card: "Add a review
+  check (Recommended)". Worded by the coordinating session, not said by the maintainer: a
+  review-time check is to catch a change to a stored row's shape made without a change of
+  `AL_ADMISSION_SCHEMA_ID`, and another builder builds it. Nothing is done for the live case:
+  #1195's change stays as it is, with no schema change and no decoder change.
+- Reason, as the question gives it: the question's own text above.
+- Code and tests: none in this entry. The characterisation is
+  `packages/tests/shared-web/al-runtime/browser-al-pre-1195-buffered-slot.test.ts` (#1223).
+  `docs/rallar-alm-limits.md`, `docs/rallar-alm-upgrade-rule.md`,
+  `plans/active/alm-tab-signal-upgrade.md`.
+- Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
+  relayed by it; #1223.
+
+### D1136
+
+- Date: 2026-12-21
+- Status: In force
+- Question: as the coordinating session showed it on a question card: "#1225: a server process
+  frozen past its 2-minute ownership lease, then resumed, still writes to a browser's old socket for
+  tens of milliseconds after it has fenced itself. In 3 runs the old socket received 4 to 5
+  messages, 2 of them state updates meant for the browser's replacement connection. Only that same
+  session's old connection can receive them (shown by a test); two tests fail on main. What should
+  close it?"
+- Options: four, in the order shown: "Both checks (Recommended)"; "Shutdown order only"; "Compare
+  at the send only"; "State it as a limit". The picked option was shown as: "Compare the message's
+  target connection with the socket at the send, and at shutdown stop listening and close sockets
+  before waiting for workers. The first changes the shape of a record written inside the AppInbox
+  transaction (it also records each session's connection; no new row, path or transaction).
+  Measured: every stale message came after the fence, so the shutdown order alone would have refused
+  them. Send-time compare and shutdown cost: not measured." The text of the other options beyond
+  their labels is not recorded here.
+- Decision: the maintainer, in person, 2026-12-21, by their own pick on the card: "Both checks
+  (Recommended)". Not picked: "Shutdown order only", "Compare at the send only", "State it as a
+  limit". Worded by the implementing session, not said by the maintainer: (b) when RTC topology
+  delivery health fails, of which a lost lease is the case that needs it, the process drops each
+  QueueBox cluster notice that arrives from then on and closes its sockets before it joins its
+  queue workers; it holds once the close succeeds, and a failed close is reported and the join goes
+  on with the sockets open; it writes nothing to the database and leaves the normal stop path, the
+  live WS notice subscriber and the AppInbox completion-notice subscriber as they were. (a) the
+  producer proof written inside the AppInbox transaction records each target session's connection,
+  and the live send refuses a frame whose target connection is not the socket's. The entries
+  this rests on, neither changed by it: D1122 (fence the old owner by acknowledgement or proven
+  safe expiry before its successor activates) and D1132, the entry #1219 records (fencing relies on
+  the existing topology delivery lease).
+- Reason, as the question gives it: the question's own text above.
+- Code and tests (b): `apps/api-v1/src/runtime/rtc-topology/rtc-topology-delivery-health-shutdown.ts`,
+  `packages/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts`
+  (`stopReceiving`), `packages/shared-server/rallar-system/middleware/rallar-middleware-runtime.ts`
+  (`stopReceivingClusterNotices`);
+  `packages/tests/api-v1/fenced-process-stale-socket-delivery.test.ts`,
+  `apps/api-v1/test/services/rtc-topology-delivery-health-shutdown.test.ts`,
+  `packages/tests/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.test.ts`,
+  `packages/tests/shared-server/rallar-system/middleware/rallar-middleware-group-delta-delivery.test.ts`.
+- Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
+  relayed by it; #1225.
+
+### D1135
+
+- Date: 2026-12-21
+- Status: In force
+- Id: to verify at merge; the next free id may have moved.
+- Other entries: amends D120 (its "a session switch purges the previous session": a tab no longer
+  switches; a login purges a previous session only when no open tab holds it).
+- Question: as the coordinating session showed it on a question card, with four options in this
+  order: "Tab stops as old user (Recommended)": "Each tab remembers its session, watches the shared
+  key, and checks it on every send-time path. When another session appears, the tab stops, emits an
+  auth change and sends nothing, so the app shows signed out or reloads. A login deletes only
+  sessions no open tab still holds. Apps need only their existing auth-change handling."; "Tab
+  follows, app is told"; "One login per tab everywhere"; "State it as a limit". This pull request's
+  own option, pin and refuse, was folded into the first on the card.
+- Decision: the maintainer, in person, 2026-12-21, first "Not sure. What speaks against C? What
+  speaks for A?", then, after the session's explanation, "Still don't know, but let's got with A
+  and let me know if there are other cons." Picked: "Tab stops as old user (Recommended)". Not
+  picked: "Tab follows, app is told", "One login per tab everywhere", "State it as a limit".
+- Second question, the same day, as the coordinating session put it: "When the same user logs in
+  again in a second tab, should the first tab stop as ruled, or quietly follow to the new session
+  since the user is the same?" The maintainer, in person, 2026-12-21: "Follow quietly".
+- Third question, 2026-12-22, as the coordinating session put it: "Should #1222 move Grumpy Town's
+  guest entry onto the auth facade: option 1, 2 or 3?", with three options: 1 "Move it onto the
+  facade (Recommended)", the guest enters with `rallar.auth.activateGuest`, as Dropworks does; 2
+  "Leave Grumpy Town as on main", the direct write to the session store stays, safe only while no
+  code on the guest page reads the session first; 3 change the platform so a guest activation does
+  not count the stored account as replaced, then move Grumpy Town onto it. The maintainer, relayed
+  by the coordinating session: "Move to facade".
+- Fourth question, 2026-12-22, as the coordinating session put it: "#1222: under your ruling
+  "Follow quietly", when the same user logs in again in a second tab, the first tab moves to the
+  new session and at its next connect deletes its own unsent messages (they are keyed to the old
+  session). A unit test asserts this; the question put to you on 2026-12-21 did not mention it. On
+  main today the second tab's login deletes them instead. What should #1222 do about the first
+  tab's unsent messages?", with three options: "Keep, state as a limit (Recommended)", #1222 lands
+  as built, the loss is written into the limits page, and carrying them over can be queued later;
+  "Carry them over, separate PR"; "Carry them over in #1222". The maintainer, relayed by the
+  coordinating session: "Keep, state as a limit (Recommended)". The limit is stated in
+  `docs/rallar-alm-limits.md`, under "Delivery and repeats".
+- What it means in code, worded by the coordinating and building sessions, not said by the
+  maintainer:
+  - One decision, high in the call path: `resolveTabSessionChange(pinned, stored)`
+    (`packages/shared-web/browser/session/resolve-tab-session-change.ts`) returns `keep` for the
+    same `clientId` and the same `sessionId`, compared as two fields (a token renewal); `follow`
+    for another session of the same `clientId`, the user's id the server issues at login, when neither session is a room guest's
+    (`guestRoom` unset on both); and `stop` for anything else: another `clientId`, a room guest on
+    either side, an empty key. A display name (`username`) is never compared. It is called from one
+    place, `BrowserTabSession.read` (`browser-tab-session.ts`).
+  - A follow is quiet: no auth change is emitted. The tab runs as the new session from that read
+    on, takes the new session's hold and releases the old one's; a hold read waits for that
+    release. Its connection stays the old session's until the next connect, which disconnects it,
+    ends the old session's deliveries and purges the old session's rows unless another tab holds
+    it, then connects as the new session. A `storage` event moves the pin at once but does not
+    reconnect. The old session's unsent rows are not carried over: they are not sent, and the purge
+    at that connect deletes them, or, while another tab holds the old session, the liveness rule or
+    the expiry sweep later does.
+  - The page's one `BrowserTabSession` (`browserTabSession`) is the pin. Every send-time read the
+    composition roots inject now reads through it, as do the transport runtime, the HTTP fallback
+    (`send-api-http-request.ts`) and `rallar.auth.isLoggedIn()`. A stopped tab emits one
+    `{ authenticated: false, reason: 'replaced' }`, ends its deliveries and disconnects; it neither
+    clears nor revokes, and it purges none of its own session's rows. Its own login re-pins it.
+  - A tab holds the shared Web Lock `rallar:auth-session-held:<sessionId>` while pinned. A login
+    purges a previous session's rows only when no tab holds it; without Web Locks it purges, as
+    before. The shared hold lives in `packages/shared/web-locks/shared-lock-holds.ts`, which the
+    publication-key store now uses too.
+  - A `storage` event on `auth.session` runs the same read in a pinned tab.
+  - `rallar.auth.restore()` adopts the stored session only while the tab is unpinned; it does not
+    re-pin a stopped tab, because apps call it as a getter (Relic's runtime polls it), and a re-pin
+    there would make the tab follow, the option not picked. This departs from the design's "its
+    login or restore re-pins it".
+  - Under `packages/shared-web/browser`, four files read the raw store, which
+    `browser-stored-session-read-boundary.test.ts` holds: the pin, the lifecycle (the session a
+    login replaces, and the end's guards), and two files of fail-closed comparisons at five sites:
+    `initialise-browser-middleware.ts:614, 1002` and
+    `create-browser-web-socket-queue-box.ts:105, 118, 146` compare the stored session with the
+    connection's own and refuse on a mismatch; none sends as another session.
+  - Relic's HTTP calls (`apps/relic-hunters-v1/src/game/api.ts`) pass `rallar.session()`, the tab's
+    session, instead of the raw `readSession()` (con 6 of the pull request).
+  - The black box takes an agent ticket's session through `rallar.auth.endLocalSession()` and
+    `rallar.auth.activateSession(session)`, and its "Clear local session" action ends the tab's
+    session through the facade (con 5). Both methods are new public facade members.
+  - A logout or local end in a stopped tab sends nothing and leaves the stored session, also when
+    it is the tab's first read after the other tab's login. A logout in a tab that followed ends
+    the session it runs as, the newer one: it clears and revokes that session and disconnects the
+    old session's connection.
+  - The tab's own end of the session it runs as tells its app (`logout`, `expired`,
+    `unauthorized`), also when
+    another tab logs in while the end's revoke is awaited; only the tab's own login in between
+    replaces the notice.
+  - A connection the tab still has as a session it followed away from is cleaned where it is
+    disconnected, at the next connect, a disconnect, a login, a logout or a stop: the old
+    session's deliveries end and its rows are purged unless another tab holds it. A followed tab
+    that has no such connection leaves the old session's rows to the expiry sweep.
+  - A login or end whose read of a session's hold fails (`navigator.locks.query()` rejects)
+    completes, and keeps that session's rows: an unanswered hold reads as held.
+  - Grumpy Town's guest page enters with `rallar.auth.activateGuest` and ends ended access with
+    `rallar.auth.endLocalSession()`; it no longer writes the session store. A guest entry is a
+    login in its tab: a stored account session stays stored, and its unsent local messages are
+    deleted unless another open tab runs as it. `packages/shared-web/browser/rooms/README.md`
+    states this for application developers.
+  - The black box's "Restore session" and its read after a logout take the tab's session through
+    the facade; where the facade module fails to load, the read after a logout is the stored
+    session, since that page has pinned none. Its recipe runtime still fills `{auth.*}` placeholders from the stored session
+    (`create-rallar-black-box-browser-test-runtime.ts`), a stated limit of that test tool.
+- Tests: `session-auth-lifecycle-notifications.test.ts`, "uses current auth for an operation even
+  while cached middleware belongs to the previous session", is unchanged: its replacement is the
+  same user's, which the tab follows. Tests whose assertions pinned a tab following another user,
+  or acting on an emptied key, now state the ruled behaviour and keep what they protected:
+  `browser-ice-config-refresh.test.ts` (a late response is fenced after the tab's own end and
+  after another tab empties the key), `room-membership.test.ts` (an obsolete result is not
+  published, for a follow and for a stop), `room-deadlines.test.ts`, `join-room.test.ts`,
+  `browser-auth-session-contract.test.ts` (its mock no longer empties the key at expiry, which
+  the real store never does), and `recipe-rtc-capture-application.test.ts` (the refusal keeps the
+  capture receipt; the stopped tab has disconnected by then).
+- Reason: the maintainer's ruling above.
+- Code and tests: `packages/shared-web/browser/session/browser-tab-session.ts`,
+  `resolve-tab-session-change.ts`, `session-auth-lifecycle.ts`,
+  `packages/shared/web-locks/shared-lock-holds.ts`; tests under
+  `packages/tests/shared-web/session/` (`browser-tab-session.test.ts`,
+  `resolve-tab-session-change.test.ts`, `browser-auth-session-cleanup.test.ts`,
+  `browser-stored-session-read-boundary.test.ts`),
+  `packages/tests/shared/web-locks/shared-lock-holds.test.ts`,
+  `packages/tests/shared-web/api/send-api-http-request.test.ts`,
+  `packages/tests/relic-hunters/relic-web-api.test.ts`,
+  `packages/tests/rallar-black-box/auth-command-center-panel.test.ts`,
+  `packages/tests/rallar-black-box/logout-rallar-black-box-session.test.ts`,
+  `packages/tests/grumpy-town/open-guest-match-session.test.ts`,
+  `packages/tests/grumpy-town/open-guest-invitation-activation-failure.test.ts`, and, in a real
+  browser with two tabs, `tests/playwright/rallar-black-box/browser-tab-session-two-tabs.spec.ts`.
+- Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
+  relayed by it; the third answer on 2026-12-22, relayed by the coordinating session; #1222.
+
+### D1140
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it: "#1225 part (a), the send-time connection check: you
+  ruled its new proof field optional. A run showed that a row written by a new process and read by
+  an old one during a rolling deploy fails as corrupt (`unknown fields`), is marked non-retryable
+  and is never delivered. How should (a) handle a rolling deploy?" The earlier question it names,
+  as the coordinating session put it: "For part (a)'s new proof field: optional or required?"
+- Options: three, in the order shown. "Readers first, two steps (Recommended)": "Ship the decoder
+  that accepts the field first; the writer starts writing it in a later release. No row is lost in
+  either deploy. Costs two releases and a note in the upgrade rule." "State as a limit": "One
+  release. Rows a new process writes while old processes still run can be dropped undelivered
+  during the deploy window; written into the limits page and the upgrade rule." "Old decoders
+  ignore unknown fields": "Change the proof decoder to tolerate unknown fields. One release, but it
+  loosens a strict decoder that today treats unknown fields as corruption, for every future field
+  too." For the earlier question, two buttons, "Optional field" and "Required field", under the
+  implementing session's text: "the proof gains a field. "Optional field (Recommended)": old proofs
+  still read; a new proof read by a not-yet-upgraded process is still rejected and its row never
+  delivered (shown), so the writer side must deploy after every reader, or the limit is stated.
+  "Required field": both directions reject during a rolling deploy."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Readers first, two
+  steps (Recommended)". Not picked: "State as a limit", "Old decoders ignore unknown fields". On the
+  earlier question, the same day, the maintainer's own words: "Optional field". Worded by the
+  implementing session, not said by the maintainer: the two stored shapes that will carry the
+  field, the WS outbox producer proof and the captured outbound policy, each decode an optional
+  `admittedConnections` field, a record from a session id of the admitted audience to that
+  session's connection: `generationId`, and `generationVersion`, the client session's connect
+  counter and not group presence's connect time. The proof's digest binds the field when it is
+  present and is unchanged when it is absent. A process of this release carries a field it reads
+  from the proof into the captured policy it stores: each entry unchanged for a session its dequeue
+  re-check keeps, and no field when it keeps none of the named sessions. No part of it acts on the
+  field. The field enters through a proof only, never through an enqueue plan. No producer writes
+  the field until a later release than this one.
+- Reason, as the question or the chosen option gives it: the question's own text above, and the
+  chosen option's "No row is lost in either deploy."
+- Code and tests: `packages/shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts`,
+  `packages/shared/alm/outbound/admission/al-outbound-admission-validation.ts`,
+  `packages/shared/alm/outbound/al-outbound-message-effects.ts`,
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-dequeue-authority.ts`,
+  `packages/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts`;
+  `packages/tests/shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.test.ts`,
+  `packages/tests/shared/alm/outbound-admitted-audience.test.ts`,
+  `packages/tests/shared/alm/al-outbound-pending-admission.test.ts`,
+  `packages/tests/shared/services/ws-dequeue-authority.test.ts`,
+  `packages/tests/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance-dequeue.test.ts`,
+  `packages/tests/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.test.ts`;
+  `docs/rallar-alm-upgrade-rule.md`.
+- Source: the maintainer, 2026-12-22, by two question cards of the coordinating session, relayed by
+  it; D1136 part (a).
+
+### D1142
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1132 (live delivery slice 1, whose plan removes the read after the send; not
+  changed by this entry).
+- Question: as the coordinating session put it: "Found on main, now deterministic (5 of 5 runs on
+  PostgreSQL): when one API process loses the database, each RTC signal it relays to a local socket
+  is delivered 7 to 9 times (35 to 45 frames for 5 signals) until the process closes its sockets
+  about 9.5 s after the cut. Cause as read in code: the relay sends locally, then awaits a database
+  read; when the read throws, the failed copy is handed on again. Not covered: a partition where
+  reads hang. No fix is prototyped. Live delivery slice 1 removes that read after the send, but it
+  waits on #1224. When should this be fixed?"
+- Options: three, in the order shown: "Own PR now, test first (Recommended)"; "Let slice 1 remove
+  it"; "State as a limit". The picked option, as the coordinating session described it to the
+  implementing session, not the card's own text: a separate small pull request: the red proof, then
+  the fix at the level the evidence shows; the session prototypes before building and brings the
+  design back if it changes a contract; slice 1 later keeps the proof green. The text of the
+  options beyond their labels is not recorded here.
+- Decision: the maintainer, 2026-12-22: "Own PR now, test first (Recommended)". Not picked: "Let
+  slice 1 remove it", "State as a limit". Worded by the implementing session, not said by the
+  maintainer: the RTC signaling relay remembers which connection generation it wrote each signal
+  to, and a copy the inbound lane hands again after a failed currentness read or a failed cluster
+  publication is not written to that connection again; the read and the publication are repeated,
+  so a signal only a stale socket took is still published when the read or the transport returns,
+  and a session that reconnected to the same process is written on its new socket. The memory is
+  the shared `AtMostOnceRuns`, 4,096 writes, in the process's memory; past it the oldest write is
+  forgotten and a copy of that signal handed again is written again. The inbound lane's rule, that
+  a handler that throws is handed its copy again, is unchanged, and so are the relay's contract and
+  every stored shape. A copy handed again for any other reason, such as a later handler of the
+  same message that throws after the relay returned, is not written twice either. The timing row
+  of a copy handed again names the one socket that took the signal (one recipient, one sent), as
+  the row of its first hand-over does. A read that never answers holds one hand-over and writes
+  one frame, before and after.
+- Reason, as the question and the chosen option give it: the question's own text above; the fix
+  goes "at the level the evidence shows".
+- Code and tests: `packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts`;
+  `packages/tests/shared-server/rallar-system/communication/rtc-signaling-relay-copy-handed-again.test.ts`.
+  `docs/rallar-alm-limits.md`, `plans/active/live-delivery.md`.
+- Source: the maintainer, 2026-12-22, by a question of the coordinating session, relayed by it;
+  #1236, whose description holds the implementing session's comparison of the candidates it
+  prototyped and did not keep, and its runs on PostgreSQL. Those runs measured 8 writes a signal
+  and a close about 6 s after the cut, where the question says 7 to 9 and about 9.5 s; the limits
+  page carries the measured figures.
+
+### D1145
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D780 (the rule item 24 would have extended from dispatches to four more commits),
+  D1111 (#1200, which removed the fifth), D1129 (the pause of the browser hop-order sender path,
+  where the one measurement was taken).
+- Question: as the coordinating session put it: "Readiness plan row 5 (queue item 24: narrow the
+  sender's version fence so four outbound commits fence on their own message when they read no row
+  the sender's messages share). It was listed as merged but is not built: #1199 was inventory only;
+  #1200 removed one of the five commits; the other four still fence the sender. Building it changes
+  which fence rows commits on incoming control paths write in the approved `alm-outbound-admission`
+  store, so it needs a "writes outside AppInbox" question first. Evidence: no exit criterion names
+  it (a performance narrowing, not loss or duplication); the one measurement found the fence lost a
+  commit in 2 of 40 hold windows and is "not the mechanism of the red gap cells"; the path measured
+  is the browser sender path already paused. Not verified: what the four fenced commits cost on the
+  server today. What should happen to row 5?"
+- Options, word for word:
+  - "Not 1.0 work, state as a limit (Recommended)": "Item 24 leaves the 1.0 rows and the limits
+    page states it as a performance limit. A measurement showing the fence costing a production
+    path reopens it. Row 5 closes that way."
+  - "Measure the server cost first": "A session measures what the four fenced commits cost on the
+    server today (evidence only, no product change), then this question comes back with the
+    figure."
+  - "Prepare the doctrine question": "A session re-reads the four commits in code, fills the two
+    gaps, and the "writes outside AppInbox" question is put to you in the rule's words before any
+    code."
+  - "Leave row 5 open, unqueued".
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Not 1.0 work, state as
+  a limit (Recommended)". Item 24 leaves the readiness plan's 1.0 rows, and row 5 closes that way.
+  The message end, each ACK window, the first-hop wait's commits and a repair hint's follow-up keep
+  the sender's version fence, as `plans/backlog.md` states it; only the message end was read in
+  code. Nothing is built, so no "This writes outside AppInbox" question is put; a session that takes
+  item 24 up again puts it first, in the rule's words. What reopens it: a measurement that shows the
+  fence costing a production path.
+- Reason, as the question gives it: the question's own text above.
+- Code and tests: `packages/shared/alm/outbound/message-end/to-al-outbound-message-end-bundle.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1231.
+
+### D1148
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1141 (the logged-out socket's fix; id to verify at merge, its entry is on #1234's
+  branch), D1142 (#1236), D1136 (part (a)), D1132 (#1229's slice).
+- Question: as the coordinating session put it on a question card: "Should four findings from today
+  count toward ALM 1.0's exit? The criteria's words do not settle it: criterion 2 says "No silent
+  loss or duplication is known" in the 1.0 modes, criterion 6 says "The trust contract is written
+  and true", and "1.0 modes" names neither RTC signalling nor session sockets. The findings: (a) a
+  logged-out session's socket still receives and sends (#1234, draft, red-then-green tests); (b) a
+  relayed signal written 8 times on database loss (#1236, merged today); (c) every signal reaching 2
+  or 3 of one session's sockets (#1229's proofs, draft, no fix built, waits on #1224); (d) state
+  frames to a session's stale socket (ruled, writer not built, waits on #1224 and #1230). Nothing
+  here was re-run by the plan session; it read the pull requests."
+- Options, word for word, in the order shown:
+  - "Split: (a),(b) rows; (c),(d) limits (Recommended)": "(a) under criterion 6 and (b) under
+    criterion 2, each closed by its pull request merged ((b) already is). (c) and (d) are printed on
+    the limits page until #1224's chain lands. 1.0 waits on #1234 only."
+  - "All four are rows": ""1.0 modes" is read to include what the 1.0 carriers stand on. 1.0 waits
+    on #1234, #1229's ownership view and the stale-socket writer; (c) and (d) both stand behind
+    #1224."
+  - "None are rows": "Platform session work beside ALM 1.0. Each closes whenever its pull request
+    merges; the limits page states what is left. 1.0 could be declared with these stated only as
+    limits."
+  - "Amend the criteria": "You name signalling and session sockets in criterion 1's scope, or
+    exclude them, and the rows follow from the new wording. Tell me the wording."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Split: (a),(b) rows;
+  (c),(d) limits (Recommended)". The readiness plan gains row 19 under criterion 6 (the logged-out
+  session's socket; closed when #1234 merges) and row 20 under criterion 2 (the relayed signal
+  written again; closed by #1236, merged at `470e525`). (c) and (d) are not rows and are stated as
+  limits. No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1231.

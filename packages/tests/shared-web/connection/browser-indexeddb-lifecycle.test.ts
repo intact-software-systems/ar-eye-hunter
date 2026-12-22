@@ -58,7 +58,11 @@ describe('browser IndexedDB terminal ownership', () => {
             });
             return request;
         });
-        const runtime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
+        const runtime = new BrowserTransportRuntime({
+            openSessionChannelPort: () => undefined,
+            pageReload: QUIET_PAGE_RELOAD,
+            readSession: () => auth.readSession()
+        });
         onTestFinished(() => {
             runtime.shutdown();
             for (const database of opened) {
