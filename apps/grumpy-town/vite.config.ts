@@ -11,7 +11,7 @@ if (Boolean(certificatePath) !== Boolean(keyPath)) {
     throw new Error('Set both GRUMPY_TOWN_TLS_CERT and GRUMPY_TOWN_TLS_KEY to enable HTTPS.');
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
     define: toPageBuildDefine(process.env),
     resolve: {
         alias: {
@@ -34,5 +34,6 @@ export default defineConfig({
             }
         }
     },
-    build: { target: 'es2023' }
-});
+    // Deployment publishes `dist`, so the browser tests' coarse picture never lands there (D1155).
+    build: { target: 'es2023', outDir: mode === 'coarse-picture' ? 'dist-coarse-picture' : 'dist' }
+}));
