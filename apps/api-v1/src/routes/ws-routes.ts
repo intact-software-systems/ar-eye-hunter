@@ -221,8 +221,9 @@ async function writeAuthorisedWsConnect(
 }
 
 /**
- * The version a written connect gave this connection. Undefined for every connect that must register no socket: one
- * that was not written, and one whose result does not name this generation as its session's active one.
+ * The version a written connect gave this connection; undefined for every connect that must register no socket. The
+ * inbox answers a superseded connect `inactive`, so a written result names this generation. The result is read back
+ * from its stored row, so the version is taken only from a row that does name it.
  */
 function resolveWrittenGenerationVersion(
     connect: AuthorisedWsConnect,
