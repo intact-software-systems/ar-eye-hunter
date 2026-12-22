@@ -7580,16 +7580,22 @@ option texts were the drafted options with their costs. The shortened wording sh
     the hold ceiling wrote the stale `not-ready` release while the second run was in flight, and
     another owner claimed the row. It refuses while a renewal runs, which may be writing that release,
     and once a renewal of the claim is due or would let it lapse, which may be the one to write it.
-- Third question, 2026-12-22, about 20:31 UTC, once the final build was measured against #1227: the
-  second card's cost was "other rows' p99 +5 to +11 % in a mixed batch" and "0 queue calls added". The
-  card with the corrected figures is recorded here as the coordinating session relayed its contents,
-  not word for word: a retry 1.3 s late becomes 51 ms late on all three stores; other rows' p99 in a
-  mixed batch +8 % on PostgreSQL, +11 % on IndexedDB, +13 % in memory; a mixed batch usually makes
-  three queue calls more; the defect case makes 3 where it made 12; no slowdown for batches with
-  nothing to retry (12 runs a side); no new kind of database write. Options: "Keep it (Recommended)":
-  "#1237 goes ahead once #1227 is on main. The corrected figures are recorded with the decision.";
-  "Stop and reconsider": "#1237 stays a draft, and I bring the alternatives back with figures measured
-  the same way." Answer: "Keep it (Recommended)". `npm run perf:alm:work-due-retry` measures them again.
+- Third question, 2026-12-22, about 20:31 UTC, once the final build was measured against #1227, word
+  for word: "Do you keep your choice for #1237, now that two of the figures you decided on turned out
+  wrong? You chose that an item that is not ready is handed back at once, so it no longer waits for the
+  rest of its batch. The final version was measured: - Benefit confirmed: a retry that came about 1.3
+  seconds late now comes 51 ms late, in memory, in the browser store and on PostgreSQL. - Slowest other
+  work in a mixed batch: 8% slower on PostgreSQL, 11% in the browser store, 13% in memory. The card
+  said 5 to 11%. - Queue calls: a mixed batch usually makes three more, for example 27 to 30 in the
+  browser store. The card said none were added. When nothing else is in the batch, calls drop from 12
+  to 3. - Batches with nothing to retry: no slowdown found, 12 runs each. No new kind of database write
+  is added." Options: "Keep it (Recommended)": "#1237 goes ahead once #1227 is on main. The corrected
+  figures are recorded with the decision."; "Stop and reconsider": "#1237 stays a draft, and I bring
+  the alternatives back with figures measured the same way." Answer: "Keep it (Recommended)".
+  - Two of its descriptions differ from the build: the row is not handed back, it stays reserved and
+    runs again inside its batch, as option 1 says; and calls drop from 12 to 3 with 13 claims of 100 ms
+    beside the row, not with nothing else in the batch. On PostgreSQL a mixed batch makes 27 calls as
+    before, sometimes 30. `npm run perf:alm:work-due-retry` measures the figures again.
 - What stays exposed: a row waits for the claim or the turns in flight when it falls due, and several
   due rows share one run between two claims, the earliest due first. In the one artifact read (run
   50691621379) turns took 3.6 s of a 6.2 s batch, and that time is not removed. A batch can hold
