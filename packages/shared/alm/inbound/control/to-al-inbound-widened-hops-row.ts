@@ -1,6 +1,7 @@
 import type { ALAckStatus, ALPendingAckSnapshot } from '../../../al-contracts/al-control.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
+import { isALCountedRecipient } from '../../delivery/resolve-al-counted-recipient-peer-ids.ts';
 import type { ALInboundMessageReadDto } from '../al-inbound-admission-store.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import { resolveALUpwardAudiencePeerIds, trackALPendingAckSnapshot } from '../transition-al-pending-ack.ts';
@@ -26,30 +27,50 @@ export function toALInboundWidenedHopsRow(
 }
 
 /**
- * The row a relay that keeps none opens for the hops the parent's resend names that it never forwarded to (D1126):
- * only for the copy of the peer it first admitted the message from, whether or not the receipt counts the relay itself
- * (D1161). The row ends with the status the relay's own ACK states. Undefined when the resend names no such hop.
+ * The row a relay that keeps none opens for the hops a parent's resend names that it never forwarded to (D1126), whether
+ * or not the receipt counts the relay itself (D1161): for the copy of the peer it first admitted the message from, or of
+ * the origin, which is nobody's child and so becomes its parent. The row ends with the status the relay's own ACK
+ * states, or `subtree-complete` when that is `delivered` and the receipt counts the relay, whose own word is then the
+ * `accepted` it repeats while the row waits. Undefined when the resend names no such hop.
  */
 export function toALInboundOpenedHopsRow(
     read: ALInboundMessageReadDto,
-    ownAckStatus: ALAckStatus
+    ownAckStatus: ALAckStatus,
+    selfPeerId: string
 ): ALPendingAckSnapshot | undefined {
-    return isALInboundCopyFromFirstAdmissionPeer(read)
-        ? toLatePlacedHopsRow(read, undefined, ownAckStatus)
-        : undefined;
+    if (!isALInboundCopyFromFirstAdmissionPeer(read) && !isOriginCopyOnFirstCarrier(read)) {
+        return undefined;
+    }
+    const confirmsItself = ownAckStatus === 'delivered' &&
+        isALCountedRecipient(read.msg, read.plan.ack.algo, selfPeerId);
+    return toLatePlacedHopsRow(read, undefined, confirmsItself ? 'subtree-complete' : ownAckStatus);
+}
+
+/** The origin's own copy, over the carrier and from the kind of peer this relay first admitted the message from. */
+function isOriginCopyOnFirstCarrier(read: ALInboundMessageReadDto): boolean {
+    return read.fromPeerId === read.msg.id.senderId &&
+        read.observations.messageOwner?.source.kind === read.source.kind;
 }
 
 /**
- * A row that owes a hop needs the stored envelope its retried forward reads, and the volatile lane's sweep refuses to
- * run over one without it. That sweep may have released the envelope while no row owed a hop, so none is added then.
+ * A peer this relay had the message from holds it, a former parent included, so it is never a late-placed hop: one that
+ * left would keep the row waiting for good. A row that owes a hop needs the stored envelope its retried forward reads,
+ * and the volatile lane's sweep refuses to run over one without it. That sweep may have released the envelope while no
+ * row owed a hop, so none is added then.
  */
 function toLatePlacedHopsRow(
     read: ALInboundMessageReadDto,
     current: ALPendingAckSnapshot | undefined,
     status: ALAckStatus
 ): ALPendingAckSnapshot | undefined {
+    const firstSource = read.observations.messageOwner?.source;
+    const senderPeerIds = [
+        read.fromPeerId,
+        current?.toPeerId,
+        firstSource?.kind === 'trusted-server' ? undefined : firstSource?.peerId
+    ];
     const added = read.retriedCopyNextHopPeerIds.filter((peerId) =>
-        peerId !== read.fromPeerId && current?.expectedFromPeerIds.includes(peerId) !== true
+        !senderPeerIds.includes(peerId) && current?.expectedFromPeerIds.includes(peerId) !== true
     );
     if (
         !isALLogicalReceiptMode(read.plan.ack.algo) || added.length === 0 ||

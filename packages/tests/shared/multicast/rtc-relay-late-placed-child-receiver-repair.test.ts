@@ -37,6 +37,15 @@ const SETTLE_MS = 15_000;
 /** Inside the message's 30 s lifetime after `SETTLE_MS`, and past the relay receipt's ack-timeout. */
 const RETRIED_FORWARD_SETTLE_MS = 10_000;
 
+const B_LEAF: SessionNextHops = { a: ['b', 'c', 'd'], b: ['a'], c: ['a'], d: ['a'] };
+const U_BELOW_LEAF_B: SessionNextHops = { ...B_LEAF, b: ['a', 'u'], u: ['b'] };
+const U_BESIDE_LEAF_B: SessionNextHops = { ...B_LEAF, a: ['b', 'c', 'd', 'u'], u: ['a'] };
+const LEAF_B_BELOW_D: SessionNextHops = { a: ['c', 'd'], b: ['d'], c: ['a'], d: ['a', 'b'] };
+const C_BELOW_B: SessionNextHops = { a: ['b', 'd'], b: ['a', 'c'], c: ['b'], d: ['a'] };
+const U_BELOW_C: SessionNextHops = { ...C_BELOW_B, c: ['b', 'u'], u: ['c'] };
+const B_BELOW_D: SessionNextHops = { a: ['d'], b: ['d', 'c'], c: ['b'], d: ['a', 'b'] };
+const U_BELOW_REPARENTED_B: SessionNextHops = { a: ['b', 'd'], b: ['a', 'c', 'u'], c: ['b'], d: ['a'], u: ['b'] };
+
 describe('a logically receipted recipient a newer layout places below a relay that already forwarded the message', () => {
     useFakeClock();
 
@@ -160,7 +169,36 @@ describe('a logically receipted recipient a newer layout places below a relay th
         expectDeliveredOnFirstResend(mesh, sent, message, ['b', 'c', 'd', 'u']);
     }, 60_000);
 
-    it('pin: a late-placed recipient whose answers are all lost gets no more copies than a child placed in time, and delivers once', async () => {
+    // Known miss, not ruled (D1161): the relay's stored first copy names `u`, once its sibling, visited, so its retried forward reaches nobody.
+    it('pin: a member that lost its own first copy and moves below a former sibling is not served, and the receipt exhausts', async () => {
+        const mesh = withoutEdge(createReplannedMesh(U_BESIDE_LEAF_B, U_BELOW_LEAF_B), 'a', 'u');
+        const sent: TransportCopy[] = [];
+        const message = await send(mesh, createReceiverSend(1, false, ['b', 'c', 'd', 'u']), sent);
+
+        mesh.origin.ready.peerIds = ['b', 'c', 'd'];
+        acceptLayoutEverywhere(mesh, U_BELOW_LEAF_B);
+        await exchangeInto(mesh, { totalMs: SETTLE_MS, stepMs: 50, carried: sent });
+
+        expect(readCopyCountTo(sent, 'b', [message]), 'the origin resends to the relay').toBeGreaterThan(1);
+        expect(readCopyCountTo(sent, 'u', [message])).toBe(0);
+        expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([
+            expect.objectContaining({ msgId: message.id.msgId, unconfirmedPeerIds: ['u'] })
+        ]);
+    }, 60_000);
+
+    it('gets the origin\'s first resend through a counted leaf that copy also gives a new parent', async () => {
+        const mesh = createReplannedMesh(LEAF_B_BELOW_D, U_BELOW_LEAF_B);
+        const sent: TransportCopy[] = [];
+        const message = await send(mesh, createReceiverSend(1, false, ['b', 'c', 'd', 'u']), sent);
+        expect(readCarryingEdges(sent, message, WHOLE_EXCHANGE)).toEqual(['a>c', 'a>d', 'd>b']);
+
+        acceptLayoutEverywhere(mesh, U_BELOW_LEAF_B);
+        await exchangeUntilDelivered(mesh, 1, sent);
+
+        expectDeliveredOnFirstResend(mesh, sent, message, ['b', 'c', 'd', 'u']);
+    }, 60_000);
+
+    it('a late-placed recipient whose answers are all lost gets no more copies than a child placed in time, and delivers once', async () => {
         const latePlaced = await countCopiesToSilentU(B_LEAF);
         const placedInTime = await countCopiesToSilentU(U_BELOW_LEAF_B);
 
@@ -198,13 +236,6 @@ describe('a logically receipted recipient a newer layout places below a relay th
         expectDeliveredOnFirstResend(mesh, sent, message, ['c', 'u']);
     }, 60_000);
 });
-
-const B_LEAF: SessionNextHops = { a: ['b', 'c', 'd'], b: ['a'], c: ['a'], d: ['a'] };
-const U_BELOW_LEAF_B: SessionNextHops = { ...B_LEAF, b: ['a', 'u'], u: ['b'] };
-const C_BELOW_B: SessionNextHops = { a: ['b', 'd'], b: ['a', 'c'], c: ['b'], d: ['a'] };
-const U_BELOW_C: SessionNextHops = { ...C_BELOW_B, c: ['b', 'u'], u: ['c'] };
-const B_BELOW_D: SessionNextHops = { a: ['d'], b: ['d', 'c'], c: ['b'], d: ['a', 'b'] };
-const U_BELOW_REPARENTED_B: SessionNextHops = { a: ['b', 'd'], b: ['a', 'c', 'u'], c: ['b'], d: ['a'], u: ['b'] };
 
 /** A mesh on `initialTree`, with every edge of `replannedTree` open too. */
 function createReplannedMesh(initialTree: SessionNextHops, replannedTree: SessionNextHops): LayoutMesh {
@@ -341,6 +372,12 @@ async function expectResendAfterRelayEndRefused(placesU: boolean): Promise<void>
 function withoutEdgesFrom(mesh: LayoutMesh, sessionId: string): LayoutMesh {
     const edges = new Map([...mesh.edges].map(([fromPeerId, toPeerIds]) => [fromPeerId, fromPeerId === sessionId ? [] : toPeerIds]));
     return { ...mesh, edges };
+}
+
+/** `mesh` with every frame from `fromPeerId` to `toPeerId` left on its channel, never carried. */
+function withoutEdge(mesh: LayoutMesh, fromPeerId: string, toPeerId: string): LayoutMesh {
+    const open = mesh.edges.get(fromPeerId)!.filter((peerId) => peerId !== toPeerId);
+    return { ...mesh, edges: new Map([...mesh.edges, [fromPeerId, open]]) };
 }
 
 function deleteIndexedDbDatabase(dbName: string): Promise<void> {

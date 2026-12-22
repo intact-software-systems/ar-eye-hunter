@@ -1589,11 +1589,17 @@ describe('a receiver relay row complete before a newer layout placed a frozen re
         );
     }
 
-    // Stated limit (D1161): the volatile lane's 60 s sweep releases an envelope no row owes, and a resend after it has no copy to pass down.
-    it('pin: opens no row once the volatile sweep released the envelope, so the next sweep still meets no owed hop without one', async () => {
+    // Known miss, not ruled (D1161): the volatile lane's 60 s sweep releases an envelope no row owes, and a resend after it has no copy to pass down.
+    it.each([
+        { relay: 'a relay that kept no row', firstPeer: createRelayPeer([]), childPeerIds: [] },
+        { relay: 'a relay whose row is complete', firstPeer: RELAY_PEER, childPeerIds: DOWNSTREAM_PEER_IDS }
+    ])('pin: $relay adds no owed hop once the volatile sweep released the envelope, and the next sweep does not throw', async ({ firstPeer, childPeerIds }) => {
         const stores = createVolatileALInboundRuntimeStores({ namespace: 'late-placed-swept' }, undefined);
         const store = stores.admissionStore;
-        expect(await store.commitBundle(await computeArrival(store, msg, { peer: createRelayPeer([]), carrier: 'rtc' }))).toBe('committed');
+        expect(await store.commitBundle(await computeArrival(store, msg, { peer: firstPeer, carrier: 'rtc' }))).toBe('committed');
+        for (const childPeerId of childPeerIds) {
+            await commitChildControl(store, toChildAck(childPeerId, 'rtc'));
+        }
         await completeAllWork(stores);
         stores.evictExpired();
 
@@ -1603,7 +1609,7 @@ describe('a receiver relay row complete before a newer layout placed a frozen re
         expect(() => stores.evictExpired()).not.toThrow();
         expect(toOpenedRows(retried)).toEqual([]);
         expect(toForwardedRetryPeerIds(retried)).toEqual([]);
-        expect(toRepeatedAcks(retried).map((ack) => ack.toPeerId)).toEqual([INBOUND_TEST_SENDER_PEER_ID]);
+        expect(toRepeatedAcks(retried).at(-1)?.toPeerId).toBe(INBOUND_TEST_SENDER_PEER_ID);
     });
 
     function toForwardedRetryPeerIds(bundle: ALInboundCommitBundle): readonly (readonly string[])[] {
@@ -1651,6 +1657,7 @@ describe('a receiver relay row complete before a newer layout placed a frozen re
             [INBOUND_TEST_SENDER_PEER_ID, [...DOWNSTREAM_PEER_IDS, LATE_PLACED_PEER_ID]]
         ]);
         expect(toForwardedRetryPeerIds(reparented)).toEqual([[LATE_PLACED_PEER_ID]]);
+        expect(toRepeatedAcks(reparented).filter((ack) => ack.toPeerId === 'former-parent').map((ack) => ack.status)).toEqual(['subtree-complete']);
         expect(await store.commitBundle(reparented)).toBe('committed');
         const answered = await commitChildControl(store, toChildAck(LATE_PLACED_PEER_ID, 'rtc'));
         expect(toRepeatedAcks(answered).map((ack) => [ack.toPeerId, ack.status])).toEqual([
@@ -1659,20 +1666,36 @@ describe('a receiver relay row complete before a newer layout placed a frozen re
         ]);
     });
 
-    it('opens a row for a rowless relay its receipt counts, and repeats its own ACK to the parent', async () => {
+    it('opens a row for a rowless relay its receipt counts, and confirms the relay again on every resend while the row waits', async () => {
         const counted: ALMessage = {
             ...msg,
             targets: { mode: 'multicast', groupRef: ROOM, recipientPeerIds: [INBOUND_TEST_SELF_PEER_ID, LATE_PLACED_PEER_ID], snapshotVersion: 1 }
         };
         const store = await createRowlessRelayStore(counted);
 
-        const retried = await computeArrival(store, toRetriedHopCopy(counted), { peer: PLACED_RELAY_PEER, carrier: 'rtc' });
+        const first = await computeArrival(store, toRetriedHopCopy(counted), { peer: PLACED_RELAY_PEER, carrier: 'rtc' });
+        expect(await store.commitBundle(first)).toBe('committed');
+        const second = await computeArrival(store, toRetriedHopCopy(counted), { peer: PLACED_RELAY_PEER, carrier: 'rtc' });
 
-        expect(toOpenedRows(retried).map((row) => [row.status, row.expectedFromPeerIds])).toEqual([
-            ['delivered', [...DOWNSTREAM_PEER_IDS, LATE_PLACED_PEER_ID]]
+        expect(toOpenedRows(first).map((row) => row.expectedFromPeerIds)).toEqual([[...DOWNSTREAM_PEER_IDS, LATE_PLACED_PEER_ID]]);
+        for (const resend of [first, second]) {
+            expect(toForwardedRetryPeerIds(resend)).toEqual([[...DOWNSTREAM_PEER_IDS, LATE_PLACED_PEER_ID]]);
+            // `accepted` confirms the relay itself without ending the hop its parent waits on, whose subtree still waits.
+            expect(toRepeatedAcks(resend).map((ack) => [ack.toPeerId, ack.status])).toEqual([[INBOUND_TEST_SENDER_PEER_ID, 'accepted']]);
+        }
+    });
+
+    it('opens a row on the origin\'s copy that gives a rowless relay a new parent, never waiting on the former parent', async () => {
+        const { admissionStore: store } = createDefaultInMemoryALInboundRuntimeStores();
+        const formerParent = DOWNSTREAM_PEER_IDS[0];
+        const first = await computeArrival(store, msg, { peer: createRelayPeer([]), carrier: 'rtc', source: toRtcPeerSource(formerParent) });
+        expect(await store.commitBundle(first)).toBe('committed');
+
+        const reparented = await computeArrival(store, toRetriedHopCopy(msg), { peer: PLACED_RELAY_PEER, carrier: 'rtc' });
+
+        expect(toOpenedRows(reparented).map((row) => [row.toPeerId, row.expectedFromPeerIds])).toEqual([
+            [INBOUND_TEST_SENDER_PEER_ID, [DOWNSTREAM_PEER_IDS[1], LATE_PLACED_PEER_ID]]
         ]);
-        expect(toForwardedRetryPeerIds(retried)).toEqual([[...DOWNSTREAM_PEER_IDS, LATE_PLACED_PEER_ID]]);
-        expect(toRepeatedAcks(retried).map((ack) => [ack.toPeerId, ack.status])).toEqual([[INBOUND_TEST_SENDER_PEER_ID, 'delivered']]);
     });
 
     it('pin: a rowless relay opens no row for a copy from a peer other than the one it first admitted the message from', async () => {
