@@ -20,7 +20,7 @@ export namespace BrowserRealtimeWaitingSends {
     }
 }
 
-/** Knows, per peer, lane and key, which sends wait for their lane to open and whether a newer one takes their place. */
+/** Knows, per peer, lane and key, which sends wait for their room or lane and whether a newer one takes their place. */
 export class BrowserRealtimeWaitingSends {
     private readonly entries = new Map<string, BrowserRealtimeWaitingSends.Entry>();
     private lastOrder = 0;

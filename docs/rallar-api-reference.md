@@ -3490,7 +3490,7 @@ follows the lane's own rules, for each peer:
 - On a lane whose `overflow` is `replace-by-key`, a value gives way to a newer
   one of its `key` that was sent, or still waits, and resolves with the
   data-channel result `dropped`. Every value with another `key`, without a
-  `key`, or on a lane with another `overflow` is sent.
+  `key`, or on a lane with another `overflow` is handed to the lane.
 - `maxAgeMs` counts from the call. A value older than that is not sent and
   resolves `expired`; a value the open lane then queues has only what is left of
   its age.
