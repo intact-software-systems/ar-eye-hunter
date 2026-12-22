@@ -14,7 +14,7 @@ import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persis
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
-import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import type { WsServerLiveSendInputDto } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
@@ -165,12 +165,15 @@ describe('auth logout exact-session cluster delivery', () => {
         const fixture = await createFixture(false);
         const entry = await fixture.logout();
         const encode = fixture.remoteSocket.encode.bind(fixture.remoteSocket);
-        const encodeSpy = vi.spyOn(fixture.remoteSocket, 'encode').mockImplementation((message) => {
+        vi.spyOn(fixture.remoteSocket, 'encode').mockImplementation((message) => {
             fixture.target.readyState = TestWebSocket.CLOSED;
             return encode(message);
         });
         await deliverLogoutRow(fixture, entry, false);
-        expect(encodeSpy).toHaveBeenCalledTimes(1);
+        // The row fans out into one send per socket; a send that waits for its socket is stored as a retry.
+        const keys = (await fixture.stores.workQueue.getAllKeys()).filter((key) => key.topicId === 'AL_OUTBOUND');
+        const sends = await Promise.all(keys.map(async (key) => await fixture.stores.workQueue.getItem(key)));
+        expect(sends.map((send) => [send?.status, send?.dequeueAudit.attempts])).toEqual([[EntityStatus.COMPLETED, 1]]);
         expect(fixture.target.sent).toEqual([]);
         expect(fixture.target.closedWith).toBeUndefined();
     });
