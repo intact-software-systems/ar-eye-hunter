@@ -214,7 +214,8 @@ The two are independent.
 > - "Give up and tell, through AppInbox": The same for the app, but the server's give-up runs as an AppInbox command. Not
 >   built or measured for this write. For a similar one (D1147) AppInbox took 17 database round trips instead of 7 and
 >   about 9 ms more. It happens once for each give-up. The store's writes must first be changed to run in AppInbox's
->   transaction.
+>   transaction. Two writes would still be outside AppInbox: the timer's longer-kept row, and the new field on the
+>   forwarded message's outbox row.
 > - "Give up without telling": As the second option without the new field: 4 files, one release, and the same write
 >   outside AppInbox to `alm-inbound-admission` only. Messages are then skipped with nobody told.
 
@@ -230,6 +231,20 @@ The two are independent.
 > - "Keep the limit": No code. An app avoids it by putting replaceable values on their own stream.
 
 ## 8. Checks behind this
+
+**Corrections after the answers (2026-12-22).** The maintainer answered (a) "Keep the limit for 1.0 (Recommended)" and
+(b) "Fix it in the browser (Recommended)". B2 then ran in a real browser (two Chromium pages, IndexedDB, the API server
+in memory), which corrects three statements above:
+
+- (b2) is not what a real outage does. After 18 s without a socket the browser writes its waiting messages within about
+  0.2 s of the reconnect, before the server has the sender back in the room, and they are refused `membership-fenced`.
+  Unordered messages are lost the same way, with or without B2 (6 outage runs with B2: `chat-2` arrived in one). Held
+  until the sender was back, 1, 2, 35 arrived with B2 and 1, 35 on `main` (one run each).
+- "Nobody is told" is wrong for (b): the receiving browser's app is told `gave-up` for the gap. The sender is not told.
+- "Nobody is told" holds for (a) only without a receipt; see A0.
+
+With the frames of message 2 dropped on the way, as in (b1), the app got all 35 in order with B2 (4 of 4 runs) and only 1
+and 35 on `main`.
 
 - `packages/tests/shared/alm` and `packages/tests/shared/services`: `main` fails only the new cases. A1 fails (b1), (b2)
   and the 10 tests above. B2 fails the (a) cases, the 4 tests above and 3 that timed out while an in-process database
