@@ -195,16 +195,20 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL WS 
         await expectStoredEnd(cluster, toRef(msgId), { phase: 'complete', confirmedRecipientPeerIds: ['r1'], outsideAudienceRecipientPeerIds: ['r2'] });
     }, CASE_TIMEOUT_MS);
 
-    // An instance with no cluster publisher holds a row itself for a session whose upgrade committed here, and sends
-    // it when that session's socket opens; by then a later row of the track reached the session, so the held send
+    // A row is held for a session whose upgrade committed here and sent when that session's socket opens: by the
+    // cluster bridge in an instance that joins one, as every default api-v1 composition does, and by the service
+    // itself in an instance that does not. By then a later row of the track reached the session, so the held send
     // skips it and records it outside, after r1 confirmed: the socket's opening ends the head.
-    it('ends the receipt when the socket of its last unconfirmed recipient opens past the row\'s sequence', async () => {
+    it.each([
+        { holder: 'the cluster bridge', joinsCluster: true },
+        { holder: 'the service, with no cluster publisher,', joinsCluster: false }
+    ])('ends the receipt when the socket $holder holds the row for opens past the row\'s sequence', async ({ joinsCluster }) => {
         const cluster = await createReceiptCluster();
         const only = await startInstance(cluster, {
             ...instanceInput('a', ROOM),
             starts: false,
             routedAudience: ['r1', 'r2'],
-            joinsCluster: false
+            joinsCluster
         });
         const msgId = toMsgId(cluster, 'opening-skip');
         const laterMsgId = toMsgId(cluster, 'opening-skip-later');

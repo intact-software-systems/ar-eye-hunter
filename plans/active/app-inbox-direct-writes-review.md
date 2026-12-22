@@ -1412,9 +1412,10 @@ AppInbox `end`s and 60 percent beside direct ones.
   its `open` (decided with the inbound store) written directly, and leaves the `end`s no incoming
   frame starts: the deadline worker's, a server publication's at its dequeue
   (`writeOwnReceiptOpening`), the ACK-window repair's (`planRepairMessage`'s branch for an
-  `ack-timeout` request, which only the server's own work row carries), a replayed pending
-  admission's, and the server's own record of an unsent recipient at a row's dequeue or a claimed
-  send. So the store has two write paths and the head keeps its fence either way (section 5:
+  `ack-timeout` request, which only the server's own work row carries), repair work whose plan drops
+  a session, a replayed pending admission's, a replayed parked control's, and the server's own
+  record of an unsent recipient at a row's dequeue, a claimed send or the dequeuing instance's
+  local send of a cluster publication. So the store has two write paths and the head keeps its fence either way (section 5:
   "AppInbox does not remove that").
 - **The entries to the `end`, each run.** `[ran]` after the ruling, every entry to
   `ALReceiptRecord.end` was enumerated by code search and run through to a committed `end`, with
@@ -1424,7 +1425,8 @@ AppInbox `end`s and 60 percent beside direct ones.
   force, does, which reach the same
   `acceptAck` -> `endReceipt` through the server's own record of an unsent recipient
   (`writeOutsideAudience`): an incoming NACK or repair control whose repair drops a session,
-  a cluster notice, and a socket opening. Such a record ends a head only when
+  a cluster notice, and a socket opening (through the cluster bridge's held send, and
+  through the service's own where there is no cluster publisher). Such a record ends a head only when
   a confirmation was counted before it. Two earlier readings by this session were wrong and are
   recorded in the pull request and in D1147: that the ACK-window branch was an incoming path, and
   then that an incoming repair control never ends a head.

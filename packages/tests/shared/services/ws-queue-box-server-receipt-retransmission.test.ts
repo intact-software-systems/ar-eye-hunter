@@ -369,32 +369,6 @@ describe('a recipient the server sends nothing, recorded outside a client\'s out
         }).toBe('complete');
         expect(countCopies(server.sockets.r2, MSG)).toBe(0);
     });
-
-    // The call the cluster bridge records through, for the sessions its live send of a published row reached nothing of.
-    it('ends the receipt when the cluster bridge\'s call records its last unconfirmed recipient outside', async () => {
-        const clock = installClock();
-        const server = await createRetransmissionServer(clock, {
-            outboundBackend: undefined,
-            recordBackend: undefined,
-            capturedRecipientEligibilityFilters: undefined
-        });
-        const message = roomMessage({ msgId: MSG, originPeerId: ORIGIN, nowMs: clock.nowMs, lifetimeMs: LIFETIME_MS });
-        await admitRoomMessage(server, clock, { lifetimeMs: LIFETIME_MS, dequeueDelayMs: 0 });
-        await server.service.acceptIncomingMessage(receiverAck({ msgId: MSG, originPeerId: ORIGIN, recipient: 'r1', nowMs: clock.nowMs }), 'r1');
-        expect((await server.record.read(REF)).right).toMatchObject({ head: { phase: 'open' }, tally: { complete: false } });
-
-        await server.service.writeOutsideAudience(message, ['r2'], 'open-here');
-
-        expect((await server.record.read(REF)).right?.head).toMatchObject({
-            phase: 'complete',
-            confirmedRecipientPeerIds: ['r1'],
-            outsideAudienceRecipientPeerIds: ['r2']
-        });
-        await expect.poll(async () => {
-            await server.engine.runOnce();
-            return readOriginTerminalReceipt([server.sockets.o], MSG)?.phase;
-        }).toBe('complete');
-    });
 });
 
 describe('an admitted of a client\'s outbox-fanned send', () => {

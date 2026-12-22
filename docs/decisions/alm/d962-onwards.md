@@ -7390,16 +7390,24 @@ option texts were the drafted options with their costs. The shortened wording sh
   reads the set complete; an outside-audience NACK that completes it; a receipted data frame whose
   opened head is already complete; a re-sent copy that finds the head open and complete; and the
   three the server's record of an unsent recipient enters as a server-made ACK (an incoming NACK
-  or repair control whose repair drops a session, a cluster notice, a socket opening). Six more entries to the same `end` are started by a queue row
-  or a timer and are not incoming: the deadline worker, a server publication at its dequeue, the
-  ACK-window repair, a replayed pending admission, and the server's record of an unsent recipient
-  at a row's dequeue or at a claimed send. Conditions, all met in #1232: a rejected `end` is
+  or repair control whose repair drops a session, a cluster notice, a socket opening). The socket opening has two routes: the
+  cluster bridge's held send (`sendToCapturedLocalTargets`), which every api-v1 instance with
+  pub/sub takes, and `WsQueueBoxServerService.sendHeldRow` in an instance with no cluster
+  publisher. Further entries to the same `end` are started by a queue row or a timer and are not
+  incoming. Run by a test: the deadline worker, a server publication at its dequeue, the ACK-window
+  repair of a complete head, repair work whose plan drops a session, a replayed pending admission,
+  and the server's record of an unsent recipient at a row's dequeue or at a claimed send. Read in
+  the code only: a replayed parked control, inbound or outbound, and the dequeuing instance's own
+  local send of a cluster publication. The path-list question's "13 entries" missed four of these;
+  none is incoming. Conditions, all met in #1232: a rejected `end` is
   counted as `almReceipts.losses.failedEnds`; a PostgreSQL test pins the one transaction on the
   fence and the 7 round trips; tests run every entry of the path list to a committed `end`, on
   in-memory stores, and the three server-made-ACK entries also on PostgreSQL (the cluster notice and
-  the socket opening ran there after the answer, the same day); the registry computes the
-  callers of eight functions on the way to the `end`, so a new caller fails
-  `check:direct-writes`. It ends if the write widens or if the record's count or open moves behind
+  both routes of the socket opening ran there after the answer, the same day); the registry
+  computes the callers of eight functions on the way to the `end`, so a new direct caller fails
+  `check:direct-writes`. The chosen option says "a new caller", which is more than the check does:
+  a caller through an interface passes, as the cluster bridge's call of
+  `WsQueueBoxServerService.writeOutsideAudience` does (a run with a second such caller passed). It ends if the write widens or if the record's count or open moves behind
   AppInbox: those two end triggers are from the first asking's answer; the third asking names no
   end trigger and withdraws none.
 - The counter counts more than the condition names. The condition is "a failed `end` on an
