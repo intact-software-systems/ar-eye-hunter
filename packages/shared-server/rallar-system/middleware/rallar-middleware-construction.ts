@@ -196,6 +196,7 @@ export interface RallarMiddlewareInfrastructure {
     readonly appOutboxResilience: ResourceInboxResilience;
     readonly queuePubSubBridgeReadiness: Promise<void>;
     readonly liveWsNoticeSubscriberReadiness: Promise<void>;
+    readonly stopReceivingClusterNotices: () => void;
     readonly wakeQueueEngine: () => void;
 }
 

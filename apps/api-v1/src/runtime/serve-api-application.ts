@@ -109,6 +109,7 @@ function installHealthShutdown(
     void stopApiOnRtcTopologyDeliveryHealthFailure({
         healthFailure: rallar.runtime.healthFailure,
         onHealthFailure: (error) => console.error('RTC topology delivery health failed; stopping API process:', error),
+        stopReceivingClusterNotices: rallar.runtime.stopReceivingClusterNotices,
         stopQueueWorkers: () => rallar.runtime.qboxEngine.stop(),
         closeWebSockets: () =>
             rallar.runtime.wsQBoxServerService.socket.stopAcceptingConnections(

@@ -1,6 +1,7 @@
 import { BrowserFacadeRuntimeState } from '@shared-web/browser/composition/browser-facade-runtime-state.ts';
 import { BrowserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import type { RallarDefaults, RallarFacade, RallarSetupInput } from '@shared-web/browser/rallar.ts';
+import { readSession } from '@shared/api/auth.ts';
 import type { ApplicationId, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RtcDataChannelLaneConfig } from '@shared/services/web-rtc-connection-service.ts';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
@@ -15,7 +16,7 @@ describe('Browser facade runtime state', () => {
             { id: 'motion', label: 'rtc-motion' }
         ];
         const context = new BrowserFacadeRuntimeState(
-            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD })
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD, readSession })
         );
 
         context.setDefaults({
@@ -87,7 +88,7 @@ describe('Browser facade runtime state', () => {
 
     it('copies capture defaults and keeps an explicit operation mode through projection', () => {
         const context = new BrowserFacadeRuntimeState(
-            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD })
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD, readSession })
         );
         const defaults = { applicationId: 'app', rtc: { captureMode: 'native' as const } };
         context.setDefaults(defaults);
@@ -101,7 +102,7 @@ describe('Browser facade runtime state', () => {
 
     it('stores capture-only defaults without inventing application identity and isolates both clones', () => {
         const context = new BrowserFacadeRuntimeState(
-            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD })
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD, readSession })
         );
         const defaults = { rtc: { captureMode: 'native' as const } };
         context.setDefaults(defaults);
@@ -116,7 +117,7 @@ describe('Browser facade runtime state', () => {
 
     it('clears the previous default scope for capture-only settings and keeps an explicit operation scope', () => {
         const context = new BrowserFacadeRuntimeState(
-            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD })
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD, readSession })
         );
         context.setDefaults({ applicationId: 'app', workspaceId: 'workspace' });
         expect(context.readDefaultScope()).toEqual({ applicationId: 'app', workspaceId: 'workspace' });
@@ -137,10 +138,10 @@ describe('Browser facade runtime state', () => {
 
     it('keeps current room and connection state isolated per context', () => {
         const first = new BrowserFacadeRuntimeState(
-            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD })
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD, readSession })
         );
         const second = new BrowserFacadeRuntimeState(
-            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD })
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD, readSession })
         );
 
         first.setCurrentRoom(createGroupSnapshot('room-1'));
@@ -161,7 +162,7 @@ describe('Browser facade runtime state', () => {
 
     it('reports missing middleware through its transport runtime', () => {
         const context = new BrowserFacadeRuntimeState(
-            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD })
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD, readSession })
         );
 
         expect(context.readMiddleware()).toBeUndefined();

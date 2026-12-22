@@ -97,6 +97,9 @@ export interface QueueBoxPubSubOutboxPublisher {
      */
     readonly heldSends: HeldSendChain;
     readonly publish: WsQueueBoxServerClusterPublication.Publisher;
+    /** False once `stopReceiving` ran: the subscription then drops a notice before it loads the notice's row. */
+    readonly isReceiving: () => boolean;
+    readonly stopReceiving: () => void;
 }
 
 export interface InstallQueueBoxPubSubBridgeOptions {
@@ -115,11 +118,13 @@ export interface InstallQueueBoxPubSubBridgeOptions {
 }
 
 /** A publication's options: the publisher's, with the service that passed itself as this publication's local delivery. */
-interface QueueBoxOutboxPublicationOptions extends Omit<QueueBoxPubSubOutboxPublisher, 'publish'> {
+interface QueueBoxOutboxPublicationOptions
+    extends Omit<QueueBoxPubSubOutboxPublisher, 'publish' | 'isReceiving' | 'stopReceiving'> {
     readonly wsQBoxServerService: WsQueueBoxServerClusterPublication.LocalDelivery;
 }
 
 interface ReceiveQueueBoxPubSubMessageDependencies {
+    readonly isReceiving: QueueBoxPubSubOutboxPublisher['isReceiving'];
     readonly clock: ALOutboundMessageRuntime.Clock;
     readonly wsQBoxServerService: QueueBoxPubSubWsService;
     readonly channel: string;
@@ -195,6 +200,7 @@ interface ResolveResourceEntryFromPubSubMessageDependencies {
 export function createQueueBoxPubSubOutboxPublisher(
     options: CreateQueueBoxPubSubOutboxPublisherOptions
 ): QueueBoxPubSubOutboxPublisher {
+    let receiving = true;
     const publisher = {
         bridge: options.bridge,
         channel: options.channel,
@@ -208,13 +214,15 @@ export function createQueueBoxPubSubOutboxPublisher(
     return {
         ...publisher,
         publish: (publication, localDelivery) =>
-            writeQueueBoxOutboxPublication(publication, { ...publisher, wsQBoxServerService: localDelivery })
+            writeQueueBoxOutboxPublication(publication, { ...publisher, wsQBoxServerService: localDelivery }),
+        isReceiving: () => receiving,
+        stopReceiving: () => {
+            receiving = false;
+        }
     };
 }
 
-export function installQueueBoxPubSubBridge(
-    options: InstallQueueBoxPubSubBridgeOptions
-): Promise<void> {
+export function installQueueBoxPubSubBridge(options: InstallQueueBoxPubSubBridgeOptions): Promise<void> {
     const {
         publisher,
         wsQBoxServerService,
@@ -225,14 +233,11 @@ export function installQueueBoxPubSubBridge(
     const { bridge, channel, publisherId, timing } = publisher;
     const readiness = timeRallarAsync(
         timing,
-        {
-            component: 'queuebox-pubsub',
-            operation: 'listener-subscribe',
-            details: { channel }
-        },
+        { component: 'queuebox-pubsub', operation: 'listener-subscribe', details: { channel } },
         async () => {
             await bridge.subscribe(channel, async (message) => {
                 await receiveQueueBoxPubSubMessage(message, {
+                    isReceiving: publisher.isReceiving,
                     clock,
                     wsQBoxServerService,
                     channel,
@@ -400,7 +405,7 @@ async function receiveQueueBoxPubSubMessage(
         });
         return;
     }
-    if (message.publisherId === options.publisherId) {
+    if (message.publisherId === options.publisherId || !options.isReceiving()) {
         return;
     }
     recordRallarTiming({

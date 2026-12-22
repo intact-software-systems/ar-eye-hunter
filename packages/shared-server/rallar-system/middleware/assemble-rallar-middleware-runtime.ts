@@ -25,6 +25,7 @@ export function assembleRallarMiddlewareRuntime(
         qboxEngine: input.queueRegistration.finalise(input.registeredQueue),
         wakeQueueEngine: infrastructure.wakeQueueEngine,
         wsQBoxServerService: infrastructure.wsQBoxServerService,
+        stopReceivingClusterNotices: infrastructure.stopReceivingClusterNotices,
         inboxQueueReader: infrastructure.inboxQueueReader,
         outboxQueueReader: infrastructure.outboxQueueReader,
         appInboxResilience: infrastructure.appInboxResilience,

@@ -1,7 +1,8 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
-import { clearSession, writeSession } from '@shared/api/auth.ts';
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { activateRallarBlackBoxAgentSession } from './app/activate-rallar-black-box-agent-session.ts';
 import { isOperatorReloadSafePoint } from './app/is-operator-reload-safe-point.ts';
+import { logoutRallarBlackBoxSession } from './app/logout-rallar-black-box-session.ts';
 import {
     captureInitialRecipeConsoleControlCredentialPolicy,
     scrubCurrentRecipeConsoleUrlBeforeLoad
@@ -125,16 +126,18 @@ export default function App() {
         void (async () => {
             const facade = await loadBrowserRallarFacade();
             facade.configure({ apiBaseUrl: bootstrap.apiBaseUrl });
-            clearSession();
-            const session = await consumeBootstrapAgentSessionTicket(
-                bootstrap.rallarAgentSessionTicket ?? '',
-                bootstrap.apiBaseUrl
-            );
-            if (cancelled) {
+            const session = await activateRallarBlackBoxAgentSession(facade, {
+                consume: () =>
+                    consumeBootstrapAgentSessionTicket(
+                        bootstrap.rallarAgentSessionTicket ?? '',
+                        bootstrap.apiBaseUrl
+                    ),
+                isCancelled: () => cancelled
+            });
+            if (!session) {
                 return;
             }
 
-            writeSession(session);
             setAuthSession(session);
             setAuthBusy(false);
             rallarBlackBoxRuntimeStore.updateBootstrapConfig(
@@ -172,20 +175,17 @@ export default function App() {
         setAuthBusy(true);
         setAuthError(undefined);
         try {
-            const facade = await loadBrowserRallarFacade();
-            facade.configure({ apiBaseUrl: bootstrap.apiBaseUrl });
-            try {
-                await facade.disconnect();
-            }
-            finally {
-                await facade.auth.logout();
-            }
+            await logoutRallarBlackBoxSession({
+                loadFacade: loadBrowserRallarFacade,
+                apiBaseUrl: bootstrap.apiBaseUrl,
+                readStoredSession: readCurrentAuthSession,
+                onSessionRead: setAuthSession
+            });
         }
         catch (error) {
             setAuthError(authErrorMessage(error));
         }
         finally {
-            setAuthSession(readCurrentAuthSession());
             setAuthBusy(false);
         }
     };

@@ -59,6 +59,6 @@ export async function enterTownInvitation(input: EnterTownInvitationInput): Prom
     history.replaceState(history.state, '', returnUrl);
     const { openGuestMatch } = await import('./open-guest-match.ts');
     if (!signal.aborted) {
-        openGuestMatch({ root, visit, snapshot, pageSignal: signal });
+        await openGuestMatch({ root, visit, snapshot, pageSignal: signal });
     }
 }

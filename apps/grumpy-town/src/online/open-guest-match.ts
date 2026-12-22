@@ -1,7 +1,6 @@
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { findStateGroup } from '@shared-web/browser/state-read/state-snapshot-http-api.ts';
-import { clearSession, configureAuthSessionStorage, resetAuthSessionStorage, writeSession } from '@shared/api/auth.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { townPageReload } from '../town-page-reload.ts';
@@ -20,10 +19,18 @@ interface OpenGuestMatchInput {
     readonly pageSignal: AbortSignal;
 }
 
-export function openGuestMatch({ root, visit, snapshot, pageSignal }: OpenGuestMatchInput): void {
+/**
+ * The guest's session enters the tab as the tab's own login, through the facade, which keeps it in memory beside a
+ * stored account; a bare write of the stored session would read as another tab's and stop the tab (D1135).
+ */
+export async function openGuestMatch({ root, visit, snapshot, pageSignal }: OpenGuestMatchInput): Promise<void> {
+    const roomRef = { ...GRUMPY_TOWN_SCOPE, groupId: visit.room };
+    await rallar.auth.activateGuest({ room: roomRef, access: visit.access, username: visit.nickname });
+    if (pageSignal.aborted) {
+        return;
+    }
     const lifetime = new AbortController();
     const signal = AbortSignal.any([pageSignal, lifetime.signal]);
-    const roomRef = { ...GRUMPY_TOWN_SCOPE, groupId: visit.room };
     root.innerHTML = `<main class="online"><header><h1>Your town lobby</h1><a>Play solo</a></header>
         <p id="town-name"></p><div id="lobby-sharing"><div id="sharing"></div></div><p>You are <output aria-label="Your nickname"></output>.</p>
         <p id="guest-connection" role="status">Connecting to the match…</p><div id="match-controls"></div>
@@ -49,8 +56,6 @@ export function openGuestMatch({ root, visit, snapshot, pageSignal }: OpenGuestM
         occupants.textContent = `${room.group.displayName} · ${count} ${count === 1 ? 'player' : 'players'}`;
     };
     renderOccupants(snapshot);
-    configureAuthSessionStorage('memory');
-    writeSession({ ...visit.access, username: visit.nickname, guestRoom: roomRef });
     const leave = () => location.assign(import.meta.env.BASE_URL);
     const diagnostics = new URLSearchParams(location.search).get('diagnostics') === '1'
         ? new GuestConnectionDiagnostics(root, signal)
@@ -103,10 +108,7 @@ export function openGuestMatch({ root, visit, snapshot, pageSignal }: OpenGuestM
         stopRoomAccess?.();
         stopAuth();
         match.stop();
-        void rallar.disconnect().finally(() => {
-            clearSession();
-            resetAuthSessionStorage();
-        });
+        void closeGuestSession(lifetime.signal.aborted);
     }, { once: true });
     retry.addEventListener('click', () => {
         cancelRecovery();
@@ -187,5 +189,20 @@ export function openGuestMatch({ root, visit, snapshot, pageSignal }: OpenGuestM
             status.textContent = 'Your seat is saved. Reconnect to play.';
             retry.hidden = false;
         }
+    }
+}
+
+/** A leaving page keeps its guest session, whose rows a reload resumes; ended access ends the session here. */
+async function closeGuestSession(accessEnded: boolean): Promise<void> {
+    try {
+        if (accessEnded) {
+            await rallar.auth.endLocalSession();
+        }
+        else {
+            await rallar.disconnect();
+        }
+    }
+    catch (error) {
+        console.warn('Guest session cleanup incomplete:', error instanceof Error ? error.message : 'Reload to retry.');
     }
 }
