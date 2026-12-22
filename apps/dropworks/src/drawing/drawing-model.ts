@@ -1,5 +1,5 @@
-import { isOneLine } from '../challenges/one-line.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { isOneLine } from '../challenges/one-line.ts';
 
 import { resolveChallenge } from '../challenges/challenge-catalog.ts';
 import type { WorldMotion } from '../challenges/challenge-world.ts';
@@ -69,6 +69,11 @@ export function createEmptyDrawing(): DrawingState {
     };
 }
 
+/** Every place on the board is taken by a stroke or a reservation. */
+export function isBoardFull(state: DrawingState): boolean {
+    return state.strokes.length + state.reservations.length >= (isOneLine(state.board) ? 1 : MAX_SHAPES);
+}
+
 /** The caller authorizes host commands and supplies the authenticated seat. */
 export function applyDrawingEvent(
     state: DrawingState,
@@ -130,7 +135,9 @@ function applyDrawingActivation(
     if (resolveChallenge(event.board) === undefined) {
         return Either.ofLeft('unknown-board');
     }
-    if (isOneLine(event.board) && event.seed.length > 1) return Either.ofLeft('board-full');
+    if (isOneLine(event.board) && event.seed.length > 1) {
+        return Either.ofLeft('board-full');
+    }
     if (new Set(event.seed.map((stroke) => stroke.strokeId)).size !== event.seed.length) {
         return Either.ofLeft('duplicate-stroke');
     }
@@ -165,7 +172,7 @@ function applyDrawingReservation(
     if (state.strokes.some((stroke) => stroke.strokeId === strokeId)) {
         return Either.ofLeft('duplicate-stroke');
     }
-    if (state.strokes.length + state.reservations.length >= (isOneLine(state.board) ? 1 : MAX_SHAPES)) {
+    if (isBoardFull(state)) {
         return Either.ofLeft('board-full');
     }
     if (state.reservations.some((held) => held.principalId === principalId || held.strokeId === strokeId)) {

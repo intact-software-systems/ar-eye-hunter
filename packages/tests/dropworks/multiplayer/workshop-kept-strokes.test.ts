@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DrawingInk } from '../../../../apps/dropworks/src/drawing/ink.ts';
+import { WORKSHOP_PROTOCOL } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import type { WorkshopPacket } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import { settleWorkshop } from './fake-workshop-room.ts';
 import type { FakeWorkshopRoom } from './fake-workshop-room.ts';
@@ -184,6 +185,59 @@ describe('Dropworks finished drawings a guest keeps (D1163)', () => {
         await host.connection.act({ kind: 'undo' });
         await passTime([host, guest], 6000);
         expect(readSavedMarks(room)).not.toContain(2);
+    });
+
+    it('counts the drawings still waiting after a reload towards the sixteen a player may have waiting', async () => {
+        const { room, guests: [guest] } = await openWorkshop(['guest']);
+        room.delivers = (sent) => sent.from !== 'guest';
+        for (let mark = 1; mark <= 16; mark++) {
+            void draw(guest, mark);
+        }
+        await settleWorkshop();
+        guest.close();
+        room.delivers = (sent) => sent.packet.type !== 'action';
+        const reloaded = await openSeat(room, 'guest');
+        expect(reloaded.connection.getState()?.mode).toBe('drawing');
+        expect(reloaded.connection.input.beginStroke()).toBeUndefined();
+        expect(reloaded.events.problems.at(-1)).toMatch(/16 shapes.*awaiting confirmation/);
+    });
+
+    it('sends a drawing again whose place the host released before the drawing arrived', async () => {
+        const { room, host, guests: [guest] } = await openWorkshop(['guest']);
+        const stroke = guest.connection.input.beginStroke();
+        expect(await stroke?.granted).toBe(true);
+        const strokeId = stroke?.strokeId ?? '';
+        const [reserve] = readActions(room, 'guest');
+        room.delivers = (sent) => sent.packet.type !== 'action';
+        void guest.connection.input.endStroke(toInk(7), strokeId);
+        const command = { ...reserve.command, kind: 'release', strokeId, seq: reserve.command.seq + 1 } as const;
+        room.deliverRaw('guest', 'host', { ...reserve, command, protocol: WORKSHOP_PROTOCOL });
+        await settleWorkshop();
+        expect(readSavedDrawing(room)?.reservations).toEqual([]);
+        expect(readSavedMarks(room)).toEqual([]);
+        room.delivers = () => true;
+        await passTime([host, guest], 6000);
+        expect(readSavedMarks(room)).toEqual([7]);
+    });
+
+    it('saves the host’s own drawing once its saves succeed again', async () => {
+        const { room, host } = await openWorkshop([]);
+        room.failsSaves = 'The server did not answer.';
+        void draw(host, 7);
+        await passTime([host], 6000);
+        expect(readSavedMarks(room)).toEqual([]);
+        room.failsSaves = undefined;
+        await passTime([host], 6000);
+        expect(readSavedMarks(room)).toEqual([7]);
+    });
+
+    it('still saves a drawing the device could not keep, and tells the player', async () => {
+        const { room, host, guests: [guest] } = await openWorkshop(['guest']);
+        room.failsDeviceWrites = 'This device has no space left.';
+        await draw(guest, 7);
+        await passTime([host, guest], 2000);
+        expect(readSavedMarks(room)).toEqual([7]);
+        expect(guest.events.problems).toEqual(['This device has no space left.']);
     });
 });
 

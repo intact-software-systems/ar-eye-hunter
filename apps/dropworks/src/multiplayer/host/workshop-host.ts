@@ -33,7 +33,8 @@ export class WorkshopHost implements WorkshopRole {
     private readonly joins = new Map<string, number>();
     private readonly incompatiblePeers = new Set<string>();
     private state: WorkshopRole.State | undefined = undefined;
-    private published = false;
+    /** The state last published, which never runs ahead of the saved drawing. */
+    private published: WorkshopPacket.State | undefined = undefined;
 
     constructor(dependencies: WorkshopHost.Dependencies) {
         this.dependencies = dependencies;
@@ -106,7 +107,13 @@ export class WorkshopHost implements WorkshopRole {
     receive(packet: WorkshopPacket.Control | WorkshopPacket.Motion, seat: GroupPresenceSession): void {
         const sender = seat.sessionId;
         if (packet.type === 'hello') {
-            void this.dependencies.enqueue(() => this.answerHello(packet, sender));
+            const answer = this.resolvePublishedAnswer(packet, sender);
+            if (answer === undefined) {
+                void this.dependencies.enqueue(() => this.answerHello(packet, sender));
+            }
+            else {
+                this.send(answer, [sender]);
+            }
         }
         else if (packet.type === 'action') {
             void this.dependencies.enqueue(async () => {
@@ -139,7 +146,7 @@ export class WorkshopHost implements WorkshopRole {
     }
 
     rosterChanged(): void {
-        if (this.published && this.drawing.isConnected()) {
+        if (this.published !== undefined && this.drawing.isConnected()) {
             void this.dependencies.enqueue(() => this.reconcileRoster());
         }
     }
@@ -151,7 +158,7 @@ export class WorkshopHost implements WorkshopRole {
 
     render(changed: boolean): void {
         const drawing = this.drawing.getDrawing();
-        if (!this.drawing.isConnected() || !this.published || drawing === undefined) {
+        if (!this.drawing.isConnected() || this.published === undefined || drawing === undefined) {
             return;
         }
         const state = toWorkshopState(this.round.state, drawing.state, this.dependencies.own);
@@ -159,6 +166,26 @@ export class WorkshopHost implements WorkshopRole {
             this.state = state;
             this.dependencies.rendered(state, changed);
         }
+    }
+
+    /**
+     * The answer that changes nothing and so need not wait behind a save: a guest whose join the host admitted, in the
+     * published attempt and with no later drawing, is told the round last published. Undefined when the hello must take
+     * its turn.
+     */
+    private resolvePublishedAnswer(
+        packet: WorkshopPacket.Hello,
+        sender: string
+    ): WorkshopPacket.State | WorkshopPacket.Pulse | undefined {
+        const published = this.published;
+        if (
+            published === undefined || !this.members.has(sender) || published.joins[sender] !== packet.join ||
+            published.state.epoch !== packet.epoch || packet.sequence > published.sequence ||
+            packet.revision > published.state.revision
+        ) {
+            return undefined;
+        }
+        return packet.revision === published.state.revision ? toPulse(published) : published;
     }
 
     private async answerHello(packet: WorkshopPacket.Hello, sender: string): Promise<void> {
@@ -170,16 +197,10 @@ export class WorkshopHost implements WorkshopRole {
             return;
         }
         if (packet.revision !== this.round.state.revision) {
-            this.broadcast([sender]);
+            this.sendState([sender]);
             return;
         }
-        this.send({
-            type: 'pulse',
-            directorEpoch: this.director.epoch,
-            epoch: this.drawing.getDrawingAttempt(),
-            revision: packet.revision,
-            sequence: this.drawing.requireDrawing().state.sequence
-        }, [sender]);
+        this.send(toPulse(this.toStatePacket()), [sender]);
     }
 
     /**
@@ -210,7 +231,7 @@ export class WorkshopHost implements WorkshopRole {
         if (
             command.epoch !== state.epoch || !state.players.includes(sender) || command.seq <= (state.seen[sender] ?? 0)
         ) {
-            this.broadcast();
+            this.sendState(this.listGuests());
             return;
         }
         const seat = findWorkshopSeat(this.dependencies.session, sender);
@@ -272,32 +293,49 @@ export class WorkshopHost implements WorkshopRole {
         if (this.drawing.isRetired()) {
             return;
         }
-        this.published = true;
         this.round.state.revision++;
+        this.published = this.toStatePacket();
         this.render(true);
         if (this.drawing.isConnected()) {
-            this.broadcast();
+            this.send(this.published, this.listGuests());
         }
     }
 
-    private broadcast(recipients = [...this.members].filter((peer) => peer !== this.dependencies.own)): void {
-        const drawing = this.drawing.getDrawing();
-        if (recipients.length === 0 || drawing === undefined) {
-            return;
-        }
+    private sendState(recipients: readonly string[]): void {
+        this.published = this.toStatePacket();
+        this.send(this.published, recipients);
+    }
+
+    private toStatePacket(): WorkshopPacket.State {
         const state = this.round.state;
-        this.send({
+        return {
             type: 'state',
             directorEpoch: this.director.epoch,
             state: { ...state, seen: { ...state.seen } },
             joins: Object.fromEntries(this.joins),
-            sequence: drawing.state.sequence,
+            sequence: this.drawing.requireDrawing().state.sequence,
             motion: this.drawing.getMotion(),
             frameNumber: this.drawing.getFrameNumber()
-        }, recipients);
+        };
+    }
+
+    private listGuests(): string[] {
+        return [...this.members].filter((peer) => peer !== this.dependencies.own);
     }
 
     private send(packet: WorkshopPacket.Control, recipients: readonly string[]): void {
-        this.dependencies.transport.sendControl(packet, recipients);
+        if (recipients.length > 0) {
+            this.dependencies.transport.sendControl(packet, recipients);
+        }
     }
+}
+
+function toPulse(state: WorkshopPacket.State): WorkshopPacket.Pulse {
+    return {
+        type: 'pulse',
+        directorEpoch: state.directorEpoch,
+        epoch: state.state.epoch,
+        revision: state.state.revision,
+        sequence: state.sequence
+    };
 }

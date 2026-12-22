@@ -11,7 +11,7 @@ import {
 import type { RoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
 
 import type { WorkshopConnection } from '../../../../apps/dropworks/src/multiplayer/workshop-connection.ts';
-import { WorkshopDraft } from '../../../../apps/dropworks/src/multiplayer/workshop-draft.ts';
+import { WorkshopDrafts } from '../../../../apps/dropworks/src/multiplayer/workshop-drafts.ts';
 import {
     decodeWorkshopPacket,
     WORKSHOP_PROTOCOL
@@ -48,6 +48,10 @@ export class FakeWorkshopRoom {
     delivers: FakeWorkshopRoom.Delivery = () => true;
     /** When set, the server refuses every director command with this message. */
     refusesDirectorCommands: string | undefined = undefined;
+    /** When set, every checkpoint save fails with this message before the server judges it. */
+    failsSaves: string | undefined = undefined;
+    /** When set, no device stores another unsent edit: the write fails with this message. */
+    failsDeviceWrites: string | undefined = undefined;
     nowMs = 1_000;
     private room: GroupSnapshot;
     private directorRevision = 0;
@@ -55,7 +59,7 @@ export class FakeWorkshopRoom {
     private readonly directorWatchers = new Set<(observation: RoomDirectorOperations.Observation) => void>();
     private savesHeld: Promise<void> | undefined;
     /** What each session's device stores of its unsent edits: a reload of the seat finds it again. */
-    private readonly devices = new Map<string, Map<string, WorkshopDraft.Stored>>();
+    private readonly devices = new Map<string, Map<string, WorkshopDrafts.Stored>>();
     /** The checkpoint row: the server keeps it beside the room, never in the room snapshot. */
     private checkpoint: RoomCheckpoint | null = null;
 
@@ -79,10 +83,17 @@ export class FakeWorkshopRoom {
 
     /** A seat's connection over this room, with its device's unsent edits and a heartbeat the test runs by hand. */
     connect(sessionId: string, initialBoard: string): FakeWorkshopSeat {
-        const device = this.devices.get(sessionId) ?? new Map<string, WorkshopDraft.Stored>();
+        const device = this.devices.get(sessionId) ?? new Map<string, WorkshopDrafts.Stored>();
         this.devices.set(sessionId, device);
+        const store = createDeviceStore(device);
+        const set: WorkshopDrafts.Store['set'] = async (key, value) => {
+            if (this.failsDeviceWrites !== undefined) {
+                throw new Error(this.failsDeviceWrites);
+            }
+            await store.set(key, value);
+        };
         return new FakeWorkshopSeat({
-            drafts: new WorkshopDraft({ store: createDeviceStore(device), roomRef: this.roomRef }),
+            drafts: new WorkshopDrafts({ store: { ...store, set }, roomRef: this.roomRef }),
             sessionId,
             initialBoard,
             room: this,
@@ -111,6 +122,9 @@ export class FakeWorkshopRoom {
         return {
             saveCheckpoint: async ({ save }) => {
                 await this.savesHeld;
+                if (this.failsSaves !== undefined) {
+                    throw new Error(this.failsSaves);
+                }
                 return this.writeCheckpoint(seat, save);
             },
             readCheckpoint: async () => this.checkpoint,
@@ -204,7 +218,7 @@ export class FakeWorkshopRoom {
 }
 
 interface FakeWorkshopSeatInput {
-    readonly drafts: WorkshopDraft;
+    readonly drafts: WorkshopDrafts;
     readonly sessionId: string;
     readonly initialBoard: string;
     readonly room: FakeWorkshopRoom;
@@ -310,7 +324,7 @@ function createDirectorChangedError(): ApiHttpError {
 }
 
 /** A device store: a map that answers reads from memory, as Rallar Data does once hydrated. */
-export function createDeviceStore(stored: Map<string, WorkshopDraft.Stored>): WorkshopDraft.Store {
+export function createDeviceStore(stored: Map<string, WorkshopDrafts.Stored>): WorkshopDrafts.Store {
     return {
         read: (key) => stored.get(key),
         set: async (key, value) => {

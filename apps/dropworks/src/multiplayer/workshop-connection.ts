@@ -23,7 +23,7 @@ import type { DrawingInk, DrawingStroke } from '../drawing/ink.ts';
 import { WorkshopGuest } from './guest/workshop-guest.ts';
 import { WorkshopHost } from './host/workshop-host.ts';
 import { TimeSeededCounter } from './time-seeded-counter.ts';
-import type { WorkshopDraft } from './workshop-draft.ts';
+import type { WorkshopDrafts } from './workshop-drafts.ts';
 import { WorkshopDrawing } from './workshop-drawing.ts';
 import { WorkshopEdits } from './workshop-edits.ts';
 import { WorkshopInput } from './workshop-input.ts';
@@ -98,7 +98,7 @@ export namespace WorkshopConnection {
         readonly principalId: string;
         readonly rallar: Rallar;
         readonly transport: Pick<WorkshopTransport, 'listen' | 'sendControl' | 'sendLive'>;
-        readonly drafts: Pick<WorkshopDraft, 'readPending' | 'writePending' | 'clearPending' | 'close'>;
+        readonly drafts: Pick<WorkshopDrafts, 'getAll' | 'append' | 'remove' | 'close'>;
         readonly timers: Timers;
         readonly isOnline: () => boolean;
         /** The board and ink this seat opens an empty room with when it hosts first. */
@@ -173,11 +173,20 @@ export class WorkshopConnection {
             compareDeadline: (deadlineEpochMs) => rallar.compareDeadline(deadlineEpochMs),
             appointed: (director) => this.appoint(director)
         });
-        this.edits = new WorkshopEdits({ own, principalId, drafts, counter: this.counter });
+        this.edits = new WorkshopEdits({
+            own,
+            principalId,
+            drafts,
+            counter: this.counter,
+            refused: (refusal, strokeId) => this.showProblem(WORKSHOP_EDIT_MESSAGES[refusal], strokeId),
+            unstored: (message) => this.showProblem(message, undefined)
+        });
         this.receiver = new WorkshopReceiver({ own, session, events: dependencies.events });
         this.input = new WorkshopInput({
             reserve: (strokeId) => this.toInputOutcome(this.edits.reserveStroke(this.role, strokeId)),
-            settle: (strokeId, ink) => this.toInputOutcome(this.edits.settleStroke(this.role, strokeId, ink)),
+            keep: (strokeId, ink) => this.edits.keepStroke(this.role, strokeId, ink),
+            getKeptStrokeIds: () => this.edits.getKeptStrokeIds(),
+            settle: (strokeId, kept) => this.toInputOutcome(this.edits.settleStroke(this.role, strokeId, kept)),
             changed: () => this.renderInputChange(),
             problem: (message, strokeId) => this.showProblem(message, strokeId)
         });
@@ -367,6 +376,8 @@ export class WorkshopConnection {
         }
         else {
             role.beat();
+            // A host whose own save failed gets no state from anyone, so its heartbeat sends what it kept.
+            this.resendKept();
         }
     }
 
@@ -396,11 +407,11 @@ export class WorkshopConnection {
     private showState(state: WorkshopRole.State, changed: boolean): void {
         this.events.showRound(this.toRound(state), changed);
         if (!this.renderingInput) {
-            this.resendDraft();
+            this.resendKept();
         }
     }
 
-    /** An input change shows the round again; the draft's own resend must not start another resend. */
+    /** An input change shows the round again; a resend's own changes must not start another resend. */
     private renderInputChange(): void {
         this.renderingInput = true;
         try {
@@ -411,11 +422,10 @@ export class WorkshopConnection {
         }
     }
 
-    /** A kept draft is resent in stroke order, so a stroke begun meanwhile reserves after it (B2). */
-    private resendDraft(): void {
-        const pending = this.dependencies.drafts.readPending();
-        if (pending !== undefined && this.input.pending === null && !this.edits.isSendingDraft()) {
-            void this.input.act('resend', () => this.toInputOutcome(this.edits.sendDraft(this.role, pending)));
+    /** Kept edits are resent in stroke order, so a stroke begun meanwhile reserves after them (B2). */
+    private resendKept(): void {
+        if (this.role?.getState() !== undefined && this.input.pending === null && this.edits.hasKept()) {
+            void this.input.act('resend', () => this.toInputOutcome(this.edits.resendKept(this.role)));
         }
     }
 
