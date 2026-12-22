@@ -86,7 +86,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
     });
 
     it.each([3, 125, 275, 495].flatMap((roundTripMs) => [{ roundTripMs, live: frame }, { roundTripMs, live: poses }]))(
-        'keeps live $live.action.kind sent over WS alive in transit when both clock samples took $roundTripMs ms',
+        'keeps live $live.action.kind sent over WS alive in transit when both ends share a $roundTripMs ms clock sample',
         async ({ roundTripMs, live }) => {
             const attempts: WsAttempt[] = [];
             const transport = new TownMatchTransport({
