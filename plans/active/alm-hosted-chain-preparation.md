@@ -114,6 +114,10 @@ No value of any secret belongs in a chat, a manifest, a workflow input or this f
   `Sync optional Metered TURN secrets` logged "Metered TURN secrets installed", a line reached only when both
   `METERED_APP_NAME` and `METERED_API_KEY` are set (`deploy-hetzner-controller.yml:208-216`). So the secrets file was written on the api host on that date, and the
   rollout step followed it in the same run; that the replicas then ran in `metered` mode is an inference, not read.
+- Ran: each API replica logs its configuration when it starts, and the rollout prints those lines. In the prepare
+  job of the main-push run 51073243189 (2026-12-22, `main` at `6979daa`) all three replicas started at 13:49 UTC with
+  `"iceMode":"metered"`, and `RALLAR_ICE_MODE` and `METERED_APP_NAME` among the environment overrides applied. So the
+  deployed API runs in `metered` mode today.
 - Not verified: that Metered accepts the key and returns servers today. Nothing hosted records the effective mode:
   the `inspect` action prints no ICE line (ran: the log of inspect run 45728678122 has no match for `RALLAR_ICE`,
   `metered` or `iceServers`), and no run artifact holds an ICE field. The two documents disagree:
@@ -480,7 +484,73 @@ server and the distributed-artifact analysis for the figure's name found nothing
 | Metered TURN usage                                             | The route's rate limit and cache                                                  | No usage guard and no price in the repository                                                                                                                        |
 | GitHub's concurrent-job limit                                  | The planner's 39-job cap                                                          | A 50-agent run needs an otherwise idle account                                                                                                                       |
 
-## 9. What is ready and what is not
+## 9. What a guidance run changes on the production API
+
+Shown from the scripts and from the logs of two past runs: the prepare job of run 43382453664 (manifest 07,
+2026-11-13) and of the main-push run 51073243189 (2026-12-22).
+
+**The dispatch.** `Run GitHub Free Distributed Recipe` on `main`, every other input at its default:
+
+| Input                   | Manifest 07 run                                                                                           | Manifest 09 run                                                                               |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `execution_mode`        | `hetzner-control` (default)                                                                               | `hetzner-control`                                                                             |
+| `manifest_path`         | `apps/rallar-black-box/manifests/hetzner/07-rtc-messages-principal-50-agent-30s-20hz-tree.json` (default) | `apps/rallar-black-box/manifests/hetzner/09-rtc-messages-all-peer-50-agent-30s-5hz-tree.json` |
+| `target_agent_count`    | `50` (default)                                                                                            | `50`                                                                                          |
+| `agents_per_job`        | `3` (default)                                                                                             | `3`                                                                                           |
+| `rollout_control_plane` | `true` (default; the manifest's topology key refuses a run without it)                                    | `true`                                                                                        |
+| `room_id`               | a value of the run's own, such as `alm-guidance-07-20261222`                                              | a value of the run's own                                                                      |
+| `server_timing`         | `false` (default)                                                                                         | `false`                                                                                       |
+
+The workflow runs the commit it is dispatched on and takes no ref input (`ref: ${{ github.sha }}` in its prepare and
+operator jobs), so dispatching on `main` rolls out `main`'s head. `room_id` defaults to the fixed
+`hetzner-headless-room`; a value of the run's own gives the run users no earlier run used (controller README,
+"External GitHub Agent Pools").
+
+**What the prepare job does to the api host** (read: `08-rollout-controller.sh`; ran: the two logs):
+
+1. It updates the checkout to the dispatched commit, runs `npm ci` and builds the black-box page, with the API still
+   serving (about 2 minutes in both logs).
+2. It **stops all three API replicas at once** (`08:588-592`, one loop over every service), publishes the page,
+   rewrites the API's environment file, applies the database migrations, and starts the replicas again
+   (`08:656-659`). In the 2026-11-13 log the stop is at 07:02:19.7 and the replicas' own start lines are at
+   07:02:27 and 07:02:28; in the 2026-12-22 log the stop is at 13:49:22.5 and the health stage at 13:49:30.3. So
+   **the whole API is down for about 8 seconds**, every WebSocket session on it drops and reconnects, and every
+   replica is a new process. This is what every selected push to `main` already does.
+3. Into `/etc/rallar/api-v1.env` it writes all four topology keys as the manifest gives them
+   (`update_api_rtc_topology_env`, `08:269-283`): a key with a value is set, a key given empty is removed
+   (`update_env_value`). For manifests 07 and 09 the log shows `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE: 51` and the other
+   three empty. So the run sets `MESH_MIN_SIZE=51` and removes `DEGREE_LIMIT`, `TREE_MIN_SIZE` and `MESH_PARAM_K` if a
+   previous run left them. The 2026-11-13 replicas started with `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE` among their
+   applied overrides; today's started with none of the four.
+4. With `server_timing` false it writes the timing keys off.
+
+Nothing else in the API's environment changes: the rollout keeps only an allowlist of keys (`08:141-167`) and the
+Metered secrets file is separate.
+
+**What `MESH_MIN_SIZE=51` means for other rooms on that API.** The key is the smallest active-session count planned
+as a mesh instead of a tree; the default is 16 (`docs/environment-variables.md:225`,
+`apps/api-v1/resources/configuration/defaults-config.json:93`). While it is 51, every room of 16 to 50 active
+sessions on `api.rallar.intactss.com` is planned as a tree where it would have been a mesh. Rooms under 16 are planned
+as before. The web apps that use that API are AR Eye Hunter, Grumpy Town and Dropworks (`deploy.yml:51-69`); Relic
+Hunters uses the games host. Not verified: whether any live room there reaches 16 sessions.
+
+**For how long, and what clears it.** The key stays in the environment file until the next rollout of the api host
+through the runner, which passes the four keys as its own manifest gives them: a run of a manifest without
+`rtcTopologyEnv`, or the main-push `Run Hetzner Supported Distributed Manifests` when its selection is true, passes
+all four empty and removes them (ran: today's log shows the four empty and no topology override applied). A push to
+`main` that the selection skips does no rollout and leaves the key. `Deploy Hetzner Controller` leaves it unless
+dispatched with `apply_topology` (`deploy-hetzner-controller.yml:23-26`). Between the two guidance runs the key stays
+at 51, which the second run wants. So after the second run the key is cleared by one of: the next selected `main`
+push; a dispatch of `Deploy Hetzner Controller` with `apply_topology` true and the four values empty; a dispatch of
+the GitHub Free workflow with a small manifest that sets no topology (manifest 01, two agents). Each is another
+8-second restart.
+
+**What the run itself adds to the store:** 50 users named `controller-NN-<room digest>`, one group, and their rows,
+which stay (the operations rule: no reset).
+
+The api host has 3.7 GiB of memory by both logs' `free -h`; its server type is still not recorded.
+
+## 10. What is ready and what is not
 
 **The rung's go-ahead is not yet due by its own condition.** Decision 13 asks it again "when the workload family
 runs hosted and the hosted fault step exists". Neither is true today. What can be decided now is the two guidance
@@ -490,7 +560,7 @@ Dispatchable today: the two guidance runs of manifests 07 and 09 (approved since
 section 2.2. The runs would answer P2's first question, whether delivery at 50 agents holds with make-before-break
 routing. They would not deliver the three readings queue item 4 joined to them (section 3): those are not built.
 Each rolls the API out with `MESH_MIN_SIZE=51`; a later rollout that passes the key empty, or a selected `main` push,
-removes it (section 8).
+removes it (section 9).
 
 Not ready, in the order the chain needs them:
 
