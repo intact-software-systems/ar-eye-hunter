@@ -2564,7 +2564,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 WebSocket ticket replay: the connect consumes its ticket, the live socket receives its own connect snapshot after registration, a replayed ticket is refused with 401 before any upgrade, and a fresh ticket still upgrades."
+      "description": "No-browser API-v1 WebSocket ticket replay: the connect consumes its ticket, the live socket receives its own connect snapshot after registration, a replayed ticket is refused with 401 before any upgrade, and a fresh ticket still upgrades. Then connection order: with two tickets issued and the newer one connected, the older ticket's connect is refused with 409, is spent and leaves the newer connection current and receiving; a later ticket replaces it, and an HTTP connect replaces that and refuses a ticket issued before it."
     },
     {
       "id": "api-v1-cross-application-ws-isolation",
