@@ -33,6 +33,13 @@ describe('Dropworks control messages lost once (D1168)', () => {
         expect(guest.connection.getState()?.players).toEqual(['guest', 'host']);
     });
 
+    it('sends a guest’s hello to its host alone, the only seat that answers it', async () => {
+        const { room } = await openWorkshop(['guest', 'other']);
+        const hellos = room.sent.filter((sent) => sent.packet.type === 'hello');
+        expect(hellos.length).toBeGreaterThan(0);
+        expect(hellos.every((sent) => sent.recipients?.join() === 'host')).toBe(true);
+    });
+
     it.each(['action', 'state'] as const)('saves a drawing whose %s is lost at the next heartbeat', async (type) => {
         const { room, host, guests: [guest, other] } = await openWorkshop(['guest', 'other']);
         const isLost = loseNext(room, type);
