@@ -4,6 +4,8 @@ import {
     expect,
     type Page
 } from '@playwright/test';
+import jsQR from 'jsqr';
+import sharp from 'sharp';
 
 import type { Invitation } from '../src/table-room.ts';
 
@@ -29,18 +31,34 @@ export async function readBoard(page: Page, name = 'Checkers board') {
     );
 }
 
-export async function createInvitation(host: Page, title: RegExp): Promise<Invitation> {
-    await host.goto('/');
+export async function createInvitation(host: Page, title: RegExp, path = '/'): Promise<Invitation> {
+    await host.goto(path);
     await host.getByRole('button', { name: title }).click();
     await host.getByRole('button', { name: 'Friend' }).click();
     await register(host);
     await expect(host.getByRole('heading', { name: title })).toBeVisible();
     await host.getByRole('button', { name: 'Create table' }).click();
     await expect(host.getByRole('heading', { name: 'Share with one friend' })).toBeVisible();
-    const link = await host.getByLabel('Table link').inputValue();
+    const link = await readInvitationQr(host);
+    await expect(host.getByLabel('Join code')).toBeHidden();
+    await host.getByRole('button', { name: 'Reveal code' }).click();
     const code = await host.getByLabel('Join code').inputValue();
-    expect(link.includes(code)).toBe(false);
+    expect(code.length).toBeGreaterThan(0);
+    expect(decodeURIComponent(link).includes(code)).toBe(false);
     return { link, code };
+}
+
+export async function readInvitationQr(host: Page): Promise<string> {
+    const image = host.getByRole('img', { name: 'Table invitation QR code' });
+    const screenshot = await image.screenshot();
+    const { data, info } = await sharp(screenshot).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const decoded = jsQR(new Uint8ClampedArray(data), info.width, info.height);
+    if (!decoded) {
+        throw new Error('Could not decode the displayed invitation');
+    }
+    const link = await host.getByLabel('Table link').inputValue();
+    expect(decoded.data === link, 'The QR contains the exact invitation link').toBe(true);
+    return decoded.data;
 }
 
 export async function startTable(host: Page, guest: Page, title = /Checkers/): Promise<Invitation> {
@@ -48,6 +66,9 @@ export async function startTable(host: Page, guest: Page, title = /Checkers/): P
     await host.getByRole('button', { name: 'Ready' }).click();
     await guest.goto(link);
     await register(guest);
+    const address = new URL(guest.url());
+    expect(address.hash === '' && address.search === '', 'The address bar is clear of invitation details').toBe(true);
+    expect(await guest.getByLabel('Table link').inputValue() === link).toBe(true);
     await expect.soft(guest.getByText(/host.*cheat/i)).toBeVisible({ timeout: 1000 });
     const join = guest.getByRole('button', { name: 'Join table' });
     await guest.getByLabel('Join code').fill('wrongcode');

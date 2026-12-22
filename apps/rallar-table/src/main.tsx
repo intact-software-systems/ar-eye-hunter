@@ -9,11 +9,12 @@ import { catalogue } from './catalogue.ts';
 import './table.css';
 
 const FriendLobby = lazy(async () => ({ default: (await import('./friend-lobby.tsx')).FriendLobby }));
-const incoming = location.hash.startsWith('#rallar-room') ? location.href : '';
+const ScanInvitation = lazy(async () => ({ default: (await import('./scan-invitation.tsx')).ScanInvitation }));
+const incoming = location.hash.startsWith('#rallar-') ? location.href : '';
 if (incoming) {
     history.replaceState(null, '', location.pathname);
 }
-type Selection = { readonly mode: 'setup'; readonly game: typeof catalogue[number]; } | {
+type Selection = { readonly mode: 'scan'; } | { readonly mode: 'setup'; readonly game: typeof catalogue[number]; } | {
     readonly mode: 'friend';
     readonly game?: typeof catalogue[number];
     readonly link: string;
@@ -26,6 +27,9 @@ function RallarTable() {
         setCurrent(undefined);
     }
     function screen() {
+        if (current?.mode === 'scan') {
+            return <ScanInvitation cancel={leave} open={(link) => setCurrent({ mode: 'friend', link })} />;
+        }
         if (current?.mode === 'friend') {
             return <FriendLobby game={current.game} link={current.link} leave={leave} />;
         }
@@ -43,7 +47,10 @@ function RallarTable() {
             <main className="page library">
                 <div className="library-head">
                     <h1>Game library</h1>
-                    <button onClick={() => setCurrent({ mode: 'friend', link: '' })}>Join with code</button>
+                    <div className="join-actions">
+                        <button onClick={() => setCurrent({ mode: 'scan' })}>Scan QR code</button>
+                        <button onClick={() => setCurrent({ mode: 'friend', link: '' })}>Join with code</button>
+                    </div>
                 </div>
                 <section className="catalogue">
                     {catalogue.map((game) => (

@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { readInvitation } from './read-invitation.ts';
+import { TableInvitation } from './table-invitation.tsx';
 import type { TableRoom } from './table-room.ts';
 import { useLobby } from './use-lobby.ts';
 
@@ -29,8 +31,11 @@ export function FriendLobby(props: LobbyProps) {
 }
 
 function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) => void; }) {
-    const { user, busy, error, table, enter, login, signOut } = useLobby();
+    const { user, busy, error, table, enter, login, signOut, clearError } = useLobby();
     const [ready, setReady] = useState(false);
+    const [editedLink, setEditedLink] = useState<string>();
+    const link = editedLink ?? props.link;
+    const invitation = link ? readInvitation(link) : undefined;
     if (ready && table) {
         const Friend = table.game.friend;
         return (
@@ -45,6 +50,10 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
         <main className="page lobby">
             <button className="link back" onClick={props.leave}>← Game library</button>
             <h1>{props.game && !table ? `Play ${props.game.name} with a friend` : 'Play a friend'}</h1>
+            {!table && invitation && <p role="status">Invitation to {invitation.game.name}</p>}
+            {!table && !error && link && !invitation && (
+                <p role="alert">Invalid invitation. Paste the original table link.</p>
+            )}
             <p>
                 Play with someone you trust. The host can cheat by modifying the game in their browser. The match ends
                 if the host closes the tab.
@@ -67,7 +76,17 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
                             </div>
                             {table
                                 ? <Waiting table={table} ready={() => setReady(true)} />
-                                : <ChooseTable game={props.game} link={props.link} enter={enter} />}
+                                : (
+                                    <ChooseTable
+                                        game={props.game}
+                                        link={editedLink ?? (invitation ? props.link : '')}
+                                        editLink={(value) => {
+                                            clearError();
+                                            setEditedLink(value);
+                                        }}
+                                        enter={enter}
+                                    />
+                                )}
                         </>
                     )
                     : <Account login={login} />}
@@ -100,8 +119,9 @@ function Account({ login }: { readonly login: (form: FormData, register: boolean
 }
 
 function ChooseTable(
-    { link, enter, game }: {
+    { link, editLink, enter, game }: {
         readonly link: string;
+        readonly editLink: (value: string) => void;
         readonly enter: (request: FormData | TableRoom['game']) => void;
         readonly game?: TableRoom['game'];
     }
@@ -121,7 +141,13 @@ function ChooseTable(
                 }}
             >
                 <label>
-                    Table link<input type="url" name="link" defaultValue={link} required />
+                    Table link<input
+                        type="url"
+                        name="link"
+                        value={link}
+                        onChange={(event) => editLink(event.currentTarget.value)}
+                        required
+                    />
                 </label>
                 <label>
                     Join code<input name="code" autoComplete="off" required />
@@ -138,28 +164,7 @@ function Waiting({ table, ready }: { readonly table: TableRoom; readonly ready: 
         <>
             <h2>{table.game.name}</h2>
             <Help />
-            {table.invitation
-                ? (
-                    <>
-                        <h2>Share with one friend</h2>
-                        <p>Send the link and the code separately, then select Ready.</p>
-                        <label>
-                            Table link<input
-                                readOnly
-                                onFocus={(event) => event.target.select()}
-                                value={table.invitation.link}
-                            />
-                        </label>
-                        <label>
-                            Join code<input
-                                readOnly
-                                onFocus={(event) => event.target.select()}
-                                value={table.invitation.code}
-                            />
-                        </label>
-                    </>
-                )
-                : null}
+            {table.invitation && <TableInvitation key={table.invitation.link} invitation={table.invitation} />}
             <button className="primary" onClick={ready}>Ready</button>
         </>
     );

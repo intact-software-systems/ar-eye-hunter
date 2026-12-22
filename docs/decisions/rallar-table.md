@@ -1,14 +1,15 @@
 # Rallar Table decisions
 
-| Id          | Decision                                                | Status   |
-| ----------- | ------------------------------------------------------- | -------- |
-| [RT1](#rt1) | Accept a complete turn in one operation                 | In force |
-| [RT2](#rt2) | Keep the game independent of its opponent and renderer  | In force |
-| [RT3](#rt3) | Use the creator as director for casual games            | In force |
-| [RT4](#rt4) | Submit a Morris mill and removal as one turn            | In force |
-| [RT5](#rt5) | Check room compatibility and use the accepted next seat | In force |
-| [RT6](#rt6) | Use chess.js with the bounded worker                    | In force |
-| [RT7](#rt7) | Play Copenhagen Hnefatafl with explicit end conditions  | In force |
+| Id          | Decision                                                    | Status   |
+| ----------- | ----------------------------------------------------------- | -------- |
+| [RT1](#rt1) | Accept a complete turn in one operation                     | In force |
+| [RT2](#rt2) | Keep the game independent of its opponent and renderer      | In force |
+| [RT3](#rt3) | Use the creator as director for casual games                | In force |
+| [RT4](#rt4) | Submit a Morris mill and removal as one turn                | In force |
+| [RT5](#rt5) | Check room compatibility and use the accepted next seat     | In force |
+| [RT6](#rt6) | Use chess.js with the bounded worker                        | In force |
+| [RT7](#rt7) | Play Copenhagen Hnefatafl with explicit end conditions      | In force |
+| [RT8](#rt8) | Share a room link by QR and reveal the join code separately | In force |
 
 ### RT1
 
@@ -129,3 +130,18 @@
 - Code and tests: `apps/rallar-table/src/hnefatafl`, `apps/rallar-table/tests/hnefatafl.test.ts`,
   `apps/rallar-table/browser/hnefatafl.spec.ts`
 - Source: [Rallar Table Hnefatafl](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT8
+
+- Date: 2026-12-22
+- Status: In force
+- Question: How does a phone identify the right game and room?
+- Options: Encode admission credentials or share the same code-free link as manual entry.
+- Decision: Encode only the canonical Rallar room URL and game ID. Hosts reveal the join code
+  separately. Validate the same destination for direct links, pasted links and local camera scans.
+  Check the authenticated room metadata before Ready. Never join from a scan alone.
+- Reason: Existing links already survive sign-in. Keeping the code separate limits what a screenshot
+  discloses. A local decoder can stop the camera on exit without sending frames to a third party.
+- Code and tests: `apps/rallar-table/src/read-invitation.ts`, `apps/rallar-table/src/table-invitation.tsx`,
+  `apps/rallar-table/src/qr-scanner.tsx`, `apps/rallar-table/browser/scanner.spec.ts`
+- Source: [Phase 2 invitations](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)

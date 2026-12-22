@@ -678,3 +678,9 @@ li::marker {
         order: -1;
     }
 }
+
+.join-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}

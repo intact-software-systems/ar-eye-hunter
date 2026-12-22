@@ -13,9 +13,11 @@
   },
   "dependencies": {
     "chess.js": "1.4.0",
+    "jsqr": "1.4.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
-    "three": "0.180.0"
+    "three": "0.180.0",
+    "uqr": "0.1.2"
   },
   "devDependencies": {
     "@playwright/test": "1.65.0",

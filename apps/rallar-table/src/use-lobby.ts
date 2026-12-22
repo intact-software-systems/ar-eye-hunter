@@ -75,7 +75,7 @@ export function useLobby() {
             }
         }, 'Sign out failed.');
     }
-    return { user, busy, error, table, enter, login, signOut };
+    return { user, busy, error, table, enter, login, signOut, clearError: () => setError('') };
 }
 
 function useLobbySession(

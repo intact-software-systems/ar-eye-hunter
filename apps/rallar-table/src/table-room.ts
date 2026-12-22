@@ -5,11 +5,12 @@ import {
     type RallarRoomSession,
     type RallarStartOptions
 } from '@shared-web/browser/rallar.ts';
-import { readRoomEntryDestination, toRoomEntryUrl } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
+import { toRoomEntryUrl } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { createDefaultRallarGameLanePresets } from '@shared-web/game/mod.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
-import { catalogue } from './catalogue.ts';
+import type { catalogue } from './catalogue.ts';
+import { invitationBase, readInvitation, scope } from './read-invitation.ts';
 
 export interface Invitation {
     readonly link: string;
@@ -21,7 +22,6 @@ export interface TableRoom {
     readonly invitation?: Invitation;
 }
 
-const scope = { applicationId: 'rallar-table', workspaceId: 'default' };
 const start: RallarStartOptions = {
     connect: true,
     refreshRooms: true,
@@ -74,7 +74,7 @@ export async function createTable(game: TableRoom['game'], signal: AbortSignal):
     const room = rallar.rooms.session(created.group);
     try {
         const code = await rallar.rooms.rotateJoinCode(room.roomRef, { signal });
-        const link = toRoomEntryUrl(location.origin + location.pathname, {
+        const link = toRoomEntryUrl(invitationBase().href, {
             intent: 'join',
             roomRef: room.roomRef,
             joinCode: null,
@@ -96,15 +96,11 @@ export async function createTable(game: TableRoom['game'], signal: AbortSignal):
 
 export async function joinTable(form: FormData, signal: AbortSignal): Promise<Either<string, TableRoom>> {
     const link = String(form.get('link')).trim();
-    const url = URL.parse(link);
-    const game = catalogue.find((entry) => entry.id === url?.searchParams.get('game'));
-    const destination = readRoomEntryDestination(link, scope).right;
-    if (
-        !game || !destination || destination.intent !== 'join' || destination.joinCode !== null ||
-        url?.origin !== location.origin
-    ) {
+    const destination = readInvitation(link);
+    if (!destination) {
         return Either.ofLeft('Check the table link and try again.');
     }
+    const { game } = destination;
     const { group } = await rallar.rooms.join({
         roomRef: destination.roomRef,
         joinCode: String(form.get('code')).trim(),
