@@ -170,7 +170,7 @@ test('a returning owner replaces a guest appointment failure with healthy lobby 
         await registerPlayer(guest, `waiting-guest-${Date.now()}`);
         await owner.getByRole('button', { name: 'Create town', exact: true }).click();
         const roomCode = await owner.getByLabel('Room code').inputValue();
-        // Only the owner opens a town; a guest becomes eligible once an appointed host is lost.
+        // Only an organizer opens a town; a guest may claim it once the lost host's reconnect window ends.
         await owner.getByRole('button', { name: 'Host match', exact: true }).click();
         await guest.getByLabel('Town code').fill(roomCode);
         await guest.getByRole('button', { name: 'Join town', exact: true }).click();
@@ -178,7 +178,6 @@ test('a returning owner replaces a guest appointment failure with healthy lobby 
         await guest.route('**/director/appoint/requests/*', (route) => route.abort());
         await owner.close();
         await expect(guest.getByRole('button', { name: 'Host match', exact: true })).toBeEnabled({ timeout: 15000 });
-        await guest.getByRole('button', { name: 'Host match', exact: true }).click();
         await expect(guest.locator('#match-controls')).toContainText(/failed|fetch|network/i);
         const returned = await ownerContext.newPage();
         await returned.goto('/');
