@@ -6696,7 +6696,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1129
 
 - Date: 2026-12-20
-- Status: In force; amended by D1130
+- Status: In force; amended by D1130, D1131
 - Other entries: amends D1120 (O5, and the merge-order and `buffered-track-drains` rulings, which
   name #1214 as the change that removes the outage loss).
 - Question: three draft pull requests change how a browser page sends a hop-ordered track (one
@@ -6829,6 +6829,7 @@ option texts were the drafted options with their costs. The shortened wording sh
       at 50.75 ms per operation), and the re-plan exposure job failed it on a normal runner (23.97
       ms per operation) with both send-2 handles still queued; cause undetermined; that it is new with
       #1195 is not shown.
+      - Amended by D1131: why they were not ready is answered there.
     - A partial local matrix, stopped by this ruling: `edge-order-late-join`, `rtc` two-agent, on
       `main` `e8f7246718` and #1215 `6ecb2b6b76`, alternating; 11 of 36 planned runs finished and
       all 11 passed (`main` 3 unthrottled and 3 at 6x, #1215 3 and 2). 7 of the 11 started without
@@ -6951,3 +6952,149 @@ option texts were the drafted options with their costs. The shortened wording sh
   `plans/active/alm-ordered-delivery.md`, `plans/active/alm-v1-production-readiness.md`.
 - Source: the maintainer in person, 2026-12-20, by a question card of the coordinating session,
   relayed by it; #1218.
+- Record, verbatim from the source:
+  The source is the coordinating session's copy of each option's text as the card showed it, added
+  on 2026-12-21; the sentence above that says it is not recorded predates it.
+  1. "Build nothing now (Recommended)": "Keep the design in the repository until an app sends ordered messages between pages. No wire change, no storage drop, nothing for shipped apps to notice. Consistent with today's pause of the browser ordered-send path. This is my recommendation and the orchestrator's note; the design's builder recommends the next option instead."
+  2. "The report for gaps only": "The builder's recommendation. One signed report replaces the two messages a page sends for a missing message. Confirmations, relays and receipts stay as today. A wire change over RTC: until old tabs reload, old and new tabs get no gap repair between them and the app is told the skip. Unit level: 24 messages, about 30 kB, against 64 and about 79 kB today."
+  3. "Gaps and confirmations": "The plan's full version. Fewest messages (unit level: 5, about 8 kB). Three more decisions for you: relays lose 'Fix at the relay', a preview receipt kind must be refused, and when a sender hears of a delivery."
+  4. "No report; ask once per gap": "No wire change. A page stops asking again for every message held behind a gap (what closed #1172 did). Loses the repeat that covers a lost first ask. Unit level: 26 messages, about 31 kB. Changes nothing for Relic on the shipped WebSocket path."
+
+### D1131
+
+- Date: 2026-12-21
+- Status: In force
+- Other entries: amends D1129 (its note on run 50666729901, "why they were not ready is not
+  determined", is answered here; and its note that the cause of the relayed cells' failure was
+  undetermined gains the `relayed-gap-renewal` finding below, for its reopen condition).
+- Question: in run 50666729901 (`main` at `e8f7246718`), why did seqs 63 and 64 of
+  `buffered-track-drains` over `rtc` stay not-ready, and why did both send-2 handles of
+  `relayed-gap-renewal` over `rtc` three-agent (the re-plan exposure job) stay `queued`? Asked by
+  the maintainer in person on 2026-12-21, relayed by the coordinating session: evidence first.
+  The findings below led to a second question, put to the maintainer on 2026-12-21 by the
+  coordinating session on a question card, as its copy shows it: "#1220: a browser message sent
+  over RTC that waits more than 10 s inside a busy batch is refused by its own carrier, although
+  the channel is open, and goes back behind older work. On main's hosted run 16 of 16 such sends
+  were refused (13 were then never sent, because the receiver had left). No shipped app sends
+  this way today; it would reach CRDT over RTC, AI results over RTC, the director relay. The
+  inbound side already lets such work run while the page owns it. Should the outbound side?"
+- Options, as shown: "Let the send go out (Recommended)", shown with "built on draft #1220; needs
+  a bundle-budget raise of about 0.2 KiB; does not turn the two red rtc observation tests green";
+  "Leave it, state the limit"; "Leave it until an app uses it"; "Refused send to the front". The
+  coordinating session's copy gives only the labels for the last three options.
+- Decision: "Let the send go out (Recommended)", the maintainer's own pick on the card. An
+  outbound RTC send attempt takes its deadline from its claim's lease as last renewed while the
+  claim is held (`ALWorkLoop.getClaimRenewedLeaseUntilMs`), read when the carrier submits, never
+  earlier than the claim's first lease end; the dequeue hold still ends at the first lease end.
+  It does not turn the two red `rtc` observation cells green, as the card says; hosted run
+  50712297997 at `7583439500` sent 4 of 4 late claims, against 16 of 16 refused on `main`. A
+  batch held past the renewal at which its claims lapse, about 50 to 55 s after its reservation
+  (no renewal carries a lease past the 60 s hold ceiling), sends a claim it already finished
+  again, on `main` alike (#1227); this change can widen that, since a send it no longer refuses
+  is then exposed too (not measured). The findings that led to it, read from the run's artifacts
+  and from the code at `7463ca0023`.
+  Times count from each cell's first command (`buffered-track-drains` 1797794536367,
+  `relayed-gap-renewal` 1797794160835, epoch ms), so they run about 0.5 s earlier than D1129's
+  figures for the same run.
+  - Why 63 and 64 were not ready, which D1129 left undetermined: an outbound RTC send attempt took
+    its deadline from its claim's first lease end (`AL_OUTBOUND_WORK_LEASE_MS`, 10 s,
+    `packages/shared/alm/outbound/al-outbound-work-entry.ts:111-113`, passed on at
+    `lane/al-outbound-store-lane.ts:733`), though the work loop renews the claim; the RTC carrier
+    passed it to the channel as the send's expiry
+    (`packages/shared/multicast/rtc-outbound-submission.ts:148`) and answered an expired send that
+    was never submitted as not-ready, "RTC attempt lease elapsed before native submission."
+    (`:228-235`). The inbound lane already read the renewed lease
+    (`packages/shared/alm/inbound/lane/al-inbound-store-lane.ts:615`). In the run one batch
+    reserved 16 sends at 64.04 s and reached 13 of them only at 80.58 s, with the RTC lane still
+    open; all 13 were refused so. Released for a retry due 50 ms later behind rows due earlier,
+    they were next claimed at 96.99 s, after the receiver had left, and stayed not-ready until
+    their deadline (about 198 s, `computeBufferedTrackTtlMs`), where the lane stated them
+    expired. A unit test reproduces the refusal on `595cec6b41` and on `84b353ee88`, before #1195.
+    The refusal is not confined to hop order: it applies to any browser RTC send through the
+    outbound lane, a relay's forward rows included, which the lane admits as its own rows
+    (`packages/shared/multicast/web-rtc-overlay-multicast-manager.ts:625`) and sends through the
+    same carrier.
+  - What made the batch long in that run was hop-order control traffic. Before its 4th claim the
+    batch ran 16 waiting control-admission turns, gap NACKs and repairs, one after another from
+    64.86 to 73.67 s, 8.8 s in all, as D947 rules: between two claims a batch runs the page of
+    turns waiting (`packages/shared/alm/work/al-work-loop.ts`, `shiftClaim`), and time spent
+    running turns counts toward no bound (`packages/shared/resilience/bounded-turn-queue.ts`). 75
+    more admissions found the page full and ran at arrival, beside them, 0.3 to 5.2 s each; the
+    batch recorded 97 backend-fence and 46 message-version control-admission commit conflicts. Why
+    a turn cost 0.01 to 3.2 s is not determined. Then 40 expedited control claims ran to 80.28 s.
+  - The `relayed-gap-renewal` finding, added to D1129's reopen notes: on the paused browser
+    hop-order path, and not a send that never ends. The receivers had given up seq 2 before either
+    origin released it; the relay refused each copy as stale (`before-entry`) and forwarded none,
+    so the receipt still owed a recipient and the handle stayed `queued` while the receipt had
+    attempts left, as a best-effort receipt does. The sender's receipt was charged at 84.21, 88.94
+    and 93.73 s and the owner's at 89.26 and 92.62 s; the 30 s handle reads ended at 94.03 and
+    95.56 s and the pages closed. That the sender's next window, due at 95.74 s, would have
+    exhausted the receipt is inferred, not observed: the send's own `maxAttempts` was not read (the
+    default is 3, `packages/shared/al-contracts/normalize-al-qos-policy.ts:332`). Not determined:
+    why the receiver's second gap request came 10.7 s after its first.
+- Reason, as the second question gives it: "The inbound side already lets such work run while
+  the page owns it." The first question's reason: "evidence first".
+- Code and tests: `packages/shared/alm/work/al-work-loop.ts` (`getClaimRenewedLeaseUntilMs`),
+  `packages/shared/alm/outbound/al-outbound-message-runtime.ts` (`SendLifecycle.getLeaseUntilMs`),
+  `packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`,
+  `packages/shared/alm/inbound/lane/al-inbound-store-lane.ts`,
+  `packages/shared/multicast/rtc-outbound-submission.ts`;
+  `packages/tests/shared/multicast/rtc-outbound-transport-results.test.ts`,
+  `packages/tests/shared/alm/work/al-work-claim-leases.test.ts`.
+- Source: #1220; ALM Conformance Observation runs 50666729901 (artifacts 17384291063 and
+  17383176993) and 50712297997.
+
+### D1133
+
+- Date: 2026-12-21
+- Status: In force
+- Other entries: completes D1116 Q5 (the rehearsal's two parts) and answers the question #1221 put;
+  D733 (the two windows it named).
+- Question: as the coordinating session showed it on a question card: "Upgrade rehearsal (G5, exit
+  criterion 7). The local two-build rehearsal ran 8 of 8 checks on two build pairs in Chromium,
+  WebKit and Firefox, and is on main (#1221). Still missing: one hosted row from a real deploy with
+  an operator page open. Not rehearsed: two older upgrade windows (D733's copyCarriers and
+  al.control.nack.v5), because no build that carries the reload signal can come before them. Do G5
+  and criterion 7 close once the hosted row is recorded?"
+- Options: two, in the order shown: "Close with the hosted row (Recommended)"; "Also rehearse the
+  old windows". The text of each option beyond its label is not recorded here.
+- Decision: the maintainer, in person, 2026-12-21, by their own pick on the card: "Close with the
+  hosted row (Recommended)". Not picked: "Also rehearse the old windows". Worded by the coordinating
+  session, not said by the maintainer: G5, row 10 and exit criterion 7 of the readiness plan close
+  when the hosted row is recorded at the next real deploy, and D733's `copyCarriers` and
+  `al.control.nack.v5` windows are not rehearsed and stay stated limits on the limits page.
+- Reason, as the question gives it: no build that carries #1205's reload signal can come before
+  those two windows.
+- Code and tests: none. `docs/rallar-alm-upgrade-rule.md`, `docs/rallar-alm-limits.md`,
+  `plans/active/alm-tab-signal-upgrade.md`, `plans/active/alm-v1-production-readiness.md`.
+- Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
+  relayed by it; #1221.
+
+### D1134
+
+- Date: 2026-12-21
+- Status: In force
+- Other entries: D726 (`copyCarriers`, the first stored-row shape change made without a schema
+  change). The finding is #1223's (limits page, "Upgrade skew").
+- Question: as the coordinating session showed it on a question card: "#1195 changed the shape of
+  one stored browser row (a held ordered message) without bumping the storage version. A page that
+  reloads onto the new build while holding such an old row silently refuses every later message on
+  that ordered stream until the row expires and a 60 s sweep deletes it. Shown by a test (#1223).
+  Relic's window has closed; a state-sync row could still be live until about 19:03Z today (read
+  from code, 24 h default lifetime; no affected page is known). What should be done?"
+- Options: the picked label, "Add a review check (Recommended)", is recorded. The other options'
+  labels as shown on the card are not recorded here. #1223's body proposed, in this order: add a
+  review-time check; change the schema id now; treat an undecodable slot as expired and tell the
+  app; state it and do nothing.
+- Decision: the maintainer, in person, 2026-12-21, by their own pick on the card: "Add a review
+  check (Recommended)". Worded by the coordinating session, not said by the maintainer: a
+  review-time check is to catch a change to a stored row's shape made without a change of
+  `AL_ADMISSION_SCHEMA_ID`, and another builder builds it. Nothing is done for the live case:
+  #1195's change stays as it is, with no schema change and no decoder change.
+- Reason, as the question gives it: the question's own text above.
+- Code and tests: none in this entry. The characterisation is
+  `packages/tests/shared-web/al-runtime/browser-al-pre-1195-buffered-slot.test.ts` (#1223).
+  `docs/rallar-alm-limits.md`, `docs/rallar-alm-upgrade-rule.md`,
+  `plans/active/alm-tab-signal-upgrade.md`.
+- Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
+  relayed by it; #1223.

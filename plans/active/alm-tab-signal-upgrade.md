@@ -1,7 +1,7 @@
 # ALM upgrade rehearsal (G5)
 
 Status: the local script is built and run (2026-12-21, #1221); the hosted row waits for the
-maintainer's next real Hetzner deploy, so the plan stays until that row is recorded. #1205 built the signal that tells an
+maintainer's next real Hetzner deploy, so the plan stays until that row is recorded; G5 and exit criterion 7 close with it (D1133). #1205 built the signal that tells an
 open tab to reload (C1, D1116 Q1 to Q4 and Q6 to Q8); Git history holds this plan's slices for it.
 
 ## Open ruling (#1205, D1116 Q8, provisional since 2026-12-20)
@@ -69,20 +69,20 @@ What is left:
 - The hosted row: the procedure is in the upgrade rule's "The rehearsal" (an idle, logged-in operator page of the
   deployed build open across a real **Deploy Hetzner Controller** dispatch; record its reload and both builds). A
   release that does not change the schema id shows no reclaim. The pull request that records it deletes this plan.
-- Put to the maintainer (#1221): whether G5 and exit criterion 7 close with the hosted row while D733's
-  `copyCarriers` and `al.control.nack.v5` windows stay stated limits, which no build carrying #1205's signal can
-  precede.
-- Found, shown at unit level in #1223 and open for the maintainer: #1195 changed an owned buffered slot's stored shape
+- Ruled 2026-12-21 (D1133), "Close with the hosted row (Recommended)": G5 and exit criterion 7 close when the hosted
+  row is recorded at the next real deploy. D733's `copyCarriers` and `al.control.nack.v5` windows are not rehearsed and
+  stay stated limits, since no build carrying #1205's signal can precede them.
+- Found, shown at unit level in #1223 and ruled: #1195 changed an owned buffered slot's stored shape
   (`delivery.untilMs`) without a schema change, and it is live. A page holding such a slot refuses every later copy on
   that ordered track with no notice until the expiry sweep deletes the slot after its end (up to its end plus 60 s);
   then, when a later copy on the track arrives, the app is told `gave-up` for the dropped copies and, falsely,
   `held-message-expired` for the delivered one. The WS carrier answers the server nothing for a refused copy (shown).
   By reading, a Relic round's `round-resolved` copy held behind such a slot is lost, and a state-sync event is delayed
   until the track's next event after the sweep draws a gap NACK. "Drop it and tell the app" does not cover it. It is
-  the second such change, after `copyCarriers`. The questions: is anything needed now, and should a review-time check
-  catch a stored-row shape change without a schema change? A fifth run, with no schema change (`--same-schema`),
-  showed no reclaim, no failing health and every send acknowledged, but wrote no buffered slot (limits page, "Upgrade
-  skew").
+  the second such change, after `copyCarriers`. Ruled 2026-12-21 (D1134), "Add a review check (Recommended)": a
+  review-time check is to catch a stored-row shape change without a schema change (another builder builds it), and
+  nothing is done for the live case. A fifth run, with no schema change (`--same-schema`), showed no reclaim, no
+  failing health and every send acknowledged, but wrote no buffered slot (limits page, "Upgrade skew").
 - Found, not ALM's: in the other-login context the old tab's facade named the new tab's session as its own. An open
   tab follows the login another tab of its origin stores, without being told; this predates #1205 and needs no
   upgrade. Draft #1222 holds red tests and the question for the maintainer; #1221 does not wait for it.
