@@ -14,9 +14,8 @@ import { ClientStateSnapshotReadThroughCache } from '@shared-server/rallar-syste
 import { installRtcSignalingWsTopic } from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
 import { createRtcSignalingQueueTiming } from '@shared-server/rallar-system/observability/create-rtc-signaling-queue-timing.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
-import { installLiveWsNoticeSubscriber } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.ts';
-import type { LiveWsNotice, LiveWsNoticeTransport } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
-import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { LiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
+import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { ClientSession, ClientSnapshot } from '@shared/api/client-types.ts';
@@ -38,9 +37,15 @@ import {
 } from '../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
 import { createClientStateServiceFixture } from '../client-state/create-client-state-service-fixture.ts';
+import {
+    CHANNEL,
+    connectReceiver,
+    createLiveWsNoticeBus,
+    installSubscriber,
+    signalingMessage
+} from './rtc-signaling-relay-fixture.ts';
 
 const scope = { applicationId: 'app', workspaceId: 'workspace' };
-const CHANNEL = 'ws-channel';
 
 describe('the RTC signaling relay', () => {
     it('sends a signal to a recipient connected here without awaiting or publishing a notice', async () => {
@@ -507,62 +512,6 @@ describe('the RTC signaling relay', () => {
     });
 });
 
-interface LiveWsNoticeBus extends LiveWsNoticeTransport {
-    readonly published: LiveWsNotice[];
-}
-
-/** Every subscriber receives every notice, its own publisher's included, as PostgreSQL LISTEN does. */
-function createLiveWsNoticeBus(): LiveWsNoticeBus {
-    const subscribers: ((notice: LiveWsNotice) => Promise<void> | void)[] = [];
-    const published: LiveWsNotice[] = [];
-    return {
-        published,
-        publish: async (notice) => {
-            published.push(notice);
-            for (const subscriber of subscribers) {
-                await subscriber(notice);
-            }
-        },
-        subscribe: async (_channel, onNotice) => {
-            subscribers.push(onNotice);
-        }
-    };
-}
-
-async function installSubscriber(
-    fixture: ServerIngressFixture,
-    bus: LiveWsNoticeBus,
-    publisherId: string
-): Promise<void> {
-    await installLiveWsNoticeSubscriber({
-        transport: bus,
-        channel: CHANNEL,
-        publisherId,
-        nowMs: Date.now,
-        inboundStores: [fixture.admissionStore],
-        resolveBroadRecipientSessionIds: () => [],
-        filterEligibleRecipientSessionIds: (ids) => ids,
-        sendToTargetsWithResult: ({ message, recipientSessionIds, notice }) => {
-            fixture.service.sendToTargetsWithResult({
-                message,
-                sentPositions: null,
-                expiresAtMs: notice.expiresAtMs,
-                recipientSessionIds,
-                inboundScope: notice.scope,
-                recipientScope: notice.scope,
-                requireAuthenticatedRecipient: true
-            });
-        }
-    });
-}
-
-async function connectReceiver(fixture: ServerIngressFixture): Promise<SimulatedWebSocket> {
-    const receiver = new SimulatedWebSocket('ws://receiver');
-    await receiver.open();
-    attachTestWebSocket(fixture.server, new ConnectionContext({ id: 'receiver', socket: receiver }));
-    return receiver;
-}
-
 interface SharedClientSnapshotRow {
     row: ClientSnapshot;
 }
@@ -673,32 +622,4 @@ function receiverSession(generationId: string): ClientSession {
         disconnectedAtEpochMs: null,
         disconnectReason: null
     };
-}
-
-function signalingMessage(
-    offerId: string,
-    { sdp = 'sdp', toId = 'receiver', traceId = `trace-${offerId}` } = {}
-): ALMessage {
-    return newALUnicastMessage(
-        {
-            createdAtEpochMs: Date.now(),
-            senderId: 'sender',
-            route: newALEventRoute(AppTopics.rtcSignaling, toId, 'offer'),
-            toPeerId: toId,
-            typeId: AppTopics.rtcSignaling,
-            resource: {
-                channel: 'RtcSignal',
-                type: 'Signal',
-                fromId: 'sender',
-                toId,
-                sessionId: 'sender',
-                token: 'fixture-ticket',
-                signalType: 'Offer',
-                offerId,
-                connectionGeneration: 1,
-                payload: { description: { type: 'offer', sdp }, candidate: null }
-            },
-            options: { traceId, ttlMs: 30000 }
-        }
-    );
 }
