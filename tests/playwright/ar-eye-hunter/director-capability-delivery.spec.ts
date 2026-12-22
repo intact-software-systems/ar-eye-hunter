@@ -16,8 +16,11 @@ import { enterDirectedArena } from './enter-directed-arena.ts';
  */
 const SHOT_SETTLED_MS = 6_000;
 
-/** The guest judges a shot's age after the test hands it over, so the late shot must have this much life left then. */
-const LATE_SHOT_MARGIN_MS = 1_000;
+/** The life the late shot must have left when it is handed over: time for one more shot to be fired and shown. */
+const LATE_SHOT_MARGIN_MS = 2_000;
+
+/** How long the guest's page may take to draw a count it already holds. */
+const COUNT_DRAWN_MS = 1_000;
 
 /** A page drops a player 10 s after the last new pose, looking every 2 s; the rest is room for a stalled page. */
 const POSE_FORGOTTEN_MS = 14_000;
@@ -98,7 +101,8 @@ test('copies the displayed diagnostics JSON and resets the copy state when reope
 roomBrowserTest(
     'a guest is shown the director\'s shots over RTC and then the WebSocket, but not one that a newer shot overtook',
     async ({ page: alice, guest: bob }) => {
-        roomBrowserTest.setTimeout(300_000);
+        // Longer than the limits of the arena's entry and of every phase together, so a slow run ends on a named one.
+        roomBrowserTest.setTimeout(480_000);
         roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local API-v1 memory fixture.');
         await alice.addInitScript(installLiveRtcFault, false);
         const arrivals = await DirectorShotArrivals.observe(bob);
@@ -110,7 +114,7 @@ roomBrowserTest(
         const exchange: ShotExchange = { director: alice, arrivals, shownShots };
 
         await fireUntilShownOver(exchange, 'rtc');
-        const shown = await handOverShotBehindNewerOne(exchange);
+        const shown = await handOverShotBetweenNewerOnes(exchange);
         await expect(shownShots, 'the guest is not shown the shot a newer one overtook').toHaveText(String(shown));
 
         await alice.evaluate(() => window.__dropworksLiveRtcFault.block());
@@ -204,15 +208,17 @@ async function fireUntilShownOver(exchange: ShotExchange, carrier: DirectorShotA
 }
 
 /**
- * Fires two shots and hands the guest the first one late, once the second is shown, then waits until the first can no
- * longer be shown. Answers the guest's count with the second shot in it. The late shot goes in only once the newer one
- * is shown because the guest admits each arrival on its own, so two handed over together could change places. A pair
- * whose newer shot was not shown, or whose late one was near the end of its life, says nothing of order: a fresh pair
- * is fired.
+ * Fires two shots and hands the guest the first one late, once the second is shown; then fires a third, and waits until
+ * the first can no longer be shown. Answers the guest's count with the second and the third in it. The late shot goes in
+ * only once the newer one is shown because the guest admits each arrival on its own, so two handed over together could
+ * change places. The third shows that the guest still took shots while the late one lived: a guest that stalled would
+ * drop the late shot for its age, whatever its order. A round whose second or third shot was not shown in time, or
+ * whose late one was near the end of its life, says nothing of order: a fresh round is fired.
  */
-async function handOverShotBehindNewerOne(exchange: ShotExchange): Promise<number> {
+async function handOverShotBetweenNewerOnes(exchange: ShotExchange): Promise<number> {
     const { director, arrivals, shownShots } = exchange;
     let shown = 0;
+    let lateShotEndsAtMs = 0;
     await expect(async () => {
         shown = Number(await shownShots.innerText()) + 1;
         await arrivals.withholdNextRtcShot();
@@ -221,11 +227,18 @@ async function handOverShotBehindNewerOne(exchange: ShotExchange): Promise<numbe
         await fireShot(director);
         await expect(shownShots, 'the newer shot is shown').toHaveText(String(shown), { timeout: SHOT_SETTLED_MS });
         const late = await arrivals.handOverWithheldRtcShot();
+        lateShotEndsAtMs = Date.now() + late.remainingMs;
         expect(late.remainingMs, 'the late shot is handed over well within its lifetime')
             .toBeGreaterThan(LATE_SHOT_MARGIN_MS);
-        await director.waitForTimeout(late.remainingMs);
+        await fireShot(director);
+        // At least: a guest that wrongly shows the late shot too must fail the caller's count, not this round.
+        await expect.poll(async () => Number(await shownShots.innerText()), {
+            message: 'the guest is shown a third shot while the late one lives',
+            timeout: Math.max(1, lateShotEndsAtMs - Date.now())
+        }).toBeGreaterThan(shown);
     }).toPass({ timeout: 90_000, intervals: [SHOT_SETTLED_MS] });
-    return shown;
+    await director.waitForTimeout(Math.max(0, lateShotEndsAtMs - Date.now()) + COUNT_DRAWN_MS);
+    return shown + 1;
 }
 
 /**
