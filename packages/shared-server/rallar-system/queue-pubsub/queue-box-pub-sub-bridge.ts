@@ -124,6 +124,7 @@ interface QueueBoxOutboxPublicationOptions
 }
 
 interface ReceiveQueueBoxPubSubMessageDependencies {
+    readonly isReceiving: QueueBoxPubSubOutboxPublisher['isReceiving'];
     readonly clock: ALOutboundMessageRuntime.Clock;
     readonly wsQBoxServerService: QueueBoxPubSubWsService;
     readonly channel: string;
@@ -235,10 +236,8 @@ export function installQueueBoxPubSubBridge(options: InstallQueueBoxPubSubBridge
         { component: 'queuebox-pubsub', operation: 'listener-subscribe', details: { channel } },
         async () => {
             await bridge.subscribe(channel, async (message) => {
-                if (!publisher.isReceiving()) {
-                    return;
-                }
                 await receiveQueueBoxPubSubMessage(message, {
+                    isReceiving: publisher.isReceiving,
                     clock,
                     wsQBoxServerService,
                     channel,
@@ -406,7 +405,7 @@ async function receiveQueueBoxPubSubMessage(
         });
         return;
     }
-    if (message.publisherId === options.publisherId) {
+    if (message.publisherId === options.publisherId || !options.isReceiving()) {
         return;
     }
     recordRallarTiming({
