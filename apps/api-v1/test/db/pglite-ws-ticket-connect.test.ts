@@ -13,8 +13,10 @@ import { WS_AUTH_TICKETS_NAMESPACE } from '@shared-server/rallar-system/auth/per
 import { createClientStateService } from '@shared-server/rallar-system/client-state/client-state-service.ts';
 import { AppClientInboxService } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts';
 import { ClientStateRepository } from '@shared-server/rallar-system/client-state/persistence/client-state-repository.ts';
+import { CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
 import { PSqlClientStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-client-state-event-repository.ts';
 import { PSqlRtcTopologyDeliveryRepository } from '@shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts';
+import { initWsLifecycle, scheduleWsLifecycleRetry } from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { DEFAULT_STATE_APPLICATION_ID, DEFAULT_STATE_WORKSPACE_ID } from '@shared/api/state-types.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
@@ -31,8 +33,8 @@ import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from '../../../../packages/tes
 import { TestWebSocket } from '../../../../packages/tests/shared/websocket/test-web-socket.ts';
 import { createApiV1WsConnectionHolderLeases } from '../../src/composition/create-api-v1-ws-connection-holder-leases.ts';
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
-import { registerWsRoutes } from '../../src/routes/ws-routes.ts';
-import { releaseAuthorisedWsCloseFacts } from '../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
+import { registerWsRoutes, toAuthorisedWsClientDisconnectInput } from '../../src/routes/ws-routes.ts';
+import { hasAuthorisedWsCloseFacts, releaseAuthorisedWsCloseFacts } from '../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { createApiV1TestQueueResilience } from '../api-v1-test-queue-resilience.ts';
 import { API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from '../api-v1-test-ws-outbound-admission-namespace.ts';
 import { createTracedApiTestApp } from '../services/create-traced-api-test-app.ts';
@@ -54,6 +56,7 @@ interface WsConnectFixture {
     readonly sql: PGliteSql;
     readonly sessions: AuthSessionRepository;
     readonly auth: AppAuthInboxService;
+    readonly client: AppClientInboxService;
     readonly reader: InboxQueueReader;
     readonly socketServer: JsonWebSocketServer;
     readonly clients: ClientStateRepository;
@@ -131,6 +134,7 @@ async function createWsConnectFixture(
         sql,
         sessions,
         auth: createSqlAuthInboxTestService({ sql, inbox: reader, resourceInbox, resourceInboxResults: results }),
+        client,
         reader,
         socketServer,
         clients: new ClientStateRepository(runtime, events),
@@ -172,21 +176,67 @@ async function dequeueUntilSettled<T>(fixture: WsConnectFixture, pending: Promis
     return await observed;
 }
 
-/** `hono/bun` fires the upgrade's open event once the handshake completes; the test fires it after the upgrade. */
-function openUpgradedSocket(fixture: WsConnectFixture): void {
-    const socket = fixture.upgradedSockets[fixture.upgradedSockets.length - 1];
-    const events = fixture.upgradeEvents[fixture.upgradeEvents.length - 1];
-    assert.ok(socket && events, 'The upgrade must have produced a socket and its events');
+/** `hono/bun` fires the upgrade's open event inside the upgrade call; the test fires it after the upgrade. */
+function openUpgradedSocket(fixture: WsConnectFixture, index = fixture.upgradedSockets.length - 1): void {
+    const { socket, events } = requireUpgrade(fixture, index);
     socket.open();
-    events.onOpen?.(
-        new Event('open'),
-        new WSContext({
-            raw: socket,
-            readyState: TestWebSocket.OPEN,
-            send: (data) => socket.send(data),
-            close: (code, reason) => socket.close(code, reason)
-        })
-    );
+    events.onOpen?.(new Event('open'), toServerContext(socket));
+}
+
+/** Delivers the close event of a socket the server closed, as Bun does. */
+function deliverServerClose(fixture: WsConnectFixture, index: number): void {
+    const { socket, events } = requireUpgrade(fixture, index);
+    assert.ok(socket.closedWith, 'The server must have closed the socket');
+    events.onClose?.(new CloseEvent('close', socket.closedWith), toServerContext(socket));
+}
+
+function requireUpgrade(fixture: WsConnectFixture, index: number) {
+    const socket = fixture.upgradedSockets[index];
+    const events = fixture.upgradeEvents[index];
+    assert.ok(socket && events, 'The upgrade must have produced a socket and its events');
+    return { socket, events };
+}
+
+function toServerContext(socket: TestWebSocket): WSContext<ConnectionContext.Socket> {
+    return new WSContext({
+        raw: socket,
+        readyState: TestWebSocket.OPEN,
+        send: (data) => socket.send(data),
+        close: (code, reason) => socket.close(code, reason)
+    });
+}
+
+/** Turns each socket close into its generation's disconnect, as the process's own WebSocket lifecycle does. */
+function startCloseLifecycle(fixture: WsConnectFixture): void {
+    initWsLifecycle({ socket: fixture.socketServer }, {
+        now: Date.now,
+        enqueueGroupSessionCleanup: async () => {},
+        enqueueClientSessionDisconnect: async (close) => {
+            await fixture.client.enqueueAuthorisedWsClientDisconnect(toAuthorisedWsClientDisconnectInput(close));
+        },
+        hasCloseFacts: hasAuthorisedWsCloseFacts,
+        releaseCloseFacts: releaseAuthorisedWsCloseFacts,
+        readHoldsLease: async () => true,
+        onFirstCloseDroppedWithoutLease: () => {},
+        retry: { delaysMs: [1], schedule: scheduleWsLifecycleRetry }
+    });
+}
+
+async function readHeldGenerationIds(sql: PGliteSql): Promise<readonly string[]> {
+    const rows = await sql<{ generationId: string; }[]>`
+        select store_value::jsonb #>> '{connection,generationId}' as "generationId" from runtime_state_store
+        where store_namespace = ${CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE}
+    `;
+    return rows.map((row) => row.generationId);
+}
+
+/** The queue's rows once `count` of them are stored, each drained by one more pass of its lane. */
+async function drainUntilQueued(fixture: WsConnectFixture, count: number): Promise<readonly QueuedRow[]> {
+    for (let attempt = 0; attempt < 200 && (await readQueuedRows(fixture.sql)).length < count; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    await fixture.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createApiV1TestQueueResilience());
+    return await readQueuedRows(fixture.sql);
 }
 
 async function readQueuedRows(sql: PGliteSql): Promise<readonly QueuedRow[]> {
@@ -290,6 +340,37 @@ test('an upgrade with a ticket issued again over its own expired request is answ
 
         assert.equal((await requestUpgrade(fixture, await issueTicket(fixture, 'ticket-request-t'))).status, 101);
         assert.equal(fixture.upgradedSockets.length, 3);
+        releaseRegisteredFacts(fixture);
+    });
+});
+
+test('of two connects that commit in ticket order, the older one whose socket opens last is closed as replaced', async () => {
+    await withPGliteSql(async (sql) => {
+        const fixture = await createWsConnectFixture(sql);
+        startCloseLifecycle(fixture);
+        const olderTicket = await issueTicket(fixture, 'ticket-older');
+        const newerTicket = await issueTicket(fixture, 'ticket-newer');
+        assert.equal((await requestUpgrade(fixture, olderTicket)).status, 101);
+        assert.equal((await requestUpgrade(fixture, newerTicket)).status, 101);
+        openUpgradedSocket(fixture, 1);
+        const newer = fixture.socketServer.connections.get(SESSION.sessionId);
+
+        openUpgradedSocket(fixture, 0);
+
+        assert.equal(fixture.socketServer.connections.get(SESSION.sessionId), newer);
+        assert.equal(newer?.socket, fixture.upgradedSockets[1]);
+        assert.equal(fixture.upgradedSockets[1]?.closedWith, undefined);
+        assert.deepEqual(fixture.upgradedSockets[0]?.closedWith, { code: 1000, reason: 'connection-replaced' });
+        assert.equal((await readHeldGenerationIds(sql)).length, 2);
+
+        deliverServerClose(fixture, 0);
+
+        const queued = await drainUntilQueued(fixture, 5);
+        assert.deepEqual(queued.at(-1), { type: 'CLIENT_AUTHORISED_WS_DISCONNECT', status: 'COMPLETED' });
+        assert.deepEqual(await readHeldGenerationIds(sql), [newer.generationId]);
+        assert.deepEqual(await readActiveSessionIds(fixture), [SESSION.sessionId]);
+        assert.equal(fixture.socketServer.connections.get(SESSION.sessionId), newer);
+        assert.equal(fixture.socketServer.expectedConnections.hasExpectations(), false);
         releaseRegisteredFacts(fixture);
     });
 });

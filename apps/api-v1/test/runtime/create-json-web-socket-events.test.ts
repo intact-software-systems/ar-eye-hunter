@@ -21,7 +21,7 @@ test.each([
     const ws = { raw: socket } as WSContext<ConnectionContext.Socket>;
     const events = createJsonWebSocketEvents(
         new JsonWebSocketServer(),
-        { id: 'session-1', generationId: 'generation-1', generationStartedAtEpochMs: 1 },
+        { id: 'session-1', generationId: 'generation-1', generationStartedAtEpochMs: 1, generationVersion: 1 },
         { serverPeerId: 'node-a', nowEpochMs: () => 2_000, build }
     );
     const nonce = crypto.randomUUID();

@@ -20,6 +20,7 @@ import type { PlatformBuild } from '@shared/api/api-config.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { Either } from '@shared/resilience/Either.ts';
 import type { ExpectedConnectionHolds } from '@shared/websocket/expected-connection-holds.ts';
+import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
 import type { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 import type { Context, Hono } from 'hono';
 import type { WSEvents } from 'hono/ws';
@@ -264,10 +265,18 @@ async function registerAuthorisedWebSocket(
     if (!input.socketServer.isAcceptingConnections) {
         return await writeClosedGenerationResponse(context, input, { connect, reason: 'server-shutting-down' });
     }
+    if (input.socketServer.isOvertaken(connect.expected.id, generationVersion)) {
+        await writeClosedGeneration(input, { connect, reason: CONNECTION_REPLACED_CLOSE.reason });
+        return toInactiveGenerationResponse(context);
+    }
     try {
         await input.upgradeWebSocket(
             context,
-            createJsonWebSocketEvents(input.socketServer, { id: connect.expected.id, ...connect.generation }, {
+            createJsonWebSocketEvents(input.socketServer, {
+                id: connect.expected.id,
+                ...connect.generation,
+                generationVersion
+            }, {
                 serverPeerId: input.serverPeerId,
                 build: input.build,
                 nowEpochMs: input.nowEpochMs,
@@ -292,19 +301,30 @@ interface ClosedGeneration {
     readonly reason: string;
 }
 
-/** A committed connect whose socket never registers costs its disconnect, never a lingering session. */
 async function writeClosedGenerationResponse(
     context: Context,
     input: RegisterWsRoutesInput,
-    { connect, reason }: ClosedGeneration
+    closed: ClosedGeneration
 ): Promise<Response> {
+    await writeClosedGeneration(input, closed);
+    return context.json({ error: 'WebSocket setup failed' }, 500);
+}
+
+/** A committed connect whose socket never registers costs its disconnect, never a lingering session. */
+async function writeClosedGeneration(
+    input: RegisterWsRoutesInput,
+    { connect, reason }: ClosedGeneration
+): Promise<void> {
     input.socketServer.expectedConnections.release(connect.expected);
     await enqueueGenerationEnd(async () => {
         await input.appClientInboxService.enqueueAuthorisedWsClientDisconnect(
             toGenerationDisconnect(input, connect, reason)
         );
     });
-    return context.json({ error: 'WebSocket setup failed' }, 500);
+}
+
+function toInactiveGenerationResponse(context: Context): Response {
+    return context.json({ error: 'WebSocket generation is no longer active' }, 409);
 }
 
 interface UnwrittenConnect {
@@ -323,7 +343,7 @@ async function writeUnwrittenConnectResponse(
         return toWsTicketRejectionResponse(context, generation);
     }
     if (written?.right?.status === 'inactive') {
-        return context.json({ error: 'WebSocket generation is no longer active' }, 409);
+        return toInactiveGenerationResponse(context);
     }
     await enqueueGenerationEnd(async () => {
         await input.appClientInboxService.enqueueAuthorisedWsClientConnectAbandon({
