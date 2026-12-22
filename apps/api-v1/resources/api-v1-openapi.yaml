@@ -631,7 +631,9 @@ paths:
         '101':
           description: Websocket upgrade accepted after the connect committed.
         '401':
-          description: Missing or invalid authentication credentials.
+          description: |
+            Missing or invalid authentication credentials, or a ticket that was
+            spent, issued again or expired before the connect ran.
           content:
             application/json:
               schema:
@@ -650,9 +652,9 @@ paths:
         '409':
           description: |
             The connect's ticket was issued before the request that made the
-            session's current connection current (another tab's ticket, or a
-            client session connect over HTTP), its socket generation is
-            already closed, or the server process that accepted the upgrade no
+            session's latest connection current (another tab's ticket, or a
+            client session connect over HTTP), also when that connection has
+            closed since, or the server process that accepted the upgrade no
             longer holds its liveness lease. A refused connect changes no
             connection. Request a new ticket to connect: a later ticket replaces
             the current connection. A browser cannot read this status; its
