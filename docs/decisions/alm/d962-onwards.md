@@ -7044,6 +7044,46 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: #1220; ALM Conformance Observation runs 50666729901 (artifacts 17384291063 and
   17383176993) and 50712297997.
 
+### D1132
+
+- Date: 2026-12-21
+- Status: In force
+- Question: Live delivery, slice 1 (`plans/active/live-delivery.md`). This entry records two questions:
+  - May fencing rely on the existing topology delivery stream lease?
+  - How long may fencing hold back live messages for a browser whose old server froze or died?
+- Options: recorded below, with the selected option first. The text of each option beyond its label is not recorded
+  here.
+- Decision:
+  - Fencing relies on the existing lease: "Yes, rely on it (Recommended)".
+  - The longest hold is today's lease: "Today's lease, about 2 min (Recommended)".
+- Reason, as the questions give it:
+  - Each server already renews the lease. The renewal is a database write that exists today outside AppInbox
+    (`update:rtc_topology_delivery_stream`, recorded in `docs/app-inbox-direct-write-registry.md`). Fencing gives it a
+    second job with no new row or column.
+  - A healthy old server confirms at once, measured usable in 65 to 71 ms. If the old server froze or died, the only
+    proof is its lease running out. How often a server freezes or dies is not measured.
+- Code and tests: none. `plans/active/live-delivery.md`.
+- Source: the maintainer in person, 2026-12-21, by question cards of the coordinating session, relayed by it; #1219.
+
+> Live delivery, lease reliance. Each server process already renews a 2-minute ownership lease in the database every
+> 10 s. That is a database write that exists today outside AppInbox and is recorded in the direct-write registry. The
+> live-delivery design would give the lease a second job, "fencing": deciding that an old server has stopped serving a
+> browser that reconnected elsewhere. No new row or column is added; the lease's meaning widens. Note: "fenced means
+> silent" is not true on main yet; the stale-socket finding (#1225) closes that. May fencing rely on the existing lease?
+>
+> Selected: "Yes, rely on it (Recommended)"
+>
+> Other options: "No, its own record"
+
+> Live delivery, reconnect delay. With fencing, a browser that reconnects to another server gets live messages, such as
+> RTC connection setup, only once its old server has provably stopped. A healthy old server confirms at once, measured
+> usable in 65 to 71 ms. If the old server froze or died, the only proof is its lease running out. How long may fencing
+> hold back live messages for such a browser? How often a server freezes or dies is not measured.
+>
+> Selected: "Today's lease, about 2 min (Recommended)"
+>
+> Other options: "Shorten the lease, e.g. 30 s" / "Separate short lease"
+
 ### D1133
 
 - Date: 2026-12-21
