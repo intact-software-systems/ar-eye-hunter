@@ -65,7 +65,7 @@ room-send cell that #927 built (ran: the browser's and the server's refusal test
 Blockers, R2, R3, R15, R20, R21, R22, T1 and T4, are closed by the pull requests section 6 names (ran: their unit
 tests, green; read: their recipes). What keeps the criterion open is its second sentence, "every Decide and Should is
 either closed or printed in a limits page an application developer reads". Five leftovers were neither when this
-block was written; #1240 closed or printed each on 2026-12-22. What keeps the criterion open now is the maintainer's:
+block was written; #1240 closed or printed each on 2026-12-22. Of these five, what is left is the maintainer's:
 whether R7's leftover may be a limit, and whether an entry marked "Stated; not ruled" counts as printed.
 
 - R7's leftover: printed, "Ordering", as "Stated; not ruled". A latest-wins recipient left out of the frame that
@@ -343,7 +343,8 @@ ruling and its entry are not edited.
 Can start now, each beside the others:
 
 - For the maintainer: rule the entries the limits page marks "Stated; not ruled", R7's leftover first (criterion 2).
-- For the maintainer, open: whether the limits page's one-live-tab entry also names a second login of the same user in
+- For the maintainer, open: whether the limits page's entry "A tab whose connect another tab of the session replaced stays
+  disconnected ..." also names a second login of the same user in
   another tab, where login storage is shared.
 
 Already under way in other sessions: #1227's fix (row 3), the receipt record's `end` measurement (row 16), the
@@ -3190,55 +3191,55 @@ forwarded hop-end, have two rows, as do the QoS addendum's principal rows and it
 
 Product and receipt behaviour:
 
-| Leftover                                                                                      | Checked                                   | Outcome                                                             |
-| --------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------- |
-| A cancel during the carrier's admission reads `cancelled` while the carrier sends (`backlog`) | read                                      | Not a bug (#1198), item 40                                          |
-| The publication stage awaits each due lane's submit in turn (`backlog`)                       | read                                      | Built in #1042; a submit held across passes: `backlog`              |
-| The WS ingress reads proxy rules statically (`backlog`)                                       | read                                      | Limit: Delivery and repeats                                         |
-| A ruling asked on the `superseded` settlement's `traceId` (`backlog`)                         | read                                      | Dropped: the stage and the durable path agree, pinned by a test     |
-| A held send frozen before it was held runs to its retry on `unknown-key` (`backlog`)          | read                                      | Built in #1047                                                      |
-| A hop-end's reason is lost when it reaches the relay first (`backlog`)                        | read                                      | Limit: Preview capabilities                                         |
-| A forwarded hop-end lost on the way leaves its recipient unconfirmed (`backlog`)              | read                                      | Fixed in #1198, item 11                                             |
-| A dequeue re-plan refused `unsupported` after a reload ends a sent message (`backlog`)        | read                                      | Built in #1042 with an open receipt; without: `backlog`             |
-| A page that cannot sign gets no RTC room send repaired through a relay (`backlog`, D728)      | read                                      | Limit: Carriers                                                     |
-| The WS server's `storage-unavailable` answer has no ingress test (`backlog`)                  | read                                      | Built in #1116                                                      |
-| The hint-dependent repair planner at the default budget (`backlog`, D573)                     | read                                      | Built in #1178 (T17, D1107)                                         |
-| A witnessing session resynchronizes at its next delivered copy (`backlog`, D528)              | read                                      | Limit: Preview capabilities                                         |
-| A re-subscribe on one connection counts as one subscription (`backlog`, D503)                 | read                                      | Limit: Preview capabilities                                         |
-| A revoked election stays `active` until the next renewal (`backlog`)                          | read                                      | Closed: #1045, the re-grant; the revoke's delay a limit, Preview    |
-| A declared publication grant for joiners (`backlog`, D494)                                    | read                                      | After 1.0                                                           |
-| A grants-only `publicationVersion` floor (`backlog`, D484)                                    | read                                      | After 1.0                                                           |
-| Batched subscription renewal (`backlog`, D489)                                                | read                                      | Dropped: an optimisation waiting on a measurement, not a defect     |
-| The outbound planner has no frozen bit (`backlog`)                                            | read                                      | Closed: #1045, by the dequeue's judged flag, no stored bit          |
-| The held-send chain keys on a colon path (`backlog`)                                          | read; whether an id holds a colon, not    | Closed: #1045                                                       |
-| Two held-send chains (`backlog`)                                                              | read                                      | Dropped: one process never runs both chains                         |
-| The every-branch refusal lives only in the default resolver (`backlog`)                       | read                                      | Closed: #1045                                                       |
-| The archived-room test asserts only that nothing was delivered (`backlog`)                    | read                                      | Closed: #1045                                                       |
-| A conflicted control replays on the generic backoff (`backlog`, D670)                         | read; not proven by a test                | Queued: item 18                                                     |
-| The first-hop `early` branch re-arms under the running timer's id (`backlog`)                 | read; the store's answer not checked      | Queued: item 26                                                     |
-| A first-hop attempt charged with no frame written (`backlog`)                                 | read                                      | Queued: item 11; meanwhile "Stated; not ruled", Receipts            |
-| A superseded `ack-timeout` row fires as a no-op (`backlog`, D692)                             | read                                      | Built in #NNNN (item 26 (e))                                        |
-| The WS server's room fan-out keeps no wire order (`backlog`)                                  | not checked in code (receipt README)      | Limit: Ordering                                                     |
-| A held retry is charged at every deadline (`backlog`)                                         | read                                      | Limit: Receipts                                                     |
-| A held first attempt whose plan changed is charged (`backlog`)                                | read                                      | Limit: Receipts                                                     |
-| Two copies queued for one held message (`backlog`)                                            | read in the README; code not traced       | Limit: Receipts                                                     |
-| A deadline in the hand-over batch, quick resends, `failed` read as held (`backlog`)           | read; the RETRY part not traced           | Limit: Receipts                                                     |
-| One timer commit per timeout; the WS server's `not-ready` charged (`backlog`)                 | read; the WS server part not traced       | Limit: Receipts                                                     |
-| No `expired` for a lapsed held row (`backlog`, C4)                                            | traced on 2026-12-04                      | Built in #1057 (browser lanes)                                      |
-| The sent row's `sentPositions` justified as an older build's shape (`backlog`)                | read                                      | Built in #1042                                                      |
-| RESERVED rows are not ordered by lease end (`backlog`, product description)                   | read                                      | Sweeps built in #1046; the lease-end order built: item 23           |
-| A claim reads past expired and spent rows with no bound (`backlog`)                           | read                                      | Built in #1046 for expired rows; spent rows: `backlog`              |
-| Three IndexedDB due-order differences (`backlog`)                                             | read                                      | Moved into the claim-order document: item 23                        |
-| The dequeue circuit still claims gated rows (`backlog`)                                       | read                                      | Built in #1046                                                      |
-| The timeout sweep is starved under a backlog (`backlog`)                                      | read                                      | Built in #1046                                                      |
-| Commits fence the sender whatever their message (`backlog`)                                   | read for two commits; three not read      | Not 1.0 (D1145)                                                     |
-| A stray `nack-retry` after a message ends (`backlog`)                                         | read                                      | Not 1.0 (D1145)                                                     |
-| An unexplained second `admitted` receipt (`backlog`)                                          | read                                      | Dropped: both sources are intended, and the client ignores a repeat |
-| A server latest-wins send from provider defaults is not stamped (`backlog`, roadmap D716)     | read                                      | Queued: item 29                                                     |
-| A buffered copy acknowledged at admission (`backlog`, roadmap D716)                           | read; the server-mode receipt not checked | Closed: #869; checked in #1240, `ws` too                            |
-| Snapshot assembly is "not one atomic snapshot" (product description)                          | read                                      | Dropped: one read transaction per decision surface                  |
-| "Legacy exports and classes remain" (product description)                                     | read                                      | Dropped: removed by #521                                            |
-| The WS server's memory pair has no budget (product description)                               | read                                      | Bound printed: item 10, #1150                                       |
+| Leftover                                                                                      | Checked                                   | Outcome                                                              |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------- |
+| A cancel during the carrier's admission reads `cancelled` while the carrier sends (`backlog`) | read                                      | Not a bug (#1198), item 40                                           |
+| The publication stage awaits each due lane's submit in turn (`backlog`)                       | read                                      | Built in #1042; a submit held across passes: `backlog`               |
+| The WS ingress reads proxy rules statically (`backlog`)                                       | read                                      | Limit: Delivery and repeats                                          |
+| A ruling asked on the `superseded` settlement's `traceId` (`backlog`)                         | read                                      | Dropped: the stage and the durable path agree, pinned by a test      |
+| A held send frozen before it was held runs to its retry on `unknown-key` (`backlog`)          | read                                      | Built in #1047                                                       |
+| A hop-end's reason is lost when it reaches the relay first (`backlog`)                        | read                                      | Limit: Preview capabilities                                          |
+| A forwarded hop-end lost on the way leaves its recipient unconfirmed (`backlog`)              | read                                      | Fixed in #1198, item 11                                              |
+| A dequeue re-plan refused `unsupported` after a reload ends a sent message (`backlog`)        | read                                      | Built in #1042 with an open receipt; without: `backlog`              |
+| A page that cannot sign gets no RTC room send repaired through a relay (`backlog`, D728)      | read                                      | Limit: Carriers                                                      |
+| The WS server's `storage-unavailable` answer has no ingress test (`backlog`)                  | read                                      | Built in #1116                                                       |
+| The hint-dependent repair planner at the default budget (`backlog`, D573)                     | read                                      | Built in #1178 (T17, D1107)                                          |
+| A witnessing session resynchronizes at its next delivered copy (`backlog`, D528)              | read                                      | Limit: Preview capabilities                                          |
+| A re-subscribe on one connection counts as one subscription (`backlog`, D503)                 | read                                      | Limit: Preview capabilities                                          |
+| A revoked election stays `active` until the next renewal (`backlog`)                          | read                                      | Closed: #1045, the re-grant; the revoke's delay a limit, Preview     |
+| A declared publication grant for joiners (`backlog`, D494)                                    | read                                      | After 1.0                                                            |
+| A grants-only `publicationVersion` floor (`backlog`, D484)                                    | read                                      | After 1.0                                                            |
+| Batched subscription renewal (`backlog`, D489)                                                | read                                      | Dropped: an optimisation waiting on a measurement, not a defect      |
+| The outbound planner has no frozen bit (`backlog`)                                            | read                                      | Closed: #1045, by the dequeue's judged flag, no stored bit           |
+| The held-send chain keys on a colon path (`backlog`)                                          | read; whether an id holds a colon, not    | Closed: #1045                                                        |
+| Two held-send chains (`backlog`)                                                              | read                                      | Dropped: one process never runs both chains                          |
+| The every-branch refusal lives only in the default resolver (`backlog`)                       | read                                      | Closed: #1045                                                        |
+| The archived-room test asserts only that nothing was delivered (`backlog`)                    | read                                      | Closed: #1045                                                        |
+| A conflicted control replays on the generic backoff (`backlog`, D670)                         | read; not proven by a test                | Queued: item 18                                                      |
+| The first-hop `early` branch re-arms under the running timer's id (`backlog`)                 | read; the store's answer not checked      | Queued: item 26                                                      |
+| A first-hop attempt charged with no frame written (`backlog`)                                 | read                                      | Queued: item 11; meanwhile "Stated; not ruled", Receipts             |
+| A superseded `ack-timeout` row fires as a no-op (`backlog`, D692)                             | read                                      | Built in #NNNN (item 26 (e))                                         |
+| The WS server's room fan-out keeps no wire order (`backlog`)                                  | not checked in code (receipt README)      | Limit: Ordering                                                      |
+| A held retry is charged at every deadline (`backlog`)                                         | read                                      | Limit: Receipts                                                      |
+| A held first attempt whose plan changed is charged (`backlog`)                                | read                                      | Limit: Receipts                                                      |
+| Two copies queued for one held message (`backlog`)                                            | read in the README; code not traced       | Limit: Receipts                                                      |
+| A deadline in the hand-over batch, quick resends, `failed` read as held (`backlog`)           | read; the RETRY part not traced           | Limit: Receipts                                                      |
+| One timer commit per timeout; the WS server's `not-ready` charged (`backlog`)                 | read; the WS server part not traced       | Limit: Receipts                                                      |
+| No `expired` for a lapsed held row (`backlog`, C4)                                            | traced on 2026-12-04                      | Built in #1057 (browser lanes)                                       |
+| The sent row's `sentPositions` justified as an older build's shape (`backlog`)                | read                                      | Built in #1042                                                       |
+| RESERVED rows are not ordered by lease end (`backlog`, product description)                   | read                                      | Sweeps built in #1046; the lease-end order built: item 23            |
+| A claim reads past expired and spent rows with no bound (`backlog`)                           | read                                      | Built in #1046 for expired rows; spent rows: `backlog`               |
+| Three IndexedDB due-order differences (`backlog`)                                             | read                                      | Moved into the claim-order document: item 23                         |
+| The dequeue circuit still claims gated rows (`backlog`)                                       | read                                      | Built in #1046                                                       |
+| The timeout sweep is starved under a backlog (`backlog`)                                      | read                                      | Built in #1046                                                       |
+| Commits fence the sender whatever their message (`backlog`)                                   | read for two commits; three not read      | Not 1.0 (D1145)                                                      |
+| A stray `nack-retry` after a message ends (`backlog`)                                         | read                                      | Closed: #1200 (D1111); the retry commits under the message's version |
+| An unexplained second `admitted` receipt (`backlog`)                                          | read                                      | Dropped: both sources are intended, and the client ignores a repeat  |
+| A server latest-wins send from provider defaults is not stamped (`backlog`, roadmap D716)     | read                                      | Queued: item 29                                                      |
+| A buffered copy acknowledged at admission (`backlog`, roadmap D716)                           | read; the server-mode receipt not checked | Closed: #869; checked in #1240, `ws` too                             |
+| Snapshot assembly is "not one atomic snapshot" (product description)                          | read                                      | Dropped: one read transaction per decision surface                   |
+| "Legacy exports and classes remain" (product description)                                     | read                                      | Dropped: removed by #521                                             |
+| The WS server's memory pair has no budget (product description)                               | read                                      | Bound printed: item 10, #1150                                        |
 
 RTC routing and overlap:
 
