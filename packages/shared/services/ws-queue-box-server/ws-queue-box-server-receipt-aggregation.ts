@@ -417,9 +417,15 @@ export class WsQueueBoxServerReceiptAggregation {
         return view;
     }
 
-    /** Only `end`'s result is authoritative; one that loses to another `end` leaves the winner's work to deliver. */
+    /**
+     * Only `end`'s result is authoritative; one that loses to another `end` leaves the winner's work to deliver. An
+     * `end` that rejects is counted as a loss and still rejects.
+     */
     async endReceipt(ref: ALReceiptRecordRef): Promise<void> {
-        const ended = await this.#record.end(ref);
+        const ended = await this.#record.end(ref).catch((error) => {
+            this.#dependencies.receiptLosses.recordFailedEnd();
+            throw error;
+        });
         if (ended.right !== undefined) {
             this.#worker.committed({ kind: 'ended', ref }, ended.right.endedAtEpochMs);
         }

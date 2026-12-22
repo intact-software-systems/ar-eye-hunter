@@ -124,6 +124,13 @@ Nothing here can be reset ([Where to read](#where-to-read)). Compare two reads o
   - Under-counting: an ended row that expires before any claim delivers it is not counted.
   - A rising rate means terminal receipt deliveries fail repeatedly. Check database availability
     and instance restarts.
+- **`failedEnds`**: an `end` of the receipt record that the WS server asked for and that failed
+  (its write rejected). An `end` that lost to another `end` is not counted.
+  - The user sees: usually nothing but a later terminal receipt. A re-sent copy or ACK, the repair
+    planning at a retry window, or the deadline work ends the receipt; when the deadline work does,
+    the receipt ends at its deadline instead of at the last confirmation.
+  - Over-counting: an `end` a work row started is counted at each failed retry of that row.
+  - A rising rate means the record's writes fail. Check database availability and latency.
 
 A loss counter that rises on one instance and not on the others points at that instance: its
 database connection, its clock, or its load. A rise on every instance at once points at the

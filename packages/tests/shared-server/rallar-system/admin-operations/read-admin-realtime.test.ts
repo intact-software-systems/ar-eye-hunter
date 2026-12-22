@@ -27,6 +27,9 @@ describe('ReadAdminRealtime', () => {
         receiptLosses.recordAbandonedEndedReceipt();
         receiptLosses.recordAbandonedEndedReceipt();
         receiptLosses.recordAbandonedEndedReceipt();
+        for (let failedEnd = 0; failedEnd < 4; failedEnd += 1) {
+            receiptLosses.recordFailedEnd();
+        }
         const capacityCounts = createDefaultWsQueueBoxServerCapacityCounts();
         capacityCounts.recordRefusal({ code: 'capacity', limit: 'send-rate', message: 'send-rate' });
         const parkLosses = new ALInboundParkLosses();
@@ -71,7 +74,8 @@ describe('ReadAdminRealtime', () => {
                 expiredOpenReceipts: 1,
                 unstoredTerminalReceipts: 1,
                 absentEndedHeads: 2,
-                abandonedEndedReceipts: 3
+                abandonedEndedReceipts: 3,
+                failedEnds: 4
             },
             processLocal: true
         });
