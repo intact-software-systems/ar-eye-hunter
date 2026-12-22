@@ -1001,10 +1001,11 @@ export class ALWorkLoop<TSuccession = never> {
         progress: ALWorkBatchReport.Progress
     ): Promise<void> {
         const { clock, port, storageHealth } = this.dependencies;
-        const startedAtMs = clock.nowMs();
         const { owed, lost } = await this.leases.takeReleases(releases);
         // Taken before the batch's write: one the store rejects would leave it to the next batch's count.
         progress.releaseDurationMs = this.leases.takeLapseReleaseDurationMs();
+        // Read once any release a renewal had in flight was answered: its time is in the count above already.
+        const startedAtMs = clock.nowMs();
         subtractALWorkLostOutcomes(progress, lost);
         // Every claim still held that is not retained is one this batch threw past: renewing it would hold its row for
         // the process's life.

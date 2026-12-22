@@ -100,6 +100,23 @@ export function computeALWorkElapsedMs(startedAtMs: number, endedAtMs: number): 
     return Math.max(0, endedAtMs - startedAtMs);
 }
 
+/** A stretch of time on the loop's clock. */
+export interface ALWorkSpan {
+    readonly startedAtMs: number;
+    readonly endedAtMs: number;
+}
+
+/** The time at least one of the spans covers: what two of them share counts once. */
+export function computeALWorkSpansMs(spans: readonly ALWorkSpan[]): number {
+    let coveredMs = 0;
+    let coveredUntilMs = -Infinity;
+    for (const span of spans.toSorted((left, right) => left.startedAtMs - right.startedAtMs)) {
+        coveredMs += computeALWorkElapsedMs(Math.max(span.startedAtMs, coveredUntilMs), span.endedAtMs);
+        coveredUntilMs = Math.max(coveredUntilMs, span.endedAtMs);
+    }
+    return coveredMs;
+}
+
 /** A batch that claimed nothing waited on nothing, so it reports no wait rather than a made-up one. */
 function computeALWorkQueueWaitMs(
     earliestDueAtMs: number | undefined,

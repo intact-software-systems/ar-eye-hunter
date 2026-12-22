@@ -1,7 +1,7 @@
 import { toKeyAsString, type Key, type ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import type { Timers } from '../../resilience/timers.ts';
 import { toError } from '../../resilience/to-error.ts';
-import { computeALWorkElapsedMs } from './al-work-batch-report.ts';
+import { computeALWorkSpansMs, type ALWorkSpan } from './al-work-batch-report.ts';
 import type { ALWorkClaim, ALWorkLease, ALWorkOutcome, ALWorkQueuePort, ALWorkRelease } from './al-work-queue-port.ts';
 import { readALWorkLeasesHeld } from './read-al-work-leases-held.ts';
 
@@ -124,8 +124,8 @@ export class ALWorkClaimLeases {
     private lostCount = 0;
     /** The claims a renewal released where they would have lapsed, until their batch's release takes them. */
     private readonly lapseReleased = new Set<ALWorkClaim>();
-    /** The claims of the release a renewal has asked for and the store has not answered yet. */
-    private lapseReleasing: readonly ALWorkLapsingClaim[] = [];
+    /** The claims of the releases a renewal has asked for and the store has not answered yet. */
+    private readonly lapseReleasing = new Set<ALWorkLiveClaim>();
     private lapseReleaseDurationMs = 0;
 
     constructor(dependencies: ALWorkClaimLeases.Dependencies) {
@@ -139,8 +139,10 @@ export class ALWorkClaimLeases {
         for (const claim of claims) {
             const key = toKeyAsString(claim.entry.key);
             const older = this.live.get(key);
-            if (older !== undefined && !claim.recovered && this.lapseReleasing.some(({ live }) => live === older)) {
-                // The store reserved the row again as pending work, so the release in flight landed.
+            if (older !== undefined && !claim.recovered && this.lapseReleasing.has(older)) {
+                // The store reserved the row again as pending work, so the release in flight landed. A finalization
+                // claim is stamped unrecovered too: the loop holds those at a batch's start only, when no claim is
+                // owed a release and so none is in flight.
                 this.lapseReleased.add(older.claim);
             }
             else if (older !== undefined) {
@@ -306,9 +308,9 @@ export class ALWorkClaimLeases {
      * Asks for the release of the finished claims past their hold ceiling, then for the renewal of the claims it may
      * renew, and waits for neither before it asks for the other: a renewal answered late must not hold a release
      * back past its claims' last lease, nor a release the renewal. The finished claims the store left out are
-     * released once it answered. The next due time is read before the store is asked: the store stamps each lease
-     * after the request leaves, so the renewal after it comes at most half a lease after that stamp on the loop's
-     * clock, however late the answer.
+     * released once it answered, without waiting for the first release either: they have half a lease left too. The
+     * next due time is read before the store is asked: the store stamps each lease after the request leaves, so the
+     * renewal after it comes at most half a lease after that stamp on the loop's clock, however late the answer.
      */
     private async renew(): Promise<void> {
         const { held, lapsing } = this.takeUnlapsed();
@@ -324,8 +326,8 @@ export class ALWorkClaimLeases {
         catch (error) {
             this.retryAfterFailure(toError(error));
         }
-        await releasingPastCeiling;
-        await this.releaseLapsing(refused, 'refused');
+        const spans = await Promise.all([releasingPastCeiling, this.releaseLapsing(refused, 'refused')]);
+        this.lapseReleaseDurationMs += computeALWorkSpansMs(spans.flat());
     }
 
     /**
@@ -353,26 +355,34 @@ export class ALWorkClaimLeases {
 
     /**
      * One release write for the finished claims a renewal would have let lapse for one cause, each naming its row as
-     * last renewed while its last lease still holds; those the store refused are read back first. A read or a write
-     * the store does not answer leaves them held, and the renewal tried again a tenth of the lease later releases
-     * them; their batch's own release takes those still held at its end.
+     * last renewed while its last lease still holds; those the store refused are read back first, and nothing is
+     * written when none of them is still held. A read or a write the store does not answer leaves them held, and the
+     * renewal tried again a tenth of the lease later releases them; their batch's own release takes those still held
+     * at its end. Answers the time it took, the read with it; none when no claim was left to release.
      */
-    private async releaseLapsing(lapsing: readonly ALWorkLapsingClaim[], cause: ALWorkLapseCause): Promise<void> {
-        if (lapsing.length === 0) {
-            return;
-        }
+    private async releaseLapsing(
+        lapsing: readonly ALWorkLapsingClaim[],
+        cause: ALWorkLapseCause
+    ): Promise<readonly ALWorkSpan[]> {
         const { clock, port } = this.dependencies;
         const startedAtMs = clock.nowMs();
+        let releasing: readonly ALWorkLapsingClaim[] = [];
         try {
-            this.lapseReleasing = cause === 'refused' ? await this.takeRowEnding(lapsing) : lapsing;
-            await port.releaseAll(this.lapseReleasing.map(({ live, outcome }) => toRenewedRelease(live, outcome)));
-            this.acceptLapseReleased(this.lapseReleasing);
+            releasing = cause === 'refused' ? await this.takeRowEnding(lapsing) : lapsing;
+            if (releasing.length === 0) {
+                return [];
+            }
+            releasing.forEach(({ live }) => this.lapseReleasing.add(live));
+            await port.releaseAll(releasing.map(({ live, outcome }) => toRenewedRelease(live, outcome)));
+            this.acceptLapseReleased(releasing);
         }
         catch (error) {
             this.retryAfterFailure(toError(error));
         }
-        this.lapseReleasing = [];
-        this.lapseReleaseDurationMs += computeALWorkElapsedMs(startedAtMs, clock.nowMs());
+        finally {
+            releasing.forEach(({ live }) => this.lapseReleasing.delete(live));
+        }
+        return [{ startedAtMs, endedAtMs: clock.nowMs() }];
     }
 
     /** The claims a renewal's release was answered for leave the set as released; one a newer claim replaced has left it. */
