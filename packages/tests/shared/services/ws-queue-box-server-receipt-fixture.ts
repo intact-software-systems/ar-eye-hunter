@@ -201,6 +201,11 @@ interface CreateClusterInstanceInput {
     readonly routedAudience?: readonly string[];
     /** Durable presence and its siblings; no filter when absent, so every captured session stays eligible. */
     readonly capturedRecipientEligibilityFilters?: WsCapturedRecipientEligibilityFilters;
+    /**
+     * Whether the instance registers a cluster publisher and joins `bus`, as every default api-v1 composition does; it
+     * does when absent. One that does not holds a row itself for a session whose upgrade committed here.
+     */
+    readonly joinsCluster?: boolean;
 }
 
 /** A clock the test advances by hand; the test's end restores the real one. */
@@ -323,9 +328,11 @@ export async function createClusterInstance(input: CreateClusterInstanceInput): 
             peerId: connection.id,
             connectionId: connection.id
         }));
-    const publisher = createQueueBoxPubSubOutboxPublisher({ bridge: input.bus, channel: 'ws', publisherId: input.publisherId });
+    const publisher = input.joinsCluster === false
+        ? undefined
+        : createQueueBoxPubSubOutboxPublisher({ bridge: input.bus, channel: 'ws', publisherId: input.publisherId });
     const service = createDefaultWsQueueBoxServerService({
-        clusterPublisher: publisher.publish,
+        clusterPublisher: publisher?.publish,
         inboundStores: input.inboundStores,
         inboundVolatileStores: input.inboundVolatileStores,
         receiptRecordStores: input.receiptRecordStores,
@@ -369,7 +376,9 @@ export async function createClusterInstance(input: CreateClusterInstanceInput): 
             throw failure.reason;
         }
     });
-    await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
+    if (publisher !== undefined) {
+        await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
+    }
     return { service, engine, server };
 }
 
@@ -417,6 +426,11 @@ export function roomMessage(input: RoomMessageInput): ALMessage {
         delivery: { reliability: 'at-least-once', ack: 'receiver' },
         payload: { typeId: 'message.v1', contentType: 'application/json', resource: '{}' }
     };
+}
+
+/** The room message at `seq` of its origin's one keyed track. */
+export function orderedRoomMessage(input: RoomMessageInput, seq: number): ALMessage {
+    return { ...roomMessage(input), ordering: { orderingKey: 'feed', seq } };
 }
 
 export function receiverAck(input: ReceiverAckInput): ALMessage {

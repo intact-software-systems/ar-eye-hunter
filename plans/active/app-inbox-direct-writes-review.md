@@ -1418,13 +1418,13 @@ AppInbox `end`s and 60 percent beside direct ones.
   "AppInbox does not remove that").
 - **The entries to the `end`, each run.** `[ran]` after the ruling, every entry to
   `ALReceiptRecord.end` was enumerated by code search and run through to a committed `end`, with
-  new tests where none existed, on in-memory stores; only the repair-control entry also ran on
-  PostgreSQL. Incoming: a session's ACK; an outside-audience NACK; a receipted
+  new tests where none existed, on in-memory stores; the last three below also on PostgreSQL. Incoming: a session's ACK; an outside-audience NACK; a receipted
   data frame whose opened head is complete; a re-sent copy that finds the head open and complete;
-  and three the question put to the maintainer did not name, which reach the same
+  and three the first question put to the maintainer did not name and the third, whose answer is in
+  force, does, which reach the same
   `acceptAck` -> `endReceipt` through the server's own record of an unsent recipient
-  (`writeOutsideAudience`): an incoming NACK or repair control whose repair drops a session (also
-  run on PostgreSQL), a cluster notice, and a socket opening. Such a record ends a head only when
+  (`writeOutsideAudience`): an incoming NACK or repair control whose repair drops a session,
+  a cluster notice, and a socket opening. Such a record ends a head only when
   a confirmation was counted before it. Two earlier readings by this session were wrong and are
   recorded in the pull request and in D1147: that the ACK-window branch was an incoming path, and
   then that an incoming repair control never ends a head.

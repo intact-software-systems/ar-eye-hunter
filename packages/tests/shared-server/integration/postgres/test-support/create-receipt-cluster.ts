@@ -79,6 +79,8 @@ interface StartInstanceInput {
     readonly routedAudience: readonly string[] | undefined;
     /** Durable presence and its siblings; undefined, no filter, so every captured session stays eligible. */
     readonly capturedRecipientEligibilityFilters: WsCapturedRecipientEligibilityFilters | undefined;
+    /** Whether the instance registers a cluster publisher and joins the run's bus; one that does not holds its rows itself. */
+    readonly joinsCluster: boolean;
 }
 
 export interface ReceiptInstance extends ClusterInstance {
@@ -151,7 +153,8 @@ export function instanceInput(name: string, roomPeerIds: readonly string[]): Sta
         starts: true,
         roomView: { inSync: true },
         routedAudience: undefined,
-        capturedRecipientEligibilityFilters: undefined
+        capturedRecipientEligibilityFilters: undefined,
+        joinsCluster: true
     };
 }
 
@@ -189,7 +192,8 @@ export async function startInstance(cluster: ReceiptCluster, input: StartInstanc
         engine: new InboxOutboxEngine(),
         roomPeerIds: input.roomPeerIds,
         routedAudience: input.routedAudience,
-        capturedRecipientEligibilityFilters: input.capturedRecipientEligibilityFilters
+        capturedRecipientEligibilityFilters: input.capturedRecipientEligibilityFilters,
+        joinsCluster: input.joinsCluster
     });
     if (input.starts) {
         instance.engine.start();

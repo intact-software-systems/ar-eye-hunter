@@ -35,6 +35,7 @@ import {
     createReceiptClusterState,
     createReceiptInstanceStores,
     installClock,
+    orderedRoomMessage,
     readOriginReceiptPhases,
     readOriginReceipts,
     readOriginTerminalReceipt,
@@ -924,8 +925,7 @@ function roomLessUnicast(cluster: RecordCluster, toPeerId: string): ALMessage {
 
 /** The origin's room send at `seq` of its one keyed track. */
 function orderedMessage(cluster: RecordCluster, msgId: string, seq: number): ALMessage {
-    const send = message(cluster);
-    return { ...send, id: { ...send.id, msgId }, ordering: { orderingKey: 'feed', seq } };
+    return orderedRoomMessage({ msgId, originPeerId: ORIGIN, nowMs: cluster.sentAtMs, lifetimeMs: LIFETIME_MS }, seq);
 }
 
 function volatileMessage(cluster: RecordCluster): ALMessage {
