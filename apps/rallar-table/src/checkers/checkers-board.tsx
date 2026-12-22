@@ -14,24 +14,25 @@ interface BoardProps {
 const squares = Array.from({ length: 64 }, (_, i) => 'abcdefgh'[i % 8] + (8 - Math.floor(i / 8)));
 
 export function CheckersBoard({ position, seat, disabled, onTurn }: BoardProps) {
-    const [path, setPath] = useState<readonly string[]>([]);
+    const [selection, setSelection] = useState<readonly string[]>([]);
     const [flipped, setFlipped] = useState(false);
+    const path = disabled ? [] : selection;
     const { board, next } = preview(position, path);
     const order = flipped !== (seat === 1) ? squares.toReversed() : squares;
     const { visible, canvas } = useScene(order.map((square) => board[square]));
     function select(square: string) {
         if (!next.includes(square)) {
             if (path.length === 1) {
-                setPath(preview(position, []).next.includes(square) && square !== path[0] ? [square] : []);
+                setSelection(preview(position, []).next.includes(square) && square !== path[0] ? [square] : []);
             }
             return;
         }
         const steps = [...path, square];
         if (preview(position, steps).next.length) {
-            setPath(steps);
+            setSelection(steps);
             return;
         }
-        setPath([]);
+        setSelection([]);
         onTurn(steps);
     }
     return (
@@ -55,11 +56,7 @@ export function CheckersBoard({ position, seat, disabled, onTurn }: BoardProps) 
                                 aria-label={square + ' ' + (piece?.replace('King', ' king') ?? 'empty') +
                                     (hint ? ' available' : '')}
                             >
-                                {!visible && piece && (
-                                    <i className={'piece colour' + (piece.startsWith('red') ? 0 : 1)}>
-                                        {piece.endsWith('King') ? '♛' : ''}
-                                    </i>
-                                )}
+                                {!visible && piece && <FlatPiece piece={piece} />}
                             </button>
                         );
                     })}
@@ -74,6 +71,14 @@ export function CheckersBoard({ position, seat, disabled, onTurn }: BoardProps) 
                 ↻
             </button>
         </div>
+    );
+}
+
+function FlatPiece({ piece }: { readonly piece: Piece; }) {
+    return (
+        <i className={'piece colour' + (piece.startsWith('red') ? 0 : 1)}>
+            {piece.endsWith('King') ? '♛' : ''}
+        </i>
     );
 }
 

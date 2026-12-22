@@ -543,11 +543,11 @@ li::marker {
         display: contents;
     }
 
-    .table-head,.players,[role=status],.actions,.history,.play {
+    .table-head,.players,.table [role=status],.actions,.history,.play {
         width: 100%;
     }
 
-    .table-head,.players,[role=status] {
+    .table-head,.players,.table [role=status] {
         order: -1;
         color: #fff6e5;
     }
