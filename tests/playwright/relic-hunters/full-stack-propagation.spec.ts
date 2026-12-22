@@ -69,21 +69,16 @@ interface RelicCommandHold {
     heldCount(): number;
 }
 
-interface RoundTransitionOrdering {
-    readonly orderingKey: string;
-    readonly epoch: number;
-    readonly seq: number;
-    readonly priorSeqByRecipient: Readonly<Record<string, number>>;
-}
-
-interface RoundTransitionWireFrame {
-    readonly targets: { readonly recipientPeerIds: readonly string[]; };
-    readonly ordering: RoundTransitionOrdering;
-}
-
+/** What a `relic.event.v1` WS frame states of its audience and its place on the round track. */
 interface RoundTransitionFrame {
-    readonly recipientPeerIds: readonly string[];
-    readonly ordering: RoundTransitionOrdering;
+    readonly targets: { readonly recipientPeerIds: readonly string[]; };
+    readonly ordering: {
+        readonly orderingKey: string;
+        readonly epoch: number;
+        readonly seq: number;
+        readonly priorSeqByRecipient: Readonly<Record<string, number>>;
+    };
+    readonly payload: { readonly typeId: string; };
 }
 
 const fullStackEnabled = process.env.RELIC_HUNTERS_FULL_STACK === '1' ||
@@ -123,7 +118,7 @@ test.describe('full-stack Relic Hunters two-client propagation', () => {
                 playerCount: 2,
                 submittedCount: 0
             });
-            await expectRoundTransitionCues(pageA, pageB, ['1:round-started']);
+            await expectRoundTransitionCues([pageA, pageB], ['1:round-started']);
 
             await pageA.getByRole('button', { name: 'Submit Plan' }).click();
             await expectConverged(pageA, pageB, {
@@ -141,7 +136,7 @@ test.describe('full-stack Relic Hunters two-client propagation', () => {
                 submittedCount: 0,
                 minEventCount: 3
             });
-            await expectRoundTransitionCues(pageA, pageB, [
+            await expectRoundTransitionCues([pageA, pageB], [
                 '1:round-started',
                 '1:round-resolved',
                 '2:review-continued'
@@ -246,8 +241,8 @@ test.describe('full-stack Relic Hunters two-client propagation', () => {
         }
     });
 
-    // A hunter who enters the room during round 1 was never sent its start, so the server states that on the wire.
-    test('a hunter who enters during a round is cued from that round\'s resolution, its first ordered transition', async ({ browser }) => {
+    // A member who enters the room during round 1 was never sent its start, so the server states that on the wire.
+    test('a member who enters during a round is sent its resolution as their first ordered transition, with no prior', async ({ browser }) => {
         test.setTimeout(180_000);
 
         const suffix = `${Date.now()}-${crypto.randomUUID()}`;
@@ -268,21 +263,15 @@ test.describe('full-stack Relic Hunters two-client propagation', () => {
                 playerCount: 2,
                 submittedCount: 0
             });
-            await expectRoundTransitionCues(pageA, pageB, ['1:round-started']);
+            await expectRoundTransitionCues([pageA, pageB], ['1:round-started']);
 
             await registerHunter(joiner, {
                 username: `carol-${suffix}`,
                 displayName: 'Carol',
                 password: `carol-pass-${suffix}`
             });
-            await joiner.getByRole('button', { name: 'Refresh', exact: true }).click();
-            await joiner.locator(`button.room-row[data-room-id="${started.roomId}"]`).click();
-            await waitForRuntime(
-                joiner,
-                (runtime) =>
-                    runtime.roomId === started.roomId && runtime.snapshot?.phase === 'planning' &&
-                    runtime.snapshot.round === 1
-            );
+            await enterRoomFromDirectory(joiner, started.roomId);
+            await waitForRuntime(joiner, (runtime) => runtime.snapshot?.phase === 'planning');
 
             await pageA.getByRole('button', { name: 'Submit Plan' }).click();
             await pageB.getByRole('button', { name: 'Submit Plan' }).click();
@@ -293,25 +282,29 @@ test.describe('full-stack Relic Hunters two-client propagation', () => {
                 submittedCount: 0,
                 minEventCount: 3
             });
-            await expectRoundTransitionCues(pageA, pageB, [
+            await expectRoundTransitionCues([pageA, pageB], [
                 '1:round-started',
                 '1:round-resolved',
                 '2:review-continued'
             ]);
-            await expect.poll(async () => (await readRuntime(joiner))?.diagnostics.roundTransitionCues ?? [], {
-                timeout: 30_000
-            }).toEqual(['1:round-resolved', '2:review-continued']);
+            await expectRoundTransitionCues([joiner], ['1:round-resolved', '2:review-continued']);
 
-            const [entry, next] = transitionFrames;
-            const joinerSessionIds = (entry?.recipientPeerIds ?? []).filter((id) => !started.playerIds.includes(id));
-            expect(joinerSessionIds).toHaveLength(1);
+            // A send that asks a receipt may arrive twice, so each frame is found by its place on the track.
+            const entry = transitionFrames.find(({ ordering }) => ordering.epoch === 1);
+            const next = transitionFrames.find(({ ordering }) => ordering.epoch === 2);
+            const roundTrack = expect.stringContaining(`${started.gameId}:`);
+            // In a casual game a player's id is their session id, so the one prior names a session that is no player.
+            const [joinerSessionId, ...others] = Object.keys(entry?.ordering.priorSeqByRecipient ?? {});
+            expect(others).toEqual([]);
+            expect(started.playerIds).not.toContain(joinerSessionId);
+            expect(entry?.targets.recipientPeerIds).toContain(joinerSessionId);
             expect(entry?.ordering).toEqual({
-                orderingKey: next?.ordering.orderingKey,
+                orderingKey: roundTrack,
                 epoch: 1,
                 seq: 2,
-                priorSeqByRecipient: { [joinerSessionIds[0] ?? '']: 0 }
+                priorSeqByRecipient: { [String(joinerSessionId)]: 0 }
             });
-            expect(next?.ordering).toMatchObject({ epoch: 2, seq: 1, priorSeqByRecipient: {} });
+            expect(next?.ordering).toEqual({ orderingKey: roundTrack, epoch: 2, seq: 1, priorSeqByRecipient: {} });
         }
         finally {
             await Promise.all([
@@ -358,9 +351,12 @@ function observeRoundTransitionFrames(page: Page): RoundTransitionFrame[] {
     const frames: RoundTransitionFrame[] = [];
     page.on('websocket', (socket) => {
         socket.on('framereceived', ({ payload }) => {
-            if (typeof payload === 'string' && payload.includes(RELIC_TYPES.event)) {
-                const frame = JSON.parse(payload) as RoundTransitionWireFrame;
-                frames.push({ recipientPeerIds: frame.targets.recipientPeerIds, ordering: frame.ordering });
+            if (typeof payload !== 'string' || !payload.includes(RELIC_TYPES.event)) {
+                return;
+            }
+            const frame = JSON.parse(payload) as Partial<RoundTransitionFrame>;
+            if (frame.payload?.typeId === RELIC_TYPES.event) {
+                frames.push(frame as RoundTransitionFrame);
             }
         });
     });
@@ -384,11 +380,7 @@ async function enterLobbyWithTwoHunters(pageA: Page, pageB: Page, suffix: string
     await expect(pageA.getByRole('button', { name: /Join as/ })).toBeVisible();
     const roomId = await waitForRoomId(pageA);
 
-    await pageB.getByRole('button', { name: 'Refresh', exact: true }).click();
-    const roomButtonB = pageB.locator(`button.room-row[data-room-id="${roomId}"]`);
-    await expect(roomButtonB).toBeVisible();
-    await roomButtonB.click();
-    await waitForRuntime(pageB, (runtime) => runtime.roomId === roomId);
+    await enterRoomFromDirectory(pageB, roomId);
 
     await pageA.getByRole('button', { name: /Join as/ }).click();
     await expectConverged(pageA, pageB, {
@@ -405,6 +397,15 @@ async function enterLobbyWithTwoHunters(pageA: Page, pageB: Page, suffix: string
         playerCount: 2,
         submittedCount: 0
     });
+}
+
+/** The hunter finds the room in the directory and enters it, without joining the expedition. */
+async function enterRoomFromDirectory(page: Page, roomId: string): Promise<void> {
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    const roomButton = page.locator(`button.room-row[data-room-id="${roomId}"]`);
+    await expect(roomButton).toBeVisible();
+    await roomButton.click();
+    await waitForRuntime(page, (runtime) => runtime.roomId === roomId);
 }
 
 async function registerHunter(
@@ -484,9 +485,9 @@ async function expectConverged(
     return toComparableSnapshot(lastA.snapshot);
 }
 
-/** Both pages cued exactly these round transitions, in this order. */
-async function expectRoundTransitionCues(pageA: Page, pageB: Page, expected: readonly string[]): Promise<void> {
-    for (const page of [pageA, pageB]) {
+/** Each page cued exactly these round transitions, in this order. */
+async function expectRoundTransitionCues(pages: readonly Page[], expected: readonly string[]): Promise<void> {
+    for (const page of pages) {
         await expect.poll(async () => (await readRuntime(page))?.diagnostics.roundTransitionCues ?? [], {
             timeout: 30_000
         }).toEqual(expected);
