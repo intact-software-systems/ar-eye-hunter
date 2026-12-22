@@ -5,7 +5,7 @@ import type { TownCheckpoint } from './match-checkpoints.ts';
 const TOWN_MATCH_CHECKPOINT_LEAD_MS = 4500;
 export const TOWN_MATCH_CHECKPOINT_LEAD_TICKS = TOWN_MATCH_RATE * TOWN_MATCH_CHECKPOINT_LEAD_MS / 1000;
 export const TOWN_MATCH_MAX_COMMIT_SILENCE_MS = 14_500;
-/** The match loop waits for a recovery refresh, so this also bounds how late it acts on its own deadlines. */
+/** The match loop waits for a recovery refresh, so one can delay its own deadlines by this long. */
 export const TOWN_ROOM_REFRESH_TIMEOUT_MS = 1_000;
 // Allow the silent director’s room lease and reconnect reservation to expire, then give survivors time to agree.
 const INTERRUPT_AFTER_MS = 13_000;

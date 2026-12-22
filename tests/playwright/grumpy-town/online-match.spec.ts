@@ -360,8 +360,10 @@ test('the same match continues after its host briefly disconnects with a proposa
         for (const page of pages) {
             await expect(page.locator('#round-status')).toContainText('Dash to make trouble', { timeout: 10000 });
             await expect(page.locator('#online-game')).toHaveAttribute('data-match-id', matchId!);
-            await expect.poll(async () => Number(await page.locator('#online-game').getAttribute('data-tick')))
-                .toBeGreaterThan(baselineTick + 30);
+            await expect.poll(async () => Number(await page.locator('#online-game').getAttribute('data-tick')), {
+                // Play must resume before the match would give up and interrupt the round.
+                timeout: TOWN_MATCH_MAX_COMMIT_SILENCE_MS + TOWN_ROOM_REFRESH_TIMEOUT_MS
+            }).toBeGreaterThan(baselineTick + 30);
             await expect(page.locator('#round-results')).toBeHidden();
         }
         // The match settles on one host: the returning one or the other player (D1156).
