@@ -62,7 +62,8 @@ when the connection was cut; that is not this fault.
 | group leader (director intent)    | not run             | 3 of 3             | `failed` after about 16 s                    |
 | live publication                  | 2 of 93             | not run            | not told; the other 91 expired, as they must |
 
-No send recovers by itself. The share differs from run to run because it is a race. No message written with a fresh row was refused for membership.
+No send recovers by itself. The share differs from run to run because it is a race. No message written with a
+fresh row was refused for membership.
 
 **Ordered sends (`orderingKey`) lose almost everything, mostly for another reason.** After 18 s, all of them were lost,
 and so were the sends made after the page was back. Few of those were refused for membership. The server allows 2
@@ -90,7 +91,7 @@ socket that is open now. While that socket's id is not known yet, it waits.
 - Files: `compute-browser-ws-room-submission-ineligibility.ts`, `create-browser-web-socket-queue-box.ts` and
   `connection/initialise-browser-middleware.ts` (the id's reader is created before the queue instead of after it), and
   their tests. No server change, no message change, no database write.
-- Built outside the branch and run on PostgreSQL: **64 runs, 2,871 sends, 0 refused for membership** (`main`: 754 in 84
+- Built outside the branch and run on PostgreSQL: **64 runs, 2,871 sends, 0 refused for membership** (`main`: 754 in 64
   runs). No message arrived twice, and none out of order.
 - CRDT: all edits arrived without `sync()`, 2 of 2. Director intent: arrived, 2 of 2.
 - What a fixed page still loses: messages whose lifetime ends during the outage (told, `expired`), and unreceipted
