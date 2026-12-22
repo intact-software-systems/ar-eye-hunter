@@ -360,8 +360,9 @@ The two orders are different promises
   maintainer ruled on 2026-12-22 "Keep the limit for 1.0 (Recommended)"
   ([D1173](decisions/alm/d962-onwards.md#d1173)).
 
-  After a connection loss it also loses almost everything the page sent meanwhile, because the server
-  admits only 2 such sends a second on a track: 42 of 45 unreceipted sends at a 2 s outage
+  After a connection loss it can also lose almost everything the page sent meanwhile without a
+  receipt, and what it sends afterwards, because the server admits only 2 such sends a second on a
+  track: 42 of 45 sends at a 2 s outage, which leaves the page without a socket for about 15 s
   ([limits page](rallar-alm-limits.md#delivery-and-repeats)).
 
   Values that replace each other (`supersedenceKey`) leave their sequences behind on any hop-ordered

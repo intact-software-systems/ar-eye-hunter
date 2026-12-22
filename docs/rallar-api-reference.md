@@ -2707,8 +2707,8 @@ messages can still expire first, and the receiving app is not told. Edge order
 has no such hold. A stated limit for 1.0
 ([D1173](decisions/alm/d962-onwards.md#d1173)).
 
-After a connection loss, such a track also loses almost everything the page sent
-meanwhile: the server admits 2 sends a second on it and refuses most of the
+After a connection loss, such a track can also lose almost everything the page
+sent meanwhile without a receipt, and what it sends afterwards: the server admits 2 sends a second on it and refuses most of the
 waiting batch ([limits page](./rallar-alm-limits.md#delivery-and-repeats)).
 
 Values that replace each other (`qos.supersedence`) leave their sequences behind
