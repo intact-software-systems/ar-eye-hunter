@@ -12,6 +12,12 @@ const SEND_INTERVAL_MS = 520;
 export type HopOrderLosses = Readonly<Record<string, number>>;
 
 export const HELD_TRACK_LOSSES: HopOrderLosses = { 'chat-3': NEVER_ARRIVES };
+export const TWO_GAPS_IN_ONE_RANGE_LOSSES: HopOrderLosses = {
+    'chat-3': NEVER_ARRIVES,
+    'chat-4': NEVER_ARRIVES,
+    'chat-5': NEVER_ARRIVES,
+    'chat-6': NEVER_ARRIVES
+};
 export const PASSED_SEND_LOSSES: HopOrderLosses = { 'chat-2': NEVER_ARRIVES };
 
 /**
@@ -49,6 +55,23 @@ export async function expectHeldTailToMoveAfterOriginStops(link: LossyLink): Pro
 }
 
 /**
+ * chat-7 reveals chat-3 to chat-6 missing as one range, and then only chat-5 arrives: two gaps are left in the range,
+ * one below each held copy. Both are given up.
+ */
+export async function expectTrackToMovePastBothGapsOfOneRange(link: LossyLink): Promise<void> {
+    await link.send(1);
+    await link.send(2);
+    await expect.poll(link.receivedByPeer, { timeout: 4_000, interval: 50 }).toEqual(['chat-1', 'chat-2']);
+    for (const seq of [3, 4, 5, 6, 7]) {
+        await link.send(seq);
+    }
+    await link.deliverLost('chat-5');
+    await link.run(GAP_END_WAIT_MS);
+
+    expect(await link.receivedByPeer()).toEqual(['chat-1', 'chat-2', 'chat-5', 'chat-7']);
+}
+
+/**
  * chat-2, with the default 30 s lifetime, is lost with every repair. chat-3 to chat-35 are one supersedence key's
  * values, sent at the rate the browser allows a track, so at chat-35's send the 32 sends just below it are all replaced
  * and it names none. chat-2 reaches the server after chat-35, still within its lifetime.
@@ -62,7 +85,7 @@ export async function expectLateAwaitedSendBelowReplacedOnesToArrive(link: Lossy
     expect(Date.now()).toBeLessThan(link.expiresAtMs('chat-2'));
     await link.deliverLost('chat-2');
 
-    await expect.poll(link.receivedByPeer, { timeout: 4_000, interval: 50 }).toContain('chat-2');
+    await expect.poll(link.receivedByPeer, { timeout: 4_000, interval: 50 }).toEqual(['chat-1', 'chat-2', 'chat-35']);
 }
 
 /**

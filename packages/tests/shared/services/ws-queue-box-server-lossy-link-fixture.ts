@@ -67,7 +67,6 @@ export interface LossyLink {
     expiresAtMs(msgId: string): number;
     /** Closes the origin's socket: the carrier refuses each send as not ready until it opens. */
     closeSocket(): void;
-    openSocket(): void;
     /** Opens the closed socket once the carrier has refused `msgId` again, so every other queued send is written first. */
     openSocketAfterRefusing(msgId: string): void;
     /** Hands each chat message the server delivers to its own consumer, `consume`. */
@@ -170,9 +169,6 @@ export function createLossyLinkTo(server: LossyLinkServer, input: LossyLinkInput
         closeSocket: () => {
             socketOpen = false;
             opensAfterRefusing = undefined;
-        },
-        openSocket: () => {
-            socketOpen = true;
         },
         openSocketAfterRefusing: (msgId) => {
             opensAfterRefusing = msgId;

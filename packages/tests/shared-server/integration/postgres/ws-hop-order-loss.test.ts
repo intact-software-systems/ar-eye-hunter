@@ -5,8 +5,10 @@ import {
     expectHeldTailToMoveAfterOriginStops,
     expectHeldTrackToMoveWhileOriginSends,
     expectLateAwaitedSendBelowReplacedOnesToArrive,
+    expectTrackToMovePastBothGapsOfOneRange,
     HELD_TRACK_LOSSES,
     PASSED_SEND_LOSSES,
+    TWO_GAPS_IN_ONE_RANGE_LOSSES,
     type HopOrderLosses
 } from '../../../shared/services/ws-queue-box-server-hop-order-loss-cases.ts';
 import {
@@ -28,6 +30,10 @@ describe('a hop-ordered WS track on PostgreSQL whose origin\'s send does not arr
 
     postgresIt('delivers the copies behind it after the origin stops', async () => {
         await expectHeldTailToMoveAfterOriginStops(await createPostgresLossyLink(HELD_TRACK_LOSSES));
+    }, 60_000);
+
+    postgresIt('delivers the copies behind both of two gaps one arrival revealed', async () => {
+        await expectTrackToMovePastBothGapsOfOneRange(await createPostgresLossyLink(TWO_GAPS_IN_ONE_RANGE_LOSSES));
     }, 60_000);
 
     postgresIt('delivers a send the origin still awaits below 32 replaced ones', async () => {
