@@ -7648,13 +7648,15 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Decision: "Fix the relay now (Recommended)". As built, under a `receiver` or `leader` receipt:
   - A relay that kept no row opens one for the late-placed hops of a resend, whether or not the
     receipt counts it: on the copy of the peer it first admitted the message from, or of the
-    origin. A counted relay then repeats `accepted` while the row waits, so its parent keeps
-    waiting on it. This ends D1126's limit 1.
+    origin. A counted relay that delivered the message then repeats `accepted` while the row waits,
+    so its parent keeps waiting on it. This ends D1126's limit 1.
   - The copy that gives a row a new parent widens the row first. This ends D1126's limit 2.
-  - A peer the relay had the message from, a former parent included, is never a late-placed hop.
+  - The recorded parent and the peer the relay first admitted the message from are never late-placed
+    hops.
   - No hop is added once the volatile lane's 60 s sweep released the message's envelope. A row
     that owes a hop without its envelope made every later sweep throw, a fault D1126's widening
-    already had.
+    already had. For the same reason a row of a message with no deadline is kept no longer than its
+    envelope.
 - Correction to the figures the question was put with: it said 12 of 18 natural churn misses were a
   relay without a row and 3 the two-step case. Traced again, 12 were the two-step case, 3 a relay
   without a row and 3 a member that rejoined. The figures for joins to a room of four stand.

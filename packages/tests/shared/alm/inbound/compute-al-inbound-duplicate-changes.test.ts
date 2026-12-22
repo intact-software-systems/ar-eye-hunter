@@ -1612,6 +1612,29 @@ describe('a receiver relay row complete before a newer layout placed a frozen re
         expect(toRepeatedAcks(retried).at(-1)?.toPeerId).toBe(INBOUND_TEST_SENDER_PEER_ID);
     });
 
+    it('keeps a row opened for a message with no deadline no longer than its envelope, so the sweep between them does not throw', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+        try {
+            const { expiresAtMs: _deadline, ...constraints } = msg.constraints!;
+            const unbounded: ALMessage = { ...msg, id: { ...msg.id, msgId: 'late-placed-no-deadline' }, constraints };
+            const stores = createVolatileALInboundRuntimeStores({ namespace: 'late-placed-no-deadline' }, undefined);
+            const store = stores.admissionStore;
+            const first = await computeArrival(store, unbounded, { peer: createRelayPeer([]), carrier: 'rtc' });
+            expect(await store.commitBundle(first)).toBe('committed');
+            vi.setSystemTime(Date.now() + 8_000);
+            const retried = await computeArrival(store, toRetriedHopCopy(unbounded), { peer: PLACED_RELAY_PEER, carrier: 'rtc' });
+            expect(await store.commitBundle(retried)).toBe('committed');
+            expect(toOpenedRows(retried)).toHaveLength(1);
+            await completeAllWork(stores);
+
+            vi.setSystemTime(Date.now() - 8_000 + normalizeALRuntimeStoreRetention(undefined).controlPendingTtlMs + 1_000);
+            expect(() => stores.evictExpired()).not.toThrow();
+        }
+        finally {
+            vi.useRealTimers();
+        }
+    });
+
     function toForwardedRetryPeerIds(bundle: ALInboundCommitBundle): readonly (readonly string[])[] {
         return bundle.durableEffects.flatMap((effect) =>
             effect.payload.kind === 'forward-message' && effect.payload.retryPeerIds !== undefined ? [effect.payload.retryPeerIds] : []

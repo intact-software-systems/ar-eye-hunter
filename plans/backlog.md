@@ -259,6 +259,8 @@ and it has no status list.
 - A member that lost its own first copy and moves below a former sibling gets
   no resend: the relay's stored first copy names it visited (#1245, D1161;
   found, not ruled).
+- A relay without a row opens none on the copy of a new parent that is neither
+  the origin nor the peer it first admitted the message from (#1245, D1161).
 - A relay that passes the origin's resend of a message its own receipt already
   ended on to a session a newer layout placed below it sends the copy only: it
   opens no receipt of its own, so it never retries toward that session itself;

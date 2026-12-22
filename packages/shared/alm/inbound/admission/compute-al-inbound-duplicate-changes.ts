@@ -50,8 +50,9 @@ const NO_DUPLICATE_CHANGES: ALInboundDuplicateChanges = { mutations: [], effects
  * every child control it already forwarded again, since any of them may be the one the origin lost, then its terminal
  * ACK when its subtree completed, or the copy onward to the child hops it still waits on. Under a `receiver` or
  * `leader` receipt, a parent's resend, a new parent's included, first widens the row, or opens one, to the hops a newer
- * layout names for it (D1126, D1161). A sibling sender gets the terminal ACK of this peer at once, so its own row completes whatever the visited
- * exclusion missed (R-S2c-ii-8c). The origin, or any sender once the recorded parent left, becomes the parent of
+ * layout names for it (D1126, D1161). A sibling sender gets the terminal ACK of this peer at once, so its own row
+ * completes whatever the visited exclusion missed (R-S2c-ii-8c). The origin, or any sender once the recorded parent
+ * left, becomes the parent of
  * the row, and is answered in full (R-S2c-ii-12); a former parent still present then gets the sibling
  * answer (R-S2c-ii-14). A copy on the other carrier than the first admission -- the envelope a sender
  * re-admitted there after a hand-over (D56) -- gets the own ACK of this peer again over the carrier it came
@@ -122,7 +123,8 @@ function computeUnreceiptedParentCopyChanges(
 /**
  * A copy to a peer with no relay row: its own ACK again, since the sender may have lost it. A parent's resend can also
  * open a row (D1126), which forwards the copy to the hops it names and answers the parent from that row; a recipient the
- * receipt counts then confirms itself with `accepted`, which leaves the hop its parent waits on open (D1161).
+ * receipt counts that delivered the message then confirms itself with `accepted`, which leaves the hop its parent waits
+ * on open (D1161).
  */
 function computeRowlessCopyChanges(
     read: ALInboundMessageReadDto,
@@ -365,6 +367,10 @@ export function toALPendingAckOwedPeerIds(pendingAck: ALPendingAckSnapshot): rea
     return pendingAck.expectedFromPeerIds.filter((peerId) => !pendingAck.ackedFromPeerIds.includes(peerId));
 }
 
+/**
+ * A row of a message with no deadline is kept no longer than its envelope: the volatile lane's sweep refuses to run over
+ * a row that owes a hop and has none.
+ */
 function toControlPendingMutation(
     read: ALInboundMessageReadDto,
     pendingAck: ALPendingAckSnapshot
@@ -375,7 +381,7 @@ function toControlPendingMutation(
         senderId: read.msg.id.senderId,
         value: { kind: 'pending', value: pendingAck },
         expireAtTimestamp: resolveExpireAtTimestampWithFallback(
-            pendingAck.expireAtTimestamp,
+            pendingAck.expireAtTimestamp ?? read.observations.storedMessage?.retainUntilMs,
             read.retention.controlPendingTtlMs,
             read.nowMs
         )

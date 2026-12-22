@@ -53,10 +53,10 @@ function isOriginCopyOnFirstCarrier(read: ALInboundMessageReadDto): boolean {
 }
 
 /**
- * A peer this relay had the message from holds it, a former parent included, so it is never a late-placed hop: one that
- * left would keep the row waiting for good. A row that owes a hop needs the stored envelope its retried forward reads,
- * and the volatile lane's sweep refuses to run over one without it. That sweep may have released the envelope while no
- * row owed a hop, so none is added then.
+ * The recorded parent and the peer of the first admission hold the message, so neither is a late-placed hop: one that
+ * left would keep the row waiting until it expires. A row that owes a hop needs the stored envelope its retried forward
+ * reads, and the volatile lane's sweep refuses to run over one without it. That sweep may have released the envelope
+ * while no row owed a hop, so none is added then.
  */
 function toLatePlacedHopsRow(
     read: ALInboundMessageReadDto,

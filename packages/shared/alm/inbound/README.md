@@ -678,7 +678,7 @@ message is answered from it
   behind a gap: it has delivered nothing yet, so it answers nothing, and its `delivered` goes out on the release, as
   for the first copy. Under a `receiver` or `leader` receipt, it opens a row on the copy of the peer it first admitted
   the message from, or of the origin, when its current layout names next hops for it, whether or not the receipt counts
-  it. A recipient the receipt counts then repeats `accepted` while the row waits, so its parent keeps waiting on the
+  it. A recipient the receipt counts that delivered the message then repeats `accepted` while the row waits, so its parent keeps waiting on the
   hop; any other peer sends its own ACK again, and the row ends with that status (D1126, D1161,
   [`toALInboundOpenedHopsRow`](./control/to-al-inbound-widened-hops-row.ts)). A relay row's answer needs its own
   readiness already.
