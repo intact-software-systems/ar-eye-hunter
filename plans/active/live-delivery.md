@@ -315,12 +315,12 @@ Still to be asked, each when its slice has the evidence:
   written between a frozen process's resume and its fence is not refused.
 - **#1236, a relay that fails after its local send (D1142).** A copy the lane hands again after a
   failed currentness read or a failed publication is no longer written to the same connection
-  twice: the relay remembers the connection it wrote. Slice 1 removes the read after the send; the
-  publication after a stale socket's write stays until slice 3, so the memory and its tests
-  (`rtc-signaling-relay-copy-handed-again.test.ts`) stay with it. The slice that removes the last
-  await after a local write deletes the read and publication cases with it; the memory and the
-  case of a later handler that throws stay for as long as the lane can hand the relay a copy it
-  already wrote.
+  twice: the relay remembers the connection it wrote. Its tests are
+  `rtc-signaling-relay-copy-handed-again.test.ts`. Slice 1 removes the read after the send: it
+  moves the cases driven by a failing read to its own failure point or deletes them, and keeps the
+  publication cases and the case of a later handler that throws green. Slice 3 replaces the
+  publication and deletes its cases. The memory and the later-handler case stay for as long as the
+  lane can hand the relay a copy it already wrote.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
   to D1124 and D1132. D1142 is #1236's.
 

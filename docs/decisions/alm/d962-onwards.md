@@ -7195,11 +7195,12 @@ option texts were the drafted options with their costs. The shortened wording sh
   read; when the read throws, the failed copy is handed on again. Not covered: a partition where
   reads hang. No fix is prototyped. Live delivery slice 1 removes that read after the send, but it
   waits on #1224. When should this be fixed?"
-- Options: three, in the order shown: "Own PR now, test first (Recommended)" (a separate small
-  pull request: the red proof, then the fix at the level the evidence shows; the session prototypes
-  before building and brings the design back if it changes a contract; slice 1 later keeps the
-  proof green); "Let slice 1 remove it"; "State as a limit". The text of the other two options
-  beyond their labels is not recorded here.
+- Options: three, in the order shown: "Own PR now, test first (Recommended)"; "Let slice 1 remove
+  it"; "State as a limit". The picked option, as the coordinating session described it to the
+  implementing session, not the card's own text: a separate small pull request: the red proof, then
+  the fix at the level the evidence shows; the session prototypes before building and brings the
+  design back if it changes a contract; slice 1 later keeps the proof green. The text of the
+  options beyond their labels is not recorded here.
 - Decision: the maintainer, 2026-12-22: "Own PR now, test first (Recommended)". Not picked: "Let
   slice 1 remove it", "State as a limit". Worded by the implementing session, not said by the
   maintainer: the RTC signaling relay remembers which connection generation it wrote each signal
