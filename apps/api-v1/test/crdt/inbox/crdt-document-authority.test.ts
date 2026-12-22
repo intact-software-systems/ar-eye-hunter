@@ -1,6 +1,7 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
+import type { GroupMemberStatus } from '@shared/api/group-types.ts';
 import type { RallarCrdtDocumentRef } from '@shared/crdt/mod.ts';
 
 import { createApiCrdtDocumentAccessAuthorizer, createApiCrdtDocumentAuthorizer } from '../../../src/crdt/create-api-crdt-document-authorizer.ts';
@@ -273,4 +274,42 @@ test('room spectators may read CRDT but fresh mutation authority refuses their w
     assert.equal((await write(roomCommand, session)).allowed, true);
     role = 'spectator';
     assert.equal((await write(roomCommand, session)).allowed, false);
+});
+
+test('room write authority finds a self-registered member by client id and nobody by username', async () => {
+    const command = await appendCommand({
+        now: NOW,
+        commandId: 'self-registered-command',
+        updateId: 'self-registered-update',
+        actor: { actorId: 'client-1', principalId: 'alice', sessionId: 'session-1', serverId: 'server-1' }
+    });
+    const roomCommand = {
+        ...command,
+        document: ROOM_DOCUMENT,
+        responseAudience: { kind: 'room' as const, senderSessionId: 'session-1', topicId: 'room.crdt', contextId: 'group-1' }
+    };
+    const session = { clientId: 'client-1', username: 'alice', sessionId: 'session-1', expiresAtEpochMs: NOW + 1_000 };
+    const readAllowed = async (memberPrincipalId: string, status: GroupMemberStatus): Promise<boolean> => {
+        const authorize = createApiCrdtDocumentAuthorizer({
+            readGroupSnapshot: () =>
+                Promise.resolve({
+                    group: ROOM_DOCUMENT.roomRef!,
+                    members: [{ principalId: memberPrincipalId, status, role: 'member' }],
+                    activeSessions: [{
+                        principalId: memberPrincipalId,
+                        sessionId: 'session-1',
+                        status: 'active',
+                        expiresAtEpochMs: NOW + 1_000
+                    }]
+                }),
+            readClientSnapshot: () => Promise.resolve(undefined),
+            nowEpochMs: () => NOW
+        });
+        return (await authorize(roomCommand, session)).allowed;
+    };
+
+    assert.equal(await readAllowed('client-1', 'active'), true, 'the active member');
+    assert.equal(await readAllowed('client-1', 'removed'), false, 'a removed member');
+    assert.equal(await readAllowed('client-2', 'active'), false, 'an account that is not a member');
+    assert.equal(await readAllowed('alice', 'active'), false, 'an account with the client id of a member as its username');
 });

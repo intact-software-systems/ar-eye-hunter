@@ -1733,6 +1733,32 @@
       "description": "Pins the preActivationAppData gate: under blocked-until-active a room-scoped WS app-data send is NACKed unauthorized before activation and never reaches other members, then flows end to end once the manager activates the group."
     },
     {
+      "id": "api-v1-crdt-room-self-registered",
+      "recipe": "tests/api-v1/api-v1-crdt-room-self-registered.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-crdt-room-self-registered",
+      "requires": {
+        "livePreflight": {
+          "timeoutMs": 10000
+        },
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "Pins shared-document edits in a room for self-registered accounts, whose username differs from their client id: a member's edit is stored under the member and reaches another member live and on catch-up, while a member of another room, a non-member whose username is the member's client id, and a removed member are refused."
+    },
+    {
       "id": "api-v1-rtc-topology-convergence",
       "recipe": "tests/api-v1/api-v1-rtc-topology-convergence.json",
       "category": "api-v1-black-box",
