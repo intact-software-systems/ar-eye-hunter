@@ -7593,12 +7593,24 @@ option texts were the drafted options with their costs. The shortened wording sh
   - An API build from before the number cannot decode a ticket that carries it, so a rollback
     refuses the tickets then outstanding, which live 30 seconds.
 
-<!-- D1137 slice 2 -->
-
-- How a connection closes: to be written by the pull request's lead.
-
-<!-- /D1137 slice 2 -->
-
+- How a connection closes, chosen by the implementing sessions and not asked of the maintainer. A
+  close ends only the connection it names, so closes need no order against each other, and the
+  client-side close guard, which compared start times from process clocks, is gone. Two rows decide a
+  connect. The ticket row decides whether it can still open: the connect deletes that row in its own
+  transaction, so a repeated or late connect finds no ticket and ends `ticket-rejected`. The session
+  row decides which connection is newer. Only the upgrade route can end a connect whose outcome it
+  never saw; it sends an abandon that names the ticket. If the stored ticket, expired or not, is
+  still that ticket, the abandon deletes it, and only one of connect and abandon can commit.
+  Otherwise the abandon is an ordinary disconnect. A repeated ticket request can store the same
+  digest again, so both also compare the ticket's issue time.
+- Why not the number in the close guard, the holder record and the disconnect, as first planned: that
+  was built and measured. Real API processes on PostgreSQL left every disconnect queued at a normal
+  stop, and the new build refused all of them for their old shape, so users who did not return stayed
+  online. The design above keeps `main`'s shapes for disconnects and holder records; the same runs
+  then closed every session.
+- A connect queued by an older build has no issue time and is refused at the deploy. Its socket ended
+  with its process, and the runs left no session active. After a rollback, an older build cannot
+  decode a queued abandon or a new connect; read from the code, not run.
 - Code and tests: `packages/shared-server/rallar-system/client-state/mutation/compute/compute-client-session-connect.ts`,
   `packages/shared-server/rallar-system/client-state/inbox/client-state-inbox-computation.ts`,
   `apps/api-v1/prisma/migrations/20261222120000_trans_inbox_seq_single_value/`;
