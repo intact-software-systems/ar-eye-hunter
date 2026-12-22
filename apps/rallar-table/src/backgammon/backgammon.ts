@@ -1,6 +1,6 @@
 import { Either } from '@shared/resilience/Either.ts';
-import { rollDie } from '../dice.ts';
 import { backgammonGame } from '../games.ts';
+import { rollDie } from '../roll-die.ts';
 import type { Outcome, Seat, TableRules } from '../table-match.ts';
 import { bar, legalTurns, off, playStep, sameStep, type Action, type Position } from './legal-turns.ts';
 

@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 
-import { attachTables } from '../server/table-server.ts';
+import { attachTables } from '../server/attach-tables.ts';
 import { verifyPlayer, type VerifiedPlayer } from '../server/verify-player.ts';
 
 vi.mock('../server/verify-player.ts', () => ({ verifyPlayer: vi.fn() }));

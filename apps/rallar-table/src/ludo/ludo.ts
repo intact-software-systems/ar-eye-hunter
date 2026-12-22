@@ -1,8 +1,8 @@
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import { rollDie } from '../dice.ts';
 import { ludoGame } from '../party/games.ts';
 import type { PartyGame } from '../party/party-game.ts';
+import { rollDie } from '../roll-die.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
 
 interface Capture {

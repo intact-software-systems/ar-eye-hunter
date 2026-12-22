@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-import { attachTables } from './server/table-server.ts';
+import { attachTables } from './server/attach-tables.ts';
 const target = process.env.TABLE_API_TARGET ?? 'http://127.0.0.1:8080';
 export default defineConfig({
     plugins: [react(), {

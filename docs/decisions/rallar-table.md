@@ -163,7 +163,7 @@
   pits. An empty landing pit captures only with seeds opposite. The rules choose the next seat.
 - Reason: Reconnecting must preserve the dice. Only the match owner needs randomness, and
   the worker can evaluate legal choices independently. A Kalah bonus uses the same turn path.
-- Code and tests: `apps/rallar-table/src/dice.ts`, `apps/rallar-table/tests/backgammon.test.ts`,
+- Code and tests: `apps/rallar-table/src/roll-die.ts`, `apps/rallar-table/tests/backgammon.test.ts`,
   `apps/rallar-table/tests/mancala.test.ts`
 - Source: [Phase 2 games](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
 
