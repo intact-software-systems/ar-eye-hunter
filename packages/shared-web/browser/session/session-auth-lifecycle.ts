@@ -239,16 +239,17 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
         this.input.sessionDeliveries.beginSession(session);
         writeSession(session, session.guestRoom ? 'memory' : undefined);
         this.input.tabSession.pin(session);
-        // The login is in effect from here: an end of an earlier session that is still under way tells the app nothing.
+        // The login takes effect in this one turn, its notice included: an end of an earlier session that is still under
+        // way tells the app nothing from here on, and a stop, an end or a later login is told after it.
         this.loginGeneration += 1;
+        this.input.authRuntime.endedAuthSessionKeys().delete(toAuthSessionKey(session));
+        this.scheduleAuthExpiry(session);
+        this.emitAuthState('login', session);
         // The pin let go of this tab's hold, so the purge asks about the other tabs only. A failed purge or hold read
         // never fails the login; a failed close of the previous session's data scopes, above, does.
         for (const previousSession of previousSessions) {
             await this.deleteReplacedSessionALRuntimeEntries(previousSession, session);
         }
-        this.input.authRuntime.endedAuthSessionKeys().delete(toAuthSessionKey(session));
-        this.scheduleAuthExpiry(session);
-        this.emitAuthState('login', session);
     }
 
     /** A restore adopts the stored session only while the tab runs as none; a stopped tab stays stopped (D1135). */
