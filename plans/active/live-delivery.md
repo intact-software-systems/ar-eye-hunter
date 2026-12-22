@@ -8,9 +8,11 @@ wait for a worker, a session lookup or a reconnect.
 This is a design for implementation. It changes no running service, API, schema or default.
 The binding decisions cover [delivery](../../docs/decisions/alm/d962-onwards.md#d1121),
 [ownership](../../docs/decisions/alm/d962-onwards.md#d1122),
-[replica transport](../../docs/decisions/alm/d962-onwards.md#d1123) and
-[qualification](../../docs/decisions/alm/d962-onwards.md#d1124).
-The PR records delivery progress. [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194)
+[replica transport](../../docs/decisions/alm/d962-onwards.md#d1123),
+[qualification](../../docs/decisions/alm/d962-onwards.md#d1124) and
+[slice 1's lease reliance and reconnect bound](../../docs/decisions/alm/d962-onwards.md#d1132).
+[#1219](https://github.com/intact-software-systems/ar-eye-hunter/pull/1219) is the record of slice
+1's rulings and baseline. The implementation has its own pull request. [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194)
 holds the investigation. The diagnostic work landed on `main` in
 [#1208](https://github.com/intact-software-systems/ar-eye-hunter/pull/1208) on 2026-12-19.
 Reproduce measurements with those instruments present on both sides of a comparison, so
@@ -180,7 +182,8 @@ receipt and fan-out. Keep a cheap final local generation and eligibility check a
 1. **Startup.** Discover peers and build each view from authoritative snapshots. Subscribe and
    reconcile across the snapshot boundary so concurrent changes cannot be lost. Keep affected
    routes unavailable until coverage is known. Apply committed changes monotonically using the
-   existing generation comparator and authoritative revisions, never lexical ID or arrival order.
+   order of one session's connections that #1224 adds and authoritative revisions, never lexical
+   ID or arrival order. The existing generation comparator is wrong across processes.
 2. **Handover.** Serialize competing claims at the existing authority boundary. Mark the affected
    route uncertain. The predecessor stops accepting and delivering for the old generation before
    acknowledging that specific handover. A late close or stale acknowledgement cannot retire a
@@ -284,8 +287,10 @@ Ruled on 2026-12-21 from slice 1's measurements, quoted in
 Still to be asked, each when its slice has the evidence:
 
 1. Slices 1 to 3: their order. Slice 1's baseline found the cross-replica publication to be the
-   larger share of the worker's time (see "Baseline, recorded"); the question waits for repeated
-   runs of a slice 3 stand-in.
+   larger share of the worker's time (see "Baseline, recorded"). The question waits for repeated
+   runs of an experiment that replaces that publication with a direct link between the API
+   processes; #1219 has one run of it per group, which separates nothing. Slice 1's proof scenarios
+   do not wait for this question.
 2. Slice 2: the public result names, after the fit check against the existing send results.
 3. Slice 3: whether the replica lease may carry an internal address and incarnation. If that adds
    or widens a database write, it is put as the mutation doctrine requires, before any code.
@@ -298,11 +303,12 @@ Still to be asked, each when its slice has the evidence:
   Slice 1 is server-side and does not wait for it.
 - **The sender's slow resend** (branch `claude/alm-sender-resend`). The ALM work loop runs its
   claims one at a time (`packages/shared/alm/work/al-work-loop.ts`), which is the same shape as the
-  signaling worker here. Slice 1's baseline says whether one cause serves both.
+  signaling worker here. The recorded baseline does not answer whether one cause serves both: it measured the incoming
+  lane only.
 - **The lane.** A page that sends only unstored, unordered traffic must make no admission-store
   operation; the `volatile-default` cell checks it. Immediate delivery keeps that cell green.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
-  to D1124.
+  to D1124 and D1132.
 
 ## First two implementation slices
 
@@ -316,15 +322,17 @@ measure the same schedule with the worker's concurrency bounded above one, as an
 is not merged. The result does not reopen the decisions. It says how much of the queue age is the
 serial wait, and it is the comparison the replacement has to beat.
 
-**Baseline, recorded.** [#1219](https://github.com/intact-software-systems/ar-eye-hunter/pull/1219)
-holds the protocol, every run and the scripts. All runs were local: three API processes, PostgreSQL
-17, 75 agents. Nothing was hosted.
+**Baseline, recorded.** The description of
+[#1219](https://github.com/intact-software-systems/ar-eye-hunter/pull/1219) holds the protocol,
+every run and the scripts. None of it is in the repository. All runs were local, on one machine:
+three API processes, PostgreSQL 17, 75 agents. Nothing was hosted, and no run was repeated on
+another machine.
 
 - The serial worker is busy almost only with relays: 92 to 95 % of its signal batch time in nine
   natural runs. The local send with its currentness read is 21 to 33 % of that time, 64 to 86 ms
   mean per local signal. The cross-replica publication is 60 to 73 %. So slice 1's target is the
-  local relay alone, and queue age stays bound by the publication until slice 3.
-- Identical runs differ by −13 % to +24 % in mean queue age. No smaller difference is read.
+  local relay alone, and queue age stays limited by the publication until slice 3.
+- Identical runs differ by −13 % to +24 % in mean queue age. Differences inside that range are not interpreted.
 - Worker concurrency of 4 (unmerged experiment): mean queue age 3,006 ± 360 ms against
   4,421 ± 696 ms, three runs each, and each relay took about 2.3 times as long. Most of the serial
   wait turned into waiting for the API's 5-connection database pool.
@@ -337,23 +345,24 @@ holds the protocol, every run and the scripts. All runs were local: three API pr
   its lease is seen lapsed 111.0 s after renewals are withheld, 113.5 to 121.0 s after a kill and
   120.9 s after a freeze. Ruled in D1132.
 
-**What the implementation waits for.** Two findings of the design are separate work, and the view
-is built on both rather than repeating either:
+**What the implementation waits for.** Two findings of the design are separate work, and the
+ownership view is built on both rather than repeating either:
 
 - The order of one session's connections across processes
   ([#1224](https://github.com/intact-software-systems/ar-eye-hunter/pull/1224)). The existing
-  generation comparator orders by each process's own clock, and unit tests show it wrong across
-  processes. The view applies changes by that order, so it needs the order fixed first.
+  generation comparator orders by each process's own clock, and unit tests in #1224 show it wrong
+  across processes. The view applies changes by that order, so it needs the order fixed first.
 - A fenced process must be silent
   ([#1225](https://github.com/intact-software-systems/ar-eye-hunter/pull/1225)). A process resumed
   past its lease wrote frames to its old sockets after fencing itself. Safe expiry may activate a
   successor only once that is closed.
 
-Ruled on 2026-12-22, the maintainer's words: "1219 option B2". #1219 lands as the record: this
-plan, D1132 and the baseline. The implementation has its own pull request. It starts with the
-three-process proof scenarios the harness lacks (simultaneous reconnect, delayed close, reordered
-notices), so they fail for the right reason until the view arrives. The view is not built before
-#1224's order value and #1225's lease-loss order are on `main`.
+Ruled on 2026-12-22, the maintainer's words: "1219 option B2". Option B2, as it was put: #1219
+lands as the record it is (this plan, D1132 and the baseline), and the three-process proof
+scenarios start on a separate branch as the first commit of the implementation pull request, "so
+they exist and fail for the right reason when the view arrives". The question and all four options
+are in #1219's description. The view itself is not built before the order of connections that
+#1224 adds and the close-before-queue-work sequence that #1225 adds are on `main`.
 
 Start with the [stale-socket regression](../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-cluster-delivery.test.ts),
 the [authorized socket registry](../../apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts)
@@ -371,8 +380,8 @@ receipt, no database lookup during resolution and eventual recovery after reconc
 Count drops while uncertain. Stop if safe expiry or authority freshness cannot be established.
 
 Done when the baseline is recorded, the properties above hold in tests that fail without the
-view, the reconnect delay is measured in the three cases and its bound is ruled, and the
-medium-scale PostgreSQL gate and topology replay pass unweakened.
+view, the reconnect delay is measured in the three cases and its bound is ruled, #1224 and
+#1225 are on `main`, and the medium-scale PostgreSQL gate and topology replay pass unweakened.
 
 ### 2. Prove immediate WebSocket unicast with ICE on one replica
 
@@ -469,6 +478,6 @@ For 75 agents require 75 connected under the healthy qualification workload.
 proven. Delete dead code, configuration, tests and documentation. Keep independent durable
 contracts and both operator-selectable replica transports. No migration, compatibility shim,
 temporary switch or parallel live implementation. Verify peer compatibility before activation.
-Use coordinated deployment and restore the previous revision as a unit if necessary. Keep
-the long lease reconnect-delay question separate. Delete this plan in the PR completing its
+Use coordinated deployment and restore the previous revision as a unit if necessary. The
+reconnect delay under a frozen or dead owner is ruled (D1132); cutover does not reopen it. Delete this plan in the PR completing its
 outcomes, retaining the decisions in the permanent record.

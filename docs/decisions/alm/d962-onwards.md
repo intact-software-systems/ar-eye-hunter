@@ -7059,12 +7059,10 @@ option texts were the drafted options with their costs. The shortened wording sh
   - Each server already renews the lease. The renewal is a database write that exists today outside AppInbox
     (`update:rtc_topology_delivery_stream`, recorded in `docs/app-inbox-direct-write-registry.md`). Fencing gives it a
     second job with no new row or column.
-  - A healthy old server confirms at once, measured usable in 65 to 71 ms. Only a browser whose old server froze or died
-    waits for the lease to run out: lapse seen at 111.0 s with renewals withheld, 113.5 to 121.0 s when the server was
-    killed, and 120.9 s when it was frozen; the configured worst case is 121 s. How often a server freezes or dies is not
-    measured.
-- Code and tests: none yet. Slice 1 is designed, not built. Its design leans on the rulings for #1224 ("Per-session
-  counter (Recommended)") and #1225 ("Both checks (Recommended)") rather than duplicating them.
+  - A healthy old server confirms at once, measured usable in 65 to 71 ms. If the old server froze or died, the only
+    proof is its lease running out. How often a server freezes or dies is not measured.
+  - The text of each option beyond its label is not recorded here.
+- Code and tests: none. `plans/active/live-delivery.md`.
 - Source: the maintainer in person, 2026-12-21, by question cards of the coordinating session, relayed by it; #1219.
 
 > Live delivery, lease reliance. Each server process already renews a 2-minute ownership lease in the database every
