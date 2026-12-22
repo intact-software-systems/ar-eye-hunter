@@ -23,6 +23,7 @@ import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-se
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
+import type { WsServerInboundConnectionScopeProof } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
 import {
     createDefaultWsQueueBoxServerService,
@@ -245,6 +246,29 @@ describe('Rallar server WS fanout carriers', () => {
     );
 });
 
+describe('a principal broadcast without the notice transport', () => {
+    it.each([
+        { proof: 'a current sign-in of the principal', authenticated: { principalId: 'owner' }, received: 1 },
+        { proof: 'an expired sign-in', authenticated: { principalId: 'owner', expiresAtEpochMs: 1 }, received: 0 },
+        { proof: 'the sign-in of another principal', authenticated: { principalId: 'other' }, received: 0 },
+        {
+            proof: 'a sign-in to another application',
+            authenticated: { principalId: 'owner', scope: { ...SCOPE, applicationId: 'app-2' } },
+            received: 0
+        }
+    ])('reaches a resolved session whose socket holds $proof $received times', async ({ authenticated, received }) => {
+        const fixture = createCarrierFixture(false, undefined, authenticated);
+        const message: ALMessage = {
+            ...createRoomBroadcast('server-1', 'principal-live', QOS_CASES[0]),
+            targets: { mode: 'broadcast', scope: 'principal', principalRef: { ...SCOPE, principalId: 'owner' } }
+        };
+
+        await fixture.router.publish({ message, fanout: 'live-only' });
+
+        expect(readReceivedMsgIds(fixture.receiver)).toHaveLength(received);
+    });
+});
+
 describe('a keyed server publication without a sequence', () => {
     it.each(
         [
@@ -293,7 +317,8 @@ describe('a keyed server publication without a sequence', () => {
 
 function createCarrierFixture(
     cluster: boolean,
-    defaultFanout?: RallarServerWsFanout
+    defaultFanout?: RallarServerWsFanout,
+    authenticated: Partial<WsServerInboundConnectionScopeProof> = {}
 ): CarrierFixture {
     const socketServer = new JsonWebSocketServer();
     const receiver = new TestWebSocket('ws://receiver');
@@ -303,7 +328,7 @@ function createCarrierFixture(
         decodePrepared: decodeWsQueueBoxServerPreparedMessage
     });
     const recording = createRecordingLiveWsPublication();
-    const router = new RallarServerWsRouter(createCarrierService(socketServer, outboundStores), {
+    const router = new RallarServerWsRouter(createCarrierService(socketServer, outboundStores, authenticated), {
         grantedTopics: new WsGrantedTopicSet(),
         defaultFanout,
         readServerPublishAudience: async ({ message }) =>
@@ -320,7 +345,8 @@ function createCarrierFixture(
 
 function createCarrierService(
     socketServer: JsonWebSocketServer,
-    outboundStores: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>
+    outboundStores: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>,
+    authenticated: Partial<WsServerInboundConnectionScopeProof> = {}
 ): WsQueueBoxServerService {
     const service = createDefaultWsQueueBoxServerService({
         inboundVolatileStores: undefined,
@@ -330,7 +356,7 @@ function createCarrierService(
         name: 'server-1',
         readAuthenticatedConnectionScope: (connection) =>
             socketServer.connections.get(connection.id) === connection
-                ? { scope: SCOPE, expiresAtEpochMs: Number.MAX_SAFE_INTEGER }
+                ? { scope: SCOPE, expiresAtEpochMs: Number.MAX_SAFE_INTEGER, ...authenticated }
                 : undefined,
         targetResolver: {
             requiresFrozenAudience: () => false,

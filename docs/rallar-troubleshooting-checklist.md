@@ -194,8 +194,8 @@ Use this checklist when Rallar behavior is surprising in a browser or server int
   from the latest migration or in-memory schema.
 - Raw blobs are stored outside CRDT updates; operation values contain JSON
   metadata or attachment references only.
-- Principal live fanout is not expected to work; principal documents need the
-  durable append/catch-up path.
+- A principal document's live updates and peer frames reach only the principal's
+  own live sessions; the durable append/catch-up path repairs what they miss.
 
 ## Server Middleware
 

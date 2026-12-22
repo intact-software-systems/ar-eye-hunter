@@ -1,6 +1,7 @@
 import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALSequenceMintTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { hasALDeliveryDurableWork } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { ClientPrincipalRef } from '@shared/api/client-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -181,6 +182,7 @@ async function publishRallarServerWsFanout(
         }
         case 'live-only': {
             const groupRef = readALTargetGroupRef(input.message);
+            const principalRef = readPrincipalAudienceRef(input.message);
             const recipientSessionIds = input.audience === undefined ? undefined : resolveAuthorizedRoomSessionIds({
                 message: input.message,
                 audience: input.audience,
@@ -198,9 +200,10 @@ async function publishRallarServerWsFanout(
                     : undefined,
                 requireAuthenticatedRecipient: input.topic.participation === 'server' || undefined,
                 inboundScope: input.inboundScope,
-                recipientScope: input.audience && groupRef
+                recipientScope: principalRef ?? (input.audience && groupRef
                     ? { applicationId: groupRef.applicationId, workspaceId: groupRef.workspaceId }
-                    : undefined
+                    : undefined),
+                recipientPrincipalId: principalRef?.principalId
             });
             if (result.status === 'no-recipients') {
                 console.warn(`Rallar server WS topic had no recipients: ${input.message.route.topicId}`);
@@ -213,6 +216,14 @@ async function publishRallarServerWsFanout(
             return toRallarServerWsLivePublishResult(input.message, input.fanout, result);
         }
     }
+}
+
+/** The principal a broadcast names as its whole audience; a room it names as well owns the audience instead. */
+function readPrincipalAudienceRef(message: ALMessage): ClientPrincipalRef | undefined {
+    const targets = message.targets;
+    return targets?.mode === 'broadcast' && targets.scope === 'principal' && targets.groupRef === undefined
+        ? targets.principalRef
+        : undefined;
 }
 
 /**

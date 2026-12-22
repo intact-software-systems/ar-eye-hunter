@@ -100,7 +100,7 @@ function validateLiveDocumentScope(
             path: '$.document.scope',
             code: 'unsupported-live-document-scope',
             message:
-                'app.crdt principal live messages require durable AppInbox mutation ingress and document authorization.'
+                'app.crdt principal live messages require durable AppInbox mutation ingress, and peer frames also authorizeDocument and readSenderPrincipalId.'
         });
         return issues;
     }

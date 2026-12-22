@@ -146,7 +146,7 @@ function createRallarCrdtTopicDefinition(
     };
 }
 
-/** A principal document's peer frames go to its principal's sessions, who must be the sender. */
+/** A principal document's peer frames go to its principal's sessions; the topic admits them from that principal alone. */
 function createPrincipalPeerRelayRule(
     kind: typeof PEER_ENVELOPE_KINDS[number],
     options: RallarCrdtServerTopicBridgeOptions
@@ -274,7 +274,7 @@ async function authorizeAcceptedEnvelope(input: AuthorizeAcceptedEnvelopeInput):
         return false;
     }
 
-    return await Promise.resolve(
+    const documentAuthorized = await Promise.resolve(
         input.options.authorizeDocument?.({
             kind: input.kind,
             document,
@@ -283,6 +283,14 @@ async function authorizeAcceptedEnvelope(input: AuthorizeAcceptedEnvelopeInput):
             raw: accepted.raw
         }) ?? true
     );
+    if (!documentAuthorized || document.scope !== 'principal' || !isPeerEnvelopeKind(input.kind)) {
+        return documentAuthorized;
+    }
+    return await input.options.readSenderPrincipalId?.(accepted.trusted) === document.principalId;
+}
+
+function isPeerEnvelopeKind(kind: RallarCrdtServerEnvelopeKind): boolean {
+    return PEER_ENVELOPE_KINDS.some((peerKind) => peerKind === kind);
 }
 
 function toAcceptedEnvelope<K extends RallarCrdtServerEnvelopeKind>(

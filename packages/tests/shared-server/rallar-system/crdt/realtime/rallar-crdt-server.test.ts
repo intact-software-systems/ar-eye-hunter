@@ -595,7 +595,7 @@ describe('installRallarCrdtWsTopics', () => {
 
     it('relays no peer frame of a principal document whose principal is not the sender, whatever authorizeDocument answers', async () => {
         const recording = createRecordingLiveWsPublication();
-        const { router } = createRouter({
+        const { router, socket } = createRouter({
             livePublication: { ...recording.livePublication, readPrincipalSessionIds: () => Promise.resolve(['any-session']) }
         });
         installRallarCrdtWsTopics(router, {
@@ -605,9 +605,9 @@ describe('installRallarCrdtWsTopics', () => {
             readSenderPrincipalId: () => Promise.resolve('principal-2')
         });
 
-        await expect(router.route(createPeerFrame(RALLAR_CRDT_SYNC_REQUEST_TYPE_ID, principalDocumentRef), PEER_SOURCE))
-            .rejects.toThrow('not its sender');
+        await router.route(createPeerFrame(RALLAR_CRDT_SYNC_REQUEST_TYPE_ID, principalDocumentRef), PEER_SOURCE);
 
+        expect(socket.sent.map((sent) => JSON.parse(sent.data.payload.resource))).toMatchObject([{ reason: 'unauthorized' }]);
         expect(recording.notices).toEqual([]);
     });
 
