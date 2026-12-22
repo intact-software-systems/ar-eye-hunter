@@ -11,7 +11,6 @@ import { decodeJsonWireText, type JsonWireValue } from '@shared-server/rallar-sy
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import { BrowserOwnWsConnectionGeneration } from '@shared-web/browser/connection/browser-own-ws-connection-generation.ts';
 import { initHeartbeat, stopHeartbeat } from '@shared-web/browser/session/browser-session-heartbeat.ts';
-import { BROWSER_STATE_CACHE_TTL_MS } from '@shared-web/browser/state-cache/initialise-browser-cache-repositories.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
@@ -566,13 +565,15 @@ describe('heartbeat group recovery', () => {
         expect(groupSnapshots.findGroupStateSnapshotByRef(server.groups[0].group)).toBe(recovered);
     });
 
-    it('drops a room removed between recovery and renewal at the next room list, without rejoining it', async () => {
+    it('keeps a room removed between recovery and renewal until the next room list, which drops it', async () => {
         const server = new HeartbeatServer();
         const joined = server.groups[0];
+        const readCached = () => groupSnapshots.findGroupStateSnapshotByRef(joined.group);
+        const nextList = Promise.withResolvers<Response>();
         server.readGroups = () => {
-            const listed = Response.json(server.groups);
             server.groups = [];
-            return listed;
+            server.readGroups = () => nextList.promise;
+            return Response.json([joined]);
         };
         server.install();
         await initHeartbeat(client, { ...serverTime, publicationKey: null, authSession: session, scope });
@@ -580,9 +581,17 @@ describe('heartbeat group recovery', () => {
         expect(server.requests.filter((request) => request.path.includes('/groups/private-room/sessions/')))
             .toHaveLength(1);
 
-        await vi.advanceTimersByTimeAsync(BROWSER_STATE_CACHE_TTL_MS * 2);
+        const countLists = () => server.requests.filter((request) => request.method === 'GET').length;
+        for (let second = 0; countLists() < 2 && second < 120; second += 1) {
+            await vi.advanceTimersByTimeAsync(1_000);
+        }
+        // Still cached when the list is asked for, so its answer drops the room and not the cache's own expiry.
+        expect(countLists()).toBe(2);
+        expect(readCached()).toBeDefined();
+        nextList.resolve(Response.json([]));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(readCached()).toBeUndefined();
         expect(server.requests.filter((request) => request.method === 'PUT')).toEqual([]);
-        expect(groupSnapshots.findGroupStateSnapshotByRef(joined.group)).toBeUndefined();
     });
 
     it('stops and invalidates authentication on a recovery 401', async () => {
