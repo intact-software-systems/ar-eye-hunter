@@ -461,7 +461,7 @@ export class WorkshopConnection {
         });
     }
 
-    /** Queues another player's edit or the seat's own upkeep, whose failure nobody else tells the player. */
+    /** Queues another player's edit or the seat's own upkeep, and tells the player of its failure. */
     private enqueue<T>(operation: () => Promise<T>): Promise<T> {
         const queued = this.queue(operation);
         queued.catch((error) => this.showProblem(toError(error).message, undefined, false));

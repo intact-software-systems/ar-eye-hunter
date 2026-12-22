@@ -15,7 +15,7 @@ export namespace WorkshopRole {
         readonly strokes: readonly DrawingStroke[];
     }
 
-    /** Runs one operation after every operation queued before it; a thrown failure is reported, not rethrown to the queue. */
+    /** Runs one operation after every operation queued before it; a failure rejects its own promise and leaves the queue running. */
     export type Enqueue = <T>(operation: () => Promise<T>) => Promise<T>;
 
     /** The drawing a reconnect restored for this appointment and the join that reconnect announced. */
