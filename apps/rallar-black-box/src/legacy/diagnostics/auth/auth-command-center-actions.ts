@@ -10,7 +10,6 @@ import { rallarBlackBoxRuntimeStore } from '../../../runtime-store.ts';
 import { loadBrowserRallarFacade } from '../../rallar/load-browser-rallar-facade.ts';
 import { recordValue } from '../../shared/record-value.ts';
 import { writeTextToClipboard } from '../../shared/write-text-to-clipboard.ts';
-import { readCurrentAuthSession } from '../../shell/read-current-auth-session.ts';
 import type { AuthCommandCenterTicket } from '../shared/auth-command-center-ticket.ts';
 import { toRestActionLogEntry, type CommandCenterRestActionLog } from '../shared/to-rest-action-log-entry.ts';
 import type { AuthCommandCenterOperations } from './auth-command-center-contracts.ts';
@@ -63,8 +62,9 @@ export class AuthCommandCenterActions implements AuthCommandCenterOperations {
     readonly registerAndLogin = (): Promise<void> =>
         this.authenticate({ label: 'Register and login', register: true, status: 201 });
 
-    readonly restore = (): void => {
-        const restored = readCurrentAuthSession();
+    /** Restores the session the tab runs as, read through its facade; the stored key may be another tab's (D1135). */
+    readonly restore = async (): Promise<void> => {
+        const restored = (await loadBrowserRallarFacade()).auth.restore();
         this.input.onAuthenticated(restored);
         if (!restored) {
             this.input.setLocalError('No restorable browser auth session was found.');

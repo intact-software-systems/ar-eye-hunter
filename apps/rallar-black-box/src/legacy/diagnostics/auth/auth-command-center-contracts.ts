@@ -44,7 +44,7 @@ export interface AuthCommandCenterActivity {
 export interface AuthCommandCenterOperations {
     login(): Promise<void>;
     registerAndLogin(): Promise<void>;
-    restore(): void;
+    restore(): Promise<void>;
     clearLocal(): Promise<void>;
     createWsTicket(): Promise<void>;
     negativeWsTicket(): Promise<void>;

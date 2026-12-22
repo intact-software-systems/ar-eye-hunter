@@ -2,6 +2,7 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { activateRallarBlackBoxAgentSession } from './app/activate-rallar-black-box-agent-session.ts';
 import { isOperatorReloadSafePoint } from './app/is-operator-reload-safe-point.ts';
+import { logoutRallarBlackBoxSession } from './app/logout-rallar-black-box-session.ts';
 import {
     captureInitialRecipeConsoleControlCredentialPolicy,
     scrubCurrentRecipeConsoleUrlBeforeLoad
@@ -176,18 +177,12 @@ export default function App() {
         try {
             const facade = await loadBrowserRallarFacade();
             facade.configure({ apiBaseUrl: bootstrap.apiBaseUrl });
-            try {
-                await facade.disconnect();
-            }
-            finally {
-                await facade.auth.logout();
-            }
+            await logoutRallarBlackBoxSession(facade, setAuthSession);
         }
         catch (error) {
             setAuthError(authErrorMessage(error));
         }
         finally {
-            setAuthSession(readCurrentAuthSession());
             setAuthBusy(false);
         }
     };

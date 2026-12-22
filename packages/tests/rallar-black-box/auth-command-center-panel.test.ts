@@ -19,14 +19,11 @@ interface RecordedRequest {
 
 const bootstrapPatches = vi.hoisted(() => [] as Array<Record<string, string | boolean | undefined>>);
 const loadFacade = vi.hoisted(() => vi.fn());
-const restorableSession = vi.hoisted(() => ({ current: undefined as AuthSession | undefined }));
+const tabSession = vi.hoisted(() => ({ current: undefined as AuthSession | undefined }));
 vi.mock('../../../apps/rallar-black-box/src/runtime-store.ts', () => ({
     rallarBlackBoxRuntimeStore: { updateBootstrapConfig: (patch: Record<string, string | boolean | undefined>) => bootstrapPatches.push(patch) }
 }));
 vi.mock('../../../apps/rallar-black-box/src/legacy/rallar/load-browser-rallar-facade.ts', () => ({ loadBrowserRallarFacade: loadFacade }));
-vi.mock('../../../apps/rallar-black-box/src/legacy/shell/read-current-auth-session.ts', () => ({
-    readCurrentAuthSession: () => restorableSession.current
-}));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean; }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const state: RallarBlackBoxTestState = {
@@ -129,7 +126,7 @@ describe('auth command-center panel preservation', () => {
         bootstrapPatches.length = 0;
         logouts = 0;
         loginFailure = undefined;
-        restorableSession.current = undefined;
+        tabSession.current = undefined;
         const storedSessions = new Map<string, string>();
         vi.stubGlobal('localStorage', {
             getItem: (key: string) => storedSessions.get(key) ?? null,
@@ -155,7 +152,8 @@ describe('auth command-center panel preservation', () => {
                 },
                 endLocalSession: async () => {
                     logins.push('end local session');
-                }
+                },
+                restore: () => tabSession.current
             }
         });
         vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
@@ -303,7 +301,7 @@ describe('auth command-center panel preservation', () => {
         await render();
         await click('Restore session');
         const missing = container.querySelector('.workbench-error')?.textContent;
-        restorableSession.current = { ...authSession, sessionId: 'restored-session' };
+        tabSession.current = { ...authSession, sessionId: 'restored-session' };
         await click('Restore session');
         await click('Clear local session');
         await click('Logout');
@@ -315,6 +313,20 @@ describe('auth command-center panel preservation', () => {
             logouts: 1,
             patches: 1
         });
+    });
+
+    // D1135: a tab another tab's login stopped runs as none; the session the origin stores is the other tab's.
+    it('restores no session in a tab that runs as none, whatever session the origin stores', async () => {
+        localStorage.setItem('auth.session', JSON.stringify({ ...authSession, sessionId: 'other-tab-session' }));
+        await render();
+
+        await click('Restore session');
+
+        expect({
+            error: container.querySelector('.workbench-error')?.textContent,
+            authenticated,
+            patches: bootstrapPatches.length
+        }).toEqual({ error: 'No restorable browser auth session was found.', authenticated: [undefined], patches: 0 });
     });
 
     // D1135: the tab ends its own session through its facade; a write to the stored key would read as another tab's.

@@ -76,7 +76,7 @@ function AuthActionButtons({ model, authSession, onLogout }: AuthActionButtonsPr
     const buttons: readonly AuthActionButton[] = [
         { label: 'Login', disabled: busy, onClick: () => void model.login() },
         { label: 'Register and login', disabled: busy, onClick: () => void model.registerAndLogin() },
-        { label: 'Restore session', disabled: busy, onClick: model.restore },
+        { label: 'Restore session', disabled: busy, onClick: () => void model.restore() },
         { label: 'Logout', disabled: busy || !authSession, onClick: () => void onLogout() },
         { label: 'Clear local session', disabled: busy, onClick: () => void model.clearLocal() },
         { label: 'Create WS ticket', disabled: busy || !authSession, onClick: () => void model.createWsTicket() },
