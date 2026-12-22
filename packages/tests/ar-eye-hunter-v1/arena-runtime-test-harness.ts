@@ -4,6 +4,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { expect, vi } from 'vitest';
 
+import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type {
     RallarAuthState,
     RallarDirectorStatus,
@@ -42,6 +43,7 @@ export const session: AuthSession = {
 export const arenaRoomRef: GroupRef = { applicationId: 'ar-eye-hunter', workspaceId: 'players', groupId: 'arena-1' };
 
 let authListeners = new AsyncNotifications<RallarAuthState>();
+let socketListeners = new AsyncNotifications<RallarWsLifecycleEvent>();
 const unsubscribe = vi.fn();
 const mockMatch = vi.hoisted(() => ({
     stop: vi.fn(),
@@ -134,7 +136,7 @@ const mockRallar = vi.hoisted(() => ({
         diagnostics: vi.fn()
     },
     ws: {
-        onLifecycle: () => () => undefined,
+        onLifecycle: vi.fn<RallarFacade['ws']['onLifecycle']>(),
         status: vi.fn()
     },
     subscriptions: vi.fn()
@@ -278,6 +280,13 @@ export async function emitAuthState(state: RallarAuthState): Promise<void> {
     });
 }
 
+/** What the page's socket reports to the app, as `rallar.ws.onLifecycle` passes it on. */
+export async function emitSocketLifecycle(event: Pick<RallarWsLifecycleEvent, 'kind' | 'reason'>): Promise<void> {
+    await act(async () => {
+        await socketListeners.publishSequential({ ...event, status: mockRallar.ws.status(), atEpochMs: Date.now() });
+    });
+}
+
 /**
  * Every other player in the room's presence answers the page's latest director offer holding none of the room's
  * arena, so a page that became the director stops holding its arena back at its next read (`ArenaDirectorStateRecovery`).
@@ -416,6 +425,8 @@ function resetArenaRealtimeFixture(): void {
 }
 
 function resetArenaDiagnosticsFixture(): void {
+    socketListeners = new AsyncNotifications<RallarWsLifecycleEvent>();
+    mockRallar.ws.onLifecycle.mockImplementation((listener) => socketListeners.subscribe(listener).unsubscribe);
     mockRallar.ws.status.mockReturnValue({
         connectState: 'connected',
         readyState: 'open',

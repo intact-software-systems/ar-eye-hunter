@@ -35,6 +35,7 @@ interface ArenaConnectionViewInput {
     readonly connectionActions: ReturnType<typeof useArenaConnectionActions>;
     readonly gameActions: ReturnType<typeof useArenaGameActions>;
     readonly handOverDirector: ArenaConnection['handOverDirector'];
+    readonly reconnect: ArenaConnection['reconnect'];
 }
 
 export type {
@@ -72,7 +73,7 @@ export function useRallarArena(): ArenaConnection {
         transport,
         casual: tournament.mode === 'casual'
     });
-    const connect = useArenaConnectionLifecycle(state, { attemptDirectorAppointment, isDirectorAway });
+    const { connect, reconnect } = useArenaConnectionLifecycle(state, { attemptDirectorAppointment, isDirectorAway });
     useArenaAiDirectorLifecycle({
         nowMs: Date.now,
         arenaMatchRef: state.arenaMatchRef,
@@ -102,7 +103,8 @@ export function useRallarArena(): ArenaConnection {
         connectionActions,
         gameActions,
         tournament,
-        handOverDirector
+        handOverDirector,
+        reconnect
     });
 }
 
@@ -202,7 +204,7 @@ function useArenaConnectionLifecycle(
     state: ReturnType<typeof useArenaRuntimeState>,
     director: Pick<ReturnType<typeof useArenaMatchLifecycles>, 'attemptDirectorAppointment' | 'isDirectorAway'>
 ) {
-    const { connect } = useArenaConnectionSessionLifecycle({
+    return useArenaConnectionSessionLifecycle({
         attemptDirectorAppointment: director.attemptDirectorAppointment,
         isDirectorAway: director.isDirectorAway,
         directorAttemptRef: state.directorAttemptRef,
@@ -223,7 +225,6 @@ function useArenaConnectionLifecycle(
         setRooms: state.setRooms,
         setSession: state.setSession
     });
-    return connect;
 }
 
 interface ArenaMatchLifecyclesInput {
@@ -288,7 +289,7 @@ function useArenaMatchLifecycles({ state, messages, transport, casual }: ArenaMa
 
 function useArenaConnectionActions(
     state: ReturnType<typeof useArenaRuntimeState>,
-    connect: ReturnType<typeof useArenaConnectionLifecycle>,
+    connect: ReturnType<typeof useArenaConnectionLifecycle>['connect'],
     attemptDirectorAppointment: ReturnType<typeof useArenaMatchLifecycles>['attemptDirectorAppointment']
 ) {
     const sessionActions = useArenaSessionActions({
@@ -382,7 +383,8 @@ function useArenaGameActions(
 }
 
 function toArenaConnectionView(input: ArenaConnectionViewInput): ArenaConnection {
-    const { state, matchDelivery, presence, connectionActions, gameActions, tournament, handOverDirector } = input;
+    const { state, matchDelivery, presence, connectionActions, gameActions, tournament, handOverDirector, reconnect } =
+        input;
     return {
         tournament,
         session: state.session,
@@ -427,6 +429,7 @@ function toArenaConnectionView(input: ArenaConnectionViewInput): ArenaConnection
         ...connectionActions.sessionActions,
         ...connectionActions.diagnosticActions,
         handOverDirector,
+        reconnect,
         dismissPresenceNotice: presence.dismissPresenceNotice,
         ...gameActions.presenceActions,
         ...gameActions.combatActions,

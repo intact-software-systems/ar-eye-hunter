@@ -109,7 +109,8 @@ export default defineConfig({
                 '**/scheduled-sessions.spec.ts',
                 '**/friends.spec.ts',
                 '**/matchmaking.spec.ts',
-                '**/tournaments.spec.ts'
+                '**/tournaments.spec.ts',
+                '**/connection-end.spec.ts'
             ],
             use: desktopChromium
         },

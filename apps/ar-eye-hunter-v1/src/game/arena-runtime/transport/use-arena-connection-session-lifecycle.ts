@@ -13,10 +13,12 @@ import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { RemotePlayer } from '../../arena-contracts.ts';
 import { ARENA_RALLAR_GAME_DATA_CHANNEL_LANES } from '../../rallar-game-match-adapter.ts';
 import type {
+    ArenaConnectionEnd,
     ArenaConnectionState,
     DirectorAttemptSource,
     DirectorAttemptState
 } from '../arena-connection-contracts.ts';
+import { toArenaConnectionEnd } from '../arena-connection-end.ts';
 import { isArenaPlayerSession, isCurrentArenaSpectator } from '../arena-participation.ts';
 import { arenaRecentRooms, arenaRoomEntry } from '../arena-room-entry.ts';
 
@@ -44,16 +46,28 @@ interface ArenaConnectionSessionLifecycleInput {
 
 interface ArenaConnectionSessionActions {
     connect(): Promise<void>;
+    reconnect(): Promise<void>;
 }
 
 export function useArenaConnectionSessionLifecycle(
     input: ArenaConnectionSessionLifecycleInput
 ): ArenaConnectionSessionActions {
-    const connect = useCallback(() => connectArenaSession(input), [
+    const connectionInputs = [
         input.bumpNetworkGeneration,
         input.currentNetworkSignal,
         input.isCurrentNetworkGeneration
-    ]);
+    ];
+    const connect = useCallback(() => connectArenaSession(input, 'error'), connectionInputs);
+    // A failed reconnect leaves the tab ended, so its player can ask again.
+    const reconnect = useCallback(() => connectArenaSession(input, 'lost'), connectionInputs);
+    // Declared before the effect that connects, so an end of the first connection is heard.
+    useEffect(() =>
+        rallar.ws.onLifecycle((event) => {
+            const end = toArenaConnectionEnd(event);
+            if (end) {
+                endArenaConnection(input, end);
+            }
+        }, { emitCurrent: false }), [input.bumpNetworkGeneration, input.clearRoomScopedArenaState]);
     useEffect(() => {
         void connect();
         const unsubscribe = rallar.auth.onChange((state) => {
@@ -83,10 +97,29 @@ export function useArenaConnectionSessionLifecycle(
             }
         });
     }, [input.connectionState]);
-    return { connect };
+    return { connect, reconnect };
 }
 
-async function connectArenaSession(input: ArenaConnectionSessionLifecycleInput): Promise<void> {
+/**
+ * Leaves the arena on screen as well as on the wire. Room entry stops, so its next start reads the tab's saved arena
+ * and enters it, as a page load does; the generation ends a connect still running, whose failure this end explains.
+ */
+function endArenaConnection(input: ArenaConnectionSessionLifecycleInput, end: ArenaConnectionEnd): void {
+    input.bumpNetworkGeneration();
+    arenaRoomEntry.stop();
+    void arenaRecentRooms.stop();
+    input.roomIdRef.current = undefined;
+    input.setRoomId(undefined);
+    input.clearRoomScopedArenaState();
+    input.setDirectorStatus(rallar.director.status(undefined));
+    input.setError(undefined);
+    input.setConnectionState(end);
+}
+
+async function connectArenaSession(
+    input: ArenaConnectionSessionLifecycleInput,
+    failureState: 'error' | 'lost'
+): Promise<void> {
     const destination = arenaRoomEntry.start();
     void arenaRecentRooms.start();
     const generation = input.bumpNetworkGeneration();
@@ -123,7 +156,7 @@ async function connectArenaSession(input: ArenaConnectionSessionLifecycleInput):
         if (!input.isCurrentNetworkGeneration(generation) || signal.aborted) {
             return;
         }
-        input.setConnectionState('error');
+        input.setConnectionState(failureState);
         input.setError(err instanceof Error ? err.message : String(err));
     }
 }

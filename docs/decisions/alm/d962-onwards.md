@@ -7485,3 +7485,38 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: none.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1231.
+
+### D1158
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it on a question card: "If a player duplicates their AR
+  Eye Hunter tab, the new tab takes over the connection. The old tab keeps showing its arena, score
+  and Quick Join as if nothing happened, with no notice at the top. In a browser run, New Arena in
+  the old tab then made no arena; the only hint was an error further down the panel. Reloading the
+  old tab reconnects it and cuts off the other one. Only one tab being live is a limit you already
+  accepted. The gap is that the app does not say so: by reading, it never updates its connection
+  state after a disconnect. The run used a script to stand in for the browser's Duplicate command.
+  Should this be fixed now?"
+- Options, word for word, in the order shown:
+  - "Own small PR now (Recommended)": "A new session, test first: the app notices it was
+    disconnected and says so, with a way to reconnect in that tab. Game code only, no platform
+    change expected. Cost not measured."
+  - "After the current PRs": "Goes in the backlog with the evidence. Nothing is lost by waiting
+    except that players see the silent state until then."
+  - "Leave it": "No change. The limits page tells developers that only one tab is live; the game
+    shows players nothing."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Own small PR now
+  (Recommended)".
+- As built, not ruled separately: the notice covers both ends the platform does not repair. A tab
+  that stays visible hears `connection-replaced`. A tab hidden by the browser's own Duplicate
+  command, or by any other tab, hears `server-clock-ended` first, because the platform ends a hidden
+  page's connection. Either way the tab reconnects only at its player's press, so a player who
+  switches away from a single tab and back presses it once.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-connection-end.ts`,
+  `apps/ar-eye-hunter-v1/src/arena-ui/arena-connection-end-notice.tsx`,
+  `packages/tests/ar-eye-hunter-v1/arena-connection-end.test.ts`,
+  `tests/playwright/ar-eye-hunter/connection-end.spec.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
