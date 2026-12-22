@@ -42,7 +42,8 @@ class MatchBrowser {
             player.displayName === this.username
         )?.id;
         const actor = async () => (await this.readDisplayedState())?.players.find((player) => player.id === id);
-        for (let attempt = 0; attempt < 16; attempt += 1) {
+        // The town may hold a walker up with mess, a police freeze or a loose cart, so only the round's end is too late.
+        while ((await this.readDisplayedState())?.phase === 'playing') {
             const current = await actor();
             expect(current).toBeDefined();
             if (current!.frozenUntil > current!.elapsed) {
@@ -58,12 +59,13 @@ class MatchBrowser {
             }
             const positive = distance > 0;
             const key = destination.axis === 'x' ? positive ? 'KeyD' : 'KeyA' : positive ? 'KeyW' : 'KeyS';
-            const tick = (await this.readDisplayedState())!.tick;
             await this.page.keyboard.press(key, {
                 delay: Math.min(700, Math.max(80, (Math.abs(distance) - 0.2) / 3.6 * 1000))
             });
+            // The confirmed state trails the live one; until it has caught up it still shows where this step began.
+            const releasedAt = Number(await this.page.locator('#online-game').getAttribute('data-pose-tick'));
             await expect.poll(async () => (await this.readDisplayedState())?.tick, { intervals: [50] })
-                .toBeGreaterThan(tick + 9);
+                .toBeGreaterThan(releasedAt + 9);
             await expect.poll(async () => {
                 const stopped = await actor();
                 return stopped ? Math.hypot(stopped.vx, stopped.vz) : 1;
