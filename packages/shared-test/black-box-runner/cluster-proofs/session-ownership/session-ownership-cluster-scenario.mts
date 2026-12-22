@@ -45,8 +45,8 @@ export namespace SessionOwnershipClusterScenario {
  * process: none holds one notice back behind a later one. That needs a seam that holds and releases, per process,
  * the notices the route view will introduce.
  *
- * The partition is not the managed `cut-database-sessions` fault, which terminates the sessions once and lets the
- * pool reconnect at once; it is a relay of the proof's own between B and PostgreSQL that refuses B until restored.
+ * The partition is not the managed `cut-database-sessions` fault, which terminates the sessions once and does
+ * not stop the pool reconnecting; it is a relay of the proof's own between B and PostgreSQL that refuses B until restored.
  */
 export class SessionOwnershipClusterScenario {
     readonly #input: SessionOwnershipClusterScenario.Input;

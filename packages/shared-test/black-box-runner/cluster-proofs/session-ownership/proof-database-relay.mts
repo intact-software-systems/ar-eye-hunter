@@ -3,7 +3,7 @@ import { createConnection, createServer, type Server, type Socket } from 'node:n
 /**
  * A TCP relay the proof puts between one API process and PostgreSQL, so the proof can partition that process from
  * the database and keep it partitioned: a cut ends every relayed connection and refuses each new one until it is
- * restored. The managed `cut-database-sessions` fault only terminates the sessions, and the pool reconnects at once.
+ * restored. The managed `cut-database-sessions` fault only terminates the sessions; nothing stops the pool reconnecting.
  */
 export class ProofDatabaseRelay {
     readonly #server: Server;

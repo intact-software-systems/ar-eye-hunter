@@ -88,8 +88,8 @@ processes and release the run database.
     socket, and the faulted process sends nothing more to the socket it held and closes it. The faulted process is
     B and the sender is on A: A alone runs the queue workers, and without them no process issues a socket ticket.
     The partition is a TCP relay of the proof's own between B and PostgreSQL
-    (`proof-database-relay.mts`); the managed `cut-database-sessions` fault ends the sessions once and the pool
-    reconnects at once, which partitions nothing.
+    (`proof-database-relay.mts`); the managed `cut-database-sessions` fault ends the sessions once and does not
+    stop the pool reconnecting, so it sustains no partition.
 
   Every scenario is carried out, a setup failure is recorded apart from a property violation, and
   `session-ownership-cluster-proof.json` records per scenario its wall time, each socket's closes and frames by
