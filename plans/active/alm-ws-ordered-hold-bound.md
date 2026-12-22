@@ -21,6 +21,7 @@ A real origin outbound runtime writes to the real WS server; the test reads what
 | (b1) `chat-2` and its repairs lost, 33 values of one key follow over 17 s, `chat-2` arrives late              | `chat-2`, in order | 1, 35                          |
 | (b2) no frame lost: the socket is closed 17 s, the same sends queue, it opens within `chat-2`'s 30 s lifetime | 1, 2, 35           | 1, 35                          |
 
+- (a) loses messages, it does not only delay them: a held message whose own lifetime ends is never delivered. In one in-memory run `chat-3` was lost, 4 and 5 were held, and the origin sent `chat-6` 34 s later: 1, 2 and 6 were delivered.
 - (a) has no bound: in one in-memory run the origin sent 145 messages over 84.8 s and the peer still had 2.
 - (b2) needs `chat-35` to be written before `chat-2`, which the test forces. The queued sends retry on separate timers, so
   it also happens by chance: with the socket opened at a random moment `main` lost `chat-2` in 2 of 48 in-memory runs
@@ -49,7 +50,7 @@ Unordered, edge-order, unicast and live sends open no such track.
 Two days before this was ordered, D1129 paused the ordered-delivery plan's slice 6, which is this same server path. The
 reasons it records: missing messages over a WebSocket are largely hypothetical, the path has no production sender, and
 the work "would add a write outside AppInbox". It names a production browser sender of hop order as what would reopen
-the paused work. Fixing (a) now would go against that pause.
+the paused work. It pauses slices 4 and 5 too, which change the browser's sender of such a track, the code (b)'s fix changes; that part is the analysis session's reading of the ruling, not the maintainer's words. So a fix of either fault reopens a paused path. Against that, D1159 is the later ruling, and there the maintainer did not choose "State both as limits".
 
 ## 3. How a browser session already does it
 
@@ -60,12 +61,14 @@ delivered nothing (`al-inbound-gap-renewal.ts:138`). Above a position it asks on
 
 ## 4. Fault (a): options
 
-**A0. Keep it as a stated limit.** No code. An unreceipted track stays silent for as long as the origin keeps sending: each new message names the one before it, which is held too. It moves again only when the origin sends after every earlier send's lifetime has ended. An app that needs a
-bound asks for a `receiver` receipt, or uses edge order.
+**A0. Keep it as a stated limit.** No code. An unreceipted track stays silent for as long as the origin keeps sending: each new message names the one before it, which is held too. It moves again only when the origin sends after every earlier send's lifetime has ended. What was held until then is lost. A `receiver` receipt helps only in part: the sender's app is told about 8 s after the lost send, and the held messages are delivered if the origin sends again before they expire. If it does not, they are lost too (one run: `chat-2` lost, `chat-3` held, next send after 34 s, 1 and 4 delivered), and the recipient's app is never told. Edge order has no such hold.
 
-**A1. The server's last timer ends any gap.** The bound is 7 to 10.5 s, the session's own. The track moves on at its
+**A1. The server's last timer ends any gap that an at-least-once message revealed.** The bound is 7 to 10.5 s, the session's own. The track moves on at its
 lowest live held copy, through the code that already ends a hold at a track's start. The timer runs again at once until
-its whole range is settled; the first trial did not, and (a3) stayed stuck.
+its whole range is settled; the first trial did not, and (a3) stayed stuck. Two points are open for whoever builds it:
+
+- A gap that a best-effort message revealed has no timer, so the track still waits without bound, and later at-least-once messages do not start one (31 sends, 2 delivered).
+- The trial runs the timer again at once after every answer that ended nothing, not only after a commit. A lasting refusal would then loop until the copy expires. The build must keep a delay for those.
 
 A1's price is late messages. With 3 missing and 4 and 5 held, `chat-3` arriving after 12 s, inside its 30 s lifetime:
 
@@ -105,12 +108,12 @@ A1's cost when a hold ends, on PostgreSQL: one transaction of two statements, th
 
 | Held copies                | First delivered after the gap | All delivered after that |
 | -------------------------- | ----------------------------- | ------------------------ |
-| 14, sent at the legal rate | 9.7 s                         | 0.6 s                    |
-| 60, rate limit lifted      | 8.9 s                         | 2.1 s                    |
-| 250, rate limit lifted     | 25.3 s                        | 9.7 s                    |
+| 14, sent at the legal rate | 8.7 s                         | 0.5 s                    |
+| 60, rate limit lifted      | 9.6 s                         | 2.2 s                    |
+| 250, rate limit lifted     | 22.9 s                        | 9.1 s                    |
 
 At the legal 2 sends a second about 25 copies can gather before the bound, so the last two rows are stress figures. In
-the 250 run the hold ended only after the 24.7 s fill stopped. A likely cause is that each arrival moved the track and the
+the 250 run the hold ended only after the 22.4 s fill stopped. A likely cause is that each arrival moved the track and the
 end's commit had to run again; that was not diagnosed. In the corrected trial a lost commit spends none of the timer's 20
 attempts, so the timer cannot run out of them.
 
@@ -143,9 +146,7 @@ Write 2, with T1 only, widens rows written today and adds none:
   the store `alm-outbound-admission`. First guard: an outbound version row, updated only at the revision read.
 
 What AppInbox would cost instead: measured as a floor. The smallest existing AppInbox command took 10 statements in 8
-transactions and about 17 ms (two series, idle database, test worker), and keeps a command row and a result row. That
-would come on top of the write itself, once for each gap given up. The hold's end was not built on AppInbox: the store
-opens its own transaction, so its writes would first need a form that takes AppInbox's.
+transactions and about 17 ms (two series, idle database, test worker), and keeps a command row and a result row. A closer figure is D1147's, for the receipt record's `end`, which also writes one state row and one work row: 17 round trips against 7, three transactions against one, about 9 ms more for each on a local database. The end of a hold itself was not built on AppInbox: the store opens its own transaction, so its writes would first need a form that takes AppInbox's.
 
 The same rows are written today when a hold ends at a track's start. That describes the write; it does not approve it.
 
@@ -180,42 +181,52 @@ test must then expect a told skip. (b2) passes with A1 and B2 together, in memor
 
 ## 6. Recommendation
 
+No production app can meet either fault today, and fixing either reopens a path D1129 paused.
+
 - **(b): fix it with B2.** It removes code, writes nothing on the server, needs no rollout, and is faster than `main` on
   the stream that has the fault. (b2) needs no lost frame, only a closed socket.
-- **(a): keep it as a stated limit for 1.0, and build A1 with T1 when a production browser first sends hop order.**
-  Nobody can meet the fault today. The fix is 14 files, a wire field over two releases and a widened database write, and
-  it refuses late messages that `main` delivers. A1 without T1 is small, but it trades a silent wait for a silent loss.
-  The cost of waiting: an app that starts using the documented option before then can have an unreceipted track stop
-  without being told. The guide should say so beside the option, with the receipt as the way to bound it.
+- **(a): keep it as a stated limit for 1.0, and build A1 with T1 when a production browser first sends hop order**, the
+  condition D1129 records. The fix is 14 files, a wire field over two releases and a widened database write, and it
+  refuses late messages that `main` delivers. A1 without T1 is small, but it trades a silent wait for a silent loss.
+  The cost of waiting: an app that starts using the documented option before then can lose messages without being told.
+  The guide should say so beside the option, and point to edge order.
 
 The two are independent.
 
 ## 7. The questions, as they will be put
 
-> **(a) An ordered WebSocket stream can stop silently.** If one unreceipted message never reaches the server, everything
-> after it on that stream waits without limit, and nobody is told. Reproduced in memory and on PostgreSQL. No production
-> app sends such a stream today, but it is a documented 1.0 option. What should we do?
+> **(a) One lost message can silently stop an ordered WebSocket stream.** If a message never reaches the server, the
+> server holds everything sent after it on that stream. This lasts as long as the sender keeps sending, and each held
+> message is lost when its own lifetime ends (30 s by default). Nobody is told. Reproduced in memory and on PostgreSQL.
+> No production app sends such a stream today, but it is a documented 1.0 option. What should we do?
 >
-> - "Keep the limit for 1.0 (Recommended)": No code. The guide gets a warning and the workaround: ask for a receipt. The
->   fix below is built when a production browser first sends such a stream, the condition you set in D1129.
-> - "Give up after 7 to 10.5 s and tell the app": The server moves on, as a browser already does, and the receiving app
->   is told which messages were given up. A message that arrives later is refused; today it would be delivered. 14 files
->   and a new message field, shipped over two releases. This writes outside AppInbox: when the server gives up, it writes
->   the stream's position and progress rows, the row of each waiting message and one work row for each, in the approved
->   store `alm-inbound-admission`, from a timer a WebSocket message started; and the forwarded message's outbox row in
->   `alm-outbound-admission` carries the new field. That departs from "AppInbox is mandatory for incoming database
->   mutations". AppInbox instead would add at least 10 statements, 8 transactions and about 17 ms for each give-up.
-> - "Give up without telling": The same, without the field: 4 files, one release, and the same write outside AppInbox to
->   `alm-inbound-admission` only. Messages can then be skipped with nobody told.
+> - "Keep the limit for 1.0 (Recommended)": No fix now. The guide gets a warning and points to edge order, which does not
+>   hold messages this way. The fix is built when a production browser first sends such a stream, the condition D1129
+>   records for reopening this work. Until then an app that uses the option can lose messages without being told.
+> - "Give up and tell the app": After 7 to 10.5 s the server moves on, as a browser already does, and the receiving app is
+>   told which messages were given up. A given-up message that arrives later is refused; today it would be delivered. 14
+>   files and a new message field, shipped over two releases. It covers at-least-once messages; best-effort ones need more
+>   work. This writes outside AppInbox and departs from "AppInbox is mandatory for incoming database mutations". In the
+>   approved store `alm-inbound-admission`, in that store's own transaction, a timer that a WebSocket message started
+>   writes the stream's position and progress rows, the row of each held message and one work row for each. The timer's own
+>   work row is kept longer than today. In `alm-outbound-admission`, the forwarded message's outbox row carries the new
+>   field.
+> - "Give up and tell, through AppInbox": The same for the app, but the server's give-up runs as an AppInbox command. Not
+>   built or measured for this write. For a similar one (D1147) AppInbox took 17 database round trips instead of 7 and
+>   about 9 ms more. It happens once for each give-up. The store's writes must first be changed to run in AppInbox's
+>   transaction.
+> - "Give up without telling": As the second option without the new field: 4 files, one release, and the same write
+>   outside AppInbox to `alm-inbound-admission` only. Messages are then skipped with nobody told.
 
-> **(b) An older message can be lost behind 32 newer values.** On an ordered WebSocket stream, a message still waiting to
-> be sent is dropped if more than 32 newer values that replace each other were sent after it, for example while the
-> connection was down for 17 s. Nobody is told. Reproduced in memory and on PostgreSQL. No production app sends such a
-> stream today. What should we do?
+> **(b) An older message can be lost behind newer values.** On an ordered WebSocket stream, a message still waiting to be
+> sent can be lost once more than 32 newer values that replace each other were sent after it, for example while the
+> connection was down for 17 s. It happens when the newest value goes out first after the connection returns: 2 of 48 trial
+> runs. Nobody is told. Reproduced in memory and on PostgreSQL. No production app sends such a stream today. What should
+> we do?
 >
-> - "Fix it in the browser (Recommended)": The browser looks past 32 to the first message still waiting. 2 files, less
->   code than today. With 60 values waiting a send took 9.6 ms instead of 24.5 ms in a test database. No server write and
->   no message format change.
+> - "Fix it in the browser (Recommended)": The browser looks past 32 to the first message still waiting. 2 files, less code
+>   than today, no server write and no message format change. With 60 values waiting, a send took 9.6 ms instead of 24.5 ms
+>   in a test database. It changes the sender code that D1129 paused work on.
 > - "Keep the limit": No code. An app avoids it by putting replaceable values on their own stream.
 
 ## 8. Checks behind this
@@ -225,7 +236,7 @@ The two are independent.
   started; run again, those passed, one of them with a longer limit.
 - A receipted `chat-2` lost as in (b2) on `main` is not reported as acknowledged: its receipt lists the recipient as
   outside the audience, `complete: false`.
-- Not run: a real browser, a cluster of servers, T1 or B2 alone on PostgreSQL.
+- Not run: a real browser, a cluster of servers, T1 or B2 alone on PostgreSQL, T1 on (a3).
 
 ## 9. Two neighbouring limits, measured with the same tools
 
@@ -254,6 +265,5 @@ probe's own shape, five publishers at 2 sends a second for 20 s at +5 ms, Postgr
   None of them drew a receipt. The retry delays alone add up to about 31 s after ten attempts, so a send that lives 30 s
   can never use 20.
 - `main` still does it if overloaded: with the server's per-track rate limit lifted and one track at 10 sends a second,
-  107 of 180 and 133 of 184 retained rows were never completed; 27 and 49 of those sends had drawn a receipt, so they were admitted. With the limit in place the
-  same load retained 3, and all 3 were admitted.
+  107 of 180 and 133 of 184 retained rows were never completed; 27 and 49 of those sends had drawn a receipt, so they were admitted. Only 5 and 1 of the 200 sends were handed on. With the limit in place the same load retained 3, all admitted; the limit refuses most of the rest, and 7 of 200 were handed on.
 - One track at 2 sends a second, the rate a browser may send: 3 runs, 40 of 40 delivered, none retained.
