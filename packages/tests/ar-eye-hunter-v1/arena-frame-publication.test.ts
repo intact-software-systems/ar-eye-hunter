@@ -23,6 +23,7 @@ import type {
     PlayerHitAccepted,
     PlayerHitIntent
 } from '@ar-eye-hunter/arena-contracts.ts';
+import { FALLBACK_ARENA_LAYOUT } from '@ar-eye-hunter/arena-layout.ts';
 import {
     createInitialArenaState,
     toArenaSnapshot,
@@ -31,6 +32,7 @@ import {
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { createRallarGameEnvelope, type RallarGameEnvelope } from '@shared-web/game/mod.ts';
 import { createDefaultArenaAudioSettings } from '../../../apps/ar-eye-hunter-v1/src/game/arena-audio.ts';
+import type { PlayerPose } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { createDefaultMobileControlSettings } from '../../../apps/ar-eye-hunter-v1/src/game/mobile-input.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import type { BabylonArenaProps } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-contracts.ts';
@@ -62,6 +64,7 @@ afterEach(async () => {
     mounted = undefined;
     await arena.dispose();
     mockMatch.sendInput.mockReset();
+    mockMatch.sendIntent.mockReset();
 });
 
 it('completes an accepted minute after renderer pause while a guest pose precedes and a local pose follows every frame', async () => {
@@ -137,6 +140,34 @@ it('restores the damage a guest\'s in-flight pose took back before the frame tha
     await act(async () => runFrame({ ...frameProps(), runtime }));
     expect(getLiveHealth(GUEST)).toBe(96.4);
     expect(runtime.arenaState.players.find((player) => player.sessionId === GUEST)?.vitals.health).toBe(96.4);
+});
+
+it('keeps the director\'s kill when its pose from the frame that fired the shot still has the old count', async () => {
+    const [x, y, z] = FALLBACK_ARENA_LAYOUT.spawnPoints[0];
+    const guestPose = createPlayerPoseFixture(GUEST, 1, now);
+    const weakGuestPose: PlayerPose = { ...guestPose, position: [x, y, z + 2], vitals: { ...guestPose.vitals!, health: 1 } };
+    const { config, runtime } = await mountDirectorScene(upsertPlayerPose(createArenaWithPlayers([session.sessionId]), weakGuestPose, now));
+    mockMatch.sendIntent.mockImplementation(async (payload) => {
+        await config.onIntent?.(toArenaEnvelope('intent', session.sessionId, payload));
+        return { status: 'sent', transport: 'local' };
+    });
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+
+    now += 50;
+    runtime.input.fire = true;
+    const remotePlayers = new Map([[GUEST, { pose: weakGuestPose, lastSeenEpochMs: now }]]);
+    await act(async () => runFrame({ ...frameProps(), remotePlayers, runtime }));
+    runtime.input.fire = false;
+    expect(getLivePlayer(GUEST)?.vitals).toMatchObject({ health: 0, deaths: 1 });
+    expect(getLivePlayer(session.sessionId)?.vitals.kills).toBe(0);
+
+    for (const elapsedMs of [16, 50]) {
+        now += elapsedMs;
+        await act(async () => runFrame({ ...frameProps(), runtime }));
+        expect.soft(runtime.localPlayer.vitals.kills).toBe(1);
+        expect.soft(getLivePlayer(session.sessionId)?.vitals.kills).toBe(1);
+        expect.soft(getLivePlayer(GUEST)?.vitals).toMatchObject({ health: 0, deaths: 1 });
+    }
 });
 
 it('shows a hit guest the vitals, weapon and position its director accepted', async () => {

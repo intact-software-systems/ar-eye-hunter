@@ -287,6 +287,31 @@ describe('AR Eye Hunter simulation', () => {
         expect(second.acceptedHit.attacker.vitals.kills).toBe(0);
         expect(applyPlayerHitAccepted(second.state, first.acceptedHit)).toEqual(second.state);
 
+        const returned = resolvePlayerHitIntent(first.state, {
+            shot: {
+                sessionId: 'target',
+                username: 'target',
+                color: '#ff3df2',
+                origin: [0, 1.72, 9],
+                direction: [0, 0, -1],
+                weaponKind: 'pulse-rifle',
+                seq: 1,
+                sentAtEpochMs: now + 100
+            },
+            targetSessionId: 'attacker',
+            predictedImpact: [0, 1.72, 0],
+            sentAtEpochMs: now + 100
+        }, now + 100);
+        expect(returned.accepted).toBe(true);
+        const heldTarget = returned.state.players.find((player) => player.sessionId === 'target')!;
+        const erased = upsertPlayerPose(returned.state, { ...heldTarget, vitals: targetVitals, seq: 2, sentAtEpochMs: now + 150 }, now + 150);
+        const repaired = applyPlayerHitAccepted(erased, first.acceptedHit);
+        expect(repaired.players.find((player) => player.sessionId === 'target')?.vitals.health).toBe(93.1);
+        expect(repaired.players.find((player) => player.sessionId === 'attacker')?.vitals).toMatchObject({
+            health: 96.4,
+            lastDamagedAtEpochMs: now + 100
+        });
+
         let current = second.state;
         let finalHit = second.acceptedHit;
         for (let seq = 3; seq <= 15; seq += 1) {

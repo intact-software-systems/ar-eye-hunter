@@ -370,31 +370,18 @@ export function applyPlayerHitAccepted(
     state: ArenaSimulationState,
     accepted: PlayerHitAccepted
 ): ArenaSimulationState {
-    if (accepted.revision <= state.revision) {
-        const target = state.players.find((player) => player.sessionId === accepted.target.sessionId);
-        if (
-            target &&
-            (target.vitals.lastDamagedAtEpochMs ?? 0) >= (accepted.target.vitals.lastDamagedAtEpochMs ?? 0)
-        ) {
-            return state;
-        }
+    const heldTarget = state.players.find((player) => player.sessionId === accepted.target.sessionId);
+    const heldAttacker = state.players.find((player) => player.sessionId === accepted.attacker.sessionId);
+    const holdsDamage = accepted.revision <= state.revision && heldTarget !== undefined &&
+        (heldTarget.vitals.lastDamagedAtEpochMs ?? 0) >= (accepted.target.vitals.lastDamagedAtEpochMs ?? 0);
+    const holdsKills = !heldAttacker || heldAttacker.vitals.kills >= accepted.attacker.vitals.kills;
+    if (holdsDamage && holdsKills) {
+        return state;
     }
 
-    const existingIds = new Set(state.players.map((player) => player.sessionId));
-    const players = state.players
-        .map((player) =>
-            player.sessionId === accepted.target.sessionId
-                ? accepted.target
-                : player.sessionId === accepted.attacker.sessionId
-                ? accepted.attacker
-                : player
-        );
-    if (!existingIds.has(accepted.target.sessionId)) {
-        players.push(accepted.target);
-    }
-    if (!existingIds.has(accepted.attacker.sessionId)) {
-        players.push(accepted.attacker);
-    }
+    const target = holdsDamage ? heldTarget : accepted.target;
+    const attacker = heldAttacker ? toAttackerWithKills(heldAttacker, accepted.attacker) : accepted.attacker;
+    const players = upsertPlayer(upsertPlayer(state.players, target), attacker);
 
     const event = createSystemEvent({
         kind: accepted.eliminated ? 'player-eliminated' : 'player-hit',
@@ -412,6 +399,17 @@ export function applyPlayerHitAccepted(
         events: [...state.events.filter((item) => item.id !== event.id).slice(-23), event],
         activeEvent: event
     };
+}
+
+/** A hit changes nothing of its attacker but the kills, so the rest of an accepted copy can only be older. */
+function toAttackerWithKills(held: PlayerArenaState, accepted: PlayerArenaState): PlayerArenaState {
+    return { ...held, vitals: { ...held.vitals, kills: Math.max(held.vitals.kills, accepted.vitals.kills) } };
+}
+
+function upsertPlayer(players: readonly PlayerArenaState[], next: PlayerArenaState): readonly PlayerArenaState[] {
+    return players.some((player) => player.sessionId === next.sessionId)
+        ? players.map((player) => player.sessionId === next.sessionId ? next : player)
+        : [...players, next];
 }
 
 export function applyPickupAccepted(
