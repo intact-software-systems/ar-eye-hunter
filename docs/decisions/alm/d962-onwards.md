@@ -7748,3 +7748,32 @@ option texts were the drafted options with their costs. The shortened wording sh
   (`npm run perf:alm:receipt-end`).
 - Source: the maintainer in person, 2026-12-22, by four question cards of the coordinating session,
   relayed by it; #1232.
+
+### D1181
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: names what counts as lost in the hosted rung whose carriers, payload and fault 1 rule D1144 settles;
+  D1144 stands.
+- Question: put to the maintainer by the coordinating session and relayed by it, word for word: "In the later hosted
+  proof run, should a message count as lost when a player skipped it because they already had a newer one? The test
+  sends updates where only the newest matters. Around a layout change, a newer update can overtake an older one. The
+  player then ignores the older one, as designed, and does not pass it on. With the fast-clock fix, most of the losses
+  are gone: with mixed clocks from 39, 47, 17 and 16 of 1,260 down to 0, 0, 0 and 2. A few remain, 0 to 6 per run, even
+  in some runs with correct clocks. Most of those traced were skips of this kind. One loss of 2 messages is
+  unexplained: a player had the message and an open connection, but sent nothing on. It fails the run under both strict
+  answers, and I am having it traced."
+- Options: as shown, in the order shown.
+  1. "List them separately (Recommended)": "A skipped older update is counted and shown on its own, not as a loss. Any
+     other missing message fails the run, and so does one that can't be proven to be a skip."
+  2. "Any missing one fails": "Simplest and strictest. But a run can fail while the platform works as designed, and each
+     rerun on the hosted machines costs money."
+  3. "Allow a small share": "As today: up to 5 % may be missing without a cause. Today's losing runs all passed that
+     way."
+- Decision: ruled by the maintainer, 2026-12-22: "List them separately (Recommended)".
+- Reason: not recorded beyond the option's text.
+- Evidence: 15 Chromium agents on one host, 1,260 deliveries a run. Of the 23 deliveries lost in the runs with the fix
+  of #1249, 15 were refused as superseded by the agent that missed them; 6 got no copy, in runs where another agent had
+  refused the frame, and were not traced to that agent; 2 are the unexplained loss. The table is in section 11.8 of
+  `plans/active/alm-hosted-chain-preparation.md`. No hosted run was made.
+- Source: #1233.

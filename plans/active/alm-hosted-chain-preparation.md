@@ -688,8 +688,8 @@ window.
 ### 11.5 What remains, in order
 
 1. The fix of the re-plan loss (11.7) on `main`: #1249, required before the go-ahead is asked for. It ends the losses
-   the clocks cause. Overtaken frames and one unexplained loss remain (11.8), so how the judge reads them must be
-   settled before a hosted run.
+   the clocks cause. What remains is in 11.8: overtaken frames, which the judge lists apart (D1181), and one
+   unexplained loss, which blocks the rung if it proves to be a platform fault.
 2. A hosted figures and judge step over the exported results and events, with the retention it needs. It lists every
    admitted frame that did not arrive beside the layout changes of the window.
 3. Fault 1: a point variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's
@@ -799,8 +799,10 @@ A third busy run without the fix never started and is not counted.
   0.4 s apart, and agent 09 held the frame with an open connection to agent 12, its child in the layout just replaced,
   and sent it no copy. No refusal is recorded. Not traced further, and not shown to be the fix's or older.
 
-**The open question.** A judge that fails every missing frame can fail a run in which latest-wins did what it is
-declared to do, more so on a busy host. It goes to the orchestrating session with this table.
+**Ruled (D1181).** A skipped frame is counted and shown on its own, not as a loss. Any other missing frame fails the
+run, and so does one that cannot be proven to be a skip. Of the 23 deliveries lost with the fix, 15 were refused by the
+agent that missed them, 6 got no copy in runs where another agent had refused the frame, and 2 are the unexplained
+loss, which is being traced.
 
 **How long a new connection takes to open.** From a layout's acceptance to the lane being ready, over 35 runs and about
 1,970 connections: half within 0.6 s, the slowest 4.4 s, on the loaded host. None came near the 7.5 s for which the old
