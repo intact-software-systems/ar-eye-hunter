@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { startPageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 
 import { FIXED_CHALLENGES } from '../../../../apps/dropworks/src/challenges/challenge-catalog.ts';
+import type { DrawingContribution } from '../../../../apps/dropworks/src/drawing/drawing-event.ts';
 import type { WorkshopConnection } from '../../../../apps/dropworks/src/multiplayer/workshop-connection.ts';
 import type { WorkshopRound } from '../../../../apps/dropworks/src/multiplayer/workshop-round.ts';
 import { WorkshopView } from '../../../../apps/dropworks/src/multiplayer/workshop-view.ts';
@@ -13,6 +14,7 @@ import { createSignallingPageReload, createTabStorage } from '../../shared-web/p
 /** The board as the view reads it: its page elements, and a player, overlay and scene that draw nothing. */
 function createBoard(): WorkshopView.Board {
     const element = <K extends keyof HTMLElementTagNameMap>(tag: K) => document.createElement(tag);
+    const pending: WorkshopView.Board['input']['pending'] = new Map();
     return {
         page: {
             roomStatus: element('p'),
@@ -29,9 +31,9 @@ function createBoard(): WorkshopView.Board {
         },
         player: { world: undefined, clear: () => {} },
         input: {
-            pending: new Map(),
+            pending,
             paint: () => {},
-            reset: () => {},
+            reset: () => pending.clear(),
             getReservation: () => undefined,
             clearPointer: () => {},
             showPeer: () => {}
@@ -62,7 +64,8 @@ function toRound(mode: WorkshopRound.Mode, epoch = 1): WorkshopConnection.Round 
         },
         finishedMotion: null,
         hasIncompatiblePeers: false,
-        undoing: false
+        undoing: false,
+        kept: []
     };
 }
 
@@ -103,5 +106,54 @@ describe('a workshop seat\'s page reload', () => {
         view.showIncompatible();
 
         expect(reload).toHaveBeenCalledTimes(1);
+    });
+});
+
+/** A drawing of the round's attempt that still waits to be saved. */
+const WAITING: DrawingContribution = { kind: 'finish', attempt: 1, strokeId: 'ramp', style: 'paint', packed: [1, 2, 3, 4] };
+
+function openView() {
+    const board = createBoard();
+    const view = new WorkshopView({
+        board,
+        localOnly: false,
+        pageReload: startPageReloadAtSafePoint({
+            pageReload: createSignallingPageReload(),
+            reload: () => {},
+            tabStorage: createTabStorage()
+        })
+    });
+    view.showAppointment(false);
+    const status = () => board.page.status.textContent;
+    return { view, status, waiting: () => [...board.input.pending.keys()] };
+}
+
+describe('the ink a workshop seat sees waiting', () => {
+    it('stays from round to round until it is saved, and shows again after a pause', () => {
+        const { view, status, waiting } = openView();
+        const round = { ...toRound('drawing'), kept: [WAITING] };
+        view.showRound(round, true);
+        expect(waiting()).toEqual(['ramp']);
+        expect(status()).toBe('Confirming your shape…');
+        view.showWaitingForHost();
+        expect(status()).toBe('Drawing interrupted. Checking the board for your shape.');
+        view.showRound(round, true);
+        expect(waiting()).toEqual(['ramp']);
+        view.showRound(toRound('drawing'), true);
+        expect(waiting()).toEqual([]);
+        expect(status()).toBe('Draw anywhere. The shapes drop when everyone is ready.');
+    });
+
+    it('ends the problem of a waiting shape once it is saved, and keeps that of a refused one', () => {
+        const { view, status } = openView();
+        view.showRound({ ...toRound('drawing'), kept: [WAITING] }, true);
+        view.showProblem({ message: 'The server did not answer.', strokeId: 'ramp', isKept: true });
+        view.showRound({ ...toRound('drawing'), kept: [WAITING] }, true);
+        expect(status()).toBe('Shape not confirmed. The server did not answer.');
+        view.showRound(toRound('drawing'), true);
+        expect(status()).toBe('Draw anywhere. The shapes drop when everyone is ready.');
+        view.showProblem({ message: 'Board full', strokeId: 'ramp', isKept: false });
+        view.showRound(toRound('drawing'), true);
+        expect(status()).toBe('Shape not confirmed. Board full');
     });
 });

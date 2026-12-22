@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { withDifficulty } from '../../../../apps/dropworks/src/challenges/one-line.ts';
 import { decodeDrawingCheckpoint } from '../../../../apps/dropworks/src/drawing/drawing-checkpoint.ts';
 import { WORKSHOP_PROTOCOL } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import { settleWorkshop } from './fake-workshop-room.ts';
-import { openWorkshop, readSavedDrawing } from './open-workshop-seats.ts';
+import { openSeat, openWorkshop, readSavedDrawing } from './open-workshop-seats.ts';
 import {
     appoint,
     draw,
@@ -165,5 +165,111 @@ describe('Dropworks finished drawings nothing overtakes or strands (D1163)', () 
         await host.connection.act({ kind: 'undo' });
         await passTime([host], 6000);
         expect(readSavedMarks(room)).toEqual([1]);
+    });
+
+    it('starts the drop after a cancelled stroke whose release was lost', async () => {
+        const { room, host } = await openWorkshop([]);
+        const cancelled = host.connection.input.beginStroke();
+        expect(await cancelled?.granted).toBe(true);
+        room.losesSave = () => true;
+        await host.connection.input.endStroke(null, cancelled?.strokeId ?? '');
+        expect(readSavedDrawing(room)?.reservations).toHaveLength(1);
+        room.losesSave = () => false;
+        await host.connection.act({ kind: 'ready' });
+        await passTime([host], 2000);
+        expect(host.connection.getState()?.mode).toBe('running');
+    });
+
+    it('sends no later drawing while an earlier one is not judged', async () => {
+        const { room, host } = await openWorkshop([]);
+        const first = host.connection.input.beginStroke();
+        expect(await first?.granted).toBe(true);
+        room.losesSave = () => true;
+        void host.connection.input.endStroke(toInk(1), first?.strokeId ?? '');
+        await draw(host, 2);
+        room.losesSave = () => false;
+        // The room's roster misses the host just when its first drawing is judged.
+        vi.spyOn(room.absent, 'has').mockReturnValueOnce(true);
+        await host.connection.act({ kind: 'ready' });
+        expect(readSavedMarks(room)).toEqual([]);
+        await passTime([host], 6000);
+        expect(readSavedMarks(room)).toEqual([1, 2]);
+    });
+
+    it('saves drawings of several pointers in the order they were begun', async () => {
+        const { room, host } = await openWorkshop([]);
+        const release = room.holdSaves();
+        const input = host.connection.input;
+        const [first, second, third] = [1, 2, 3].map(() => input.beginStroke()?.strokeId ?? '');
+        void input.endStroke(toInk(3), third);
+        void input.endStroke(toInk(1), first);
+        release();
+        await settleWorkshop();
+        void input.endStroke(toInk(2), second);
+        await settleWorkshop();
+        expect(readSavedMarks(room)).toEqual([1, 2, 3]);
+    });
+
+    it('never puts a drawing kept for one challenge on the board of the next', async () => {
+        const { room, host, guests: [guest] } = await openWorkshop(['guest']);
+        room.delivers = (sent) => sent.from !== 'guest';
+        void draw(guest, 7);
+        await settleWorkshop();
+        await host.connection.act({ kind: 'board', board: 'drawbridge' });
+        room.delivers = () => true;
+        await passTime([host, guest], 6000);
+        expect(guest.connection.getRound()?.state.board).toBe('drawbridge');
+        expect(guest.connection.getRound()?.kept).toEqual([]);
+        expect(readSavedDrawing(room)?.strokes).toEqual([]);
+    });
+});
+
+describe('Dropworks drawings a round shows as waiting (D1163)', () => {
+    it('shows a drawing as waiting from a lost save until it is saved, and tells the lost save once', async () => {
+        const { room, host } = await openWorkshop([]);
+        const stroke = host.connection.input.beginStroke();
+        expect(await stroke?.granted).toBe(true);
+        room.losesSave = () => true;
+        await host.connection.input.endStroke(toInk(7), stroke?.strokeId ?? '');
+        expect(host.events.rounds.at(-1)?.kept.map((kept) => kept.strokeId)).toEqual([stroke?.strokeId]);
+        const told = host.events.problems.length;
+        let lost = 0;
+        room.losesSave = () => ++lost > 0;
+        await passTime([host], 1500);
+        expect(lost).toBe(1);
+        expect(host.events.problems).toHaveLength(told + 1);
+        room.losesSave = () => false;
+        await passTime([host], 3000);
+        expect(host.events.rounds.at(-1)?.kept).toEqual([]);
+        expect(readSavedMarks(room)).toEqual([7]);
+    });
+
+    it('shows a waiting drawing again after a reload', async () => {
+        const { room, guests: [guest] } = await openWorkshop(['guest']);
+        room.delivers = (sent) => sent.from !== 'guest';
+        void draw(guest, 7);
+        await settleWorkshop();
+        guest.close();
+        room.delivers = (sent) => sent.packet.type !== 'action';
+        const reloaded = await openSeat(room, 'guest');
+        expect(reloaded.events.rounds.at(-1)?.kept.map((kept) => kept.kind === 'finish' && kept.packed[0])).toEqual([7]);
+    });
+
+    it('stops waiting with a drawing the drop left behind', async () => {
+        const { room, host, guests: [guest] } = await openWorkshop(['guest']);
+        room.delivers = (sent) => sent.from !== 'guest';
+        void draw(guest, 7);
+        guest.seat.closeSocket();
+        room.absent.add('guest');
+        await passTime([host], 2000);
+        await host.connection.act({ kind: 'ready' });
+        await passTime([host], 1000);
+        expect(host.connection.getState()?.mode).toBe('running');
+        room.absent.clear();
+        room.delivers = () => true;
+        guest.seat.openSocket();
+        await passTime([host, guest], 4000);
+        expect(guest.connection.getState()?.mode).toBe('running');
+        expect(guest.events.rounds.at(-1)?.kept).toEqual([]);
     });
 });
