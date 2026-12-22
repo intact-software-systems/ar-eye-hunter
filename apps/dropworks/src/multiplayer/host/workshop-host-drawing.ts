@@ -1,6 +1,6 @@
-import { mayDraw } from '../../challenges/one-line.ts';
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { mayDraw } from '../../challenges/one-line.ts';
 
 import type { WorldMotion } from '../../challenges/challenge-world.ts';
 import type {
