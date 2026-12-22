@@ -7539,8 +7539,9 @@ option texts were the drafted options with their costs. The shortened wording sh
     slowest."
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Printed counts, except
   losses (Recommended)". No criterion's wording changes. The sort is in section 1 of
-  `plans/active/alm-v1-production-readiness.md`: of the 30, three were already ruled with A7, two are
-  outside 1.0, four lose, repeat or hold nothing, and 21 need a ruling.
+  `plans/active/alm-v1-production-readiness.md`: of the 30, two were already ruled with A7, one is
+  stated in the API reference and loses nothing, two are outside 1.0, three lose, repeat or hold
+  nothing, and 22 need a ruling.
 - Reason, as the chosen option gives it: the option's own text above.
 - Code and tests: none.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
