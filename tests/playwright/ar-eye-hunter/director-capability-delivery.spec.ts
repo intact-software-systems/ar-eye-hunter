@@ -39,6 +39,8 @@ const DIRECTOR_SNAPSHOT_MARK = 'room.ar-eye-hunter.director.snapshot.v1';
 /** The arena's snapshots: the director topic's, and those on the game's own RTC lane. */
 const SNAPSHOT_FRAME_MARKS: readonly string[] = [DIRECTOR_SNAPSHOT_MARK, '"kind":"snapshot"'];
 
+const MATCH_START_MARK = 'director-match-started';
+
 /** The reason the Diagnostics drawer's "Request sync" states in its request. */
 const DRAWER_SYNC_MARK = 'diagnostics-drawer';
 
@@ -195,18 +197,21 @@ roomBrowserTest(
 );
 
 roomBrowserTest(
-    'the director confirms the request of a guest without an arena, and the guest is shown the arena',
+    'the director confirms a guest\'s request and shows it the arena, and the guest confirms the match start it is shown',
     async ({ page: alice, guest: bob }) => {
         roomBrowserTest.setTimeout(240_000);
         roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local API-v1 memory fixture.');
         await alice.addInitScript(installAnimationFrameGate);
-        const aliceFrames = await MarkedPageFrames.observe(alice, { marks: SNAPSHOT_FRAME_MARKS, withheldMarks: [] });
+        const aliceFrames = await MarkedPageFrames.observe(alice, {
+            marks: [...SNAPSHOT_FRAME_MARKS, MATCH_START_MARK, RECEIPT_FRAME_MARK],
+            withheldMarks: []
+        });
         const bobFrames = await MarkedPageFrames.observe(bob, {
             marks: [DRAWER_SYNC_MARK, RECEIPT_FRAME_MARK],
             withheldMarks: SNAPSHOT_FRAME_MARKS
         });
         await enterDirectedArena(alice, bob);
-        await bob.getByRole('button', { name: 'Diag', exact: true }).click();
+        await Promise.all([alice, bob].map((page) => page.getByRole('button', { name: 'Diag', exact: true }).click()));
         await bob.getByText('Stats', { exact: true }).click();
         await expect(getArenaDiagnosticsValue(bob, 'Fresh')).toHaveText('yes');
 
@@ -233,6 +238,24 @@ roomBrowserTest(
         await expect.poll(async () => findConfirmingSessions(await bobFrames.read(), request.msgId), {
             message: 'the director\'s confirmation comes back to the guest'
         }).toEqual([director]);
+
+        // A snapshot follows the match start and states the same match: without it, only the start can show it.
+        await bobFrames.withholdEvery(SNAPSHOT_FRAME_MARKS);
+        await alice.getByRole('button', { name: '1m', exact: true }).click();
+        await expect(bob.locator('.match-panel strong'), 'the guest is shown the match the director started')
+            .toHaveText(/^(1:00|0:[0-5]\d)$/);
+        await expect(getArenaDiagnosticsValue(alice, 'Match delivery'), 'the director is told that everyone has it')
+            .toHaveText('acknowledged by all 1');
+
+        const matchStart = readFirstDirectorSend(await aliceFrames.read(), MATCH_START_MARK);
+        expect(matchStart, 'the match start asks every player to confirm it').toMatchObject({
+            topicId: 'room.ar-eye-hunter.director',
+            delivery: { ownership: 'shared', reliability: 'at-least-once', ack: 'all-logical-recipients' }
+        });
+        expect(
+            findConfirmingSessions(await aliceFrames.read(), matchStart.msgId),
+            'the guest\'s confirmation came back to the director'
+        ).toEqual([request.senderId]);
     }
 );
 
