@@ -289,7 +289,7 @@ test('room write authority finds a self-registered member by client id and nobod
         responseAudience: { kind: 'room' as const, senderSessionId: 'session-1', topicId: 'room.crdt', contextId: 'group-1' }
     };
     const session = { clientId: 'client-1', username: 'alice', sessionId: 'session-1', expiresAtEpochMs: NOW + 1_000 };
-    const readAllowed = async (memberPrincipalId: string, status: GroupMemberStatus): Promise<boolean> => {
+    const isWriteAllowed = async (memberPrincipalId: string, status: GroupMemberStatus): Promise<boolean> => {
         const authorize = createApiCrdtDocumentAuthorizer({
             readGroupSnapshot: () =>
                 Promise.resolve({
@@ -308,8 +308,8 @@ test('room write authority finds a self-registered member by client id and nobod
         return (await authorize(roomCommand, session)).allowed;
     };
 
-    assert.equal(await readAllowed('client-1', 'active'), true, 'the active member');
-    assert.equal(await readAllowed('client-1', 'removed'), false, 'a removed member');
-    assert.equal(await readAllowed('client-2', 'active'), false, 'an account that is not a member');
-    assert.equal(await readAllowed('alice', 'active'), false, 'an account with the client id of a member as its username');
+    assert.equal(await isWriteAllowed('client-1', 'active'), true, 'the active member');
+    assert.equal(await isWriteAllowed('client-1', 'removed'), false, 'a removed member');
+    assert.equal(await isWriteAllowed('client-2', 'active'), false, 'an account that is not a member');
+    assert.equal(await isWriteAllowed('alice', 'active'), false, 'an account with the client id of a member as its username');
 });

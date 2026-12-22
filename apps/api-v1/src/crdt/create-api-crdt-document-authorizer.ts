@@ -105,6 +105,7 @@ export function createApiCrdtDocumentAuthorizer(
                 sessionId: session.sessionId
             }, 'write');
         }
+        // The principal fan-out still targets the actor's username, so these scopes must match on it too.
         return await authorizeDocumentAccess({
             document: command.document,
             actorPrincipalId: command.actor.principalId,

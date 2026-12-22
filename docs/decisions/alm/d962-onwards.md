@@ -7954,5 +7954,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: `apps/api-v1/src/crdt/create-api-crdt-document-authorizer.ts` finds the room
   member by the session's client id. `apps/api-v1/test/crdt/inbox/crdt-document-authority.test.ts`
   and the black-box recipe `api-v1-crdt-room-self-registered` failed before the change.
+  #1181's second line, for documents outside rooms, is not taken: alone it makes a self-registered
+  account's own principal document fail in the server, because the fan-out still targets the username.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.

@@ -1669,10 +1669,12 @@
       "actual": {
         "records": [
           {
-            "updateId": "{ownerReadBody.page.records.0.update.updateId}"
+            "updateId": "{ownerReadBody.page.records.0.update.updateId}",
+            "actorId": "{ownerReadBody.page.records.0.append.actorId}"
           },
           {
-            "updateId": "{ownerReadBody.page.records.1.update.updateId}"
+            "updateId": "{ownerReadBody.page.records.1.update.updateId}",
+            "actorId": "{ownerReadBody.page.records.1.append.actorId}"
           }
         ],
         "lastSequence": "{ownerReadBody.page.lastSequence}",
@@ -1682,10 +1684,12 @@
         "body": {
           "records": [
             {
-              "updateId": "crdt-room-memberEdit-{runId}"
+              "updateId": "crdt-room-memberEdit-{runId}",
+              "actorId": "{editorClientId}"
             },
             {
-              "updateId": "crdt-room-editNamingOwner-{runId}"
+              "updateId": "crdt-room-editNamingOwner-{runId}",
+              "actorId": "{editorClientId}"
             }
           ],
           "lastSequence": 2,
