@@ -47,7 +47,13 @@ export function ArenaRoomList({ arena }: ArenaRoomListProps) {
                             <button type="button" onClick={() => void arena.joinAsPlayer()}>Join as player</button>
                         </>
                     )}
-                    <button type="button" onClick={() => void arena.leaveRoom()}>Leave arena</button>
+                    <button
+                        type="button"
+                        disabled={arena.connectionState === 'rejoining'}
+                        onClick={() => void arena.leaveRoom()}
+                    >
+                        Leave arena
+                    </button>
                 </div>
             )}
             <ArenaLatencyPreference arena={arena} />
