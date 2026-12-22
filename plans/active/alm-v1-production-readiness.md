@@ -253,6 +253,19 @@ What the count shows beyond the two cells row 6 names:
   would have changed, and no loss is shown. The artifact ends 2 s after the failure and holds no server record, so
   what became of the 23 afterwards is not shown. The other `ws` red (48779755769, before #1195) is a different
   failure: the sender's own `send-65` timed out.
+- Both cells were then run here for this block: the lane's full scope on a PostgreSQL 16 API on a 16-core machine,
+  slowed only by pinning the run and the database to fewer cores; 34 runs, no product or recipe change. Over `rtc`,
+  `buffered-track-drains` alone was red in 3 of 3 runs on one core (27, 27 and 29 of 66, at 9 to 11 ms an operation)
+  and in 1 of 5 on four cores at a normal pace (51 of 66 at 0.67 ms), green in the other 10. In all four reds every
+  missing sequence is a told skip: the receiver's `ordering_track_break`, `gave-up`, and the count of skipped sequences
+  equals the shortfall; the first give-up came 7.7 to 10.9 s after the release. The green runs have no break. So over
+  `rtc` the cell's red is the product's told give-up against a count that allows none, as read above, and slowness
+  makes it certain without being needed. Over `ws` the cell was red only on one core (3 and 7 of 66, at 23 and 10 ms),
+  with no break on any page, and green in the other 5; why the messages were missing there was not established, and
+  the hosted red's pace did not reproduce it. `hand-over-mid-stream` alone was green in 5 of 5 at two and four cores;
+  its whole family at two cores was red once on the sender's wait for send 3's receipt, before the held sends, with
+  two other cells red beside it; on one core it failed on other signatures. So the hosted loss of sends 4 to 6 was not
+  reproduced in the lane here; it stands on the one artifact and the work loop test.
 - Under D702's second condition, two cells red in the window have no entry in the ledger's causes at all
   (`edge-order-late-join` over `rtc`, `hand-over-left-out`), and the `ws` reds of `buffered-track-drains` fall under
   an entry marked fixed by #882.
@@ -269,8 +282,10 @@ The options, for the maintainer; none is chosen here:
    and count the rest. Cost: the lane stops reading a path the product still ships.
 4. Leave both as they are. Criterion 3 then stays open for as long as the pause holds.
 
-Options 1 and 3 do not remove `rtc`'s older intermittents. And whichever is chosen, D702's rule needs a recorded root cause for `hand-over-mid-stream` after
-#1204 and for the `ws` red; neither depends on the answer.
+Options 1 and 3 do not remove `rtc`'s older intermittents. None of the four touches the fallback carrier: its red
+cell now has a cause under its own ruling (D1146), and whether the fix turns it green is for that pull request's
+runs to show. The same fix may or may not help the `ws` red, whose late drain is read from one artifact and has no
+recorded cause; D702 needs one.
 
 **For the maintainer: what can start, what waits, what runs beside what.**
 
@@ -279,9 +294,7 @@ Can start now, each beside the others:
 - The limits page's leftovers under criterion 2: print the limit #1198 kept, check item 11's fourth leftover and
   R7's and print or remove each, give R18 a line, and correct the six "#1210" labels. Documents only; it meets
   `docs/rallar-alm-limits.md`, which #1227 also changes.
-- Settle whether `hand-over-mid-stream`'s red is a loss or the cell's budget (one red run's family artifact, or a
-  local run under load, settles it), and read why `buffered-track-drains` was red over `ws` in run
-  50696159744. Evidence first; no product change.
+- The work loop's late retry under D1146, in its own pull request (started).
 - Row 5's limits entry (D1145), with the limits page's other leftovers above.
 - Rule the entries the limits page marks "Stated; not ruled".
 
