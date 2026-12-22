@@ -48,8 +48,10 @@ export class FakeWorkshopRoom {
     delivers: FakeWorkshopRoom.Delivery = () => true;
     /** When set, the server refuses every director command with this message. */
     refusesDirectorCommands: string | undefined = undefined;
-    /** When set, every checkpoint save fails with this message before the server judges it. */
-    failsSaves: string | undefined = undefined;
+    /** Whether a checkpoint save is lost on its way, before the server judges it. */
+    losesSave: (drawing: RoomCheckpoint.Save['value']) => boolean = () => false;
+    /** Sessions the room's snapshot leaves out for a while, as after a missed presence renewal. */
+    readonly absent = new Set<string>();
     /** When set, no device stores another unsent edit: the write fails with this message. */
     failsDeviceWrites: string | undefined = undefined;
     nowMs = 1_000;
@@ -58,6 +60,7 @@ export class FakeWorkshopRoom {
     private readonly receivers = new Map<string, WorkshopTransport.Receiver>();
     private readonly directorWatchers = new Set<(observation: RoomDirectorOperations.Observation) => void>();
     private savesHeld: Promise<void> | undefined;
+    private directorNewsHeld = false;
     /** What each session's device stores of its unsent edits: a reload of the seat finds it again. */
     private readonly devices = new Map<string, Map<string, WorkshopDrafts.Stored>>();
     /** The checkpoint row: the server keeps it beside the room, never in the room snapshot. */
@@ -73,7 +76,8 @@ export class FakeWorkshopRoom {
     }
 
     snapshot(): GroupSnapshot {
-        return this.room;
+        const activeSessions = this.room.activeSessions.filter((seat) => !this.absent.has(seat.sessionId));
+        return { ...this.room, activeSessions };
     }
 
     /** The room's latest save, as the checkpoint read answers it. */
@@ -112,6 +116,15 @@ export class FakeWorkshopRoom {
         };
     }
 
+    /** Keeps each director change from the seats until the returned release runs; the server applies it at once. */
+    holdDirectorNews(): () => void {
+        this.directorNewsHeld = true;
+        return () => {
+            this.directorNewsHeld = false;
+            this.announceDirector();
+        };
+    }
+
     /** Delivers a value another build sent, decoded as this build decodes it. */
     deliverRaw(from: string, to: string, value: object): void {
         this.receivers.get(to)?.({ packet: decodeWorkshopPacket(value), senderId: from });
@@ -122,8 +135,8 @@ export class FakeWorkshopRoom {
         return {
             saveCheckpoint: async ({ save }) => {
                 await this.savesHeld;
-                if (this.failsSaves !== undefined) {
-                    throw new Error(this.failsSaves);
+                if (this.losesSave(save.value)) {
+                    throw new Error('The server did not answer.');
                 }
                 return this.writeCheckpoint(seat, save);
             },
@@ -200,11 +213,16 @@ export class FakeWorkshopRoom {
         }
         this.room = { ...this.room, group: { ...this.room.group, metadata: decision.metadata } };
         this.directorRevision++;
-        const view = this.readView();
-        for (const watcher of this.directorWatchers) {
-            watcher({ status: 'current', value: view });
+        if (!this.directorNewsHeld) {
+            this.announceDirector();
         }
-        return view;
+        return this.readView();
+    }
+
+    private announceDirector(): void {
+        for (const watcher of this.directorWatchers) {
+            watcher({ status: 'current', value: this.readView() });
+        }
     }
 
     private readView(): RoomDirectorOperations.View {

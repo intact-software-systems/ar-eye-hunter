@@ -1,45 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import type { DrawingInk } from '../../../../apps/dropworks/src/drawing/ink.ts';
 import { WORKSHOP_PROTOCOL } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
-import type { WorkshopPacket } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import { settleWorkshop } from './fake-workshop-room.ts';
 import type { FakeWorkshopRoom } from './fake-workshop-room.ts';
 import { openSeat, openWorkshop, readSavedDrawing } from './open-workshop-seats.ts';
-import type { OpenedSeat } from './open-workshop-seats.ts';
-
-/** Ink whose one point tells the drawings of a test apart. */
-function toInk(mark: number): DrawingInk {
-    return { style: 'paint', packed: [mark, 100] };
-}
-
-/** Draws one shape and lifts the pen, as a player does; the answer settles once the input is done with it. */
-function draw(seat: OpenedSeat, mark: number): Promise<void> {
-    const stroke = seat.connection.input.beginStroke();
-    if (stroke === undefined) {
-        throw new Error('Expected the pointer to be captured.');
-    }
-    return seat.connection.input.endStroke(toInk(mark), stroke.strokeId);
-}
-
-/** The marks of the saved drawing in the order it holds them, without the ink the room opened with. */
-function readSavedMarks(room: FakeWorkshopRoom): number[] {
-    return (readSavedDrawing(room)?.strokes ?? []).slice(1).map((stroke) => stroke.packed[0]);
-}
-
-/** Runs the seats' heartbeats side by side for a while. */
-async function passTime(seats: readonly OpenedSeat[], ms: number): Promise<void> {
-    for (let passed = 0; passed < ms; passed += 500) {
-        for (const { seat } of seats) {
-            await seat.timers.advance(500);
-        }
-        await settleWorkshop();
-    }
-}
-
-function readActions(room: FakeWorkshopRoom, from: string): WorkshopPacket.Action[] {
-    return room.sent.flatMap((sent) => sent.from === from && sent.packet.type === 'action' ? [sent.packet] : []);
-}
+import { appoint, draw, passTime, readActions, readSavedMarks, toInk } from './play-workshop-seats.ts';
 
 const LOSE_HOST_ANSWERS: FakeWorkshopRoom['delivers'] = (sent, to) => !(sent.from === 'host' && to === 'guest');
 
@@ -153,13 +118,7 @@ describe('Dropworks finished drawings a guest keeps (D1163)', () => {
         await settleWorkshop();
         host.close();
         room.delivers = () => true;
-        const appoint = {
-            operation: 'appoint',
-            targetPrincipalId: 'guest',
-            targetSessionId: 'guest',
-            expectedDirectorEpoch: 1
-        } as const;
-        await host.seat.dependencies.rallar.rooms.changeDirector(room.roomRef, appoint, 'appoint-guest');
+        await appoint(room, host, 'guest');
         await passTime([guest, other], 12_000);
         expect(guest.connection.isHost()).toBe(true);
         const saved = readSavedMarks(room);
@@ -222,11 +181,11 @@ describe('Dropworks finished drawings a guest keeps (D1163)', () => {
 
     it('saves the host’s own drawing once its saves succeed again', async () => {
         const { room, host } = await openWorkshop([]);
-        room.failsSaves = 'The server did not answer.';
+        room.losesSave = () => true;
         void draw(host, 7);
         await passTime([host], 6000);
         expect(readSavedMarks(room)).toEqual([]);
-        room.failsSaves = undefined;
+        room.losesSave = () => false;
         await passTime([host], 6000);
         expect(readSavedMarks(room)).toEqual([7]);
     });
