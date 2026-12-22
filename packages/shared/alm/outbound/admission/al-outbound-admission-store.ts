@@ -71,6 +71,7 @@ import {
     type ALOutboundStoredMessageEndRead
 } from '../message-end/read-al-outbound-message-end.ts';
 import type { ALOutboundOrderingReportAdmissionSurface } from '../server-control/compute-al-outbound-ordering-report-admission.ts';
+import type { ALOutboundAdmittedConnection } from './admitted-connections/al-outbound-admitted-connections.ts';
 import {
     ALOutboundAdmissionEffectStore,
     type ALOutboundEffectCandidate,
@@ -86,7 +87,6 @@ import {
 } from './al-outbound-admission-mutations.ts';
 import { ALOutboundAdmissionReads } from './al-outbound-admission-reads.ts';
 import type { ALOutboundCapturedPolicy, ALStoredOutboundMessage } from './al-outbound-admission-validation.ts';
-import type { ALOutboundAdmittedConnection } from './al-outbound-admitted-connections.ts';
 import {
     readALOutboundCanonicalFactSlots,
     readALOutboundCanonicalWrites,

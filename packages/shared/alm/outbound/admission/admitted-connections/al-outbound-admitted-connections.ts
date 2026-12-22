@@ -2,7 +2,7 @@ import {
     decodeALAdmissionNumber,
     decodeALAdmissionRecord,
     decodeALAdmissionString
-} from '../../al-admission-value-validation.ts';
+} from '../../../al-admission-value-validation.ts';
 
 /** The connection a producer admitted a session on, as that session's client row named it at admission. */
 export interface ALOutboundAdmittedConnection {

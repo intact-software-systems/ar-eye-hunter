@@ -7,11 +7,11 @@ import {
     decodeALAdmissionString
 } from '@shared/alm/al-admission-value-validation.ts';
 import { decodeALAdmissionResourceEntryKey } from '@shared/alm/decode-al-admission-resource-entry-key.ts';
-import { decodeALOutboundRecipientScope } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import {
     decodeALOutboundAdmittedConnections,
     type ALOutboundAdmittedConnection
-} from '@shared/alm/outbound/admission/al-outbound-admitted-connections.ts';
+} from '@shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
+import { decodeALOutboundRecipientScope } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import {
     decodeALAccountViewAuthority,
     type ALAccountViewAuthority

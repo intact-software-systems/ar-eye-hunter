@@ -1,5 +1,5 @@
 import { Either } from '@shared/resilience/Either.ts';
-import type { ALOutboundAdmittedConnection } from '../../alm/outbound/admission/al-outbound-admitted-connections.ts';
+import type { ALOutboundAdmittedConnection } from '../../alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
 import type { ALAccountViewAuthority } from '../../alm/outbound/admission/al-outbound-scope-authority.ts';
 
 import type { ALMessage } from '../../al-contracts/al-contract.ts';

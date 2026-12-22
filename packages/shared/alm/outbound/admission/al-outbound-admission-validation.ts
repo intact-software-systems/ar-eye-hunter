@@ -31,7 +31,7 @@ import { decodeALOutboundSendAttemptIdentity, toALOutboundEffectId } from '../to
 import {
     decodeALOutboundAdmittedConnections,
     type ALOutboundAdmittedConnection
-} from './al-outbound-admitted-connections.ts';
+} from './admitted-connections/al-outbound-admitted-connections.ts';
 import { decodeALAccountViewAuthority, type ALAccountViewAuthority } from './al-outbound-scope-authority.ts';
 import {
     decodeALSessionInvalidationAuthority,

@@ -1,12 +1,12 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { resolveALFrozenRecipientsOutsideAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import { ALAdmissionCorruptionError } from '../../alm/al-admission-decoder.ts';
-import type { ALOutboundAdmissionStore } from '../../alm/outbound/admission/al-outbound-admission-store.ts';
-import type { ALOutboundCapturedPolicy } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
 import {
     toALOutboundAdmittedConnectionsWithin,
     type ALOutboundAdmittedConnection
-} from '../../alm/outbound/admission/al-outbound-admitted-connections.ts';
+} from '../../alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
+import type { ALOutboundAdmissionStore } from '../../alm/outbound/admission/al-outbound-admission-store.ts';
+import type { ALOutboundCapturedPolicy } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
 import type { ALOutboundDequeueAuthority } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import { EnqueuedType } from '../../api/api-config.ts';
 import type { StateScope } from '../../api/state-types.ts';

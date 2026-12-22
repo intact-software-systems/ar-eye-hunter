@@ -4,7 +4,7 @@ import {
     it
 } from 'vitest';
 
-import { decodeALOutboundAdmittedConnections } from '@shared/alm/outbound/admission/al-outbound-admitted-connections.ts';
+import { decodeALOutboundAdmittedConnections } from '@shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts';
 
 describe('admitted connections of an admitted audience', () => {
     const connection = { generationId: 'generation-1', generationVersion: 2 };

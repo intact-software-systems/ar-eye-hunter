@@ -7349,12 +7349,12 @@ option texts were the drafted options with their costs. The shortened wording sh
   the field until a later release than this one.
 - Reason, as the question or the chosen option gives it: the question's own text above, and the
   chosen option's "No row is lost in either deploy."
-- Code and tests: `packages/shared/alm/outbound/admission/al-outbound-admitted-connections.ts`,
+- Code and tests: `packages/shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.ts`,
   `packages/shared/alm/outbound/admission/al-outbound-admission-validation.ts`,
   `packages/shared/alm/outbound/al-outbound-message-effects.ts`,
   `packages/shared/services/ws-queue-box-server/ws-queue-box-server-dequeue-authority.ts`,
   `packages/shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts`;
-  `packages/tests/shared/alm/outbound/admission/al-outbound-admitted-connections.test.ts`,
+  `packages/tests/shared/alm/outbound/admission/admitted-connections/al-outbound-admitted-connections.test.ts`,
   `packages/tests/shared/alm/outbound-admitted-audience.test.ts`,
   `packages/tests/shared/alm/al-outbound-pending-admission.test.ts`,
   `packages/tests/shared/services/ws-dequeue-authority.test.ts`,
