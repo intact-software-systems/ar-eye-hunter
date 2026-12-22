@@ -1,6 +1,7 @@
 # ALM 1.0: the hosted proof chain, prepared for a go-ahead
 
-Prepared on 2026-12-22 under the maintainer's ruling of that day ("Prepare, ask me again (Recommended)"). It covers
+Prepared on 2026-12-22 under the maintainer's ruling of that day ("Prepare, ask me again (Recommended)"), as the
+orchestrating session relayed it; the ruling is not yet in the plan or the decision record. It covers
 rows 12, 13, 14 and 17 of the 2026-12-18 table in
 [alm-v1-production-readiness.md](alm-v1-production-readiness.md). The session that wrote it started no hosted run,
 dispatched no workflow, created or changed no secret, and spent nothing.
@@ -22,7 +23,7 @@ Four findings change what the go-ahead is about.
    deletes a server (ran: a search of `.github` and `scripts` for `hcloud`, `api.hetzner.cloud`, `terraform` and
    `HCLOUD` returns nothing). The repository is public (ran: `gh api repos/intact-software-systems/ar-eye-hunter`
    returns `private: false`), and standard GitHub-hosted runners are not billed for a public repository (read:
-   `docs/github-actions-black-box-headless-runbook.md:115`). The money cost of the rung is therefore about zero beyond
+   `docs/github-actions-black-box-headless-runbook.md:115`). The money cost of the rung is therefore, as an estimate, about zero beyond
    the fleet's monthly price, which is paid whether or not a run happens. Section 5 gives the figures and what is
    unknown.
 2. **The first rung as ruled does not need the host secret.** The campaign document rules the rung's agent source as
@@ -40,7 +41,7 @@ Four findings change what the go-ahead is about.
 
 ### 2.1 The host secret
 
-**Which secret.** None is defined. Every workflow reads the same four secrets of the `production` environment:
+**Which secret.** None is defined. Every workflow reads the same four Hetzner secrets of the `production` environment:
 `HETZNER_HOST`, `HETZNER_USER`, `HETZNER_KNOWN_HOSTS` and `HETZNER_SSH_PRIVATE_KEY` (read; ran: a search for any other
 `HETZNER_*HOST*` name finds only prose in `plans/active/deno-to-bun-validation.md:271`, "per-role `HETZNER_HOST_*`
 secrets ... a separate follow-up PR").
@@ -53,11 +54,11 @@ secrets ... a separate follow-up PR").
 | `github-free-distributed-recipe.yml` (job `mixed-rtc`) | `:237-253`; its `prepare-hetzner` and `operator` jobs call the runner                        |
 | `hetzner-supported-distributed-manifests.yml`          | calls the runner with `secrets: inherit`                                                     |
 
-`scripts/hosted-rallar/dispatch-distributed-recipe.sh:24-29` checks the same four names, and
+`scripts/hosted-rallar/dispatch-distributed-recipe.sh:25-32` checks those four and the two black-box credentials, and
 `packages/tests/hetzner/distributed-recipe-workflow.test.ts:257` pins them.
 
 **What a second host secret would grant.** SSH as `HETZNER_USER` to the control server, root in effect (read:
-`09-start-headless-workers.sh:4` requires root; the runner links into `/usr/local/bin` without `sudo` at `:407`), to
+`09-start-headless-workers.sh:4` requires root; the runner links into `/usr/local/bin` without `sudo` at `:409`), to
 every workflow above that is taught to use it.
 
 **Why a secret alone is not enough** (read):
@@ -65,14 +66,15 @@ every workflow above that is taught to use it.
 - No workflow sets `RALLAR_CONTROLLER_ROLE`, so every script runs as `api` (`rallar-controller-role.sh:54`).
 - The runner's one SSH session mixes work that belongs on the api host (the rollout `08`, reading
   `/etc/rallar/api-v1.env` at `:583-595`, the journal export `17` at `:694-699`) with worker work (`09` and `10` at
-  `:719-734`, and the `Stop headless browsers` step at `:934-944`). Moving the workers means splitting those steps
+  `:719-734`, and the `Stop headless browsers` step at `:933-944`). Moving the workers means splitting those steps
   over two hosts and copying the scripts and the run environment to the second (`:386-412`, `:522-531`).
 - The control host needs its own rollout at the run's ref, as role `control`, before a worker can start there:
   `09` needs a checkout that holds `apps/rallar-black-box` (`:229-232`), and `08` updates the checkout and runs
   `npm ci` under either role (`:549-563`). No workflow does that rollout today.
 - `HETZNER_KNOWN_HOSTS` is written from one secret (`:378`), so it needs the control host's key as a second line.
 - Not verified: that the existing SSH key is authorised on the control host; what the run-phase readiness check
-  (`:703-709`) reads on a control host, since the readiness stamp is written only under role `api` (`08:694-716`).
+  (`:703-709`) reads on a control host, since the readiness stamp is written only under role `api` (`08:694-716`) while the inspect run of 2026-11-26
+  prints `readiness.note: "deployment-readiness is a control-host marker"`.
 
 **What the first rung needs instead: nothing.** In `hetzner-control` mode (read: `github-free-distributed-recipe.yml`):
 
@@ -104,14 +106,14 @@ No value of any secret belongs in a chat, a manifest, a workflow input or this f
 
 - Read: `08-rollout-controller.sh:164` writes `RALLAR_ICE_MODE=local` into `api-v1.env`.
   `13-configure-metered-turn.sh:130-132` writes `RALLAR_ICE_MODE=metered` and the two Metered values into
-  `/etc/rallar/api-v1.secrets.env`, which the unit loads second (`rallar-controller-role.sh:186-187`), so it wins.
-- Read: `apps/api-v1/src/routes/ice-route.ts`. `GET /api/webrtc/ice` needs an auth session (`:69`). In `local` mode
-  it returns `{ iceServers: [] }` (`:139-147`); in `metered` mode Metered's list (`:118-135`), or 502 when Metered
-  refuses (`:92-94`).
+  `/etc/rallar/api-v1.secrets.env`, which the unit loads second (`rallar-controller-role.sh:177-178`), so it wins.
+- Read: `apps/api-v1/src/routes/ice-route.ts`. `GET /api/webrtc/ice` needs an auth session (`:70`). In `local` mode
+  it returns `{ iceServers: [] }` (`:137-145`); in `metered` mode Metered's list (`:110-128`), or 502 when Metered
+  refuses (`:93-95`).
 - Ran: the log of Deploy Hetzner Controller run 45728329948 (2026-11-26, `main` at `e3f8af42d`, success). Its step
   `Sync optional Metered TURN secrets` logged "Metered TURN secrets installed", a line reached only when both
-  `METERED_APP_NAME` and `METERED_API_KEY` are set (`deploy-hetzner-controller.yml:204-207`). So the api host was
-  configured for `metered` on that date.
+  `METERED_APP_NAME` and `METERED_API_KEY` are set (`deploy-hetzner-controller.yml:208-216`). So the secrets file was written on the api host on that date, and the
+  rollout step followed it in the same run; that the replicas then ran in `metered` mode is an inference, not read.
 - Not verified: that Metered accepts the key and returns servers today. Nothing hosted records the effective mode:
   the `inspect` action prints no ICE line (ran: the log of inspect run 45728678122 has no match for `RALLAR_ICE`,
   `metered` or `iceServers`), and no run artifact holds an ICE field. The two documents disagree:
@@ -127,12 +129,14 @@ the shell's environment:
 T=$(curl -fsS -X POST -H 'content-type: application/json' \
   -d "{\"username\":\"$U\",\"password\":\"$P\"}" \
   "https://api.rallar.intactss.com/api/auth/login/requests/ice-check-$(date +%s)") &&
-  curl -sS -H "Authorization: Bearer $(jq -r .accessToken <<<"$T")" \
+  curl -sS -w '\nstatus %{http_code}\n' -H "Authorization: Bearer $(jq -r .accessToken <<<"$T")" \
     -H "x-client-id: $(jq -r .clientId <<<"$T")" \
-    https://api.rallar.intactss.com/api/webrtc/ice | jq '{count: (.iceServers | length)}'
+    https://api.rallar.intactss.com/api/webrtc/ice
 ```
 
-A count of 0 means `local`; above 0 means `metered` and working; a 502 means `metered` with Metered refusing. The
+It prints the answer's body and then its status. Status 200 with an empty `iceServers` means `local`; 200 with
+entries means `metered` and working; 502 means `metered` with Metered refusing; 401 or 429 means the check itself
+failed and says nothing about the mode. The
 request shape is the black-box recipe's (`packages/shared-test/black-box-runner/tests/api-v1/api-v1-ice-config.json`).
 It was not run.
 
@@ -140,11 +144,11 @@ It was not run.
 
 From the run records (ran, `gh api`, job durations each rounded up to a minute and summed):
 
-| Flow                                      | Runs read | Jobs | Agents a job | Wall time, median | Job-minutes, median | Range of job-minutes |
-| ----------------------------------------- | --------- | ---- | ------------ | ----------------- | ------------------- | -------------------- |
-| GitHub Free, 50 agents, successful runs   | 81        | 20   | 3            | 7.2 min           | 75                  | 58 to 389            |
-| GitHub Free, 15 agents, successful runs   | 12        | 8    | 3            | 5.7 min           | 23                  | 16 to 57             |
-| Run Hetzner Distributed Recipe, successes | 47        | 1    | all on host  | 16.1 min          | 6                   | 2 to 22              |
+| Flow                                      | Runs read | Jobs | Agents a job | Wall time, median             | Job-minutes, median | Range of job-minutes |
+| ----------------------------------------- | --------- | ---- | ------------ | ----------------------------- | ------------------- | -------------------- |
+| GitHub Free, 50 agents, successful runs   | 81        | 20   | 3            | 7.2 min                       | 75                  | 58 to 389            |
+| GitHub Free, 15 agents, successful runs   | 12        | 8    | 3            | 5.7 min                       | 23                  | 16 to 57             |
+| Run Hetzner Distributed Recipe, successes | 47        | 1    | all on host  | 16.1 min, queue wait included | 6                   | 2 to 22              |
 
 So three agents a job is proven 93 times on GitHub-hosted runners. Read: the planner allows up to 39 jobs
 (`scripts/hosted-rallar/actions/plan-github-free-headless-matrix.mjs:3`) and puts no upper bound on agents a job; the
@@ -161,7 +165,11 @@ Ran: 277 runs since 2026-09-26 classified by the manifest in each run's job log 
   document cites one. None is on record.
 - The only 15-agent hosted manifest that ran is 19 (ALM conformance): 12 passes on GitHub Free, the last run
   41204413182 on 2026-10-31. Its latest run, 44748984466 on 2026-11-20, failed. On the Hetzner worker flow it failed
-  19 of 19, last 44746293560 on 2026-11-20. Why those failed was not read for this document.
+  19 of 19, last 44746293560 on 2026-11-20. Both runs of that day were on the branch
+  `claude/hetzner-recipe-server-timing`, 17 and 18 commits ahead of #823, and both failed in the recipe itself (ran:
+  each job log ends "Distributed recipe failed during recipe-execution"). Which step failed is in the runs'
+  artifacts, which this network refuses, so the cause is not verified. The newest hosted 15-agent results are
+  therefore red, on a branch, for a cause not read.
 - Manifest 07: 16 runs, no success. The last is 43382453664 (2026-11-13, at `2a9077c11`): 2 of 49 receivers named
   under 570 of 600 frames. Manifest 09: 5 runs, no success. The last is 43383760956: 9 agents at 0.89 to 0.94 send
   success against 0.95. Before them, 43362135791 and 43363180415 failed in the connect at a 10 s timeout, fixed by
@@ -178,7 +186,7 @@ Ran: 277 runs since 2026-09-26 classified by the manifest in each run's job log 
 
 All of this ran on this session's container: 4 vCPUs (Intel Xeon at 2.10 GHz), 16 GiB, with the in-memory API, the
 control server and a production build of the headless page on the same machine. These are local figures, not hosted
-ones. The container holds an older Chromium build than the repository's Playwright expects, so the worker ran on
+ones. The container holds an older Chromium build (revision 1243, where 1254 is expected) than the repository's Playwright expects, so the worker ran on
 that build. CPU is percent of one core over the worker's whole process tree; memory is proportional set size (PSS),
 which counts Chromium's shared pages once.
 
@@ -189,8 +197,8 @@ which counts Chromium's shared pages once.
 | 6      | idle, 60 s                                        | 1.9 %      | 0.3 %        | 524 MiB             | 87 MiB          |                        |
 | 15     | idle, 60 s                                        | 3.7 %      | 0.25 %       | 804 MiB             | 54 MiB          |                        |
 | 3      | one publisher at 2 Hz, 90 s, busiest window       | 22 %       | 7.3 %        | 560 MiB             | 187 MiB         | passed, 3 of 3         |
-| 6      | one publisher at 2 Hz, 90 s, busiest window       | 44 %       | 7.4 %        | 726 MiB             | 121 MiB         | passed, 6 of 6         |
-| 15     | one publisher at 2 Hz, 90 s, busiest window       | 106 %      | 7.0 %        | 1,523 MiB           | 102 MiB         | passed, 15 of 15       |
+| 6      | one publisher at 2 Hz, 90 s, busiest window       | 44 %       | 7.3 %        | 726 MiB             | 121 MiB         | passed, 6 of 6         |
+| 15     | one publisher at 2 Hz, 90 s, busiest window       | 106 %      | 7.1 %        | 1,523 MiB           | 102 MiB         | passed, 15 of 15       |
 | 15     | manifest 10, one publisher at 20 Hz, busiest 30 s | 344 %      | 22.9 %       | 1,772 MiB           | 118 MiB         | passed, 15 of 15       |
 | 15     | manifest 19, ALM conformance, whole run           | 72 %       | 4.8 %        | 1,254 MiB           | 84 MiB          | passed, 231 assertions |
 
@@ -224,8 +232,8 @@ All use `Run GitHub Free Distributed Recipe` (`github-free-distributed-recipe.ym
 
 | # | Run                                | Inputs                                                                   | Runners | Expected length              | A pass proves                                                          | Ready to dispatch              |
 | - | ---------------------------------- | ------------------------------------------------------------------------ | ------- | ---------------------------- | ---------------------------------------------------------------------- | ------------------------------ |
-| 1 | Guidance run, manifest 07          | `manifest_path` 07 (the workflow's default), `target_agent_count` 50     | 17 + 3  | about 7 min wall, 75 job-min | 49 receivers at 570 of 600 or more with make-before-break routing (P2) | Yes; approved since 2026-11-13 |
-| 2 | Guidance run, manifest 09          | `manifest_path` 09, `target_agent_count` 50                              | 17 + 3  | about 7 min wall, 75 job-min | 50 senders at 0.95 send success or more                                | Yes; approved since 2026-11-13 |
+| 1 | Guidance run, manifest 07          | `manifest_path` 07 (the workflow's default), `target_agent_count` 50     | 17 + 3  | about 10 min wall,75 job-min | 49 receivers at 570 of 600 or more with make-before-break routing (P2) | Yes; approved since 2026-11-13 |
+| 2 | Guidance run, manifest 09          | `manifest_path` 09, `target_agent_count` 50                              | 17 + 3  | about 10 min wall,75 job-min | 50 senders at 0.95 send success or more                                | Yes; approved since 2026-11-13 |
 | 3 | Manifest 25, the granted room of 5 | `manifest_path` 25, `target_agent_count` 5, a `room_id` of the run's own | 2 + 3   | under 16 min (timeout 930 s) | A granted topic over `rtc` hosted; the runner's principal step         | No: three things missing (3.1) |
 | 4 | Clock offset between machines      | carried by run 3 and by every rung run                                   | none    | none of its own              | Each hosted delivered age stated with its offset range                 | No: not built (3.2)            |
 | 5 | The baseline's hosted half (P3)    | one manifest twice at one build                                          | as run  | as run                       | A hosted same-build pair inside a declared band                        | No: no hosted step feeds it    |
@@ -256,13 +264,13 @@ re-plan loss. Both manifests set `metadata.rtcTopologyEnv`, so each needs the pr
   come from `RALLAR_GRANTED_WS_TOPICS_JSON`, which only the local test servers set; no controller script writes it.
   The hosted API needs that declaration in its environment, which is a rollout of the api role.
 - **The dispatch helper cannot start it.** Read: `scripts/hosted-rallar/dispatch-distributed-recipe.sh` dispatches
-  only `hetzner-distributed-recipe.yml`, has no dry-run mode, and does not refuse manifest 25 before dispatch.
+  `hetzner-distributed-recipe.yml` unless told another workflow, has no dry-run mode, and does not refuse manifest 25 before dispatch.
 
 ### 3.2 The clock offset
 
-Read: a delivered age is the subscriber's clock at arrival minus the publisher's clock at the send, both
-`Date.now()` on their own machines (`compute-alm-received-sample-age.ts:19-23`). A negative age is not recorded and
-fails the gate. No code measures an offset between two agents. The pieces exist: `readServerClockSample` reads
+Read: a delivered age is the subscriber's clock at arrival minus the publisher's clock at the send, each
+read on its own machine (`compute-alm-received-sample-age.ts:19-23` for the subtraction; the workload document's
+"The figures record" for the clocks and for a negative age, which is not recorded and fails the gate). No code measures an offset between two agents. The pieces exist: `readServerClockSample` reads
 `GET /api/time` with its round trip, `computeRemoteClockWindow` turns a sample into a window, and
 `checkNodeClockOffset` gives the least and greatest offset between two observations.
 
@@ -315,12 +323,17 @@ still say two carriers and 14.
 Each run: `Run GitHub Free Distributed Recipe`, `hetzner-control` mode, `target_agent_count` 15, five agent jobs and
 the prepare, plan and operator jobs. Expected length: about 11 minutes of wall time and about 50 job-minutes, an
 estimate from the 15-agent runs on record (5.7 minutes and 23 job-minutes at a 30 s window) plus the longer window on
-eight jobs. The manifest's own terminal bound is 1,879 s (ran, 4.2). The whole rung is about 3 hours of wall time run
+the six jobs that span it, the five agent jobs and the operator. The manifest's own terminal bound is 1,879 s (ran, 4.2). The whole rung is about 3 hours of wall time run
 one after another, since the concurrency group admits one at a time, and the campaign document holds merges to `main`
 while a compared pair runs (section 2.5, "Scheduling").
 
 Decision 12 adds one phone and one second browser engine, reported and not gated. Read: the workflow's
-`browser_engine` input offers Firefox and WebKit; no workflow has a phone.
+`browser_engine` input offers Firefox and WebKit; no workflow has a phone, so the phone, and with it the reading of
+whether a hidden page's flush finishes before the page is frozen (queue item 7), has no way to run today.
+
+The stretch rung, 50 agents as five rooms of ten, is part of criterion 5 ("The stretch rung is run and reported")
+and outside this preparation: the materialiser admits one group a manifest, so it needs either that rule changed or
+five runs, and it follows the first rung.
 
 ### 4.2 The rung's manifests: not written, and provable locally
 
@@ -341,7 +354,7 @@ So the six steady and loss points can be generated today and need no principal. 
 change to three rules of `packages/tests/rallar-black-box/hetzner-distributed-manifests.test.ts` that hold every
 family entry to manifest 25's shape (the granted topic at `:410-412`, the five-agent role map at `:105-123`, the order
 pinned to 25 entries at `:205-232`), and to the entry code's profile label, which is `messages.rtc` for every carrier
-(`publication-workload-manifest-entries.ts:110`). Open points for that pull request, none proven locally:
+(`publication-workload-manifest-entries.ts:106`). Open points for that pull request, none proven locally:
 
 - The rung's entry sets no `rtcTopologyEnv`, so it would run on the API's default topology, where manifests 10 to
   12, 19 and 23 force a tree. Which the rung wants is not ruled.
@@ -391,10 +404,10 @@ Also not built: the probes at the owners (the campaign's prerequisite 9), and th
 | Hetzner servers bought by a run  | None                                                                                          | ran (no workflow creates one)                                     |
 | GitHub-hosted runner minutes     | Not billed: the repository is public                                                          | ran (visibility); read (the runbook's statement of GitHub's rule) |
 | Runner time used, rows 13 and 14 | About 150 job-minutes for the two guidance runs; about 50 a rung run, 700 to 800 for 14 to 16 | estimate from the runs on record (section 2.3)                    |
-| Wall time                        | About 15 minutes for the two guidance runs; about 3 hours for the rung, one run at a time     | estimate                                                          |
+| Wall time                        | About 20 minutes for the two guidance runs; about 3 hours for the rung, one run at a time     | estimate                                                          |
 | The fleet's monthly price        | Unknown here                                                                                  | not verified: the README's "Server type" block is unfilled        |
 | Metered TURN traffic             | Unknown; billed by Metered if `metered` mode is live and a pair relays                        | not verified: no price or usage guard in the repository           |
-| Account concurrency              | 8 jobs at once for a rung run, 20 for a 50-agent run, of about 20 an account                  | read (runbook `:118-120`)                                         |
+| Account concurrency              | 6 jobs at once for a rung run, 18 for a 50-agent run, of about 20 an account                  | read (runbook `:118-120`, `:218`)                                 |
 
 The task asked for a cost derived from Hetzner's prices for the machine types the workflows request. The workflows
 request none, and Hetzner's, GitHub's and Metered's price pages are refused by this session's network, so no price in
@@ -423,9 +436,18 @@ build.
 | The same-build pair's band                           | `to-distributed-run-baseline-figures.ts`, local only                                        |
 
 So row 17 is the rung's runs read through recorders that mostly do not exist yet. What "measured capacity" lists
-beyond section 2.4 is not defined anywhere; the maintainer names the list or accepts section 2.4 as it.
+beyond section 2.4 is not defined anywhere; the maintainer names the list or accepts section 2.4 as it. Each
+figure comes from every run of the rung, a level is set from the two runs of one point at one build, and the stretch
+rung's runs report the same figures at 50 agents.
 
 ## 7. Findings from the local runs
+
+Where the "ran" marks of this document come from: GitHub facts from `gh api` reads of the repository's workflow runs,
+jobs and job logs on 2026-12-22; local results from this session's scratch scripts (a materialise-all loop over the
+runner's own command, a validator sweep, a scratch builder of the rung's points, a process-tree sampler). The scripts
+and their outputs are not in the repository; each can be rebuilt from the command it wraps, named where the result is
+stated. "None found" in sections 2.3 and 6 means a search of `scripts/hosted-rallar`, the workflows, the control
+server and the distributed-artifact analysis for the figure's name found nothing; it is not an exhaustive proof.
 
 1. **Proven: four diagnostic manifests cannot be loaded by an agent.** Ran: `recipe.load` validation of
    `manifests/hetzner/diagnostic/rtc-messages-all-peer-50-agent-60m-{5,10,20}hz-tree.json` and
@@ -434,8 +456,9 @@ beyond section 2.4 is not defined anywhere; the maintainer names the list or acc
    (`control-protocol.ts:137`). The runbook lists the 60-minute principal manifest as a step (`:188`). No test
    validates `recipe.load` across the catalogue. They are off the rung's path. Not fixed here: deleting them,
    expressing them by duration, or raising the limit is a choice, and none can be shown green without a browser run.
-2. **Proven: the dispatch helper cannot start the campaign's mode.** Read and ran (`bash -n` only): it dispatches
-   `hetzner-distributed-recipe.yml` alone and sends seven inputs the GitHub Free workflow does not declare.
+2. **Proven: the dispatch helper cannot start the campaign's mode.** Read and ran (`bash -n` only): it takes
+   another workflow's name (`--workflow`), but sends seven inputs the GitHub Free workflow does not declare
+   (`agent_count`, `headless_entry`, `rollout_before_run`, `npm_ci`, `wait_for_agents`, `stop_after_run`, `ref`).
 3. **Proven: manifest 23 cannot finish in `hetzner-control` mode.** Its terminal bound, 5,425 s, exceeds the agent
    job's 75-minute cap, as the campaign document already says.
 4. **Container only, not defects:** four test files fail here for want of Docker, a PostgreSQL the inspect test can
@@ -447,7 +470,7 @@ beyond section 2.4 is not defined anywhere; the maintainer names the list or acc
 | Risk                                                           | Guard that exists                                                                 | Gap                                                                                                                                                                  |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A Hetzner server created and left running                      | Nothing creates one                                                               | None                                                                                                                                                                 |
-| The worker service left running on the host                    | The `Stop headless browsers` step (runner `:934`), `stop_after_run` on by default | It keys on an output written after the SSH step returns, so a cancel mid-step may skip it (not verified). Not on the rung's path: `hetzner-control` starts no worker |
+| The worker service left running on the host                    | The `Stop headless browsers` step (runner `:933`), `stop_after_run` on by default | It keys on an output written after the SSH step returns, so a cancel mid-step may skip it (not verified). Not on the rung's path: `hetzner-control` starts no worker |
 | An API replica left stopped by fault 1                         | None: the step does not exist                                                     | The design's trap and `always()` step (4.3); units are `Restart=always` only after a crash                                                                           |
 | The API left on a branch's build after a rollout               | A selected `main` push rolls `main` out again                                     | An unselected push does not; dispatch the rung at `main` only                                                                                                        |
 | `server_timing` or topology keys left in the API's environment | The next runner rollout that passes them empty removes them (`08:278-281`)        | Nothing restores them on its own; manifests 07 and 09 set `MESH_MIN_SIZE=51`, the rung's entry sets none                                                             |
@@ -459,8 +482,15 @@ beyond section 2.4 is not defined anywhere; the maintainer names the list or acc
 
 ## 9. What is ready and what is not
 
-Ready to dispatch on a go-ahead, with no further work: the two guidance runs of manifests 07 and 09 (approved since
-2026-11-13), and the one command of section 2.2.
+**The rung's go-ahead is not yet due by its own condition.** Decision 13 asks it again "when the workload family
+runs hosted and the hosted fault step exists". Neither is true today. What can be decided now is the two guidance
+runs, which are already approved, and the build work below.
+
+Dispatchable today: the two guidance runs of manifests 07 and 09 (approved since 2026-11-13), and the one command of
+section 2.2. The runs would answer P2's first question, whether delivery at 50 agents holds with make-before-break
+routing. They would not deliver the three readings queue item 4 joined to them (section 3): those are not built.
+Each rolls the API out with `MESH_MIN_SIZE=51`; a later rollout that passes the key empty, or a selected `main` push,
+removes it (section 8).
 
 Not ready, in the order the chain needs them:
 
