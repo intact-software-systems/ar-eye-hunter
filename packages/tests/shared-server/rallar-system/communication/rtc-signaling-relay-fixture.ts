@@ -8,7 +8,7 @@ import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts'
 import type { ServerIngressFixture } from '../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
 
-export const CHANNEL = 'ws-channel';
+export const RTC_SIGNALING_NOTICE_CHANNEL = 'ws-channel';
 
 export interface LiveWsNoticeBus extends LiveWsNoticeTransport {
     readonly published: LiveWsNotice[];
@@ -32,14 +32,14 @@ export function createLiveWsNoticeBus(): LiveWsNoticeBus {
     };
 }
 
-export async function installSubscriber(
+export async function installLiveWsNoticeBusSubscriber(
     fixture: ServerIngressFixture,
     bus: LiveWsNoticeBus,
     publisherId: string
 ): Promise<void> {
     await installLiveWsNoticeSubscriber({
         transport: bus,
-        channel: CHANNEL,
+        channel: RTC_SIGNALING_NOTICE_CHANNEL,
         publisherId,
         nowMs: Date.now,
         inboundStores: [fixture.admissionStore],
@@ -59,14 +59,14 @@ export async function installSubscriber(
     });
 }
 
-export async function connectReceiver(fixture: ServerIngressFixture): Promise<SimulatedWebSocket> {
+export async function connectRtcSignalingReceiver(fixture: ServerIngressFixture): Promise<SimulatedWebSocket> {
     const receiver = new SimulatedWebSocket('ws://receiver');
     await receiver.open();
     attachTestWebSocket(fixture.server, new ConnectionContext({ id: 'receiver', socket: receiver }));
     return receiver;
 }
 
-export function signalingMessage(
+export function createRtcSignalingMessage(
     offerId: string,
     { sdp = 'sdp', toId = 'receiver', traceId = `trace-${offerId}` } = {}
 ): ALMessage {
