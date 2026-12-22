@@ -7552,19 +7552,20 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Date: 2026-12-22
 - Status: In force
 - Other entries: D1157 (which entries need a ruling), D1126, D1129, D1109.
-- Question: six question cards of the coordinating session, each quoted word for word below, on the
+- Question: seven question cards of the coordinating session, each quoted word for word below, on the
   limits page's entries that can lose, repeat or hold back a 1.0 message.
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: every case on the cards
-  is a stated limit for 1.0, seventeen entries in all. Each says so on the limits page.
-- Not covered: the two WS-server ordering entries (D1159), R18 and R7, and a dead tab's message told
-  `held-message-expired`, which was on no card.
-- Facts that differ from card C, found by the review of #1240 as the cards were answered: the test it
-  names covers a relay's drain, not a failed departure, which was only read; the failed departure's
-  entry states no lost frame; and the hand-over to WebSocket is inferred for one of the four cases
-  under (1) and not checked for the other three.
+  is a stated limit for 1.0, eighteen entries in all. Each says so on the limits page.
+- Not covered: the two WS-server ordering entries (D1159), R18 and R7.
+- Facts on card C that were wrong, found by the review of #1240 as the cards were answered: the member
+  under (1) is one that a newer layout moves below a relay, not a new joiner, and the hand-over to
+  WebSocket is inferred for one of its four cases and not checked for the other three; under (2) the
+  failed departure loses nothing by itself, only the drain frozen while the room connects can, and the
+  test the card names covers a relay's drain, not a failed departure, which was only read. No fact on
+  card F was found wrong.
 - Reason, as each chosen option gives it: its text below.
 - Code and tests: none.
-- Source: the maintainer's answers of 2026-12-22 to six question cards of the coordinating session,
+- Source: the maintainer's answers of 2026-12-22 to seven question cards of the coordinating session,
   relayed by it; #1240.
 
 Card A, refused for capacity:
@@ -7680,3 +7681,21 @@ Card F, six rare cases, several could be ticked:
 >   - "None: accept all (Recommended)": "All six become stated limits for 1.0. The limits page
 >     already describes each one."
 > - Answer: "None: accept all (Recommended)".
+
+Card G, a dead tab's message, asked on its own after the six:
+
+> One case was missing from the rulings you just gave. A browser tab dies while its application is
+> handling a held message, and no other tab runs until the stored message expires. The next tab then
+> tells the application that the message expired, although the handler may already have run. An
+> application that reacts by asking for or redoing that work can process the message twice. This was
+> read in the code, not run; no fix is written. Is this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limit (Recommended)": "The page says that "expired" here means the outcome is
+>     unknown, so the handler must tolerate a repeat, as for any other delivery."
+>   - "Run it first": "A session reproduces it in a real browser and shows what the application
+>     sees, then I ask again."
+>   - "Correct the notice": "The next tab says "unknown" instead of "expired" when the message had
+>     been taken by a handler. Whether what is stored allows that is not checked; cost not
+>     measured."
+> - Answer: "Yes, stated limit (Recommended)".
