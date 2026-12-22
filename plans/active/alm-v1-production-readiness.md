@@ -218,9 +218,15 @@ What the count shows beyond the two cells row 6 names:
   37.0 s on the other) and then refused the WS copies of 4 and 5 as stale. Send 6 did not arrive before the cell
   ended. The recipients' applications were told: the two give-ups are the `onOrderingTrackBreak` callback firing. The sender had learned nothing for sends 4 to 6 when the cell ended: its last record for send 4 is a server receipt, `admitted`, with no recipient confirmed; what it learns at the receipt's deadline was read in code and not seen. The sends had about 15 s of lifetime left. So a `not-ready` RTC leg's retry waited a whole serial drain batch
   where its schedule says 50 ms, the hand-over took 11 to 15 s, and the recipients' gap repair gives up after 7.5 to
-  9 s. A longer budget in the cell would not have made the run green. This reads as a product defect that shows on a
-  slow runner; it is one run of nine, the cause of the gaps between claims inside the drain (processor or storage) is
-  not established, and no test reproduces it yet. #1204 itself lists a hosted run of the hand-over cells as not
+  9 s. A longer budget in the cell would not have made the run green. The mechanism was then put to a test against the real work loop (`ALWorkLoop` with the outbound page size
+  of 16 and lease of 10 s, real clock; written for this block, run red, kept out of the repository): a row that answers
+  `not-ready` with a retry due in 50 ms, beside 13 claims of 100 ms each in the same batch, was retried 1,262 ms past
+  due in two runs, and 2 ms past due when alone in its batch. The loop works a batch's claims one at a time and
+  releases a `not-ready` row only when the whole batch has ended (`packages/shared/alm/work/al-work-loop.ts`). Read in
+  code, not run: the hand-over needs three `not-ready` attempts in a row, so two such waits, against a recipient
+  give-up of 7 to 10.5 s. So the delay of a due retry behind its batch is proven in the loop; that it is what made
+  this run red is read from one artifact of nine reds, and what made each claim take about 440 ms on that runner is
+  not established. #1204 itself lists a hosted run of the hand-over cells as not
   verified.
 - `buffered-track-drains` (job logs and the cell's code read for this block). The cell asks for 66 deliveries and
   allows no told skip. Since #1195 a browser receiver gives a gap up after 7 to 10.5 s and refuses the late copies as
