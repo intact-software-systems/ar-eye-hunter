@@ -1,10 +1,10 @@
 export type RtcTopologyDeliveryShutdownStep =
     | 'health-report'
     | 'cluster-notices'
-    | 'queue-workers'
+    | 'http'
     | 'websockets'
-    | 'background-tasks'
-    | 'http';
+    | 'queue-workers'
+    | 'background-tasks';
 
 interface RtcTopologyDeliveryHealthShutdownOptions {
     readonly healthFailure: Promise<never>;
@@ -33,7 +33,7 @@ export async function stopApiOnRtcTopologyDeliveryHealthFailure(
             ? error
             : new Error('RTC topology delivery health failed', { cause: error });
     }
-    await stopApiProcess(options, healthError);
+    await stopApiAfterHealthFailure(options, healthError);
 }
 
 /**
@@ -41,7 +41,7 @@ export async function stopApiOnRtcTopologyDeliveryHealthFailure(
  * still commit but then finds no open socket. A process that lost its lease needs that order; every health failure
  * gets it. A failed step is reported and the next one runs.
  */
-async function stopApiProcess(
+async function stopApiAfterHealthFailure(
     options: RtcTopologyDeliveryHealthShutdownOptions,
     healthError: Error
 ): Promise<void> {

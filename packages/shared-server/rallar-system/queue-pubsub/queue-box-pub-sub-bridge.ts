@@ -199,7 +199,7 @@ interface ResolveResourceEntryFromPubSubMessageDependencies {
 export function createQueueBoxPubSubOutboxPublisher(
     options: CreateQueueBoxPubSubOutboxPublisherOptions
 ): QueueBoxPubSubOutboxPublisher {
-    const receiving = new AbortController();
+    let receiving = true;
     const publisher = {
         bridge: options.bridge,
         channel: options.channel,
@@ -214,8 +214,10 @@ export function createQueueBoxPubSubOutboxPublisher(
         ...publisher,
         publish: (publication, localDelivery) =>
             writeQueueBoxOutboxPublication(publication, { ...publisher, wsQBoxServerService: localDelivery }),
-        isReceiving: () => !receiving.signal.aborted,
-        stopReceiving: () => receiving.abort()
+        isReceiving: () => receiving,
+        stopReceiving: () => {
+            receiving = false;
+        }
     };
 }
 
