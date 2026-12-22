@@ -7580,9 +7580,19 @@ option texts were the drafted options with their costs. The shortened wording sh
   10 %. How often either case happens in deployment is not measured.
 - Consequences, stated by the implementing sessions:
   - An HTTP connect always replaces a live WebSocket connection of its session that was ticketed
-    before it, and nothing closes the replaced socket.
+    before it, and nothing closes the replaced socket. That socket's later close names its own
+    generation and ends nothing of the new one. The HTTP connect writes no holder record, so the
+    lost-server sweep has none to end it by either: the session stays active until a disconnect names
+    its generation or it expires, by default 24 h after its last heartbeat when the request names no
+    expiry. Read from the code, not run.
   - Of two tabs of one session, the one ticketed later holds the connection, whichever socket
-    arrives last. A tab whose first connect is refused stops there; a tab refused at a reconnect asks
+    arrives last. Two connects can both commit, in ticket order, and the older one's socket still
+    open last. On one API process that socket is refused by the same rule as the row, greater is
+    newer: the route answers `409` before the upgrade and enqueues the older generation's disconnect,
+    and a socket that reaches registration anyway is closed as `connection-replaced`. The process
+    compares only with a connection it has open, so if the newer one has already closed, the older
+    socket opens although the session row names the newer, disconnected one. On two processes nothing
+    closes the older socket: both stay open, and the session row names the later. A tab whose first connect is refused stops there; a tab refused at a reconnect asks
     for a new ticket once and takes the connection. Neither goes on in a loop. Stated in
     `docs/rallar-alm-limits.md`, as is the reused request id.
   - Room presence orders its generations by its own rule and is not covered here: after a reconnect
@@ -7591,7 +7601,9 @@ option texts were the drafted options with their costs. The shortened wording sh
   - The number orders connections of one session; it is not a time, and a row number orders
     statement completion, not commit.
   - An API build from before the number cannot decode a ticket that carries it, so a rollback
-    refuses the tickets then outstanding, which live 30 seconds.
+    refuses the tickets then outstanding, which live 30 seconds. The deploy meets the reverse: a
+    ticket the old build issued carries no number, and an upgrade that presents it to the new build
+    is answered `500` until the ticket expires, at most 30 seconds later. Read from the code, not run.
 
 - How a connection closes, chosen by the implementing sessions and not asked of the maintainer. A
   close ends only the connection it names, so closes need no order against each other, and the
@@ -7615,6 +7627,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/shared-server/rallar-system/client-state/inbox/client-state-inbox-computation.ts`,
   `apps/api-v1/prisma/migrations/20261222120000_trans_inbox_seq_single_value/`;
   `packages/tests/shared-server/integration/postgres/expired-request-generation-order.test.ts`,
+  `apps/api-v1/test/db/pglite-ws-ticket-connect.test.ts` and `apps/api-v1/test/ws-routes.test.ts`
+  (two committed connects whose older socket opens last),
   `packages/tests/shared-web/websocket/refused-older-tab-connect.test.ts`,
   `packages/tests/shared-web/connection/browser-transport-cleanup.test.ts`,
   `packages/shared-test/black-box-runner/tests/api-v1/api-v1-ws-ticket-replay.json`.

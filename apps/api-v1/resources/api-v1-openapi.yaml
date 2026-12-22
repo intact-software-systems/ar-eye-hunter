@@ -908,9 +908,17 @@ paths:
         client's snapshot. The connection takes its order from this request: it
         replaces the session's current connection, an open websocket's
         included, and a websocket ticket issued before it is then refused. A
-        connect that is not newer than the current connection writes nothing
-        and answers `200` with the snapshot, whose `activeSessions` names the
-        connection that stayed current.
+        connect that is not newer than the session's latest connection writes
+        nothing and answers `200` with the snapshot. Its `activeSessions` names
+        that latest connection, or none for this session if it has closed
+        since. The same holds for a `generationId` the session already stores
+        and has disconnected: it is not made current again, so connect with a
+        new one.
+
+        A websocket this connect replaces is not closed, and its later close
+        does not end the new connection. The new connection stays active until
+        a disconnect names it or it expires, by default 24 hours after its last
+        heartbeat when the request gives no expiry.
       security:
         - bearerAuth: []
           clientIdHeader: []

@@ -4543,7 +4543,8 @@ and added one row to the matrix.
 33. **A connect's generation decision is fenced at commit (S8).** Built in #1039 (D793). The
     PostgreSQL test this item named (connect read, socket close and cleanup, connect commit) was
     green on `main` for the client connect, whose commit the client-scope close high-water guard
-    already fences, and red for the room presence connect, with and without the interleaving: the
+    then fenced (#1224 removed that guard: the ticket row now fences the client connect, D1137),
+    and red for the room presence connect, with and without the interleaving: the
     time rule admits a presence stamped after the close's instant. The fix this item named,
     observing the client-state row at the connect's commit, does not change that answer. So the
     presence connect gains one pure check, last in order, confirmed by the maintainer on 2026-12-03

@@ -164,7 +164,8 @@ authorised socket generation. Its owner is
 
 ### WebSocket connects, their tickets and their closes
 
-One ticket opens at most one connection, and three rows decide which one:
+One ticket opens at most one connection. Two rows decide a connect, and the
+generation id decides what a close ends:
 
 - **The ticket row** decides whether a connect can still open. The connect's own
   transaction deletes the row at the revision it read, so a connect delivered
