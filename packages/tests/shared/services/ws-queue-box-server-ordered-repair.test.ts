@@ -314,6 +314,64 @@ describe('the WS server repairs its own ordered publication', () => {
         expect(readSeqs(server.sockets.b)).toEqual([1, 2, 3, 1, 2]);
         expect(server.settlements).not.toContainEqual(expect.objectContaining({ kind: 'receipt-exhausted', msgId: 'event-3' }));
     });
+
+    // The receipt opens at the row's dequeue; `a` confirms before the send the row prepared for `b` is claimed, so that
+    // send's skip is the count that reads the set complete, and its own claim ends the receipt.
+    it('ends a producer row\'s receipt when its claimed send skips the last unconfirmed recipient, already past the row', async () => {
+        const server = await createOrderedServer();
+        const ref = { originPeerId: SERVER_ID, msgId: 's-event-1' };
+        await writeProducerRow(server, producerEvent(2), ['b']);
+        await expect.poll(() => runEngineTicking(server, () => readMsgIds(server.sockets.b))).toEqual(['s-event-2']);
+
+        const preparedSends = holdPreparedSends(server);
+        await writeProducerRow(server, producerEvent(1), ['a', 'b']);
+        await expect.poll(() => runEngineTicking(server, async () => (await server.record.read(ref)).right?.head.phase)).toBe('open');
+        await server.service.acceptIncomingMessage(toReceiverAck(server, 's-event-1', 'a'), 'a');
+        expect((await server.record.read(ref)).right).toMatchObject({
+            head: { phase: 'open' },
+            tally: { confirmedRecipientPeerIds: ['a'], outsideAudienceRecipientPeerIds: [], complete: false }
+        });
+
+        preparedSends.release();
+        await expect.poll(() => runEngineTicking(server, async () => (await server.record.read(ref)).right?.head)).toMatchObject({
+            phase: 'complete',
+            confirmedRecipientPeerIds: ['a'],
+            outsideAudienceRecipientPeerIds: ['b']
+        });
+        expect(readFrames(server.sockets.b, 's-event-1')).toEqual([]);
+        await expect.poll(() => runEngine(server, () => server.stores.admissionStore.readPendingAck(ref))).toBeUndefined();
+    });
+
+    // A row held for a session whose upgrade committed here is sent when that session's socket opens; by then a later
+    // row of the track reached the session, so the held send skips it and records it outside.
+    it('ends a producer row\'s receipt when the socket of its last unconfirmed recipient opens past the row\'s sequence', async () => {
+        const server = await createOrderedServer();
+        const ref = { originPeerId: SERVER_ID, msgId: 's-event-1' };
+        await writeProducerRow(server, producerEvent(2), ['c']);
+        await expect.poll(() => runEngineTicking(server, () => readMsgIds(server.sockets.c))).toEqual(['s-event-2']);
+        await server.sockets.c.receiveClose(1001, 'reconnecting');
+        server.service.socket.expectedConnections.expect({ id: 'c', generationId: 'reconnected', expiresAtEpochMs: server.clock.nowMs + EVENT_TTL_MS });
+
+        await writeProducerRow(server, producerEvent(1), ['a', 'c']);
+        await expect.poll(() => runEngineTicking(server, () => readMsgIds(server.sockets.a))).toEqual(['s-event-1']);
+        await server.service.acceptIncomingMessage(toReceiverAck(server, 's-event-1', 'a'), 'a');
+        expect((await server.record.read(ref)).right).toMatchObject({
+            head: { phase: 'open' },
+            tally: { confirmedRecipientPeerIds: ['a'], outsideAudienceRecipientPeerIds: [], complete: false }
+        });
+
+        const reconnected = new SimulatedWebSocket('ws://c-reconnected');
+        attachTestWebSocket(server.service.socket, new ConnectionContext({ id: 'c', socket: reconnected, generationId: 'reconnected' }));
+        await reconnected.open();
+
+        await expect.poll(async () => (await server.record.read(ref)).right?.head).toMatchObject({
+            phase: 'complete',
+            confirmedRecipientPeerIds: ['a'],
+            outsideAudienceRecipientPeerIds: ['c']
+        });
+        expect(readMsgIds(reconnected)).toEqual([]);
+        await expect.poll(() => runEngine(server, () => server.stores.admissionStore.readPendingAck(ref))).toBeUndefined();
+    });
 });
 
 describe.each([
@@ -752,6 +810,25 @@ async function writeProducerRow(
     const key = toALOutboundOrderingMessageKey(server.stores.admissionStore.namespace, trackKey, seq);
     await server.outboundBackend.write((tx) => tx.set(key, message.id.msgId, expiresAtMs));
     server.engine.wakeAfterExternalWrite(new Set([EnqueuedType.WS_OUTBOX]));
+}
+
+/**
+ * Claims only outbox rows for their dequeue until released, so the sends a dequeue prepared wait unclaimed while a
+ * test acts between a row's dequeue and its sends.
+ */
+function holdPreparedSends(server: OrderedServer): { release(): void; } {
+    let held = true;
+    const reserve = server.outbox.reserveEntries.bind(server.outbox);
+    vi.spyOn(server.outbox, 'reserveEntries').mockImplementation(async (request) =>
+        await reserve(
+            held ? { ...request, typeIds: new Set([...request.typeIds].filter((typeId) => typeId === EnqueuedType.WS_OUTBOX)) } : request
+        )
+    );
+    return {
+        release: () => {
+            held = false;
+        }
+    };
 }
 
 /** Waits until the row's failed attempt has handed it back to the queue for its retry. */
