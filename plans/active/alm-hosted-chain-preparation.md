@@ -687,8 +687,7 @@ window.
 
 ### 11.5 What remains, in order
 
-1. The frames lost at a layout re-plan (11.7): whether it happens without clock skew, and then the maintainer's answer
-   on what such a run counts as.
+1. The fix of the re-plan loss (11.7), which is not this pull request's, or a ruling that the rung runs without it.
 2. A hosted figures and judge step over the exported results and events, with the retention it needs. It lists every
    admitted frame that did not arrive beside the layout changes of the window.
 3. Fault 1: a point variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's
@@ -735,13 +734,36 @@ with a 5 s lifetime a publisher 4 s ahead reached every subscriber and one 5 s a
 alone answers `expired` at 5 s ahead and not at 4. Not verified: that checking on the server's clock mends it. It
 has its own session.
 
-### 11.7 Frames lost at a layout re-plan (one run; cause not established)
+### 11.7 Frames lost at a layout re-plan (cause found; a platform defect, not changed here)
 
-Ran, over the recorded events of four 5-minute runs, all times on the API's clock: in the skewed run of 11.6 frame 312
-(sent at 156.89 s) did not reach two subscribers and frame 313 (157.42 s) did not reach four, 6 of 8,400 deliveries.
-Layout version 5 was announced from 156.76 s with the group's revision unchanged. The other three runs had no layout
-event in the window and lost nothing. The publisher admitted 600 of 600, and every gate passed.
+Found in the skewed run of 11.6: frame 312 (sent at 156.89 s) did not reach two subscribers and frame 313 (157.42 s)
+did not reach four, 6 of 8,400 deliveries, as layout version 5 was announced from 156.76 s. The publisher admitted
+600 of 600 and every gate passed. The server's log names the re-plan an RTT refinement; no operator action made it.
 
-This has the form of the loss the campaign document describes, a re-plan inside a running stream, for which
-make-before-break routing (D645) was built. Not established: the cause, since every affected agent also had a skewed
-clock; and what made the server plan the layout again.
+Cause. Read: a page stamps the moment a layout was replaced with `Date.now`
+(`initialise-browser-cache-repositories.ts:18`), and the RTC overlay manager tests the stamp against the server's
+clock (`initialise-browser-middleware.ts:357`; `overlay-layout-transition.ts:30` refuses a negative elapsed time). A
+page ahead of the API by S has no make-before-break overlap (D645) for S after each re-plan: it stops forwarding over
+the old edge before the new one is up, and refuses copies from its old parent. Ran, with the real functions: at 2.5 s
+ahead the old edge is admitted from 2.5 s after the change and not before; at 8 s behind nothing is forwarded over it.
+
+Ran, 15 Chromium agents, 90 frames at two a second, up to four re-plans a run made by the room's owner, 1,260
+deliveries a run; lost deliveries recounted from the raw events for 16 of the 21 runs:
+
+| Clocks                                       | Carrier                | Runs | Lost in each run |
+| -------------------------------------------- | ---------------------- | ---- | ---------------- |
+| Agree                                        | `rtc`                  | 5    | 0, 0, 0, 0, 0    |
+| Agree                                        | `rtc-with-ws-fallback` | 1    | 0                |
+| 5 s behind to 4 s ahead                      | `rtc`                  | 4    | 39, 47, 17, 16   |
+| 5 s behind to 4 s ahead                      | `rtc-with-ws-fallback` | 2    | 0, 23            |
+| Only the slow ones of that set               | `rtc`                  | 2    | 0, 0             |
+| Only the fast ones of that set               | `rtc`                  | 2    | 1, 6             |
+| All 4 s ahead                                | `rtc`                  | 1    | 16               |
+| All 4 s ahead                                | `rtc-with-ws-fallback` | 1    | 22               |
+| Odd agents 8 s behind                        | `rtc`                  | 1    | 15               |
+| No re-plan; agree, and 5 s behind to 4 ahead | `rtc`                  | 2    | 0, 0             |
+
+Every one of these runs was reported as passed. Not verified: that one common clock for the stamp and the test mends
+it; how often a refinement happens in a real room; an edge that takes longer than the 7.5 s overlap to open. The
+finding went to the orchestrating session and to the session on `claude/rtc-deadline-server-clock`. Whether the fix
+must be on `main` before the rung's go-ahead is with the orchestrating session; recommended here: yes.

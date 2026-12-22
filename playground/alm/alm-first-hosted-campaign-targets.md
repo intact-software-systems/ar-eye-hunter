@@ -161,8 +161,10 @@ without make-before-break routing, which is what those runs measured (built sinc
   which is used unconditionally. Which applied is not verified. Also open: run 09's full coverage (22 recorded agents),
   and a browser-level reproduction. Three browsers form a star, whose plan ignores RTT, and a leaderless tree on loopback
   never passes #810's gate, so the only local trigger is an owner's topology reconfigure mid-stream, which needs a new
-  spec. One local run of 2026-12-22, with skewed clocks, re-planned with no membership change and lost 6 of 8,400
-  deliveries at that moment; its cause is not established (`plans/active/alm-hosted-chain-preparation.md`, 11.7).
+  spec. Reproduced locally on 2026-12-22 with
+  15 browsers: a page whose clock is ahead of the API's loses the overlap for as long as it is ahead, 1 to 47 of 1,260
+  deliveries lost in a run of up to four re-plans, and none when the clocks agree. One of those re-plans was the server's own RTT
+  refinement on loopback, so #810's gate can pass there (`plans/active/alm-hosted-chain-preparation.md`, 11.7).
 
 **First rung.** 15 agents, one room, one publisher at 2 messages a second, a 5-minute window, 3 API replicas; `rtc`,
 `ws` and `rtc-with-ws-fallback`, plus fault 1 on `rtc` and `rtc-with-ws-fallback` and fault 2 on all three (D1144).
@@ -247,5 +249,5 @@ From D642 and the addendum's "After Slice 9":
   planning decision. The candidates are the rebuild used as it is for a tree's leader-rooting or update failure, and the
   unconditional mesh rebuild; both skip #810's churn gate.
 - Run 09's full coverage: the recorded events cover 22 agents.
-- A browser-level reproduction of the loss with a known cause. One local run with skewed clocks is a candidate: 6 of
-  8,400 deliveries lost at a re-plan. The routing code reproduces the loss in unit tests.
+- Closed locally: a browser-level reproduction of the re-plan loss, with its cause (a page's clock ahead of the API's).
+  Open: its fix, and whether the hosted losses had this cause.
