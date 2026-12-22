@@ -164,6 +164,23 @@ describe('a logically receipted recipient a newer layout places below a relay th
         ]);
     }, 60_000);
 
+    // Not one of D1126's four limits: no hop is late-placed at `b`, whose child `c` already confirmed, so `b` passes the resend to nobody.
+    it('pin: a recipient placed below a relay\'s confirmed child gets no resend, and the receipt exhausts', async () => {
+        const mesh = createReplannedMesh(C_BELOW_B, U_BELOW_C);
+        const sent: TransportCopy[] = [];
+        const message = await send(mesh, createReceiverSend(1, false, ['b', 'c', 'd', 'u']), sent);
+
+        acceptLayoutEverywhere(mesh, U_BELOW_C);
+        await exchangeInto(mesh, { totalMs: SETTLE_MS, stepMs: 50, carried: sent });
+
+        expect(readCarryingEdges(sent, message, WHOLE_EXCHANGE)).toEqual(['a>b', 'a>d', 'b>c']);
+        expect(readCopyCountTo(sent, 'b', [message]), 'the origin resends to the relay').toBeGreaterThan(1);
+        expect(readCopyCountTo(sent, 'c', [message]), 'the relay passes no resend on').toBe(1);
+        expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([
+            expect.objectContaining({ msgId: message.id.msgId, unconfirmedPeerIds: ['u'] })
+        ]);
+    }, 60_000);
+
     // Stated limit 2 (D1126), end to end, and wider than it was stated: the origin's own copy reparents the row while the recorded parent is still present.
     it('pin: the resend that reparents a relay skips the late-placed recipient, and the origin\'s next resend reaches it', async () => {
         const mesh = createReplannedMesh(B_BELOW_D, U_BELOW_REPARENTED_B);
@@ -186,6 +203,8 @@ describe('a logically receipted recipient a newer layout places below a relay th
 
 const B_LEAF: SessionNextHops = { a: ['b', 'c', 'd'], b: ['a'], c: ['a'], d: ['a'] };
 const U_BELOW_LEAF_B: SessionNextHops = { ...B_LEAF, b: ['a', 'u'], u: ['b'] };
+const C_BELOW_B: SessionNextHops = { a: ['b', 'd'], b: ['a', 'c'], c: ['b'], d: ['a'] };
+const U_BELOW_C: SessionNextHops = { ...C_BELOW_B, c: ['b', 'u'], u: ['c'] };
 const B_BELOW_D: SessionNextHops = { a: ['d'], b: ['d', 'c'], c: ['b'], d: ['a', 'b'] };
 const U_BELOW_REPARENTED_B: SessionNextHops = { a: ['b', 'd'], b: ['a', 'c', 'u'], c: ['b'], d: ['a'], u: ['b'] };
 
