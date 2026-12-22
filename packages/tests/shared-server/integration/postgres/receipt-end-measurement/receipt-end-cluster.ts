@@ -71,7 +71,10 @@ export async function createReceiptEndCluster(input: ReceiptEndClusterInput): Pr
     const databaseName = `receipt_end_${crypto.randomUUID().replaceAll('-', '')}`;
     const admin = await openAdminClient(template);
     await admin.unsafe(`create database ${databaseName} template ${templateName}`);
-    const databaseUrl = Object.assign(new URL(template), { pathname: `/${databaseName}` }).toString();
+    // api-v1 opens its pools with JIT off (`api-v1-database-lifecycle.ts`): with it on, a table that has statistics
+    // puts the record's batched read above `jit_above_cost`, and each read then compiles for about 100 ms.
+    const databaseUrl = Object.assign(new URL(template), { pathname: `/${databaseName}`, search: '?jit=off' })
+        .toString();
 
     const counts: PostgresRoundTripCounts = { statements: 0, transactions: 0 };
     const clients: PostgresSql[] = [];
@@ -94,6 +97,10 @@ export async function createReceiptEndCluster(input: ReceiptEndClusterInput): Pr
     }
     const preparationClient = await createRuntimeStatePostgresSql(databaseUrl, POOL_SIZE);
     clients.push(preparationClient);
+    const [setting] = await preparationClient<{ jit: string; }[]>`select current_setting('jit') as jit`;
+    if (setting.jit !== 'off') {
+        throw new Error(`The measured connections must run with JIT off as api-v1's do, and run with it ${setting.jit}`);
+    }
     return {
         instances,
         counts,
