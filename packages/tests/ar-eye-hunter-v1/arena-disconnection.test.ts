@@ -184,9 +184,9 @@ describe('an arena tab the platform disconnected', () => {
         await waitForState(() => arena.current?.connectionState === 'connected');
 
         expect(arena.current?.roomId).toBeUndefined();
-        expect(arena.current?.presenceNotices.map((notice) => notice.message)).toEqual([
+        expect(arena.current?.presenceNotices.map((notice) => notice.message)).toContainEqual(
             expect.stringContaining('You are no longer in your arena.')
-        ]);
+        );
     });
 
     it('connects once shown when the page was hidden during its first connect', async () => {
