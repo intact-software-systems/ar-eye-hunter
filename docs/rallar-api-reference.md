@@ -231,7 +231,7 @@ The platform's own apps use it with one safe-point check each (D1116 Q6); a room
 
 The platform disconnects a page as soon as it is hidden, frozen or left, and when it is offline for so long that its server clock can no longer be calibrated. A connected app hears one `disconnected` event whose reason starts with `server-clock-ended:` (see [WebSocket Status And Readiness](#websocket-status-and-readiness)). The platform does not enter the page's room again: the first operation after the return connects the page, but outside its room, and a room send made then is lost.
 
-`startRejoinAfterSuspension({ ws, suspended, rejoin, failed })`, from `@shared-web/browser/connection/rejoin-after-suspension.ts`, is the shared way back, which an app chooses to use. It returns `{ resume, stop }`.
+`startRejoinAfterSuspension({ ws, suspended, rejoin, failed })`, from `@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`, is the shared way back, which an app chooses to use. It returns `{ resume, stop }`.
 
 - **`suspended()`** is called at once when the page is disconnected this way. The app stops sending until `rejoin` resolves.
 - **`rejoin(signal)`** is called once the page is both visible and online. It must connect and enter the page's room, and reject when it could not. If the room is gone, the app shows that and resolves. The signal aborts when the attempt no longer counts, because another tab took the connection, the page was suspended again, 30 seconds passed, or `stop()` was called. The next attempt can start while an aborted one still runs, so the aborted one must change nothing more.

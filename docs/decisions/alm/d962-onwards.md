@@ -7681,7 +7681,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   that place for it the same day and relayed a further ruling of the maintainer, D1165, which makes
   it the way back the platform offers; that entry is recorded by the pull request that carries it.
 - Reason, as the chosen options give it: the options' own texts above.
-- Code and tests: `packages/shared-web/browser/connection/rejoin-after-suspension.ts`,
+- Code and tests: `packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts`,
   `packages/tests/shared-web/connection/rejoin-after-suspension.test.ts`,
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-connection-session-lifecycle.ts`,
   `apps/ar-eye-hunter-v1/src/arena-ui/arena-disconnection-notice.tsx`,

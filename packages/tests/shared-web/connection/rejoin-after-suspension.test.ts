@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
-import { startRejoinAfterSuspension, type RejoinAfterSuspension } from '@shared-web/browser/connection/rejoin-after-suspension.ts';
+import { startRejoinAfterSuspension, type RejoinAfterSuspension } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import type { RallarWsLifecycleEvent, RallarWsLifecycleListener } from '@shared-web/browser/rallar-realtime-facade.ts';
 
 const SUSPENDED = 'server-clock-ended: Browser page suspension invalidated its server clock.';

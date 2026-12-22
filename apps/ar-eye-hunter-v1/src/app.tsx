@@ -16,9 +16,9 @@ import { ArenaMatchOutcome, resolveShownArenaOutcome } from './arena-ui/match-wi
 import { PresenceToastStack } from './arena-ui/squad-link-chip.tsx';
 import { toArenaDiagnosticsAttributes } from './arena-ui/to-arena-labels.ts';
 import { useReturnedArenaOutcome } from './arena-ui/use-returned-arena-outcome.ts';
-import { resolveArenaDisconnection } from './game/arena-runtime/arena-disconnection.ts';
 import { arenaRoomEntry } from './game/arena-runtime/arena-room-entry.ts';
 import { isArenaReloadSafePoint } from './game/arena-runtime/is-arena-reload-safe-point.ts';
+import { resolveArenaDisconnection } from './game/arena-runtime/resolve-arena-disconnection.ts';
 import { useRallarArena } from './game/arena-runtime/use-rallar-arena.ts';
 
 interface AppProps {

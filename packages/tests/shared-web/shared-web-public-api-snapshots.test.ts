@@ -63,7 +63,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
         expected: { values: ['RallarRecentRooms'], types: [], starExports: [], namespaceExports: [] }
     },
     {
-        filePath: 'packages/shared-web/browser/connection/rejoin-after-suspension.ts',
+        filePath: 'packages/shared-web/browser/connection/server-clock/rejoin-after-suspension.ts',
         expected: {
             values: ['startRejoinAfterSuspension'],
             types: ['RejoinAfterSuspension', 'RejoinAfterSuspensionInput'],

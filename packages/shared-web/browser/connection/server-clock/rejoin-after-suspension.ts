@@ -1,10 +1,10 @@
 import { sleepWithAbortReason } from '@shared/resilience/timing/sleep-with-abort-reason.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { ApiHttpError } from '../api/http-error.ts';
-import { BrowserActivity } from '../browser-activity.ts';
-import type { RallarWsFacade } from '../rallar-realtime-facade.ts';
-import { SERVER_CLOCK_ENDED_REASON_PREFIX } from '../session/rallar-lifecycle-coordinator.ts';
+import { ApiHttpError } from '../../api/http-error.ts';
+import { BrowserActivity } from '../../browser-activity.ts';
+import type { RallarWsFacade } from '../../rallar-realtime-facade.ts';
+import { SERVER_CLOCK_ENDED_REASON_PREFIX } from '../../session/rallar-lifecycle-coordinator.ts';
 
 /** The waits before each attempt, 15.5 s in all; a page just shown can be ahead of its network. */
 const ATTEMPT_DELAYS_MS = [0, 500, 1_000, 2_000, 4_000, 8_000] as const;
@@ -109,7 +109,7 @@ async function attemptRejoins(
 async function attemptRejoin(input: RejoinAfterSuspensionInput, signal: AbortSignal): Promise<Error | undefined> {
     const attempt = new AbortController();
     const ended = Promise.withResolvers<never>();
-    const end = (reason: unknown): void => {
+    const end = (reason: Error): void => {
         attempt.abort(reason);
         ended.reject(reason);
     };

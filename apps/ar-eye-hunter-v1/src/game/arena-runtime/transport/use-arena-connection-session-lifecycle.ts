@@ -1,54 +1,34 @@
-import type {
-    Dispatch,
-    RefObject,
-    SetStateAction
-} from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import { useCallback, useEffect, useRef } from 'react';
 
 import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
 import {
     startRejoinAfterSuspension,
     type RejoinAfterSuspension
-} from '@shared-web/browser/connection/rejoin-after-suspension.ts';
-import type { RallarDirectorStatus, RallarRoomState, RallarRoomSummary } from '@shared-web/browser/rallar.ts';
+} from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
+import type { RallarRoomState } from '@shared-web/browser/rallar.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
 
-import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
-import type { RemotePlayer } from '../../arena-contracts.ts';
 import { ARENA_RALLAR_GAME_DATA_CHANNEL_LANES } from '../../rallar-game-match-adapter.ts';
 import type { ArenaPresenceNotice } from '../../squad-link.ts';
-import type {
-    ArenaConnectionState,
-    DirectorAttemptSource,
-    DirectorAttemptState
-} from '../arena-connection-contracts.ts';
-import { isArenaPlayerSession, isCurrentArenaSpectator } from '../arena-participation.ts';
+import type { ArenaConnectionState } from '../arena-connection-contracts.ts';
 import { ARENA_ROOM_SCOPE, arenaRecentRooms, arenaRoomEntry } from '../arena-room-entry.ts';
+import {
+    startArenaSessionSubscriptions,
+    type ArenaSessionSubscriptionsInput
+} from './start-arena-session-subscriptions.ts';
 
-interface ArenaConnectionSessionLifecycleInput {
-    readonly attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>;
-    readonly isDirectorAway: (roomId: string) => boolean;
-    readonly directorAttemptRef: RefObject<DirectorAttemptState>;
-    readonly nowMs: () => number;
-    readonly clearRoomScopedArenaState: () => void;
-    readonly bumpNetworkGeneration: () => number;
+interface ArenaConnectionSessionLifecycleInput extends ArenaSessionSubscriptionsInput {
     readonly connectionState: ArenaConnectionState;
     readonly currentNetworkSignal: () => AbortSignal;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
-    readonly roomIdRef: RefObject<string | undefined>;
     readonly setConnectionState: Dispatch<SetStateAction<ArenaConnectionState>>;
-    readonly setDirectorStatus: Dispatch<SetStateAction<RallarDirectorStatus>>;
     readonly setError: Dispatch<SetStateAction<string | undefined>>;
-    readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
-    readonly setArenaSnapshot: (snapshot: ArenaSnapshot | undefined) => void;
     readonly setPresenceNotices: Dispatch<SetStateAction<readonly ArenaPresenceNotice[]>>;
-    readonly setRemotePlayers: Dispatch<SetStateAction<ReadonlyMap<string, RemotePlayer>>>;
-    readonly setRoomId: Dispatch<SetStateAction<string | undefined>>;
-    readonly setRooms: Dispatch<SetStateAction<readonly RallarRoomSummary[]>>;
     readonly setSession: Dispatch<SetStateAction<AuthSession | undefined>>;
 }
 
@@ -285,81 +265,4 @@ async function startArenaSession(input: ArenaConnectionSessionLifecycleInput): P
     catch (error) {
         return isSuperseded() ? { kind: 'superseded' } : { kind: 'failed', error: toError(error) };
     }
-}
-
-function startArenaSessionSubscriptions(input: ArenaConnectionSessionLifecycleInput): () => void {
-    let spectating = isCurrentArenaSpectator();
-    const subscriptions = rallar.subscriptions()
-        .add(
-            rallar.rooms.onChange((state) => {
-                const nextSpectating = isCurrentArenaSpectator();
-                if (input.roomIdRef.current !== state.currentRoomId || spectating !== nextSpectating) {
-                    input.bumpNetworkGeneration();
-                    spectating = nextSpectating;
-                    input.clearRoomScopedArenaState();
-                    input.roomIdRef.current = state.currentRoomId;
-                }
-                const snapshot = input.arenaSnapshotRef.current;
-                if (snapshot) {
-                    const players = snapshot.players.filter((player) =>
-                        isArenaPlayerSession(state.currentRoom, player.sessionId, input.nowMs())
-                    );
-                    if (players.length !== snapshot.players.length) {
-                        const next = { ...snapshot, players };
-                        input.setArenaSnapshot(next);
-                    }
-                }
-                input.setRemotePlayers((previous) =>
-                    new Map(
-                        [...previous].filter(([sessionId]) =>
-                            isArenaPlayerSession(state.currentRoom, sessionId, input.nowMs())
-                        )
-                    )
-                );
-                input.setRooms(state.rooms);
-                input.setRoomId(state.currentRoomId);
-                input.setDirectorStatus(
-                    rallar.director.status(state.currentRoomRef)
-                );
-            })
-        )
-        .add(
-            rallar.director.onStatus((status) => {
-                input.setDirectorStatus(status);
-            })
-        );
-
-    registerArenaSessionTimers(input, subscriptions);
-    return () => subscriptions.unsubscribe();
-}
-
-function registerArenaSessionTimers(
-    input: ArenaConnectionSessionLifecycleInput,
-    subscriptions: ReturnType<typeof rallar.subscriptions>
-): void {
-    const directorPoll = window.setInterval(() => {
-        const currentRoomId = input.roomIdRef.current;
-        input.setDirectorStatus(rallar.director.status(currentRoomId));
-        // A room whose director has left its presence, or stayed in it silent past its grace, is attempted again, at
-        // most each read and backing off after an attempt that did not appoint, so a closed director tab leaves the room
-        // without a director until its session leaves the room's presence, and a backed-off read later.
-        if (
-            currentRoomId && input.isDirectorAway(currentRoomId) &&
-            input.directorAttemptRef.current.status !== 'pending'
-        ) {
-            void input.attemptDirectorAppointment('auto');
-        }
-    }, 1_000);
-    subscriptions.add(() => window.clearInterval(directorPoll));
-
-    const prune = window.setInterval(() => {
-        const cutoff = input.nowMs() - 10_000;
-        input.setRemotePlayers((previous) => {
-            const next = new Map(
-                [...previous].filter(([, remote]) => remote.lastSeenEpochMs >= cutoff)
-            );
-            return next.size === previous.size ? previous : next;
-        });
-    }, 2_000);
-    subscriptions.add(() => window.clearInterval(prune));
 }

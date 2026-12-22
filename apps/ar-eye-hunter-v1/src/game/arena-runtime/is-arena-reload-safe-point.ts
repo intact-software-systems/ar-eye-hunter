@@ -1,5 +1,5 @@
 import type { ArenaConnection } from './arena-connection-contracts.ts';
-import { resolveArenaDisconnection } from './arena-disconnection.ts';
+import { resolveArenaDisconnection } from './resolve-arena-disconnection.ts';
 
 export interface ArenaReloadSafePointInput {
     readonly arena: Pick<ArenaConnection, 'arenaSnapshot' | 'connectionState'>;
