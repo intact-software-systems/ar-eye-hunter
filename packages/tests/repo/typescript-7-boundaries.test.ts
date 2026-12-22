@@ -106,6 +106,12 @@ describe('native TypeScript 7 repository boundaries', () => {
             },
             {
                 dependency: 'typescript',
+                manifest: 'apps/rallar-table/package.json',
+                section: 'devDependencies',
+                version: expectedTypeScriptVersion
+            },
+            {
+                dependency: 'typescript',
                 manifest: 'apps/relic-hunters-v1/package.json',
                 section: 'devDependencies',
                 version: expectedTypeScriptVersion
