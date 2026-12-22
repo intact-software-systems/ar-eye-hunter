@@ -106,12 +106,6 @@ function startPreparedArenaMatch(
         participants: authority.participants
     }).flatMap<ArenaRematchRefusal, ArenaRematchResult>(Either.ofLeft, (participants) => {
         const players = state.players.filter((player) => participants.includes(player.sessionId));
-        if (players.length !== participants.length) {
-            return Either.ofLeft({
-                code: 'player-state-missing',
-                message: 'Waiting for every ready player to synchronize.'
-            });
-        }
         const result = startArenaMatch({ ...state, players }, {
             matchId: `match:${command.completedGameId}:${state.revision + 1}`,
             directorSessionId: command.sessionId,
@@ -121,12 +115,39 @@ function startPreparedArenaMatch(
         if (!result.accepted) {
             return Either.ofLeft({ code: result.reason, message: 'The next match could not start.' });
         }
-        const match = { ...result.acceptedMatch.match, enrollment: 'confirmed' as const };
+        const absent = participants.filter((sessionId) => !players.some((player) => player.sessionId === sessionId));
+        const match = {
+            ...result.acceptedMatch.match,
+            enrollment: 'confirmed' as const,
+            baseline: {
+                ...result.acceptedMatch.match.baseline,
+                ...toReloadedPlayerBaselines(state, absent, players.length)
+            }
+        };
         return Either.ofRight({
             state: { ...result.state, match, players: state.players },
             acceptedMatch: { ...result.acceptedMatch, match }
         });
     });
+}
+
+/**
+ * A reload takes a player out of the arena until the new page's first pose, and that page counts from zero. The room
+ * already shows them present and ready, so the match starts without waiting for the pose.
+ */
+function toReloadedPlayerBaselines(
+    state: ArenaSimulationState,
+    sessionIds: readonly string[],
+    firstJoinedOrder: number
+): ArenaMatchState['baseline'] {
+    return Object.fromEntries(sessionIds.map((sessionId, index) => [sessionId, {
+        sessionId,
+        username: state.match?.results?.find((standing) => standing.sessionId === sessionId)?.username ?? sessionId,
+        score: 0,
+        kills: 0,
+        deaths: 0,
+        joinedOrder: firstJoinedOrder + index
+    }]));
 }
 
 export function isArenaRematchCommand(value: unknown): value is ArenaRematchCommand {

@@ -7930,3 +7930,33 @@ Card G, a dead tab's message, asked on its own after the six:
   written. The run's scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
+
+### D1183
+
+- Date: 2026-12-22
+- Status: In force
+- Question: "AR Eye Hunter: after a guest reloads the page, the host can't start a match for a
+  while. Shall I have it fixed in its own small pull request? The host clicks Start as soon as the
+  room shows the guest is back. On main, that first click was refused in 6 of 6 browser runs. In 3
+  of them a second click worked, 18 to 20 seconds after the first. In the other 3, six clicks over
+  about 80 seconds all failed. The cause: a reload removes the guest from the arena, and only the
+  guest's next position update puts them back. The stuck-channel fix (#1248) ends the permanent
+  case, but the first click was still refused in 5 of 5 runs. With a trial fix on main, the first
+  click worked in 6 of 6 runs, within 0.9 to 1.7 seconds. It changes one function in the game and
+  writes nothing to the database. Not checked yet: that a reloaded player always starts from zero
+  points, and the final standings of such a match."
+- Options, word for word, in the order shown:
+  - "Fix it in its own PR (Recommended)": "Start accepts a player who is ready and present in the
+    room, even before their first position arrives. They begin with zero points. The two unchecked
+    points are tested first."
+  - "Keep the player in the arena": "The guest stays in the arena while reloading. This also needs a
+    change to how position updates are numbered. Not tried."
+  - "Only rely on #1248": "No extra change. The host's first click after a guest's reload still
+    fails, and a second one works after about 18 seconds."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Fix it in its own PR
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `startPreparedArenaMatch` in `packages/ar-eye-hunter/arena-rematch.ts`;
+  `packages/tests/ar-eye-hunter-v1/arena-rematch.test.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.

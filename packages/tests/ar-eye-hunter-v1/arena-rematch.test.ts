@@ -91,4 +91,40 @@ describe('AR Eye play again together', () => {
         expect(applyArenaRematchCommand(prepared, { ...bobReady, sessionId: 'watcher' }, authority).left?.code).toBe('player-required');
         expect(applyArenaRematchCommand(prepared, { ...bobReady, participationKey: 'obsolete' }, authority).left?.code).toBe('stale-participation');
     });
+
+    it('starts with a ready player whose reload took them out of the arena, and ranks them from zero', () => {
+        const next = startAfterBobReloads();
+        expect(next.match?.status).toBe('active');
+        const played = upsertPlayerPose(next, {
+            sessionId: 'bob',
+            username: 'bob',
+            color: '#ffffff',
+            position: [0, 1.72, 0],
+            rotation: [0, 0, 0],
+            vitals: { ...createInitialVitalsState(), kills: 2, deaths: 1 },
+            loadout: createInitialLoadoutState(),
+            score: 40,
+            seq: 1,
+            sentAtEpochMs: 90_000
+        }, 90_000);
+        expect(finishArenaMatchIfDue(played, 122_000).match?.results).toEqual([
+            { sessionId: 'bob', username: 'bob', scoreDelta: 40, killsDelta: 2, deathsDelta: 1, rank: 1 },
+            { sessionId: 'alice', username: 'alice', scoreDelta: 0, killsDelta: 0, deathsDelta: 0, rank: 2 }
+        ]);
+    });
+
+    it('keeps a reloaded player who never sends a pose in the standings and in the next preparation', () => {
+        const completed = finishArenaMatchIfDue(startAfterBobReloads(), 122_000);
+        expect(completed.match?.results).toEqual([
+            { sessionId: 'alice', username: 'alice', scoreDelta: 0, killsDelta: 0, deathsDelta: 0, rank: 1 },
+            { sessionId: 'bob', username: 'bob', scoreDelta: 0, killsDelta: 0, deathsDelta: 0, rank: 2 }
+        ]);
+        expect(createArenaRematch(completed.match!).right?.preparation.players.map((entry) => entry.sessionId)).toEqual(['alice', 'bob']);
+    });
 });
+
+function startAfterBobReloads() {
+    const prepared = confirmedMatch();
+    const reloaded = { ...prepared, players: prepared.players.filter((player) => player.sessionId !== 'bob') };
+    return applyArenaRematchCommand(reloaded, start, authority).right!.state;
+}
