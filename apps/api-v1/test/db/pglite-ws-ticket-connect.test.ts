@@ -9,6 +9,7 @@ import { ResourceInboxResultsRepository } from '@shared-server/queuebox/postgres
 import type { AppAuthInboxService } from '@shared-server/rallar-system/auth/inbox/app-auth-inbox-service.ts';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
+import { WS_AUTH_TICKETS_NAMESPACE } from '@shared-server/rallar-system/auth/persistence/auth-storage-keys.ts';
 import { createClientStateService } from '@shared-server/rallar-system/client-state/client-state-service.ts';
 import { AppClientInboxService } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts';
 import { ClientStateRepository } from '@shared-server/rallar-system/client-state/persistence/client-state-repository.ts';
@@ -338,6 +339,24 @@ test('a garbage, expired or foreign ticket for a known session is answered 401 w
         assert.deepEqual(await readQueuedRows(sql), []);
         assert.equal(fixture.upgradedSockets.length, 0);
         assert.equal(fixture.socketServer.expectedConnections.isAwaiting(SESSION.sessionId), false);
+    });
+});
+
+test('an upgrade with a ticket row that carries no generation version is answered 500 and enqueues nothing, until the row expires', async () => {
+    await withPGliteSql(async (sql) => {
+        const fixture = await createWsConnectFixture(sql);
+        await putAuthorisedWsTestTicket(fixture.sessions, SESSION, 'player-ticket');
+        await sql`update runtime_state_store set store_value = (store_value::jsonb - 'generationVersion')::text
+                  where store_namespace = ${WS_AUTH_TICKETS_NAMESPACE}`;
+
+        assert.equal((await requestUpgrade(fixture, 'player-ticket')).status, 500);
+        assert.equal((await requestUpgrade(fixture, 'player-ticket')).status, 500);
+        await sql`update runtime_state_store set expire_at_ts = now() - interval '1 second'
+                  where store_namespace = ${WS_AUTH_TICKETS_NAMESPACE}`;
+        assert.equal((await requestUpgrade(fixture, 'player-ticket')).status, 401);
+
+        assert.deepEqual(await readQueuedRows(sql), []);
+        assert.equal(fixture.upgradedSockets.length, 0);
     });
 });
 

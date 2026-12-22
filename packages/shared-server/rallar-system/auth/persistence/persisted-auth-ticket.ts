@@ -28,19 +28,6 @@ export interface PersistedAgentSessionTicket extends PersistedAuthTicketBinding 
     readonly agentId: string;
 }
 
-/**
- * Whether a stored WebSocket ticket row was issued before tickets carried a generation version. Such a ticket orders
- * no connection, so every reader treats the row as no ticket and its connect is rejected; the row leaves with its own
- * expiry, 30 s after its issue.
- */
-export function isUnversionedWebSocketTicket(input: JsonWireValue): boolean {
-    const ticket = decodeAuthPersistenceObject(
-        decodeJsonWireValue(input, 'Persisted websocket ticket'),
-        'Persisted websocket ticket'
-    );
-    return !Object.hasOwn(ticket, 'generationVersion');
-}
-
 export function decodePersistedWebSocketTicket(
     input: JsonWireValue
 ): PersistedWebSocketTicket {

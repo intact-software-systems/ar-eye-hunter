@@ -139,7 +139,7 @@ export async function readAuthorisedWsConnectMutation(
     const [storedTicket] = ticket.entries;
     const [storedHolder] = holderRecord.entries;
     const liveTicket = storedTicket
-        ? decodeWebSocketTicketByDigestEntry(ticketClaim.ticketDigest, storedTicket) ?? null
+        ? decodeWebSocketTicketByDigestEntry(ticketClaim.ticketDigest, storedTicket)
         : null;
     const mutation = await readClientMutationAudience(input, state, social);
     return {

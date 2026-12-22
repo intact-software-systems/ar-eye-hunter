@@ -90,25 +90,24 @@ describe('connection generations of one session through the AppInbox', () => {
     });
 });
 
-describe('a WebSocket ticket issued before tickets carried a generation version', () => {
-    it('rejects its connect as an unknown ticket, in one attempt, and numbers nothing from it', async () => {
+describe('a WebSocket ticket row without a generation version', () => {
+    it('fails its connect in one attempt, as any malformed row does, and writes nothing', async () => {
         const harness = await createHarness();
-        const facts = closeFacts(harness.authSession, 'generation-pre-change', 0);
-        await harness.startAuthorisedWsConnect(facts);
+        await harness.startAuthorisedWsConnect(closeFacts(harness.authSession, 'generation-unnumbered', 0));
         const [storageKey, stored] = [...harness.runtimeRepository.data].find(([key]) => key.includes('ws-tickets'))!;
-        const { generationVersion: _generationVersion, ...preChange } = JSON.parse(stored.value);
-        harness.runtimeRepository.data.set(storageKey, { ...stored, value: JSON.stringify(preChange) });
+        const { generationVersion: _generationVersion, ...unnumbered } = JSON.parse(stored.value);
+        harness.runtimeRepository.data.set(storageKey, { ...stored, value: JSON.stringify(unnumbered) });
+        const beforeConnect = new Map(harness.runtimeRepository.data);
 
         await dequeueNext(harness.reader);
 
-        expect((await harness.readAuthorisedWsConnectResult('generation-pre-change')).right).toEqual({
-            status: 'ticket-rejected',
-            sessionId: harness.authSession.sessionId,
-            generationId: 'generation-pre-change'
+        expect((await harness.readAuthorisedWsConnectResult('generation-unnumbered')).left).toMatchObject({
+            code: 'app-inbox-malformed-command',
+            status: 400
         });
-        expect(await readStoredSession(harness)).toBeUndefined();
+        expect(harness.runtimeRepository.data).toEqual(beforeConnect);
         const [connect] = await harness.queue.readEntries();
-        expect(connect).toMatchObject({ status: 'COMPLETED', dequeueAudit: { attempts: 1 } });
+        expect(connect).toMatchObject({ status: 'NON_RETRYABLE', dequeueAudit: { attempts: 1 } });
     });
 });
 

@@ -21,7 +21,6 @@ import type { PersistedAuthSession } from './persisted-auth-session.ts';
 import {
     decodePersistedAgentSessionTicket,
     decodePersistedWebSocketTicket,
-    isUnversionedWebSocketTicket,
     type PersistedAgentSessionTicket,
     type PersistedWebSocketTicket
 } from './persisted-auth-ticket.ts';
@@ -248,17 +247,11 @@ export class AuthTicketPersistence extends RuntimeStateJsonStore {
     }
 }
 
-/**
- * A live row of the WebSocket ticket namespace, decoded and held to the digest it was read for. A row issued before
- * tickets carried a generation version is read as no ticket.
- */
+/** A live row of the WebSocket ticket namespace, decoded and held to the digest it was read for. */
 export function decodeWebSocketTicketByDigestEntry(
     ticketDigest: string,
     stored: RuntimeStateEntryValue<JsonWireValue>
-): RuntimeStateEntryValue<PersistedWebSocketTicket> | undefined {
-    if (isUnversionedWebSocketTicket(stored.value)) {
-        return undefined;
-    }
+): RuntimeStateEntryValue<PersistedWebSocketTicket> {
     const value = decodePersistedWebSocketTicket(stored.value);
     if (value.ticketDigest !== ticketDigest) {
         throw new TypeError('Persisted websocket ticket digest identity differs');

@@ -15,7 +15,7 @@ import {
 
 interface IssuedTestTicket {
     readonly ticket: string;
-    readonly generationVersion: number | undefined;
+    readonly generationVersion: number;
 }
 
 describe('WebSocket ticket generation version', () => {
@@ -24,8 +24,8 @@ describe('WebSocket ticket generation version', () => {
 
         const issued = await issueTicket({ auth, sessions, session, requestId: 'ws-issue-a' });
 
-        expect(issued.generationVersion).toBe(readIssueRowNumber(auth, 'ws-issue-a'));
-        expect(Number.isSafeInteger(issued.generationVersion)).toBe(true);
+        expect(readIssueRowNumber(auth, 'ws-issue-a')).toBe(1);
+        expect(issued.generationVersion).toBe(1);
     });
 
     it('gives a later issue a greater number', async () => {
@@ -34,7 +34,7 @@ describe('WebSocket ticket generation version', () => {
         const first = await issueTicket({ auth, sessions, session, requestId: 'ws-issue-a' });
         const second = await issueTicket({ auth, sessions, session, requestId: 'ws-issue-b' });
 
-        expect(second.generationVersion).toBeGreaterThan(first.generationVersion!);
+        expect([first.generationVersion, second.generationVersion]).toEqual([1, 2]);
     });
 
     it('answers a replayed issue with the stored ticket and leaves its number unchanged', async () => {
@@ -53,16 +53,14 @@ describe('WebSocket ticket generation version', () => {
         expect(await readTicketGenerationVersion(sessions, first.ticket)).toBe(first.generationVersion);
     });
 
-    it('reads a ticket row issued before tickets carried a generation version as no ticket', async () => {
+    it('rejects a ticket row without a generation version, as it rejects any malformed row', async () => {
         const { auth, sessions, session, runtime } = await createTicketIssueRuntime();
         const issued = await issueTicket({ auth, sessions, session, requestId: 'ws-issue-a' });
         const [storageKey, stored] = [...runtime.data].find(([key]) => key.includes(WS_AUTH_TICKETS_NAMESPACE))!;
         const { generationVersion: _generationVersion, ...unnumbered } = JSON.parse(stored.value);
         runtime.data.set(storageKey, { ...stored, value: JSON.stringify(unnumbered) });
 
-        const read = await sessions.readWebSocketTicketByDigestEntry(await hashAuthSecret(issued.ticket));
-
-        expect(read).toEqual({ value: undefined, expiredEntry: undefined });
+        await expect(sessions.readWebSocketTicketByDigestEntry(await hashAuthSecret(issued.ticket))).rejects.toThrow(TypeError);
     });
 });
 
@@ -109,9 +107,9 @@ async function issueTicket(
 async function readTicketGenerationVersion(
     sessions: AuthSessionRepository,
     ticket: string
-): Promise<number | undefined> {
+): Promise<number> {
     const stored = await sessions.findWebSocketTicketByDigestEntry(await hashAuthSecret(ticket));
-    return (stored?.value as { generationVersion?: number; } | undefined)?.generationVersion;
+    return stored!.value.generationVersion;
 }
 
 function readIssueRowNumber(auth: AuthInboxTestRuntime, requestId: string): number {
