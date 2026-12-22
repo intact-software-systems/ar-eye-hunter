@@ -39,7 +39,10 @@ import type {
     ApiV1IceConfiguration,
     ApiV1OperatorTokenConfiguration
 } from '../configuration/api-v1-configuration.ts';
-import { createApiCrdtDocumentAccessAuthorizer } from '../crdt/create-api-crdt-document-authorizer.ts';
+import {
+    createApiCrdtDocumentReadAuthorizer,
+    type ApiCrdtDocumentReadAuthorizer
+} from '../crdt/create-api-crdt-document-read-authorizer.ts';
 import type { CrdtAdminMutations } from '../crdt/create-crdt-admin-mutations.ts';
 import * as crdtAdminRoutes from '../crdt/register-crdt-admin-routes.ts';
 import { registerFriendsRoutes, type FriendsRouteDependencies } from '../friends/register-friends-routes.ts';
@@ -192,7 +195,7 @@ interface ApiV1RouteConstruction<
     ) => Promise<IssuedAuthSession>;
     readonly readGuestRoom: NonNullable<wsRoutes.RegisterWsRoutesInput['readGuestRoom']>;
     readonly snapshots: ReturnType<typeof createStateSnapshotReadRouteRegistrars>;
-    readonly authorizeCrdtDocumentAccess: ReturnType<typeof createApiCrdtDocumentAccessAuthorizer>;
+    readonly authorizeCrdtDocumentRead: ApiCrdtDocumentReadAuthorizer;
 }
 
 export function createApiV1RouteInstallers(
@@ -284,7 +287,7 @@ function createApiV1RouteConstruction<
     const requireSession = (request: ApiV1RouteAuthRequest) =>
         operations.requireApiAuthSession(request, runtime.authSessionRepository);
     const snapshots = createApiV1SnapshotReadRouteRegistrars({ input, operations });
-    const authorizeCrdtDocumentAccess = createApiCrdtDocumentAccessAuthorizer({
+    const authorizeCrdtDocumentRead = createApiCrdtDocumentReadAuthorizer({
         readGroupSnapshot: (ref) => runtime.groupsRepository.readSnapshot(ref),
         readClientSnapshot: (ref) => runtime.clientsRepository.readSnapshot(ref),
         nowEpochMs: input.nowEpochMs
@@ -300,7 +303,7 @@ function createApiV1RouteConstruction<
                 (group, now) => input.topology.groupStateRepository.isTemporaryGroupAvailable(group, now)
             ),
         snapshots,
-        authorizeCrdtDocumentAccess
+        authorizeCrdtDocumentRead
     };
 }
 
@@ -446,15 +449,14 @@ function registerApiV1AdministrationRoutes<
     Runtime extends ApiV1RouteInstallerRuntime,
     Topology extends ApiV1RouteInstallerTopology,
 >(app: Hono, construction: ApiV1RouteConstruction<Runtime, Topology>): void {
-    const { authorizeCrdtDocumentAccess, input, requireSession } = construction;
+    const { authorizeCrdtDocumentRead, input, requireSession } = construction;
     crdtAdminRoutes.registerCrdtAdminRoutes(app, {
         repository: input.crdtLogRepository,
         crdtAdminMutations: input.crdtMutations,
         adminClientIds: input.topology.adminClientIds,
         requireApiAdminSession: async (context) => await requireSession(context.req),
         requireApiUserSession: async (context) => await requireSession(context.req),
-        authorizeCatchUp: ({ document, session }) =>
-            authorizeCrdtDocumentAccess({ document, actorPrincipalId: session.username, sessionId: session.sessionId })
+        authorizeCatchUp: authorizeCrdtDocumentRead
     });
     registerAdminRoomRoutes(app, {
         directory: input.admin.rooms,

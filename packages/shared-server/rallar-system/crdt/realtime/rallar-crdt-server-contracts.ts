@@ -124,7 +124,7 @@ export interface RallarCrdtServerTopicBridge {
     readonly definitions: readonly RallarServerWsTopicDefinition<JsonWireValue>[];
 }
 
-export type RallarCrdtServerWsTopicInstaller = Pick<RallarServerWsRouter, 'defineTopic' | 'on'>;
+export type RallarCrdtServerWsTopicInstaller = Pick<RallarServerWsRouter, 'defineTopic' | 'on' | 'proxy'>;
 
 export interface RallarCrdtServerLiveValidationContext {
     readonly topicId: string;

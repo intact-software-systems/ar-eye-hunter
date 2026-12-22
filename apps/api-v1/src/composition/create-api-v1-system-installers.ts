@@ -32,6 +32,10 @@ import type {
     ApiV1GrantedWsTopicConfiguration,
     ApiV1RoomScopedWsTopicConfiguration
 } from '../configuration/api-v1-configuration.ts';
+import {
+    createApiCrdtDocumentReadAuthorizer,
+    createApiCrdtLiveReadAuthorizer
+} from '../crdt/create-api-crdt-document-read-authorizer.ts';
 import { toAuthorisedWsClientDisconnectInput, toGroupPresenceSessionCleanupInput } from '../routes/ws-routes.ts';
 import {
     createCurrentAuthorisedWsConnectionReader,
@@ -103,7 +107,16 @@ function installApiV1SystemTopics(
         mutationIngress: createCrdtWsMutationIngress(appCrdtInboxService),
         allowPrincipalDocuments: true,
         allowAppDocuments: true,
-        policies: input.crdtPolicies
+        policies: input.crdtPolicies,
+        authorizeDocument: createApiCrdtLiveReadAuthorizer({
+            readSession: (sessionId) => runtime.authSessionRepository.findBySessionId(sessionId),
+            authorizeRead: createApiCrdtDocumentReadAuthorizer({
+                readGroupSnapshot: (ref) => runtime.groupsRepository.readSnapshot(ref),
+                readClientSnapshot: (ref) => runtime.clientsRepository.readSnapshot(ref),
+                nowEpochMs: input.nowEpochMs
+            }),
+            nowEpochMs: input.nowEpochMs
+        })
     });
     for (const topic of input.grantedWsTopics) {
         ws.defineTopic({ ...topic, scope: 'room', participation: 'granted' });

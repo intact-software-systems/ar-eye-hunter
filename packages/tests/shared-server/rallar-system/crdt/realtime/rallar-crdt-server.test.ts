@@ -25,6 +25,8 @@ import {
     RALLAR_CRDT_OPERATION_VERSION,
     RALLAR_CRDT_PROTOCOL_VERSION,
     RALLAR_CRDT_ROOM_TOPIC_ID,
+    RALLAR_CRDT_SYNC_REQUEST_TYPE_ID,
+    RALLAR_CRDT_SYNC_RESPONSE_TYPE_ID,
     RALLAR_CRDT_UPDATE_TYPE_ID,
     type ALMessage,
     type EncodedJsonWebSocketMessage,
@@ -51,6 +53,14 @@ const roomDocumentRef: RallarCrdtDocumentRef = {
     documentType: 'checklist',
     documentId: 'room-1',
     roomRef
+};
+
+const appDocumentRef: RallarCrdtDocumentRef = {
+    applicationId: 'rallar-test',
+    workspaceId: 'main',
+    scope: 'app',
+    documentType: 'checklist',
+    documentId: 'app-doc'
 };
 
 const principalDocumentRef: RallarCrdtDocumentRef = {
@@ -551,6 +561,50 @@ describe('installRallarCrdtWsTopics', () => {
         expect((await logRepository.readDocumentMetadata(principalDocumentRef))?.updateCount).toBeUndefined();
     });
 
+    it.each([RALLAR_CRDT_SYNC_REQUEST_TYPE_ID, RALLAR_CRDT_SYNC_RESPONSE_TYPE_ID, RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID])(
+        'relays a %s frame of a principal document to the other sessions of its principal and of an app document to the application',
+        async (typeId) => {
+            const recording = createRecordingLiveWsPublication();
+            const { router } = createRouter({
+                livePublication: {
+                    ...recording.livePublication,
+                    readPrincipalSessionIds: (ref) => Promise.resolve([`${ref.principalId}-session`, 'peer-1'])
+                }
+            });
+            installRallarCrdtWsTopics(router, {
+                allowPrincipalDocuments: true,
+                allowAppDocuments: true,
+                mutationIngress: { enqueueUpdate: () => Promise.resolve() },
+                authorizeDocument: () => true
+            });
+
+            await router.route(createPeerFrame(typeId, principalDocumentRef), PEER_SOURCE);
+            await router.route(createPeerFrame(typeId, appDocumentRef), PEER_SOURCE);
+
+            expect(recording.notices.map((notice) => notice.audience)).toEqual([
+                {
+                    mode: 'principal',
+                    principalRef: { applicationId: 'rallar-test', workspaceId: 'main', principalId: 'principal-1' },
+                    recipientSessionIds: ['principal-1-session']
+                },
+                { mode: 'broad', targetMode: 'world' }
+            ]);
+        }
+    );
+
+    it('refuses a peer frame of a principal document when no document authorization is configured', async () => {
+        const recording = createRecordingLiveWsPublication();
+        const { router } = createRouter({ livePublication: recording.livePublication });
+        installRallarCrdtWsTopics(router, {
+            allowPrincipalDocuments: true,
+            mutationIngress: { enqueueUpdate: () => Promise.resolve() }
+        });
+
+        await router.route(createPeerFrame(RALLAR_CRDT_SYNC_REQUEST_TYPE_ID, principalDocumentRef), PEER_SOURCE);
+
+        expect(recording.notices).toEqual([]);
+    });
+
     it('does not run lifecycle rejection or fanout before AppInbox processing', async () => {
         const { router, socket } = createRouter({
             authorizeRoomMessage: () => true
@@ -594,6 +648,37 @@ describe('installRallarCrdtWsTopics', () => {
         expect(socket.sent).toHaveLength(0);
     });
 });
+
+const PEER_SOURCE = {
+    kind: 'ws-client' as const,
+    peerId: 'peer-1',
+    authenticatedScope: { applicationId: 'rallar-test', workspaceId: 'main' }
+};
+
+const PEER_FRAME_FIELDS: Readonly<Record<string, object>> = {
+    [RALLAR_CRDT_SYNC_REQUEST_TYPE_ID]: { replicaId: 'replica-a', knownUpdateIds: [] },
+    [RALLAR_CRDT_SYNC_RESPONSE_TYPE_ID]: { replicaId: 'replica-a', responseId: 'response-1', updates: [] },
+    [RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID]: {}
+};
+
+function createPeerFrame(typeId: string, document: RallarCrdtDocumentRef): ALMessage {
+    const resource = {
+        ...PEER_FRAME_FIELDS[typeId],
+        protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
+        document,
+        requestId: 'request-1',
+        createdAtEpochMs: 1_000,
+        ...(typeId === RALLAR_CRDT_CATCH_UP_RESPONSE_TYPE_ID ? { page: { document, records: [], hasMore: false } } : {})
+    };
+    return newALBroadcastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'peer-1',
+        route: newALRoute(RALLAR_CRDT_APP_TOPIC_ID, 'rallar-test', 'request-1'),
+        scope: 'world',
+        typeId,
+        resource
+    });
+}
 
 /** A session's id is its connection's id, as on api-v1; a live publication's local write resolves it no other way. */
 const REQUESTER_SESSION_ID = 'conn-1';

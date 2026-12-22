@@ -7930,3 +7930,23 @@ Card G, a dead tab's message, asked on its own after the six:
   written. The run's scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
+
+### D1184
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: None.
+- Question: should the live document catch-up get the same read access check as HTTP now? The full
+  text of the question and its figures are added here after the change is deployed.
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Fix now, neutral text
+  (Recommended)". The option read: "Own pull request, tested to fail first. The live connection gets
+  the same access check as HTTP."
+- Later the same day the coordinating session decided, under the maintainer's delegation, that a
+  principal document's peer sync frames go to that principal's own sessions, in the same pull
+  request.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/api-v1/src/crdt/create-api-crdt-document-read-authorizer.ts` holds the one
+  read rule, by client id; `install-rallar-crdt-ws-topics.ts` relays the peer frames. The black-box
+  recipe `api-v1-crdt-live-read-access` failed before the change.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
