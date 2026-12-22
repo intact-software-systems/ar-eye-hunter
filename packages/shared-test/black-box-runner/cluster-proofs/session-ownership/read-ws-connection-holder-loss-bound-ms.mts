@@ -7,14 +7,18 @@ const API_V1_DEFAULTS_URL = new URL(
     import.meta.url
 );
 
+/** The one default this proof reads, as the file may or may not carry it. */
+interface ApiV1LeaseDefaults {
+    readonly topology?: { readonly delivery?: { readonly leaseDurationMs?: number; }; };
+}
+
 /**
  * How long after a process stops renewing its lease the others have provably counted it lost, from the lease the
  * managed API processes run under: the API's configured default, which no proof overrides.
  */
 export async function readWsConnectionHolderLossBoundMs(): Promise<number> {
-    const defaults: unknown = JSON.parse(await readFile(API_V1_DEFAULTS_URL, 'utf8'));
-    const leaseDurationMs = (defaults as { topology?: { delivery?: { leaseDurationMs?: unknown; }; }; })
-        .topology?.delivery?.leaseDurationMs;
+    const defaults: ApiV1LeaseDefaults = JSON.parse(await readFile(API_V1_DEFAULTS_URL, 'utf8'));
+    const leaseDurationMs = defaults.topology?.delivery?.leaseDurationMs;
     assert.ok(typeof leaseDurationMs === 'number', 'The API defaults name topology.delivery.leaseDurationMs');
     return computeWsConnectionHolderLossBoundMs(leaseDurationMs);
 }
