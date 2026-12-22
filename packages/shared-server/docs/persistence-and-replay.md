@@ -166,8 +166,8 @@ authorised socket generation. Its owner is
 
 One ticket opens at most one connection, and three rows decide which one:
 
-- **The ticket row** decides whether a connect can still open. The connect's
-  first write deletes the row at the revision it read, so a connect delivered
+- **The ticket row** decides whether a connect can still open. The connect's own
+  transaction deletes the row at the revision it read, so a connect delivered
   again, or run after its ticket was spent, completes `ticket-rejected`.
 - **The client session row** decides which connection is newer. It holds the
   `generationVersion` of the ticket that opened it, the inbox row number of the
