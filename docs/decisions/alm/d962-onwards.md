@@ -7212,14 +7212,11 @@ option texts were the drafted options with their costs. The shortened wording sh
   - "Leave row 5 open, unqueued".
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Not 1.0 work, state
   as a limit (Recommended)". Item 24 leaves the readiness plan's 1.0 rows, and row 5 closes that
-  way. The message end, each ACK window, the first-hop wait's commits and a repair hint's follow-up
-  keep the sender's version fence as they have it. Nothing is built, so no "This writes outside
+  way. The message end, each ACK window, the first-hop wait's commits and a repair hint's follow-up keep the sender's version fence, as the readiness plan's backlog states it; only the message end was read in code. Nothing is built, so no "This writes outside
   AppInbox" question is put; a session that takes item 24 up again puts it first, in the rule's
-  words. What reopens it: a measurement that shows the fence costing a production path. The limits
-  page's entry follows in a pull request of its own.
+  words. What reopens it: a measurement that shows the fence costing a production path.
 - Reason, as the question gives it: the question's own text above.
-- Code and tests: none. The fence as it stands:
-  `packages/shared/alm/outbound/message-end/to-al-outbound-message-end-bundle.ts`.
+- Code and tests: `packages/shared/alm/outbound/message-end/to-al-outbound-message-end-bundle.ts`,
   `plans/active/alm-v1-production-readiness.md`, `plans/active/alm-gap-cells-evidence.md`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1231.
