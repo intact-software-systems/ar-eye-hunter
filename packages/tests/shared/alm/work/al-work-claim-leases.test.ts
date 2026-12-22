@@ -542,6 +542,32 @@ describe('the live claims of a work loop', () => {
         expect(owed.map((release) => release.claim)).toEqual([claim]);
     });
 
+    it('reports a release the store rejected at the renewal past the ceiling once, writes it again a tenth of the lease later, and loses nothing', async () => {
+        const run = startClaimLeases({ answers: Array.from({ length: 10 }, () => 'renew'), rejectedReleases: 1 });
+        const release = { claim: toTestClaim('a', LEASE_MS), outcome: { status: 'completed' } } as const;
+        run.hold([release.claim]);
+        run.claims.owe(release);
+
+        await run.timers.advance(AL_WORK_CLAIM_HOLD_CEILING_MS - HALF_LEASE_MS);
+        const heldAfterRejection = run.claims.isHeld(release.claim);
+        await run.timers.advance(LEASE_MS / 10);
+        const taken = await run.claims.takeReleases([release]);
+
+        expect({
+            releases: run.releases,
+            failures: run.failures.map((failure) => failure.message),
+            heldAfterRejection,
+            taken: { owed: taken.owed.length, lost: taken.lost.length, released: taken.released.length },
+            lost: run.claims.takeLostCount()
+        }).toEqual({
+            releases: [{ atMs: 55_000, rows: 'a' }, { atMs: 56_000, rows: 'a' }],
+            failures: ['The store did not answer the release'],
+            heldAfterRejection: true,
+            taken: { owed: 0, lost: 0, released: 1 },
+            lost: 0
+        });
+    });
+
     it('renews a claim while its lease ends within the hold ceiling, and lets it lapse at the renewal past it', async () => {
         const leases = startClaimLeases({ answers: Array<ClaimLeasesAnswer>(2 * AL_WORK_CLAIM_HOLD_CEILING_MS / LEASE_MS).fill('renew') });
         const claim = toTestClaim('a', LEASE_MS);
@@ -644,6 +670,8 @@ interface ClaimLeasesRun {
     readonly timers: ReturnType<typeof createManualTimers>;
     /** Each renewal the leases asked for, when and of which rows. */
     readonly renewals: { readonly atMs: number; readonly rows: string; }[];
+    /** Each release the leases wrote themselves, when and of which rows, the rejected ones among them. */
+    readonly releases: { readonly atMs: number; readonly rows: string; }[];
     readonly failures: Error[];
     hold(claims: readonly ALWorkClaim[]): void;
 }
@@ -659,11 +687,14 @@ interface ClaimLeasesInput {
     readonly answerDelayMs?: number;
     /** States a failed renewal; by default it collects it in `failures`. */
     readonly reportFailure?: (error: Error) => void;
+    /** How many of the releases the leases write themselves the store rejects, the first ones; by default none. */
+    readonly rejectedReleases?: number;
 }
 
 function startClaimLeases(input: ClaimLeasesInput): ClaimLeasesRun {
     const timers = createManualTimers(0);
     const renewals: { atMs: number; rows: string; }[] = [];
+    const releases: { atMs: number; rows: string; }[] = [];
     const failures: Error[] = [];
     const answers = [...input.answers];
     let answerDelaysMs = 0;
@@ -681,13 +712,21 @@ function startClaimLeases(input: ClaimLeasesInput): ClaimLeasesRun {
                 answerDelaysMs += input.answerDelayMs ?? 0;
                 // Past its scripted answers, the store answers nothing: every lease is lost and renewal stops.
                 return answer === undefined ? new Map() : toRenewedLeases(leases, storeNowMs);
-            }
+            },
+            releaseAll: async (written) => {
+                releases.push({ atMs: clock.nowMs(), rows: written.map((release) => release.claim.entry.key.contextId).join(',') });
+                if (releases.length <= (input.rejectedReleases ?? 0)) {
+                    throw new Error('The store did not answer the release');
+                }
+            },
+            // The store holds no row: a finished claim a renewal leaves out reads as taken over.
+            readEntry: async () => undefined
         },
         clock,
         timers,
         reportFailure: input.reportFailure ?? ((error) => failures.push(error))
     });
-    return { claims, timers, renewals, failures, hold: (held) => claims.hold(held) };
+    return { claims, timers, renewals, releases, failures, hold: (held) => claims.hold(held) };
 }
 
 function toRenewedLeases(leases: readonly ALWorkLease[], storeNowMs: number): ReadonlyMap<string, ALWorkLease> {

@@ -85,6 +85,8 @@ export interface LapseReleaseHarness {
 /** What the harness's parts share: the clock, the queue, and what the test scripted and reads back. */
 interface LapseReleaseState {
     readonly timers: ManualTimers;
+    /** What the named release writes have moved the work clock past the timers' own time. */
+    readonly written: { ms: number; };
     readonly startMs: number;
     readonly queue: QueueBoxResourceEntryRepository;
     readonly rows: Map<string, LapseReleaseRow>;
@@ -93,7 +95,6 @@ interface LapseReleaseState {
     readonly releaseWrites: string[];
     readonly batches: ALWorkBatchDiagnostics[];
     readonly batchEnds: ((event: ALWorkBatchDiagnostics) => void)[];
-    writeMs: number;
     rejectNextRelease: boolean;
     releaseGate: Promise<void>;
 }
@@ -101,17 +102,21 @@ interface LapseReleaseState {
 export async function startLapseReleaseHarness(input: LapseReleaseHarnessInput): Promise<LapseReleaseHarness> {
     // A row stamps its own due time from the wall clock as it is built, so the work clock starts past it.
     const timers = createManualTimers(Date.now() + 1_000);
+    const written = { ms: 0 };
     const state: LapseReleaseState = {
         timers,
+        written,
         startMs: timers.nowMs(),
-        queue: await createALWorkTestQueue(input.storage, () => Temporal.Instant.fromEpochMilliseconds(readNowMs(state))),
+        queue: await createALWorkTestQueue(
+            input.storage,
+            () => Temporal.Instant.fromEpochMilliseconds(timers.nowMs() + written.ms)
+        ),
         rows: new Map(Object.entries(input.rows)),
         gates: new Map(),
         runs: [],
         releaseWrites: [],
         batches: [],
         batchEnds: [],
-        writeMs: 0,
         rejectNextRelease: false,
         releaseGate: Promise.resolve()
     };
@@ -184,7 +189,7 @@ function toLapseReleaseControls(
 }
 
 function readNowMs(state: LapseReleaseState): number {
-    return state.timers.nowMs() + state.writeMs;
+    return state.timers.nowMs() + state.written.ms;
 }
 
 function getGate(state: LapseReleaseState, row: string): PromiseWithResolvers<void> {
@@ -236,7 +241,7 @@ function createLoggingPort(state: LapseReleaseState, finalized: string | undefin
             }
             if (releases.length > 0) {
                 state.releaseWrites.push(`${toSeconds()}:${rows}`);
-                state.writeMs += LAPSE_RELEASE_WRITE_MS;
+                state.written.ms += LAPSE_RELEASE_WRITE_MS;
                 await state.releaseGate;
             }
             await port.releaseAll(releases);

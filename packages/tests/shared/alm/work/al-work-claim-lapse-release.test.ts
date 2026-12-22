@@ -1,5 +1,7 @@
+import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { describeALWorkClaimLapseReleaseContract } from './al-work-claim-lapse-release-contract.ts';
 import {
     FINISHED_ROW,
     HELD_ROW,
@@ -8,7 +10,7 @@ import {
     type LapseReleaseHarness,
     type LapseReleaseRow
 } from './al-work-lapse-release-harness.ts';
-import type { ALTestQueueStorage } from './al-work-test-queue.ts';
+import { createALWorkTestQueue, type ALTestQueueStorage } from './al-work-test-queue.ts';
 
 /** The row names of a page of claims, in claim order. */
 function toRowNames(count: number): string[] {
@@ -166,7 +168,7 @@ describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past it
         expect({ a, timers: harness.pendingTimerCount() }).toEqual({ a: 'COMPLETED', timers: 0 });
     });
 
-    it('tries a release the store rejected again a tenth of the lease later, inside the claim\'s last lease, and reports the failure once', async () => {
+    it('tries a release the store rejected again a tenth of the lease later, inside the claim\'s last lease', async () => {
         const failures = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         onTestFinished(() => failures.mockRestore());
         const harness = await start({ a: FINISHED_ROW, b: HELD_ROW });
@@ -181,8 +183,8 @@ describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past it
         await harness.finish('b');
         const ended = await batch;
 
-        expect({ afterRejection, afterRetry, writes: harness.releaseWrites, failures: failures.mock.calls.length })
-            .toEqual({ afterRejection: 'RESERVED', afterRetry: 'COMPLETED', writes: ['55.0:rejected:a', '56.0:a'], failures: 1 });
+        expect({ afterRejection, afterRetry, writes: harness.releaseWrites })
+            .toEqual({ afterRejection: 'RESERVED', afterRetry: 'COMPLETED', writes: ['55.0:rejected:a', '56.0:a'] });
         expect({ completed: ended.completedCount, lost: ended.lostClaimCount, end: ended.end }).toEqual({ completed: 1, lost: 1, end: 'drained' });
     });
 
@@ -263,5 +265,13 @@ describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('a batch held past it
         // r06 still runs at the ceiling: it lapses there (D1117, ruling 8), and its row is the only one left to claim.
         expect({ writes: harness.releaseWrites, completed: ended.completedCount, lost: ended.lostClaimCount, claimedElsewhere: await harness.claimElsewhere() })
             .toEqual({ writes: ['55.0:r00,r01,r02,r03,r04,r05'], completed: 6, lost: 1, claimedElsewhere: ['r06'] });
+    });
+});
+
+describe.each<ALTestQueueStorage>(['memory', 'indexeddb'])('the %s queue', (storage) => {
+    describeALWorkClaimLapseReleaseContract(storage, async () => {
+        // Hours ahead of the wall clock and of the loop's clock, so a decision taken from any clock but the queue's shows.
+        const readClock = () => Temporal.Now.instant().add({ hours: 3 });
+        return { queue: await createALWorkTestQueue(storage, readClock), readClock: async () => readClock() };
     });
 });
