@@ -5,6 +5,7 @@ import { mayDraw } from '../challenges/one-line.ts';
 import type { DrawingContribution } from '../drawing/drawing-event.ts';
 import { isBoardFull } from '../drawing/drawing-model.ts';
 import type { DrawingInk } from '../drawing/ink.ts';
+import { isEditShown, isReserved } from './is-edit-shown.ts';
 import type { TimeSeededCounter } from './time-seeded-counter.ts';
 import type { WorkshopDrafts } from './workshop-drafts.ts';
 import type { WorkshopCommand } from './workshop-protocol.ts';
@@ -197,7 +198,9 @@ export class WorkshopEdits {
         if (role === undefined || drawing === undefined) {
             return Either.ofLeft('waiting-for-host');
         }
-        if (kept.attempt !== drawing.attempt || drawing.frozen || this.isDone(role, kept)) {
+        if (
+            kept.attempt !== drawing.attempt || drawing.frozen || isEditShown(role, kept, this.dependencies.principalId)
+        ) {
             return OUTCOME_ACCEPTED;
         }
         if (kept.kind === 'finish' && !isReserved(role, kept.strokeId)) {
@@ -208,7 +211,7 @@ export class WorkshopEdits {
         }
         const requested = await this.request(role, { kind: 'contribution', event: kept });
         // The host applies a finish whose place is held, so one that is not shown was not saved, or its place was gone.
-        return requested.left !== undefined || this.isDone(role, kept)
+        return requested.left !== undefined || isEditShown(role, kept, this.dependencies.principalId)
             ? requested
             : Either.ofLeft('drawing-interrupted');
     }
@@ -252,15 +255,6 @@ export class WorkshopEdits {
         return OUTCOME_ACCEPTED;
     }
 
-    /** The role's drawing shows a finished stroke as the player's own, or no longer shows an undone one. */
-    private isDone(role: WorkshopRole, kept: DrawingContribution): boolean {
-        const strokes = role.getDrawing()?.state.strokes ?? [];
-        const isShown = strokes.some((stroke) =>
-            stroke.strokeId === kept.strokeId && stroke.owner === this.dependencies.principalId
-        );
-        return isShown === (kept.kind === 'finish');
-    }
-
     private async store(written: Promise<void>): Promise<void> {
         try {
             await written;
@@ -269,11 +263,6 @@ export class WorkshopEdits {
             this.dependencies.unstored(toError(error).message);
         }
     }
-}
-
-function isReserved(role: WorkshopRole, strokeId: string): boolean {
-    const reservations = role.getDrawing()?.state.reservations ?? [];
-    return reservations.some((reservation) => reservation.strokeId === strokeId);
 }
 
 function toWorkshopCommand(
