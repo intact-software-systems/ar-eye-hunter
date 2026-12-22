@@ -1159,13 +1159,10 @@ and it has no status list.
   recorded sequence keeps that prior at its next frame: the RTC origin's
   admission reads only the messages it newly supersedes (item 29, D795 (a)), so
   if its copy of that sequence was never sent it asks the gap and stalls until
-  resync or expiry. It needs an audience change on a latest-wins track; not
-  measured, no test reproduces it. A fix reads the superseded message at the
-  recipient's recorded sequence through the track's message rows.
-- A buffered copy is acknowledged at admission, and a retried duplicate of one
-  is acknowledged `delivered` while still buffered (#868 lane and fix wave), so
-  a receipt can read `acknowledged` for a stream start the app has not received.
-  Receipt truth's to judge.
+  resync or expiry. It needs an audience change on a latest-wins track; a
+  scratch test on 2026-12-22 showed the false gap, and no test is kept. It is
+  on the limits page ("Ordering"), "Stated; not ruled". A fix reads the
+  superseded message at the recipient's recorded sequence through the track's message rows.
 - A server-originated send whose latest-wins comes only from server QoS provider
   defaults is not stamped into its `qos` (#868, D712: explicit plans never
   stamp), so a fresh WS client of such a track can ask for a sequence superseded
@@ -1195,10 +1192,9 @@ and it has no status list.
   publication every 500 ms) and a higher server publication rate.
 - The commits that still fence a sender whatever their message: a message end
   through the message-end bundle, each ACK window, a first-hop wait's own
-  commits, a repair hint's follow-up and the not-yet-in-sync retry schedule. A
-  server publication's own receipt windows so keep competing for the server's
-  version row. The lever: the same read-derived rule for those commits, with the
-  schedule fenced on the message's version.
+  commits and a repair hint's follow-up (stated as a limit, D1145; #1200 took
+  the fence off the not-yet-in-sync retry schedule). A server publication's own
+  receipt windows so keep competing for the server's version row. The lever: the same read-derived rule for those commits.
 - A stray `nack-retry`: the not-yet-in-sync schedule is fenced against an end
   only through the sender's version, and an end made by a control, or by a
   dispatch that completes its receipt and fences no sender, does not move it.
