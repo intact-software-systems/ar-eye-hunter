@@ -30,9 +30,17 @@ export interface RejoinAfterSuspensionInput {
 }
 
 export interface RejoinAfterSuspension {
-    /** Starts the way back without its event: a connect failed because the page was hidden, or its player asks for it. */
+    /**
+     * Starts the way back without its event: a connect failed because the page was hidden, or its player asks for it. It
+     * tries at once, also while a rate limit still asks to wait.
+     */
     resume(): void;
     stop(): void;
+}
+
+interface RejoinWait {
+    /** On the `performance.now()` clock; kept across suspensions, or switching tabs again would skip a stated wait. */
+    untilMs: number;
 }
 
 /**
@@ -42,25 +50,29 @@ export interface RejoinAfterSuspension {
 export function startRejoinAfterSuspension(input: RejoinAfterSuspensionInput): RejoinAfterSuspension {
     const activity = new BrowserActivity();
     let current = new AbortController();
-    const resume = (): void => {
+    const wait: RejoinWait = { untilMs: 0 };
+    const restart = (): void => {
         current.abort();
         current = new AbortController();
         input.suspended();
-        void rejoinWhileActive(input, activity, current.signal);
+        void rejoinWhileActive({ input, activity, wait }, current.signal);
     };
     const unsubscribe = input.ws.onLifecycle((event) => {
         if (event.kind !== 'disconnected') {
             return;
         }
         if (event.reason?.startsWith(SERVER_CLOCK_ENDED_REASON_PREFIX)) {
-            resume();
+            restart();
         }
         else {
             current.abort();
         }
     }, { emitCurrent: false });
     return {
-        resume,
+        resume: () => {
+            wait.untilMs = 0;
+            restart();
+        },
         stop: () => {
             unsubscribe();
             current.abort();
@@ -68,15 +80,17 @@ export function startRejoinAfterSuspension(input: RejoinAfterSuspensionInput): R
     };
 }
 
-async function rejoinWhileActive(
-    input: RejoinAfterSuspensionInput,
-    activity: BrowserActivity,
-    signal: AbortSignal
-): Promise<void> {
+interface RejoinRun {
+    readonly input: RejoinAfterSuspensionInput;
+    readonly activity: BrowserActivity;
+    readonly wait: RejoinWait;
+}
+
+async function rejoinWhileActive(run: RejoinRun, signal: AbortSignal): Promise<void> {
     try {
-        const failure = await attemptRejoins(input, activity, signal);
+        const failure = await attemptRejoins(run, signal);
         if (failure && !signal.aborted) {
-            input.failed(failure);
+            run.input.failed(failure);
         }
     }
     catch (error) {
@@ -87,22 +101,16 @@ async function rejoinWhileActive(
 }
 
 /** Answers the last failure, or undefined once back; an attempt that fails while the page is away is not counted. */
-async function attemptRejoins(
-    input: RejoinAfterSuspensionInput,
-    activity: BrowserActivity,
-    signal: AbortSignal
-): Promise<Error | undefined> {
+async function attemptRejoins({ input, activity, wait }: RejoinRun, signal: AbortSignal): Promise<Error | undefined> {
     let failure: Error | undefined;
-    let failures = 0;
-    for (const delayMs of ATTEMPT_DELAYS_MS) {
+    for (const [index, delayMs] of ATTEMPT_DELAYS_MS.entries()) {
         let waitMs: number = delayMs;
         do {
-            const statedMs = failure ? computeStatedWaitMs(failure, failures) : 0;
-            await sleepWithAbortReason(Math.max(waitMs, statedMs), signal, () => signal.reason);
+            await sleepWithAbortReason(Math.max(waitMs, wait.untilMs - performance.now()), signal, () => signal.reason);
             await waitUntilActive(activity, signal);
             failure = await attemptRejoin(input, signal);
             signal.throwIfAborted();
-            failures += 1;
+            wait.untilMs = failure ? performance.now() + computeStatedWaitMs(failure, index + 1) : 0;
             waitMs = 0;
         }
         while (failure && !activity.isActive());
