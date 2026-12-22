@@ -7413,7 +7413,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 
 - Date: 2026-12-22
 - Status: In force
-- Question: three questions on criterion 8 of the readiness plan ("each 1.0 mode runs in a game",
+- Question: four questions on criterion 8 of the readiness plan ("each 1.0 mode runs in a game",
   queue item 9, A4), put one at a time by the coordinating session. (1) "Row 15, criterion 8 says
   "each 1.0 mode runs in a game", and the plan does not say what counts. [...] What must "runs in a
   game" mean to close the criterion: A, B or C?" (2) "Row 15: which games count for "runs in a
@@ -7422,7 +7422,11 @@ option texts were the drafted options with their costs. The shortened wording sh
   item says "the two games' apps", written before the other two were counted." (3) "Row 15, the
   unicast mode: the only unicast any game sends is Relic's command to the server peer. No game
   sends a unicast from one browser to another. Does the server-peer unicast count as the unicast
-  mode's consumer?"
+  mode's consumer?" (4) "What should Grumpy Town's gated lane run? You ruled "Code path plus a gated
+  lane" for the game consumers, and no CI runs this suite today. [...] 11 files passed whole in both
+  runs. Five of those play a started round with two or three players against a real server; at least
+  three others are solo. [...] Whichever you choose, I would have the 13 failures investigated
+  separately."
 - Options: (1) "A. Code path plus a gated lane (the session's recommendation and mine): a game's
   shipped code sends the mode, and a gated game lane fails when the send stops. This is about eight
   small test slices with no product change, plus consumers for the two unused modes. B. Code path
@@ -7436,19 +7440,28 @@ option texts were the drafted options with their costs. The shortened wording sh
   audience and receipt the developer guide's unicast row describes. No new product code; only its
   gated lane proof."; "Add a browser-to-browser one": "Smallest seen: AR Eye's rematch refusal sent
   to the one player it concerns, replacing a room event that every other page discards. About 60 to
-  90 lines in 3 or 4 game files, plus its lane proof."
+  90 lines in 3 or 4 game files, plus its lane proof." (4) "Five shared-round files (Recommended)":
+  "About 13 minutes per pull request that selects the games. Covers what the ALM plan needs from this
+  game: a message to a fixed list of players over WebSocket, with one added assertion on the wire. The
+  other files stay in the manual list."; "All 11 clean files": "About 18 minutes. The same proof plus
+  general game coverage, solo play included."; "Whole suite, in four parts": "About 47
+  runner-minutes, 14 minutes or more of waiting. Blocked until the 13 repeating failures are
+  explained or fixed."; "No lane until all explained": "Row 15 stays open for Grumpy Town until then.
+  No estimate for how long that takes."
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session. (1) typed: "Code path
   plus a gated lane". (2) "All four", which was not the recommendation. (3) "Server peer counts
-  (Recommended)". Worded by the implementing session, not said by the maintainer: a 1.0 mode runs
+  (Recommended)". (4) "Five shared-round files (Recommended)". Worded by the implementing session, not said by the maintainer: a 1.0 mode runs
   in a game when a shipped code path of AR Eye Hunter, Relic Hunters, Dropworks or Grumpy Town
   sends it, a send through shared director or game code that only that game reaches included, and a
   gated browser lane of that game fails when the send stops; each such lane case is shown once to
   fail with its send removed. Grumpy Town counts once its browser suite is a gated lane. Relic's
   command to the server peer is the unicast mode's consumer.
-- Reason, as the question or the chosen option gives it: (1) and (3) the chosen options' own text
+- Reason, as the question or the chosen option gives it: (1), (3) and (4) the chosen options' own text
   above. (2) Reason not recorded.
 - Code and tests: `tests/playwright/relic-hunters/full-stack-propagation.spec.ts` (the first such
-  case: a member who enters during a round, on Relic's server-ordered track).
+  case: a member who enters during a round, on Relic's server-ordered track); the `grumpy-town` lane
+  of `.github/workflows/games-release-gate.yml`, whose fixed-list proof is in
+  `tests/playwright/grumpy-town/guest-entry.spec.ts`.
 - Source: the maintainer, 2026-12-22, by question cards of the coordinating session, relayed by it;
   #1235. The evidence put with the questions is in #1235's description.
 

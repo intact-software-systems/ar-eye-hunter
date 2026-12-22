@@ -1,7 +1,8 @@
 import { chromium, expect, test, type Page } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 
-import { decodeMatchWire } from './match-browser.ts';
+import type { ALMessage } from '../../../packages/shared/al-contracts/al-contract.ts';
+import { decodeMatchEnvelope, decodeMatchWire } from './match-browser.ts';
 import { installGrumpyTownRtcTrial } from './match-rtc-browser.ts';
 
 test('a friend can shuffle a town nickname and enter practice from an invitation', async ({ page }) => {
@@ -105,11 +106,11 @@ async function createTown(page: Page): Promise<void> {
 
 test('an invited guest can ready and dash in a match hosted by the owner', async ({ page, browser }) => {
     test.setTimeout(60000);
-    let proposals = 0;
+    const proposals: ALMessage[] = [];
     let commits = 0;
     page.on('websocket', socket => socket.on('framesent', ({ payload }) => {
         const action = decodeMatchWire(payload)?.action.kind;
-        if (action === 'proposal') proposals++;
+        if (action === 'proposal') proposals.push(decodeMatchEnvelope(payload)!);
         if (action === 'commit') commits++;
     }));
     await page.addInitScript(installGrumpyTownRtcTrial);
@@ -121,6 +122,11 @@ test('an invited guest can ready and dash in a match hosted by the owner', async
     try {
         await guest.addInitScript(installGrumpyTownRtcTrial);
         const phone = await guest.newPage();
+        const guestSessionIds = new Set<string>();
+        phone.on('websocket', socket => socket.on('framesent', ({ payload }) => {
+            const envelope = decodeMatchEnvelope(payload);
+            if (envelope) guestSessionIds.add(envelope.id.senderId);
+        }));
         await phone.goto(await page.getByLabel('Guest invitation link').inputValue());
         await phone.getByRole('button', { name: 'Join this town' }).click();
         await expect(phone.getByRole('button', { name: 'Ready', exact: true })).toBeEnabled({ timeout: 12000 });
@@ -145,8 +151,15 @@ test('an invited guest can ready and dash in a match hosted by the owner', async
             await expect.poll(async () => Number(await hostGame.getAttribute('data-peer-x'))).toBeGreaterThan(initialX + 0.2);
             await phone.keyboard.up('KeyD');
         }
-        await expect.poll(() => proposals).toBeGreaterThan(10);
-        expect(commits, 'Redundant commit broadcasts overload the checkpoint channel.').toBeLessThanOrEqual(proposals + 2);
+        await expect.poll(() => proposals.length).toBeGreaterThan(10);
+        expect(guestSessionIds.size).toBe(1);
+        for (const proposal of proposals) {
+            expect(proposal).toMatchObject({
+                targets: { mode: 'broadcast', scope: 'room', recipientPeerIds: [...guestSessionIds] },
+                delivery: { ack: 'none' }
+            });
+        }
+        expect(commits, 'Redundant commit broadcasts overload the checkpoint channel.').toBeLessThanOrEqual(proposals.length + 2);
         await phone.getByRole('button', { name: 'Dash and drop' }).click();
         await expect.poll(async () => Number(await phone.locator('#online-game').getAttribute('data-dashes'))).toBeGreaterThan(0);
     }

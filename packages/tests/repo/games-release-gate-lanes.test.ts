@@ -67,7 +67,8 @@ describe('Games Release Gate lanes', () => {
             'move-together',
             'matchmaking',
             'ar-eye-tournaments',
-            'relic-tournaments'
+            'relic-tournaments',
+            'grumpy-town'
         ]);
     });
 });
