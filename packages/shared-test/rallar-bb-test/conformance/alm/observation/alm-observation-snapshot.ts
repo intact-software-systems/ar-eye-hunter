@@ -140,6 +140,12 @@ export interface ALMObservationReadinessProbe {
     readonly durationMs: number;
 }
 
+/** One outbound `effect-drain`, for the finished claims its lane's renewals released where they would have lapsed. */
+export interface ALMObservationOutboundDrain {
+    readonly atEpochMs: number;
+    readonly lapseReleasedCount: number;
+}
+
 export function resolveALMObservationAgentRole(agentId: string): ALMObservationAgentRole {
     if (agentId.startsWith(SENDER_AGENT_ID_PREFIX)) {
         return 'sender';
@@ -163,6 +169,7 @@ export interface ALMObservationSnapshot {
     readonly inboundDrains: readonly ALMObservationInboundDrain[];
     readonly inboundClaims: readonly ALMObservationInboundClaim[];
     readonly readinessProbes: readonly ALMObservationReadinessProbe[];
+    readonly outboundDrains: readonly ALMObservationOutboundDrain[];
     readonly ledgerReadings: readonly ALMObservationLedgerReading[];
     readonly congestionReadings: readonly ALMObservationCongestionReading[];
 }
@@ -221,6 +228,9 @@ export function decodeALMObservationSnapshot(
             isPresent
         ),
         readinessProbes: toTopicDiagnostics(diagnostics, OUTBOUND_DIAGNOSTICS_TOPIC).map(toReadinessProbe).filter(
+            isPresent
+        ),
+        outboundDrains: toTopicDiagnostics(diagnostics, OUTBOUND_DIAGNOSTICS_TOPIC).map(toOutboundDrain).filter(
             isPresent
         ),
         ledgerReadings: statsEvents.map(toLedgerReading).filter(isPresent),
@@ -404,6 +414,16 @@ function toReadinessProbe(
             cause,
             durationMs
         };
+}
+
+/** A drain recorded before the count existed states none and is skipped. */
+function toOutboundDrain(
+    diagnostic: ALMObservationDiagnostic
+): ALMObservationOutboundDrain | undefined {
+    const lapseReleasedCount = decodeFiniteNumber(diagnostic.detail.lapseReleasedCount);
+    return diagnostic.detail.kind !== EFFECT_DRAIN_DIAGNOSTIC_KIND || lapseReleasedCount === undefined
+        ? undefined
+        : { atEpochMs: diagnostic.atEpochMs, lapseReleasedCount };
 }
 
 function toStatsEvent(event: RallarBlackBoxTestRecord): ALMObservationStatsEvent | undefined {

@@ -503,6 +503,8 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         releaseDurationMs: number;
         /** The claims the lane's renewals found lost since its previous `effect-drain`; each released nothing. */
         lostClaimCount: number;
+        /** The finished claims the lane's renewals released, where they would have lapsed (D1138), since its previous `effect-drain`. */
+        lapseReleasedCount: number;
         /** When the batch's run loop started, after its selection and reservation. */
         startedAtMs: number;
         /** Each claim whose work decoded, in the order it settled: a slow drain names the claim that made it slow. */

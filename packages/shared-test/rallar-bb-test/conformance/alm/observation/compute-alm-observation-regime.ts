@@ -12,6 +12,7 @@ import type {
     ALMObservationInboundDrain,
     ALMObservationInboundOutcome,
     ALMObservationLedgerReading,
+    ALMObservationOutboundDrain,
     ALMObservationRtcLifecycle,
     ALMObservationSnapshot,
     ALMObservationStorageCounters
@@ -171,6 +172,15 @@ export type ALMObservationCongestion =
     | Readonly<{ outcome: 'measured'; readingCount: number; dropped: number; deferred: number; handedOver: number; }>
     | Readonly<{ outcome: 'no-readings'; }>;
 
+/**
+ * The finished claims the cell's outbound renewals released where they would have lapsed (D1138), over every outbound
+ * drain that ended. A drain still running at the cell's end states none, and an inbound drain never does, so zero is
+ * not proof that no renewal released one. `unmeasured` is a cell with no such drain.
+ */
+export type ALMObservationLapseReleases =
+    | Readonly<{ outcome: 'measured'; releasedCount: number; drainCount: number; }>
+    | Readonly<{ outcome: 'unmeasured'; }>;
+
 export interface ALMObservationRegime {
     readonly runId: string;
     readonly carrier: string;
@@ -190,6 +200,7 @@ export interface ALMObservationRegime {
     readonly pageRegime: ALMObservationPageRegime;
     readonly ledger: ALMObservationLedger;
     readonly congestion: ALMObservationCongestion;
+    readonly lapseReleases: ALMObservationLapseReleases;
     readonly snapshotIssues: readonly string[];
 }
 
@@ -242,6 +253,7 @@ export function computeALMObservationRegime(input: ALMObservationRegimeInput): A
         pageRegime,
         ledger: computeLedger(input.snapshot.ledgerReadings),
         congestion: computeCongestion(input.snapshot.congestionReadings),
+        lapseReleases: computeLapseReleases(input.snapshot.outboundDrains),
         snapshotIssues: []
     };
 }
@@ -268,6 +280,7 @@ export function createUnreadableALMObservationRegime(
         pageRegime: { outcome: 'unmeasured', sampleCount: 0, regime: 'unclassified' },
         ledger: { outcome: 'no-readings' },
         congestion: { outcome: 'no-readings' },
+        lapseReleases: { outcome: 'unmeasured' },
         snapshotIssues: input.snapshotIssues
     };
 }
@@ -306,7 +319,22 @@ export function toALMObservationRegimeSummary(regime: ALMObservationRegime): str
     const source = regime.regimeSource === 'page' ? ' (page)' : '';
     return `ALM observation ${regime.carrier}-${regime.scope}: regime=${regime.regime}${source} ` +
         `perOperation=${perOperation} outcome=${regime.cellOutcome} ${toPageRegimeSummary(regime.pageRegime)} ` +
+        `${toLapseReleasesSummary(regime.lapseReleases)} ` +
         `order=${regime.cellOrder.mode} seed=${regime.cellOrder.seed ?? 'none'} rooms=${regime.cellOrder.rooms}`;
+}
+
+function toLapseReleasesSummary(lapseReleases: ALMObservationLapseReleases): string {
+    return lapseReleases.outcome === 'measured'
+        ? `lapseReleases=${lapseReleases.releasedCount} over ${lapseReleases.drainCount} drains`
+        : 'lapseReleases=unmeasured';
+}
+
+function computeLapseReleases(drains: readonly ALMObservationOutboundDrain[]): ALMObservationLapseReleases {
+    return drains.length === 0 ? { outcome: 'unmeasured' } : {
+        outcome: 'measured',
+        releasedCount: drains.reduce((total, drain) => total + drain.lapseReleasedCount, 0),
+        drainCount: drains.length
+    };
 }
 
 function toPageRegimeSummary(pageRegime: ALMObservationPageRegime): string {

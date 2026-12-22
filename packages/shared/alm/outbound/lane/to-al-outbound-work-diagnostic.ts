@@ -56,6 +56,7 @@ export function toALOutboundWorkDiagnostic(
                 runDurationMs: event.runDurationMs,
                 releaseDurationMs: event.releaseDurationMs,
                 lostClaimCount: event.lostClaimCount,
+                lapseReleasedCount: event.lapseReleasedCount,
                 startedAtMs: event.startedAtMs,
                 claims: context.claimRuns,
                 expeditedCount: event.expeditedCount,

@@ -248,6 +248,11 @@ export interface ALWorkBatchDiagnostics {
      */
     readonly lostClaimCount: number;
     /**
+     * The finished claims this loop's renewals released, where they would have lapsed (D1138), since its previous
+     * `work-batch`; each keeps its outcome and is in that outcome's count too.
+     */
+    readonly lapseReleasedCount: number;
+    /**
      * The instant the run loop started, after the selection and the reservation: what every claim of
      * this batch receives as `batchStartedAtMs`. `durationMs` and `queueWaitMs` run from the batch's
      * own earlier start.

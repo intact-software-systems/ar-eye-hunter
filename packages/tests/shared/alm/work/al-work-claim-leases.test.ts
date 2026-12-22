@@ -592,9 +592,10 @@ describe('the live claims of a work loop', () => {
             expect({
                 taken: { owed: taken.owed.length, lost: taken.lost.length, released: taken.released.length },
                 lost: run.claims.takeLostCount(),
+                lapseReleased: run.claims.takeLapseReleasedCount(),
                 aborted: signal.aborted,
                 newerHeld: run.claims.isHeld(newer)
-            }).toEqual({ taken: expectedTaken, lost, aborted, newerHeld: true });
+            }).toEqual({ taken: expectedTaken, lost, lapseReleased: expectedTaken.released, aborted, newerHeld: true });
         }
     );
 

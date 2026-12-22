@@ -127,6 +127,7 @@ export class ALWorkClaimLeases {
     /** The claims of the releases a renewal has asked for and the store has not answered yet. */
     private readonly lapseReleasing = new Set<ALWorkLiveClaim>();
     private lapseReleaseDurationMs = 0;
+    private lapseReleasedCount = 0;
 
     constructor(dependencies: ALWorkClaimLeases.Dependencies) {
         this.dependencies = dependencies;
@@ -143,7 +144,7 @@ export class ALWorkClaimLeases {
                 // The store reserved the row again as pending work, so the release in flight landed. A finalization
                 // claim is stamped unrecovered too: the loop holds those at a batch's start only, when no claim is
                 // owed a release and so none is in flight.
-                this.lapseReleased.add(older.claim);
+                this.acceptLapseReleasedClaim(older.claim);
             }
             else if (older !== undefined) {
                 this.lose(key, older);
@@ -280,6 +281,13 @@ export class ALWorkClaimLeases {
         return count;
     }
 
+    /** The finished claims renewals released, where they would have lapsed, since the last call. */
+    takeLapseReleasedCount(): number {
+        const count = this.lapseReleasedCount;
+        this.lapseReleasedCount = 0;
+        return count;
+    }
+
     /** What the releases renewals wrote took since the last call, the reads of refused rows among it, on the loop's clock. */
     takeLapseReleaseDurationMs(): number {
         const durationMs = this.lapseReleaseDurationMs;
@@ -389,9 +397,14 @@ export class ALWorkClaimLeases {
     private acceptLapseReleased(released: readonly ALWorkLapsingClaim[]): void {
         for (const { live } of released) {
             if (this.take(live.claim) !== undefined) {
-                this.lapseReleased.add(live.claim);
+                this.acceptLapseReleasedClaim(live.claim);
             }
         }
+    }
+
+    private acceptLapseReleasedClaim(claim: ALWorkClaim): void {
+        this.lapseReleased.add(claim);
+        this.lapseReleasedCount += 1;
     }
 
     /**

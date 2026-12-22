@@ -586,10 +586,12 @@ every session the page opens. The event's `data` is the event itself:
   threw, states neither
 - the outbound `effect-drain` also carries three of the inbound one's phases
   below, `claimDurationMs`, `runDurationMs` and `releaseDurationMs`, then
-  `lostClaimCount`, and its `startedAtMs`. `lostClaimCount` is the claims the
+  `lostClaimCount`, `lapseReleasedCount`, and its `startedAtMs`. `lostClaimCount` is the claims the
   work loop's renewals found lost (taken over, ended or expired) since the drain it last stated, a claim
   retained after its batch among them: each released nothing, and its outcome is
-  in none of the counts. The inbound `effect-drain` does not carry it. It has no `selectionDurationMs` or `queueWaitMs`: the outbound
+  in none of the counts. `lapseReleasedCount` is the finished claims those renewals released, where they would have
+  lapsed, since that drain (D1138): each keeps its outcome and is in its count too. The ALM lane's `ALM observation`
+  line prints their sum as `lapseReleases`. The inbound `effect-drain` carries neither. It has no `selectionDurationMs` or `queueWaitMs`: the outbound
   owner reserves straight from the queue, so it reads no page and sees no row's
   due time. Then `claims`, one `{ payloadKind, effectId, expedited, run,
   durationMs, outcome, retryReason, thrownMessage, commitConflicts, readyAtMs }` for each run of a claim whose row's work
@@ -673,6 +675,7 @@ every session the page opens. The event's `data` is the event itself:
     "runDurationMs": 18200,
     "releaseDurationMs": 190,
     "lostClaimCount": 0,
+    "lapseReleasedCount": 0,
     "startedAtMs": 1700000000006,
     "claims": [
       {
