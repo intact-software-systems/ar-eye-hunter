@@ -7051,7 +7051,8 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Question: Live delivery, slice 1 (`plans/active/live-delivery.md`). This entry records two questions:
   - May fencing rely on the existing topology delivery stream lease?
   - How long may fencing hold back live messages for a browser whose old server froze or died?
-- Options: recorded below, with the selected option first.
+- Options: recorded below, with the selected option first. The text of each option beyond its label is not recorded
+  here.
 - Decision:
   - Fencing relies on the existing lease: "Yes, rely on it (Recommended)".
   - The longest hold is today's lease: "Today's lease, about 2 min (Recommended)".
@@ -7061,7 +7062,6 @@ option texts were the drafted options with their costs. The shortened wording sh
     second job with no new row or column.
   - A healthy old server confirms at once, measured usable in 65 to 71 ms. If the old server froze or died, the only
     proof is its lease running out. How often a server freezes or dies is not measured.
-  - The text of each option beyond its label is not recorded here.
 - Code and tests: none. `plans/active/live-delivery.md`.
 - Source: the maintainer in person, 2026-12-21, by question cards of the coordinating session, relayed by it; #1219.
 

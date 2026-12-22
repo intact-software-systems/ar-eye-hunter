@@ -12,7 +12,7 @@ The binding decisions cover [delivery](../../docs/decisions/alm/d962-onwards.md#
 [qualification](../../docs/decisions/alm/d962-onwards.md#d1124) and
 [slice 1's lease reliance and reconnect bound](../../docs/decisions/alm/d962-onwards.md#d1132).
 [#1219](https://github.com/intact-software-systems/ar-eye-hunter/pull/1219) is the record of slice
-1's rulings and baseline. The implementation has its own pull request. [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194)
+1's rulings and baseline. The implementation goes in its own pull request. [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194)
 holds the investigation. The diagnostic work landed on `main` in
 [#1208](https://github.com/intact-software-systems/ar-eye-hunter/pull/1208) on 2026-12-19.
 Reproduce measurements with those instruments present on both sides of a comparison, so
@@ -192,10 +192,10 @@ receipt and fan-out. Keep a cheap final local generation and eligibility check a
    local fail-closed deadline checked even on resume from a stalled process, and authoritative
    expiry with the existing safety margin before takeover. If these cannot be established, keep
    the successor inactive. A missed heartbeat, elapsed local guess or disconnected link is
-   insufficient. The reconnect delay this rule can cause is ruled: slice 1 measured the longest
-   time a browser that reconnects to another replica waits for its route, with the old owner
-   reachable, paused and gone, and the bound is today's lease, about 2 minutes
-   ([D1132](../../docs/decisions/alm/d962-onwards.md#d1132)).
+   insufficient. The reconnect delay this rule can cause is ruled: slice 1 measured on `main`,
+   with the old owner reachable, paused and gone, how soon the old owner is proven stopped (see
+   "Baseline, recorded"). The browser's wait is modelled from that, and the bound is today's
+   lease, about 2 minutes ([D1132](../../docs/decisions/alm/d962-onwards.md#d1132)).
 4. **Delivery.** Stamp the intended generation and scope before routing. A stale route can only
    drop. The destination verifies active ownership, authorization and deadline again. Never
    broadcast on a cache miss or redirect a frame to a replacement session.
@@ -324,7 +324,7 @@ serial wait, and it is the comparison the replacement has to beat.
 
 **Baseline, recorded.** The description of
 [#1219](https://github.com/intact-software-systems/ar-eye-hunter/pull/1219) holds the protocol,
-every run and the scripts. None of it is in the repository. All runs were local, on one machine:
+every run and the run and summary scripts; the two queue-analysis scripts are not kept. None of it is in the repository. All runs were local, on one machine:
 three API processes, PostgreSQL 17, 75 agents. Nothing was hosted, and no run was repeated on
 another machine.
 
@@ -345,7 +345,7 @@ another machine.
   its lease is seen lapsed 111.0 s after renewals are withheld, 113.5 to 121.0 s after a kill and
   120.9 s after a freeze. Ruled in D1132.
 
-**What the implementation waits for.** Two findings of the design are separate work, and the
+**What the view waits for.** Two findings of the design are separate work, and the
 ownership view is built on both rather than repeating either:
 
 - The order of one session's connections across processes
