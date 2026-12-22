@@ -7780,6 +7780,7 @@ Card G, a dead tab's message, asked on its own after the six:
   part (Recommended)". The entry stands under "Carriers" on the limits page. It names the shared part
   as the standard way back once #1246 is on `main`.
 - Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: none here; #1246 builds the part. The run's scripts are not kept.
+- Code and tests: none here; the part is planned for #1246 and was not in its pushed commits when this was
+  written. The run's scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.

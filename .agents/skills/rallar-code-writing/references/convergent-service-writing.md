@@ -99,8 +99,10 @@ all through the notification port in
 
 - incoming: the RTC signal relay, for a signal that no current socket of its
   own process took (`install-rtc-signaling-ws-topic.ts`);
-- incoming when a topic handler publishes: a live WebSocket publication
-  (`publish-rallar-server-live-ws-notice.ts`);
+- incoming when it follows a client's message, by the topic's own fan-out, a
+  proxy rule or a topic handler; not incoming when it is a live resend that fell
+  due or a publication the server application starts itself: a live WebSocket
+  publication (`publish-rallar-server-live-ws-notice.ts`);
 - not incoming: the cluster notice of an outbox row a worker sends
   (`queue-box-pub-sub-bridge.ts`);
 - not incoming: the AppInbox completion notice
