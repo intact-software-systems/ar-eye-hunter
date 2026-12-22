@@ -360,9 +360,10 @@ The two orders are different promises
   maintainer ruled on 2026-12-22 "Keep the limit for 1.0 (Recommended)"
   ([D1173](decisions/alm/d962-onwards.md#d1173)).
 
-  Give values that replace each other (`supersedenceKey`) an `orderingKey` of their own. On a shared
-  track the receiving app is told `gave-up` for replaced values it was never sent, and the newest value
-  can wait about 7 s at the receiver for them.
+  Values that replace each other (`supersedenceKey`) leave their sequences behind on any hop-ordered
+  track: the receiving app is told `gave-up` for replaced values it was never sent, and the newest
+  value can wait about 7 s for them. Send such values without an `orderingKey`. An `orderingKey` of
+  their own only keeps other messages from waiting with them.
 
 One hop-ordered track keeps up at about 2 messages a second at +5 ms of database latency on
 `main`. The maintainer ruled on 2026-11-29 that a hop-ordered track faster than that, sent from a

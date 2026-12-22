@@ -2707,10 +2707,11 @@ messages can still expire first, and the receiving app is not told. Edge order
 has no such hold. A stated limit for 1.0
 ([D1173](decisions/alm/d962-onwards.md#d1173)).
 
-Values that replace each other on a hop-ordered track (`qos.supersedence`) leave
-their sequences behind: the receiving app is told `gave-up` for the replaced
-ones it was never sent, and the newest value can wait about 7 s for them. Give
-such values an `orderingKey` of their own.
+Values that replace each other (`qos.supersedence`) leave their sequences behind
+on any hop-ordered track: the receiving app is told `gave-up` for replaced
+values it was never sent, and the newest value can wait about 7 s for them. Send
+such values without an `orderingKey`. An `orderingKey` of their own only keeps
+other messages from waiting with them.
 
 Use edge order for a stream where "what this sender did, in order" matters and
 the receivers are pages: chat, one player's moves and commands, collaborative

@@ -4278,7 +4278,7 @@ The question on the post-admission ends and its options, word for word as put to
 ### D1106
 
 - Date: 2026-12-11; changed 2026-12-12, 2026-12-15 and 2026-12-16
-- Status: In force
+- Status: In force; amended by D1173, D1174
 - Question: At the WS server's `every-track` observer an ordered track could stop for good. The
   release let a held copy go only when the delivered position equalled the copy's stated
   predecessor exactly, so a copy whose predecessor the position had already passed waited forever.
@@ -6696,7 +6696,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1129
 
 - Date: 2026-12-20
-- Status: In force; amended by D1130, D1131
+- Status: In force; amended by D1130, D1131, D1174
 - Other entries: amends D1120 (O5, and the merge-order and `buffered-track-drains` rulings, which
   name #1214 as the change that removes the outage loss).
 - Question: three draft pull requests change how a browser page sends a hop-ordered track (one
@@ -7639,7 +7639,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Other entries: D1106 (its 2026-12-16 ruling ordered the design of the first fault), D1129 (no
   production browser opens a hop-ordered WebSocket track).
 - Question: two faults of a hop-ordered track at the WS server, both printed on the limits page
-  under "Ordering at the WS server" as stated and not ruled: a track that has delivered waits
+  under "Delivery and repeats" as stated and not ruled: a track that has delivered waits
   without bound behind a WS send that never arrives while the origin keeps sending unreceipted; and
   an older send the origin still awaits is passed and lost once the 32 sends just below the next
   one all ended or were replaced. Nobody is told of either. What should happen to them? Put to the
@@ -7667,7 +7667,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 
 - Date: 2026-12-22
 - Status: In force
-- Other entries: answers D1159's first fault; D1129 (its condition for reopening this work); D1147 (the AppInbox cost
+- Other entries: answers D1159's first fault; amends D1106 (its 2026-12-16 order to design the bound); D1129 (its condition for reopening this work); D1147 (the AppInbox cost
   quoted).
 - Question: "One lost message can silently stop an ordered WebSocket stream. What should ALM 1.0 do about it? If a message never reaches the server, the server holds everything sent after it on that stream, for as long as the sender keeps sending. Each held message is lost when its own lifetime ends (30 s by default), and nobody is told. Reproduced in memory and on PostgreSQL. In one run 145 messages were sent over 85 seconds and the receiver got 2. No app sends such a stream today, but it is a documented 1.0 option. Another kind of ordering, edge order, doesn't have this problem. Both outside-AppInbox options depart from "AppInbox is mandatory for every incoming database mutation"."
 - Correction, told to the orchestrating session after the answer: "nobody is told" and "for as long as the sender keeps
@@ -7707,7 +7707,22 @@ option texts were the drafted options with their costs. The shortened wording sh
     `ordering` and `delivered` rows, the `buffered` row and one `release-buffered` work row for each released copy, and a
     longer expiry on the `renew-gap` row; for telling, the field on the forwarded message's row in
     `alm-outbound-admission`.
-  - Moving the bound to the origin instead, with no server write, freed only a track whose origin keeps sending.
+  - The path of the write: a WebSocket message that reveals a gap arms the timer; the timer's work row, claimed by the
+    inbound worker, writes in `PSqlAdmissionWorkBackend.write`. First guard: the written row whose key sorts first, at
+    the revision read. When every held copy has expired, only the `ordering` and `delivered` rows are written. The
+    telling field is written in a later transaction.
+  - Through AppInbox, two writes would still be outside it: the longer expiry on the `renew-gap` row, and the field on
+    the forwarded message's row. The option as asked did not say so.
+  - Ten existing tests pin today's rule, and telling changes two more. D1174's test of a send that arrives late must then
+    expect a told skip, since the server gives that send up before it arrives.
+  - Telling stays silent when the first copy after the gap is not addressed to a recipient or every held copy has
+    expired, and can name a message that was not meant for the recipient.
+  - Turned down: moving the bound to the origin, with no server write (it freed only a track whose origin keeps
+    sending); telling by naming the missing message as the predecessor (about 7 s later, and once it named a message
+    never sent to that recipient); passing an old gap on a later arrival (needs a new stored field, and does not help
+    when the origin stops).
+  - The full design is `plans/active/alm-ws-ordered-hold-bound.md` at `a150999b` in #1243, with the measurements of R10
+    and R18; red tests for a stopped origin and for two gaps in one range are at `fe781882`.
 - Code and tests: "holds the copies behind it while the origin keeps sending" in
   `ws-queue-box-server-hop-order-loss.test.ts` and `ws-hop-order-loss.test.ts` (PostgreSQL) pins the limit; the guide
   and the API reference warn beside the option.
@@ -7717,8 +7732,9 @@ option texts were the drafted options with their costs. The shortened wording sh
 
 - Date: 2026-12-22
 - Status: In force
-- Other entries: answers D1159's second fault; reopens D1129's paused sender work for this fix only; D1106 (whose rule
-  rests on the origin's word this corrects); D1176 (the refusal after a reconnect, its own work).
+- Other entries: answers D1159's second fault; amends D1129 (reopens its paused sender work for this fix only) and
+  D1106 (the limit of 32 lower sends its text describes is gone). The refusal after a reconnect (`membership-fenced`) is
+  a separate fault with its own work.
 - Question, asked twice the same day; the second is in force. The first: "An older message can be lost behind newer values on an ordered WebSocket stream. Should that be fixed? If more than 32 newer values that replace each other are sent after a message that is still waiting, for example while the connection is down for 17 seconds, the older message can be lost when the newest goes out first. That happened in 2 of 48 runs with a random reconnect moment, and nobody is told. Reproduced in memory and on PostgreSQL. No app sends such a stream today."
 - Options of the first: "Fix it in the browser (Recommended)": "The browser looks past 32 to the first message still
   waiting. 2 files, less code than today, no server write and no change to messages. With 60 values waiting, one send
@@ -7726,7 +7742,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   "No code. The guide tells apps to put replaceable values on a stream of their own." Answer: "Fix it in the browser
   (Recommended)".
 - The first question had two facts wrong, found when the fix ran in a real browser: its outage example is mostly not
-  fixed, and the receiving app is told.
+  fixed, and the receiving app is told. After the second question the unordered loss was seen in one more run.
 - The second question: "You chose to fix the lost older message on an ordered WebSocket stream in the browser. Two facts I gave you were wrong. Do you still want the fix? What holds: when a message is lost on the way, the fix works in real Chrome. All 35 messages arrived in order in 4 of 4 runs. Without it, only the first and last arrived. Wrong 1: my example, a connection down for 17 seconds, is mostly not fixed. After a real 18-second outage the browser sends the waiting messages before the server has let the player back into the room, so the server refuses them. The older message arrived in 1 of 6 runs with the fix. This also hit messages with no ordering at all (1 run). It is a separate fault, and I will have it investigated whatever you choose here. Wrong 2: I said nobody is told. The receiver's app is in fact told that messages were given up. Only the sender is not."
 - Options of the second, in the order shown: "Keep the fix (Recommended)": "2 files, 57 fewer lines than today, no server
   write. It heals loss on the way, and outages once the player is back in the room (1 run each: with the fix the older
