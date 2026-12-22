@@ -153,7 +153,7 @@ are ruled limits, and the four that D1126 lists as what its fix leaves stay "Sta
 | 9  | Upgrade reclaim and two-tab check (C2) | Closed in full by #1146 and #1197 (ran: the unit tests; the two-page Playwright spec was not run).                                                                                                                                                                                                                                       |
 | 10 | Tab signal and rehearsal               | Signal closed (#1205). Rehearsal: the local script and its record are on `main` (#1221); the hosted row is left (D1133). One follow-up inside D1116's question 8 is recorded as provisional, decided by the analysis session.                                                                                                            |
 | 11 | Gate `rtc` and the fallback            | Not started. Neither carrier meets D702's rule today (below).                                                                                                                                                                                                                                                                            |
-| 12 | Hosted prerequisites                   | Being prepared (#1233, draft, documents only). The host secret is dropped for the rung (ruled 2026-12-22).                                                                                                                                                                                                                               |
+| 12 | Hosted prerequisites                   | Being prepared (#1233, draft: the rung's manifests, the workload's changes and the fault script are built locally). The host secret is dropped for the rung (ruled 2026-12-22).                                                                                                                                                          |
 | 13 | Hosted runs                            | Not started. Built first with no hosted run yet (ruled 2026-12-22); no longer waits on the host secret.                                                                                                                                                                                                                                  |
 | 14 | Fault step and the first rung          | Not started. 16 runs (ruled 2026-12-22). Needs the campaign's go-ahead (section 8, decision 13).                                                                                                                                                                                                                                         |
 | 15 | A game consumer per 1.0 mode           | Open. Ruled 2026-12-22 what counts (#1235, draft); the lanes are not built.                                                                                                                                                                                                                                                              |
@@ -220,20 +220,24 @@ the end of this list (D1148).**
   sockets (#1229's proofs), and state frames to a session's stale socket (D1136 part (a)). Both are printed under
   "Carriers" (#1240). So ALM 1.0 waits on #1234 for criterion 6.
 
+**A page that is hidden (D1165, 2026-12-22).** Found by the browser run D1152 asked for: a page that is hidden is
+disconnected and out of its room, and does not come back by itself. Ruled "State it, offer the part (Recommended)": it is
+a stated limit under "Carriers", and #1246 builds the shared part an application may use to come back.
+
 **Rulings of 2026-12-22, made while this block was written.** Each is as the orchestrating session relayed it; the
 pull request named holds the question, every option and the answer word for word, and none was read here beyond its
 title, except D1144 on #1233's branch.
 
 - Row 15 (#1235, draft): "runs in a game" means "Code path plus a gated lane"; the games that count are "All four",
   Grumpy Town after it has a gated lane; for unicast, "Server peer counts (Recommended)".
-- Rows 12 to 14 and 17 (#1233, draft, documents only; its D1144 quotes seven rulings and is not on `main`; the first,
+- Rows 12 to 14 and 17 (#1233, draft, with code and tests; its D1144 quotes eight rulings and is not on `main`; the first,
   "Prepare, ask me again (Recommended)", began the preparation): the order is "Build first, no hosted run yet
   (Recommended)", so the two guidance runs of manifests 07 and 09 stay approved and undispatched, and are asked again
   together with the rung's go-ahead once the rung's parts are built and proven locally. Fault leg 2 is "Three
   carriers, 16 runs (Recommended)", so the first rung is 16 runs where older text here says about 14. The host secret
   of row 12 is "Drop it for the rung (Recommended)": it is needed only for runs whose agents are the Hetzner worker
   service, the rung's browsers run on GitHub-hosted runners, and the split of five workflows over two hosts is not
-  built now, so rows 13 and 14 no longer wait on the secret. The rung's payload is "Pose, 1,867 bytes (Recommended)".
+  built now, so rows 13 and 14 no longer wait on the secret. The rung's payload is "Lane pose, 1,524 bytes (Recommended)", which replaced "Pose, 1,867 bytes (Recommended)".
   Its topology is "Defaults, checked at the start (Recommended)": no topology key in the rung's manifests, and a run
   fails at once if the room's effective topology is not the stated one. The pass rule for fault 1 of row 14 (one API
   replica stopped for 30 s) is "Live claim plus a reconnect bound (Recommended)". Reported with them, not checked

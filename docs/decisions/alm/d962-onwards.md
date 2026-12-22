@@ -7754,3 +7754,32 @@ Card G, a dead tab's message, asked on its own after the six:
 >     been taken by a handler. Whether what is stored allows that is not checked; cost not
 >     measured."
 > - Answer: "Yes, stated limit (Recommended)".
+
+### D1165
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1152 (a second login in a second tab), whose browser run found this; D1135.
+- Question: as the coordinating session relayed it from its question card: "When a user switches to
+  another browser tab and comes back, Rallar has disconnected the page and it is no longer in its
+  room. Is that acceptable for ALM 1.0?" The card gave the run's figures: disconnected in 13 of 13
+  runs, 15 to 80 ms after hiding; the next operation connects in 0.2 to 0.9 s; the first room send
+  after returning lost in 5 of 5 runs, and in 3 of 3 with no second login; joining the room again
+  worked in 5 of 5.
+- Options, word for word, in the order shown:
+  - "State it, offer the part (Recommended)": "The limits page says what happens and what to do. Apps
+    can use the shared part being built, documented as the standard way back, and choose when to
+    rejoin. Nothing changes for apps that do not use it."
+  - "Rejoin automatically": "Rallar itself reconnects and re-enters the room for every app on return.
+    Needs its own design: which room, what if it is gone, and two windows taking turns. Not measured;
+    delays 1.0."
+  - "Stay connected while hidden": "The page would keep receiving in the background. Browsers slow
+    down hidden pages, so the clock and message deadlines need a redesign. Not measured; delays 1.0."
+  - "Only state it": "The limits page explains it; each app writes its own recovery."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "State it, offer the
+  part (Recommended)". The entry stands under "Carriers" on the limits page. It names the shared part
+  as the standard way back once #1246 is on `main`.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none here; #1246 builds the part. The run's scripts are not kept.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1240.
