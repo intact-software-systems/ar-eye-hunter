@@ -9,6 +9,8 @@ import {
     vi
 } from 'vitest';
 
+import { endPageTabSession } from '../../shared-web/session/end-page-tab-session.ts';
+
 import {
     blackBoxRallarRoomRefOf,
     blackBoxRallarScopeDiagnosticsOf,
@@ -71,11 +73,11 @@ interface TestTopologyView {
 describe('black-box browser room-state refresh composition', () => {
     beforeEach(() => {
         configureTestCacheRepositories();
-    });
-
-    afterEach(() => {
-        vi.restoreAllMocks();
-        vi.unstubAllGlobals();
+        // After the test's own disconnect, which reads the tab's session through the spies (D1135).
+        onTestFinished(() => {
+            vi.restoreAllMocks();
+            vi.unstubAllGlobals();
+        });
     });
 
     it('refreshes and hydrates through the owned Native runtime without changing its connection', async () => {
@@ -473,3 +475,6 @@ function groupRefOf(group: GroupSnapshot): GroupRef {
         groupId: group.group.groupId
     };
 }
+
+// Its tests change the stored session between them, as new pages would; each starts as a fresh tab (D1135).
+afterEach(endPageTabSession);

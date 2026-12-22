@@ -8,6 +8,7 @@ import {
     type RallarStateCacheReadPort
 } from '@shared-web/browser/state-cache/rallar-state-store.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { readSession } from '@shared/api/auth.ts';
 import { toClientCoMemberView } from '@shared/api/client-types.ts';
 import { ObservableValueEventType } from '@shared/cache/RepositoryInterfaces.ts';
 import { setClientStateSnapshots } from '@shared/repository/client-state-snapshots-repository.ts';
@@ -386,7 +387,7 @@ function createStateStoreFixture(
     readSession: () => AuthSession | undefined = () => undefined
 ): StateStoreFixture {
     const runtime = new BrowserFacadeRuntimeState(
-        new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD })
+        new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD, readSession })
     );
     const stateCache: RallarStateCacheReadPort = {
         ...createRallarStateCacheReadPort(),

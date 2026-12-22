@@ -72,10 +72,10 @@ export class InMemoryPublicationKeyLocks implements TabSharedPublicationKeyStore
         return (this.#holds.get(name) ?? 0) > 0;
     }
 
-    startSharedHold(name: string): () => void {
+    startSharedHold(name: string): () => Promise<void> {
         this.#holds.set(name, (this.#holds.get(name) ?? 0) + 1);
         let held = true;
-        return () => {
+        return async () => {
             if (held) {
                 held = false;
                 this.#holds.set(name, (this.#holds.get(name) ?? 1) - 1);
