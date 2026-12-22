@@ -461,7 +461,8 @@ sends of those two bullets each state one, so they take the ordered inbound path
 - **A server publication with no retry window** (`maxAttempts` 0) whose dequeue did not open its head is never opened
   by a window: its ACKs are counted ahead and never read, and its row reads `receipt-exhausted`. The dequeue's own
   retry usually opens it. The same holds from the window on which the row exhausts, since only a window that still
-  retries reaches the hook. A lost `end` that no window reaches waits for the deadline worker, and a failed dequeue
+  retries reaches the hook. A lost `end` that no window reaches waits for the deadline worker (the WS server counts
+  an `end` it asked for that failed as `failedEnds`; its README's "Receipt losses"), and a failed dequeue
   attempt re-sends every copy, bounded by the outbound work's 20 attempts. Such a publication also has only half its
   ACK timeout to be confirmed: with `maxAttempts` 0 its head's deadline is `deadlineAtMs - floor(timeoutMs / 2)`. No
   production publisher of the server asks for no retry.

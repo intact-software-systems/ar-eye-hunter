@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { isRoomScopedALMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALNackControlMessage, newALRepairControlMessage } from '@shared/al-contracts/al-control.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backend.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
@@ -15,8 +16,11 @@ import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-
 import { createDelegatingALAdmissionWorkBackend } from '../alm/create-delegating-al-admission-work-backend.ts';
 import { createWorkerHold } from '../alm/create-worker-hold.ts';
 import { holdALAdmissionWrite } from '../alm/hold-al-admission-write.ts';
+
+import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
 import {
     countCopies,
+    createLeavingSessions,
     createReceiptClusterState,
     createReceiptInstanceStores,
     createReceiptOutbox,
@@ -29,6 +33,7 @@ import {
     receiverAck,
     refuseNextNativeSend,
     roomMessage,
+    settleQueueEngine,
     type ReceiptClock,
     type ReceiptServerInstance,
     type RowEndedPoll
@@ -53,6 +58,61 @@ interface RetransmissionServer extends ReceiptServerInstance {
 
 /** A case's own backend over the base one the server would use; the base is built over state the helper owns. */
 type BackendWrapper = (base: ALAdmissionWorkBackend) => ALAdmissionWorkBackend;
+
+/** The receipt record's writes since `armed`, of which the second fails: the last ACK's count is the first, its `end` the second. */
+interface LostEndWrites {
+    armed: boolean;
+    count: number;
+}
+
+/** A server whose head of the message is open with a complete tally, and the record writes that left it so. */
+interface LostEndServer {
+    readonly server: RetransmissionServer;
+    readonly recordWrites: LostEndWrites;
+    /** When the origin sent the message. */
+    readonly sentAtMs: number;
+}
+
+/** One repair control r2 sends the server about the origin's message, and what the server sends r2 for it. */
+interface IncomingRepairCase {
+    readonly name: string;
+    readonly toControl: (nowMs: number) => ALMessage;
+    /** r2's copies once the control's work has run: 2 when the server served the request. */
+    readonly r2Copies: number;
+}
+
+const INCOMING_REPAIR_CASES: readonly IncomingRepairCase[] = [
+    {
+        name: 'repair request',
+        toControl: (nowMs) =>
+            newALRepairControlMessage(toControlId('repair', nowMs), {
+                msgId: MSG,
+                fromPeerId: 'r2',
+                toPeerId: ORIGIN,
+                reason: 'retransmit',
+                observedAtEpochMs: nowMs
+            }),
+        r2Copies: 2
+    },
+    {
+        name: 'gap NACK',
+        toControl: (nowMs) =>
+            newALNackControlMessage(
+                toControlId('nack', nowMs),
+                toTestALNackPayload({
+                    msgId: MSG,
+                    fromPeerId: 'r2',
+                    toPeerId: ORIGIN,
+                    reason: 'gap',
+                    observedAtEpochMs: nowMs,
+                    orderingKey: 'track',
+                    expectedSeq: 1,
+                    missingRanges: [{ from: 1, to: 1 }]
+                })
+            ),
+        r2Copies: 1
+    }
+];
 
 interface RetransmissionServerOptions {
     /** Undefined: the outbound owner writes through the base backend. */
@@ -89,17 +149,11 @@ describe('a receipt retry of a client\'s outbox-fanned send', () => {
         // The same with a drop: until the retry read the record it recorded r2 outside and still resent to r1, which
         // had confirmed.
         const clock = installClock();
-        const left = new Set<string>();
-        const keepAll = async ({ candidateSessionIds }: { readonly candidateSessionIds: readonly string[]; }) => candidateSessionIds;
+        const { left, filters } = createLeavingSessions();
         const server = await createRetransmissionServer(clock, {
             outboundBackend: undefined,
             recordBackend: undefined,
-            capturedRecipientEligibilityFilters: {
-                durable: async ({ candidateSessionIds }) => candidateSessionIds.filter((sessionId) => !left.has(sessionId)),
-                local: keepAll,
-                socket: keepAll,
-                roomAudience: keepAll
-            }
+            capturedRecipientEligibilityFilters: filters
         });
         await admitRoomMessage(server, clock, { lifetimeMs: LIFETIME_MS, dequeueDelayMs: 0 });
         await server.service.acceptIncomingMessage(receiverAck({ msgId: MSG, originPeerId: ORIGIN, recipient: 'r1', nowMs: clock.nowMs }), 'r1');
@@ -180,29 +234,7 @@ describe('a receipt retry of a client\'s outbox-fanned send', () => {
         // Pins a head left open with a complete tally when its `end` failed after the last count committed: the
         // retry narrowed to nobody and planned nothing, so nothing ended the receipt before the row's budget ran out.
         const clock = installClock();
-        const failing = { armed: false, writes: 0 };
-        const server = await createRetransmissionServer(clock, {
-            outboundBackend: undefined,
-            // Once armed, the last ACK's count is the record's first write and its `end` the second.
-            recordBackend: (base) =>
-                createDelegatingALAdmissionWorkBackend(base, {
-                    write: async (operation, executionExpiresAtMs) => {
-                        if (failing.armed && ++failing.writes === 2) {
-                            throw new Error('Receipt record store unavailable');
-                        }
-                        return await base.write(operation, executionExpiresAtMs);
-                    }
-                }),
-            capturedRecipientEligibilityFilters: undefined
-        });
-        await admitRoomMessage(server, clock, { lifetimeMs: LIFETIME_MS, dequeueDelayMs: 0 });
-        await server.service.acceptIncomingMessage(receiverAck({ msgId: MSG, originPeerId: ORIGIN, recipient: 'r1', nowMs: clock.nowMs }), 'r1');
-        failing.armed = true;
-        await expect(
-            server.service.acceptIncomingMessage(receiverAck({ msgId: MSG, originPeerId: ORIGIN, recipient: 'r2', nowMs: clock.nowMs }), 'r2')
-        ).rejects.toThrow('Receipt record store unavailable');
-        expect(failing.writes).toBe(2);
-        expect((await server.record.read(REF)).right).toMatchObject({ head: { phase: 'open' }, tally: { complete: true } });
+        const { server } = await createLostEndServer(clock, undefined);
 
         clock.nowMs += ACK_TIMEOUT_MS + 1;
         await expect.poll(async () => {
@@ -218,6 +250,124 @@ describe('a receipt retry of a client\'s outbox-fanned send', () => {
 
         expect((await server.record.read(REF)).right?.head).toMatchObject({ confirmedRecipientPeerIds: ['r1', 'r2'] });
         expect([countCopies(server.sockets.r1, MSG), countCopies(server.sockets.r2, MSG)]).toEqual([1, 1]);
+    });
+});
+
+describe('a receipt of a client\'s outbox-fanned send the record counted complete whose end was lost', () => {
+    it('is ended by the copy its origin sends again, before the row\'s window', async () => {
+        const clock = installClock();
+        const { server, sentAtMs } = await createLostEndServer(clock, undefined);
+
+        const copy = roomMessage({ msgId: MSG, originPeerId: ORIGIN, nowMs: sentAtMs, lifetimeMs: LIFETIME_MS });
+        expect((await server.service.acceptIncomingMessage(copy, ORIGIN)).right?.kind).toBe('duplicate');
+
+        expect((await server.record.read(REF)).right?.head).toMatchObject({ phase: 'complete', confirmedRecipientPeerIds: ['r1', 'r2'] });
+        await expect.poll(async () => {
+            await server.engine.runOnce();
+            return readOriginTerminalReceipt([server.sockets.o], MSG)?.phase;
+        }).toBe('complete');
+        await pollRowEnded(toRowEndedPoll(server));
+    });
+
+    // The control reaches the server's repair plan on its arrival and again from the hint it writes. Neither reads the
+    // record: only the row's own window does, so the head waits for that window, a copy or its deadline.
+    it.each(INCOMING_REPAIR_CASES)(
+        'is left open by a recipient\'s $name that drops nobody, which writes nothing to the record',
+        async ({ toControl, r2Copies }) => {
+            const clock = installClock();
+            const { server, recordWrites } = await createLostEndServer(clock, undefined);
+
+            expect((await server.service.acceptIncomingMessage(toControl(clock.nowMs), 'r2')).right?.kind).toBe('control');
+            await expect.poll(async () => {
+                await server.engine.runOnce();
+                return countCopies(server.sockets.r2, MSG);
+            }).toBe(r2Copies);
+            await settleQueueEngine(server.engine);
+
+            expect((await server.record.read(REF)).right).toMatchObject({ head: { phase: 'open' }, tally: { complete: true } });
+            expect(recordWrites.count).toBe(2);
+            expect(readOriginTerminalReceipt([server.sockets.o], MSG)).toBeUndefined();
+        }
+    );
+
+    // The repair plan records every session its audience judgement drops as the server's own outside-audience ACK,
+    // whatever asked for the repair, and an ACK that reads the set complete ends the receipt: here on the control's
+    // own arrival, before any work row runs.
+    it.each(INCOMING_REPAIR_CASES)('is ended on the arrival of a recipient\'s $name whose repair drops a session that left', async ({ toControl }) => {
+        const clock = installClock();
+        const leaving = createLeavingSessions();
+        const { server } = await createLostEndServer(clock, leaving.filters);
+        leaving.left.add('r1');
+
+        expect((await server.service.acceptIncomingMessage(toControl(clock.nowMs), 'r2')).right?.kind).toBe('control');
+
+        expect((await server.record.read(REF)).right?.head).toMatchObject({ phase: 'complete', confirmedRecipientPeerIds: ['r1', 'r2'] });
+        await expect.poll(async () => {
+            await server.engine.runOnce();
+            return readOriginTerminalReceipt([server.sockets.o], MSG)?.phase;
+        }).toBe('complete');
+    });
+});
+
+describe('an incoming repair request of a client\'s outbox-fanned send', () => {
+    it('records the unconfirmed recipient its repair drops outside, and ends the receipt complete on its arrival', async () => {
+        const clock = installClock();
+        const { left, filters } = createLeavingSessions();
+        const server = await createRetransmissionServer(clock, {
+            outboundBackend: undefined,
+            recordBackend: undefined,
+            capturedRecipientEligibilityFilters: filters
+        });
+        await admitRoomMessage(server, clock, { lifetimeMs: LIFETIME_MS, dequeueDelayMs: 0 });
+        await server.service.acceptIncomingMessage(receiverAck({ msgId: MSG, originPeerId: ORIGIN, recipient: 'r2', nowMs: clock.nowMs }), 'r2');
+        expect((await server.record.read(REF)).right).toMatchObject({ head: { phase: 'open' }, tally: { complete: false } });
+
+        left.add('r1');
+        const [request] = INCOMING_REPAIR_CASES;
+        expect((await server.service.acceptIncomingMessage(request!.toControl(clock.nowMs), 'r2')).right?.kind).toBe('control');
+
+        expect((await server.record.read(REF)).right?.head).toMatchObject({
+            phase: 'complete',
+            confirmedRecipientPeerIds: ['r2'],
+            outsideAudienceRecipientPeerIds: ['r1']
+        });
+        await expect.poll(async () => {
+            await server.engine.runOnce();
+            return readOriginTerminalReceipt([server.sockets.o], MSG)?.phase;
+        }).toBe('complete');
+    });
+});
+
+describe('a recipient the server sends nothing, recorded outside a client\'s outbox-fanned send', () => {
+    // The head opens at the send's admission, before its row is dequeued, so a recipient that confirms a copy another
+    // carrier brought it can precede the dequeue. The dequeue's durable re-check then drops the only recipient left.
+    it('ends the receipt when the row\'s dequeue drops its last unconfirmed recipient', async () => {
+        const clock = installClock();
+        const { left, filters } = createLeavingSessions();
+        const server = await createRetransmissionServer(clock, {
+            outboundBackend: undefined,
+            recordBackend: undefined,
+            capturedRecipientEligibilityFilters: filters
+        });
+        const message = roomMessage({ msgId: MSG, originPeerId: ORIGIN, nowMs: clock.nowMs, lifetimeMs: LIFETIME_MS });
+        expect((await server.service.acceptIncomingMessage(message, ORIGIN)).right?.kind).toBe('admitted');
+        await server.service.acceptIncomingMessage(receiverAck({ msgId: MSG, originPeerId: ORIGIN, recipient: 'r1', nowMs: clock.nowMs }), 'r1');
+        expect((await server.record.read(REF)).right).toMatchObject({
+            head: { phase: 'open' },
+            tally: { confirmedRecipientPeerIds: ['r1'], outsideAudienceRecipientPeerIds: [], complete: false }
+        });
+        expect([countCopies(server.sockets.r1, MSG), countCopies(server.sockets.r2, MSG)]).toEqual([0, 0]);
+
+        left.add('r2');
+        await expect.poll(async () => {
+            await server.engine.runOnce();
+            return (await server.record.read(REF)).right?.head;
+        }).toMatchObject({ phase: 'complete', confirmedRecipientPeerIds: ['r1'], outsideAudienceRecipientPeerIds: ['r2'] });
+        await expect.poll(async () => {
+            await server.engine.runOnce();
+            return readOriginTerminalReceipt([server.sockets.o], MSG)?.phase;
+        }).toBe('complete');
+        expect(countCopies(server.sockets.r2, MSG)).toBe(0);
     });
 });
 
@@ -293,6 +443,44 @@ async function createRetransmissionServer(clock: ReceiptClock, options: Retransm
         outboundBackend: new InMemoryAdmissionBackend(state, nowMs)
     }).admissionStore;
     return { ...server, outbox, record: new ALReceiptRecord({ ...stores.receiptRecordStores, nowMs }), store };
+}
+
+/**
+ * A server that counted r1's ACK and r2's, and whose `end` after r2's count failed: nothing has ended the head, and
+ * the clock still stands where the origin sent the message, before the row's first window.
+ */
+async function createLostEndServer(
+    clock: ReceiptClock,
+    capturedRecipientEligibilityFilters: WsCapturedRecipientEligibilityFilters | undefined
+): Promise<LostEndServer> {
+    const recordWrites: LostEndWrites = { armed: false, count: 0 };
+    const server = await createRetransmissionServer(clock, {
+        outboundBackend: undefined,
+        recordBackend: (base) =>
+            createDelegatingALAdmissionWorkBackend(base, {
+                write: async (operation, executionExpiresAtMs) => {
+                    if (recordWrites.armed && ++recordWrites.count === 2) {
+                        throw new Error('Receipt record store unavailable');
+                    }
+                    return await base.write(operation, executionExpiresAtMs);
+                }
+            }),
+        capturedRecipientEligibilityFilters
+    });
+    const sentAtMs = clock.nowMs;
+    await admitRoomMessage(server, clock, { lifetimeMs: LIFETIME_MS, dequeueDelayMs: 0 });
+    await server.service.acceptIncomingMessage(receiverAck({ msgId: MSG, originPeerId: ORIGIN, recipient: 'r1', nowMs: clock.nowMs }), 'r1');
+    recordWrites.armed = true;
+    await expect(
+        server.service.acceptIncomingMessage(receiverAck({ msgId: MSG, originPeerId: ORIGIN, recipient: 'r2', nowMs: clock.nowMs }), 'r2')
+    ).rejects.toThrow('Receipt record store unavailable');
+    expect(recordWrites.count).toBe(2);
+    expect((await server.record.read(REF)).right).toMatchObject({ head: { phase: 'open' }, tally: { complete: true } });
+    return { server, recordWrites, sentAtMs };
+}
+
+function toControlId(kind: 'repair' | 'nack', nowMs: number): ALMessage['id'] {
+    return { v: 4, msgId: `${kind}-r2-${MSG}`, senderId: 'r2', ts: nowMs, traceId: 'trace-ws-queue-box-server-receipt-retransmission' };
 }
 
 /** `lifetimeMs` undefined: the message names no deadline. The dequeue, and with it the row's first window, waits `dequeueDelayMs`. */
