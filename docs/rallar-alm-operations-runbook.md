@@ -75,8 +75,9 @@ the instance that answers it.
 
 `almReceipts.losses` counts the receipts the WS server's receipt aggregation lost
 ([`WsQueueBoxServerReceiptLosses`](../packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts)).
-None of them is retried. Each is a stated limit, and every rise is a sender who saw a receipt that
-was wrong, late or missing. The definitions are in the WS server README's
+None of them is retried, except that a failed `end` can be made good by a later one (`failedEnds`
+below). Each is a stated limit, and a rise is a sender who saw a receipt that was wrong, late or
+missing; a rise of `failedEnds` is one who at most saw it late. The definitions are in the WS server README's
 [Receipt losses](../packages/shared/services/ws-queue-box-server/README.md#receipt-losses); the receipt
 record README's
 [The terminal receipt: two steps](../packages/shared/alm/receipt-record/README.md#the-terminal-receipt-two-steps)
@@ -124,6 +125,17 @@ Nothing here can be reset ([Where to read](#where-to-read)). Compare two reads o
   - Under-counting: an ended row that expires before any claim delivers it is not counted.
   - A rising rate means terminal receipt deliveries fail repeatedly. Check database availability
     and instance restarts.
+- **`failedEnds`**: an `end` of the receipt record that the WS server asked for and that failed
+  (its write rejected). An `end` that lost to another `end` is not counted.
+  - The user sees: usually nothing but a later terminal receipt. A re-sent copy or ACK, the repair
+    planning at a retry window, or the deadline work ends the receipt; when the deadline work does,
+    the receipt ends at its deadline instead of at the last confirmation.
+  - It counts more than D1147's condition names. The condition is "a failed `end` on an incoming
+    path is counted"; the counter takes every `end` the WS server's receipt aggregation asks for,
+    so also every entry a server work row starts (D1147 lists them), and one receipt can be
+    counted more than once. The deadline work's own `end` is not
+    counted here.
+  - A rising rate means the record's writes fail. Check database availability and latency.
 
 A loss counter that rises on one instance and not on the others points at that instance: its
 database connection, its clock, or its load. A rise on every instance at once points at the
