@@ -1,9 +1,25 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { installLiveRtcFault } from '../dropworks/live-rtc-trial.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
-import { appointArenaDirector, signInRoomPlayer } from '../room-player-journey.ts';
-import { DirectorShotArrivals } from './director-shot-arrivals.ts';
+import { DirectorShotArrivals, type DirectorShotArrival } from './director-shot-arrivals.ts';
+import { enterDirectedArena } from './enter-directed-arena.ts';
+
+/**
+ * How long a shot the test gave up on may still reach the guest's count: a shot lives 5 s, and the page needs a moment
+ * to show it. A retry waits that long, so the count it starts from is settled.
+ */
+const SHOT_SETTLED_MS = 6_000;
+
+/** The guest judges a shot's age after the test hands it over, so the late shot must have this much life left then. */
+const LATE_SHOT_MARGIN_MS = 1_000;
+
+/** One player's shots, and where the other player's page counts the ones it is shown. */
+interface ShotExchange {
+    readonly director: Page;
+    readonly arrivals: DirectorShotArrivals;
+    readonly shownShots: Locator;
+}
 
 test('manual director appointment shows capability transport evidence', async ({ page }, testInfo) => {
     test.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local API-v1 memory fixture on port 8080.');
@@ -72,54 +88,28 @@ test('copies the displayed diagnostics JSON and resets the copy state when reope
 });
 
 roomBrowserTest(
-    'a guest is shown the director\'s shots in the order they were fired when RTC gives way to the WebSocket',
+    'a guest is shown the director\'s shots over RTC and then the WebSocket, but not one that a newer shot overtook',
     async ({ page: alice, guest: bob }) => {
-        roomBrowserTest.setTimeout(240_000);
+        roomBrowserTest.setTimeout(300_000);
         roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local API-v1 memory fixture.');
         await alice.addInitScript(installLiveRtcFault, false);
         const arrivals = await DirectorShotArrivals.observe(bob);
         await enterDirectedArena(alice, bob);
         await bob.getByRole('button', { name: 'Diag', exact: true }).click();
-        const shownShots = bob.getByRole('complementary', { name: 'Arena diagnostics' }).locator('.diagnostics-row')
-            .filter({ has: bob.getByText('Shots', { exact: true }) }).locator('strong');
+        // The guest drops a director's output until it has accepted that director.
+        await expect(getDiagnosticsValue(bob, 'Fresh')).toHaveText('yes');
+        const shownShots = getDiagnosticsValue(bob, 'Shots');
+        const exchange: ShotExchange = { director: alice, arrivals, shownShots };
 
-        await expect(async () => {
-            await fireShot(alice);
-            await expect.poll(async () => (await arrivals.read()).at(-1)?.carrier, {
-                message: 'a director shot reaches the guest over RTC while RTC is up'
-            }).toBe('rtc');
-        }).toPass({ timeout: 60_000 });
-
-        // The network delivers one shot behind the one fired after it. A retry fires a fresh pair: an overtaken shot
-        // that arrives past its lifetime is dropped for its age, which says nothing of its order.
-        await expect(async () => {
-            const earlier = (await arrivals.read()).length;
-            await arrivals.overtakeNextRtcShot();
-            await fireShot(alice);
-            await fireShot(alice);
-            await expect.poll(async () => (await arrivals.read()).length).toBe(earlier + 2);
-            expect((await arrivals.read()).at(-1)?.remainingMs, 'the overtaken shot arrives within its lifetime')
-                .toBeGreaterThan(0);
-        }).toPass({ timeout: 90_000 });
+        await fireUntilShownOver(exchange, 'rtc');
+        const shown = await handOverShotBehindNewerOne(exchange);
+        await expect(shownShots, 'the guest is not shown the shot a newer one overtook').toHaveText(String(shown));
 
         await alice.evaluate(() => window.__dropworksLiveRtcFault.block());
-        for (let fallbackShot = 0; fallbackShot < 2; fallbackShot += 1) {
-            const earlier = (await arrivals.read()).length;
-            await fireShot(alice);
-            await expect.poll(async () => (await arrivals.read()).slice(earlier).map(({ carrier }) => carrier), {
-                message: 'a director shot fired after RTC is blocked reaches the guest over the WebSocket'
-            }).toEqual(['ws']);
-        }
+        await fireUntilShownOver(exchange, 'ws');
+        await fireUntilShownOver(exchange, 'ws');
 
-        const received = await arrivals.read();
-        const inOrder = received.filter((shot, index) =>
-            received.slice(0, index).every((earlier) => earlier.shotSeq < shot.shotSeq)
-        );
-        expect(inOrder.length, 'a shot was overtaken').toBeLessThan(received.length);
-        expect(inOrder.slice(-3).map(({ carrier }) => carrier)).toEqual(['rtc', 'ws', 'ws']);
-        await expect(shownShots, 'the guest is shown every shot that kept its order, and no overtaken one')
-            .toHaveText(String(inOrder.length));
-        const stamps = received.toSorted((left, right) => left.shotSeq - right.shotSeq)
+        const stamps = (await arrivals.read()).toSorted((left, right) => left.shotSeq - right.shotSeq)
             .map(({ edgeOrder }) => edgeOrder);
         expect([...new Set(stamps.map((stamp) => stamp?.stream))], 'the shots of both carriers state one stream')
             .toEqual([expect.any(String)]);
@@ -129,16 +119,53 @@ roomBrowserTest(
     }
 );
 
-async function enterDirectedArena(director: Page, guest: Page): Promise<void> {
-    await Promise.all([signInRoomPlayer(director, 'alice', 'arena'), signInRoomPlayer(guest, 'bob', 'arena')]);
-    const directorOperations = director.getByRole('region', { name: 'Arena operations', exact: true });
-    const guestOperations = guest.getByRole('region', { name: 'Arena operations', exact: true });
-    await directorOperations.getByRole('button', { name: 'New Arena', exact: true }).click();
-    await expect(directorOperations.locator('.room-row.active')).toBeVisible();
-    await guestOperations.getByRole('button', { name: 'Quick Join', exact: true }).click();
-    await expect(guestOperations.getByRole('status').filter({ hasText: /^Joined arena\.$/ })).toBeVisible();
-    await appointArenaDirector(directorOperations);
-    await expect(guestOperations.locator('.match-panel strong')).toHaveText('infinite');
+function getDiagnosticsValue(page: Page, label: string): Locator {
+    return page.getByRole('complementary', { name: 'Arena diagnostics' }).locator('.diagnostics-row')
+        .filter({ has: page.getByText(label, { exact: true }) }).locator('strong');
+}
+
+/**
+ * Fires until one shot reaches the guest over `carrier` and is shown. A shot is sent once and lives 5 s, so a stalled
+ * page may rightly drop one; the next is fired once that one can no longer count.
+ */
+async function fireUntilShownOver(exchange: ShotExchange, carrier: DirectorShotArrival['carrier']): Promise<void> {
+    const { director, arrivals, shownShots } = exchange;
+    await expect(async () => {
+        const shown = Number(await shownShots.innerText());
+        const earlier = (await arrivals.read()).length;
+        await fireShot(director);
+        await expect.poll(async () => (await arrivals.read()).slice(earlier).map((arrival) => arrival.carrier), {
+            message: `a director shot reaches the guest over ${carrier}`,
+            timeout: SHOT_SETTLED_MS
+        }).toEqual([carrier]);
+        await expect(shownShots, `a director shot that came over ${carrier} is shown`)
+            .toHaveText(String(shown + 1), { timeout: SHOT_SETTLED_MS });
+    }).toPass({ timeout: 60_000, intervals: [SHOT_SETTLED_MS] });
+}
+
+/**
+ * Fires two shots and hands the guest the first one late, once the second is shown, then waits until the first can no
+ * longer be shown. Answers the guest's count with the second shot in it. The late shot goes in only once the newer one
+ * is shown because the guest admits each arrival on its own, so two handed over together could change places. A pair
+ * whose newer shot was not shown, or whose late one was near the end of its life, says nothing of order: a fresh pair
+ * is fired.
+ */
+async function handOverShotBehindNewerOne(exchange: ShotExchange): Promise<number> {
+    const { director, arrivals, shownShots } = exchange;
+    let shown = 0;
+    await expect(async () => {
+        shown = Number(await shownShots.innerText()) + 1;
+        await arrivals.withholdNextRtcShot();
+        await fireShot(director);
+        await expect.poll(() => arrivals.isRtcShotWithheld(), { timeout: SHOT_SETTLED_MS }).toBe(true);
+        await fireShot(director);
+        await expect(shownShots, 'the newer shot is shown').toHaveText(String(shown), { timeout: SHOT_SETTLED_MS });
+        const late = await arrivals.handOverWithheldRtcShot();
+        expect(late.remainingMs, 'the late shot is handed over well within its lifetime')
+            .toBeGreaterThan(LATE_SHOT_MARGIN_MS);
+        await director.waitForTimeout(late.remainingMs);
+    }).toPass({ timeout: 90_000, intervals: [SHOT_SETTLED_MS] });
+    return shown;
 }
 
 /**

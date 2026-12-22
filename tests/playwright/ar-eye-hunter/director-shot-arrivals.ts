@@ -14,7 +14,7 @@ import {
 export interface DirectorShotArrival {
     readonly carrier: FrameCarrier;
     readonly shotSeq: number;
-    /** What was left of the shot's own lifetime when it reached the page; past it a shot is dropped whatever its order. */
+    /** What was left of the shot's own lifetime when the page was handed it; past it a shot is dropped whatever its order. */
     readonly remainingMs: number;
     /** The sender's stream and the shot's position in it; undefined when the frame states no edge order. */
     readonly edgeOrder: { readonly stream: string; readonly position: number; } | undefined;
@@ -29,7 +29,9 @@ interface ShotFrame {
 /** What the page keeps of the shot frames its data channels receive. */
 interface RtcShotFrames {
     readonly received: ShotFrame[];
-    overtakeNext: boolean;
+    withholdNext: boolean;
+    /** Hands the page the withheld frame; undefined while none is withheld. */
+    handOverWithheld: (() => void) | undefined;
 }
 
 type RtcShotFramesWindow = Window & typeof globalThis & { __directorShotFrames: RtcShotFrames; };
@@ -38,24 +40,19 @@ const SHOT_MARK = 'director-shot-accepted';
 
 // Runs in the page: the init script carries its source beside `observeRtcChannels` and `toRtcFrameText`.
 function installRtcShotFrames(shotMark: string): void {
-    const frames: RtcShotFrames = { received: [], overtakeNext: false };
-    let releaseOvertaken: (() => void) | undefined;
+    const frames: RtcShotFrames = { received: [], withholdNext: false, handOverWithheld: undefined };
     Object.assign(window, { __directorShotFrames: frames });
     observeRtcChannels((channel: RTCDataChannel, direction: 'sent' | 'received', payload: RtcFramePayload) => {
         const text = toRtcFrameText(payload);
         if (direction !== 'received' || !text?.includes(shotMark)) {
             return;
         }
-        if (frames.overtakeNext) {
-            frames.overtakeNext = false;
-            releaseOvertaken = () => channel.dispatchEvent(new MessageEvent('message', { data: payload }));
+        if (frames.withholdNext) {
+            frames.withholdNext = false;
+            frames.handOverWithheld = () => channel.dispatchEvent(new MessageEvent('message', { data: payload }));
             return 'withhold';
         }
         frames.received.push({ carrier: 'rtc', atEpochMs: Date.now(), text });
-        if (releaseOvertaken !== undefined) {
-            setTimeout(releaseOvertaken, 0);
-            releaseOvertaken = undefined;
-        }
     });
 }
 
@@ -86,7 +83,11 @@ function toDirectorShotArrival(frame: ShotFrame): DirectorShotArrival {
     };
 }
 
-/** The director's shots as they reach one page, over either carrier, and a network that can deliver one out of order. */
+/**
+ * The director's shots as they reach one page, over either carrier. It can also hand the page one RTC frame late.
+ * Between two directly connected players the data channel is ordered and reliable, so no shot overtakes another there:
+ * the late frame stands in for a copy that came through a relaying player or over the other carrier.
+ */
 export class DirectorShotArrivals {
     private readonly page: Page;
     private readonly webSocketFrames: ShotFrame[] = [];
@@ -123,10 +124,36 @@ export class DirectorShotArrivals {
             .map(toDirectorShotArrival);
     }
 
-    /** The network delivers the next RTC shot late: right behind the one fired after it. */
-    public async overtakeNextRtcShot(): Promise<void> {
+    /** The page is not handed the next RTC shot. One withheld before is given up: the page never sees it. */
+    public async withholdNextRtcShot(): Promise<void> {
         await this.page.evaluate(() => {
-            (window as RtcShotFramesWindow).__directorShotFrames.overtakeNext = true;
+            const frames = (window as RtcShotFramesWindow).__directorShotFrames;
+            frames.withholdNext = true;
+            frames.handOverWithheld = undefined;
         });
+    }
+
+    public async isRtcShotWithheld(): Promise<boolean> {
+        return await this.page.evaluate(() =>
+            (window as RtcShotFramesWindow).__directorShotFrames.handOverWithheld !== undefined
+        );
+    }
+
+    /** Hands the page the withheld shot now, as an arrival of this instant. */
+    public async handOverWithheldRtcShot(): Promise<DirectorShotArrival> {
+        const frame = await this.page.evaluate(() => {
+            const frames = (window as RtcShotFramesWindow).__directorShotFrames;
+            const handOver = frames.handOverWithheld;
+            if (handOver === undefined) {
+                return undefined;
+            }
+            frames.handOverWithheld = undefined;
+            handOver();
+            return frames.received.at(-1);
+        });
+        if (frame === undefined) {
+            throw new Error('No shot was withheld from the page.');
+        }
+        return toDirectorShotArrival(frame);
     }
 }

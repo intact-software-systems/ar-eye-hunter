@@ -1,9 +1,9 @@
 import { expect, type Page } from '@playwright/test';
 
 import { roomBrowserTest } from '../room-browser-fixture.ts';
-import { appointArenaDirector, signInRoomPlayer } from '../room-player-journey.ts';
 import { ArenaPickupWalk } from './arena-pickup-walk.ts';
 import { findInFrame } from './director-frame-capture.ts';
+import { enterDirectedArena } from './enter-directed-arena.ts';
 
 /** One pickup intent as the WebSocket frame that carried it states it. */
 interface PickupIntentSend {
@@ -20,23 +20,15 @@ interface SentFrame {
 }
 
 roomBrowserTest(
-    'a guest who walks onto a pickup claims it exclusively from the director and takes its weapon',
+    'a guest who walks onto a pickup sends an exclusive claim for it and takes its weapon',
     async ({ page: alice, guest: bob }) => {
         // The guest crosses up to the whole software-rendered arena on foot before a pickup lies under it.
         roomBrowserTest.setTimeout(300_000);
         roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local API-v1 memory fixture.');
         const pickupIntentSends = observePickupIntentSends(bob);
         const walk = await ArenaPickupWalk.observe(bob);
-        await Promise.all([signInRoomPlayer(alice, 'alice', 'arena'), signInRoomPlayer(bob, 'bob', 'arena')]);
-        const aliceOperations = alice.getByRole('region', { name: 'Arena operations', exact: true });
-        const bobOperations = bob.getByRole('region', { name: 'Arena operations', exact: true });
-        await aliceOperations.getByRole('button', { name: 'New Arena', exact: true }).click();
-        await expect(aliceOperations.locator('.room-row.active')).toBeVisible();
-        await bobOperations.getByRole('button', { name: 'Quick Join', exact: true }).click();
-        await expect(bobOperations.getByRole('status').filter({ hasText: /^Joined arena\.$/ })).toBeVisible();
         // Only a player who is not the director sends an intent: the director's own is routed in its page.
-        await appointArenaDirector(aliceOperations);
-        await expect(bobOperations.locator('.match-panel strong')).toHaveText('infinite');
+        await enterDirectedArena(alice, bob);
 
         const weapon = bob.locator('.arena-details div').filter({ has: bob.getByText('Weapon', { exact: true }) })
             .locator('dd');

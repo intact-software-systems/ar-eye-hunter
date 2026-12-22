@@ -32,8 +32,8 @@ interface ObservedSnapshot {
     readonly sentAtEpochMs: number;
 }
 
-/** The newest frame of each kind one carrier moved, undecoded. */
-interface ArenaFrameTexts {
+/** The newest frame of each kind the page's data channels moved, undecoded. */
+interface ArenaRtcFrameTexts {
     pose: string | undefined;
     snapshot: string | undefined;
 }
@@ -66,7 +66,7 @@ function readSnapshot(candidate: JsonObject): ObservedSnapshot | undefined {
 
 // Runs in the page: the init script carries its source beside `observeRtcChannels` and `toRtcFrameText`.
 function installArenaRtcFrameTexts(marks: { pose: string; snapshot: string; }): void {
-    const texts: ArenaFrameTexts = { pose: undefined, snapshot: undefined };
+    const texts: ArenaRtcFrameTexts = { pose: undefined, snapshot: undefined };
     Object.assign(window, { __arenaFrameTexts: texts });
     observeRtcChannels((_channel: RTCDataChannel, direction: 'sent' | 'received', payload: RtcFramePayload) => {
         const text = toRtcFrameText(payload);
@@ -79,8 +79,8 @@ function installArenaRtcFrameTexts(marks: { pose: string; snapshot: string; }): 
     });
 }
 
-function newest<T extends { readonly sentAtEpochMs: number; }>(candidates: readonly (T | undefined)[]): T | undefined {
-    return candidates.reduce<T | undefined>(
+function toNewestSnapshot(texts: readonly (string | undefined)[]): ObservedSnapshot | undefined {
+    return texts.map((text) => findInFrame(text, readSnapshot)).reduce(
         (latest, candidate) =>
             candidate !== undefined && candidate.sentAtEpochMs >= (latest?.sentAtEpochMs ?? 0) ? candidate : latest,
         undefined
@@ -109,24 +109,20 @@ function toWalkKeys(pose: ObservedPose, target: Vec3 | undefined): readonly Walk
 
 /**
  * Walks one player's avatar onto pickups with the keyboard a human uses. The page draws to a canvas, so the walk
- * steers by what the page itself puts on the wire: the pose it last sent and the arena snapshot it last received,
- * over RTC or the WebSocket, whichever carried the newer one.
+ * steers by what the page itself puts on the wire: the pose it last sent, which goes to the director over RTC alone,
+ * and the arena snapshot it last received, over RTC or the WebSocket, whichever carried the newer one.
  */
 export class ArenaPickupWalk {
     private readonly page: Page;
-    private readonly webSocketTexts: ArenaFrameTexts = { pose: undefined, snapshot: undefined };
+    private webSocketSnapshot: string | undefined;
     private readonly heldKeys = new Set<WalkKey>();
 
     private constructor(page: Page) {
         this.page = page;
         page.on('websocket', (socket) => {
-            socket.on('framesent', ({ payload }) => {
-                const text = payload.toString();
-                this.webSocketTexts.pose = text.includes(POSE_MARK) ? text : this.webSocketTexts.pose;
-            });
             socket.on('framereceived', ({ payload }) => {
                 const text = payload.toString();
-                this.webSocketTexts.snapshot = text.includes(SNAPSHOT_MARK) ? text : this.webSocketTexts.snapshot;
+                this.webSocketSnapshot = text.includes(SNAPSHOT_MARK) ? text : this.webSocketSnapshot;
             });
         });
     }
@@ -161,7 +157,7 @@ export class ArenaPickupWalk {
                     );
                 }
                 const rtc = await this.readRtcFrameTexts();
-                pose = newest([rtc.pose, this.webSocketTexts.pose].map((text) => findInFrame(text, readPose)));
+                pose = findInFrame(rtc.pose, readPose);
                 target = this.resolveTarget(pose, rtc.snapshot) ?? target;
                 await this.hold(pose === undefined ? [] : toWalkKeys(pose, target));
                 await this.page.waitForTimeout(40);
@@ -172,18 +168,16 @@ export class ArenaPickupWalk {
         }
     }
 
-    private async readRtcFrameTexts(): Promise<ArenaFrameTexts> {
+    private async readRtcFrameTexts(): Promise<ArenaRtcFrameTexts> {
         return await this.page.evaluate(() => {
-            const texts = (window as Window & { __arenaFrameTexts?: ArenaFrameTexts; }).__arenaFrameTexts;
+            const texts = (window as Window & { __arenaFrameTexts?: ArenaRtcFrameTexts; }).__arenaFrameTexts;
             return { pose: texts?.pose, snapshot: texts?.snapshot };
         });
     }
 
     /** The nearest pickup nobody has taken and that has not expired, from the newer of the two carriers' snapshots. */
     private resolveTarget(pose: ObservedPose | undefined, rtcSnapshot: string | undefined): Vec3 | undefined {
-        const snapshot = newest(
-            [rtcSnapshot, this.webSocketTexts.snapshot].map((text) => findInFrame(text, readSnapshot))
-        );
+        const snapshot = toNewestSnapshot([rtcSnapshot, this.webSocketSnapshot]);
         if (pose === undefined || snapshot === undefined) {
             return undefined;
         }
