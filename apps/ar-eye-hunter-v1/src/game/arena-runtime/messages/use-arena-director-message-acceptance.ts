@@ -52,7 +52,7 @@ function acceptArenaDirectorOutput(
     }
     if (
         acceptArenaDirectorPeerMessage(input, message, isCurrent) ||
-        acceptArenaDirectorMatchUpdate(input, message, isCurrent)
+        acceptArenaDirectorMatchUpdate(input, message)
     ) {
         return;
     }
@@ -91,8 +91,7 @@ function acceptArenaDirectorOutput(
 
 function acceptArenaDirectorMatchUpdate(
     input: ArenaDirectorMessageAcceptanceInput,
-    message: GameRealtimeMessage,
-    isCurrent: () => boolean
+    message: GameRealtimeMessage
 ): boolean {
     if (
         (message.kind === 'director-match-started' || message.kind === 'director-match-ended') &&
@@ -100,46 +99,39 @@ function acceptArenaDirectorMatchUpdate(
     ) {
         return true;
     }
+    const previous = input.arenaSnapshotRef.current;
     if (message.kind === 'director-match-started') {
-        input.setArenaSnapshot((previous) => {
-            if (!isCurrent() || !previous || message.accepted.revision < previous.revision) {
-                return previous;
-            }
-            const next = {
-                ...previous,
+        if (!previous || message.accepted.revision < previous.revision) {
+            return true;
+        }
+        input.setArenaSnapshot({
+            ...previous,
+            revision: message.accepted.revision,
+            match: message.accepted.match,
+            activeEvent: {
+                id: `match-started:${message.accepted.match.matchId}`,
+                kind: 'match-started',
+                startsAtEpochMs: message.accepted.acceptedAtEpochMs,
+                expiresAtEpochMs: message.accepted.acceptedAtEpochMs + 4_000,
                 revision: message.accepted.revision,
-                match: message.accepted.match,
-                activeEvent: {
-                    id: `match-started:${message.accepted.match.matchId}`,
-                    kind: 'match-started' as const,
-                    startsAtEpochMs: message.accepted.acceptedAtEpochMs,
-                    expiresAtEpochMs: message.accepted.acceptedAtEpochMs + 4_000,
-                    revision: message.accepted.revision,
-                    source: 'director' as const,
-                    headline: 'Arena match started'
-                }
-            };
-            input.arenaSnapshotRef.current = next;
-            return next;
+                source: 'director',
+                headline: 'Arena match started'
+            }
         });
         return true;
     }
 
     if (message.kind === 'director-match-ended') {
-        input.setArenaSnapshot((previous) => {
-            if (
-                !isCurrent() || !previous || message.accepted.revision < previous.revision ||
-                hasEndedMatch(previous, message.accepted.match)
-            ) {
-                return previous;
-            }
-            const next = {
-                ...previous,
-                revision: message.accepted.revision,
-                match: message.accepted.match
-            };
-            input.arenaSnapshotRef.current = next;
-            return next;
+        if (
+            !previous || message.accepted.revision < previous.revision ||
+            hasEndedMatch(previous, message.accepted.match)
+        ) {
+            return true;
+        }
+        input.setArenaSnapshot({
+            ...previous,
+            revision: message.accepted.revision,
+            match: message.accepted.match
         });
         return true;
     }

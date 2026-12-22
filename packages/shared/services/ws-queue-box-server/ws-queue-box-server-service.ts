@@ -712,6 +712,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             hasClusterPublisher: this.clusterPublication.hasPublisher(),
             admittedAudience: authority?.admittedAudience,
             admittedConnectionGenerationIds: authority?.admittedConnectionGenerationIds,
+            admittedConnections: authority?.admittedConnections,
             audienceJudged: authority?.audienceJudged === true,
             recipientScope: authority?.recipientScope,
             principalTargetId: authority?.principalTargetId,
