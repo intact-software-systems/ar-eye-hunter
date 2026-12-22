@@ -114,6 +114,65 @@
           "portCalls": {}
         }
       ]
+    },
+    {
+      "id": "alm-receipt-record/ended-head",
+      "store": "alm-receipt-record",
+      "state": "approved",
+      "openConditions": [],
+      "writes": [
+        {
+          "owner": "packages/shared/alm/receipt-record/al-receipt-record.ts#ALReceiptRecord.end",
+          "callers": [
+            "packages/shared/alm/receipt-record/al-receipt-record-worker.ts#ALReceiptRecordWorker.endAtDeadline",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.endReceipt"
+          ],
+          "selfCalls": [
+            "listConfirmations",
+            "readHead",
+            "writeHead",
+            "writeUnlessConflict"
+          ],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.endReceipt",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.acceptAck",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.answerOpened",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeOutsideAudienceNack",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeOwnReceiptOpening",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.planRepairMessage"
+          ],
+          "selfCalls": [],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.answerOpened",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.answerCopy",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.answerFromView",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.openAdmittedReceipt"
+          ],
+          "selfCalls": [
+            "endReceipt",
+            "writeAnswer"
+          ],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.acceptControlMessage",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.createInboundRuntime.onControlMessage",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-track-order.ts#WsQueueBoxServerTrackOrder.writeOutsideAudience"
+          ],
+          "selfCalls": [
+            "acceptAck",
+            "writeOutsideAudienceNack"
+          ],
+          "portCalls": {}
+        }
+      ]
     }
   ],
   "surfaces": {
