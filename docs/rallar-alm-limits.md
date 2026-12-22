@@ -332,6 +332,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws` and `rtc`; in-memory (volatile) lanes; a cluster, and a reloaded page.
   - Removed by: Nothing planned.
   - Source: [inbound README, dedup retention](../packages/shared/alm/inbound/README.md#dedup-retention); #1018's review. [S7]
+- **Open: added by #1222.** When the same user logs in again in a second tab, the first tab follows quietly to the new session, and the messages it had not yet sent are never sent: they are stored under the old session, and the first tab deletes them itself at its next connect or disconnect, unless another open tab still runs as the old session, in which case they stay until that tab closes or they expire. Nothing tells the application. An application that must not lose them sends them again after the tab connects as the new session. On `main` they are lost too, earlier: the second tab's login deletes them. Ruled by the maintainer on 2026-12-22 ([D1135](decisions/alm/d962-onwards.md#d1135)): "Keep, state as a limit (Recommended)". Not picked: "Carry them over, separate PR", "Carry them over in #1222".
+  - Applies to: Every carrier; the unsent messages of a browser tab whose user logs in again in another tab of the same browser.
+  - Removed by: Nothing planned. Carrying the unsent messages over to the new session can be queued later.
+  - Source: "follows the same user's newer session quietly, reconnecting as it at the next connect" and "keeps the old session's rows when it follows while another tab still runs as the old session" in [`browser-auth-session-cleanup.test.ts`](../packages/tests/shared-web/session/browser-auth-session-cleanup.test.ts); [D1135](decisions/alm/d962-onwards.md#d1135); #1222.
 
 ## Receipts
 
@@ -785,6 +789,24 @@ who looks for it finds where it went.
   be lost after the session reconnected to another process, because the relay read the socket's
   currentness from a cache. The relay now reads it uncached, so the signal reaches the process
   that holds the session (`rtc-signaling-cluster-delivery.test.ts`).
+- **Closed by #1236.** An RTC signal relayed to a socket this API process held was written to that
+  socket again each time the inbound lane handed its copy again: after a failed uncached
+  currentness read, after a failed cluster notice of a signal a stale socket took, or after a later
+  handler of the same message threw. A process whose database refused connections wrote each signal
+  8 times, 40 frames for 5 signals in 5 of 5 local runs on PostgreSQL, at the lane's retry delays
+  (`DEFAULT_RESOURCE_INBOX_RETRY_POLICY`: 1, 2, 4, 8 and 16 ms, then 1 and 2 s, each within 20 %)
+  until it closed its sockets about 6 s after the cut. The relay now remembers the connection it
+  wrote a signal to, and a copy handed again repeats only the read and the publication: 5 frames
+  for 5 signals in 3 of 3 runs (`rtc-signaling-relay-copy-handed-again.test.ts`;
+  [D1142](decisions/alm/d962-onwards.md#d1142): "Own PR now, test first (Recommended)"). What is
+  left: the memory #1236 adds holds the process's last 4,096 writes, one signal on one connection
+  generation each, and a copy of one it forgot is written again when handed again. And, found on
+  `main` and not changed by #1236, a database that stops answering without refusing stops the
+  relay on that process: the one signal whose currentness read is pending is written once and
+  holds the relay's worker, every later signal waits unrelayed and expires, and the process closes
+  its sockets only when its topology delivery lease runs out by its own clock, 115.7 s after the
+  cut in one local run of 300 s, in which the process had not exited by the end (one API process,
+  PostgreSQL 16, connections kept open and no byte forwarded; not repeated, nothing hosted).
 - **Closed by #1004.** A crashed server's sessions stayed in room presence; the presence entry
   under [Delivery and repeats](#delivery-and-repeats) states what is left. [R3]
 - **Closed by #1011.** Over `rtc`, a member that relayed live frames and left the room closed its
@@ -909,7 +931,8 @@ who looks for it finds where it went.
 Each line names the open pull request and the entries on this page it changes. None of them is on
 `main`.
 
-None now.
+- #1222 adds one entry under [Delivery and repeats](#delivery-and-repeats): the unsent messages of a
+  tab that follows the same user's new login are never sent.
 
 Merged and changing no entry here: #999, the `message-end-stored` outbound diagnostic (D790),
 which the `durable-takeover` owner waits on after its cancel, #998 (lane recipes wait on

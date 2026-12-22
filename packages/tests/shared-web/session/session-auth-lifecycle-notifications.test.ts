@@ -17,6 +17,7 @@ import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/brow
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
+import { BrowserTabSession } from '@shared-web/browser/session/browser-tab-session.ts';
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import { BrowserSessionAuthLifecycle } from '@shared-web/browser/session/session-auth-lifecycle.ts';
 import type { RallarSessionConnectionLifecycle } from '@shared-web/browser/session/session-connection-lifecycle.ts';
@@ -115,6 +116,24 @@ describe('Rallar auth state notifications', () => {
         expect(readSession()).toBeUndefined();
         expect(fixture.runtime.readConnectState()).toBe('idle');
         expect(handle.lifecycle().state).toBe('unobservable');
+    });
+
+    it('ends the old session\'s observations when the tab disconnects after following the same user\'s newer session', async () => {
+        const fixture = createDefaultAuthFixture(() => {});
+        const followed = { ...fixture.middleware.session, sessionId: 'followed' };
+        writeSession(fixture.middleware.session);
+        await fixture.lifecycle.connect();
+        vi.spyOn(fixture.transportRuntime, 'readMiddleware').mockReturnValue(fixture.middleware);
+        const handle = openObservedMessage(fixture, 'sent-as-the-old-session');
+        writeSession(followed);
+        const sessionAfterFollow = fixture.lifecycle.readSession();
+
+        await fixture.lifecycle.disconnect();
+
+        expect({ sessionAfterFollow, state: handle.lifecycle().state }).toEqual({
+            sessionAfterFollow: followed,
+            state: 'unobservable'
+        });
     });
 
     it('ends current-session observations when its auth-aware operation rejects unauthorized', async () => {
@@ -498,7 +517,7 @@ function createDefaultAuthFixture(
     emitState: () => void,
     closeDataScopes: BrowserSessionAuthLifecycle.Input['closeDataScopes'] = () => Promise.resolve()
 ): AuthFixture {
-    const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD });
+    const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD, readSession });
     const runtime = new BrowserFacadeRuntimeState(transportRuntime);
     onTestFinished(() => runtime.clearAuthExpiryTimer());
     const middleware = createDefaultApiMiddlewareTestDouble();
@@ -520,6 +539,7 @@ function createDefaultAuthFixture(
     const disconnect = async (): Promise<void> => {
         runtime.setConnectState('idle');
     };
+    const tabSession = new BrowserTabSession({ readStoredSession: readSession, holds: undefined });
     const lifecycle = new BrowserSessionAuthLifecycle({
         sessionDeliveries,
         newRequestId: crypto.randomUUID.bind(crypto),
@@ -528,7 +548,8 @@ function createDefaultAuthFixture(
         authRuntime: runtime,
         connectionLifecycle: { connect, disconnect, readRtcCaptureConfiguration: () => transportRuntime.readRtcCaptureConfiguration() },
         emitState,
-        closeDataScopes
+        closeDataScopes,
+        tabSession
     });
     return { lifecycle, middleware, transportRuntime, deliveries, sessionDeliveries, connect, runtime };
 }

@@ -161,6 +161,25 @@ describe('Relic Hunters web API client', () => {
             /^Failed to send expedition command: 400 $/
         );
     });
+
+    // Last in the file: the page's tab stops here, as it would when another tab of the origin logs in (D1135).
+    it('sends no Relic request once another tab stored its session over this tab\'s', async () => {
+        writeSession(session());
+        const sent: string[] = [];
+        vi.stubGlobal('fetch', async (url: string) => {
+            sent.push(url);
+            return new Response(JSON.stringify(toPublicRelicSnapshot(createRelicGame('room-1', 'room-1', 1))), { status: 200 });
+        });
+        await fetchRelicSnapshot('room-1');
+        writeSession({ ...session(), clientId: 'client-2', sessionId: 'bob-session', accessToken: 'token-2', username: 'bob' });
+
+        await expect(fetchRelicSnapshot('room-1')).resolves.toBeUndefined();
+        await expect(resetRelicGame('room-1')).resolves.toBeUndefined();
+        await expect(
+            sendRelicCommand({ gameId: 'room-1', command: joinCommand(), requestId: '11111111-1111-4111-8111-111111111111', sessionId: 'bob-session' })
+        ).resolves.toBeUndefined();
+        expect(sent).toHaveLength(1);
+    });
 });
 
 function session(): AuthSession {

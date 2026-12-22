@@ -106,6 +106,7 @@ async function createSessionController(
         stateRuntime: foundation.runtime,
         lifecycle: foundation.lifecycle,
         emitState: () => {},
-        closeDataScopes: async () => {}
+        closeDataScopes: async () => {},
+        tabSession: foundation.tabSession
     });
 }

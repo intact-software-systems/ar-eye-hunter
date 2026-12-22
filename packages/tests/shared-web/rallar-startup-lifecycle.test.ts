@@ -1,4 +1,5 @@
 import {
+    afterEach,
     beforeEach,
     describe,
     expect,
@@ -6,6 +7,8 @@ import {
     onTestFinished,
     vi
 } from 'vitest';
+
+import { endPageTabSession } from './session/end-page-tab-session.ts';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type * as MiddlewareModule from '@shared-web/browser/connection/initialise-browser-middleware.ts';
@@ -497,3 +500,6 @@ function createGroupSnapshot(
         sessionIds
     });
 }
+
+// Its tests change the stored session between them, as new pages would; each starts as a fresh tab (D1135).
+afterEach(endPageTabSession);
