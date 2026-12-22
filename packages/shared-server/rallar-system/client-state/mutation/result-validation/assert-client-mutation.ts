@@ -8,6 +8,7 @@ import {
     assertClientMutationCommand,
     assertClientMutationFacts
 } from '../command-validation/assert-client-mutation-command.ts';
+import { computeClientSessionGenerationVersion } from '../compute/compute-client-session-generation-version.ts';
 import { resolveClientMutationAudienceReadScope } from '../resolve-client-mutation-audience-read-scope.ts';
 import { assertClientMutationResult } from './assert-client-mutation-result.ts';
 import { assertClientPersistenceRecords } from './assert-client-persistence.ts';
@@ -172,11 +173,12 @@ function assertClientSessionGuard(
     ) {
         throw new ClientMutationRejectedError('Client session guard differs');
     }
-    const expectedGenerationVersion = read.session
-        ? read.session.value.generationId === session.generationId
-            ? read.session.value.generationVersion
-            : read.session.value.generationVersion + 1
-        : 1;
+    const expectedGenerationVersion = read.session?.value.generationId === session.generationId
+        ? read.session.value.generationVersion
+        : computeClientSessionGenerationVersion({
+            sessionGenerationVersion: read.session?.value.generationVersion ?? null,
+            guardGenerationVersion: read.guardGenerationVersion
+        });
     if (session.generationVersion !== expectedGenerationVersion) {
         throw new ClientMutationRejectedError('Client session generation is not causal');
     }

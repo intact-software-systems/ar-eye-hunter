@@ -133,6 +133,7 @@ function expectCorruptReadAndComputedRejection(): void {
                     : (storedEntry(computed.instance.value) as never),
                 session: storedEntry(corruptSession) as never,
                 expiredSessionEntry: null,
+                guardGenerationVersion: null,
                 snapshot: computed.snapshot,
                 receiptEvent: null,
                 audienceObservedAtEpochMs: 1_000,

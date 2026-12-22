@@ -178,6 +178,7 @@ async function readClientMutationAudience(
         : null;
     return {
         ...state,
+        guardGenerationVersion: null,
         receiptEvent,
         audienceObservedAtEpochMs,
         partyMemberView,

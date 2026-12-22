@@ -237,6 +237,8 @@ export type ClientMutationRead = Readonly<{
     instance: RuntimeStateEntryValue<ClientInstance> | null;
     session: RuntimeStateEntryValue<ClientSession> | null;
     expiredSessionEntry: RuntimeStateEntry | null;
+    /** The session close guard's generation version, or null when this read took no close-guard row. */
+    guardGenerationVersion: number | null;
     snapshot: ClientSnapshot | null;
     receiptEvent: ClientEvent | null;
     partyMemberView: PartyMemberViewRead | null;

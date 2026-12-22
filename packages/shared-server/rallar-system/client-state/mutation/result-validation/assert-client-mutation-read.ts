@@ -18,43 +18,46 @@ import {
 import { sameClientPrincipalRef } from '../../client-state-semantic-equality.ts';
 import { ClientMutationRejectedError } from '../../validation/client-mutation-rejection.ts';
 import { decodeClientValidationRecord, requireExactKeys } from '../../validation/client-record-validation.ts';
+import { requirePositiveSafeInteger } from '../../validation/client-timestamp-validation.ts';
 import { validateClientPrincipalRef } from '../../validation/validate-client-principal-ref.ts';
 import { assertClientExpiredSessionAuthority } from '../assert-client-expired-session-authority.ts';
 
 import type { ClientMutationCommand, ClientMutationRead } from '../client-mutation-contracts.ts';
 import { resolveClientMutationAudienceReadScope } from '../resolve-client-mutation-audience-read-scope.ts';
 
+const CLIENT_MUTATION_READ_KEYS: readonly string[] = [
+    'authoritySession',
+    'idempotency',
+    'principal',
+    'instance',
+    'session',
+    'expiredSessionEntry',
+    'guardGenerationVersion',
+    'snapshot',
+    'receiptEvent',
+    'partyMemberView',
+    'friendsPresence',
+    'viewWatchCleanup',
+    'audienceObservedAtEpochMs',
+    'audienceGroupMemberships',
+    'audienceCoMemberSessions'
+];
+
 export function assertClientMutationRead(
     command: ClientMutationCommand,
     read: ClientMutationRead
 ): void {
     const root = decodeClientValidationRecord(read, 'Client mutation read');
-    requireExactKeys(
-        root,
-        [
-            'authoritySession',
-            'idempotency',
-            'principal',
-            'instance',
-            'session',
-            'expiredSessionEntry',
-            'snapshot',
-            'receiptEvent',
-            'partyMemberView',
-            'friendsPresence',
-            'viewWatchCleanup',
-            'audienceObservedAtEpochMs',
-            'audienceGroupMemberships',
-            'audienceCoMemberSessions'
-        ],
-        'Client mutation read'
-    );
+    requireExactKeys(root, CLIENT_MUTATION_READ_KEYS, 'Client mutation read');
     assertPartyMemberViewRead(command.aggregateRef, read.partyMemberView);
     assertFriendsPresenceRead(command.aggregateRef.principalId, read.friendsPresence);
     assertViewWatchSessionCleanup(command, read.viewWatchCleanup);
     assertNullableEntryValue(read.principal, 'Client principal read', validateClientPrincipal);
     assertNullableEntryValue(read.instance, 'Client instance read', validateClientInstance);
     assertNullableEntryValue(read.session, 'Client session read', validateClientSession);
+    if (read.guardGenerationVersion !== null) {
+        requirePositiveSafeInteger(read.guardGenerationVersion, 'Client mutation read guardGenerationVersion');
+    }
     assertClientExpiredSessionAuthority({
         aggregateRef: command.aggregateRef,
         clientInstanceId: 'clientInstanceId' in command ? command.clientInstanceId : null,

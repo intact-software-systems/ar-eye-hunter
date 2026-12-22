@@ -302,7 +302,7 @@ it('answers a connect whose holder holds no live lease inactive, spending its ti
     expect(await readHeldConnections(runtimeRepository, TEST_WS_CONNECTION_HOLDER_ID)).toEqual([]);
 });
 
-it('records the holder of every completed connect, also one that leaves a later generation in place', async () => {
+it('records the holder of every completed connect, also one that replaces a generation whose start is later', async () => {
     const queue = new TestResourceInbox();
     const reader = new InboxQueueReader(queue, { newLaneConcurrency: 1 });
     const results = new TestResourceInboxResults();
@@ -328,7 +328,7 @@ it('records the holder of every completed connect, also one that leaves a later 
     });
 
     expect([later.right?.status, earlier.right?.status]).toEqual(['ok', 'ok']);
-    expect(requireRightSnapshot(earlier).activeSessions.map((session) => session.generationId)).toEqual(['generation-later']);
+    expect(requireRightSnapshot(earlier).activeSessions.map((session) => session.generationId)).toEqual(['generation-earlier']);
     expect((await readHeldConnections(runtimeRepository, TEST_WS_CONNECTION_HOLDER_ID)).map((connection) => connection.generationId))
         .toEqual(['generation-earlier', 'generation-later']);
 });

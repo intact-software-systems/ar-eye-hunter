@@ -14,6 +14,7 @@ import {
     toClientChildCandidate,
     toDefaultClientPrincipal
 } from './compute-client-mutation-state.ts';
+import { computeClientSessionGenerationVersion } from './compute-client-session-generation-version.ts';
 
 type ConnectCommand = Extract<ClientMutationCommand, { operation: 'connectSession' | 'connectAuthorisedWsSession'; }>;
 
@@ -25,12 +26,16 @@ export function computeClientSessionConnect(
     if (existing?.generationId === command.input.generationId) {
         return computeClientMutationNoOp({ command, read });
     }
-    if (existing && !canReplaceClientSessionGeneration(command, existing)) {
+    const generationVersion = computeClientSessionGenerationVersion({
+        sessionGenerationVersion: existing?.generationVersion ?? null,
+        guardGenerationVersion: read.guardGenerationVersion
+    });
+    if (existing && !canReplaceClientSessionGeneration(command, existing, generationVersion)) {
         return computeClientMutationNoOp({ command, read, persistIdempotency: false });
     }
     const principal = read.principal?.value ?? toDefaultClientPrincipal(command);
     const instance = read.instance?.value ?? toDefaultClientInstance(command, principal);
-    const session = toActiveClientSession(command, principal, existing);
+    const session = toActiveClientSession(command, principal, generationVersion);
     const nextPrincipal = read.principal
         ? bumpClientPrincipal({
             principal,
@@ -55,40 +60,15 @@ export function computeClientSessionConnect(
 
 function canReplaceClientSessionGeneration(
     command: ConnectCommand,
-    existing: ClientSession
+    existing: ClientSession,
+    generationVersion: number
 ): boolean {
     // An HTTP connect without an ordered generation-start fact may
     // create an absent session, but it cannot replace a distinct generation.
     if (command.input.connectedAtEpochMs === null) {
         return false;
     }
-    return (
-        compareGenerationTuple({
-            leftStartedAtEpochMs: command.input.connectedAtEpochMs,
-            leftGenerationId: command.input.generationId,
-            rightStartedAtEpochMs: existing.connectedAtEpochMs,
-            rightGenerationId: existing.generationId
-        }) > 0
-    );
-}
-
-function compareGenerationTuple(
-    input: Readonly<{
-        leftStartedAtEpochMs: number;
-        leftGenerationId: string;
-        rightStartedAtEpochMs: number;
-        rightGenerationId: string;
-    }>
-): number {
-    // Starts are process-monotonic. Across servers, wall-clock time is the
-    // primary order and the opaque generation id deterministically breaks ties.
-    if (input.leftStartedAtEpochMs !== input.rightStartedAtEpochMs) {
-        return input.leftStartedAtEpochMs < input.rightStartedAtEpochMs ? -1 : 1;
-    }
-    if (input.leftGenerationId === input.rightGenerationId) {
-        return 0;
-    }
-    return input.leftGenerationId < input.rightGenerationId ? -1 : 1;
+    return generationVersion > existing.generationVersion;
 }
 
 function toDefaultClientInstance(
@@ -118,7 +98,7 @@ function toDefaultClientInstance(
 function toActiveClientSession(
     command: ConnectCommand,
     principal: ClientPrincipal,
-    existing: ClientSession | undefined
+    generationVersion: number
 ): ClientSession {
     const nowEpochMs = command.facts.nowEpochMs;
     const connectedAt = command.input.connectedAtEpochMs ?? nowEpochMs;
@@ -136,7 +116,7 @@ function toActiveClientSession(
         clientInstanceId: command.clientInstanceId,
         sessionId: command.sessionId,
         generationId: command.input.generationId,
-        generationVersion: (existing?.generationVersion ?? 0) + 1,
+        generationVersion,
         status: 'active',
         presenceState: command.input.presenceState ?? 'online',
         transport: command.input.transport ?? 'unknown',

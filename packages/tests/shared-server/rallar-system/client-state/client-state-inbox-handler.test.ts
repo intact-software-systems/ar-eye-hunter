@@ -860,6 +860,7 @@ function clientMutationRead(
         instance: null,
         session: null,
         expiredSessionEntry: null,
+        guardGenerationVersion: null,
         snapshot: null,
         receiptEvent: null,
         audienceObservedAtEpochMs: command.facts.nowEpochMs,

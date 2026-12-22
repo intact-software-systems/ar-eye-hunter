@@ -61,10 +61,10 @@ it('advances authorised websocket generations with complete receipt delivery and
     await expectGenerationReceiptOutbox(scenario.runtimeRepository, repository);
 });
 
-it('orders websocket generations by their server-owned start tuple and bootstraps the authorised principal', async () => {
+it('orders websocket generations by the connect that commits later, not by start time, and bootstraps the authorised principal', async () => {
     const scenario = await runOrderedGenerationScenario(Date.now() + 60_000);
 
-    expect(scenario.newer.result?.snapshot).toMatchObject({
+    expect(scenario.earlierCommit.result?.snapshot).toMatchObject({
         principal: {
             username: 'alice-login',
             displayName: 'Alice Display',
@@ -73,18 +73,19 @@ it('orders websocket generations by their server-owned start tuple and bootstrap
         activeSessions: [
             {
                 generationId: 'generation-b',
+                generationVersion: 1,
                 connectedAtEpochMs: 200
             }
         ]
     });
-    expect(scenario.delayedOlder.result?.event).toBeNull();
-    expect(scenario.delayedOlder.result?.snapshot.activeSessions).toEqual([
+    expect(scenario.laterCommit.result?.event?.eventType).toBe('session-connected');
+    expect(scenario.laterCommit.result?.snapshot.activeSessions).toEqual([
         expect.objectContaining({
-            generationId: 'generation-b',
-            connectedAtEpochMs: 200
+            generationId: 'generation-a',
+            generationVersion: 2,
+            connectedAtEpochMs: 100
         })
     ]);
-    expect(scenario.runtimeRepository.data.size).toBe(scenario.entriesAfterNewer);
     await expect(
         scenario.service.registerAuthorisedWsClientSession(scenario.authSession, 'generation-b', {
             applicationId: CLIENT_MUTATION_SERVICE_SCOPE.applicationId,
@@ -94,7 +95,8 @@ it('orders websocket generations by their server-owned start tuple and bootstrap
             expiresAtEpochMs: scenario.expiresAtEpochMs
         })
     ).rejects.toBeInstanceOf(ClientMutationIdempotencyConflictError);
-    const authorisedCommandId = 'authorised-ws:connect:ws-session-ordered:generation-b';
+    // The replacing connect: no later row carries its command id, as its own snapshot page carries the replaced one's.
+    const authorisedCommandId = 'authorised-ws:connect:ws-session-ordered:generation-a';
     const authorisedOutbox = getClientStateTestOutbox(scenario.runtimeRepository).filter((entry) => entry.resource.includes(authorisedCommandId));
     const authorisedReceipt = await createTestClientStateRepository(
         scenario.runtimeRepository
@@ -207,10 +209,9 @@ async function expectGenerationReceiptOutbox(
 
 interface OrderedGenerationScenario {
     readonly authSession: AuthSession;
-    readonly delayedOlder: ClientStateWritten;
-    readonly entriesAfterNewer: number;
+    readonly earlierCommit: ClientStateWritten;
     readonly expiresAtEpochMs: number;
-    readonly newer: ClientStateWritten;
+    readonly laterCommit: ClientStateWritten;
     readonly runtimeRepository: FakeRuntimeStateRepository;
     readonly service: ClientStatePhaseTestDriver;
 }
@@ -229,25 +230,24 @@ async function runOrderedGenerationScenario(expiresAtEpochMs: number): Promise<O
         sessionId: 'ws-session-ordered',
         expiresAtEpochMs: 60_000
     };
-    const newer = await service.registerAuthorisedWsClientSession(authSession, 'generation-b', {
+    const earlierCommit = await service.registerAuthorisedWsClientSession(authSession, 'generation-b', {
         ...CLIENT_MUTATION_SERVICE_SCOPE,
         displayName: 'Alice Display',
         connectedAtEpochMs: 200,
         expiresAtEpochMs
     });
-    const entriesAfterNewer = runtimeRepository.data.size;
-    const delayedOlder = await service.registerAuthorisedWsClientSession(authSession, 'generation-a', {
+    // Another process's clock gives the later connect the earlier start and the id that sorts first.
+    const laterCommit = await service.registerAuthorisedWsClientSession(authSession, 'generation-a', {
         ...CLIENT_MUTATION_SERVICE_SCOPE,
-        displayName: 'Ignored Old Display',
+        displayName: 'Alice Display',
         connectedAtEpochMs: 100,
         expiresAtEpochMs
     });
     return {
         authSession,
-        delayedOlder,
-        entriesAfterNewer,
+        earlierCommit,
         expiresAtEpochMs,
-        newer,
+        laterCommit,
         runtimeRepository,
         service
     };
