@@ -233,7 +233,7 @@ size, room target `groupRef`, and document type/version policy. Room messages
 also go through the existing room authorizer.
 
 `authorizeDocument` decides who may read a document over the live connection. API-v1
-passes the rule its HTTP catch-up uses: the session must be signed in, and its client
+passes the rule its HTTP catch-up uses: the session must be signed in and live, and its client
 id must be the document's principal, an active member of its room, or a client of its
 application. Principal documents need this check for every frame but an update, which
 the mutation path authorizes. A principal document's peer frames go only to that
