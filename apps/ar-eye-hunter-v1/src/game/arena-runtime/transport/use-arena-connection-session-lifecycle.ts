@@ -3,9 +3,13 @@ import type {
     RefObject,
     SetStateAction
 } from 'react';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
-import { startRejoinAfterSuspension } from '@shared-web/browser/connection/rejoin-after-suspension.ts';
+import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
+import {
+    startRejoinAfterSuspension,
+    type RejoinAfterSuspension
+} from '@shared-web/browser/connection/rejoin-after-suspension.ts';
 import type { RallarDirectorStatus, RallarRoomState, RallarRoomSummary } from '@shared-web/browser/rallar.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
@@ -73,7 +77,8 @@ interface ArenaConnectionSessionActions {
 export function useArenaConnectionSessionLifecycle(
     input: ArenaConnectionSessionLifecycleInput
 ): ArenaConnectionSessionActions {
-    const connect = useCallback(() => connectArenaSession(input), [
+    const rejoiningRef = useRef<RejoinAfterSuspension | undefined>(undefined);
+    const connect = useCallback(() => connectArenaSession(input, () => rejoiningRef.current?.resume()), [
         input.bumpNetworkGeneration,
         input.currentNetworkSignal,
         input.isCurrentNetworkGeneration
@@ -84,7 +89,15 @@ export function useArenaConnectionSessionLifecycle(
         input.isCurrentNetworkGeneration
     ]);
     // Declared before the effect that connects, so an end of the first connection is heard.
-    useEffect(() => observeArenaDisconnections(input), [
+    useEffect(() => {
+        const rejoining = startArenaRejoining(input);
+        const stopTakeovers = observeArenaTakeovers(input);
+        rejoiningRef.current = rejoining;
+        return () => {
+            rejoining.stop();
+            stopTakeovers();
+        };
+    }, [
         input.bumpNetworkGeneration,
         input.currentNetworkSignal,
         input.isCurrentNetworkGeneration
@@ -121,32 +134,31 @@ export function useArenaConnectionSessionLifecycle(
     return { connect, reconnect };
 }
 
-function observeArenaDisconnections(input: ArenaConnectionSessionLifecycleInput): () => void {
-    const stopRejoining = startRejoinAfterSuspension({
+function startArenaRejoining(input: ArenaConnectionSessionLifecycleInput): RejoinAfterSuspension {
+    return startRejoinAfterSuspension({
         ws: rallar.ws,
         suspended: () => {
             endArenaConnection(input);
             input.setConnectionState('rejoining');
         },
         rejoin: async () => {
-            const failure = await enterArenaAgain(input);
+            const failure = await enterArenaAgain(input, input.roomIdRef.current !== undefined);
             if (failure) {
                 throw failure;
             }
         },
         failed: (error) => showRejoinFailed(input, error)
     });
-    const stopTakeovers = rallar.ws.onLifecycle((event) => {
+}
+
+function observeArenaTakeovers(input: ArenaConnectionSessionLifecycleInput): () => void {
+    return rallar.ws.onLifecycle((event) => {
         if (event.kind === 'disconnected' && event.reason === CONNECTION_REPLACED_CLOSE.reason) {
             endArenaConnection(input);
             showArenaLeft(input);
             input.setConnectionState('replaced');
         }
     }, { emitCurrent: false });
-    return () => {
-        stopRejoining();
-        stopTakeovers();
-    };
 }
 
 /**
@@ -177,14 +189,17 @@ function showRejoinFailed(input: ArenaConnectionSessionLifecycleInput, error: Er
 async function reconnectArena(input: ArenaConnectionSessionLifecycleInput): Promise<void> {
     input.setError(undefined);
     input.setConnectionState('rejoining');
-    const failure = await enterArenaAgain(input);
+    const failure = await enterArenaAgain(input, true);
     if (failure && failure !== SUPERSEDED) {
         showRejoinFailed(input, failure);
     }
 }
 
-/** Undefined once the page is connected, in its arena unless that arena is gone; the player is then told. */
-async function enterArenaAgain(input: ArenaConnectionSessionLifecycleInput): Promise<Error | undefined> {
+/** Undefined once the page is connected; a player who had an arena is told when it is closed to them. */
+async function enterArenaAgain(
+    input: ArenaConnectionSessionLifecycleInput,
+    hadArena: boolean
+): Promise<Error | undefined> {
     const start = await startArenaSession(input);
     if (start.kind === 'failed') {
         return start.error;
@@ -196,12 +211,11 @@ async function enterArenaAgain(input: ArenaConnectionSessionLifecycleInput): Pro
     if (failure && (failure.kind === 'transport' || failure.kind === 'partial')) {
         return new Error(failure.message);
     }
-    const arenaId = input.roomIdRef.current;
-    if (start.kind === 'signed-out' || start.roomState.currentRoomId !== arenaId) {
+    if (start.kind === 'signed-out' || start.roomState.currentRoomId !== input.roomIdRef.current) {
         showArenaLeft(input);
     }
     showArenaStart(input, start);
-    if (failure && arenaId) {
+    if (failure && hadArena) {
         const createdAtEpochMs = input.nowMs();
         input.setPresenceNotices([{
             id: `rejoin:${createdAtEpochMs}`,
@@ -213,11 +227,21 @@ async function enterArenaAgain(input: ArenaConnectionSessionLifecycleInput): Pro
     return undefined;
 }
 
-async function connectArenaSession(input: ArenaConnectionSessionLifecycleInput): Promise<void> {
+/** A page hidden during its connect cannot finish it, so that failure is left to `rejoin`. */
+async function connectArenaSession(input: ArenaConnectionSessionLifecycleInput, rejoin: () => void): Promise<void> {
     input.setConnectionState('connecting');
     input.setError(undefined);
+    const activity = new BrowserActivity();
+    let interrupted = !activity.isActive();
+    const stopWatching = activity.onChange(() => {
+        interrupted ||= !activity.isActive();
+    });
     const start = await startArenaSession(input);
-    if (start.kind === 'failed') {
+    stopWatching();
+    if (start.kind === 'failed' && interrupted) {
+        rejoin();
+    }
+    else if (start.kind === 'failed') {
         input.setConnectionState('error');
         input.setError(start.error.message);
     }

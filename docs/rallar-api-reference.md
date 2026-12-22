@@ -229,18 +229,20 @@ The platform's own apps use it with one safe-point check each (D1116 Q6); a room
 
 ### Returning After Suspension
 
-The platform disconnects a page as soon as it is hidden, frozen or left, and when it is offline for so long that its server clock can no longer be calibrated. The app hears one `disconnected` event whose reason starts with `server-clock-ended:` (see [WebSocket Status And Readiness](#websocket-status-and-readiness)). The platform does not enter the page's room again: the first operation after the return connects the page, but outside its room, and a room send made then is lost.
+The platform disconnects a page as soon as it is hidden, frozen or left, and when it is offline for so long that its server clock can no longer be calibrated. A connected app hears one `disconnected` event whose reason starts with `server-clock-ended:` (see [WebSocket Status And Readiness](#websocket-status-and-readiness)). The platform does not enter the page's room again: the first operation after the return connects the page, but outside its room, and a room send made then is lost.
 
-`startRejoinAfterSuspension({ ws, suspended, rejoin, failed })`, from `@shared-web/browser/connection/rejoin-after-suspension.ts`, is the shared way back, which an app chooses to use. It returns a function that stops it.
+`startRejoinAfterSuspension({ ws, suspended, rejoin, failed })`, from `@shared-web/browser/connection/rejoin-after-suspension.ts`, is the shared way back, which an app chooses to use. It returns `{ resume, stop }`.
 
 - **`suspended()`** is called at once when the page is disconnected this way. The app stops sending until `rejoin` resolves.
-- **`rejoin(signal)`** is called once the page is both visible and online. It must connect and enter the page's room, and reject when it could not. If the room is gone, the app shows that and resolves. The signal aborts when the attempt no longer counts, because another tab took the connection, the session disconnected, the page was suspended again, or the function was stopped; the app then changes nothing more.
-- **`failed(error)`** is called with the last failure after six attempts, spread over 15.5 s of waiting, or at once after an `ApiHttpError` of 401, 403 or 404. The page then stays disconnected; offer its player a button. An attempt during which the page is hidden or goes offline again is not counted.
+- **`rejoin(signal)`** is called once the page is both visible and online. It must connect and enter the page's room, and reject when it could not. If the room is gone, the app shows that and resolves. The signal aborts when the attempt no longer counts, because another tab took the connection, the session disconnected, the page was suspended again, 30 seconds passed, or `stop()` was called; the app then changes nothing more.
+- **`failed(error)`** is called with the last failure after six attempts, spread over 15.5 s of waiting, or at once after an `ApiHttpError` of 401, 403 or 404. Nothing more is attempted; offer the player a button that calls the app's own reconnect. An attempt during which the page is hidden or goes offline again is not counted.
+
+A page hidden while it connects for the first time fails that connect and hears no `disconnected` event. An app that wants the same way back calls `resume()` when a connect failed and the page was hidden meanwhile.
 
 It never acts on `connection-replaced`. Only the player may take the connection back from another tab: two visible tabs that each reconnect by themselves would take it from each other in turns. Show that ending with a button that calls the app's own reconnect.
 
 ```ts
-const stop = startRejoinAfterSuspension({
+const wayBack = startRejoinAfterSuspension({
     ws: rallar.ws,
     suspended: () => showStatus('Rejoining...'),
     rejoin: async (signal) => {

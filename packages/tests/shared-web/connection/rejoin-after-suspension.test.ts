@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
-import { startRejoinAfterSuspension } from '@shared-web/browser/connection/rejoin-after-suspension.ts';
+import { startRejoinAfterSuspension, type RejoinAfterSuspension } from '@shared-web/browser/connection/rejoin-after-suspension.ts';
 import type { RallarWsLifecycleEvent, RallarWsLifecycleListener } from '@shared-web/browser/rallar-realtime-facade.ts';
 
 const SUSPENDED = 'server-clock-ended: Browser page suspension invalidated its server clock.';
@@ -14,7 +14,7 @@ describe('the way back of a page the platform disconnected', () => {
     let attempts: AbortSignal[];
     let results: (() => Promise<void>)[];
     let listeners: Set<RallarWsLifecycleListener>;
-    let stop: () => void;
+    let wayBack: RejoinAfterSuspension;
 
     beforeEach(() => {
         vi.useFakeTimers();
@@ -26,7 +26,7 @@ describe('the way back of a page the platform disconnected', () => {
         listeners = new Set();
         vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
         vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online);
-        stop = startRejoinAfterSuspension({
+        wayBack = startRejoinAfterSuspension({
             ws: {
                 onLifecycle: (listener) => {
                     listeners.add(listener);
@@ -42,7 +42,7 @@ describe('the way back of a page the platform disconnected', () => {
         });
     });
     afterEach(() => {
-        stop();
+        wayBack.stop();
         vi.useRealTimers();
         vi.restoreAllMocks();
     });
@@ -154,10 +154,32 @@ describe('the way back of a page the platform disconnected', () => {
         expect(attempts.map((signal) => signal.aborted)).toEqual([true, false]);
     });
 
+    it('gives up an attempt that never ends, and counts it as failed', async () => {
+        results = Array.from({ length: 6 }, () => () => new Promise<never>(() => undefined));
+        await disconnect(SUSPENDED);
+        await vi.advanceTimersByTimeAsync(30_500);
+        expect(attempts.map((signal) => signal.aborted)).toEqual([true, false]);
+
+        await vi.advanceTimersByTimeAsync(5 * 30_000 + 15_000);
+        expect(attempts).toHaveLength(6);
+        expect(told).toEqual(['suspended', 'failed: The page did not rejoin within 30 seconds.']);
+    });
+
+    it('brings back a page whose connect failed because it was hidden, which no event tells', async () => {
+        visibility = 'hidden';
+        wayBack.resume();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(told).toEqual(['suspended']);
+        expect(attempts).toHaveLength(0);
+
+        await showPage('visible');
+        expect(attempts).toHaveLength(1);
+    });
+
     it('does nothing more once stopped', async () => {
         visibility = 'hidden';
         await disconnect(SUSPENDED);
-        stop();
+        wayBack.stop();
         await showPage('visible');
         await disconnect(SUSPENDED);
 

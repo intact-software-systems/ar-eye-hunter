@@ -66,7 +66,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
         filePath: 'packages/shared-web/browser/connection/rejoin-after-suspension.ts',
         expected: {
             values: ['startRejoinAfterSuspension'],
-            types: ['RejoinAfterSuspensionInput'],
+            types: ['RejoinAfterSuspension', 'RejoinAfterSuspensionInput'],
             starExports: [],
             namespaceExports: []
         }

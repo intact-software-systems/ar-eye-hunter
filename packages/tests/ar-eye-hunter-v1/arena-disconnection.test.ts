@@ -172,6 +172,36 @@ describe('an arena tab the platform disconnected', () => {
         expect(arena.current?.error).toBeUndefined();
     });
 
+    it('says so when the arena ended before its player reconnected', async () => {
+        await renderInArena();
+        await emitSocketLifecycle(REPLACED);
+        mockRallar.rooms.join.mockRejectedValueOnce(new ApiHttpError('PUT', '/groups/arena-1', 404, 'Group not found'));
+        mockRallar.rooms.state.mockReturnValue({ rooms: [], currentRoomId: undefined });
+        const started = await mockRallar.start();
+        mockRallar.start.mockResolvedValueOnce({ ...started, roomState: { rooms: [], currentRoomId: undefined } });
+
+        await act(async () => arena.current?.reconnect());
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(arena.current?.roomId).toBeUndefined();
+        expect(arena.current?.presenceNotices.map((notice) => notice.message)).toEqual([
+            expect.stringContaining('You are no longer in your arena.')
+        ]);
+    });
+
+    it('connects once shown when the page was hidden during its first connect', async () => {
+        const first = Promise.withResolvers<never>();
+        mockRallar.start.mockReturnValueOnce(first.promise);
+        await arena.render();
+        await setVisibility('hidden');
+        await act(async () => first.reject(new Error('Cannot calibrate a hidden browser connection.')));
+        expect(arena.current?.connectionState).toBe('rejoining');
+        expect(arena.current?.error).toBeUndefined();
+
+        await setVisibility('visible');
+        await waitForState(() => arena.current?.connectionState === 'connected');
+    });
+
     it('stays in the arena through a socket drop the platform repairs', async () => {
         await renderInArena();
 
