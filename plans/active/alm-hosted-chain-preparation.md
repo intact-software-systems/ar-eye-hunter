@@ -613,8 +613,9 @@ directory passes but the two container-only tests of section 7).
   it, 0 of 100 with it) and has no deterministic test.
 - `wait_for_url` moved from `05` and `08` into the role file; for those two scripts the calls and their curl
   arguments are unchanged (ran: byte-identical call logs against stubs for `05`; `08` was not stub-run).
-- Not verified: the script's shell formatting locally (`shfmt` is not installed here; the pull request's
-  Governance Gate passed on the commit); anything against real systemd, a real `flock` held by `08`, or a dropped
+- Not verified: the script's shell formatting locally (`shfmt` is not installed here, and no
+  workflow runs `shfmt` or `dprint`, so no check has covered it: `npm run format:check` on a machine with `shfmt`
+  settles it); anything against real systemd, a real `flock` held by `08`, or a dropped
   SSH session. A kill by `SIGKILL`, an out-of-memory kill or a reboot runs no trap: the workflow step of item 3 in
   4.3 is for those, and is not built.
 
