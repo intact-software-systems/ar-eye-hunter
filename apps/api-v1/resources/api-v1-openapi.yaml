@@ -432,6 +432,9 @@ paths:
       description: |
         Creates a short-lived one-time ticket for `/api/ws/{sessionId}`. This
         avoids putting the long-lived access token in the websocket URL.
+        The ticket fixes the place of the connection it opens among the
+        session's connections: of two tickets of one session, the one issued
+        later wins, in whichever order they connect.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -613,6 +616,12 @@ paths:
         authorised connect's own transaction, and the upgrade waits for that
         connect to commit: the socket registers only after it, so a consumed
         ticket is never upgraded.
+
+        A session has one current connection. Its connections are ordered by
+        when their tickets were issued, not by when they connect: a connect
+        replaces the session's current connection only if its ticket was
+        issued after the request that made that connection current, and is
+        refused `409` otherwise.
       security:
         - wsTicket: []
       parameters:
@@ -640,9 +649,14 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            The connect found its socket generation already closed, or the
-            server process that accepted the upgrade no longer holds its
-            liveness lease.
+            The connect's ticket was issued before the request that made the
+            session's current connection current (another tab's ticket, or a
+            client session connect over HTTP), its socket generation is
+            already closed, or the server process that accepted the upgrade no
+            longer holds its liveness lease. A refused connect changes no
+            connection. Request a new ticket to connect: a later ticket replaces
+            the current connection. A browser cannot read this status; its
+            `WebSocket` reports `error`, then `close` with code 1006.
           content:
             application/json:
               schema:
@@ -887,6 +901,14 @@ paths:
     put:
       tags: [Client State]
       summary: Connect an authenticated client session
+      description: |
+        Makes `generationId` the session's current connection and answers the
+        client's snapshot. The connection takes its order from this request: it
+        replaces the session's current connection, an open websocket's
+        included, and a websocket ticket issued before it is then refused. A
+        connect that is not newer than the current connection writes nothing
+        and answers `200` with the snapshot, whose `activeSessions` names the
+        connection that stayed current.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -8981,6 +9003,10 @@ components:
         generationVersion:
           type: integer
           format: int64
+          description: |
+            The place of this connection among the session's connections: the
+            greater number is the later connection. Compare it only between
+            connections of one session; numbers are not consecutive.
         status:
           type: string
           enum: [active, disconnected, expired]

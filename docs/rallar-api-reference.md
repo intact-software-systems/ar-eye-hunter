@@ -1756,8 +1756,12 @@ durable-owner lock sends the session's durable messages, and when its connect
 ends the next tab takes over and sends what it left; a message the earlier tab
 was still sending is retried once its lease ends, at most 16.6 s after.
 The server keeps one WebSocket per session, so only one tab of a session is
-connected at a time. When a second tab connects, the server closes the first
-tab's socket with code 1000 and reason `connection-replaced`, and that close
+connected at a time: the tab whose WebSocket ticket was issued last. When two
+tabs connect at the same moment, the older ticket's connect is refused and that
+tab is told only a failed socket; see
+[the limits page](rallar-alm-limits.md#delivery-and-repeats). Otherwise, when a
+second tab connects, the server closes the first tab's socket with code 1000 and
+reason `connection-replaced`, and that close
 ends the first tab's connect: `rallar.ws.onLifecycle` delivers the `close` and
 then `disconnected` with reason `connection-replaced` (only the `disconnected`
 when the socket was replaced before the connect completed, which then
