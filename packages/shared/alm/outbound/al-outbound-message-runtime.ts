@@ -497,7 +497,7 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         claimDurationMs: number;
         /** Every claim's own work, summed. */
         runDurationMs: number;
-        /** The one release flush that ended the batch. */
+        /** The release flush that ended the batch, and each release a renewal wrote where a finished claim of it would have lapsed (D1138). */
         releaseDurationMs: number;
         /** The claims the lane's renewals found lost since its previous `effect-drain`; each released nothing. */
         lostClaimCount: number;

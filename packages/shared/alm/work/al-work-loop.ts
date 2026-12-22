@@ -69,7 +69,8 @@ export interface ALWorkSuccessorClaim<TSuccession> {
     /**
      * A batch whose age is this or more asks for no successor. The age runs from the batch's start, the instant its
      * `durationMs` is counted from, which comes before the batch reserves any row: every claim the batch holds keeps
-     * its row reserved until the batch's end releases it, and a row it completed early is exposed for that long.
+     * its row reserved until the batch's end releases it, or until the renewal that would let a finished claim lapse
+     * releases it (`ALWorkClaimLeases`), and a row it completed early is exposed for that long.
      */
     readonly untilBatchAgeMs: number;
 }
@@ -233,7 +234,11 @@ export interface ALWorkBatchDiagnostics {
     readonly claimDurationMs: number;
     /** Every claim's own work, summed. A retained claim contributes only the part that ran in the batch. */
     readonly runDurationMs: number;
-    /** The one flush that released this batch, the exhaustion sweep's claims included. A retained claim releases after the batch and contributes nothing. */
+    /**
+     * The one flush that released this batch, the exhaustion sweep's claims included, and any release a renewal wrote
+     * for a finished claim of it that would have lapsed, which may run while a claim does. A retained claim releases
+     * after the batch and contributes nothing.
+     */
     readonly releaseDurationMs: number;
     /** How long the earliest claimed row had been due when the batch started; zero when it claimed none. */
     readonly queueWaitMs: number;
@@ -480,7 +485,7 @@ export class ALWorkLoop<TSuccession = never> {
     /**
      * Aborts once this loop loses the claim of the row at `key`, to a renewal that found it taken over, ended or
      * expired: work that waits on the claim stops, and its outcome is discarded. Already aborted for a row the loop
-     * holds no claim on.
+     * holds no claim on, one whose finished claim it released among them.
      */
     getClaimSignal(key: Key): AbortSignal {
         return this.leases.getSignal(key);
@@ -744,8 +749,7 @@ export class ALWorkLoop<TSuccession = never> {
         const grouped = this.shutdown.signal.aborted
             ? undefined
             : this.dependencies.runClaimGroup?.(queued.selected, runStartedAtMs, deferObservation);
-        // Groups start together; a later rejection must be observed while an earlier attempt settles.
-        grouped?.forEach((attempt) => void attempt.catch(() => undefined));
+        grouped?.forEach((attempt, claim) => this.oweGroupedRelease(claim, attempt));
         for (
             let claim = await this.shiftClaim(queued, progress);
             claim !== undefined;
@@ -760,7 +764,7 @@ export class ALWorkLoop<TSuccession = never> {
             if (this.shutdown.signal.aborted && attempt === undefined) {
                 // Selection or successor reservation may finish after disposal. Release unstarted
                 // work without spending an attempt; already started group members still settle below.
-                releases.push({ claim, outcome: { status: 'not-ready', readyAtMs: clock.nowMs() } });
+                this.oweRelease(releases, { claim, outcome: { status: 'not-ready', readyAtMs: clock.nowMs() } });
                 progress.rescheduledCount += 1;
                 continue;
             }
@@ -768,10 +772,35 @@ export class ALWorkLoop<TSuccession = never> {
             if (ran === undefined || this.rerunsExpedited(ran.release, queued, progress)) {
                 continue;
             }
-            releases.push(ran.release);
+            this.oweRelease(releases, ran.release);
             await this.queueSuccessors(ran, queued, input);
         }
         return this.shutdown.signal.aborted ? undefined : run;
+    }
+
+    /**
+     * Keeps a release for the batch's one release write, and states it to the leases: a renewal that would let the
+     * claim lapse before that write releases it there instead.
+     */
+    private oweRelease(releases: ALWorkRelease[], release: ALWorkRelease): void {
+        releases.push(release);
+        this.leases.owe(release);
+    }
+
+    /**
+     * A grouped claim's attempt settles before its turn, so the leases are owed its release from then, not from its
+     * turn behind a slower claim; its turn still counts it and keeps its release. Groups start together: a later
+     * rejection is observed here while an earlier attempt settles, and is owed the outcome its turn gives it.
+     */
+    private oweGroupedRelease(claim: ALWorkClaim, attempt: Promise<ALWorkAttemptResult<TSuccession>>): void {
+        void attempt.then(
+            (result) => {
+                if (result.status !== 'retained') {
+                    this.leases.owe({ claim, outcome: toALWorkOutcome(result) });
+                }
+            },
+            (error) => this.leases.owe({ claim, outcome: toALWorkFailureOutcome(toError(error)) })
+        );
     }
 
     /** Queues the successor a completed claim hands its place to behind every claim the batch holds, unless disposed. */
@@ -902,7 +931,7 @@ export class ALWorkLoop<TSuccession = never> {
         this.leases.hold(claims);
         for (const claim of claims) {
             // These rows were already reserved for finalization, even if disposal began during the read.
-            releases.push({ claim, outcome: { status: 'non-retryable' } });
+            this.oweRelease(releases, { claim, outcome: { status: 'non-retryable' } });
             progress.rejectedCount += 1;
         }
         return releases;
@@ -964,7 +993,8 @@ export class ALWorkLoop<TSuccession = never> {
 
     /**
      * Releases what the batch owes: a claim found lost releases nothing, and leaves the counts, so its batch completed
-     * fewer claims than it claimed and restores no readiness answer.
+     * fewer claims than it claimed and restores no readiness answer. A claim a renewal already released where it would
+     * have lapsed is written no second time and keeps its count.
      */
     private async flushReleases(
         releases: readonly ALWorkRelease[],
@@ -973,13 +1003,15 @@ export class ALWorkLoop<TSuccession = never> {
         const { clock, port, storageHealth } = this.dependencies;
         const startedAtMs = clock.nowMs();
         const { owed, lost } = await this.leases.takeReleases(releases);
+        // Taken before the batch's write: one the store rejects would leave it to the next batch's count.
+        progress.releaseDurationMs = this.leases.takeLapseReleaseDurationMs();
         subtractALWorkLostOutcomes(progress, lost);
         // Every claim still held that is not retained is one this batch threw past: renewing it would hold its row for
         // the process's life.
         this.leases.dropUnretained();
         await port.releaseAll(owed);
         const endedAtMs = clock.nowMs();
-        progress.releaseDurationMs = computeALWorkElapsedMs(startedAtMs, endedAtMs);
+        progress.releaseDurationMs += computeALWorkElapsedMs(startedAtMs, endedAtMs);
         if (releases.length > 0) {
             storageHealth?.recordRecoveryPoint(endedAtMs);
         }

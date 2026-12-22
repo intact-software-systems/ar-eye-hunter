@@ -3951,7 +3951,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 ### D1098
 
 - Date: 2026-12-11
-- Status: In force
+- Status: In force; amended by D1138
 - Other entries: amends D671.
 - Question: T25: `hand-over-mid-stream` over `rtc-with-ws-fallback` stalls (`received-10` or the sender's
   `acknowledged-4`): a send held on RTC is claimed once and not again before the cell's deadline, so it never reaches
@@ -5272,7 +5272,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1117
 
 - Date: 2026-12-18
-- Status: In force
+- Status: In force; amended by D1138
 - Question: Readiness plan item 41 (R28): a handler or a batch that holds a work claim past the
   10 s lease has its row run again, and its own outcome is dropped. How should the ALM work loop
   keep the claims it still holds? Seven questions were put, one at a time, and three more after the
@@ -6963,7 +6963,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1131
 
 - Date: 2026-12-21
-- Status: In force
+- Status: In force; amended by D1138
 - Other entries: amends D1129 (its note on run 50666729901, "why they were not ready is not
   determined", is answered here; and its note that the cause of the relayed cells' failure was
   undetermined gains the `relayed-gap-renewal` finding below, for its reopen condition).
@@ -6991,8 +6991,14 @@ option texts were the drafted options with their costs. The shortened wording sh
   batch held past the renewal at which its claims lapse, about 50 to 55 s after its reservation
   (no renewal carries a lease past the 60 s hold ceiling), sends a claim it already finished
   again, on `main` alike (#1227); this change can widen that, since a send it no longer refuses
-  is then exposed too (not measured). The findings that led to it, read from the run's artifacts
-  and from the code at `7463ca0023`.
+  is then exposed too (not measured). Corrected on 2026-12-22 by #1227: measured, and closed by
+  D1138. In a fake-timer model over the real outbound lane on memory stores (23 scenarios, one
+  run each on the merge base `13d5219701` and on #1220's head `21973e3a26`), batches were no
+  longer with this change, and more sends repeated in a batch over 50 s: a send that reaches its
+  carrier 11 s into a batch then held 70 s went out once before and twice with it, and of 16
+  sends in a batch of 55 to 56 s, 1 to 2 went out twice or more before and 10 to 15 with it;
+  under 50 s nothing repeated on either. The findings that led to it, read from the run's
+  artifacts and from the code at `7463ca0023`.
   Times count from each cell's first command (`buffered-track-drains` 1797794536367,
   `relayed-gap-renewal` 1797794160835, epoch ms), so they run about 0.5 s earlier than D1129's
   figures for the same run.
@@ -7181,3 +7187,78 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared-server/rallar-system/middleware/rallar-middleware-group-delta-delivery.test.ts`.
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1225.
+
+### D1138
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: amends D1117 (rulings 8 to 10, the 60 s hold ceiling and the renewal a row's
+  end refuses, now let only a claim still running lapse; a finished claim is released at that
+  renewal), D1098 (the batch's end still writes one release; a renewal may write one or two before it)
+  and D1131 (its "(not measured)" is measured, and the repeat it names is closed).
+- Question: an AppInbox ruling, so the question, every option and the answer are word for word in
+  [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), in the `rows` of
+  its three stores' entries ("The release of a finished claim at the renewal that would let it
+  lapse (D1138)"). In short: a work-loop batch releases the claims it finished only when the
+  batch ends, so a batch held longer than about 50 s lost the claims it finished early and a
+  later batch, or another server instance, ran them again; what should close it?
+- Options, by their labels: "1a. Release a finished claim at the renewal that would lapse it, at
+  the ceiling and at the row's end (Recommended)"; "1b. The same, at the ceiling only"; "2.
+  Release a finished claim when it finishes"; "3. Exempt finished claims from the lapse"; "4.
+  State it as a limit". The card showed 1a, 1b, 2 and 4; option 3 was in the coordinating
+  session's earlier chat presentations of the question and not on the card.
+- Decision: "1a (Recommended)", the maintainer's own pick on the card, 2026-12-22. As the
+  coordinating session relayed it, this approves the changed frequency of the release write
+  outside AppInbox as disclosed, with the direct-write registry updated only if the check or its
+  rules call for it. As built:
+  - The work loop states a claim's finished outcome to `ALWorkClaimLeases` (`owe`) where it keeps
+    the release for the batch's write; a grouped claim's is stated when its attempt settles. A
+    renewal that would let such a claim lapse writes its release instead, each naming its row as
+    last renewed: the claims past their hold ceiling in one `releaseAll` before the renewal is
+    asked, since their last lease has half a lease left and does not wait for the store's answer,
+    and the claims the store refused in one `releaseAll` after its answer. The batch's end writes
+    the rest in its one write and writes none twice. A claim still running lapses as before. A
+    row this loop reserves again while its release is in flight is counted released, not lost.
+  - The count question the option left open: the store can tell a row's end from a takeover, by a
+    read. A renewal's answer only leaves a row out. For a finished claim it left out, the leases
+    read the row back (`readEntry`): still reserved exactly as last renewed, it was refused for
+    its row's end and is released and counted completed; anything else, it is lost and counted
+    lost, with no write. The diagnostics test the option named is unchanged.
+  - Where the build differs from the first question's words "no new row, caller or path": the
+    write is the same `releaseAll` of the same rows, and its caller is a new function,
+    `ALWorkClaimLeases.releaseLapsing`, which `npm run check:direct-writes` reported unregistered.
+    That was put to the maintainer as a second question the same day, by the coordinating session
+    on a card; the registry rows hold it word for word with its three options ("Approve the caller
+    as built (Recommended)", "Keep the loop as the only release caller", "Withdraw the write").
+    The maintainer's answer: "Approve the caller as built (Recommended)". The registry gained one
+    `downstream-work` caller entry and its review pin for it, beside `ALWorkClaimLeases.renew`; no
+    store's review changed, and `alm-receipt-record` stays `under-review`. The read-back is a
+    read.
+  - Not spelled out by the ruling and built so: a release the store does not answer at a renewal
+    leaves the claims held, is reported, and is written again a tenth of a lease later, each
+    time, until it lands or the batch's end writes it; a grouped claim whose attempt threw is owed the
+    failure outcome its turn gives it; `releaseDurationMs` counts these writes and their reads.
+  - What stays exposed: a claim still running past the ceiling or its row's end lapses and its
+    row runs again (D1117). The release has the claim's last half lease (5 s) to land: a store
+    that answers it later than that, a renewal tick that comes late (a throttled page, a blocked
+    event loop), or a store that keeps rejecting it lets another owner take the row, and the work
+    repeats. A release written after such a takeover is refused by the store without an answer
+    and the claim is still counted completed. Claims with their own reservation time (expedited,
+    successor and finalization claims) reach their own ceiling, so a long batch can write one
+    release for each such time. At the ceiling no row is read back, and a row taken over between a
+    read-back and its release is refused by the store without an answer; in both the claim is
+    counted completed, as the batch's own release counts it.
+- Reason, as the question gives it: "closes the repeat on every lane and on grouped claims; the
+  60 s ceiling, the lapse of a claim still running, and rulings 9 and 10 stay as ruled."
+- Code and tests: `packages/shared/alm/work/al-work-claim-leases.ts`,
+  `packages/shared/alm/work/read-al-work-leases-held.ts`, `packages/shared/alm/work/al-work-loop.ts`;
+  `packages/tests/shared/alm/work/al-work-claim-lapse-release.test.ts` and
+  `al-work-claim-lapse-release-contract.ts` (memory, IndexedDB, PGlite, PostgreSQL),
+  `packages/tests/shared/alm/outbound/lane/al-outbound-grouped-claim-hold-ceiling.test.ts`,
+  `packages/tests/shared/multicast/rtc-outbound-hold-ceiling-send-once.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-hold-ceiling-dispatch-once.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-hold-ceiling-hand-over.test.ts`;
+  `docs/app-inbox-direct-write-registry.md`, `docs/rallar-alm-limits.md`.
+- Source: the maintainer in person, 2026-12-22, by a question card of the coordinating session,
+  relayed by it; #1227, whose body holds the evidence and the three earlier rounds of the
+  question.

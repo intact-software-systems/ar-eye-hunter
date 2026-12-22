@@ -1124,7 +1124,8 @@ message completes before its sender's next one arrives. When one does not, in th
 completed, but while its sender kept its rate its lag climbed (the worst of each loaded run 1.3, 5.1 and 7.7 s, before
 the batch-age bound; 13.1, 3.1 and 3.4 s with it, three runs each, not told apart), falling once the sends ended.
 
-A claim's work row stays reserved until its batch ends, so a batch that runs longer than its 10 s lease lets another
+A claim's work row stays reserved until its batch ends, or until the renewal that would let the finished claim lapse
+releases it (D1138), so a batch that runs longer than its 10 s lease lets another
 instance claim the rows it completed early: an ordered one reads `completed` and is not dispatched again, an unordered
 one is handed to the application a second time. Before the batch-age bound, at +10 ms a statement 21 of the 33 inbound
 drains of two runs held 16 claims and the five longest of each run took 7.3 to 8.0 s. With it, in three runs, no batch
