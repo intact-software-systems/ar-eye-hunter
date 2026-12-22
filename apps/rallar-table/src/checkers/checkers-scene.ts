@@ -17,7 +17,8 @@ function createBoardTexture(): THREE.Texture {
             const grain = Math.sin(localY * 0.47 + wave + phase) + 0.7 * Math.sin(localY * 0.19 + wave);
             const fiber = Math.sin(localY * 1.53 + 2 * wave) * Math.sin(localX * 0.21 + phase);
             const speckle = Math.sin(x * 73.1 + y * 27.3) * Math.cos(x * 17.7 - y * 43.9);
-            const light = (row + column) % 2 === 0;
+            // DataTexture rows start at the bottom, whereas board rows start at the top.
+            const light = (7 - row + column) % 2 === 0;
             const variation = light ? grain * 4 + fiber * 2 + speckle * 2 : grain * 1.8 + speckle * 2.3;
             const color = light ? [231, 190, 139] : [24, 60, 40];
             const pixel = (y * size + x) * 4;
