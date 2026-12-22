@@ -163,8 +163,8 @@ export class ALWorkClaimLeases {
 
     /** Keeps a claim whose work outlives its batch held, and renewed, until its retained release takes it. */
     retain(claim: ALWorkClaim): void {
-        const live = this.live.get(toKeyAsString(claim.entry.key));
-        if (live?.claim === claim) {
+        const live = this.getLive(claim);
+        if (live !== undefined) {
             live.retained = true;
         }
     }
@@ -174,8 +174,8 @@ export class ALWorkClaimLeases {
      * that would let the claim lapse writes that release instead; until then the claim is renewed as any other.
      */
     owe(release: ALWorkRelease): void {
-        const live = this.live.get(toKeyAsString(release.claim.entry.key));
-        if (live?.claim === release.claim) {
+        const live = this.getLive(release.claim);
+        if (live !== undefined) {
             live.owed = release.outcome;
         }
     }
@@ -187,10 +187,10 @@ export class ALWorkClaimLeases {
      * since that renewal may be the one to write it.
      */
     disown(claim: ALWorkClaim): boolean {
-        const live = this.live.get(toKeyAsString(claim.entry.key));
+        const live = this.getLive(claim);
         const nowMs = this.dependencies.clock.nowMs();
         if (
-            live?.claim !== claim || this.renewing !== undefined || nowMs >= live.renewAtMs ||
+            live === undefined || this.renewing !== undefined || nowMs >= live.renewAtMs ||
             isALWorkClaimPastCeiling(live, nowMs)
         ) {
             return false;
@@ -209,8 +209,7 @@ export class ALWorkClaimLeases {
      * released, or replaced by a newer claim of the row).
      */
     getLeaseUntilMs(claim: ALWorkClaim): number {
-        const live = this.live.get(toKeyAsString(claim.entry.key));
-        return live?.claim === claim ? live.lease.leaseUntilMs : 0;
+        return this.getLive(claim)?.lease.leaseUntilMs ?? 0;
     }
 
     /**
@@ -220,8 +219,7 @@ export class ALWorkClaimLeases {
      */
     async readEntry(claim: ALWorkClaim): Promise<ResourceEntry | undefined> {
         await this.renewalAnswered();
-        const live = this.live.get(toKeyAsString(claim.entry.key));
-        return live?.claim === claim ? live.lease.entry : undefined;
+        return this.getLive(claim)?.lease.entry;
     }
 
     /** Renews every live claim once any is due; joins a renewal already running. */
@@ -230,8 +228,7 @@ export class ALWorkClaimLeases {
             await this.renewing;
             return;
         }
-        const dueAtMs = this.getDueAtMs();
-        if (dueAtMs === undefined || this.dependencies.clock.nowMs() < dueAtMs) {
+        if (this.dependencies.clock.nowMs() < this.getDueAtMs()) {
             return;
         }
         this.renewing = this.renew().finally(() => {
@@ -289,7 +286,7 @@ export class ALWorkClaimLeases {
 
     /** Whether the claim is still held: one its renewal lost, or a newer claim of its row replaced, is not. */
     isHeld(claim: ALWorkClaim): boolean {
-        return this.live.get(toKeyAsString(claim.entry.key))?.claim === claim;
+        return this.getLive(claim) !== undefined;
     }
 
     /** The claims found lost since the last call. */
@@ -314,13 +311,17 @@ export class ALWorkClaimLeases {
     }
 
     private take(claim: ALWorkClaim): ALWorkLiveClaim | undefined {
-        const key = toKeyAsString(claim.entry.key);
-        const live = this.live.get(key);
-        if (live?.claim !== claim) {
-            return undefined;
+        const live = this.getLive(claim);
+        if (live !== undefined) {
+            this.live.delete(toKeyAsString(claim.entry.key));
         }
-        this.live.delete(key);
         return live;
+    }
+
+    /** What is held for this claim; undefined once it is not held, a newer claim of its row included. */
+    private getLive(claim: ALWorkClaim): ALWorkLiveClaim | undefined {
+        const live = this.live.get(toKeyAsString(claim.entry.key));
+        return live?.claim === claim ? live : undefined;
     }
 
     /**
@@ -485,11 +486,8 @@ export class ALWorkClaimLeases {
         live.lost.abort(AL_WORK_CLAIM_LOST);
     }
 
-    /** The earliest renewal a live claim is due, or the retry of a failed renewal if later. */
-    private getDueAtMs(): number | undefined {
-        if (this.live.size === 0) {
-            return undefined;
-        }
+    /** The earliest renewal a live claim is due, or the retry of a failed renewal if later; never (Infinity) with none held. */
+    private getDueAtMs(): number {
         return Math.max(Math.min(...[...this.live.values()].map((live) => live.renewAtMs)), this.retryAtMs);
     }
 
@@ -510,7 +508,7 @@ export class ALWorkClaimLeases {
         }
         this.armed?.cancel();
         this.armed = undefined;
-        if (dueAtMs === undefined) {
+        if (dueAtMs === Infinity) {
             return;
         }
         const { clock, timers } = this.dependencies;

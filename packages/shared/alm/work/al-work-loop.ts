@@ -295,8 +295,8 @@ export interface ALWorkClaimRun {
 interface ALWorkBatchQueue {
     readonly expedited: ALWorkClaim[];
     readonly selected: ALWorkClaim[];
-    /** The attempts the batch's claim group started, by claim: each is that claim's one run in the batch. */
-    readonly grouped: ReadonlyMap<ALWorkClaim, unknown>;
+    /** The claims the batch's claim group started: that attempt is each one's only run in the batch. */
+    readonly grouped: ReadonlySet<ALWorkClaim>;
     /** Whether a claim that answered `not-ready` ran again since the batch last took a claim to run. */
     rerunInGap: boolean;
 }
@@ -760,7 +760,12 @@ export class ALWorkLoop<TSuccession = never> {
         const run = { selection, runStartedAtMs, deferObservation };
         input.report.start({ batchStartedAtMs, selection, runStartedAtMs, progress });
         const grouped = this.startClaimGroup(selected, run);
-        const queued: ALWorkBatchQueue = { expedited: [], selected, grouped, rerunInGap: false };
+        const queued: ALWorkBatchQueue = {
+            expedited: [],
+            selected,
+            grouped: new Set(grouped.keys()),
+            rerunInGap: false
+        };
         for (
             let claim = await this.shiftClaim(queued, input);
             claim !== undefined;
