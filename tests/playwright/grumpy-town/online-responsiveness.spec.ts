@@ -106,7 +106,9 @@ test('only eligible players can host and a resolved appointment failure leaves t
         await guest.getByLabel('Town code').fill(await owner.getByLabel('Room code').inputValue());
         await guest.getByRole('button', { name: 'Join town', exact: true }).click();
         await expect(guest.getByRole('button', { name: 'Host match', exact: true })).toBeDisabled();
-        await expect(guest.locator('#match-controls')).toContainText('owner/admin');
+        await expect(guest.locator('#match-controls')).toContainText(
+            'Waiting for the host or the next eligible player.'
+        );
         await owner.route('**/director/appoint/requests/*', (route) => route.abort());
         await owner.getByRole('button', { name: 'Host match', exact: true }).click();
         await expect(owner.locator('#match-controls')).toContainText(/failed|fetch|network/i);
@@ -168,12 +170,14 @@ test('a returning owner replaces a guest appointment failure with healthy lobby 
         await registerPlayer(guest, `waiting-guest-${Date.now()}`);
         await owner.getByRole('button', { name: 'Create town', exact: true }).click();
         const roomCode = await owner.getByLabel('Room code').inputValue();
+        // Only the owner opens a town; a guest becomes eligible once an appointed host is lost.
+        await owner.getByRole('button', { name: 'Host match', exact: true }).click();
         await guest.getByLabel('Town code').fill(roomCode);
         await guest.getByRole('button', { name: 'Join town', exact: true }).click();
-        await expect(guest.getByRole('button', { name: 'Host match', exact: true })).toBeDisabled();
+        await expect(guest.getByRole('button', { name: 'Ready', exact: true })).toBeEnabled({ timeout: 15000 });
+        await guest.route('**/director/appoint/requests/*', (route) => route.abort());
         await owner.close();
         await expect(guest.getByRole('button', { name: 'Host match', exact: true })).toBeEnabled({ timeout: 15000 });
-        await guest.route('**/director/appoint/requests/*', (route) => route.abort());
         await guest.getByRole('button', { name: 'Host match', exact: true }).click();
         await expect(guest.locator('#match-controls')).toContainText(/failed|fetch|network/i);
         const returned = await ownerContext.newPage();
