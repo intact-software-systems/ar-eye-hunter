@@ -7485,3 +7485,34 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: none.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1231.
+
+### D1159
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1106 (its 2026-12-16 ruling ordered the design of the first fault), D1129 (no
+  production browser opens a hop-ordered WebSocket track).
+- Question: two faults of a hop-ordered track at the WS server, both printed on the limits page
+  under "Ordering at the WS server" as stated and not ruled: a track that has delivered waits
+  without bound behind a WS send that never arrives while the origin keeps sending unreceipted; and
+  an older send the origin still awaits is passed and lost once the 32 sends just below the next
+  one all ended or were replaced. Nobody is told of either. What should happen to them? Put to the
+  maintainer on a question card by the orchestrating session.
+- Options, word for word, in the order shown:
+  - "Design and size both (Recommended)": "A session reproduces both on today's main, writes the
+    design you ordered for (a) and one for (b), and measures trial fixes. I then ask you to fix or
+    accept, with figures. The criterion waits."
+  - "Fix both before 1.0": "Decided now without knowing the cost. The design still comes to you
+    before any code, as you ruled for (a)."
+  - "State both as limits": "The limits page already describes them. This would replace your
+    2026-12-16 ruling for (a). Ordered messages over WebSocket could then stop or be lost silently
+    in 1.0."
+- Decision: the maintainer, 2026-12-22, relayed by the orchestrating session: "Design and size both
+  (Recommended)". No product code before the maintainer answers the design. The answer approves no
+  database write.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `ws-queue-box-server-hop-order-loss.test.ts` and, on PostgreSQL,
+  `ws-hop-order-loss.test.ts` reproduce both faults and fail until a fix is chosen; the design is
+  `plans/active/alm-ws-ordered-hold-bound.md`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the orchestrating session,
+  relayed by it; #1243.

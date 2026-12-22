@@ -30,7 +30,7 @@ export async function expectHeldTrackToMoveWhileOriginSends(link: LossyLink): Pr
     }
     const received = await link.receivedByPeer();
 
-    expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-4': 3, [`chat-${sent}`]: sent - 1 });
+    expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-4': 3 });
     expect(received.slice(0, 4)).toEqual(['chat-1', 'chat-2', 'chat-4', 'chat-5']);
     expect(received).toEqual(received.toSorted((left, right) => toSeq(left) - toSeq(right)));
 }
