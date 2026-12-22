@@ -7546,3 +7546,137 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: none.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
+
+### D1160
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1157 (which entries need a ruling), D1126, D1129, D1109.
+- Question: six question cards of the coordinating session, each quoted word for word below, on the
+  limits page's entries that can lose, repeat or hold back a 1.0 message.
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: every case on the cards
+  is a stated limit for 1.0, seventeen entries in all. Each says so on the limits page.
+- Not covered: the two WS-server ordering entries (D1159), R18 and R7, and a dead tab's message told
+  `held-message-expired`, which was on no card.
+- Facts that differ from card C, found by the review of #1240 as the cards were answered: the test it
+  names covers a relay's drain, not a failed departure, which was only read; the failed departure's
+  entry states no lost frame; and the hand-over to WebSocket is inferred for one of the four cases
+  under (1) and not checked for the other three.
+- Reason, as each chosen option gives it: its text below.
+- Code and tests: none.
+- Source: the maintainer's answers of 2026-12-22 to six question cards of the coordinating session,
+  relayed by it; #1240.
+
+Card A, refused for capacity:
+
+> Second ruling. An application sends a WebSocket message without asking for a receipt and without
+> ordering, and the server refuses it because it is over capacity. The transport does not send it
+> again, so the message is lost. The only trace is an "overloaded" reply on the wire that the
+> application is not shown. An ordered message is repaired when the next one arrives, and a message
+> sent with a receiver receipt is not affected. A unit test of the client's retry rules passed
+> today; the loss itself was read from the documentation and that test, not reproduced against an
+> overloaded server. No fix is designed. Is this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limit (Recommended)": "Sending without a receipt means not being told. The page
+>     already says to ask for a receiver receipt when a message must arrive. No code."
+>   - "Tell the application": "The message stays lost, but the application learns that it was
+>     refused. Needs its own design and pull request; cost not measured."
+>   - "Retry it": "The transport sends it again after a refusal. This adds load to a server that is
+>     already over capacity; cost not measured."
+> - Answer: "Yes, stated limit (Recommended)".
+
+Card B, an outage backlog out of order:
+
+> Next ruling. After an RTC outage, a sender resends its backlog of an ordered conversation out of
+> order. The receiver waits 7 to 10.5 s for each missing message, then skips it and refuses the late
+> copy. The application is told of every skip. In two earlier hosted runs only 12 and 20 of 66
+> messages were delivered; those were not repeated today. Fixes exist in #1214 and #1216 but are
+> paused under D1129, because no production browser sends ordered room messages over RTC today. Is
+> this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limit (Recommended)": "Stays on the limits page while the pause stands. The
+>     paused fixes are kept, and the limit is removed if they are resumed. The loss is large but
+>     never silent."
+>   - "Resume the fixes for 1.0": "Lifts the pause on this item. First step: bring both up to date
+>     with main and re-measure. Remaining work is not estimated."
+>   - "Re-measure first": "Repeat the outage locally on today's main, then I ask again with current
+>     figures. A local run is not the hosted setup."
+> - Answer: "Yes, stated limit (Recommended)".
+
+Card C, D1126's four and the leaving relay's two:
+
+> Next ruling: messages missed over RTC while a room's layout changes. The member who misses one
+> isn't told. (1) A member newly placed behind a relaying member can miss a message sent around that
+> moment. This applies to sends with a receipt; the sender's receipt runs out, and the "RTC with
+> WebSocket fallback" mode then hands the message to WebSocket. Both are partly inferred, not run.
+> Tests that pin the four cases passed today. (2) A relaying member whose departure fails, or that
+> leaves while the room is still connecting, can cost the members behind it live frames until the
+> next layout. The test for the failed departure passed today; the other case was only read. No fix
+> is written for either, and no cost is measured. Is this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limits (Recommended)": "A crashing relay already has the same kind of accepted
+>     limit. Someone who must know a message arrived asks for a receipt and reads its result."
+>   - "Accept (2), prove (1)": "Live frames are accepted. For (1), a session runs all four cases end
+>     to end to show that the sender is told and that the fallback delivers; then I ask again."
+>   - "Fix before 1.0": "Needs a design for each case, and possibly storage changes at the relay.
+>     Not estimated. The criterion waits."
+> - Answer: "Yes, stated limits (Recommended)".
+
+Card D, a copy admitted twice:
+
+> Next ruling: the same message can be handed to an application twice without it being told, in two
+> more cases. (1) A repeated copy arrives marked with a different storage setting than the first.
+> (2) The message uses the memory-only setting, and the repeat reaches another API server or a page
+> that has reloaded. You already accept that delivery is "at least once", and the limits page tells
+> developers to ignore repeats by message id. These two cases come from reading the code; neither
+> was run, and no fix is written. Is this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limits (Recommended)": "Same rule for developers as every other repeat. A fix for
+>     (2) would mean storing something for messages whose sender chose memory only."
+>   - "Run both first": "A session proves both cases and how often they happen on a normal
+>     reconnect, then I ask again."
+>   - "Fix before 1.0": "Needs a design; cost not measured. The criterion waits."
+> - Answer: "Yes, stated limits (Recommended)".
+
+Card E, one receiver's repair budget:
+
+> Next ruling: one receiver can use up the retries for everyone. When a receiver of an ordered
+> message with receipts asks for a repair more than 4 times (the default), the sender ends the
+> message for all receivers. Another receiver still waiting for a retry can then miss it. The sender
+> is told, with the result "repair-exhausted"; the receiver that missed it isn't told by this
+> ending. This was read in the code, not run, and no fix is written. Is this acceptable for ALM 1.0?
+>
+> - Options:
+>   - "Yes, stated limit (Recommended)": "The sender knows the message did not reach everyone and
+>     can send again. The budget exists so one faulty receiver cannot make a sender resend forever."
+>   - "Run it first": "A session shows how easily one slow or faulty receiver causes this in a room,
+>     and what the others miss; then I ask again."
+>   - "Separate budgets": "End only the receiver that asked too often and keep retrying for the
+>     others. Changes how a message ends; needs a design, cost not measured."
+> - Answer: "Yes, stated limit (Recommended)".
+
+Card F, six rare cases, several could be ticked:
+
+> Last ruling in this set: six rare cases. Tick any that should NOT simply be a stated limit for ALM
+> 1.0; tick nothing but the last option to accept all. No fix has been designed for the first three.
+> For slow releases a direction is named (an ordered read in the store), not measured. By reading,
+> no application uses proxy rules, so I leave that sixth case with the accepted ones: a publication
+> can be allowed or refused differently than such a rule would decide.
+>
+> - Options:
+>   - "Unreadable stored chat": "When a browser's saved conversation record is damaged, held
+>     messages are dropped. The app usually gets a "conversation broken" notice, but in some cases
+>     none. You already ruled the drop itself. Its unit test passed today."
+>   - "Departed member or tab takeover": "A member who left can still send without a word that it
+>     was refused, unless it asked for a receipt. Or a message that did go out reads "expired" after
+>     another tab takes over. The takeover test passed today; the departure was read."
+>   - "Slow or late delivery": "Work from a stopped worker can be picked up one lease late.
+>     Releasing 254 widely spaced held messages took 7 to 8 s in memory; a browser's rate limit
+>     gives about 60 at most, 0.2 to 0.4 s."
+>   - "None: accept all (Recommended)": "All six become stated limits for 1.0. The limits page
+>     already describes each one."
+> - Answer: "None: accept all (Recommended)".
