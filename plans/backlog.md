@@ -1162,7 +1162,8 @@ and it has no status list.
   waits out its bounded hold, 7 to 10.5 s. It needs an audience change on a latest-wins track; a
   scratch test on 2026-12-22 showed the false gap and the wait (7.6 and
   10.1 s), and no test is kept. It is
-  on the limits page ("Ordering"), "Stated; not ruled". A fix reads the
+  on the limits page ("Ordering"), "Stated; not ruled"; ruled
+  2026-12-22 "Measure first". A fix reads the
   superseded message at the recipient's recorded sequence through the track's message rows.
 - A server-originated send whose latest-wins comes only from server QoS provider
   defaults is not stamped into its `qos` (#868, D712: explicit plans never

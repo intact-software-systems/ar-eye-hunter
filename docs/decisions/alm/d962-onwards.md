@@ -7485,3 +7485,33 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: none.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1231.
+
+### D1152
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1135 (the first tab follows the same user's newer session), whose consequence this
+  states.
+- Question: as the coordinating session showed it on a question card: "When the same user signs in
+  again in a second tab, "Follow quietly" (D1135, #1222) makes the first tab follow to the new
+  session, so both tabs share one session and only one can be connected at a time. The other shows
+  signed in but receives nothing until the app reconnects it. You accepted one live tab per session
+  on 2026-12-05, but the limits page does not say a second login leads there. In browser runs, AR
+  Eye Hunter's default build is not affected (each tab keeps its own login); the black-box app is,
+  because it shares the login across tabs, which is also the platform's default. Other apps with
+  account login were not checked. Is that consequence intended?"
+- Options, word for word, in the order shown:
+  - "Yes, state it (Recommended)": "One sentence on the limits page, written in the limits pull
+    request that is already starting. No code change."
+  - "Yes, and tell the app": "The sentence, plus a separate pull request so the replaced tab gets a
+    signal apps already listen to. Today only the connection status and lifecycle event show it. Not
+    designed or measured."
+  - "No, keep both tabs live": "A followed tab would keep its own session instead of sharing one.
+    This changes your "Follow quietly" ruling and needs its own design and evidence first."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Yes, state it
+  (Recommended)". The limits page's entry on a tab whose connect another tab of the session replaced
+  says so, under "Delivery and repeats".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1240.
