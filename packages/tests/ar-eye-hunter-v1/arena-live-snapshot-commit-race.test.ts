@@ -56,7 +56,7 @@ describe('a change the director accepts between a commit and that commit\'s effe
         const committed = await runAtCommits([
             () => receiveGuestCancel(),
             () => receiveGuestPose(4)
-        ]);
+        ], 3);
 
         expect(committed.map(isGuestReady)).toEqual([true, false, false]);
         expect(guestSeq(committed.at(-1))).toBe(4);
@@ -75,8 +75,9 @@ describe('a change the director accepts between a commit and that commit\'s effe
             () => {
                 const advanced = toArenaSnapshot(spawnWeaponPickup(hydrateArenaSnapshot(rendered!), Date.now()), 'arena-1', Date.now());
                 published = arena.current!.publishArenaSnapshot(advanced, rendered);
+                receiveGuestPose(4);
             }
-        ]);
+        ], 3);
 
         expect(published).toBe(false);
         expect(isGuestReady(committed.at(-1))).toBe(false);
@@ -91,7 +92,7 @@ describe('a change the director accepts between a commit and that commit\'s effe
                 receiveGuestCancel();
             },
             () => receiveGuestPose(4)
-        ]);
+        ], 3);
 
         const last = committed.at(-1);
         expect(isGuestReady(last)).toBe(false);
@@ -112,10 +113,11 @@ async function mountDirectorWithReadyGuest(): Promise<void> {
 
 /**
  * Accepts a guest pose, whose commit starts the race, and runs `steps[n]` in the microtask after commit n: before the
- * task that runs the commit's effects. Returns the snapshots React committed.
+ * task that runs the commit's effects. Returns the first `commitCount` or more snapshots React committed.
  */
 async function runAtCommits(
-    steps: readonly ((snapshot: ArenaSnapshot | undefined) => void)[]
+    steps: readonly ((snapshot: ArenaSnapshot | undefined) => void)[],
+    commitCount: number
 ): Promise<readonly (ArenaSnapshot | undefined)[]> {
     // `act` would run each commit's effects at once and close the gap under test.
     actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
@@ -128,8 +130,7 @@ async function runAtCommits(
         }
     };
     receiveGuestPose(3);
-    await vi.waitFor(() => expect(committed.length).toBeGreaterThanOrEqual(steps.length));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await vi.waitFor(() => expect(committed.length).toBeGreaterThanOrEqual(commitCount));
     return committed;
 }
 

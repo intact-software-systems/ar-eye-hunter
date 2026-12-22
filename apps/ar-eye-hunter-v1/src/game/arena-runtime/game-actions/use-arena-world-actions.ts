@@ -74,7 +74,6 @@ export function useArenaWorldActions(
             publishCurrentArenaSnapshot(input, snapshot, expected),
         [
             input.isNetworkEnabled,
-            input.isCurrentNetworkGeneration,
             input.publishMatchLifecycleOutput,
             input.runBestEffortNetworkTask,
             input.scheduleReliableArenaSnapshot,

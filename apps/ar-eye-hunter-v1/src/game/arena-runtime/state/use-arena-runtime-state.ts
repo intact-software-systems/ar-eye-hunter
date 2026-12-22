@@ -264,7 +264,6 @@ function useArenaSimulationState() {
     const [remoteShots, setRemoteShots] = useState<readonly RemoteShot[]>([]);
     const [remotePlayerHits, setRemotePlayerHits] = useState<readonly PlayerHitAccepted[]>([]);
     const [pickupAcceptances, setPickupAcceptances] = useState<readonly PickupAccepted[]>([]);
-    const remotePlayersRef = useRef(remotePlayers);
     const arenaSnapshotRef = useRef(arenaSnapshot);
     /**
      * The live snapshot's only writer. A message can be accepted before React has rendered the one before it, so each
@@ -275,7 +274,6 @@ function useArenaSimulationState() {
         setRenderedArenaSnapshot(snapshot);
     }, []);
     const clearSimulation = useCallback(() => {
-        remotePlayersRef.current = new Map();
         setArenaSnapshot(undefined);
         setRemoteEvents([]);
         setActiveEvent(undefined);
@@ -284,7 +282,6 @@ function useArenaSimulationState() {
         setRemotePlayerHits([]);
         setPickupAcceptances([]);
     }, [setArenaSnapshot]);
-    useEffect(() => void (remotePlayersRef.current = remotePlayers), [remotePlayers]);
     return {
         arenaSnapshot,
         setArenaSnapshot,
@@ -300,8 +297,7 @@ function useArenaSimulationState() {
         setRemotePlayerHits,
         pickupAcceptances,
         setPickupAcceptances,
-        remotePlayersRef,
-        arenaSnapshotRef,
+        arenaSnapshotRef: arenaSnapshotRef as Readonly<typeof arenaSnapshotRef>,
         clearSimulation
     };
 }

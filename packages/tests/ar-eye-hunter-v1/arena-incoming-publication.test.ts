@@ -117,17 +117,20 @@ for (const kind of ['start', 'end', 'event', 'hit', 'pickup', 'eye', 'motion'] a
             const fixture = incomingFixture(messages.snapshot);
             mounted = await mountIncoming(fixture);
             let valid = true;
-            if (kind === 'motion') {
-                mounted.peers.acceptMotionMessage('attacker', messages.motion, () => valid);
-            }
-            else {
-                mounted.director(messages[kind], () => valid);
-            }
+            const { peers, director } = mounted;
+            const deliver = () =>
+                kind === 'motion'
+                    ? peers.acceptMotionMessage('attacker', messages.motion, () => valid)
+                    : director(messages[kind], () => valid);
+            deliver();
             valid = current;
             if (!current) {
                 replaceRoom(fixture);
             }
             const previous = fixture.live.arenaSnapshotRef.current;
+            if (!current) {
+                deliver();
+            }
             flushIncoming(fixture);
             if (current) {
                 if (kind === 'motion') {
@@ -170,17 +173,15 @@ describe('accepted state derived publication', () => {
         expect(fixture.pickups.value).toEqual([]);
     });
 
-    it.each(['hit', 'pickup', 'eye'] as const)('captures the supplied clock before deferred %s projection', async (kind) => {
+    it.each(['hit', 'pickup', 'eye'] as const)('stamps the snapshot of an accepted %s with the supplied clock', async (kind) => {
         const messages = incomingMessages();
         const fixture = incomingFixture(messages.snapshot);
         mounted = await mountIncoming(fixture);
         mounted.director(messages[kind], () => true);
-        fixture.clock = 99999;
-        flushIncoming(fixture);
         expect(fixture.live.arenaSnapshotRef.current?.sentAtEpochMs).toBe(5000);
     });
 
-    it('allows a fresh replacement owner after ignoring old queued work', async () => {
+    it('allows a fresh replacement owner after ignoring the old owner\'s queued and late work', async () => {
         const messages = incomingMessages();
         const fixture = incomingFixture(messages.snapshot);
         mounted = await mountIncoming(fixture);
@@ -188,6 +189,7 @@ describe('accepted state derived publication', () => {
         mounted.director(messages.start, () => previousValid);
         previousValid = false;
         replaceRoom(fixture);
+        mounted.director(messages.start, () => previousValid);
         mounted.director(messages.event, () => true);
         flushIncoming(fixture);
         expect(fixture.live.arenaSnapshotRef.current?.roomId).toBe('replacement');

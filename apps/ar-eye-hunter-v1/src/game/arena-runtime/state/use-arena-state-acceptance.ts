@@ -269,7 +269,7 @@ async function acceptArenaRematch(
 function projectAcceptedArenaState(input: ArenaStateAcceptanceInput, projection: ArenaAcceptedStateProjection): void {
     const previous = input.arenaSnapshotRef.current;
     if (
-        !projection.isCurrent() || !previous ||
+        !previous ||
         (previous.roomId !== undefined && previous.roomId !== projection.roomId)
     ) {
         return;
