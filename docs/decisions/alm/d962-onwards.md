@@ -7181,3 +7181,46 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared-server/rallar-system/middleware/rallar-middleware-group-delta-delivery.test.ts`.
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1225.
+
+### D1143
+
+- Date: 2026-12-22
+- Status: In force
+- Question: three questions on criterion 8 of the readiness plan ("each 1.0 mode runs in a game",
+  queue item 9, A4), put one at a time by the coordinating session. (1) "Row 15, criterion 8 says
+  "each 1.0 mode runs in a game", and the plan does not say what counts. [...] What must "runs in a
+  game" mean to close the criterion: A, B or C?" (2) "Row 15: which games count for "runs in a
+  game", now that a gated lane is required? AR Eye Hunter, Relic Hunters and Dropworks each have
+  gated browser lanes. Grumpy Town has none; its suite is registered as manual. The plan's queue
+  item says "the two games' apps", written before the other two were counted." (3) "Row 15, the
+  unicast mode: the only unicast any game sends is Relic's command to the server peer. No game
+  sends a unicast from one browser to another. Does the server-peer unicast count as the unicast
+  mode's consumer?"
+- Options: (1) "A. Code path plus a gated lane (the session's recommendation and mine): a game's
+  shipped code sends the mode, and a gated game lane fails when the send stops. This is about eight
+  small test slices with no product change, plus consumers for the two unused modes. B. Code path
+  only: shown by reading the code. Only the two unused modes need work; nothing guards the rest
+  afterwards. C. Code path plus one lane per game: less test work than A; several modes stay
+  unguarded." (2) "The three with gated lanes (Recommended)": "AR Eye Hunter, Relic Hunters and
+  Dropworks. A mode only Grumpy Town sends does not count until that game has a gated lane."; "AR
+  Eye and Relic only": "As the plan words it. Dropworks' fixed-list audience send would then need a
+  second consumer in one of the two games."; "All four": "Grumpy Town counts too, which means
+  giving it a gated browser lane first." (3) "Server peer counts (Recommended)": "It is the
+  audience and receipt the developer guide's unicast row describes. No new product code; only its
+  gated lane proof."; "Add a browser-to-browser one": "Smallest seen: AR Eye's rematch refusal sent
+  to the one player it concerns, replacing a room event that every other page discards. About 60 to
+  90 lines in 3 or 4 game files, plus its lane proof."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session. (1) typed: "Code path
+  plus a gated lane". (2) "All four", which was not the recommendation. (3) "Server peer counts
+  (Recommended)". Worded by the implementing session, not said by the maintainer: a 1.0 mode runs
+  in a game when a shipped code path of AR Eye Hunter, Relic Hunters, Dropworks or Grumpy Town
+  sends it, a send through shared director or game code that only that game reaches included, and a
+  gated browser lane of that game fails when the send stops; each such lane case is shown once to
+  fail with its send removed. Grumpy Town counts once its browser suite is a gated lane. Relic's
+  command to the server peer is the unicast mode's consumer.
+- Reason, as the question or the chosen option gives it: (1) and (3) the chosen options' own text
+  above. (2) Reason not recorded.
+- Code and tests: `tests/playwright/relic-hunters/full-stack-propagation.spec.ts` (the first such
+  case: a member who enters during a round, on Relic's server-ordered track).
+- Source: the maintainer, 2026-12-22, by question cards of the coordinating session, relayed by it;
+  #1235. The evidence put with the questions is in #1235's description.
