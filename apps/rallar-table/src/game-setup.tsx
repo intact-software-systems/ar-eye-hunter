@@ -1,8 +1,12 @@
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { ComputerMatch, type ComputerMatchProps, type Difficulty } from './computer-match.tsx';
+import { levels, type SavedSetup } from './library/library-preferences.ts';
+import { useLibraryOwner } from './library/library-store.ts';
+import { ComputerSetup } from './library/use-record-game.ts';
 import type { BoardProps, TurnState } from './table-match.ts';
 
 export interface SetupProps {
+    readonly previous?: SavedSetup;
     readonly leave: () => void;
     readonly friend: () => void;
     readonly game: { readonly name: string; readonly image: string; readonly duration: string; };
@@ -19,11 +23,13 @@ interface GameSetupProps<P extends TurnState, A>
 function publicView<P>(position: P) {
     return position;
 }
-const levels = ['Easy', 'Medium', 'Hard'] as const;
 
-export function GameSetup<P extends TurnState, A>({ game, leave, friend, Help, ...match }: GameSetupProps<P, A>) {
+export function GameSetup<P extends TurnState, A>(
+    { game, leave, friend, previous, Help, ...match }: GameSetupProps<P, A>
+) {
     return (
         <GameOptions
+            previous={previous}
             game={game}
             leave={leave}
             friend={friend}
@@ -84,14 +90,34 @@ export function PlayerCount(
     );
 }
 
-export function GameOptions({ game, leave, friend, id, counts, colours, Help, start }: GameOptionsProps) {
-    const [count, setCount] = useState(counts[0]);
-    const [seat, setSeat] = useState(0);
-    const [level, setLevel] = useState<Difficulty>('Medium');
-    const [started, setStarted] = useState(false);
-    if (started) {
-        return start(count, seat, level);
+export function GameOptions({ start, previous, ...props }: GameOptionsProps) {
+    const owner = useLibraryOwner();
+    const [active, setActive] = useState<SavedSetup>();
+    if (active) {
+        return (
+            <ComputerSetup.Provider value={active}>
+                {start(active.count, active.seat, active.level)}
+            </ComputerSetup.Provider>
+        );
     }
+    return (
+        <GameChoices
+            key={owner}
+            {...props}
+            previous={previous?.owner === owner ? previous : undefined}
+            start={(count, seat, level) => setActive({ id: props.id, owner, count, seat, level })}
+        />
+    );
+}
+
+interface GameChoicesProps extends Omit<GameOptionsProps, 'start'> {
+    start(count: number, seat: number, level: Difficulty): void;
+}
+
+function GameChoices({ game, leave, friend, previous, id, counts, colours, Help, start }: GameChoicesProps) {
+    const [count, setCount] = useState(previous?.count ?? counts[0]);
+    const [seat, setSeat] = useState(previous?.seat ?? 0);
+    const [level, setLevel] = useState<Difficulty>(previous?.level ?? 'Medium');
     return (
         <main className="page">
             <button className="link back" onClick={leave}>← Game library</button>
@@ -136,7 +162,7 @@ export function GameOptions({ game, leave, friend, id, counts, colours, Help, st
                             </button>
                         ))}
                     </div>
-                    <button className="primary" onClick={() => setStarted(true)}>Start game　→</button>
+                    <button className="primary" onClick={() => start(count, seat, level)}>Start game　→</button>
                     <Help />
                 </div>
             </section>

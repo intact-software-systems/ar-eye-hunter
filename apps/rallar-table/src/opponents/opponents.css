@@ -1,0 +1,5 @@
+.challenge {display:grid;gap:.55rem;padding-block:1rem;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.challenge select {background:var(--paper,#fff9eb);font:inherit;padding:.8rem;border-radius:.6rem;max-width:100%;color:inherit}
+.opponents {margin-top:1rem;overflow-wrap:anywhere}
+.table details {overflow-wrap:anywhere}
+.table details input {width:100%;padding:.6rem;font:inherit}

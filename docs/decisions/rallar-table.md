@@ -239,3 +239,30 @@
   Public history identifies played tiles but never names a drawn tile.
 - Code and tests: `apps/rallar-table/src/dominoes/`, `apps/rallar-table/tests/dominoes.test.ts`
 - Source: [Phase 2 Dominoes](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT15
+
+- Date: 2026-12-22
+- Status: In force
+- Question: What should Play again restore?
+- Options: Persist a match or save catalogue choices locally.
+- Decision: Remember three distinct games after their first turn. Restore supported choices for confirmation.
+  Use separate Rallar Data stores for anonymous play and each scoped account. Reset pending choices on account change.
+  A started computer game keeps its original owner through rematches.
+- Reason: Reopening a shortcut should never join a room or expose a previous player's position.
+- Code and tests: `apps/rallar-table/src/library/`, `apps/rallar-table/browser/return.spec.ts`
+- Source: [Phase 3 library](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)
+
+### RT16
+
+- Date: 2026-12-22
+- Status: In force
+- Question: How can two returning players meet again?
+- Options: Reuse a code, require a mutual friendship or offer a fresh invite-only Rallar room.
+- Decision: Save a verified opponent ID and local label only on request at a result. Offer a fresh two-seat
+  room through an in-memory app service. Require named admission, acceptance and Ready. Expire pending offers
+  after five minutes or ten seconds without sender polling. Resolve cancellation before releasing the room.
+- Reason: The rooms list did not surface pending direct invitations in the API probe. Rallar admission
+  still isolates the room. The separate link and code flow stays available if either person cannot use offers.
+- Code and tests: `apps/rallar-table/server/offers.ts`, `apps/rallar-table/browser/invitations/`
+- Source: [Phase 3 invitations](https://github.com/intact-software-systems/ar-eye-hunter/pull/1238)

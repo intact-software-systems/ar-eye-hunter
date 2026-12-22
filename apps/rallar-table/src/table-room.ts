@@ -7,6 +7,7 @@ import {
 } from '@shared-web/browser/rallar.ts';
 import { toRoomEntryUrl } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { createDefaultRallarGameLanePresets } from '@shared-web/game/mod.ts';
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import type { catalogue } from './catalogue.ts';
@@ -22,6 +23,7 @@ export interface TableRoom {
     readonly game: typeof catalogue[number];
     readonly room: RallarRoomSession;
     readonly count: number;
+    readonly creator: boolean;
     readonly invitation?: Invitation;
 }
 
@@ -62,23 +64,32 @@ export async function logout(signal: AbortSignal) {
     await rallar.auth.logout({ signal });
 }
 
-export async function createTable(
-    game: TableRoom['game'],
-    signal: AbortSignal,
-    playerCount = 2
-): Promise<Either<string, TableRoom>> {
+interface RoomOptions {
+    readonly game: TableRoom['game'];
+    readonly signal: AbortSignal;
+    readonly playerCount: number;
+    readonly joinMode: 'code' | 'invite-only';
+}
+export async function openRoom({ game, signal, playerCount, joinMode }: RoomOptions) {
     const created = await rallar.rooms.createAndSwitch({
         ...scope,
         displayName: game.name,
         metadata: { gameId: game.id, rulesVersion: game.version, playerCount },
-        joinMode: 'code',
+        joinMode,
         directoryListing: 'unlisted',
         maxMembers: playerCount,
         maxSpectators: 0,
         maxSessionsPerMember: 1,
         signal
     });
-    const room = rallar.rooms.session(created.group);
+    return rallar.rooms.session(created.group);
+}
+export async function createTable(
+    game: TableRoom['game'],
+    signal: AbortSignal,
+    playerCount = 2
+): Promise<Either<string, TableRoom>> {
+    const room = await openRoom({ game, signal, playerCount, joinMode: 'code' });
     try {
         const code = await rallar.rooms.rotateJoinCode(room.roomRef, { signal });
         const link = toRoomEntryUrl(invitationBase().href, {
@@ -94,6 +105,7 @@ export async function createTable(
                 room,
                 game,
                 count: playerCount,
+                creator: true,
                 invitation: { link: url.href, code: code.joinCode }
             });
         }
@@ -119,6 +131,12 @@ export async function joinTable(form: FormData, signal: AbortSignal): Promise<Ei
         participation: 'player',
         signal
     });
+    return admitPlayer(group, game);
+}
+export async function admitPlayer(
+    group: GroupSnapshot['group'],
+    game: TableRoom['game']
+): Promise<Either<string, TableRoom>> {
     const room = rallar.rooms.session(group);
     if (
         group.maxMembers === null || !playerCounts(game).includes(group.maxMembers) ||
@@ -132,7 +150,7 @@ export async function joinTable(form: FormData, signal: AbortSignal): Promise<Ei
                 : 'This table is for a different game. Use the original link from your friend.'
         );
     }
-    return Either.ofRight({ room, game, count: group.maxMembers });
+    return Either.ofRight({ room, game, count: group.maxMembers, creator: false });
 }
 
 export function accessFailure(error: Error, fallback: string) {
@@ -148,7 +166,7 @@ export function accessFailure(error: Error, fallback: string) {
 }
 
 export async function leaveTable(table: TableRoom) {
-    if (table.invitation) {
+    if (table.creator) {
         await rallar.rooms.archive(table.room.roomRef);
     }
     else {

@@ -6,6 +6,7 @@ import { createDefaultBackgroundTimers } from '../../../packages/shared/resilien
 import { startRepeating } from '../../../packages/shared/resilience/timing/start-repeating.ts';
 
 import { createReferee } from './create-referee.ts';
+import { Offers } from './offers.ts';
 import { Room } from './room.ts';
 import { verifyPlayer, type VerifiedPlayer } from './verify-player.ts';
 
@@ -15,6 +16,7 @@ export function attachTables(server: HttpServer | null, target: string) {
     }
     const sockets = new WebSocketServer({ noServer: true, maxPayload: 16384 });
     const rooms = new Map<string, Room>();
+    const offers = new Offers();
     server.on('close', () => {
         for (const room of rooms.values()) {
             room.end();
@@ -22,7 +24,7 @@ export function attachTables(server: HttpServer | null, target: string) {
         sockets.close();
     });
     server.on('upgrade', (request, socket, head) => {
-        if (request.url !== '/table-play') {
+        if (request.url !== '/table-play' && request.url !== '/table-offers') {
             return;
         }
         const origin = URL.parse(request.headers.origin ?? '');
@@ -35,6 +37,14 @@ export function attachTables(server: HttpServer | null, target: string) {
             ws.once('close', () => clearTimeout(timeout));
             ws.once('message', async (frame) => {
                 try {
+                    if (request.url === '/table-offers') {
+                        const response = await offers.respond(target, frame.toString());
+                        if (ws.readyState === WebSocket.OPEN) {
+                            ws.send(JSON.stringify(response));
+                            ws.close();
+                        }
+                        return;
+                    }
                     const credentials: ApiJsonValue = JSON.parse(frame.toString());
                     const player = await verifyPlayer(target, credentials);
                     if (ws.readyState !== WebSocket.OPEN) {

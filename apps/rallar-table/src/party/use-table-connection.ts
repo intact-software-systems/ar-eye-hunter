@@ -21,7 +21,7 @@ export function useTableConnection<V extends TurnState<number>, A>({ table, onEn
         socket.current?.close();
         setOffline(true);
     });
-    const waiting = !state?.match && !offline && !table.invitation;
+    const waiting = !state?.match && !offline && !table.creator;
     useEffect(() => {
         if (waiting) {
             return watchWaitingRoom(table.room, end, disconnect);

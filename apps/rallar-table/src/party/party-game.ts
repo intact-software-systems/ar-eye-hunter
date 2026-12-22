@@ -25,6 +25,7 @@ export interface PartyUpdate<V extends TurnState<number>> {
     readonly ready: number;
     readonly voted: boolean;
     readonly paused?: boolean;
+    readonly principals?: readonly string[];
     readonly votes: number;
     readonly match?: Match<V>;
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { playerCounts } from './catalogue.ts';
 import { PlayerCount } from './game-setup.tsx';
+import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 
 import { readInvitation } from './read-invitation.ts';
 import { TableInvitation } from './table-invitation.tsx';
@@ -8,6 +9,7 @@ import type { TableRoom } from './table-room.ts';
 import { useLobby } from './use-lobby.ts';
 
 interface LobbyProps {
+    readonly friends?: boolean;
     readonly game?: TableRoom['game'];
     readonly link: string;
     readonly leave: () => void;
@@ -86,20 +88,25 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
                             {table
                                 ? <Waiting table={table} ready={() => setReady(true)} />
                                 : (
-                                    <ChooseTable
-                                        game={props.game}
-                                        link={editedLink ?? (invitation ? props.link : '')}
-                                        editLink={(value) => {
-                                            clearError();
-                                            setEditedLink(value);
-                                        }}
-                                        enter={enter}
-                                    />
+                                    props.friends
+                                        ? null
+                                        : (
+                                            <ChooseTable
+                                                game={props.game}
+                                                link={editedLink ?? (invitation ? props.link : '')}
+                                                editLink={(value) => {
+                                                    clearError();
+                                                    setEditedLink(value);
+                                                }}
+                                                enter={enter}
+                                            />
+                                        )
                                 )}
                         </>
                     )
                     : <Account login={login} />}
             </fieldset>
+            {user && !table && props.friends && <OpponentsPanel key={user} enter={enter} busy={busy} />}
         </main>
     );
 }

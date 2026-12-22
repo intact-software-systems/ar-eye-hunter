@@ -5,7 +5,9 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { catalogue, playerCounts } from './catalogue.ts';
+import type { catalogue } from './catalogue.ts';
+import { GameLibrary } from './library/game-library.tsx';
+import type { SavedSetup } from './library/library-preferences.ts';
 import './table.css';
 
 const FriendLobby = lazy(async () => ({ default: (await import('./friend-lobby.tsx')).FriendLobby }));
@@ -14,8 +16,13 @@ const incoming = location.hash.startsWith('#rallar-') ? location.href : '';
 if (incoming) {
     history.replaceState(null, '', location.pathname);
 }
-type Selection = { readonly mode: 'scan'; } | { readonly mode: 'setup'; readonly game: typeof catalogue[number]; } | {
+type Selection = { readonly mode: 'scan'; } | {
+    readonly mode: 'setup';
+    readonly previous?: SavedSetup;
+    readonly game: typeof catalogue[number];
+} | {
     readonly mode: 'friend';
+    readonly friends?: boolean;
     readonly game?: typeof catalogue[number];
     readonly link: string;
 };
@@ -31,12 +38,13 @@ function RallarTable() {
             return <ScanInvitation cancel={leave} open={(link) => setCurrent({ mode: 'friend', link })} />;
         }
         if (current?.mode === 'friend') {
-            return <FriendLobby game={current.game} link={current.link} leave={leave} />;
+            return <FriendLobby friends={current.friends} game={current.game} link={current.link} leave={leave} />;
         }
         if (current) {
             const Game = current.game.load;
             return (
                 <Game
+                    previous={current.previous}
                     game={current.game}
                     leave={leave}
                     friend={() => setCurrent({ mode: 'friend', game: current.game, link: '' })}
@@ -44,32 +52,15 @@ function RallarTable() {
             );
         }
         return (
-            <main className="page library">
-                <div className="library-head">
-                    <h1>Game library</h1>
-                    <div className="join-actions">
-                        <button onClick={() => setCurrent({ mode: 'scan' })}>Scan QR code</button>
-                        <button onClick={() => setCurrent({ mode: 'friend', link: '' })}>Join with code</button>
-                    </div>
-                </div>
-                <section className="catalogue">
-                    {catalogue.map((game) => (
-                        <button
-                            key={game.id}
-                            className="cover"
-                            onClick={() => setCurrent({ mode: 'setup', game })}
-                        >
-                            <img src={game.image} alt="" />
-                            <span className="caption">
-                                <small>{game.category} · {playerCounts(game).join('/')} players</small>
-                                <b>{game.name}</b>
-                                <span>{game.objective}</span>
-                                <em>Choose game　↗</em>
-                            </span>
-                        </button>
-                    ))}
-                </section>
-            </main>
+            <GameLibrary
+                scan={() => setCurrent({ mode: 'scan' })}
+                join={() => setCurrent({ mode: 'friend', link: '' })}
+                open={(game, previous) => setCurrent({ mode: 'setup', game, previous })}
+            >
+                <button onClick={() => setCurrent({ mode: 'friend', link: '', friends: true })}>
+                    Play with friends
+                </button>
+            </GameLibrary>
         );
     }
     return (

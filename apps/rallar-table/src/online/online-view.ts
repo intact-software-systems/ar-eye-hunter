@@ -7,6 +7,7 @@ import { seatOf, type TableSnapshot } from './table-protocol.ts';
 
 export interface OnlineView<P extends TurnState> {
     readonly boardGeneration: number;
+    readonly principals?: readonly string[];
     readonly match: Match<P> | undefined;
     readonly seat: Seat;
     readonly status: string;
@@ -41,6 +42,9 @@ export function computeOnlineView<P extends TurnState>(state: OnlineViewState<P>
     const canRematch = active && snapshot?.phase === 'finished' && !snapshot.votes.includes(principal);
     return {
         boardGeneration: state.boardGeneration,
+        principals: active && snapshot?.phase === 'finished'
+            ? snapshot.seats.flatMap((player) => player ? [player.principalId] : [])
+            : undefined,
         match: snapshot?.phase === 'lobby' ? undefined : snapshot?.match,
         seat: seat ?? (principal === state.owner ? 0 : 1),
         connected,

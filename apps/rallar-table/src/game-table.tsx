@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useRecordGame } from './library/use-record-game.ts';
 
 import type { Match, TurnState } from './table-match.ts';
 
@@ -18,6 +19,7 @@ export interface GameTableProps {
 }
 export function GameTable(props: GameTableProps) {
     const { match, seat, players, status } = props;
+    useRecordGame(props);
     const result = match.result;
     const lastMove = match.history.at(-1);
     const headline = result

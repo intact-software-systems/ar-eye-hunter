@@ -1,5 +1,6 @@
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { parseAuthoritativeGroupSnapshot } from '../../../packages/shared/api/authoritative-state-validation.ts';
+import { decodePartyView } from '../../../packages/shared/api/parties/party-view.ts';
 import { validateRallarRouteId } from '../../../packages/shared/api/rallar-validation.ts';
 import { TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
 
@@ -24,26 +25,60 @@ const verification = TryWithPolicy.defaults()
     .maxElapsedMsecs(5000)
     .retryIf((cause) => cause instanceof StateReadThrottled);
 
-export async function verifyPlayer(target: string, input: ApiJsonValue): Promise<VerifiedPlayer | undefined> {
+export interface TableCredentials {
+    readonly principalId: string;
+    readonly sessionId: string;
+    readonly request: RequestInit;
+}
+
+export function readCredentials(input: ApiJsonValue): TableCredentials | undefined {
     if (!isApiJsonObject(input)) {
         return;
     }
-    const { groupId, sessionId, principalId, authorization } = input;
+    const { sessionId, principalId, authorization } = input;
     if (
-        typeof groupId !== 'string' || !validateRallarRouteId(groupId).ok ||
         typeof sessionId !== 'string' || !validateRallarRouteId(sessionId).ok ||
-        typeof principalId !== 'string' || typeof authorization !== 'string' || !authorization.startsWith('Bearer ')
+        typeof principalId !== 'string' || !principalId || typeof authorization !== 'string' ||
+        !authorization.startsWith('Bearer ')
     ) {
         return;
     }
-    const path = `${target}/api/state/apps/${scope.applicationId}/workspaces/${scope.workspaceId}/groups/${
-        encodeURIComponent(groupId)
-    }`;
     const request: RequestInit = {
         headers: { authorization, 'x-client-id': principalId },
         redirect: 'error',
         signal: AbortSignal.timeout(5000)
     };
+    return { principalId, sessionId, request };
+}
+
+const workspace = `/apps/${scope.applicationId}/workspaces/${scope.workspaceId}`;
+
+// The party reader authenticates the bearer even before a guest has a room.
+export async function verifyAccount(target: string, principalId: string, request: RequestInit) {
+    const response = await readState(target + '/api/parties' + workspace, request);
+    if (response.status !== 200) {
+        await response.body?.cancel();
+        return false;
+    }
+    const account = decodePartyView(await response.json());
+    return account.principalId === principalId && account.scope.applicationId === scope.applicationId &&
+        account.scope.workspaceId === scope.workspaceId;
+}
+
+export async function verifyPlayer(target: string, input: ApiJsonValue): Promise<VerifiedPlayer | undefined> {
+    const credentials = readCredentials(input);
+    if (!credentials || !isApiJsonObject(input) || typeof input.groupId !== 'string') {
+        return;
+    }
+    return (await verifySeat(target, input.groupId, credentials))?.player;
+}
+
+export async function verifySeat(target: string, groupId: string, credentials: TableCredentials) {
+    if (!validateRallarRouteId(groupId).ok) {
+        return;
+    }
+    const { principalId, sessionId, request } = credentials;
+    const path = target + '/api/state' + workspace + '/groups/' + encodeURIComponent(groupId);
     try {
         const snapshot = await verification.run(() => readSeatSnapshot(path, request, sessionId));
         if (!snapshot) {
@@ -63,7 +98,7 @@ export async function verifyPlayer(target: string, input: ApiJsonValue): Promise
         if (!participants.some((player) => player.principalId === principalId && player.sessionId === sessionId)) {
             return;
         }
-        return {
+        const player: VerifiedPlayer = {
             groupId,
             principalId,
             owner: group.ownerPrincipalId,
@@ -71,6 +106,7 @@ export async function verifyPlayer(target: string, input: ApiJsonValue): Promise
             version: rulesVersion,
             count: playerCount
         };
+        return { player, snapshot };
     }
     catch {
         // Fail closed on invalid snapshots, malformed credentials and unreachable Rallar.

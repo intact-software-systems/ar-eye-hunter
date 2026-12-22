@@ -3,6 +3,7 @@ import {
     useState,
     type ComponentType
 } from 'react';
+import { RememberOpponent } from '../opponents/remember-opponent.tsx';
 
 import { GameTable } from '../game-table.tsx';
 import type { BoardProps, TurnState } from '../table-match.ts';
@@ -73,6 +74,7 @@ export function OnlineMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A
                 <div className="connection">
                     {view.connected && !offline ? '● Online' : '○ Offline'}
                     {match.result && <p>{view.status}</p>}
+                    {view.principals && <RememberOpponent principals={view.principals} colours={colours} />}
                     {controls}
                 </div>
             }

@@ -40,6 +40,7 @@ export class Referee<P extends TurnState<number>, A, V extends TurnState<number>
         const match = this.match;
         return {
             seat,
+            principals: match?.result ? this.seats.filter((name): name is string => !!name) : undefined,
             ready: this.seats.filter(Boolean).length,
             votes: this.votes.size,
             voted: this.votes.has(actor),

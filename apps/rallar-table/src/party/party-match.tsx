@@ -1,5 +1,6 @@
 import { GameTable } from '../game-table.tsx';
 import type { FriendMatchProps } from '../online/online-match.tsx';
+import { RememberOpponent } from '../opponents/remember-opponent.tsx';
 import { TableInvitation } from '../table-invitation.tsx';
 import type { TurnState } from '../table-match.ts';
 import type { PartyPresentation } from './party-game.ts';
@@ -59,6 +60,9 @@ export function PartyMatch<P extends TurnState<number>, A, V extends TurnState<n
             controls={
                 <>
                     {controls}
+                    {state.principals && !paused && !offline && (
+                        <RememberOpponent principals={state.principals} colours={colours} />
+                    )}
                     {match.result && (
                         <p>{offline || paused ? status : votes + ' of ' + table.count + ' ready for rematch'}</p>
                     )}
