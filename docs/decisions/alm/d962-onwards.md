@@ -7203,7 +7203,10 @@ option texts were the drafted options with their costs. The shortened wording sh
   process that served the logout, which closes the 59 ms to 6.5 s gap after the HTTP 200 there; the
   hook is read, not prototyped; a peer process still waits for the frame. "Server closes, no hook":
   the gap stated as a limit. "Stop delivery, client closes": the server refuses delivery to and
-  from a logged-out socket but leaves it open. "State as a limit". For the second question, two.
+  from a logged-out socket but leaves it open. "State as a limit". The first question's options
+  are recorded as the coordinating session relayed them: the labels are the card's, and the text
+  after each label is its account of the card, not a quotation. For the second question, two, each
+  quoted as shown.
   "Close at once (Recommended)": "The serving process closes the session's sockets right after the
   logout commits, with close code 1000 'auth-logout'. One mechanism, stops every send path, no new
   state, and the socket cannot get stuck open. A client there gets the close but never the logout
@@ -7235,4 +7238,4 @@ option texts were the drafted options with their costs. The shortened wording sh
   `apps/api-v1/test/config-route-auth-logout.test.ts`,
   `packages/shared-test/black-box-runner/cluster-proofs/api-v1-auth-logout-cluster-proof.mts`.
 - Source: the maintainer, 2026-12-22, by two question cards of the coordinating session, relayed
-  by it; #1234. What remains after it is in `docs/rallar-alm-limits.md`.
+  by it; #1234. The id was given by the coordinating session.

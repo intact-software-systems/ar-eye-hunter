@@ -1,3 +1,4 @@
+import { AL_SESSION_INVALIDATION_CLOSE } from '../alm/outbound/admission/al-session-invalidation-authority.ts';
 import { Command } from '../cache/Command.ts';
 import {
     TryWithExhaustedError,
@@ -67,8 +68,9 @@ export class WsClientReconnect {
                 {
                     onOpen: () => {},
                     onClose: (event) => {
-                        if (isConnectionReplacedClose(event)) {
-                            this.reconnectStatus.replaced = true;
+                        const replaced = isConnectionReplacedClose(event);
+                        if (replaced || isSessionInvalidationClose(event)) {
+                            this.reconnectStatus.replaced = replaced;
                             this.disable();
                             return;
                         }
@@ -214,4 +216,9 @@ export class WsClientReconnect {
 
         return true;
     }
+}
+
+/** Whether a close is the server's end of a logged-out session's socket, after which no ticket is issued for it. */
+function isSessionInvalidationClose(close: Pick<CloseEvent, 'code' | 'reason'>): boolean {
+    return close.code === AL_SESSION_INVALIDATION_CLOSE.code && close.reason === AL_SESSION_INVALIDATION_CLOSE.reason;
 }
