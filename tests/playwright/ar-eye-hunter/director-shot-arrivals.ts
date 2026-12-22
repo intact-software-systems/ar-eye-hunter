@@ -1,8 +1,14 @@
 import type { Page } from '@playwright/test';
 
-import { findInFrame } from './arena-pickup-walk.ts';
 import type { FrameCarrier } from './compute-director-send-rates.ts';
-import { observeRtcChannels, toRtcFrameText, type RtcFramePayload } from './director-frame-capture.ts';
+import {
+    findInFrame,
+    isJsonObject,
+    observeRtcChannels,
+    toRtcFrameText,
+    type JsonObject,
+    type RtcFramePayload
+} from './director-frame-capture.ts';
 
 /** A shot the director put out, as the frame that brought it to the page states it. */
 export interface DirectorShotArrival {
@@ -53,26 +59,30 @@ function installRtcShotFrames(shotMark: string): void {
     });
 }
 
+function readEdgeOrder(candidate: JsonObject): DirectorShotArrival['edgeOrder'] {
+    const stated = candidate['edgeOrder'];
+    const stream = isJsonObject(stated) ? stated['stream'] : undefined;
+    const position = isJsonObject(stated) ? stated['position'] : undefined;
+    return typeof stream === 'string' && typeof position === 'number' ? { stream, position } : undefined;
+}
+
 function toDirectorShotArrival(frame: ShotFrame): DirectorShotArrival {
     const shotSeq = findInFrame(frame.text, (candidate) => {
-        const accepted = candidate['accepted'] as { readonly shot?: { readonly seq?: number; }; } | undefined;
-        return candidate['kind'] === SHOT_MARK ? accepted?.shot?.seq : undefined;
+        const accepted = candidate['accepted'];
+        const shot = isJsonObject(accepted) ? accepted['shot'] : undefined;
+        const seq = isJsonObject(shot) ? shot['seq'] : undefined;
+        return candidate['kind'] === SHOT_MARK && typeof seq === 'number' ? seq : undefined;
     });
     if (shotSeq === undefined) {
         throw new Error(`A director shot frame names no shot: ${frame.text}`);
     }
-    const edgeOrder = findInFrame(
-        frame.text,
-        (candidate) => candidate['edgeOrder'] as DirectorShotArrival['edgeOrder']
-    );
+    const edgeOrder = findInFrame(frame.text, readEdgeOrder);
     const message: { readonly constraints: { readonly expiresAtMs: number; }; } = JSON.parse(frame.text);
     return {
         carrier: frame.carrier,
         shotSeq,
         remainingMs: message.constraints.expiresAtMs - frame.atEpochMs,
-        edgeOrder: edgeOrder === undefined
-            ? undefined
-            : { stream: edgeOrder.stream, position: edgeOrder.position }
+        edgeOrder
     };
 }
 

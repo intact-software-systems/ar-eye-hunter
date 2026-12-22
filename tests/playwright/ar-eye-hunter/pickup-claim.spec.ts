@@ -2,7 +2,8 @@ import { expect, type Page } from '@playwright/test';
 
 import { roomBrowserTest } from '../room-browser-fixture.ts';
 import { appointArenaDirector, signInRoomPlayer } from '../room-player-journey.ts';
-import { ArenaPickupWalk, findInFrame } from './arena-pickup-walk.ts';
+import { ArenaPickupWalk } from './arena-pickup-walk.ts';
+import { findInFrame } from './director-frame-capture.ts';
 
 /** One pickup intent as the WebSocket frame that carried it states it. */
 interface PickupIntentSend {

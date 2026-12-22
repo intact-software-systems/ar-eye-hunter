@@ -1,6 +1,14 @@
 import type { Page } from '@playwright/test';
 
-import { observeRtcChannels, toRtcFrameText, type RtcFramePayload } from './director-frame-capture.ts';
+import {
+    findInFrame,
+    isJsonObject,
+    observeRtcChannels,
+    toRtcFrameText,
+    type JsonObject,
+    type JsonValue,
+    type RtcFramePayload
+} from './director-frame-capture.ts';
 
 type Vec3 = readonly [number, number, number];
 
@@ -30,8 +38,6 @@ interface ArenaFrameTexts {
     snapshot: string | undefined;
 }
 
-type JsonRecord = Readonly<Record<string, unknown>>;
-
 const POSE_MARK = 'player-pose-intent';
 const SNAPSHOT_MARK = 'pickups';
 /** Half the horizontal reach of a pickup, so a stop inside it on both axes stands on the pickup. */
@@ -41,54 +47,21 @@ const WALK_KEYS = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft'] as const;
 
 type WalkKey = typeof WALK_KEYS[number];
 
-/** Finds the first object at any depth, through JSON carried as a string, that `read` accepts. */
-export function findInFrame<T>(
-    value: unknown,
-    read: (candidate: JsonRecord) => T | undefined,
-    depth = 0
-): T | undefined {
-    if (depth > 12) {
-        return undefined;
-    }
-    if (typeof value === 'string') {
-        return value.startsWith('{') ? findInFrame(parseJson(value), read, depth + 1) : undefined;
-    }
-    if (typeof value !== 'object' || value === null) {
-        return undefined;
-    }
-    const found = Array.isArray(value) ? undefined : read(value as JsonRecord);
-    if (found !== undefined) {
-        return found;
-    }
-    for (const child of Object.values(value)) {
-        const nested = findInFrame(child, read, depth + 1);
-        if (nested !== undefined) {
-            return nested;
-        }
-    }
-    return undefined;
+function isObservedPose(value: JsonValue | undefined): value is JsonObject & ObservedPose {
+    return isJsonObject(value) && 'position' in value && 'rotation' in value;
 }
 
-function parseJson(text: string): unknown {
-    try {
-        return JSON.parse(text);
-    }
-    catch {
-        return undefined;
-    }
+function isObservedSnapshot(value: JsonObject): value is JsonObject & ObservedSnapshot {
+    return Array.isArray(value['pickups']) && typeof value['sentAtEpochMs'] === 'number';
 }
 
-function readPose(candidate: JsonRecord): ObservedPose | undefined {
+function readPose(candidate: JsonObject): ObservedPose | undefined {
     const pose = candidate['pose'];
-    return typeof pose === 'object' && pose !== null && 'position' in pose && 'rotation' in pose
-        ? pose as ObservedPose
-        : undefined;
+    return isObservedPose(pose) ? pose : undefined;
 }
 
-function readSnapshot(candidate: JsonRecord): ObservedSnapshot | undefined {
-    return Array.isArray(candidate['pickups']) && typeof candidate['sentAtEpochMs'] === 'number'
-        ? candidate as unknown as ObservedSnapshot
-        : undefined;
+function readSnapshot(candidate: JsonObject): ObservedSnapshot | undefined {
+    return isObservedSnapshot(candidate) ? candidate : undefined;
 }
 
 // Runs in the page: the init script carries its source beside `observeRtcChannels` and `toRtcFrameText`.

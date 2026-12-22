@@ -111,6 +111,34 @@ function parseJsonValue(text: string): JsonValue | undefined {
     }
 }
 
+/** Finds the first object at any depth, through JSON carried as a string, that `read` accepts. */
+export function findInFrame<T>(
+    value: JsonValue | undefined,
+    read: (candidate: JsonObject) => T | undefined,
+    depth = 0
+): T | undefined {
+    if (depth > 12) {
+        return undefined;
+    }
+    if (typeof value === 'string') {
+        return value.startsWith('{') ? findInFrame(parseJsonValue(value), read, depth + 1) : undefined;
+    }
+    if (typeof value !== 'object' || value === null) {
+        return undefined;
+    }
+    const found = isJsonObject(value) ? read(value) : undefined;
+    if (found !== undefined) {
+        return found;
+    }
+    for (const child of Object.values(value)) {
+        const nested = findInFrame(child, read, depth + 1);
+        if (nested !== undefined) {
+            return nested;
+        }
+    }
+    return undefined;
+}
+
 /** The ids of the messages the frame's NACK controls refuse with reason `overloaded`. */
 export function findOverloadedNackMsgIds(text: string): string[] {
     if (!text.includes('al.control.nack') || !text.includes('overloaded')) {
