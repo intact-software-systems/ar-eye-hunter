@@ -7958,3 +7958,56 @@ Card G, a dead tab's message, asked on its own after the six:
   `plans/active/alm-ws-ordered-hold-bound.md` on #1243.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1254.
+
+### D1179
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: answers the leftover of R7 put on "Measure first" the same day (section 1 of
+  `plans/active/alm-v1-production-readiness.md`); D795; D1129 (no production page opens such a stream).
+- Question: as the coordinating session relayed it from its question card: "On an ordered
+  peer-to-peer (RTC) stream where newer values replace older ones, a player can wait 7 to 10 seconds
+  for a message that was never sent to them. What should ALM 1.0 do? Measured in real Chrome with
+  three pages. It was rare on an idle machine (1 of 800) and common on a busy one (39 of 120). If
+  messages live only 5 seconds, the newer value is lost completely (0 of 16 arrived). No production
+  page uses such a stream today. The current text on the limits page is wrong in two places: it says
+  no value is lost, and that it only happens when people join or leave. A trial fix exists (5 files).
+  It removed the kind that came up by itself: with the sender's processor slowed 4 times, 12 of 200
+  before and 0 of 200 after. It does not help when only one player's connection is stuck. Not run:
+  rooms of 5 or more, and PostgreSQL."
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "The two wrong statements are corrected, and apps are advised
+    to let such messages live well over 10 seconds. The trial fix is kept in the backlog for when an
+    app first needs it."
+  - "Build the trial fix now": "Removes the common kind, but a limit remains for the stuck-connection
+    kind. It stores one more kind of position in the browser and goes 1 byte over the browser size
+    limit."
+  - "Design a full fix": "Must also change how copies are counted in small rooms. Not designed or
+    measured."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "State it as a limit
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- For whoever builds the fix, from the scratch runs of 2026-12-22 on `8da451b42`, not kept:
+  - The fix the backlog named, reading the replaced message at the recipient's recorded sequence when
+    the later message is admitted, changes nothing on the RTC mesh fixture (5 of 6 cases failed in
+    each of five receipt modes, as on `main`). A replaced send ends `COMPLETED`, as a sent one does.
+  - The trial acts one message earlier, at the admission that leaves the recipient out. For each
+    left-out recipient whose copy no carrier took, the same commit ends that send and sets the
+    recipient's position back to its last sent sequence, or deletes it. 5 files under
+    `packages/shared/alm/outbound/admission/`, 116 lines added and 24 removed.
+  - Its cost at the store port, the same on memory, IndexedDB and PostgreSQL 16: one read more for
+    each left-out recipient, once, and the writes above. An ordinary send costs the same.
+  - The write: the recipient's `sent-position` row and the completion of its waiting send, in the
+    admission's own transaction. Read, not run: only a browser's RTC sender reaches it. A server
+    caller would write it outside AppInbox, which needs its own answer first.
+  - In Chromium, recipients that waited, before and after: no recipient's copy had left, 32 of 32 and
+    0 of 32; one recipient's copy alone stuck, in a small room, 44 of 44 and 40 of 40; the same in a
+    tree, 36 of 36 and 19 of 32; a copy in flight that comes back unsent, 24 of 24 and 24 of 24.
+  - Why a small room is not cured: every member is linked to every other, so
+    `toRtcServedRecipientPeerIds` counts another recipient's copy as serving the stuck one too.
+  - `browser/rallar.ts` came to 388,096 brotli bytes, one over its budget. Repository tests in
+    `packages/tests/shared/alm`, `multicast` and `services`: 7,168 passed, and one that builds the
+    changed input needed its new required field.
+- Code and tests: none.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1254.

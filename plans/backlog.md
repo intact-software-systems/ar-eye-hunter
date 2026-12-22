@@ -1155,16 +1155,14 @@ and it has no status list.
   any edit to that file wakes its 20 sleeping `boundary.unknown` findings in
   the changed-range style gate, whose fix renames public validators. Unexport
   it with that rewrite.
-- A latest-wins recipient left out of the frame that superseded its last
-  recorded sequence keeps that prior at its next frame: the RTC origin's
-  admission reads only the messages it newly supersedes (item 29, D795 (a)), so
-  if its copy of that sequence was never sent it asks the gap three times and
-  waits out its bounded hold, 7 to 10.5 s. It needs an audience change on a latest-wins track; a
-  scratch test on 2026-12-22 showed the false gap and the wait (7.6 and
-  10.1 s), and no test is kept. It is
-  on the limits page ("Ordering"), "Stated; not ruled"; ruled
-  2026-12-22 "Measure first". A fix reads the
-  superseded message at the recipient's recorded sequence through the track's message rows.
+- On a hop-ordered latest-wins RTC track a recipient can wait 7 to 10.5 s for a
+  replaced message that was never sent to it, and lose the later message when
+  its lifetime is shorter (R7; limits page, "Ordering"). A stated limit for 1.0
+  ("State it as a limit (Recommended)", D1179). Build a fix when an application
+  first needs such a track. Reading the replaced message at the recipient's
+  recorded sequence, the fix named here before, does not work: by then the unsent
+  copy is stored as completed, like one that was sent. D1179 holds the trial fix
+  that removes part of it, and what it leaves.
 - A server-originated send whose latest-wins comes only from server QoS provider
   defaults is not stamped into its `qos` (#868, D712: explicit plans never
   stamp), so a fresh WS client of such a track can ask for a sequence superseded
