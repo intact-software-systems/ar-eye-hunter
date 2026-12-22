@@ -103,6 +103,7 @@ function isCommandKind(value: unknown): value is TableIntent<never>['kind'] {
 }
 
 export type TableDecoder<Value> = (value: unknown) => value is Value;
+export type PositionDecoder<P> = (value: unknown, history: readonly string[]) => value is P;
 
 export function isTableIntent<A>(value: unknown, isAction: TableDecoder<A>): value is TableIntent<A> {
     return isApiJsonObject(value) && isIdentifier(value.game) && isRevision(value.version) &&
@@ -127,11 +128,11 @@ function isAcknowledgement(value: unknown): value is TableAcknowledgement {
         isCommandKind(value.kind) && typeof value.accepted === 'boolean' && typeof value.reason === 'string';
 }
 
-function isMatch<P extends TurnState>(value: unknown, isPosition: TableDecoder<P>): value is Match<P> {
+function isMatch<P extends TurnState>(value: unknown, isPosition: PositionDecoder<P>): value is Match<P> {
     if (
         !isApiJsonObject(value) || !isIdentifier(value.id) || !isRevision(value.revision) ||
-        !isPosition(value.position) || !Array.isArray(value.history) ||
-        !value.history.every((entry) => typeof entry === 'string')
+        !Array.isArray(value.history) ||
+        !value.history.every((entry) => typeof entry === 'string') || !isPosition(value.position, value.history)
     ) {
         return false;
     }
@@ -151,7 +152,7 @@ function isMatch<P extends TurnState>(value: unknown, isPosition: TableDecoder<P
 export function isTableSnapshot<P extends TurnState, A>(
     value: unknown,
     rules: TableRules<P, A>,
-    isPosition: TableDecoder<P>
+    isPosition: PositionDecoder<P>
 ): value is TableSnapshot<P> {
     if (
         !isApiJsonObject(value) || value.game !== rules.id || value.version !== rules.version ||

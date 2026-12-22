@@ -25,6 +25,7 @@ import {
     isTableIntent,
     isTableSnapshot,
     sameParticipant,
+    type PositionDecoder,
     type TableDecoder,
     type TableIntent,
     type TableSnapshot
@@ -42,7 +43,7 @@ export namespace OnlineTable {
         readonly room: Pick<RallarRoomSession, 'roomRef' | 'snapshot'>;
         readonly rules: TableRules<P, A>;
         readonly isAction: TableDecoder<A>;
-        readonly isPosition: TableDecoder<P>;
+        readonly isPosition: PositionDecoder<P>;
         readonly changed: (view: OnlineView<P>) => void;
     }
     export interface Dependencies<P extends TurnState, A> {

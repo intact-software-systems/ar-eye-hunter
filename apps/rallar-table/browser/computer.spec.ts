@@ -65,11 +65,13 @@ for (
     const { game, scene, level, choices, opening, pieces } of [
         { game: 'Checkers', scene: 'checkers', level: 'Easy', choices: 4, opening: ['a3', 'b4'], pieces: 24 },
         { game: 'Nine Men’s Morris', scene: 'morris', level: 'Medium', choices: 24, opening: ['a7'], pieces: 2 },
-        { game: 'Reversi', scene: 'reversi', level: 'Hard', choices: 4, opening: ['c4'], pieces: 6 }
+        { game: 'Reversi', scene: 'reversi', level: 'Hard', choices: 4, opening: ['c4'], pieces: 6 },
+        { game: 'Four in a Row', scene: 'four-in-a-row', level: 'Medium', choices: 7, opening: ['Column 4'], pieces: 2 }
     ]
 ) {
     test('finish ' + game + ' with only the accessible board', async ({ page }) => {
         test.setTimeout(120000);
+        await page.setViewportSize({ width: 390, height: 844 });
         await page.route('**/' + scene + '-scene.ts*', (route) => route.abort());
         await page.goto('/');
         await page.getByRole('button', { name: game }).click();
