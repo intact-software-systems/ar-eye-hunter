@@ -2,13 +2,10 @@ import { describe, it } from 'vitest';
 
 import {
     expectAwaitedSendOfOutageToArrive,
-    expectHeldTailToMoveAfterOriginStops,
-    expectHeldTrackToMoveWhileOriginSends,
+    expectHeldTrackToWaitWhileOriginSends,
     expectLateAwaitedSendBelowReplacedOnesToArrive,
-    expectTrackToMovePastBothGapsOfOneRange,
     HELD_TRACK_LOSSES,
     PASSED_SEND_LOSSES,
-    TWO_GAPS_IN_ONE_RANGE_LOSSES,
     type HopOrderLosses
 } from '../../../shared/services/ws-queue-box-server-hop-order-loss-cases.ts';
 import {
@@ -24,23 +21,15 @@ const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.ski
 
 // The cases of ws-queue-box-server-hop-order-loss.test.ts, the server on PostgreSQL and the origin on its own stores.
 describe('a hop-ordered WS track on PostgreSQL whose origin\'s send does not arrive', () => {
-    postgresIt('delivers the copies behind it while the origin keeps sending', async () => {
-        await expectHeldTrackToMoveWhileOriginSends(await createPostgresLossyLink(HELD_TRACK_LOSSES));
-    }, 60_000);
-
-    postgresIt('delivers the copies behind it after the origin stops', async () => {
-        await expectHeldTailToMoveAfterOriginStops(await createPostgresLossyLink(HELD_TRACK_LOSSES));
-    }, 60_000);
-
-    postgresIt('delivers the copies behind both of two gaps one arrival revealed', async () => {
-        await expectTrackToMovePastBothGapsOfOneRange(await createPostgresLossyLink(TWO_GAPS_IN_ONE_RANGE_LOSSES));
+    postgresIt('holds the copies behind it while the origin keeps sending', async () => {
+        await expectHeldTrackToWaitWhileOriginSends(await createPostgresLossyLink(HELD_TRACK_LOSSES));
     }, 60_000);
 
     postgresIt('delivers a send the origin still awaits below 32 replaced ones', async () => {
         await expectLateAwaitedSendBelowReplacedOnesToArrive(await createPostgresLossyLink(PASSED_SEND_LOSSES));
     }, 60_000);
 
-    postgresIt('delivers a send the origin still awaits below 32 replaced ones, both sent when its socket opens', async () => {
+    postgresIt('delivers a send the origin still awaits below 32 replaced ones, both sent when its socket opens and it is still in the room', async () => {
         await expectAwaitedSendOfOutageToArrive(await createPostgresLossyLink({}));
     }, 60_000);
 });

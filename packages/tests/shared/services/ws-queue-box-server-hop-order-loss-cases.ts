@@ -12,19 +12,13 @@ const SEND_INTERVAL_MS = 520;
 export type HopOrderLosses = Readonly<Record<string, number>>;
 
 export const HELD_TRACK_LOSSES: HopOrderLosses = { 'chat-3': NEVER_ARRIVES };
-export const TWO_GAPS_IN_ONE_RANGE_LOSSES: HopOrderLosses = {
-    'chat-3': NEVER_ARRIVES,
-    'chat-4': NEVER_ARRIVES,
-    'chat-5': NEVER_ARRIVES,
-    'chat-6': NEVER_ARRIVES
-};
 export const PASSED_SEND_LOSSES: HopOrderLosses = { 'chat-2': NEVER_ARRIVES };
 
 /**
- * chat-3 never arrives behind the delivered chat-1 and chat-2, and the origin sends on without receipts, each copy
- * naming the one below it. The copies behind chat-3 are delivered in order while the origin still sends.
+ * The stated limit of D1173. chat-3 never arrives behind the delivered chat-1 and chat-2, and the origin sends on
+ * without receipts, each copy naming the one below it: past the gap timer's end the server still holds every one.
  */
-export async function expectHeldTrackToMoveWhileOriginSends(link: LossyLink): Promise<void> {
+export async function expectHeldTrackToWaitWhileOriginSends(link: LossyLink): Promise<void> {
     await link.send(1);
     await link.send(2);
     await expect.poll(link.receivedByPeer, { timeout: 4_000, interval: 50 }).toEqual(['chat-1', 'chat-2']);
@@ -34,41 +28,9 @@ export async function expectHeldTrackToMoveWhileOriginSends(link: LossyLink): Pr
         await link.send(sent);
         await link.run(SEND_INTERVAL_MS);
     }
-    const received = await link.receivedByPeer();
 
     expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-4': 3 });
-    expect(received.slice(0, 4)).toEqual(['chat-1', 'chat-2', 'chat-4', 'chat-5']);
-    await expectDeliveredInOrder(link);
-}
-
-/** As above, but the origin stops after chat-5: no later copy arrives to release the two behind chat-3. */
-export async function expectHeldTailToMoveAfterOriginStops(link: LossyLink): Promise<void> {
-    await link.send(1);
-    await link.send(2);
-    await link.send(3);
-    await link.run(1_000);
-    await link.send(4);
-    await link.send(5);
-    await link.run(GAP_END_WAIT_MS);
-
-    expect(await link.receivedByPeer()).toEqual(['chat-1', 'chat-2', 'chat-4', 'chat-5']);
-}
-
-/**
- * chat-7 reveals chat-3 to chat-6 missing as one range, and then only chat-5 arrives: two gaps are left in the range,
- * one below each held copy. Both are given up.
- */
-export async function expectTrackToMovePastBothGapsOfOneRange(link: LossyLink): Promise<void> {
-    await link.send(1);
-    await link.send(2);
-    await expect.poll(link.receivedByPeer, { timeout: 4_000, interval: 50 }).toEqual(['chat-1', 'chat-2']);
-    for (const seq of [3, 4, 5, 6, 7]) {
-        await link.send(seq);
-    }
-    await link.deliverLost('chat-5');
-    await link.run(GAP_END_WAIT_MS);
-
-    expect(await link.receivedByPeer()).toEqual(['chat-1', 'chat-2', 'chat-5', 'chat-7']);
+    expect(await link.receivedByPeer()).toEqual(['chat-1', 'chat-2']);
 }
 
 /**
@@ -90,9 +52,10 @@ export async function expectLateAwaitedSendBelowReplacedOnesToArrive(link: Lossy
 }
 
 /**
- * No frame is lost: after chat-1 the origin's socket closes, chat-2 to chat-35 are admitted as above while it is closed,
- * and it opens within chat-2's lifetime. The carrier then writes the two sends still live. Each is retried on its own
- * timer, so either may be written first; here chat-35 is.
+ * No frame is lost, and the origin stays in the room: after chat-1 its socket closes, chat-2 to chat-35 are admitted as
+ * above while it is closed, and it opens within chat-2's lifetime. The carrier then writes the two sends still live.
+ * Each is retried on its own timer, so either may be written first; here chat-35 is. A server that took the origin out
+ * of the room at the close refuses what it writes before it is back (`membership-fenced`); that is not shown here.
  */
 export async function expectAwaitedSendOfOutageToArrive(link: LossyLink): Promise<void> {
     await link.send(1);
