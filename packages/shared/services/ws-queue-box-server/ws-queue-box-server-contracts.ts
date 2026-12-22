@@ -61,6 +61,7 @@ export interface WsServerLiveSendInputDto {
     /** Rechecked at the final send for every fixed, scoped cluster notice audience. */
     readonly recipientScope?: StateScope;
     readonly recipientPrincipalId?: string;
+    readonly scratchTargetConnections?: Readonly<Record<string, { readonly generationId: string; readonly order: number; }>>;
     /** Broad notices still require a current authenticated connection, without inventing a scope. */
     readonly requireAuthenticatedRecipient?: boolean;
     /**

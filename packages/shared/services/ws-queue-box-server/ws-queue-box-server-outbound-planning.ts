@@ -117,6 +117,7 @@ export namespace WsQueueBoxServerOutboundPlanning {
         readonly audienceJudged: boolean;
         readonly recipientScope?: StateScope;
         readonly principalTargetId?: string;
+        readonly scratchTargetConnections?: Readonly<Record<string, { readonly generationId: string; readonly order: number; }>>;
         readonly sessionInvalidation?: ALSessionInvalidationAuthority;
         readonly accountView?: ALAccountViewAuthority;
         readonly referenceKey?: Key;
@@ -442,7 +443,8 @@ function toCapturedAuthority(
         ...(request.accountView === undefined ? {} : { accountView: request.accountView }),
         ...(request.sessionInvalidation === undefined ? {} : { sessionInvalidation: request.sessionInvalidation }),
         ...(request.recipientScope === undefined ? {} : { recipientScope: request.recipientScope }),
-        ...(request.principalTargetId === undefined ? {} : { principalTargetId: request.principalTargetId })
+        ...(request.principalTargetId === undefined ? {} : { principalTargetId: request.principalTargetId }),
+        ...(request.scratchTargetConnections === undefined ? {} : { scratchTargetConnections: request.scratchTargetConnections })
     };
 }
 

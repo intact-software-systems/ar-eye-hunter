@@ -10,6 +10,9 @@ import type {
 } from './ws-queue-box-server-contracts.ts';
 import type { WsQueueBoxServerTargetResolution } from './ws-queue-box-server-target-resolution.ts';
 
+/** SCRATCH: the D1136 (a) compare under test. */
+export const scratchConnectionCompare: { mode: 'off' | 'equality' | 'older-than'; refused: string[]; } = { mode: 'off', refused: [] };
+
 export namespace WsQueueBoxServerRecipientSelection {
     export interface Dependencies {
         readonly socket: JsonWebSocketServer;
@@ -55,6 +58,9 @@ export class WsQueueBoxServerRecipientSelection {
             if (admitted !== undefined && !admitted.has(recipient.peerId)) {
                 return false;
             }
+            if (this.isScratchRefused(recipient, input)) {
+                return false;
+            }
             if (captured === undefined) {
                 return true;
             }
@@ -71,6 +77,21 @@ export class WsQueueBoxServerRecipientSelection {
             : admittedRecipients.filter((recipient) =>
                 requiredScope !== null && this.isCurrentAuthorized(recipient, requiredScope, recipientPrincipalId)
             );
+    }
+
+    private isScratchRefused(recipient: WsServerResolvedRecipient, input: WsServerLiveSendInputDto): boolean {
+        const named = input.scratchTargetConnections?.[recipient.peerId];
+        const socket = this.#socket.connections.get(recipient.connectionId);
+        if (scratchConnectionCompare.mode === 'off' || named === undefined || socket === undefined) {
+            return false;
+        }
+        const refused = scratchConnectionCompare.mode === 'equality'
+            ? socket.generationId !== named.generationId
+            : socket.generationStartedAtEpochMs < named.order;
+        if (refused) {
+            scratchConnectionCompare.refused.push(`${recipient.peerId}:row=${named.generationId}:socket=${socket.generationId}`);
+        }
+        return refused;
     }
 
     /** A subscriber cannot reject the publisher's completed NOTIFY. Reopening repairs from canonical state. */

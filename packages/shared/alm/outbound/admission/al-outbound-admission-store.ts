@@ -189,6 +189,7 @@ export interface ALOutboundPlanningAuthority {
     readonly admittedConnectionGenerationIds: Readonly<Record<string, string>> | undefined;
     readonly recipientScope: StateScope | undefined;
     readonly principalTargetId: string | undefined;
+    readonly scratchTargetConnections?: Readonly<Record<string, { readonly generationId: string; readonly order: number; }>>;
     readonly referenceKey: Key | undefined;
 }
 

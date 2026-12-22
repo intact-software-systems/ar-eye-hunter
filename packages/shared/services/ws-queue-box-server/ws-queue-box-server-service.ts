@@ -715,6 +715,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             audienceJudged: authority?.audienceJudged === true,
             recipientScope: authority?.recipientScope,
             principalTargetId: authority?.principalTargetId,
+            scratchTargetConnections: authority?.scratchTargetConnections,
             sessionInvalidation: authority?.sessionInvalidation,
             accountView: authority?.accountView,
             referenceKey: authority?.referenceKey

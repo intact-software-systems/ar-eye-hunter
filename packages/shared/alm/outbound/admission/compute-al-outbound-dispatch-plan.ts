@@ -35,6 +35,7 @@ export function computeALOutboundDispatchPlan<TPrepared>(
             admittedConnectionGenerationIds: stored?.policy.admittedConnectionGenerationIds,
             recipientScope: authority.recipientScope,
             principalTargetId: authority.principalTargetId,
+            scratchTargetConnections: authority.scratchTargetConnections,
             sessionInvalidation: authority.sessionInvalidation,
             accountView: authority.accountView,
             referenceKey: stored ? stored.reference.key : outgoing.observedCanonicalEntry?.key

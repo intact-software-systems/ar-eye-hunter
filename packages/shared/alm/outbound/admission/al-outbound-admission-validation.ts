@@ -96,6 +96,7 @@ export interface ALOutboundCapturedPolicy {
     readonly admittedConnectionGenerationIds?: Readonly<Record<string, string>>;
     /** On the origin's logically receipted RTC row: the first key record a plan stated, by keyed counted recipient; never replaced. */
     readonly receiptProofKeys?: ALReceiptProofKeys;
+    readonly scratchTargetConnections?: Readonly<Record<string, { readonly generationId: string; readonly order: number; }>>;
     readonly recipientScope?: StateScope;
     readonly principalTargetId?: string;
     readonly sessionInvalidation?: ALSessionInvalidationAuthority;
@@ -124,7 +125,8 @@ export function captureALOutboundPolicy<TPrepared>(plan: ALOutboundDispatchPlan<
         ...(plan.recipientScope === undefined
             ? {}
             : { recipientScope: decodeALOutboundRecipientScope(plan.recipientScope) }),
-        ...(plan.principalTargetId === undefined ? {} : { principalTargetId: plan.principalTargetId })
+        ...(plan.principalTargetId === undefined ? {} : { principalTargetId: plan.principalTargetId }),
+        ...(plan.scratchTargetConnections === undefined ? {} : { scratchTargetConnections: plan.scratchTargetConnections })
     };
 }
 
@@ -180,6 +182,7 @@ export function applyALOutboundCapturedPolicy<TPrepared>(
         admittedConnectionGenerationIds: policy.admittedConnectionGenerationIds,
         recipientScope: policy.recipientScope,
         principalTargetId: policy.principalTargetId,
+        scratchTargetConnections: policy.scratchTargetConnections,
         sessionInvalidation: policy.sessionInvalidation,
         accountView: policy.accountView
     };
@@ -247,6 +250,7 @@ export function decodeALOutboundCapturedPolicy(value: unknown): ALOutboundCaptur
         'receiptProofKeys',
         'recipientScope',
         'principalTargetId',
+        'scratchTargetConnections',
         'sessionInvalidation',
         'accountView'
     ]);
