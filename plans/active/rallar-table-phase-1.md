@@ -35,7 +35,7 @@ Paths below are relative to [apps/rallar-table](../../apps/rallar-table/).
 | Current evidence | Implementation direction |
 | --- | --- |
 | `src/table-match.ts` takes `TableRules<P,A>` with id, version, initial, apply and describe. `playTurn` accepts the returned position's side. | Keep this contract. A position supplies its next side and optional result. No turn-parity assumptions. Keep history as action notation unless context is needed. |
-| `src/catalogue.ts` lazy-loads setup, help and friend views. The selected entry follows room creation and the lobby checks the joined room name. | Keep stable IDs aligned between rules, invitation and topic. Check rules version compatibility before play. |
+| `src/catalogue.ts` lazy-loads setup, help and friend views. The selected entry follows room creation and the lobby checks the joined room’s game ID. | Keep stable IDs aligned between rules, invitation and topic. Check rules version compatibility before play. |
 | `src/game-setup.tsx` and `src/computer-match.tsx` share setup, worker lifetime, retry, cancellation and seat selection. | Pass the board, colours, rules and worker factory. Keep move generation, evaluation and the static worker import in each feature. |
 | `src/game-table.tsx` renders the player strip. The game ID scopes seat markers. | Keep geometry and materials with the feature, as in Morris. Leave piece types and point names out of shared controls. |
 | `src/online/online-match.tsx` takes a board, colours, rules and decoders. `tests/placement.ts` exercises a numeric action. | Use OnlineMatch and the existing authority, acknowledgements, retries and snapshots. Extend the shared UI only where two games need the same behavior. |

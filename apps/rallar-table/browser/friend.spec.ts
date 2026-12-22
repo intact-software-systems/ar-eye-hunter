@@ -6,6 +6,8 @@ import {
     type Page
 } from '@playwright/test';
 
+import type { Invitation } from '../src/table-room.ts';
+
 async function register(page: Page) {
     await page.getByLabel('Username').fill('table' + randomUUID().replaceAll('-', '').slice(0, 12));
     await page.getByLabel('Password').fill(randomUUID() + 'Ab7!');
@@ -30,7 +32,7 @@ async function readBoard(page: Page) {
 
 const opening = [['a3', 'b4'], ['b6', 'a5'], ['b2', 'a3'], ['a7', 'b6'], ['b4', 'c5']];
 
-async function createInvitation(host: Page, title: RegExp) {
+async function createInvitation(host: Page, title: RegExp): Promise<Invitation> {
     await host.goto('/');
     await host.getByRole('button', { name: title }).click();
     await host.getByRole('button', { name: 'Friend' }).click();
@@ -44,7 +46,7 @@ async function createInvitation(host: Page, title: RegExp) {
     return { link, code };
 }
 
-async function startTable(host: Page, guest: Page, title = /Checkers/) {
+async function startTable(host: Page, guest: Page, title = /Checkers/): Promise<Invitation> {
     const { link, code } = await createInvitation(host, title);
     await host.getByRole('button', { name: 'Ready' }).click();
     await guest.goto(link);
@@ -305,7 +307,12 @@ test('two Morris players capture, reconnect, fly, finish and swap sides', async 
 test('an edited game in a table link is rejected and the original link still works', async ({ browser }) => {
     const host = await browser.newPage();
     const guest = await browser.newPage();
-    const { link, code } = await createInvitation(host, /Morris/);
+    const [creation, { link, code }] = await Promise.all([
+        host.waitForResponse('**/groups/requests/*'),
+        createInvitation(host, /Morris/)
+    ]);
+    const { group } = await creation.json();
+    expect(group.metadata.gameId).toBe('nine-mens-morris');
     const edited = new URL(link);
     edited.searchParams.set('game', 'checkers');
 

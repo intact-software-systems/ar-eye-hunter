@@ -1,4 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
 import type { Position } from '../src/checkers/checkers.ts';
 import type { SearchRequest } from '../src/computer-match.tsx';
@@ -59,9 +63,9 @@ test('touch play and leaving during computer search', async ({ browser }) => {
 });
 
 for (
-    const { game, scene, level, choices } of [
-        { game: 'Checkers', scene: 'checkers', level: 'Easy', choices: 4 },
-        { game: 'Nine Men’s Morris', scene: 'morris', level: 'Medium', choices: 24 }
+    const { game, scene, level, choices, opening, pieces } of [
+        { game: 'Checkers', scene: 'checkers', level: 'Easy', choices: 4, opening: ['a3', 'b4'], pieces: 24 },
+        { game: 'Nine Men’s Morris', scene: 'morris', level: 'Medium', choices: 24, opening: ['a7'], pieces: 2 }
     ]
 ) {
     test('finish ' + game + ' with only the accessible board', async ({ page }) => {
@@ -75,6 +79,13 @@ for (
         const result = page.getByRole('button', { name: 'Rematch' });
         await expect(page.locator('canvas')).toBeHidden();
         await expect(available).toHaveCount(choices);
+        const board = page.getByRole('group', { name: game + ' board' });
+        for (const point of opening) {
+            await board.getByRole('button', { name: new RegExp('^' + point + ' ') }).click();
+        }
+        await expect(page.getByRole('listitem')).toHaveCount(2);
+        await expect(board.locator('button i:visible')).toHaveCount(pieces);
+
         for (let step = 0; step < 500; step++) {
             await expect(available.first().or(result)).toBeVisible();
             if (await result.isVisible()) {
