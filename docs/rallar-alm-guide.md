@@ -398,9 +398,11 @@ These ship as preview, the first four by the ruling of 2026-11-27:
   sends one;
 - the durability tiers `local-outbox`, which stores the sender's copy before the send leaves, and
   `local-inbox`, which stores the receiver's copy too, by the rulings of 2026-12-22 ("Preview, find
-  the cause (Recommended)", "Preview too (Recommended)"). No game uses either. In a trial with Relic
-  Hunters' commands on `local-outbox`, two browsers drawing in software, storing a command took over
-  8 s and the command expired; the cause is not known yet. The conformance lane covers them in
+  the cause (Recommended)", "Preview too (Recommended)"). No game uses either. Admitting such a send
+  waits for a chain of IndexedDB results, and the page receives them only between its frames, so
+  admission grows with the page's frame time. In Relic Hunters without a GPU, at about 0.4 s a frame,
+  it took 6 to 12 s and the commands expired; with the scene not drawing, 9 to 136 ms (D1169). It has
+  not been measured with a GPU. The conformance lane covers them in
   `delivery-reload`, `durable-takeover`, `durable-opt-in` (smoke) and `storage-unavailable`.
 
 Each is promoted to 1.0 on its own, "when each has a consumer, hosted evidence and its open items

@@ -7713,7 +7713,17 @@ option texts were the drafted options with their costs. The shortened wording sh
   two-player case failed 4 of 4, where it passed 3 of 3 on `local-checkpoint`; the mid-round joiner
   case failed 2 of 2, where it passed 1 of 1. Admission took 8.5 s and 8.8 s in the two commands
   logged, against 35 to 499 ms in 14 on `local-checkpoint`, and both commands expired at their 30 s
-  deadline. The cause, and the time on a machine with a GPU, are not known.
+  deadline. The cause, and the time on a machine with a GPU, were not known.
+- Found by the investigation, 2026-12-22, evidence only: the time is the page's main thread, blocked
+  about 0.4 s a frame by the scene's software drawing (a synchronous read-back of the WebGL canvas).
+  An admission waits for a chain of IndexedDB results that can arrive only between frames. Same
+  machine, WS carrier admission on the page's own clock: 6.3 to 11.6 s with both pages drawing (11
+  sends, all expired); 9 to 136 ms with neither drawing and 19 to 92 ms at 1/16 resolution (9 sends
+  each, all acknowledged); 11 to 131 ms with only the other page drawing, which rules out general
+  machine load. `local-inbox` behaves as `local-outbox`: 7.5 to 10.9 s, 6 of 6 expired. IndexedDB
+  itself took about 1 ms a transaction, and no lock, retry or lease wait was seen. The evidence times
+  above come from two bounds of the server clock and read up to about 0.5 s too long. Not established:
+  the time with a GPU, and why 8 of the 11 expired commands never got a send attempt.
 - Code and tests: none. The guide is [`docs/rallar-alm-guide.md`](../../rallar-alm-guide.md); the
   limits page follows once #1240 has merged.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
