@@ -1,11 +1,11 @@
 import type { ALNackReason } from '../../../al-contracts/al-control.ts';
 import {
     requireOptionalPersistedALNonEmptyString,
-    requireOptionalPersistedALStringArray,
     requireOptionalPersistedALUniqueStringArray,
     requirePersistedALBoolean,
     requirePersistedALNonEmptyString,
     requirePersistedALSafeInteger,
+    type PersistedALRecord,
     type PersistedALValue
 } from '../../../al-contracts/al-message-persistence/persisted-al-value-validation.ts';
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
@@ -101,9 +101,7 @@ export interface ALOutboundCapturedPolicy {
     readonly admittedConnectionGenerationIds?: Readonly<Record<string, string>>;
     /**
      * The connection the producer admitted for each audience session, keyed within the admitted audience; absent when
-     * the producer named none. `generationVersion` is the client session's connect counter,
-     * `ClientSession.generationVersion` in `packages/shared/api/client-types.ts`: a safe integer of at least 1 where
-     * larger is newer. It is not `GroupPresenceSession.generationVersion`, which is a connect timestamp.
+     * the producer named none.
      */
     readonly admittedConnections?: Readonly<Record<string, ALOutboundAdmittedConnection>>;
     /** On the origin's logically receipted RTC row: the first key record a plan stated, by keyed counted recipient; never replaced. */
@@ -128,6 +126,7 @@ export function captureALOutboundPolicy<TPrepared>(plan: ALOutboundDispatchPlan<
         ...(plan.admittedConnectionGenerationIds === undefined
             ? {}
             : { admittedConnectionGenerationIds: plan.admittedConnectionGenerationIds }),
+        ...(plan.admittedConnections === undefined ? {} : { admittedConnections: plan.admittedConnections }),
         ...(plan.receiptProofKeys === undefined ? {} : { receiptProofKeys: plan.receiptProofKeys }),
         ...(plan.accountView === undefined ? {} : { accountView: decodeALAccountViewAuthority(plan.accountView) }),
         ...(plan.sessionInvalidation === undefined
@@ -190,6 +189,7 @@ export function applyALOutboundCapturedPolicy<TPrepared>(
         fallbackCarrier: policy.fallbackCarrier ?? undefined,
         admittedAudience: policy.admittedAudience,
         admittedConnectionGenerationIds: policy.admittedConnectionGenerationIds,
+        admittedConnections: policy.admittedConnections,
         recipientScope: policy.recipientScope,
         principalTargetId: policy.principalTargetId,
         sessionInvalidation: policy.sessionInvalidation,
@@ -264,14 +264,7 @@ export function decodeALOutboundCapturedPolicy(value: unknown): ALOutboundCaptur
         'accountView'
     ]);
     if (policy.accountView !== undefined) {
-        decodeALAccountViewAuthority(policy.accountView);
-        if (
-            policy.recipientScope !== undefined || policy.principalTargetId !== undefined ||
-            policy.sessionInvalidation !== undefined || policy.admittedAudience !== undefined ||
-            policy.admittedConnectionGenerationIds !== undefined || policy.admittedConnections !== undefined
-        ) {
-            throw new TypeError('Account-view authority cannot carry scoped, session or frozen audience authority');
-        }
+        decodeALOutboundCapturedAccountView(policy);
     }
     if (policy.mintsSequence !== undefined && policy.mintsSequence !== true) {
         throw new TypeError('Captured sequence minting is invalid');
@@ -283,16 +276,7 @@ export function decodeALOutboundCapturedPolicy(value: unknown): ALOutboundCaptur
         }
     }
     requireOptionalPersistedALUniqueStringArray(policy.recordsSentPositions, 'captured recorded recipients');
-    requireOptionalPersistedALUniqueStringArray(policy.admittedAudience, 'captured admitted audience');
-    if (policy.admittedConnectionGenerationIds !== undefined) {
-        decodeALOutboundCapturedConnectionGenerations(policy.admittedConnectionGenerationIds, policy.admittedAudience);
-    }
-    if (policy.admittedConnections !== undefined) {
-        decodeALOutboundAdmittedConnections(
-            policy.admittedConnections,
-            requireOptionalPersistedALStringArray(policy.admittedAudience, 'captured admitted audience')
-        );
-    }
+    decodeALOutboundCapturedFrozenAudience(policy);
     if (policy.receiptProofKeys !== undefined) {
         decodeALOutboundCapturedReceiptProofKeys(policy.receiptProofKeys);
     }
@@ -320,14 +304,40 @@ export function decodeALOutboundCapturedPolicy(value: unknown): ALOutboundCaptur
     return value as ALOutboundCapturedPolicy;
 }
 
+/** Account-view authority stands alone, beside no scoped, session or frozen audience authority. */
+function decodeALOutboundCapturedAccountView(policy: PersistedALRecord): void {
+    decodeALAccountViewAuthority(policy.accountView);
+    if (
+        policy.recipientScope !== undefined || policy.principalTargetId !== undefined ||
+        policy.sessionInvalidation !== undefined || policy.admittedAudience !== undefined ||
+        policy.admittedConnectionGenerationIds !== undefined || policy.admittedConnections !== undefined
+    ) {
+        throw new TypeError('Account-view authority cannot carry scoped, session or frozen audience authority');
+    }
+}
+
+/** The audience a captured policy froze, and the generations and connections it records within that audience alone. */
+function decodeALOutboundCapturedFrozenAudience(policy: PersistedALRecord): void {
+    const admittedAudience = requireOptionalPersistedALUniqueStringArray(
+        policy.admittedAudience,
+        'captured admitted audience'
+    );
+    if (policy.admittedConnectionGenerationIds !== undefined) {
+        decodeALOutboundCapturedConnectionGenerations(policy.admittedConnectionGenerationIds, admittedAudience);
+    }
+    if (policy.admittedConnections !== undefined) {
+        decodeALOutboundAdmittedConnections(policy.admittedConnections, admittedAudience);
+    }
+}
+
 function decodeALOutboundCapturedConnectionGenerations(
     value: PersistedALValue,
-    admittedAudience: PersistedALValue | undefined
+    admittedAudience: readonly string[] | undefined
 ): void {
-    if (!Array.isArray(admittedAudience)) {
+    if (admittedAudience === undefined) {
         throw new TypeError('Captured connection generations require a frozen audience');
     }
-    const generations = decodeALAdmissionRecord(value, [], admittedAudience as readonly string[]);
+    const generations = decodeALAdmissionRecord(value, [], admittedAudience);
     for (const generation of Object.values(generations)) {
         requirePersistedALNonEmptyString(generation, 'captured connection generation');
     }

@@ -41,6 +41,7 @@ import type {
     ALOutboundPreparedMessageDecoder
 } from './admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from './admission/al-outbound-admission-validation.ts';
+import type { ALOutboundAdmittedConnection } from './admission/al-outbound-admitted-connections.ts';
 import type { ALAccountViewAuthority } from './admission/al-outbound-scope-authority.ts';
 import type { ALSessionInvalidationAuthority } from './admission/al-session-invalidation-authority.ts';
 import type { ALOutboundCommitConflictCount } from './admission/commit-fences/al-outbound-commit-conflicts.ts';
@@ -86,6 +87,8 @@ export interface ALOutboundDequeueAuthority {
     readonly audienceJudged: boolean;
     readonly recipientScope: StateScope | undefined;
     readonly principalTargetId?: string;
+    /** The connections a producer's proof admitted `admittedAudience` on; absent when it named none. */
+    readonly admittedConnections?: Readonly<Record<string, ALOutboundAdmittedConnection>>;
 }
 
 /**
@@ -268,6 +271,8 @@ export interface ALOutboundDispatchPlan<TPrepared> {
     readonly admittedAudience?: readonly string[];
     /** On a granted topic's row, the connection generation each admitted session's subscription asserted at route. */
     readonly admittedConnectionGenerationIds?: Readonly<Record<string, string>>;
+    /** The connection the producer admitted each audience session on; absent when it named none. */
+    readonly admittedConnections?: Readonly<Record<string, ALOutboundAdmittedConnection>>;
     /** The registered key of each keyed counted recipient of the origin's own logically receipted RTC send; absent: none is known yet. */
     readonly receiptProofKeys?: ALReceiptProofKeys;
     readonly recipientScope?: StateScope;

@@ -35,6 +35,19 @@ import { validateWsOutboxProvenance } from './validate-ws-outbox-provenance.ts';
 
 export const WS_OUTBOX_PROVENANCE_NAMESPACE = 'ws-outbox-provenance';
 
+/** Every stored proof names exactly these fields, and `admittedConnections` beside them when its producer named any. */
+const WS_OUTBOX_PROVENANCE_REQUIRED_FIELDS = [
+    'version',
+    'producerKind',
+    'queueKey',
+    'typeId',
+    'messageId',
+    'senderId',
+    'expiresAtMs',
+    'target',
+    'digest'
+] as const;
+
 export interface WsOutboxProvenance {
     readonly version: 1;
     readonly producerKind:
@@ -182,7 +195,10 @@ export class WsOutboxProvenanceReader {
     async readProducerProvenance(message: ALMessage, entry: ResourceEntry): Promise<WsOutboxProducerAuthority> {
         const proof = await this.readVerifiedProvenance(message, entry);
         if (proof.target.kind !== 'scoped-account-view') {
-            return toProducerAuthority(proof.target, message);
+            const authority = toProducerAuthority(proof.target, message);
+            return proof.admittedConnections === undefined
+                ? authority
+                : { ...authority, admittedConnections: proof.admittedConnections };
         }
         const admittedAudience = await this.dependencies.readPrincipalSessionIds(proof.target.principalRef) ?? [];
         return {
@@ -302,18 +318,6 @@ export function computeWsOutboxProvenanceDigest(
     });
 }
 
-const WS_OUTBOX_PROVENANCE_REQUIRED_FIELDS = [
-    'version',
-    'producerKind',
-    'queueKey',
-    'typeId',
-    'messageId',
-    'senderId',
-    'expiresAtMs',
-    'target',
-    'digest'
-];
-
 export function decodeWsOutboxProvenance(value: unknown): WsOutboxProvenance {
     const proof = decodeALAdmissionRecord(value, WS_OUTBOX_PROVENANCE_REQUIRED_FIELDS, ['admittedConnections']);
     if (
@@ -340,9 +344,11 @@ export function decodeWsOutboxProvenance(value: unknown): WsOutboxProvenance {
         senderId: decodeALAdmissionString(proof.senderId),
         expiresAtMs: decodeALAdmissionNumber(proof.expiresAtMs),
         target,
-        ...('admittedConnections' in proof
-            ? { admittedConnections: decodeALOutboundAdmittedConnections(proof.admittedConnections, admittedAudience) }
-            : {}),
+        ...(proof.admittedConnections === undefined
+            ? {}
+            : {
+                admittedConnections: decodeALOutboundAdmittedConnections(proof.admittedConnections, admittedAudience)
+            }),
         digest
     };
 }

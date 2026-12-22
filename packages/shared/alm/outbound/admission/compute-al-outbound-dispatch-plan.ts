@@ -33,6 +33,7 @@ export function computeALOutboundDispatchPlan<TPrepared>(
             admittedAudience: toAttemptAudience(authority.admittedAudience, rechecked?.admittedAudience),
             audienceJudged: rechecked?.audienceJudged === true,
             admittedConnectionGenerationIds: stored?.policy.admittedConnectionGenerationIds,
+            admittedConnections: authority.admittedConnections,
             recipientScope: authority.recipientScope,
             principalTargetId: authority.principalTargetId,
             sessionInvalidation: authority.sessionInvalidation,

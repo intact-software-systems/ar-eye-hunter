@@ -455,6 +455,7 @@ function toALOutboundRetainedDispatchPlan<TPrepared>(
         recordsSentPositions: pending.policy.recordsSentPositions,
         admittedAudience: pending.policy.admittedAudience,
         admittedConnectionGenerationIds: pending.policy.admittedConnectionGenerationIds,
+        admittedConnections: pending.policy.admittedConnections,
         receiptProofKeys: pending.policy.receiptProofKeys,
         recipientScope: pending.policy.recipientScope,
         principalTargetId: pending.policy.principalTargetId,
@@ -463,9 +464,7 @@ function toALOutboundRetainedDispatchPlan<TPrepared>(
     } satisfies
         & ALOutboundDispatchPlan<TPrepared>
         & {
-            // `admittedConnections` is read from a stored policy only: no plan carries it until a release writes it.
-            [Field in Exclude<keyof ALOutboundCapturedPolicy, 'persist' | 'admittedConnections'>]:
-                ALOutboundDispatchPlan<TPrepared>[Field];
+            [Field in Exclude<keyof ALOutboundCapturedPolicy, 'persist'>]: ALOutboundDispatchPlan<TPrepared>[Field];
         };
 }
 

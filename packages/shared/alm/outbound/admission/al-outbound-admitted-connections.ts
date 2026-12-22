@@ -35,6 +35,19 @@ export function decodeALOutboundAdmittedConnections(
     );
 }
 
+/**
+ * The admitted connections an audience narrowed after admission still names, as the field its holder carries: no field
+ * once the audience keeps none of the named sessions, as a holder stores no record that names no session.
+ */
+export function toALOutboundAdmittedConnectionsWithin(
+    connections: Readonly<Record<string, ALOutboundAdmittedConnection>> | undefined,
+    audience: readonly string[] | undefined
+): { readonly admittedConnections?: Readonly<Record<string, ALOutboundAdmittedConnection>>; } {
+    const sessionIds = new Set(audience);
+    const kept = Object.entries(connections ?? {}).filter(([sessionId]) => sessionIds.has(sessionId));
+    return kept.length === 0 ? {} : { admittedConnections: Object.fromEntries(kept) };
+}
+
 function decodeALOutboundAdmittedConnection(value: unknown): ALOutboundAdmittedConnection {
     const connection = decodeALAdmissionRecord(value, ['generationId', 'generationVersion']);
     const generationVersion = decodeALAdmissionNumber(connection.generationVersion);

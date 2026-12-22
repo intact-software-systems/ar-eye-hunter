@@ -418,14 +418,19 @@ describe('admitted connections of a WS producer proof', () => {
         expect(new Set(digests).size).toBe(4);
     });
 
-    it('reads a stored proof carrying admitted connections as the same producer authority as one without', async () => {
+    it('reads a stored proof carrying admitted connections as a producer authority that carries them', async () => {
         const fixture = await createFixture(['peer']);
         const withoutConnections = await fixture.reader.readProducerProvenance(fixture.message, fixture.entry);
-        const candidate = { ...fixture.proof, admittedConnections: { peer: peerConnection } };
+        const admittedConnections = { peer: peerConnection };
+        const candidate = { ...fixture.proof, admittedConnections };
         await storeProof(fixture, { ...candidate, digest: computeWsOutboxProvenanceDigest(fixture.entry, candidate) });
 
-        expect(await fixture.reader.readProducerProvenance(fixture.message, fixture.entry)).toEqual(withoutConnections);
-        expect(withoutConnections).toEqual({ admittedAudience: ['peer'], recipientScope: { applicationId: 'app', workspaceId: 'workspace' } });
+        expect(await fixture.reader.readProducerProvenance(fixture.message, fixture.entry))
+            .toStrictEqual({ ...withoutConnections, admittedConnections });
+        expect(withoutConnections).toStrictEqual({
+            admittedAudience: ['peer'],
+            recipientScope: { applicationId: 'app', workspaceId: 'workspace' }
+        });
     });
 
     it.each([

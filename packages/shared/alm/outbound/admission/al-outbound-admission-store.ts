@@ -86,6 +86,7 @@ import {
 } from './al-outbound-admission-mutations.ts';
 import { ALOutboundAdmissionReads } from './al-outbound-admission-reads.ts';
 import type { ALOutboundCapturedPolicy, ALStoredOutboundMessage } from './al-outbound-admission-validation.ts';
+import type { ALOutboundAdmittedConnection } from './al-outbound-admitted-connections.ts';
 import {
     readALOutboundCanonicalFactSlots,
     readALOutboundCanonicalWrites,
@@ -187,6 +188,8 @@ export interface ALOutboundPlanningAuthority {
     readonly audienceJudged: boolean;
     /** The captured generations of a granted topic's row; undefined for every other row. */
     readonly admittedConnectionGenerationIds: Readonly<Record<string, string>> | undefined;
+    /** The connections the producer admitted the audience on; absent when it named none. */
+    readonly admittedConnections?: Readonly<Record<string, ALOutboundAdmittedConnection>>;
     readonly recipientScope: StateScope | undefined;
     readonly principalTargetId: string | undefined;
     readonly referenceKey: Key | undefined;

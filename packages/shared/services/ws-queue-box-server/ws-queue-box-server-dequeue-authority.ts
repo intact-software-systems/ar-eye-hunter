@@ -3,6 +3,10 @@ import { resolveALFrozenRecipientsOutsideAudience } from '../../al-contracts/al-
 import { ALAdmissionCorruptionError } from '../../alm/al-admission-decoder.ts';
 import type { ALOutboundAdmissionStore } from '../../alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
+import {
+    toALOutboundAdmittedConnectionsWithin,
+    type ALOutboundAdmittedConnection
+} from '../../alm/outbound/admission/al-outbound-admitted-connections.ts';
 import type { ALOutboundDequeueAuthority } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import { EnqueuedType } from '../../api/api-config.ts';
 import type { StateScope } from '../../api/state-types.ts';
@@ -18,57 +22,63 @@ import type { WsCapturedPresence, WsCapturedRecipientEligibilityFilters } from '
 import type { WsQueueBoxServerPreparedMessage } from './ws-queue-box-server-outbound-planning.ts';
 import type { WsQueueBoxServerTargetResolution } from './ws-queue-box-server-target-resolution.ts';
 
-/** Auth invalidation is a separate session-global authority from ordinary scoped delivery. */
+/**
+ * Auth invalidation is a separate session-global authority from ordinary scoped delivery. `admittedConnections` are
+ * the connections the proof admitted its frozen audience on; absent when it named none.
+ */
 export type WsOutboxProducerAuthority =
-    | {
-        readonly admittedAudience: undefined;
-        readonly recipientScope: undefined;
-        readonly accountView: NonNullable<ALOutboundDequeueAuthority['accountView']>;
-        readonly sessionInvalidation?: never;
-        readonly principalTargetId?: never;
-        readonly broadWorld?: never;
-    }
-    | {
-        readonly admittedAudience: readonly string[];
-        readonly recipientScope: StateScope;
-        readonly sessionInvalidation?: never;
-        readonly principalTargetId?: never;
-        readonly broadWorld?: never;
-        readonly accountView?: never;
-    }
-    | {
-        readonly admittedAudience: readonly string[];
-        readonly recipientScope: StateScope;
-        readonly sessionInvalidation?: never;
-        readonly principalTargetId: string;
-        readonly broadWorld?: never;
-        readonly accountView?: never;
-    }
-    | {
-        readonly admittedAudience: undefined;
-        readonly recipientScope: StateScope;
-        readonly sessionInvalidation?: never;
-        readonly principalTargetId?: never;
-        readonly broadWorld: true;
-        readonly accountView?: never;
-    }
-    | {
-        /** A direct room broadcast: its wire groupRef scopes it. */
-        readonly admittedAudience: readonly string[];
-        readonly recipientScope: undefined;
-        readonly sessionInvalidation?: never;
-        readonly principalTargetId?: never;
-        readonly broadWorld?: never;
-        readonly accountView?: never;
-    }
-    | {
-        readonly admittedAudience: readonly string[];
-        readonly recipientScope: undefined;
-        readonly sessionInvalidation: NonNullable<ALOutboundDequeueAuthority['sessionInvalidation']>;
-        readonly principalTargetId?: never;
-        readonly broadWorld?: never;
-        readonly accountView?: never;
-    };
+    & { readonly admittedConnections?: Readonly<Record<string, ALOutboundAdmittedConnection>>; }
+    & (
+        | {
+            readonly admittedAudience: undefined;
+            readonly recipientScope: undefined;
+            readonly accountView: NonNullable<ALOutboundDequeueAuthority['accountView']>;
+            readonly sessionInvalidation?: never;
+            readonly principalTargetId?: never;
+            readonly broadWorld?: never;
+        }
+        | {
+            readonly admittedAudience: readonly string[];
+            readonly recipientScope: StateScope;
+            readonly sessionInvalidation?: never;
+            readonly principalTargetId?: never;
+            readonly broadWorld?: never;
+            readonly accountView?: never;
+        }
+        | {
+            readonly admittedAudience: readonly string[];
+            readonly recipientScope: StateScope;
+            readonly sessionInvalidation?: never;
+            readonly principalTargetId: string;
+            readonly broadWorld?: never;
+            readonly accountView?: never;
+        }
+        | {
+            readonly admittedAudience: undefined;
+            readonly recipientScope: StateScope;
+            readonly sessionInvalidation?: never;
+            readonly principalTargetId?: never;
+            readonly broadWorld: true;
+            readonly accountView?: never;
+        }
+        | {
+            /** A direct room broadcast: its wire groupRef scopes it. */
+            readonly admittedAudience: readonly string[];
+            readonly recipientScope: undefined;
+            readonly sessionInvalidation?: never;
+            readonly principalTargetId?: never;
+            readonly broadWorld?: never;
+            readonly accountView?: never;
+        }
+        | {
+            readonly admittedAudience: readonly string[];
+            readonly recipientScope: undefined;
+            readonly sessionInvalidation: NonNullable<ALOutboundDequeueAuthority['sessionInvalidation']>;
+            readonly principalTargetId?: never;
+            readonly broadWorld?: never;
+            readonly accountView?: never;
+        }
+    );
 
 export type WsOutboxProducerProvenanceReader = (
     message: ALMessage,
@@ -158,9 +168,16 @@ export class WsQueueBoxServerDequeueAuthority {
         if (validateWsQueueBoxServerProducerAuthority(message, authority, entry.key).length > 0) {
             throw toDequeueCorruption(entry, 'Producer authority differs from final WS target');
         }
-        const audience = await this.readCurrentAudience(message, authority, 'durable');
+        const { admittedConnections, ...target } = authority;
+        const audience = await this.readCurrentAudience(message, target, 'durable');
         return {
-            authority: { ...authority, admittedAudience: audience.eligible, audienceJudged: audience.judged },
+            authority: {
+                ...target,
+                admittedAudience: audience.eligible,
+                audienceJudged: audience.judged,
+                // The captured policy keeps the audience the re-check narrowed, and connections only within it.
+                ...toALOutboundAdmittedConnectionsWithin(admittedConnections, audience.eligible)
+            },
             dropped: audience.dropped
         };
     }
