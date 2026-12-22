@@ -597,7 +597,8 @@ every session the page opens. The event's `data` is the event itself:
   replay the batch runs again appears once per run, up to three times, with
   `run` 2 and 3 for its re-runs, so `claims` can be longer than `claimedCount`
   by exactly the entries whose `run` exceeds 1. A claim the batch took from its
-  page states `expedited: false` and `run: 1`. `payloadKind` is the
+  page states `expedited: false` and `run: 1`, then `run` 2 and on for each time its
+  `not-ready` answer fell due and it ran again inside the batch (D1146). `payloadKind` is the
   effect the row held (`admit-message`, `dequeue-message`, `admit-control`, `send-prepared`,
   `ack-timeout`, `first-hop-timeout`, `repair-hint` or `nack-retry`) and
   `durationMs` what running it cost the batch, from the moment the batch awaited
@@ -1223,7 +1224,8 @@ publication succeed. The event's `data` is the event itself:
   `batchStartedAtMs`. It is not the start `durationMs` and `queueWaitMs` are
   measured from: those run from the batch's own earlier start. `claimedEffectIds`
   is the batch's run order: the effect id of every claim the batch ran, in the
-  order it ran them, recorded by the inbound owner as it starts each claim. An
+  order it ran them, recorded by the inbound owner as it starts each claim; an id
+  whose claim ran again appears once per run. An
   id can be joined to `claim-settled.effectId` when that claim returns a reportable
   outcome and guarded diagnostic projection/publication succeeds. A claim whose
   row could not be decoded has no id and appears in neither. `deferred` lists the

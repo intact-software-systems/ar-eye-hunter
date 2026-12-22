@@ -1873,9 +1873,9 @@ acts on) and the three instants a delivery's wait splits at — `dueAtMs`, when 
 due; `batchStartedAtMs`, when its batch's run loop started, after that batch's selection and
 reservation; and `startedAtMs`, when the claim itself started — so the reservation half
 (`batchStartedAtMs − dueAtMs`) and the intra-batch half (`startedAtMs − batchStartedAtMs`, the
-serialization behind earlier claims of the run loop alone) are each named rather than left for
-a reader to subtract. `effect-drain` carries the matching `startedAtMs`, names the effects it
-ran in run order (`claimedEffectIds`, recorded by this owner as it runs them) and counts the
+serialization behind earlier claims of the run loop, and, for a claim run again in its batch (D1146), its own
+earlier run and the wait it asked for) are each named rather than left for a reader to subtract. `effect-drain` carries the matching `startedAtMs`, names the effects it
+ran in run order (`claimedEffectIds`, recorded by this owner as it runs them, one entry per run) and counts the
 deliveries it ran by hand-on (`promoted`, D190, D785). The due rows a page
 saw and did not run ride on the events that already exist, never on one of their own: a
 batch that ran claims lists them in its `effect-drain.deferred`, and every completed rotation

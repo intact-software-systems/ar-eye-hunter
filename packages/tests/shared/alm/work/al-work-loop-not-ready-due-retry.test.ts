@@ -232,8 +232,8 @@ describe('a batch that runs a due not-ready row again', () => {
         });
 
         expect(batch.runs).toEqual([NOT_READY_ROW, 'w-01', 'w-02', 'w-03', 'w-04']);
-        // The renewal's own release names no row, as the row it read back had ended: the batch's release is the one write.
-        expect(toReleasedRows(batch)).toEqual([[], ['w-01:completed', 'w-02:completed', 'w-03:completed', 'w-04:completed']]);
+        // The renewal read the row back as ended and wrote nothing: the batch's release is the one write.
+        expect(toReleasedRows(batch)).toEqual([['w-01:completed', 'w-02:completed', 'w-03:completed', 'w-04:completed']]);
         expect(batch.ended).toMatchObject({ claimedCount: 5, completedCount: 4, rescheduledCount: 0, lostClaimCount: 1 });
     });
 

@@ -458,8 +458,8 @@ export class ALWorkLoop<TSuccession = never> {
      * the batch claims each one still pending before its next claim and runs the expedited rows oldest first, so such
      * a row waits at most for the claim in flight and the expedited rows named before it. It runs again in its place
      * while it answers `retry`, `maxRuns` runs in all, a run its `not-ready` answer that fell due gave it among them;
-     * past them its retry waits for the batch's release as any claim's does. With no batch running, the batch `committed()` starts claims them as it
-     * claims any due row. A row named again before the batch read it is read once.
+     * past them its retry waits for the batch's release as any claim's does. With no batch running, the batch
+     * `committed()` starts claims them as it claims any due row. A row named again before the batch read it is read once.
      */
     expedite(keys: readonly Key[], maxRuns: number): void {
         assertALWorkExpeditedRuns(maxRuns);
@@ -470,7 +470,8 @@ export class ALWorkLoop<TSuccession = never> {
 
     /**
      * Runs the task in the running batch's turn, between two of its claims: after the claim in flight and the expedited
-     * claims it took, before its next claim, oldest first among the turns waiting. One handed after the batch's last
+     * claims it took, before its next claim, oldest first among the turns waiting; one due `not-ready` claim may run again
+     * ahead of them. One handed after the batch's last
      * turns runs in the batch a commit owes, or at once when none is owed. The task runs at once, possibly ahead of
      * older waiting turns, when no batch takes it -- none runs, a page of turns already waits, or the loop is
      * disposed -- and when any one step of the batch (a claim with its successor, an expedited claim, the finalize sweep
