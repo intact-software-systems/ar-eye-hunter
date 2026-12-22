@@ -24,6 +24,7 @@ export interface PoseFrameDelivery {
 
 /** The director's frame of every player's newest pose, as one WebSocket frame brought it to the page. */
 export interface DirectorPoseFrameArrival {
+    readonly atEpochMs: number;
     readonly poses: readonly DirectorFramePose[];
     readonly delivery: PoseFrameDelivery;
     /** The stream of which this message is the newest value; undefined when the message supersedes none. */
@@ -58,6 +59,7 @@ function readFramePoses(candidate: JsonObject): readonly DirectorFramePose[] | u
 function toDirectorPoseFrameArrival(text: string): DirectorPoseFrameArrival {
     const message: PoseFrameMessage = JSON.parse(text);
     return {
+        atEpochMs: Date.now(),
         poses: findInFrame(text, readFramePoses) ?? [],
         delivery: {
             topicId: message.route.topicId,

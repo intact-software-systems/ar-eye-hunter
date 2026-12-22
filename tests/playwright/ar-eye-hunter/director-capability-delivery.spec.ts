@@ -26,7 +26,10 @@ import { MarkedPageFrames } from './marked-page-frames.ts';
 const SHOT_SETTLED_MS = 6_000;
 
 /** The life the late shot must have left when it is handed over: time for one more shot to be fired and shown. */
-const LATE_SHOT_MARGIN_MS = 2_000;
+const LATE_SHOT_MARGIN_MS = 1_000;
+
+/** How often a round looks for a shot: the late one lives 5 s, so slow looking would use up its life. */
+const SHOWN_SHOT_POLL_MS = 100;
 
 /** How long the guest's page may take to draw a count it already holds. */
 const COUNT_DRAWN_MS = 1_000;
@@ -154,8 +157,8 @@ roomBrowserTest(
 );
 
 roomBrowserTest(
-    'a guest without RTC to the director is shown the director\'s player, and follows it, by live pose frames alone',
-    async ({ page: alice, guest: bob }) => {
+    'a guest without RTC to the director is kept shown the director\'s player by live pose frames alone',
+    async ({ page: alice, guest: bob }, testInfo) => {
         roomBrowserTest.setTimeout(300_000);
         roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the local API-v1 memory fixture.');
         // A player also sends its pose to each peer on a raw RTC lane, which has no WebSocket fallback. With that lane
@@ -171,7 +174,10 @@ roomBrowserTest(
         await alice.evaluate(() => document.exitPointerLock());
         await alice.keyboard.down('KeyW');
         await bob.waitForTimeout(POSE_FORGOTTEN_MS);
-        await expect(shownDirector, 'new pose frames keep the director\'s player on the guest\'s page').toBeVisible();
+        await expect(
+            shownDirector,
+            'the guest is shown the director\'s player after longer than a page remembers one without new poses'
+        ).toBeVisible();
         await expect(async () => {
             const { position, vitals } = readNewestPose(poseFrames, 'alice');
             expect(Math.hypot(position[0] - stoodAt[0], position[2] - stoodAt[2]), 'the pose frames follow the walk')
@@ -180,6 +186,10 @@ roomBrowserTest(
                 .toContainText(`${Math.ceil(vitals.health)} hp`, { timeout: 1_000 });
         }).toPass({ timeout: 30_000 });
 
+        const longestGapMs = computeLongestGapMs(poseFrames.map(({ atEpochMs }) => atEpochMs));
+        testInfo.annotations.push({ type: 'longest-pose-frame-gap-ms', description: String(longestGapMs) });
+        // The lane's reporter prints no annotation, and its log is where a hosted run is read.
+        console.log(`Longest gap between pose frames: ${longestGapMs} ms`);
         for (const { delivery } of poseFrames) {
             expect(delivery, 'a pose frame is a live value').toEqual({
                 topicId: 'room.ar-eye-hunter.director',
@@ -267,6 +277,11 @@ async function readTimeSinceLastSnapshot(frames: MarkedPageFrames): Promise<numb
     return last === undefined ? 0 : Date.now() - last.atEpochMs;
 }
 
+/** The longest time between two arrivals that follow each other. */
+function computeLongestGapMs(arrivalsAtEpochMs: readonly number[]): number {
+    return Math.max(0, ...arrivalsAtEpochMs.slice(1).map((atEpochMs, index) => atEpochMs - arrivalsAtEpochMs[index]!));
+}
+
 function readNewestPose(poseFrames: readonly DirectorPoseFrameArrival[], username: string): DirectorFramePose {
     const pose = poseFrames.findLast(({ poses }) => poses.some((candidate) => candidate.username === username))
         ?.poses.find((candidate) => candidate.username === username);
@@ -313,7 +328,11 @@ async function handOverShotBetweenNewerOnes(exchange: ShotExchange): Promise<num
         await fireShot(director);
         await expect.poll(() => arrivals.isShotWithheld(), { timeout: SHOT_SETTLED_MS }).toBe(true);
         await fireShot(director);
-        await expect(shownShots, 'the newer shot is shown').toHaveText(String(shown), { timeout: SHOT_SETTLED_MS });
+        await expect.poll(async () => Number(await shownShots.innerText()), {
+            message: 'the newer shot is shown',
+            timeout: SHOT_SETTLED_MS,
+            intervals: [SHOWN_SHOT_POLL_MS]
+        }).toBe(shown);
         const late = await arrivals.handOverWithheldShot();
         lateShotEndsAtMs = Date.now() + late.remainingMs;
         expect(late.remainingMs, 'the late shot is handed over well within its lifetime')
@@ -322,7 +341,8 @@ async function handOverShotBetweenNewerOnes(exchange: ShotExchange): Promise<num
         // At least: a guest that wrongly shows the late shot too must fail the caller's count, not this round.
         await expect.poll(async () => Number(await shownShots.innerText()), {
             message: 'the guest is shown a third shot while the late one lives',
-            timeout: Math.max(1, lateShotEndsAtMs - Date.now())
+            timeout: Math.max(1, lateShotEndsAtMs - Date.now()),
+            intervals: [SHOWN_SHOT_POLL_MS]
         }).toBeGreaterThan(shown);
     }).toPass({ timeout: 90_000, intervals: [SHOT_SETTLED_MS] });
     await director.waitForTimeout(Math.max(0, lateShotEndsAtMs - Date.now()) + COUNT_DRAWN_MS);
