@@ -688,8 +688,8 @@ window.
 ### 11.5 What remains, in order
 
 1. The fix of the re-plan loss (11.7) on `main`: #1249, required before the go-ahead is asked for. It ends the losses
-   the clocks cause. What remains is in 11.8: overtaken frames, which the judge lists apart (D1181), and one
-   unexplained loss, which blocks the rung if it proves to be a platform fault.
+   the clocks cause. What remains is in 11.8: overtaken frames, which the judge lists apart (D1181), and two
+   platform gaps when layout changes come close together (11.9), which are with the maintainer.
 2. A hosted figures and judge step over the exported results and events, with the retention it needs. It lists every
    admitted frame that did not arrive beside the layout changes of the window.
 3. Fault 1: a point variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's
@@ -802,7 +802,7 @@ A third busy run without the fix never started and is not counted.
 **Ruled (D1181).** A skipped frame is counted and shown on its own, not as a loss. Any other missing frame fails the
 run, and so does one that cannot be proven to be a skip. Of the 23 deliveries lost with the fix, 15 were refused by the
 agent that missed them, 6 got no copy in runs where another agent had refused the frame, and 2 are the unexplained
-loss, which is being traced.
+loss, traced in 11.9.
 
 **How long a new connection takes to open.** From a layout's acceptance to the lane being ready, over 35 runs and about
 1,970 connections: half within 0.6 s, the slowest 4.4 s, on the loaded host. None came near the 7.5 s for which the old
@@ -813,3 +813,41 @@ from the previous one. Loopback only: a hosted network was not measured.
 the test fails on the merge: whichever merges second raises it to 488.
 
 Not verified: how often a refinement happens in a real room; any of this on hosted machines.
+
+### 11.9 The unexplained loss traced: two gaps when layout changes come close together
+
+Neither is the clocks' and neither is #1249's: both appear on the base without it. Every dispatch of every agent was
+logged in a scratch build. All clocks agreed.
+
+**Gap 1: an open connection of an older replaced layout goes unused.** A sender or relay forwards over the accepted
+layout and the most recently replaced one only, while a receiver admits every replaced layout still in its window
+(`resolve-rtc-room-routing-edges.ts:82`). When a second change comes before the first one's connections open, the
+connections that work belong to the layout before that, and nothing is sent on them. Ran on the real function: after one
+change agent 09 sends to 12; after two changes 388 ms apart it does not, and still admits 12. Ran live, on the base: the
+one delivery a run lost was agent 12's, whose neighbour 06 held the frame with an open connection on a layout replaced
+574 ms before, 157 ms after the newest change. This is what D645 says: the maintainer ruled on 2026-11-14 that
+"forwarding stays on the most recent one". The original loss (11.8, frame 47) fits it; that run had no such log.
+
+**Gap 2: the overlap is off when the layout that arrives is not the one first named.** A group snapshot can name a
+newer layout before that layout reaches the page. The page then drops the layout it holds and records its replacement by
+the named one. If a still newer layout arrives instead, the record is cleared
+(`compute-accepted-layout-transitions.ts:36`), as D645 states. Until then the agent has no layout, and after it the agent
+neither sends over the old connections nor admits its old neighbours. Ran on the real function: the record is kept when
+the named layout arrives and is `null` when the next one does. Ran live: an agent with no record within 7 s of accepting
+a layout was seen in 9 of the 25 traced runs that started, one of them on the base and two with changes 9 s apart. Eight
+of the nine lost nothing by it that could be shown; one lost 69 deliveries, 40 of them recorded by the agent as unauthorized.
+
+Ran, 15 agents, pairs of layout changes 200 to 500 ms apart every 6 s. Lost of the admitted frames, per run:
+
+| Forwarding                                                  | Lost                    | Copies received per delivery |
+| ----------------------------------------------------------- | ----------------------- | ---------------------------- |
+| As it is, base                                              | 17, 1, 0, 0             | 1.64 to 1.75                 |
+| As it is, with #1249                                        | 4, 8, 12, 18            | 1.68 to 1.86                 |
+| Trial: over every replaced layout in its window, with #1249 | 0, 0, 0, 0, 0, 1, 1, 69 | 1.71 to 2.29                 |
+
+In the trial no delivery was lost to gap 1. The two single losses are skips (D1181); the 69 are mostly gap 2, which the
+trial does not touch. One more trial run did not start. The trial is a scratch edit without tests, not a proposal of code.
+
+Not verified: how often two changes come this close in a real or hosted room. The pairs were made on purpose. Among the
+runs with changes 9 s apart, one loss of this kind was seen, where an RTT refinement fell beside a requested change. Fault
+1 makes sessions leave and return together, which may do the same; that was not run.
