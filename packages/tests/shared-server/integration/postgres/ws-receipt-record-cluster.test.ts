@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALRepairControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toALOutboundOriginMessageKey, toALOutboundVersionKey } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import type { ALReceiptRecordRef } from '@shared/alm/receipt-record/al-receipt-record-keys.ts';
 import { toWsQueueBoxServerEndedReceiptControlId } from '@shared/services/ws-queue-box-server/receipt/to-ws-queue-box-server-receipt-control.ts';
@@ -10,6 +11,8 @@ import { createWorkerHold, type WorkerHold } from '../../../shared/alm/create-wo
 import type { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
 import {
     connect,
+    countCopies,
+    createLeavingSessions,
     readOriginReceiptPhases,
     readOriginReceipts,
     readOriginTerminalReceipt,
@@ -124,6 +127,33 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL WS 
         expect(again!.controlId).not.toBe(ended!.controlId);
         expect(toReceiptSets(again!.receipt)).toEqual(toReceiptSets(ended!.receipt));
         await expectStoredEnd(cluster, toRef(msgId), { phase: 'complete', confirmedRecipientPeerIds: ['r1', 'r2'], outsideAudienceRecipientPeerIds: [] });
+    }, CASE_TIMEOUT_MS);
+
+    // The repair a recipient's request starts re-checks durable presence, records the session it drops as the
+    // server's own outside-audience ACK, and that count reads the set complete: the request's own call ends the head.
+    it('ends the receipt on the arrival of a recipient\'s repair request whose repair drops the session that left', async () => {
+        const cluster = await createReceiptCluster();
+        const leaving = createLeavingSessions();
+        const a = await startInstance(cluster, {
+            ...instanceInput('a', ROOM),
+            routedAudience: ['r1', 'r2'],
+            capturedRecipientEligibilityFilters: leaving.filters
+        });
+        const msgId = toMsgId(cluster, 'repair-drop');
+        await connectOrigin(cluster, a);
+        await connect(a, 'r1');
+        const r2 = await connect(a, 'r2');
+        expect((await a.service.acceptIncomingMessage(message(msgId, LIFETIME_MS), ORIGIN)).right?.kind).toBe('admitted');
+        await expect.poll(() => countCopies(r2, msgId), POLL).toBe(1);
+        expect((await a.service.acceptIncomingMessage(ackOf(msgId, 'r2'), 'r2')).left).toBeUndefined();
+        expect((await cluster.reader.read(toRef(msgId))).right).toMatchObject({ head: { phase: 'open' }, tally: { complete: false } });
+
+        leaving.left.add('r1');
+        expect((await a.service.acceptIncomingMessage(repairRequestOf(msgId, 'r2'), 'r2')).right?.kind).toBe('control');
+
+        expect((await cluster.reader.read(toRef(msgId))).right?.head.phase).toBe('complete');
+        await expect.poll(() => phases(cluster, msgId), POLL).toEqual(['admitted', 'complete']);
+        await expectStoredEnd(cluster, toRef(msgId), { phase: 'complete', confirmedRecipientPeerIds: ['r2'], outsideAudienceRecipientPeerIds: ['r1'] });
     }, CASE_TIMEOUT_MS);
 
     // Pins a receipt never started when the admitting instance died between its admission's commit and its `open`, and
@@ -431,6 +461,15 @@ function message(msgId: string, lifetimeMs: number): ALMessage {
 
 function ackOf(msgId: string, recipient: string): ALMessage {
     return receiverAck({ msgId, originPeerId: ORIGIN, recipient, nowMs: Date.now() });
+}
+
+/** The repair request `requester` sends the server about the origin's message. */
+function repairRequestOf(msgId: string, requester: string): ALMessage {
+    const nowMs = Date.now();
+    return newALRepairControlMessage(
+        { v: 4, msgId: `repair-${requester}-${msgId}`, senderId: requester, ts: nowMs, traceId: 'trace-ws-receipt-record-cluster' },
+        { msgId, fromPeerId: requester, toPeerId: ORIGIN, reason: 'retransmit', observedAtEpochMs: nowMs }
+    );
 }
 
 function phases(cluster: ReceiptCluster, msgId: string): ReturnType<typeof readOriginReceiptPhases> {

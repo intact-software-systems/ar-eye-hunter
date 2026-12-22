@@ -20,6 +20,7 @@ import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
+import type { WsCapturedRecipientEligibilityFilters } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
 import type { WsQueueBoxServerReceiptObservation } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
 
@@ -74,6 +75,10 @@ interface StartInstanceInput {
     readonly starts: boolean;
     /** Whether the instance's room authority admits a room message now, or keeps it for its replay. */
     readonly roomView: ReceiptRoomView;
+    /** The sessions the instance's router admits every row to; undefined, it captures no audience. */
+    readonly routedAudience: readonly string[] | undefined;
+    /** Durable presence and its siblings; undefined, no filter, so every captured session stays eligible. */
+    readonly capturedRecipientEligibilityFilters: WsCapturedRecipientEligibilityFilters | undefined;
 }
 
 export interface ReceiptInstance extends ClusterInstance {
@@ -138,7 +143,16 @@ async function openClient(clients: TerminablePostgresSql[]): Promise<TerminableP
 }
 
 export function instanceInput(name: string, roomPeerIds: readonly string[]): StartInstanceInput {
-    return { name, roomPeerIds, toRecordSql: undefined, log: undefined, starts: true, roomView: { inSync: true } };
+    return {
+        name,
+        roomPeerIds,
+        toRecordSql: undefined,
+        log: undefined,
+        starts: true,
+        roomView: { inSync: true },
+        routedAudience: undefined,
+        capturedRecipientEligibilityFilters: undefined
+    };
 }
 
 /**
@@ -173,7 +187,9 @@ export async function startInstance(cluster: ReceiptCluster, input: StartInstanc
         bus: cluster.bus,
         publisherId: `${input.name}-${cluster.runId}`,
         engine: new InboxOutboxEngine(),
-        roomPeerIds: input.roomPeerIds
+        roomPeerIds: input.roomPeerIds,
+        routedAudience: input.routedAudience,
+        capturedRecipientEligibilityFilters: input.capturedRecipientEligibilityFilters
     });
     if (input.starts) {
         instance.engine.start();

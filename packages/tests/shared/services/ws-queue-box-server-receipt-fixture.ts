@@ -105,6 +105,12 @@ export interface ReceiptRoomView {
     inSync: boolean;
 }
 
+/** The sessions durable presence no longer holds, and the filters that drop them from a captured audience. */
+export interface LeavingSessions {
+    readonly left: Set<string>;
+    readonly filters: WsCapturedRecipientEligibilityFilters;
+}
+
 /** Message identity and clock of one room message, named by each caller. */
 export interface RoomMessageInput {
     readonly msgId: string;
@@ -191,6 +197,10 @@ interface CreateClusterInstanceInput {
     readonly roomPeerIds: readonly string[];
     /** The figures the instance's capacity gates judge by; the ruled defaults when absent. */
     readonly capacityLimits?: WsQueueBoxServerCapacityLimits;
+    /** The sessions the router admits every row to, as a producer that captures its audience does; none captured when absent. */
+    readonly routedAudience?: readonly string[];
+    /** Durable presence and its siblings; no filter when absent, so every captured session stays eligible. */
+    readonly capturedRecipientEligibilityFilters?: WsCapturedRecipientEligibilityFilters;
 }
 
 /** A clock the test advances by hand; the test's end restores the real one. */
@@ -279,6 +289,20 @@ export async function createReceiptServer(input: CreateReceiptServerInput): Prom
     return { service, engine, sockets };
 }
 
+export function createLeavingSessions(): LeavingSessions {
+    const left = new Set<string>();
+    const keepAll = async ({ candidateSessionIds }: { readonly candidateSessionIds: readonly string[]; }) => candidateSessionIds;
+    return {
+        left,
+        filters: {
+            durable: async ({ candidateSessionIds }) => candidateSessionIds.filter((sessionId) => !left.has(sessionId)),
+            local: keepAll,
+            socket: keepAll,
+            roomAudience: keepAll
+        }
+    };
+}
+
 /** Runs the engine past every receipt row it could still send, so a test may assert one never comes. */
 export async function settleQueueEngine(engine: InboxOutboxEngine): Promise<void> {
     for (let pass = 0; pass < 4; pass += 1) {
@@ -317,6 +341,7 @@ export async function createClusterInstance(input: CreateClusterInstanceInput): 
         queueEngine: engine,
         forwardsRoomScopedMessages: false,
         capacityCounts: input.capacityLimits === undefined ? undefined : new WsQueueBoxServerCapacityCounts(input.capacityLimits),
+        capturedRecipientEligibilityFilters: input.capturedRecipientEligibilityFilters,
         targetResolver: {
             requiresFrozenAudience: () => false,
             resolvePeerRecipients: (peerId) => openRecipients().filter((recipient) => recipient.peerId === peerId),
@@ -329,7 +354,12 @@ export async function createClusterInstance(input: CreateClusterInstanceInput): 
     });
     service.onAnyInboxMessageDo('router', {
         onMessage: async (message) => {
-            await service.enqueueOutboxIfAbsent(message);
+            await service.enqueueOutboxIfAbsent(
+                message,
+                input.routedAudience === undefined
+                    ? undefined
+                    : { admittedAudience: input.routedAudience, admittedConnectionGenerationIds: undefined, recipientScope: undefined }
+            );
         }
     });
     onTestFinished(async () => {

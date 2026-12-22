@@ -20,6 +20,7 @@ import { holdALAdmissionWrite } from '../alm/hold-al-admission-write.ts';
 import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
 import {
     countCopies,
+    createLeavingSessions,
     createReceiptClusterState,
     createReceiptInstanceStores,
     createReceiptOutbox,
@@ -70,12 +71,6 @@ interface LostEndServer {
     readonly recordWrites: LostEndWrites;
     /** When the origin sent the message. */
     readonly sentAtMs: number;
-}
-
-/** The sessions durable presence no longer holds, and the filters that drop them from a captured audience. */
-interface LeavingSessions {
-    readonly left: Set<string>;
-    readonly filters: WsCapturedRecipientEligibilityFilters;
 }
 
 /** One repair control r2 sends the server about the origin's message, and what the server sends r2 for it. */
@@ -343,6 +338,65 @@ describe('an incoming repair request of a client\'s outbox-fanned send', () => {
     });
 });
 
+describe('a recipient the server sends nothing, recorded outside a client\'s outbox-fanned send', () => {
+    // The head opens at the send's admission, before its row is dequeued, so a recipient that confirms a copy another
+    // carrier brought it can precede the dequeue. The dequeue's durable re-check then drops the only recipient left.
+    it('ends the receipt when the row\'s dequeue drops its last unconfirmed recipient', async () => {
+        const clock = installClock();
+        const { left, filters } = createLeavingSessions();
+        const server = await createRetransmissionServer(clock, {
+            outboundBackend: undefined,
+            recordBackend: undefined,
+            capturedRecipientEligibilityFilters: filters
+        });
+        const message = roomMessage({ msgId: MSG, originPeerId: ORIGIN, nowMs: clock.nowMs, lifetimeMs: LIFETIME_MS });
+        expect((await server.service.acceptIncomingMessage(message, ORIGIN)).right?.kind).toBe('admitted');
+        await server.service.acceptIncomingMessage(receiverAck({ msgId: MSG, originPeerId: ORIGIN, recipient: 'r1', nowMs: clock.nowMs }), 'r1');
+        expect((await server.record.read(REF)).right).toMatchObject({
+            head: { phase: 'open' },
+            tally: { confirmedRecipientPeerIds: ['r1'], outsideAudienceRecipientPeerIds: [], complete: false }
+        });
+        expect([countCopies(server.sockets.r1, MSG), countCopies(server.sockets.r2, MSG)]).toEqual([0, 0]);
+
+        left.add('r2');
+        await expect.poll(async () => {
+            await server.engine.runOnce();
+            return (await server.record.read(REF)).right?.head;
+        }).toMatchObject({ phase: 'complete', confirmedRecipientPeerIds: ['r1'], outsideAudienceRecipientPeerIds: ['r2'] });
+        await expect.poll(async () => {
+            await server.engine.runOnce();
+            return readOriginTerminalReceipt([server.sockets.o], MSG)?.phase;
+        }).toBe('complete');
+        expect(countCopies(server.sockets.r2, MSG)).toBe(0);
+    });
+
+    // The call the cluster bridge records through, for the sessions its live send of a published row reached nothing of.
+    it('ends the receipt when the cluster bridge\'s call records its last unconfirmed recipient outside', async () => {
+        const clock = installClock();
+        const server = await createRetransmissionServer(clock, {
+            outboundBackend: undefined,
+            recordBackend: undefined,
+            capturedRecipientEligibilityFilters: undefined
+        });
+        const message = roomMessage({ msgId: MSG, originPeerId: ORIGIN, nowMs: clock.nowMs, lifetimeMs: LIFETIME_MS });
+        await admitRoomMessage(server, clock, { lifetimeMs: LIFETIME_MS, dequeueDelayMs: 0 });
+        await server.service.acceptIncomingMessage(receiverAck({ msgId: MSG, originPeerId: ORIGIN, recipient: 'r1', nowMs: clock.nowMs }), 'r1');
+        expect((await server.record.read(REF)).right).toMatchObject({ head: { phase: 'open' }, tally: { complete: false } });
+
+        await server.service.writeOutsideAudience(message, ['r2'], 'open-here');
+
+        expect((await server.record.read(REF)).right?.head).toMatchObject({
+            phase: 'complete',
+            confirmedRecipientPeerIds: ['r1'],
+            outsideAudienceRecipientPeerIds: ['r2']
+        });
+        await expect.poll(async () => {
+            await server.engine.runOnce();
+            return readOriginTerminalReceipt([server.sockets.o], MSG)?.phase;
+        }).toBe('complete');
+    });
+});
+
 describe('an admitted of a client\'s outbox-fanned send', () => {
     it('is enqueued and sent as a row when the origin\'s socket refuses it, and leaves the server\'s pending row unsettled', async () => {
         // Pins an `admitted` reaching the server's own pending row, which only the ended work's terminal receipt
@@ -449,20 +503,6 @@ async function createLostEndServer(
     expect(recordWrites.count).toBe(2);
     expect((await server.record.read(REF)).right).toMatchObject({ head: { phase: 'open' }, tally: { complete: true } });
     return { server, recordWrites, sentAtMs };
-}
-
-function createLeavingSessions(): LeavingSessions {
-    const left = new Set<string>();
-    const keepAll = async ({ candidateSessionIds }: { readonly candidateSessionIds: readonly string[]; }) => candidateSessionIds;
-    return {
-        left,
-        filters: {
-            durable: async ({ candidateSessionIds }) => candidateSessionIds.filter((sessionId) => !left.has(sessionId)),
-            local: keepAll,
-            socket: keepAll,
-            roomAudience: keepAll
-        }
-    };
 }
 
 function toControlId(kind: 'repair' | 'nack', nowMs: number): ALMessage['id'] {

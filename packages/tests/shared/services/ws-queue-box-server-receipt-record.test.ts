@@ -29,6 +29,7 @@ import type { WsQueueBoxServerReceiptObservation } from '@shared/services/ws-que
 import type { SimulatedWebSocket } from '../native-websocket-fixture.ts';
 import {
     connect,
+    countCopies,
     createBridgeBus,
     createClusterInstance,
     createReceiptClusterState,
@@ -101,6 +102,8 @@ interface StartInstanceInput {
     readonly volatile: boolean;
     readonly starts: boolean;
     readonly capacityLimits: WsQueueBoxServerCapacityLimits;
+    /** The sessions the instance's router admits every row to; undefined, it captures no audience. */
+    readonly routedAudience: readonly string[] | undefined;
 }
 
 type AckVerdict =
@@ -279,6 +282,73 @@ describe('the WS server counts a receipt through the record every instance share
             confirmedRecipientPeerIds: ['r1'],
             outsideAudienceRecipientPeerIds: ['r2']
         });
+    });
+
+    // The instance that holds r2's socket learns of the row from the cluster notice; a later row of the track reached
+    // r2 already, so its live send skips r2 and records it outside, after r1 confirmed.
+    it('ends the receipt when a cluster notice\'s send skips its last unconfirmed recipient, already past the row', async () => {
+        const cluster = createRecordCluster();
+        const a = await startInstance(cluster, { ...instanceInput('a', ROOM), starts: false, routedAudience: ['r1', 'r2'] });
+        const b = await startInstance(cluster, { ...instanceInput('b', ROOM), starts: false });
+        await connectOrigin(cluster, a);
+        await connect(a, 'r1');
+        const r2 = await connect(b, 'r2');
+        await a.service.enqueueOutboxIfAbsent(orderedMessage(cluster, 'room-message-later', 2), {
+            admittedAudience: ['r2'],
+            admittedConnectionGenerationIds: undefined,
+            recipientScope: undefined
+        });
+        await expect.poll(async () => {
+            await a.engine.runOnce();
+            return countCopies(r2, 'room-message-later');
+        }).toBe(1);
+
+        expect((await a.service.acceptIncomingMessage(orderedMessage(cluster, MSG_ID, 1), ORIGIN)).right?.kind).toBe('admitted');
+        expect((await a.service.acceptIncomingMessage(ackOf(cluster, 'r1'), 'r1')).left).toBeUndefined();
+        expect((await cluster.record.read(ref)).right).toMatchObject({
+            head: { phase: 'open' },
+            tally: { confirmedRecipientPeerIds: ['r1'], outsideAudienceRecipientPeerIds: [], complete: false }
+        });
+
+        await expect.poll(async () => {
+            await a.engine.runOnce();
+            return (await cluster.record.read(ref)).right?.head;
+        }).toMatchObject({ phase: 'complete', confirmedRecipientPeerIds: ['r1'], outsideAudienceRecipientPeerIds: ['r2'] });
+        expect(countCopies(r2, MSG_ID)).toBe(0);
+        await expect.poll(async () => {
+            await a.engine.runOnce();
+            return tickPhases(cluster);
+        }).toEqual(['admitted', 'complete']);
+    });
+
+    // The room view is behind the send, so the send is kept and a work row replays its admission later. The replay's
+    // `open` is held while r1's ACK is counted ahead, so the head it opens is complete already.
+    it('ends the receipt when a replayed admission opens a head its one recipient confirmed ahead', async () => {
+        const cluster = createRecordCluster();
+        const hold = createWorkerHold();
+        const a = await startInstance(cluster, { ...instanceInput('a', ['o', 'r1']), toRecordStores: holding(hold), starts: false });
+        const b = await startInstance(cluster, { ...instanceInput('b', ['o', 'r1']), starts: false });
+        await connectOrigin(cluster, a);
+        await connect(b, 'r1');
+        cluster.roomView.inSync = false;
+        expect((await a.service.acceptIncomingMessage(message(cluster), ORIGIN)).right?.kind).toBe('pending-admission');
+        await settleEngines([a]);
+        expect((await cluster.record.read(ref)).left).toEqual({ kind: 'head-absent' });
+
+        cluster.roomView.inSync = true;
+        cluster.clock.nowMs += 1_000;
+        const replaying = a.engine.runOnce();
+        await hold.arrived;
+        expect((await cluster.record.read(ref)).left).toEqual({ kind: 'head-absent' });
+        expect((await b.service.acceptIncomingMessage(ackOf(cluster, 'r1'), 'r1')).left).toBeUndefined();
+        hold.release();
+        await replaying;
+
+        await expect.poll(async () => (await cluster.record.read(ref)).right?.head).toMatchObject({ phase: 'complete', confirmedRecipientPeerIds: ['r1'] });
+        await expect.poll(async () => {
+            await a.engine.runOnce();
+            return tickPhases(cluster);
+        }).toEqual(['admitted', 'complete']);
     });
 
     // Review Focus 1: an ACK for a message the volatile pair admitted is proven from that pair, not the durable store.
@@ -763,7 +833,8 @@ function instanceInput(name: string, roomPeerIds: readonly string[]): StartInsta
         toInboundStores: (stores) => stores,
         volatile: false,
         starts: true,
-        capacityLimits: WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS
+        capacityLimits: WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
+        routedAudience: undefined
     };
 }
 
@@ -790,7 +861,8 @@ async function startInstance(cluster: RecordCluster, input: StartInstanceInput):
         publisherId: input.name,
         engine: new InboxOutboxEngine(),
         roomPeerIds: input.roomPeerIds,
-        capacityLimits: input.capacityLimits
+        capacityLimits: input.capacityLimits,
+        routedAudience: input.routedAudience
     });
     if (input.starts) {
         instance.engine.start();
@@ -848,6 +920,12 @@ function message(cluster: RecordCluster, lifetimeMs = LIFETIME_MS): ALMessage {
 function roomLessUnicast(cluster: RecordCluster, toPeerId: string): ALMessage {
     const send = message(cluster);
     return { ...send, route: { ...send.route, topicId: 'app.notice' }, targets: { mode: 'unicast', toPeerId } };
+}
+
+/** The origin's room send at `seq` of its one keyed track. */
+function orderedMessage(cluster: RecordCluster, msgId: string, seq: number): ALMessage {
+    const send = message(cluster);
+    return { ...send, id: { ...send.id, msgId }, ordering: { orderingKey: 'feed', seq } };
 }
 
 function volatileMessage(cluster: RecordCluster): ALMessage {
