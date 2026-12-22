@@ -2,8 +2,8 @@
 
 Status: a review ruled on but for the receipt record. All ten questions of section 11 are answered:
 1, 4, 5, 6, 7, 8, 9 and 10 on 2026-11-29, 2 and 3 on 2026-11-28. The receipt record's `open` and
-`end`, which question 2's answer left open, are not ruled: the `open` follows question 1's answer
-unless the maintainer rules otherwise. The `end` was measured on 2026-12-22 on a shared machine,
+`end` were left open by question 2's answer: the `open` is still not ruled and follows question 1's
+answer unless the maintainer rules otherwise. The `end` was measured on 2026-12-22 on a shared machine,
 not the quiet machine the ruling named, and ruled the same day on that measurement: a written
 exception, D1147 (section 12). The inbound and
 outbound admission stores are recorded as `approved` on the transport admission path in
@@ -66,7 +66,8 @@ those of the exception-candidate review of 2026-11-28, not the R-items of the 1.
    machine, then the choice between a written exception and AppInbox is put to the maintainer; in the
    meantime receipts that expire without a final answer are counted: each deadline pass that finds
    its head already gone, in the WS server's memory, reported as `almReceipts.losses.expiredOpenReceipts`
-   (a deadline row no instance claims before it expires is seen nowhere and not counted).
+   (a deadline row no instance claims before it expires is seen nowhere and not counted). Measured
+   and ruled on 2026-12-22: a written exception, D1147 (section 12).
 
 Rulings made by the maintainer on 2026-11-29, after the one-transaction review, on question 6 of
 section 11 (the intermediate work row before a final `WS_OUTBOX` row). Neither adds or approves a
@@ -1050,8 +1051,8 @@ stays `under-review` under question 2.
 **Question 2. The receipt record (C6 to C8).** Answered on 2026-11-28, narrowed to the confirmation
 row: option 2, a written exception for that row only, "A, a written exception (Recommended)" of the
 question the maintainer was asked, with conditions, on all three paths that write it (the rulings at
-the top). The receipt's `open` and `end` stay open: `open` with question 1, `end` after its
-measurement. The question as it stood:
+the top). The receipt's `open` and `end` stayed open then: `open` with question 1, `end` after its
+measurement, which D1147 ruled on 2026-12-22 (section 12). The question as it stood:
 
 Each ACK the server counts writes a confirmation row
 directly at WS ingress, and so can a NACK or a repair request (section 2, C6). The decision record
@@ -1417,7 +1418,8 @@ AppInbox `end`s and 60 percent beside direct ones.
   "AppInbox does not remove that").
 - **The entries to the `end`, each run.** `[ran]` after the ruling, every entry to
   `ALReceiptRecord.end` was enumerated by code search and run through to a committed `end`, with
-  new tests where none existed. Incoming: a session's ACK; an outside-audience NACK; a receipted
+  new tests where none existed, on in-memory stores; only the repair-control entry also ran on
+  PostgreSQL. Incoming: a session's ACK; an outside-audience NACK; a receipted
   data frame whose opened head is complete; a re-sent copy that finds the head open and complete;
   and three the question put to the maintainer did not name, which reach the same
   `acceptAck` -> `endReceipt` through the server's own record of an unsent recipient
@@ -1447,7 +1449,8 @@ AppInbox `end`s and 60 percent beside direct ones.
   transaction; the product would need that seam made public.
 - **D770 and criterion 8.** D770 is on A3's list ("D770 goes with the receipt record's `end`").
   Criterion 8 needs "every database write on an incoming path ... behind AppInbox or in the registry
-  with the maintainer's quoted approval". The receipt record is `under-review`, so until the `end`
-  is ruled, by an approval quoted in the registry or by a move, criterion 8 cannot be marked;
-  either ruling confirms or changes D770 for the `end`. The `open` still follows question 1's
+  with the maintainer's quoted approval". The `end` now has one (D1147). The `end` was not the last
+  such write in this store: the `open` has no ruling of its own, and the confirmation rows a
+  cluster notice or a socket opening writes are "Incoming, store stays under review", so the
+  receipt record stays `under-review` and criterion 8 cannot be marked on the `end`'s ruling alone. The `open` still follows question 1's
   answer "unless the maintainer rules otherwise", with no ruling of its own.

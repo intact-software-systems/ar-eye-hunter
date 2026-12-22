@@ -131,8 +131,9 @@ Nothing here can be reset ([Where to read](#where-to-read)). Compare two reads o
     the receipt ends at its deadline instead of at the last confirmation.
   - It counts more than D1147's condition names. The condition is "a failed `end` on an incoming
     path is counted"; the counter takes every `end` the WS server's receipt aggregation asks for,
-    so also the two a server work row starts (a server publication at its dequeue, the ACK-window
-    repair), and one receipt can be counted more than once. The deadline work's own `end` is not
+    so also every entry a server work row starts (a server publication at its dequeue, the
+    ACK-window repair, a replayed pending admission, the server's record of an unsent recipient at
+    a dequeue or a claimed send), and one receipt can be counted more than once. The deadline work's own `end` is not
     counted here.
   - A rising rate means the record's writes fail. Check database availability and latency.
 

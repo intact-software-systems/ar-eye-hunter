@@ -7357,3 +7357,119 @@ option texts were the drafted options with their costs. The shortened wording sh
   prototyped and did not keep, and its runs on PostgreSQL. Those runs measured 8 writes a signal
   and a close about 6 s after the cut, where the question says 7 to 9 and about 9.5 s; the limits
   page carries the measured figures.
+
+### D1147
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D831 (the ruling "Measure first, then decide (Recommended)" this one follows),
+  D770 and D779 (the earlier record of the receipt record's direct writes; D770's `end` is ruled
+  here, its `open` is not).
+- Question: as the coordinating session showed it on a question card: "The receipt record's `end`, after its measurement (#1232). Option A writes outside AppInbox. It departs from the rule "AppInbox is mandatory for every incoming database mutation". Rows written: the receipt record's head row in `runtime_state_store` (open -> complete or timed-out, conditional on its revision) and one `AL_RECEIPT_ENDED` work row in `resource_inbox`, in one transaction that `PSqlAdmissionWorkBackend.write` opens. Paths: an incoming ACK that completes the set (`acceptControlMessage` -> `acceptAck` -> `endReceipt`), an outside-audience NACK that completes it (`writeOutsideAudienceNack`), a receipted data frame or re-sent copy whose head is open and complete (`writeAdmittedReceipt` -> `answerOpened` / `answerCopy`), each -> `ALReceiptRecord.end`; store `alm-receipt-record`. One more call site of `endReceipt` (service.ts:670) is not yet traced. What AppInbox would cost instead, measured on a shared 4-CPU container (not a quiet machine): 17 round trips against 7, three transactions against one, 2.5 to 4.2 times the latency (about +9 ms a message locally, +56 ms at 5 ms a round trip), 26 to 41 % of the saturation rate, two more rows kept a day per ended message; both keep up at 2, 10 and 50 messages a second and at that rate other AppInbox commands were not measurably slowed. Which do you choose?"
+- Options: three, in the order shown. "Written exception on the transport admission path
+  (Recommended)": "The direct `end` stays, approved in the registry for exactly these rows and
+  paths, with conditions (the session's proposal): a failed `end` on an incoming path is counted
+  like the other receipt losses, a test pins the one-transaction fenced shape and its 7 round
+  trips, and it ends if the write widens or the record's count or open moves behind AppInbox. The
+  untraced call site is traced and shown to you before the registry entry is written." "Behind
+  AppInbox": "The `end` on incoming paths becomes one AppInbox command per message at the measured
+  cost. The deadline worker's `end`, the count and the open stay direct. A port, an operation
+  family and a retention rule are built in a slice of its own. Gains a retry of a failed end."
+  "Quiet-machine run first": "No ruling yet. You or a quiet host run `npm run perf:alm:receipt-end`
+  (about an hour) and the question returns with those figures. The ratios found are 2.5 to 4.2
+  times against a run-to-run spread of at most 1.35."
+- Decision: the maintainer, in person, 2026-12-22, by their own pick on the card: "Written
+  exception on the transport admission path (Recommended)". Worded by the implementing session,
+  not said by the maintainer: the receipt record's `end` on its incoming paths stays a direct
+  write, held in `docs/app-inbox-direct-write-registry.md` as the exception
+  `alm-receipt-record/ended-head` under a store that stays `under-review`, because the record's
+  `open` has no ruling of its own; the label names the transport admission path, and the record is
+  not put on that path by it. Rows: the head row in `runtime_state_store`, rewritten from open to
+  complete or timed-out on the fence of its revision, and its one `AL_RECEIPT_ENDED` work row in
+  `resource_inbox`, in the one transaction `PSqlAdmissionWorkBackend.write` opens. Incoming paths,
+  seven entries into one function, `WsQueueBoxServerReceiptAggregation.endReceipt`: an ACK that
+  reads the set complete; an outside-audience NACK that completes it; a receipted data frame whose
+  opened head is already complete; a re-sent copy that finds the head open and complete; and the
+  three of the third question below. Six more entries to the same `end` are started by a queue row
+  or a timer and are not incoming: the deadline worker, a server publication at its dequeue, the
+  ACK-window repair, a replayed pending admission, and the server's record of an unsent recipient
+  at a row's dequeue or at a claimed send. Conditions, all met in #1232: a rejected `end` is
+  counted as `almReceipts.losses.failedEnds`; a PostgreSQL test pins the one transaction on the
+  fence and the 7 round trips. A third, the session's own and not named in the answer: tests run
+  every entry of the path list to a committed `end`, on in-memory stores, and the incoming repair
+  control also on PostgreSQL. It ends if the write widens or if the record's count or open moves
+  behind AppInbox. That the label's "on the transport admission path" leaves the store
+  `under-review` is the session's reading; the maintainer was not asked.
+- The counter counts more than the condition names. The condition is "a failed `end` on an
+  incoming path is counted"; `failedEnds` takes every `end` the receipt aggregation asks for that
+  rejects, so also the entries a queue row starts that pass through `endReceipt`, and one receipt
+  can be counted more than once; it does not take the deadline worker's own `end`. The
+  coordinating session told the maintainer; no objection was given, and that is not a ruling.
+- A second question the same day, answered on a false premise, which approves nothing: the
+  session's first trace report called the `end` in `WsQueueBoxServerService.planRepairMessage` a
+  fourth incoming path, and the coordinating session asked: "Receipt record's `end` (D1147): the
+  untraced call site is a fourth incoming path, so I show it to you before the registry entry is
+  written. This writes outside AppInbox; it departs from "AppInbox is mandatory for every incoming
+  database mutation", and widens by one the path list you approved today. Rows (unchanged): the
+  receipt record's head row in `runtime_state_store` and one `AL_RECEIPT_ENDED` work row in
+  `resource_inbox`, in the same one transaction. Path: an incoming gap NACK, not-yet-in-sync NACK
+  or repair request about a room send the server relays, whose head the record counted complete
+  and no `end` has ended (`acceptControlMessage` -> `ALOutboundRepairAdmission.readRepairAuthority`
+  -> `WsQueueBoxServerService.planRepairMessage` -> `endReceipt` -> `ALReceiptRecord.end`). It is
+  the repair of a lost `end`. Ran: the frame reaches the function (9 times in the unit suites);
+  that it ends a complete open head on this entry ran in no existing test and is read from the
+  code. AppInbox cost instead: as measured for the `end` (17 round trips against 7). Do you approve
+  this path under the same exception?" Options: "Approve, pinned by a test (Recommended)": "The
+  path joins the approved list under the same conditions, and the session adds a test in which an
+  incoming repair control that finds an open complete head ends it, so the part now only read is
+  run."; "Not from the incoming entry": "The incoming repair control no longer ends the head; only
+  the queue-row entry of the same function does. A lost `end` then waits for the repair row or the
+  receipt's deadline. A product change, built test first."; "Show me the test result first".
+  Answer: "Approve, pinned by a test (Recommended)". The path does not exist as an incoming path:
+  `planRepairMessage` ends a head only when `writeRepairView` answers a view, which it does only
+  for a request whose trigger is `ack-timeout`, and only the server's own `repair-hint` work row
+  carries that trigger; a peer's control becomes a hint whose trigger is `nack` or `repair`. The
+  session's error was to read "the incoming frame reaches the function" as "it can reach the
+  `end`"; its own review found it. That branch is no incoming path, and the test the answer asked
+  for is written the right way round: an incoming control that drops nobody leaves an open
+  complete head open, and the ACK-window repair ends it.
+- A third question the same day, which is in force: the tests then found that an incoming NACK or
+  repair control does end a head by another route, and a code search of every caller found two
+  more incoming entries of that route. The coordinating session asked: "Receipt record's `end` (D1147, #1232), before its registry entry: the path list you approved is short by three incoming entries. This writes outside AppInbox; it departs from "AppInbox is mandatory for every incoming database mutation". Rows (unchanged): the head row in `runtime_state_store` and one `AL_RECEIPT_ENDED` work row in `resource_inbox`, in the same one transaction. The server records a recipient it did not send to as a server-made ACK, which enters the same `acceptAck` -> `endReceipt` -> `ALReceiptRecord.end` you approved, and ends the head when that record completes the set (only when a real confirmation was counted before it). Entries not named before: (a) an incoming NACK or repair control whose repair drops a session (`readRepairAuthority` -> `planRepairMessage` -> `writeOutsideAudience`): ran, in memory and on PostgreSQL. (b) a cluster notice (`WsQueueBoxServerService.writeOutsideAudience`) and (c) a socket opening (`sendHeldRow`): ran, in memory only; you ruled both incoming on 2026-11-29 and their counts stay under review. Callers enumerated by code search: 13 entries, 7 incoming. AppInbox cost instead: as measured for the `end` (17 round trips against 7, three transactions against one). Which do you choose?" Options:
+  "Approve all three (Recommended)": "The exception lists (a), (b), (c). (b) and (c) are approved
+  for the `end` only; their counts stay under review. New callers of the three owner functions
+  fail check:direct-writes. Not verified: (b), (c) on PostgreSQL; production frequency."; "Approve
+  (a) only": "(b) and (c) are recorded in the exception as incoming entries not covered, under
+  review with their counts. The exception then stands with known uncovered entries."; "End only on
+  a session's own frame": "The server-made ACK counts but does not end the head; it ends at a
+  later ACK, a repair window or its deadline. A product change, built test first; cost of the
+  longer-open heads not measured." Answer: "Approve all three (Recommended)". None of these
+  options names AppInbox as the path, and the registry's rule is that a new incoming path needs
+  its own approval with such an option; the registry records the answer as the ruling "Path list"
+  and states that departure. The first question's "Behind AppInbox" was offered the same day for
+  the same write, with four of the seven entries named.
+- Reason, as the question gives it: the question's own text above. The measurement it rests on is
+  section 12 of `plans/active/app-inbox-direct-writes-review.md`: made on a shared 4-CPU container
+  and not on the quiet machine D831's ruling named; the maintainer ruled on it and did not pick
+  "Quiet-machine run first".
+- Read, not shown by a run: a `conflict` from `end` does not strictly prove another `end` won. If
+  the head expires between an `end`'s read and its commit and the same message is opened again
+  under a later deadline, the fence fails and a new head is open; that head has its own deadline
+  work row. `failedEnds` does not count it.
+- Code and tests:
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts`
+  (`endReceipt`), `packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts`
+  (`recordFailedEnd`), `packages/shared/api/admin-operations-types.ts`
+  (`AdminOperationsAlmReceiptLosses.failedEnds`);
+  `packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts`,
+  `packages/tests/shared-server/integration/postgres/al-receipt-record.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-receipt-retransmission.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-receipt-record.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-ordered-repair.test.ts`,
+  `packages/tests/shared-server/integration/postgres/ws-receipt-record-cluster.test.ts`;
+  `docs/app-inbox-direct-write-registry.md` (`alm-receipt-record/ended-head`);
+  the measurement harness
+  `packages/tests/shared-server/integration/postgres/receipt-end-measurement/`
+  (`npm run perf:alm:receipt-end`).
+- Source: the maintainer in person, 2026-12-22, by three question cards of the coordinating session,
+  relayed by it; #1232.

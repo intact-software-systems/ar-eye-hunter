@@ -825,7 +825,7 @@ sentence, or the question); its status.
 - [D767](alm/d682-d851.md#d767): No decision: the ledger has no row with this id. Status: In force.
 - [D768](alm/d682-d851.md#d768): No decision: the ledger has no row with this id. Status: In force.
 - [D769](alm/d682-d851.md#d769): No decision: the ledger has no row with this id. Status: In force.
-- [D770](alm/d682-d851.md#d770): The receipt record is one more ALM runtime store (decided 2026-11-22, D779). Status: In force; amended by D816, D830, D831, D833, D834, D883.
+- [D770](alm/d682-d851.md#d770): The receipt record is one more ALM runtime store (decided 2026-11-22, D779). Status: In force; amended by D816, D830, D831, D833, D834, D883, D1147.
 - [D771](alm/d682-d851.md#d771): Unfenced rows on the admission backend: their cost and isolation, and which backends keep a revision (a probe … Status: In force.
 - [D772](alm/d682-d851.md#d772): The receipt record's contract. Status: In force.
 - [D773](alm/d682-d851.md#d773): The receipt record's decisions. Status: In force.
@@ -834,7 +834,7 @@ sentence, or the question); its status.
 - [D776](alm/d682-d851.md#d776): The WS server counts in the record. Status: In force.
 - [D777](alm/d682-d851.md#d777): The ACK relay deleted. Status: In force.
 - [D778](alm/d682-d851.md#d778): The WS server's own receipted publications count in the record (decided 2026-11-22, D779). Status: In force.
-- [D779](alm/d682-d851.md#d779): The decisions of 2026-11-22 on the crash-surviving receipt, and its runs (D770 to D778). Status: In force; amended by D816, D830, D831, D833, D834, D883.
+- [D779](alm/d682-d851.md#d779): The decisions of 2026-11-22 on the crash-surviving receipt, and its runs (D770 to D778). Status: In force; amended by D816, D830, D831, D833, D834, D883, D1147.
 - [D780](alm/d682-d851.md#d780): A dispatch fences its sender only when its decision read a row the sender's messages share (decided … Status: In force.
 - [D781](alm/d682-d851.md#d781): `admitted` on the admitting socket (decided 2026-11-25, D782). Status: In force.
 - [D782](alm/d682-d851.md#d782): The maintainer's rulings of 2026-11-25 on the receipts' delivery, and its measurement (D779 to D781). Status: In force.
@@ -1186,3 +1186,4 @@ sentence, or the question); its status.
 - [D1136](alm/d962-onwards.md#d1136): #1225, a fenced process writes to a session's stale socket: what should close it? "Both checks (Recommended)": (b) on a topology delivery health failure, drop incoming QueueBox cluster notices and close sockets before joining queue workers; (a) compare the target connection at the send. Status: In force.
 - [D1135](alm/d962-onwards.md#d1135): A second login in another tab of the origin: "Tab stops as old user (Recommended)": each tab pins its session, checks it at every send-time read, stops as the old user when another user's session is stored and, ruled "Follow quietly", follows the same user's newer session; a login purges only sessions no open tab holds. Id to verify at merge. Status: In force.
 - [D1142](alm/d962-onwards.md#d1142): An RTC signal relayed to a local socket is written many times when its process loses the database: when should this be fixed? "Own PR now, test first (Recommended)": the relay remembers the connection it wrote, and a copy handed again repeats only the read and the publication. Status: In force.
+- [D1147](alm/d962-onwards.md#d1147): The receipt record's `end`, after its measurement: "Written exception on the transport admission path (Recommended)"; the direct `end` stays on seven incoming entries (path list "Approve all three (Recommended)"), a failed `end` is counted, tests pin its one transaction and 7 round trips; the store stays under review. Status: In force.

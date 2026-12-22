@@ -171,6 +171,45 @@
             "writeOutsideAudienceNack"
           ],
           "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.writeAdmittedReceipt",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.admitAuthorizedMessage",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.createInboundRuntime.onReplayAdmitted"
+          ],
+          "selfCalls": [
+            "answerCopy",
+            "nowMs",
+            "openAdmittedReceipt"
+          ],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-track-order.ts#WsQueueBoxServerTrackOrder.writeOutsideAudience",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.createOutboundRuntime.readDequeueAuthority",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.planRepairMessage",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.sendHeldRow",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.sendPreparedRecipient",
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.writeOutsideAudience"
+          ],
+          "selfCalls": [],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.writeOutsideAudience",
+          "callers": [],
+          "selfCalls": [],
+          "portCalls": {}
+        },
+        {
+          "owner": "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.sendHeldRow",
+          "callers": [
+            "packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts#WsQueueBoxServerService.deferUnpublishedRowToAwaitedRecipients.send"
+          ],
+          "selfCalls": [],
+          "portCalls": {}
         }
       ]
     }
