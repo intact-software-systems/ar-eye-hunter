@@ -303,11 +303,7 @@ export function computeAuthorisedWsConnectOperation(
         // A newer connection of this session is already stored: this connect opens nothing, and its socket must not stay.
         return computeInactiveConnect(input, { reason: 'generation-superseded', ticketConsumption });
     }
-    return computeOpenedConnect(input, {
-        mutation,
-        durableResult,
-        ticketConsumption
-    });
+    return computeOpenedConnect(input, { mutation, durableResult, ticketConsumption });
 }
 
 interface OpenedConnect {

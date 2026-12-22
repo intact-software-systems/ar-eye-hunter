@@ -13,10 +13,7 @@ import type { Either } from '@shared/resilience/Either.ts';
 
 import { TEST_WS_CONNECTION_HOLDER_ID } from '../../client-state/connection-holder/test-support/test-ws-connection-holder.ts';
 import { dequeueNext, waitForQueuedType } from './app-inbox-queue-entry-test-helpers.ts';
-import {
-    type AppInboxWsCloseHarness,
-    type AuthorisedWsCloseFacts
-} from './app-inbox-ws-close-test-harness.ts';
+import type { AppInboxWsCloseHarness, AuthorisedWsCloseFacts } from './app-inbox-ws-close-test-harness.ts';
 
 const SCOPE: StateScope = {
     applicationId: 'ar-eye-hunter',

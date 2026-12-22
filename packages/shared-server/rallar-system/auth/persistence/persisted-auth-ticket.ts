@@ -8,7 +8,7 @@ import {
 import { decodeAuthPersistenceLifecycle } from './persisted-auth-session.ts';
 
 /** The fields a WebSocket ticket and an agent session ticket both store. */
-export interface PersistedAuthTicketBinding extends JsonWireObject {
+interface PersistedAuthTicketBinding extends JsonWireObject {
     readonly ticketDigest: string;
     readonly accessTokenDigest: string;
     readonly sessionId: string;

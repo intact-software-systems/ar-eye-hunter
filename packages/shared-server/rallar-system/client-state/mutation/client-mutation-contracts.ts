@@ -250,7 +250,8 @@ export type ClientAuthorisedWsConnectReadInput = Readonly<{
 }>;
 
 /**
- * An authorised WebSocket connect's ticket, holder record and mutation rows, read by one point statement. The holder record is the live one under the command's holder, or null.
+ * An authorised WebSocket connect's ticket, holder record and mutation rows, read by one point statement. The holder
+ * record is the live one under the command's holder, or null.
  */
 export type ClientAuthorisedWsConnectRead = Readonly<{
     ticket: AuthWsTicketConsumptionRead;
