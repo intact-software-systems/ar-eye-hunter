@@ -81,16 +81,19 @@ describe('Rallar auth login, expiry, and registration contract', () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const facade = createRallarFacade();
         const room = { applicationId: 'event', workspaceId: 'park', groupId: 'court' };
-        const access = { clientId: 'alice', sessionId: 'court-seat', accessToken: 'court-proof',
-            issuedAtEpochMs: 1, expiresAtEpochMs: 14_400_001 };
+        const access = { clientId: 'alice', sessionId: 'court-seat', accessToken: 'court-proof', issuedAtEpochMs: 1, expiresAtEpochMs: 14_400_001 };
         const observations: RallarAuthState[] = [];
-        const stop = facade.auth.onChange(state => { observations.push(state); }, { emitCurrent: false });
+        const stop = facade.auth.onChange((state) => {
+            observations.push(state);
+        }, { emitCurrent: false });
         try {
             await facade.auth.activateGuest({ room, access, username: 'Alice' });
             expect(observations.at(-1)).toMatchObject({
-                authenticated: true, session: { guestRoom: room, clientId: 'alice', sessionId: 'court-seat', username: 'Alice' }
+                authenticated: true,
+                session: { guestRoom: room, clientId: 'alice', sessionId: 'court-seat', username: 'Alice' }
             });
-        } finally {
+        }
+        finally {
             stop();
         }
     });
@@ -128,11 +131,10 @@ describe('Rallar auth login, expiry, and registration contract', () => {
             serverClock: createDefaultBrowserServerClockFixture(),
             checkpoints: []
         });
-        mocks.readSession.mockImplementation(() =>
-            Date.now() >= expiringSession.expiresAtEpochMs
-                ? undefined
-                : expiringSession
-        );
+        // The store does not judge expiry: the session stays stored until this tab's own expiry clears it. A key emptied
+        // under the tab would be another tab's doing, which stops the tab as replaced instead (D1135).
+        let storedSession: typeof expiringSession | undefined = expiringSession;
+        mocks.readSession.mockImplementation(() => storedSession);
         const transportState = {
             heartbeatStopped: false,
             rtcReceiverDisposed: false,
@@ -153,6 +155,7 @@ describe('Rallar auth login, expiry, and registration contract', () => {
         });
         mocks.clearSession.mockImplementation(() => {
             transportState.sessionCleared = true;
+            storedSession = undefined;
         });
         mocks.webSocketQueueBox.close.mockImplementation((code, reason) => {
             if (code === undefined || reason === undefined) {

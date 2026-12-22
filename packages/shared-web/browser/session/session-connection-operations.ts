@@ -12,7 +12,6 @@ import type {
     RallarDefaults
 } from '@shared-web/browser/rallar-connection-facade.ts';
 import { pausedRoomSchedulePosition } from '@shared/api/group-deadlines/room-schedule.ts';
-import { readSession } from '@shared/api/auth.ts';
 import { CommandsOrchestrator } from '@shared/cache/CommandsOrchestrator.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 
@@ -65,9 +64,13 @@ export function createRallarSessionConnectionOperations(
         schedulePosition(schedule, authority) {
             const offset = readMaxAuthorityOffsetMs(authority);
             const paused = pausedRoomSchedulePosition(schedule);
-            if (paused) return paused;
+            if (paused) {
+                return paused;
+            }
             const window = input.connectionRuntime.readMiddleware()?.serverTime.readWindow().right;
-            if (!window) return { status: 'unavailable' };
+            if (!window) {
+                return { status: 'unavailable' };
+            }
             const earliest = Math.max(schedule.elapsedThroughEpochMs, window.earliestEpochMs - offset);
             const latest = Math.max(schedule.elapsedThroughEpochMs, window.latestEpochMs + offset);
             let current = null;
@@ -75,7 +78,9 @@ export function createRallarSessionConnectionOperations(
                 if (phase.startsAtEpochMs > latest) {
                     return { status: 'current', current, next: phase };
                 }
-                if (earliest < phase.startsAtEpochMs) return { status: 'uncertain' };
+                if (earliest < phase.startsAtEpochMs) {
+                    return { status: 'uncertain' };
+                }
                 current = phase;
             }
             return { status: 'current', current, next: null };
@@ -85,7 +90,7 @@ export function createRallarSessionConnectionOperations(
         isConnected: () =>
             input.connectionRuntime.readConnectState() === 'connected' &&
             input.connectionRuntime.readMiddleware() !== undefined,
-        session: readSession,
+        session: () => input.authLifecycle.readSession(),
         serverPeerId: () => input.connectionRuntime.readMiddleware()?.middleware.webSocketQueueBox.serverPeerId,
         subscriptions: () => new SubscriptionScope(),
         flow: <K, V>(policies = {}) => CommandsOrchestrator.withPolicies<K, V>(policies)

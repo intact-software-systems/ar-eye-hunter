@@ -452,7 +452,7 @@ describe('the session key pair under channel latency, queued Web Locks and slow 
         const locks: TabSharedPublicationKeyStore.Locks = {
             exclusive: { request: refused },
             readHeld: refused,
-            startSharedHold: () => () => {}
+            startSharedHold: () => async () => {}
         };
         const pages = [0, 1].map(() => createPagePublicationKeyStore({ durable: working, locks }));
 
