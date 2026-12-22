@@ -554,6 +554,11 @@ li::marker {
         border-color: currentColor;
     }
 
+    aside button:hover:not(:disabled,.primary,.actions button),aside summary:hover {
+        color: inherit;
+        background-color: #ffffff1a;
+    }
+
     .table-head,.players,.table [role=status],.actions,.history,.play {
         width: 100%;
     }

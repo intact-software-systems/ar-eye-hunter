@@ -74,9 +74,14 @@ test('Four players reconnect during a vote and move to a compatible game', async
     expect(ink).not.toBe(await phone.evaluate(() => getComputedStyle(document.documentElement).color));
     await expect.soft(choose).toHaveCSS('color', ink, { timeout: 1000 });
     await expect.soft(phone.getByText(/ready for rematch/)).toHaveCSS('color', ink, { timeout: 1000 });
+    await choose.hover();
+    await expect.soft(choose).toHaveCSS('color', ink, { timeout: 1000 });
     await choose.click();
     await expect.soft(phone.getByRole('group', { name: 'Next game for 4' })).toHaveCSS('color', ink, { timeout: 1000 });
-    await expect(phone.getByRole('button', { name: /^Suggest / })).toHaveCount(1);
+    const suggestion = phone.getByRole('button', { name: /^Suggest / });
+    await expect(suggestion).toHaveCount(1);
+    await suggestion.hover();
+    await expect(suggestion).toHaveCSS('color', ink, { timeout: 1000 });
     await pages[0].getByRole('button', { name: 'Game library' }).click();
     await expect(pages[1].getByText('The table has closed.')).toBeVisible();
     await expect(pages[1].getByRole('heading', { name: 'Chinese Checkers', exact: true })).toBeVisible();
