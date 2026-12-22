@@ -148,23 +148,28 @@ describe('a logically receipted recipient a newer layout places below a relay th
         60_000
     );
 
-    // Stated limit 1 (D1126), end to end: the receipt counts the whole room, and `b`, a leaf when it admitted the message, kept no relay row.
-    it('pin: a counted leaf a newer layout places the recipient below never passes the origin\'s resends down, and the receipt exhausts', async () => {
+    it('gets the origin\'s first resend through a counted leaf a newer layout places it below, and the receipt completes', async () => {
         const mesh = createReplannedMesh(B_LEAF, U_BELOW_LEAF_B);
         const sent: TransportCopy[] = [];
         const message = await send(mesh, createReceiverSend(1, false, ['b', 'c', 'd', 'u']), sent);
+        expect(readCarryingEdges(sent, message, WHOLE_EXCHANGE)).toEqual(['a>b', 'a>c', 'a>d']);
 
         acceptLayoutEverywhere(mesh, U_BELOW_LEAF_B);
-        await exchangeInto(mesh, { totalMs: SETTLE_MS, stepMs: 50, carried: sent });
+        await exchangeUntilDelivered(mesh, 1, sent);
 
-        expect(readCarryingEdges(sent, message, WHOLE_EXCHANGE)).toEqual(['a>b', 'a>c', 'a>d']);
-        expect(readCopyCountTo(sent, 'b', [message]), 'the origin resends to the relay').toBeGreaterThan(1);
-        expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([
-            expect.objectContaining({ msgId: message.id.msgId, unconfirmedPeerIds: ['u'] })
-        ]);
+        expectDeliveredOnFirstResend(mesh, sent, message, ['b', 'c', 'd', 'u']);
     }, 60_000);
 
-    // Not one of D1126's four limits: no hop is late-placed at `b`, whose child `c` already confirmed, so `b` passes the resend to nobody.
+    it('pin: a late-placed recipient whose answers are all lost gets no more copies than a child placed in time, and delivers once', async () => {
+        const latePlaced = await countCopiesToSilentU(B_LEAF);
+        const placedInTime = await countCopiesToSilentU(U_BELOW_LEAF_B);
+
+        expect(latePlaced.delivered).toBe(1);
+        expect(latePlaced.copies).toBeGreaterThan(1);
+        expect(latePlaced.copies).toBeLessThanOrEqual(placedInTime.copies);
+    }, 60_000);
+
+    // Stated limit (D1161): no hop is late-placed at `b`, whose child `c` already confirmed, so `b` passes the resend to nobody.
     it('pin: a recipient placed below a relay\'s confirmed child gets no resend, and the receipt exhausts', async () => {
         const mesh = createReplannedMesh(C_BELOW_B, U_BELOW_C);
         const sent: TransportCopy[] = [];
@@ -181,23 +186,16 @@ describe('a logically receipted recipient a newer layout places below a relay th
         ]);
     }, 60_000);
 
-    // Stated limit 2 (D1126), end to end, and wider than it was stated: the origin's own copy reparents the row while the recorded parent is still present.
-    it('pin: the resend that reparents a relay skips the late-placed recipient, and the origin\'s next resend reaches it', async () => {
+    it('gets the origin\'s first resend although that copy also makes the origin the relay\'s new parent', async () => {
         const mesh = createReplannedMesh(B_BELOW_D, U_BELOW_REPARENTED_B);
         const sent: TransportCopy[] = [];
         const message = await send(mesh, createReceiverSend(1, false), sent);
         expect(readCarryingEdges(sent, message, WHOLE_EXCHANGE)).toEqual(['a>d', 'd>b', 'b>c']);
 
         acceptLayoutEverywhere(mesh, U_BELOW_REPARENTED_B);
-        const deliveredAtMs = await exchangeUntilDelivered(mesh, 1, sent);
+        await exchangeUntilDelivered(mesh, 1, sent);
 
-        const resentAtMs = sent.filter((copy) => copy.fromPeerId === 'a' && copy.toPeerId === 'b' && copy.message.id.msgId === message.id.msgId)
-            .map((copy) => copy.carriedAtMs);
-        expect(resentAtMs).toHaveLength(2);
-        expect(deliveredAtMs).toBeGreaterThanOrEqual(resentAtMs[1]!);
-        expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
-        expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1))
-            .toMatchObject({ complete: true, confirmedRecipientPeerIds: ['c', 'u'], unconfirmedRecipientPeerIds: [] });
+        expectDeliveredOnFirstResend(mesh, sent, message, ['c', 'u']);
     }, 60_000);
 });
 
@@ -223,6 +221,35 @@ function acceptLayoutEverywhere(mesh: LayoutMesh, tree: SessionNextHops): void {
     for (const sessionId of LATE_PLACED_U_SESSION_IDS) {
         acceptMeshLayout(mesh, sessionId, toPromotedLayout(tree));
     }
+}
+
+/** `u` delivered once, from the one copy `b` passed down on the origin's first resend, and the receipt confirmed everyone. */
+function expectDeliveredOnFirstResend(
+    mesh: LayoutMesh,
+    sent: readonly TransportCopy[],
+    message: ALMessage,
+    recipientPeerIds: readonly string[]
+): void {
+    const isCopyTo = (copy: TransportCopy, fromPeerId: string, toPeerId: string) =>
+        copy.fromPeerId === fromPeerId && copy.toPeerId === toPeerId && copy.message.id.msgId === message.id.msgId;
+    const firstResend = sent.filter((copy) => isCopyTo(copy, 'a', 'b') && copy.carriedAtMs > sent[0]!.carriedAtMs + 1_000);
+
+    expect(firstResend, 'the origin resends to the relay once').toHaveLength(1);
+    expect(sent.filter((copy) => isCopyTo(copy, 'b', 'u')), 'the relay passes one copy down').toHaveLength(1);
+    expect(mesh.peers.get('u')!.delivered.map((delivered) => delivered.id.msgId)).toEqual([message.id.msgId]);
+    expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
+    expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1))
+        .toMatchObject({ complete: true, confirmedRecipientPeerIds: recipientPeerIds, unconfirmedRecipientPeerIds: [] });
+}
+
+/** The data copies `u` receives below `b`, and its deliveries, when none of its answers ever leaves it. */
+async function countCopiesToSilentU(initialTree: SessionNextHops): Promise<Readonly<{ copies: number; delivered: number; }>> {
+    const mesh = withoutEdgesFrom(createReplannedMesh(initialTree, U_BELOW_LEAF_B), 'u');
+    const sent: TransportCopy[] = [];
+    const message = await send(mesh, createReceiverSend(1, false, ['b', 'c', 'd', 'u']), sent);
+    acceptLayoutEverywhere(mesh, U_BELOW_LEAF_B);
+    await exchangeInto(mesh, { totalMs: SETTLE_MS, stepMs: 50, carried: sent });
+    return { copies: readCopyCountTo(sent, 'u', [message]), delivered: mesh.peers.get('u')!.delivered.length };
 }
 
 /**

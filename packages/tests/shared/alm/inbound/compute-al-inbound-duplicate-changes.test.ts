@@ -1611,20 +1611,24 @@ describe('a receiver relay row complete before a newer layout placed a frozen re
         expect(toRepeatedAcks(sibling).map((ack) => [ack.toPeerId, ack.status])).toEqual([['sibling', 'subtree-complete']]);
     });
 
-    // Stated limit 2 (D1126): the copy of a new parent after the recorded parent left does not widen the row.
-    it('pin: the origin\'s copy that reparents the row keeps its child hops and forwards nothing to the late-placed hop', async () => {
+    it('widens the row to the late-placed hop on the origin\'s copy that also makes the origin its parent', async () => {
         const store = await createCompleteRelayRow('rtc', { source: toRtcPeerSource('former-parent') });
 
         const reparented = await computeArrival(store, toRetriedHopCopy(msg), { peer: PLACED_RELAY_PEER, carrier: 'rtc' });
 
         expect(toOpenedRows(reparented).map((row) => [row.toPeerId, row.expectedFromPeerIds])).toEqual([
-            [INBOUND_TEST_SENDER_PEER_ID, DOWNSTREAM_PEER_IDS]
+            [INBOUND_TEST_SENDER_PEER_ID, [...DOWNSTREAM_PEER_IDS, LATE_PLACED_PEER_ID]]
         ]);
-        expect(toForwardedRetryPeerIds(reparented)).toEqual([]);
+        expect(toForwardedRetryPeerIds(reparented)).toEqual([[LATE_PLACED_PEER_ID]]);
+        expect(await store.commitBundle(reparented)).toBe('committed');
+        const answered = await commitChildControl(store, toChildAck(LATE_PLACED_PEER_ID, 'rtc'));
+        expect(toRepeatedAcks(answered).map((ack) => [ack.toPeerId, ack.status])).toEqual([
+            [INBOUND_TEST_SENDER_PEER_ID, 'delivered'],
+            [INBOUND_TEST_SENDER_PEER_ID, 'subtree-complete']
+        ]);
     });
 
-    // Stated limit 1 (D1126): a counted recipient that keeps no row answers with its own ACK only.
-    it('pin: a rowless relay its receipt counts opens no row and repeats its own ACK only', async () => {
+    it('opens a row for a rowless relay its receipt counts, and repeats its own ACK to the parent', async () => {
         const counted: ALMessage = {
             ...msg,
             targets: { mode: 'multicast', groupRef: ROOM, recipientPeerIds: [INBOUND_TEST_SELF_PEER_ID, LATE_PLACED_PEER_ID], snapshotVersion: 1 }
@@ -1633,8 +1637,10 @@ describe('a receiver relay row complete before a newer layout placed a frozen re
 
         const retried = await computeArrival(store, toRetriedHopCopy(counted), { peer: PLACED_RELAY_PEER, carrier: 'rtc' });
 
-        expect(toOpenedRows(retried)).toEqual([]);
-        expect(toForwardedRetryPeerIds(retried)).toEqual([]);
+        expect(toOpenedRows(retried).map((row) => [row.status, row.expectedFromPeerIds])).toEqual([
+            ['delivered', [...DOWNSTREAM_PEER_IDS, LATE_PLACED_PEER_ID]]
+        ]);
+        expect(toForwardedRetryPeerIds(retried)).toEqual([[...DOWNSTREAM_PEER_IDS, LATE_PLACED_PEER_ID]]);
         expect(toRepeatedAcks(retried).map((ack) => [ack.toPeerId, ack.status])).toEqual([[INBOUND_TEST_SENDER_PEER_ID, 'delivered']]);
     });
 

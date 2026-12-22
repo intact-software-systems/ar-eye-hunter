@@ -49,8 +49,8 @@ const NO_DUPLICATE_CHANGES: ALInboundDuplicateChanges = { mutations: [], effects
  * this peer (D25): a peer with no relay row sends its own ACK again. A relay answers its parent in full:
  * every child control it already forwarded again, since any of them may be the one the origin lost, then its terminal
  * ACK when its subtree completed, or the copy onward to the child hops it still waits on. Under a `receiver` or
- * `leader` receipt, a parent's resend first widens the row, or opens one, to the hops a newer layout names for it
- * (D1126). A sibling sender gets the terminal ACK of this peer at once, so its own row completes whatever the visited
+ * `leader` receipt, a parent's resend, a new parent's included, first widens the row, or opens one, to the hops a newer
+ * layout names for it (D1126, D1161). A sibling sender gets the terminal ACK of this peer at once, so its own row completes whatever the visited
  * exclusion missed (R-S2c-ii-8c). The origin, or any sender once the recorded parent left, becomes the parent of
  * the row, and is answered in full (R-S2c-ii-12); a former parent still present then gets the sibling
  * answer (R-S2c-ii-14). A copy on the other carrier than the first admission -- the envelope a sender
@@ -95,14 +95,7 @@ export function computeALInboundDuplicateChanges(
         const toSibling = { toPeerId: read.fromPeerId, status };
         return { mutations: [], effects: [toRepeatedAck(read, toSibling)] };
     }
-    const reparented = { ...pendingAck, toPeerId: read.fromPeerId };
-    return {
-        mutations: [toControlPendingMutation(read, reparented)],
-        effects: [
-            ...toParentAnswer(read, reparented, input.selfPeerId),
-            ...(input.recordedParentPresent ? [toFormerParentRelease(read, pendingAck)] : [])
-        ]
-    };
+    return computeReparentingCopyChanges(read, pendingAck, input);
 }
 
 /**
@@ -136,7 +129,7 @@ function computeRowlessCopyChanges(
     selfPeerId: string
 ): ALInboundDuplicateChanges {
     const ownAck = toOwnRepeatedAck(read, toPeerId, selfPeerId);
-    const opened = toALInboundOpenedHopsRow(read, toOwnAckStatus(read, selfPeerId), selfPeerId);
+    const opened = toALInboundOpenedHopsRow(read, toOwnAckStatus(read, selfPeerId));
     if (opened === undefined) {
         return { mutations: [], effects: [ownAck] };
     }
@@ -154,6 +147,32 @@ function computeParentCopyChanges(
     return widened === undefined
         ? { mutations: [], effects: toParentAnswer(read, pendingAck, selfPeerId) }
         : toLatePlacedHopsChanges(read, widened, selfPeerId);
+}
+
+/**
+ * The copy of a new parent: the row records its sender, widened to the hops its resend names (D1161), and answers it
+ * from that row; a former parent still present is released.
+ */
+function computeReparentingCopyChanges(
+    read: ALInboundMessageReadDto,
+    pendingAck: ALPendingAckSnapshot,
+    input: ComputeALInboundDuplicateChangesInput
+): ALInboundDuplicateChanges {
+    const reparented = { ...pendingAck, toPeerId: read.fromPeerId };
+    const widened = toALInboundWidenedHopsRow(read, reparented);
+    const answered = widened === undefined
+        ? {
+            mutations: [toControlPendingMutation(read, reparented)],
+            effects: toParentAnswer(read, reparented, input.selfPeerId)
+        }
+        : toLatePlacedHopsChanges(read, widened, input.selfPeerId);
+    return {
+        mutations: answered.mutations,
+        effects: [
+            ...answered.effects,
+            ...(input.recordedParentPresent ? [toFormerParentRelease(read, pendingAck)] : [])
+        ]
+    };
 }
 
 /** The widened or opened row, the owner index that lets its new hops answer it, and the parent's answer from it. */

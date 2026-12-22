@@ -1,7 +1,6 @@
 import type { ALAckStatus, ALPendingAckSnapshot } from '../../../al-contracts/al-control.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
-import { isALCountedRecipient } from '../../delivery/resolve-al-counted-recipient-peer-ids.ts';
 import type { ALInboundMessageReadDto } from '../al-inbound-admission-store.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import { resolveALUpwardAudiencePeerIds, trackALPendingAckSnapshot } from '../transition-al-pending-ack.ts';
@@ -15,7 +14,8 @@ export function isALInboundCopyFromFirstAdmissionPeer(read: ALInboundMessageRead
 /**
  * Under a `receiver` or `leader` receipt the origin resends a message while a recipient stays unconfirmed (D1126). A
  * layout accepted since this relay first admitted it can name next hops for the resend that the relay row never waited
- * on: the parent's resend widens the row to them, so the retried copy reaches them and the row admits their answers.
+ * on: the parent's resend widens the row to them, so the retried copy reaches them and the row admits their answers. A
+ * resend that also makes its sender the row's parent widens it the same way (D1161).
  * Undefined when the resend names no such hop.
  */
 export function toALInboundWidenedHopsRow(
@@ -27,17 +27,14 @@ export function toALInboundWidenedHopsRow(
 
 /**
  * The row a relay that keeps none opens for the hops the parent's resend names that it never forwarded to (D1126):
- * only for the copy of the peer it first admitted the message from, and only when the receipt does not count it, since
- * a counted recipient already confirmed itself with its own ACK. The row ends with the status that own ACK states.
- * Undefined when the resend names no such hop.
+ * only for the copy of the peer it first admitted the message from, whether or not the receipt counts the relay itself
+ * (D1161). The row ends with the status the relay's own ACK states. Undefined when the resend names no such hop.
  */
 export function toALInboundOpenedHopsRow(
     read: ALInboundMessageReadDto,
-    ownAckStatus: ALAckStatus,
-    selfPeerId: string
+    ownAckStatus: ALAckStatus
 ): ALPendingAckSnapshot | undefined {
-    return isALInboundCopyFromFirstAdmissionPeer(read) &&
-            !isALCountedRecipient(read.msg, read.plan.ack.algo, selfPeerId)
+    return isALInboundCopyFromFirstAdmissionPeer(read)
         ? toLatePlacedHopsRow(read, undefined, ownAckStatus)
         : undefined;
 }

@@ -660,7 +660,8 @@ message is answered from it
   reachable), the relay writes that sender as the parent of its row and
   answers it as it would its recorded parent: every forwarded control again,
   the copy onward to the child hops it still waits on, and its terminal ACK only
-  once its subtree completed (R-S2c-ii-12). The origin is nobody's child, so
+  once its subtree completed (R-S2c-ii-12). The row is widened to the late-placed
+  next hops first, as for the recorded parent's copy (D1161). The origin is nobody's child, so
   its copy never comes from a sibling; a retried copy is forwarded as planned
   against the peer that sent it, not the first arrival. A former parent that
   is still present gets the sibling answer at once: it no longer waits on this
@@ -672,9 +673,9 @@ message is answered from it
   (R-S2c-ii-8c). The real terminal still reaches the recorded parent;
 - a peer with no relay row sends its own ACK again, unless its track still holds the copy's sequence buffered
   behind a gap: it has delivered nothing yet, so it answers nothing, and its `delivered` goes out on the release, as
-  for the first copy. Under a `receiver` or `leader` receipt, a peer the receipt does not count opens a row on the copy
-  of the peer it first admitted the message from when its current layout names next hops for it, ending with the
-  status of its own ACK, which it still sends again (D1126,
+  for the first copy. Under a `receiver` or `leader` receipt, it opens a row on the copy of the peer it first admitted
+  the message from when its current layout names next hops for it, whether or not the receipt counts it, ending with the
+  status of its own ACK, which it still sends again (D1126, D1161,
   [`toALInboundOpenedHopsRow`](./control/to-al-inbound-widened-hops-row.ts)). A relay row's answer needs its own
   readiness already.
 
