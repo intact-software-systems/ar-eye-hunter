@@ -258,14 +258,22 @@ describe('a principal broadcast without the notice transport', () => {
         }
     ])('reaches a resolved session whose socket holds $proof $received times', async ({ authenticated, received }) => {
         const fixture = createCarrierFixture(false, undefined, authenticated);
-        const message: ALMessage = {
-            ...createRoomBroadcast('server-1', 'principal-live', QOS_CASES[0]),
-            targets: { mode: 'broadcast', scope: 'principal', principalRef: { ...SCOPE, principalId: 'owner' } }
-        };
+        const message = createPrincipalBroadcast();
 
         await fixture.router.publish({ message, fanout: 'live-only' });
 
         expect(readReceivedMsgIds(fixture.receiver)).toHaveLength(received);
+    });
+
+    it('is refused on the outbox fanout, whose row carries no principal authority', async () => {
+        const fixture = createCarrierFixture(false, undefined, { principalId: 'owner' });
+        const message = createPrincipalBroadcast();
+
+        const result = await fixture.router.publish({ message, fanout: 'outbox' });
+
+        expect(result).toMatchObject({ fanout: 'outbox', status: 'failed', entries: [] });
+        expect(await fixture.outboundStores.admissionStore.readSentMessage(message.id.msgId)).toBeUndefined();
+        expect(readReceivedMsgIds(fixture.receiver)).toEqual([]);
     });
 });
 
@@ -386,6 +394,13 @@ function createRoomBroadcast(
             options: { groupRef: ROOM, reliability: qosCase.reliability, ack: qosCase.ack, ttlMs: 30_000, ordering }
         }
     );
+}
+
+function createPrincipalBroadcast(): ALMessage {
+    return {
+        ...createRoomBroadcast('server-1', 'principal-broadcast', QOS_CASES[0]),
+        targets: { mode: 'broadcast', scope: 'principal', principalRef: { ...SCOPE, principalId: 'owner' } }
+    };
 }
 
 function roomSession(sessionId: string): GroupPresenceSession {

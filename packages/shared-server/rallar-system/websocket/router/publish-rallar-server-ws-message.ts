@@ -83,6 +83,9 @@ export async function publishRallarServerWsMessage(
     if (input.topic.participation === 'server' && input.fanout === 'outbox') {
         return toFailedPublishResult(input, 'A server topic publishes only on its live carrier.');
     }
+    if (input.fanout === 'outbox' && readPrincipalAudienceRef(input.message) !== undefined) {
+        return toFailedPublishResult(input, 'A principal broadcast publishes only on its live carrier.');
+    }
     if (input.audience !== undefined) {
         return await publishAuthorizedRallarServerWsMessage(input);
     }
