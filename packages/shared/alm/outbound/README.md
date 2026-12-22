@@ -1279,7 +1279,8 @@ The decoder requires both fields or neither, each below the copy's `seq`. The re
 list reads (the RTC pair's positions, for a fresh send only, and both pairs' index rows of the track), one sent-row
 read per WS sequence the record names, and the carrier-prior walk (`readHighestAwaitedSeq`): one sent row per lower WS
 sequence from the highest down, plus its receipt row when it tracks one, stopping at the first the server may still wait
-for. A live send of a `supersedenceKey` also costs its supersedence reads until one of that key is read superseded; a lower one of that key is superseded too, so it costs its sent row alone. The walk has no limit of its own: what bounds it is the track's index rows, each kept for its message's lifetime, about 60 at the browser's 2 sends a second and the default 30 s lifetime. A
+for. A live send of a `supersedenceKey` also costs its supersedence reads until one of that key is read superseded; a lower one of that key is superseded too, so it costs its sent row alone. The walk has no limit of its own: what bounds it is the track's index rows, each kept for its message's lifetime, about 60 at the browser's 2 sends a second and the default 30 s lifetime. A longer lifetime costs more: behind 1,500 confirmed
+sends with a 1 h lifetime one admission made 3,014 reads, 42 ms on the memory store. A
 server's `admitted` receipt does not say its position passed the send, since a copy it holds behind a gap is admitted
 too, so a confirmed send does not end the walk. Until D1174 the walk stopped after 32 sends and stated `0` when all of them had ended or been replaced, and the server passed an older send still on its way, which was then lost. The server owes
 such a copy's track the start at `carrierPriorSeq` and asks for that one send per gap round

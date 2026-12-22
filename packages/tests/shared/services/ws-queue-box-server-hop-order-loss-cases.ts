@@ -35,8 +35,8 @@ export async function expectHeldTrackToWaitWhileOriginSends(link: LossyLink): Pr
 
 /**
  * chat-2, with the default 30 s lifetime, is lost with every repair. chat-3 to chat-35 are one supersedence key's
- * values, sent at the rate the browser allows a track, so at chat-35's send the 32 sends just below it are all replaced
- * and it names none. chat-2 reaches the server after chat-35, still within its lifetime.
+ * values, sent at the rate the browser allows a track, so at chat-35's send the 32 sends just below it are all replaced; it still
+ * names chat-2. chat-2 reaches the server after chat-35, still within its lifetime.
  */
 export async function expectLateAwaitedSendBelowReplacedOnesToArrive(link: LossyLink): Promise<void> {
     await link.send(1);
@@ -47,7 +47,9 @@ export async function expectLateAwaitedSendBelowReplacedOnesToArrive(link: Lossy
     expect(Date.now()).toBeLessThan(link.expiresAtMs('chat-2'));
     await link.deliverLost('chat-2');
 
-    await expect.poll(link.receivedByPeer, { timeout: 4_000, interval: 50 }).toContain('chat-2');
+    await expect.poll(link.receivedByPeer, { timeout: 4_000, interval: 50 }).toContain('chat-35');
+    expect(await link.receivedByPeer()).toContain('chat-2');
+    expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-35': 2 });
     await expectDeliveredInOrder(link);
 }
 
