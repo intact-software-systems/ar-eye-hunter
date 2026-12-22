@@ -29,7 +29,7 @@ import {
 const FAST_HAND_OVERS = 6;
 
 describe('the RTC signaling relay whose read or publication fails after its local send', () => {
-    it('writes a signal once to a socket here while the database is lost: every read and publication throws', async () => {
+    it('writes a signal once to a socket here while the database is lost: every read throws', async () => {
         const fixture = await createServerIngressFixture(undefined, 'sender');
         const receiver = await connectRtcSignalingReceiver(fixture);
         let reads = 0;

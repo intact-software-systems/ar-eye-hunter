@@ -793,11 +793,12 @@ who looks for it finds where it went.
   (`DEFAULT_RESOURCE_INBOX_RETRY_POLICY`: 1, 2, 4, 8 and 16 ms, then 1 and 2 s, each within 20 %)
   until it closed its sockets about 6 s after the cut. The relay now remembers the connection it
   wrote a signal to, and a copy handed again repeats only the read and the publication: 5 frames
-  for 5 signals in 3 of 3 runs (`rtc-signaling-relay-read-failure.test.ts`;
+  for 5 signals in 3 of 3 runs (`rtc-signaling-relay-copy-handed-again.test.ts`;
   [D1142](decisions/alm/d962-onwards.md#d1142): "Own PR now, test first (Recommended)"). What is
-  left, found on `main` and not changed by #1236: the process remembers its last 4,096 written
-  signals, in memory, and a copy of one it forgot is written again when handed again. And a
-  database that stops answering without refusing stops the relay on that process: the one signal
+  left: the memory #1236 adds holds the process's last 4,096 writes, one signal on one connection
+  generation each, and a copy of one it forgot is written again when handed again. And, found on
+  `main` and not changed by #1236, a database that stops answering without refusing stops the
+  relay on that process: the one signal
   whose currentness read is pending is written once and holds the relay's worker, every later
   signal waits unrelayed and expires, and the process closes its sockets only when its topology
   delivery lease runs out by its own clock, 115.7 s after the cut in one local run of 300 s, in

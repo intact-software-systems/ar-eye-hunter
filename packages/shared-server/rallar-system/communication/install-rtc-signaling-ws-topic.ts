@@ -183,8 +183,8 @@ async function relayRtcSignalingAttempt(attempt: RtcSignalingRelayAttempt, scope
 }
 
 /**
- * Writes the signal to the recipient's socket here, unless an earlier hand-over of this copy wrote that socket and
- * then failed: that copy is counted as with the one socket its key names, and is not written again.
+ * Writes the signal to the recipient's socket here, unless an earlier hand-over of this copy already wrote that
+ * socket: the copy is then reported as taken by that one socket, one recipient and one sent, and is not written again.
  */
 function writeRtcSignalHereOnce(
     relay: RelayRtcSignalingMessageInput,
@@ -192,16 +192,16 @@ function writeRtcSignalHereOnce(
     expiresAtMs: number
 ): RtcSignalWrittenHere {
     const socket = relay.context.server.connections.get(relay.recipientSessionId);
-    const written = socket === undefined ? undefined : toWrittenSocketKey(relay.message, socket);
-    if (written !== undefined && relay.writtenSockets.isKnown(written)) {
+    const writtenKey = socket === undefined ? undefined : toWrittenSocketKey(relay.message, socket);
+    if (writtenKey !== undefined && relay.writtenSockets.isKnown(writtenKey)) {
         return { sent: { recipientCount: 1, sentCount: 1 }, holder: socket };
     }
     const sent = sendRtcSignalHere(relay, scope, expiresAtMs);
     if (sent.sentCount === 0) {
         return { sent, holder: undefined };
     }
-    if (written !== undefined) {
-        relay.writtenSockets.note(written);
+    if (writtenKey !== undefined) {
+        relay.writtenSockets.note(writtenKey);
     }
     return { sent, holder: socket };
 }

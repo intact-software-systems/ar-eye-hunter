@@ -7218,8 +7218,10 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Reason, as the question and the chosen option give it: the question's own text above; the fix
   goes "at the level the evidence shows".
 - Code and tests: `packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts`;
-  `packages/tests/shared-server/rallar-system/communication/rtc-signaling-relay-read-failure.test.ts`.
+  `packages/tests/shared-server/rallar-system/communication/rtc-signaling-relay-copy-handed-again.test.ts`.
   `docs/rallar-alm-limits.md`, `plans/active/live-delivery.md`.
 - Source: the maintainer, 2026-12-22, by a question of the coordinating session, relayed by it;
   #1236, whose description holds the implementing session's comparison of the candidates it
-  prototyped and did not keep, and its runs on PostgreSQL.
+  prototyped and did not keep, and its runs on PostgreSQL. Those runs measured 8 writes a signal
+  and a close about 6 s after the cut, where the question says 7 to 9 and about 9.5 s; the limits
+  page carries the measured figures.
