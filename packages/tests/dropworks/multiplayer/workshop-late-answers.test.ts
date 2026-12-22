@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decodeDrawingCheckpoint } from '../../../../apps/dropworks/src/drawing/drawing-checkpoint.ts';
 import { settleWorkshop } from './fake-workshop-room.ts';
 import { takeAnswerLimits } from './manual-answer-limits.ts';
-import { openWorkshop, readSavedDrawing } from './open-workshop-seats.ts';
+import { openSeat, openWorkshop, readSavedDrawing } from './open-workshop-seats.ts';
 import type { OpenedSeat } from './open-workshop-seats.ts';
 import { draw, passTime } from './play-workshop-seats.ts';
 
@@ -37,6 +37,19 @@ describe('Dropworks saves the room commits after the host gave them up', () => {
         expect(readSavedDrawing(room)?.strokes.map((stroke) => stroke.packed[0]).sort()).toEqual([8, 9]);
         await host.connection.act({ kind: 'board', board: 'pottery' });
         expect(host.connection.getState()?.epoch).toBe(3);
+    });
+
+    it('takes in a player who joins on the late board, though nobody has touched the old one', async () => {
+        const { room, host, guests: [guest] } = await openWorkshop(['guest'], ['late']);
+        room.givesUpSave = (saved) => decodeDrawingCheckpoint(saved).right?.attempt === 2;
+        await host.connection.act({ kind: 'board', board: 'drawbridge' });
+        room.givesUpSave = () => false;
+        room.commitLateSave();
+        const late = await openSeat(room, 'late');
+        await passTime([host, guest, late], 6000);
+        for (const { connection } of [host, guest, late]) {
+            expect(connection.getState()).toMatchObject({ epoch: 2, board: 'drawbridge', players: ['guest', 'host', 'late'] });
+        }
     });
 
     it('runs the drop it froze, though a player took Ready back meanwhile', async () => {
@@ -84,5 +97,18 @@ describe('Dropworks reads the room never answers', () => {
         showProblem.mockClear();
         await host.connection.act({ kind: 'board', board: 'drawbridge' });
         expect(showProblem.mock.calls.map(([problem]) => problem.isRetried)).toEqual([false, false]);
+    });
+
+    it('ends the problem of a player’s failed save with its retry, though the host acted meanwhile', async () => {
+        const { room, host, guests: [guest] } = await openWorkshop(['guest']);
+        const showProblem = vi.spyOn(host.events, 'showProblem');
+        const release = room.holdSaves();
+        room.givesUpSave = () => true;
+        void draw(guest, 7);
+        await settleWorkshop();
+        const ready = host.connection.act({ kind: 'ready' });
+        release();
+        await ready;
+        expect(showProblem.mock.calls.map(([problem]) => problem.isRetried)).toEqual([true]);
     });
 });
