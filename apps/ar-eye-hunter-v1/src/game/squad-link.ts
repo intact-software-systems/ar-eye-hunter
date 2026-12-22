@@ -80,7 +80,7 @@ export function deriveArenaLinkState(input: ArenaLinkStateInput): ArenaLinkState
         return {
             tone: 'rejoining',
             label: 'Rejoining arena...',
-            detail: 'This tab was in the background or offline.',
+            detail: 'Connecting this tab again.',
             playerCount,
             actionNeeded: false
         };

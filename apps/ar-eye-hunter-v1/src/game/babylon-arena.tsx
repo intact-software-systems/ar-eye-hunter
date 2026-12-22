@@ -29,7 +29,7 @@ export function BabylonArena(props: BabylonArenaProps) {
                 <div className="arena-blocker">
                     <div className="arena-blocker__panel">
                         {props.rejoining
-                            ? 'Rejoining your arena...'
+                            ? 'Reconnecting...'
                             : 'Solo systems hot. Join or create a Rallar room for peer chaos.'}
                     </div>
                 </div>

@@ -19,8 +19,8 @@ export interface RejoinAfterSuspensionInput {
     suspended(): void;
     /**
      * Connects and enters the page's room again, and rejects when it could not. The signal aborts once the attempt no
-     * longer counts: another tab took the connection, the session disconnected, the page was suspended again, 30 s passed,
-     * or stop.
+     * longer counts: another tab took the connection, the page was suspended again, 30 s passed, or stop. An attempt that
+     * goes on after it must change nothing.
      */
     rejoin(signal: AbortSignal): Promise<void>;
     /** Nothing more is attempted; the app offers its player a way to ask for the connection. */
@@ -84,7 +84,7 @@ async function rejoinWhileActive(
     }
 }
 
-/** Answers the last failure, or undefined once back; an attempt the page left meanwhile is not counted. */
+/** Answers the last failure, or undefined once back; an attempt that fails while the page is away is not counted. */
 async function attemptRejoins(
     input: RejoinAfterSuspensionInput,
     activity: BrowserActivity,
