@@ -7541,3 +7541,54 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: none.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1231.
+
+### D1169
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D134 (moved Relic Hunters' command from `local-outbox` to `local-checkpoint`; stands),
+  D1143 (what "runs in a game" means), D1170 (`local-inbox`).
+- Question: "The storage mode `local-outbox` saves each message in the sender's browser before
+  sending, so it survives a page reload. No game uses it. Your rule is that every ALM 1.0 mode runs in
+  a real game. What should happen with it?"
+- Options, word for word, in the order shown:
+  - "Preview, find the cause (Recommended)": "Not a 1.0 mode: the guide and limits page call it a
+    preview. A session finds out why saving takes 8 seconds, evidence only; it can be promoted when
+    that is explained and a game needs it."
+  - "Preview only": "Same, but the 8 seconds are not investigated now."
+  - "Keep it in 1.0": "The delay must be explained and fixed first, then a game must use it:
+    Dropworks for unsent drawings, estimated at more than 150 lines, or Relic Hunters, which would
+    reverse D134. Delays 1.0."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Preview, find the cause
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Evidence put with the question: a trial, since reverted, with Relic Hunters' command on
+  `local-outbox` against the real Relic server, in headless Chromium on 4 cores with no GPU. The whole
+  two-player case failed 4 of 4, where it passed 3 of 3 on `local-checkpoint`; the mid-round joiner
+  case failed 2 of 2, where it passed 1 of 1. Admission took 8.5 s and 8.8 s in the two commands
+  logged, against 35 to 499 ms in 14 on `local-checkpoint`, and both commands expired at their 30 s
+  deadline. The cause, and the time on a machine with a GPU, are not known.
+- Code and tests: none. The guide is [`docs/rallar-alm-guide.md`](../../rallar-alm-guide.md); the
+  limits page follows once #1240 has merged.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1235.
+
+### D1170
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1169 (`local-outbox`), D1143.
+- Question: "And the storage mode `local-inbox`, which also saves each message in the receiver's
+  browser: should it be a preview as well?"
+- Options, word for word, in the order shown:
+  - "Preview too (Recommended)": "Same as `local-outbox`: named a preview in the guide and on the
+    limits page, and covered by the same investigation of the delay."
+  - "Keep it in 1.0": "A game must use it first, for example AR Eye Hunter's match result on its own
+    channel, estimated at more than 100 lines, after the delay is explained. Delays 1.0."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Preview too
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Evidence put with the question: read only; `local-inbox` was not run.
+- Code and tests: none; the guide and the limits page as in D1169.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1235.
