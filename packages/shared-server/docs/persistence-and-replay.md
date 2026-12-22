@@ -59,9 +59,9 @@ authorised socket generation. Its owner is
   `live` (the renewal's own predicate), `lapsing` (expired less than the 1 s
   lapse margin ago or still awaiting lock confirmation), `lapsed` with the
   instant it expired, or `absent` (no stream row, as after its retirement).
-- **Lifetime:** a record expires at the open-guard expiry its own connect
-  computes, the connect's lease or the AppInbox retry horizon past the
-  generation's start, whichever is later. An expired record reads as absent and
+- **Lifetime:** a record expires at the expiry its own connect computes, the
+  connect's lease or the AppInbox retry horizon past the generation's start,
+  whichever is later. An expired record reads as absent and
   the runtime-state expiry worker removes it.
 - **Clean close:** the holding process's WebSocket lifecycle reads its own lease
   before each close attempt. While it is live, it stores
@@ -158,9 +158,46 @@ authorised socket generation. Its owner is
   its local deadline; the client-state row's 30-day lease stays as a backstop.
 - **Second close:** two survivors' closes of one record share their keys and
   are one entry each; a clean close and a survivor's close of one generation
-  are two. Whichever runs first ends the rows and closes the guards. A close of
-  a generation its guard already names closed completes as a no-op: it ends no
-  row and leaves the first close's instant, reason and expiry.
+  are two. Whichever runs first ends the rows and closes the presence guard. A
+  close of a generation already closed completes as a no-op: it ends no row and
+  leaves the first close's instant, reason and expiry.
+
+### WebSocket connects, their tickets and their closes
+
+One ticket opens at most one connection, and three rows decide which one:
+
+- **The ticket row** decides whether a connect can still open. The connect's
+  first write deletes the row at the revision it read, so a connect delivered
+  again, or run after its ticket was spent, completes `ticket-rejected`.
+- **The client session row** decides which connection is newer. It holds the
+  `generationVersion` of the ticket that opened it, the inbox row number of the
+  ticket's issue request. A connect with no greater number than another stored
+  generation completes `inactive`, also when that generation is disconnected.
+  No process's clock and no generation id takes part.
+- **The generation id** decides what a close ends. A close ends only the
+  generation it names, so it never needs an order against another one.
+
+There is no client close guard. A registered socket's close always follows its
+own committed connect. The one close that may not is the upgrade route's, when
+it never saw the connect's outcome. That close is
+`CLIENT_AUTHORISED_WS_CONNECT_ABANDON`, which names the ticket too. It reads the
+stored ticket row first, expired or not:
+
+- the row is still the presented ticket: the connect has not committed. The
+  abandon deletes the row as a connect does, and exactly one of the two commits;
+- the row is gone, or holds the ticket issued again: the connect has committed or
+  never can. The abandon is then the ordinary disconnect of its generation.
+
+A ticket is derived from its request id and session, so repeating the request
+after its finished inbox row expired stores the same digest again. The connect
+and the abandon therefore carry the `ticketIssuedAtEpochMs` the route read, and
+`isPresentedWsTicket` compares it for both.
+
+Group presence keeps its own close guard, `ws-session-close-high-water`, and its
+own order.
+
+A process keeps no order between closes: its WebSocket lifecycle writes each
+generation's close once, whichever others wait.
 
 ## Current-value boundaries
 
