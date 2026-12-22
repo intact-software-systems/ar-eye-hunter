@@ -140,20 +140,21 @@ test('a socket is known as it opens, so a row held for it finds its connection',
         assert.deepEqual(known, [true]);
     }
     finally {
-        const { id, generationId, generationStartedAtEpochMs } = socketServer.connections.get('session-1')!;
-        releaseAuthorisedWsCloseFacts({
-            sessionId: id,
-            generationId,
-            generationStartedAtEpochMs,
-            disconnectedAtEpochMs: generationStartedAtEpochMs,
-            reason: 'test'
-        });
+        const connection = socketServer.connections.get('session-1');
         client.close();
         await server.stop(true);
+        if (connection !== undefined) {
+            releaseAuthorisedWsCloseFacts({
+                sessionId: connection.id,
+                generationId: connection.generationId,
+                generationStartedAtEpochMs: connection.generationStartedAtEpochMs,
+                disconnectedAtEpochMs: connection.generationStartedAtEpochMs,
+                reason: 'test'
+            });
+        }
     }
 });
 
-/** A route whose connects all come back inactive, so a request ends at the connect it enqueued. */
 test('a socket whose upgrade failed leaves no facts behind', async () => {
     const enqueued: ToAuthorisedWsClientConnectEnqueueInput[] = [];
     const app = createTracedApiTestApp();
@@ -213,6 +214,7 @@ const ROUTE_INPUT = {
     nowEpochMs: Date.now
 };
 
+/** A route whose connects all come back inactive, so a request ends at the connect it enqueued. */
 function createInactiveConnectRouteApp(
     enqueued: ToAuthorisedWsClientConnectEnqueueInput[],
     readiness: Promise<void>
