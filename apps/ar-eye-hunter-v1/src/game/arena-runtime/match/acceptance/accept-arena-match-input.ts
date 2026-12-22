@@ -52,7 +52,6 @@ export async function acceptArenaMatchInput(
             previous.roomId ?? input.roomIdRef.current,
             nowEpochMs
         );
-        input.arenaSnapshotRef.current = next;
         input.setArenaSnapshot(next);
     }
 

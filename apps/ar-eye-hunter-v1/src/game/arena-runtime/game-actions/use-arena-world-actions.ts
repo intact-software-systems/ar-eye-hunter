@@ -31,7 +31,7 @@ import type { ArenaMatchDelivery } from '../match/use-arena-match-delivery.ts';
 interface ArenaWorldActionsInput extends Pick<ArenaMatchDelivery, 'publishMatchLifecycleOutput'> {
     readonly nowMs: () => number;
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
-    readonly arenaSnapshotRef: RefObject<ArenaSnapshot | undefined>;
+    readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     readonly directorStatusRef: RefObject<RallarDirectorStatus>;
     readonly isNetworkEnabled: () => boolean;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
@@ -42,7 +42,7 @@ interface ArenaWorldActionsInput extends Pick<ArenaMatchDelivery, 'publishMatchL
     readonly sessionRef: RefObject<AuthSession | undefined>;
     readonly stateRecovery: Pick<ArenaDirectorStateRecovery, 'holds'>;
     readonly setActiveEvent: Dispatch<SetStateAction<ArenaEvent | undefined>>;
-    readonly setArenaSnapshot: Dispatch<SetStateAction<ArenaSnapshot | undefined>>;
+    readonly setArenaSnapshot: (snapshot: ArenaSnapshot | undefined) => void;
 }
 
 export function useArenaWorldActions(
@@ -74,7 +74,6 @@ export function useArenaWorldActions(
             publishCurrentArenaSnapshot(input, snapshot, expected),
         [
             input.isNetworkEnabled,
-            input.isCurrentNetworkGeneration,
             input.publishMatchLifecycleOutput,
             input.runBestEffortNetworkTask,
             input.scheduleReliableArenaSnapshot,
@@ -214,12 +213,7 @@ function publishCurrentArenaSnapshot(
     ) {
         return false;
     }
-    input.setArenaSnapshot((current) =>
-        input.isCurrentNetworkGeneration(generation) && current === expected
-            ? snapshot
-            : current
-    );
-    input.arenaSnapshotRef.current = snapshot;
+    input.setArenaSnapshot(snapshot);
     if (input.roomIdRef.current) {
         input.scheduleReliableArenaSnapshot(snapshot, generation);
         publishArenaMatchEnd(input, toArenaMatchEndedMessage(previous, snapshot), generation);

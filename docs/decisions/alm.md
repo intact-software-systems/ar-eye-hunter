@@ -825,7 +825,7 @@ sentence, or the question); its status.
 - [D767](alm/d682-d851.md#d767): No decision: the ledger has no row with this id. Status: In force.
 - [D768](alm/d682-d851.md#d768): No decision: the ledger has no row with this id. Status: In force.
 - [D769](alm/d682-d851.md#d769): No decision: the ledger has no row with this id. Status: In force.
-- [D770](alm/d682-d851.md#d770): The receipt record is one more ALM runtime store (decided 2026-11-22, D779). Status: In force; amended by D816, D830, D831, D833, D834, D883.
+- [D770](alm/d682-d851.md#d770): The receipt record is one more ALM runtime store (decided 2026-11-22, D779). Status: In force; amended by D816, D830, D831, D833, D834, D883, D1147.
 - [D771](alm/d682-d851.md#d771): Unfenced rows on the admission backend: their cost and isolation, and which backends keep a revision (a probe … Status: In force.
 - [D772](alm/d682-d851.md#d772): The receipt record's contract. Status: In force.
 - [D773](alm/d682-d851.md#d773): The receipt record's decisions. Status: In force.
@@ -834,7 +834,7 @@ sentence, or the question); its status.
 - [D776](alm/d682-d851.md#d776): The WS server counts in the record. Status: In force.
 - [D777](alm/d682-d851.md#d777): The ACK relay deleted. Status: In force.
 - [D778](alm/d682-d851.md#d778): The WS server's own receipted publications count in the record (decided 2026-11-22, D779). Status: In force.
-- [D779](alm/d682-d851.md#d779): The decisions of 2026-11-22 on the crash-surviving receipt, and its runs (D770 to D778). Status: In force; amended by D816, D830, D831, D833, D834, D883.
+- [D779](alm/d682-d851.md#d779): The decisions of 2026-11-22 on the crash-surviving receipt, and its runs (D770 to D778). Status: In force; amended by D816, D830, D831, D833, D834, D883, D1147.
 - [D780](alm/d682-d851.md#d780): A dispatch fences its sender only when its decision read a row the sender's messages share (decided … Status: In force.
 - [D781](alm/d682-d851.md#d781): `admitted` on the admitting socket (decided 2026-11-25, D782). Status: In force.
 - [D782](alm/d682-d851.md#d782): The maintainer's rulings of 2026-11-25 on the receipts' delivery, and its measurement (D779 to D781). Status: In force.
@@ -1189,4 +1189,9 @@ sentence, or the question); its status.
 - [D1142](alm/d962-onwards.md#d1142): An RTC signal relayed to a local socket is written many times when its process loses the database: when should this be fixed? "Own PR now, test first (Recommended)": the relay remembers the connection it wrote, and a copy handed again repeats only the read and the publication. Status: In force.
 - [D1145](alm/d962-onwards.md#d1145): Readiness plan row 5, queue item 24 (narrow the sender's version fence for four outbound commits): what should happen to it? "Not 1.0 work, state as a limit (Recommended)": nothing is built, the four commits keep the sender's fence, and a measurement showing the fence costing a production path reopens it. Status: In force.
 - [D1148](alm/d962-onwards.md#d1148): Four findings of 2026-12-22 (a logged-out session's socket, a relayed signal written again, a signal on every socket of a session, state frames to a stale socket): do they count toward ALM 1.0's exit? "Split: (a),(b) rows; (c),(d) limits (Recommended)": rows 19 and 20 of the readiness plan; the other two are stated as limits. Status: In force.
+- [D1147](alm/d962-onwards.md#d1147): The receipt record's `end`, after its measurement: "Written exception, all seven (Recommended)", the third asking, which replaced two earlier ones the same day; the direct `end` stays on seven incoming entries, a failed `end` is counted, tests pin its one transaction and 7 round trips and run every entry; the store stays under review. Status: In force.
+- [D1152](alm/d962-onwards.md#d1152): The same user signs in again in a second tab, so both tabs share one session and only one can be connected: is that consequence of "Follow quietly" (D1135) intended? "Yes, state it (Recommended)": one sentence on the limits page, no code change. Status: In force.
 - [D1153](alm/d962-onwards.md#d1153): Is a PostgreSQL NOTIFY on an incoming path a database write outside AppInbox? "State the rule once (Recommended)": a NOTIFY that writes no row is not a database write under the rule; the service reference says so and lists the paths that send one. Status: In force.
+- [D1157](alm/d962-onwards.md#d1157): Do the limits page's entries marked "Stated; not ruled" satisfy ALM 1.0's second criterion? "Printed counts, except losses (Recommended)": printed is enough where nothing is lost or stuck; an entry that says a 1.0 message can be lost, repeated or held back needs a ruling first. Status: In force.
+- [D1160](alm/d962-onwards.md#d1160): Which of the limits page's entries that can lose, repeat or hold back a 1.0 message are accepted? Fourteen, by question card: each is a stated limit for 1.0. D1126's four are run end to end first. Status: In force.
+- [D1165](alm/d962-onwards.md#d1165): A page that is hidden is disconnected and out of its room when the user comes back: is that acceptable for ALM 1.0? "State it, offer the part (Recommended)": the limits page says what happens and what to do, and an application may use the shared part planned for #1246. Status: In force.
