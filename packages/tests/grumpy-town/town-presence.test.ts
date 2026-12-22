@@ -12,7 +12,7 @@ import {
 } from '@shared/api/room-directors/resolve-room-director-succession-command.ts';
 import { readRoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
 
-import { townHostPolicy } from '../../../apps/grumpy-town/src/match/town-host-policy.ts';
+import { toTownHostWaitReason, townHostPolicy } from '../../../apps/grumpy-town/src/match/town-host-policy.ts';
 import { townGroupPresence } from '../../../apps/grumpy-town/src/online/town-server.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 
@@ -68,6 +68,16 @@ it('lets a survivor claim a silent host inside the 14.5-second recovery budget, 
 
     const friend = { principalId: 'friend', sessionId: 'friend', role: 'member' as const };
     expect(decideTownHost(hosted, friend, (deadline) => deadline <= 3_200 ? 'at-or-after' : 'before')).toBeUndefined();
+    expect(toTownHostWaitReason(readRallarGroupDirectorAppointment(hosted.group.metadata) ?? null))
+        .toBe('Waiting for the host or the next eligible player.');
     const claimed = acceptTownHost(hosted, friend, 11_500);
     expect(readRallarGroupDirectorAppointment(claimed.group.metadata)).toMatchObject({ principalId: 'friend', epoch: 2 });
+});
+
+it('tells a member of a town that never had a host that an organizer must start the first match', () => {
+    const town = createGroupSnapshotFixture({ applicationId: 'grumpy-town', workspaceId: 'test', groupId: 'market', sessionIds: ['owner', 'friend'] });
+    const friend = { principalId: 'friend', sessionId: 'friend', role: 'member' as const };
+    expect(decideTownHost(town, friend, () => 'at-or-after')).toBeUndefined();
+    expect(toTownHostWaitReason(readRallarGroupDirectorAppointment(town.group.metadata) ?? null))
+        .toBe('An organizer must start the first match.');
 });

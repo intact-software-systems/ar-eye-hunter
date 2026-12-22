@@ -106,9 +106,7 @@ test('only eligible players can host and a resolved appointment failure leaves t
         await guest.getByLabel('Town code').fill(await owner.getByLabel('Room code').inputValue());
         await guest.getByRole('button', { name: 'Join town', exact: true }).click();
         await expect(guest.getByRole('button', { name: 'Host match', exact: true })).toBeDisabled();
-        await expect(guest.locator('#match-controls')).toContainText(
-            'Waiting for the host or the next eligible player.'
-        );
+        await expect(guest.locator('#match-controls')).toContainText('An organizer must start the first match.');
         await owner.route('**/director/appoint/requests/*', (route) => route.abort());
         await owner.getByRole('button', { name: 'Host match', exact: true }).click();
         await expect(owner.locator('#match-controls')).toContainText(/failed|fetch|network/i);

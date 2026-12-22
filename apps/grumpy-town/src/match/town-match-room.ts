@@ -21,7 +21,7 @@ import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
-import { townHostPolicy } from './town-host-policy.ts';
+import { toTownHostWaitReason, townHostPolicy } from './town-host-policy.ts';
 import type { TownMatchIdentity } from './town-match.ts';
 
 export namespace TownMatchRoom {
@@ -92,13 +92,14 @@ export class TownMatchRoom {
             ? snapshot.members.filter((member) => member.status !== 'active').map((member) => member.principalId)
             : [];
         const session = browser.session();
+        const candidate = session && this.resolveHostCandidate(session.clientId, session.sessionId, members);
         const appointmentEligibility: RallarGroupDirectorAppointmentEligibility =
-            session && this.resolveHostCommand(session.clientId, session.sessionId, members)
+            candidate && this.resolveCandidateCommand(candidate)
                 ? { allowed: true, status: 'allowed' }
                 : {
                     allowed: false,
                     status: 'not-authorized',
-                    reason: 'Waiting for the host or the next eligible player.'
+                    reason: toTownHostWaitReason(candidate?.appointment)
                 };
         return { director: browser.director.status(this.roomRef), members, departedIds, appointmentEligibility };
     }
