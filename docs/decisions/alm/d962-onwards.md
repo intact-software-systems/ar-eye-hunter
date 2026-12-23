@@ -8673,7 +8673,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1160
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; card A corrected on one point by D1220
 - Other entries: D1157 (which entries need a ruling), D1120, D1126, D1129.
 - Question: eight question cards of the coordinating session, each quoted word for word below, on the
   limits page's entries that can lose, repeat or hold back a 1.0 message.
@@ -9115,3 +9115,18 @@ Card G, a dead tab's message, asked on its own after the six:
 - Reason, as the chosen option gives it: the option's own text above.
 - Code and tests: none changed. The limits entry "A logout row that never reaches the process" in `docs/rallar-alm-limits.md`; "Trust and revocation" in `docs/rallar-alm-guide.md` says that every process needs the notices.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.
+
+### D1220
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: corrects card A of D1160, which says "An ordered message is repaired when the next one arrives": after a connection loss it mostly is not. D1160's ruling on that card, for messages without ordering, stands. D1129, which stays in force; D1176 and #1255, the fix for part of it.
+- Question: as the coordinating session relayed it from its question card: "Ordered messages over WebSocket can be lost around a connection loss. One message per second, three runs each. Without a receipt, 42 of 45 sent during a 2-second outage and 93 of 93 sent during an 18-second outage never arrived, nor did almost everything sent just after it (17 of 17, 16 of 16). The sender isn't told. With receipts from all recipients: 4 of 45 and 93 of 93. The page sends its whole backlog at once, and by reading the code the server takes only 2 ordered messages a second per stream; that cause was not tested. An earlier card of mine (part of D1160) described this better than it is. #1255 should fix the short outage with receipts (0 of 47 lost in its trial). What should happen with the rest for 1.0?"
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "Nothing more is built besides #1255. The guide says: don't use ordered WebSocket messages for anything that must survive an outage; send without order, ask for receipts, and resend what is reported as failed. No production browser code sends ordered WebSocket messages today."
+  - "Design a fix first": "A session tests the suspected cause and measures sending the backlog slowly and in order after reconnecting. It touches the sending code paused in D1129. It then asks you with figures; size isn't known yet."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "State it as a limit (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Checked after the answer, by reading `main` at `d17f12d9d`: the option's last sentence holds. Only the black-box test apps and recipes name an `orderingKey` on a browser's WS send. The server does send hop-ordered messages to pages (Relic's round transitions); these runs did not measure those.
+- Code and tests: none changed. The limits entry "After a connection loss, a hop-ordered WebSocket track" in `docs/rallar-alm-limits.md`; "Ordering" in `docs/rallar-alm-guide.md`.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; the runs are in the description of #1243.

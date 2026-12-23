@@ -365,7 +365,9 @@ The two orders are different promises
   After a connection loss it can also lose almost everything the page sent meanwhile without a
   receipt, and what it sends afterwards, because the server admits only 2 such sends a second on a
   track: 42 of 45 sends at a 2 s outage, which leaves the page without a socket for about 15 s
-  ([limits page](rallar-alm-limits.md#delivery-and-repeats)).
+  ([limits page](rallar-alm-limits.md#delivery-and-repeats)). Do not use hop order over WebSocket for anything that must
+  survive an outage: send without order, ask a `receiver` receipt, and send again what is reported as failed
+  ([D1220](decisions/alm/d962-onwards.md#d1220)).
 
   Values that replace each other (`supersedenceKey`) leave their sequences behind on any hop-ordered
   track: the receiving app is told `gave-up` for replaced values it was never sent, and the newest
