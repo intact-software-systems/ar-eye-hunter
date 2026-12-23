@@ -1,6 +1,12 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import {
+    afterEach,
+    beforeEach,
+    expect,
+    it,
+    vi
+} from 'vitest';
 import { WebSocket } from 'ws';
 
 import { attachTables } from '../server/attach-tables.ts';
@@ -54,6 +60,17 @@ async function next(socket: WebSocket) {
     });
 }
 
+async function advanceHeartbeat(socket: WebSocket) {
+    const ping = once(socket, 'ping');
+    await vi.advanceTimersByTimeAsync(15000);
+    await ping;
+
+    // The server must read our automatic pong before it can reply to this ping.
+    const reply = once(socket, 'pong');
+    socket.ping();
+    await reply;
+}
+
 it('cannot create a fresh game when reconnecting to a lost table', async () => {
     vi.mocked(verifyPlayer).mockResolvedValueOnce(host);
     const restored = await connect({ reconnect: true });
@@ -96,25 +113,22 @@ it('expires a silent peer, pauses play and closes the room after the grace perio
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const first = await connect('host');
     await next(first);
+    const started = next(first);
     const silent = await connect('guest', false);
-    await next(silent);
-    const ping = once(first, 'ping');
-    await vi.advanceTimersByTimeAsync(15000);
-    await ping;
+    await Promise.all([started, next(silent)]);
+
+    await advanceHeartbeat(first);
     const closed = once(silent, 'close');
     const paused = next(first);
-    await vi.advanceTimersByTimeAsync(15000);
+    await advanceHeartbeat(first);
     await closed;
     expect(await paused).toMatchObject({ paused: true });
+
     const ended = once(first, 'close');
-    silent.terminate();
-    for (let i = 0; i < 4; i++) {
-        const ping = once(first, 'ping');
-        await vi.advanceTimersByTimeAsync(15000);
-        if (i < 3) {
-            await ping;
-        }
+    for (let i = 0; i < 3; i++) {
+        await advanceHeartbeat(first);
     }
+    await vi.advanceTimersByTimeAsync(15000);
     expect((await ended)[0]).toBe(4004);
 });
 
