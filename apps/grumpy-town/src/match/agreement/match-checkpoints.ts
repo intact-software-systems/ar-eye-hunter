@@ -168,9 +168,11 @@ export class TownMatchCheckpoints {
     }
 
     recover(senderId: string, checkpoint: TownCheckpointIdentity, committed: boolean): Either<string, boolean> {
-        if (!this.recoveryRequired && this.pending && !this.pending.commitReceived && committed &&
+        if (
+            !this.recoveryRequired && this.pending && !this.pending.commitReceived && committed &&
             senderId === this.authority.sessionId && senderId !== this.localSessionId &&
-            sameCheckpoint(this.committed, checkpoint)) {
+            sameCheckpoint(this.committed, checkpoint)
+        ) {
             // The director returned to our committed point after a roster change only it observed.
             // Keep the old proposal until a newer one arrives; its replacement needs a fresh quorum.
             this.resynchronizing = true;
@@ -224,7 +226,8 @@ export class TownMatchCheckpoints {
 
     get acknowledgedByAll(): boolean {
         const pending = this.pending;
-        return !!pending && this.authority.members.every(member => pending.acknowledgements.includes(member.sessionId));
+        return !!pending &&
+            this.authority.members.every((member) => pending.acknowledgements.includes(member.sessionId));
     }
 
     private commitAcknowledged(): boolean {

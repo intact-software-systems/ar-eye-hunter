@@ -436,11 +436,9 @@ for (const missed of ['the opening of a new round', 'that nobody else saw the ro
             blackhole = false;
             await expect(alice.getByRole('button', { name: 'Ready', exact: true })).toBeEnabled({ timeout: 20000 });
             await expect(alice.getByRole('button', { name: 'Start round', exact: true })).toBeHidden();
-            for (const page of pages) {
-                const ready = page.getByRole('button', { name: 'Ready', exact: true });
-                if (await ready.isVisible()) {
-                    await ready.click();
-                }
+            await alice.getByRole('button', { name: 'Ready', exact: true }).click();
+            if (!cutAtStart) {
+                await bob.getByRole('button', { name: 'Ready', exact: true }).click();
             }
             await bob.getByRole('button', { name: 'Start round', exact: true }).click();
             for (const page of pages) {
