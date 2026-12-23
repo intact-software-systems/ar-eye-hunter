@@ -16,7 +16,7 @@ import {
 } from '../../alm-conformance-message-commands.ts';
 import { toOrderingKey } from '../../alm-conformance-ordering-commands.ts';
 import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
-import { toGapNackWait } from '../../alm-conformance-repair-waits.ts';
+import { toAnsweredGapRequestCommands } from '../../alm-conformance-repair-waits.ts';
 import {
     FULL_TAGS,
     type AlmConformanceScenarioDefinition,
@@ -51,9 +51,16 @@ const ORDERED_TRACK_RATE_LIMIT_FACT: AlmConformanceVerdictFact = [
  * one; the two admitted ones mint their sequences in commit order, which need not be call order, so no fact here
  * orders the arrivals by their send's index. A parallel group caches its sends' results under the group's ids, so the
  * refusal is read from the handle's observation alone. After the bucket refilled one send, one more send on the key is
- * admitted and takes the sequence the refused one would have: the receiver reads exactly the three admitted sends, the
- * sender admits no gap NACK and the receiver omits nothing. A lane page keeps its session from cell to cell and a cell
- * before this one may have raised the figure, so the sender's prologue connects at the shipped one.
+ * admitted and takes the sequence the refused one would have: the receiver reads exactly the three admitted sends, at
+ * sequences 1, 2 and 3 in that order, and omits nothing.
+ *
+ * The WS server and an RTC receiver each admit one connection's messages side by side, so on every carrier the hop
+ * after the sender can admit sequence 2 before 1 and ask the sender for 1. The cell allows a gap NACK that asks for
+ * sequences 1 and 2 alone and is answered (D1195). Nothing is sent after sequence 3, so no hop has cause to ask for
+ * it: a request for 3 or above names a message never sent.
+ *
+ * A lane page keeps its session from cell to cell and a cell before this one may have raised the figure, so the
+ * sender's prologue connects at the shipped one.
  */
 export const orderedTrackRate: AlmConformanceScenarioDefinition = {
     scenarioId: 'ordered-track-rate',
@@ -77,6 +84,7 @@ export const orderedTrackRate: AlmConformanceScenarioDefinition = {
             count: ADMITTED_INDEXES.length + 1,
             absent: true
         }),
+        ...toSequenceAssertions(receiver),
         toOrderingPositionWait(receiver, {
             name: 'no-omitted',
             status: 'omitted',
@@ -110,8 +118,26 @@ function toOrderedTrackRateSenderCommands(sender: AlmConformanceStepInput): read
         toOrderedTrackRefillPause(sender, 'refused'),
         toTrackSend(sender, REFILLED_INDEX),
         ...toAdmissionCommands({ ...sender, index: REFILLED_INDEX }),
-        toGapNackWait({ step: sender, name: 'no-gap-nack', orderingKey: toOrderingKey(sender), absent: true })
+        ...toAnsweredGapRequestCommands({
+            step: sender,
+            orderingKey: toOrderingKey(sender),
+            askableIndexes: ADMITTED_INDEXES.slice(0, -1)
+        })
     ];
+}
+
+/** The arrivals' sequences are 1, 2, 3 in arrival order, whichever send minted which. */
+function toSequenceAssertions(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+    return ADMITTED_INDEXES.map((_, arrival) =>
+        toResultAssertion({
+            step: receiver,
+            name: `assert-arrival-${arrival + 1}-seq`,
+            resultName: `received-${ADMITTED_INDEXES.length}`,
+            field: `received.${arrival}.seq`,
+            operator: 'equals',
+            expected: arrival + 1
+        })
+    );
 }
 
 /** An ordered room send on the cell's one key that states no sequence: the page mints the track's next. */

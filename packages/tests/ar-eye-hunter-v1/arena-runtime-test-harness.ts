@@ -117,6 +117,7 @@ const mockRallar = vi.hoisted(() => ({
         createAndSwitch: vi.fn(),
         rotateJoinCode: vi.fn(),
         join: vi.fn(),
+        watchAccess: vi.fn<RallarFacade['rooms']['watchAccess']>(),
         readDirector: vi.fn<RallarFacade['rooms']['readDirector']>(),
         changeDirector: vi.fn<RallarFacade['rooms']['changeDirector']>()
     },

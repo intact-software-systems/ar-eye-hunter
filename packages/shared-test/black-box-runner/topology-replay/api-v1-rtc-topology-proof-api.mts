@@ -239,6 +239,14 @@ export class ApiV1RtcTopologyProofApi {
         return readCausalRevision(body);
     }
 
+    /** Logs the session out under the request id; the caller judges the response. */
+    async writeLogout(session: ProofSession, requestId: string, apiBaseUrl = session.apiBaseUrl): Promise<Response> {
+        return await fetch(`${apiBaseUrl}${toApiMutationRequestPath('/api/auth/logout', requestId)}`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${session.accessToken}`, 'x-client-id': session.clientId }
+        });
+    }
+
     async issueWebSocketTicket(
         session: ProofSession,
         apiBaseUrl = session.apiBaseUrl
@@ -314,7 +322,9 @@ export async function requestJson(
         ...(options.signal === undefined ? {} : { signal: options.signal })
     });
     const expectedStatus = options.expectedStatus ?? 200;
-    const accepted = typeof expectedStatus === 'number' ? response.status === expectedStatus : expectedStatus.includes(response.status);
+    const accepted = typeof expectedStatus === 'number'
+        ? response.status === expectedStatus
+        : expectedStatus.includes(response.status);
     if (!accepted) {
         await response.body?.cancel().catch(() => undefined);
         throw new Error(

@@ -9,16 +9,17 @@ import * as relicRules from '@relic-hunters/mod.ts';
 import {
     createRelicGame,
     isRelicHunterEvent,
-    RELIC_PROTOCOL_VERSION
+    RELIC_PROTOCOL_VERSION,
+    toRelicPlannedRound
 } from '@relic-hunters/mod.ts';
 import { decodeRelicGameCommand } from '@relic-hunters/server/relic-game-mutation-service.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
-import { AppTopics } from '@shared/api/api-config.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { AppTopics } from '@shared/api/api-config.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
-import { assertPrivateRoomAccessNotice } from '../shared-server/rallar-system/app-outbox/direct-resource-outbox-lifecycle.ts';
 import { createAppInboxTestResilience } from '../shared-server/rallar-system/app-inbox/test-support/app-inbox-resource-fixtures.ts';
+import { assertPrivateRoomAccessNotice } from '../shared-server/rallar-system/app-outbox/direct-resource-outbox-lifecycle.ts';
 import { connectGameSession } from './relic-game-database-fixture.ts';
 import { createInboxFixture, toRelicInboxTestKey } from './relic-game-inbox-fixture.ts';
 
@@ -142,6 +143,7 @@ describe('Relic AppInbox ownership', () => {
                 move: {
                     protocolVersion: RELIC_PROTOCOL_VERSION,
                     kind: 'submit-action',
+                    ...toRelicPlannedRound(await proposal()),
                     gameId: fixture.ref.groupId,
                     username: 'owner',
                     action: { kind: 'search' }
@@ -243,6 +245,7 @@ describe('Relic AppInbox ownership', () => {
         const fixture = await createInboxFixture();
         try {
             await connectGameSession(fixture, fixture.owner);
+            const proposal = async () => createRelicGame(fixture.ref.groupId, fixture.ref.groupId, fixture.nowEpochMs);
             const command = {
                 ...fixture.command,
                 operation: 'command' as const,
@@ -250,12 +253,12 @@ describe('Relic AppInbox ownership', () => {
                 move: {
                     protocolVersion: RELIC_PROTOCOL_VERSION,
                     kind: 'submit-action' as const,
+                    ...toRelicPlannedRound(await proposal()),
                     gameId: fixture.ref.groupId,
                     username: 'owner',
                     action: { kind: 'search' as const }
                 }
             };
-            const proposal = async () => createRelicGame(fixture.ref.groupId, fixture.ref.groupId, fixture.nowEpochMs);
             const refused = await fixture.inbox.enqueue(command, proposal);
             await fixture.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
             expect(await fixture.inbox.wait(refused)).toMatchObject({ status: 'refused', code: 'rule-refused', httpStatus: 409 });
@@ -411,10 +414,10 @@ describe('Relic AppInbox ownership', () => {
 async function readCommandPublications(fixture: Awaited<ReturnType<typeof createInboxFixture>>) {
     const rows = await fixture.storage.sql<{ ri_resource: string; }[]>`
         select ri_resource from resource_inbox where ri_type_id = 'WS_OUTBOX'`;
-    const messages = rows.map(row => decodePersistedALMessage(row.ri_resource));
-    const notices = messages.filter(message => message.route.topicId === AppTopics.viewInvalidated);
+    const messages = rows.map((row) => decodePersistedALMessage(row.ri_resource));
+    const notices = messages.filter((message) => message.route.topicId === AppTopics.viewInvalidated);
     expect(notices).toHaveLength(1);
     const [notice] = notices;
     assertPrivateRoomAccessNotice(notice!, fixture.ref, fixture.owner.clientId);
-    return messages.filter(message => message !== notice);
+    return messages.filter((message) => message !== notice);
 }

@@ -91,7 +91,7 @@ unsubscribe();
 ```
 
 The first `wait(...)` resolves as soon as the handle leaves `submitted`: usually
-`staged`, but the next engine pass may already have admitted or displaced the
+`staged`, but the channel may already have admitted or displaced the
 value, so only `rejected` and `failed` are a problem there. The second resolves
 at the terminal state.
 A value that ends `superseded` or `expired` needs no retry: a newer value of
@@ -102,6 +102,5 @@ stream never holds more than `retainNewest` values, and that a newer value
 displaces an older one instead of queueing behind it. It does not promise
 delivery of every value, an order across streams, or any history: two values
 admitted at one opportunity may still be conflated on the way, and an idle
-channel admits its first value at the session's next engine pass rather than
-at a fixed boundary. Use `room.message<T>(...)` when every message must
+channel admits its first value at once rather than at a fixed boundary. Use `room.message<T>(...)` when every message must
 arrive, and keep authoritative state out of live values.

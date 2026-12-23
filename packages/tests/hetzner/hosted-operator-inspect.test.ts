@@ -446,7 +446,7 @@ describe('hosted controller workflow restoration', () => {
         expect(steps.findIndex((step) => step.name === 'Configure SSH')).toBeLessThan(steps.indexOf(inspectStep!));
         expect(inspectStep?.run).toContain('cat scripts/hosted-rallar/controller/rallar-api-effective-env.sh');
         expect(inspectStep?.run).toContain('\'bash -s -- --inspect\'');
-        for (const name of ['Copy controller scripts', 'Sync optional Metered TURN secrets', 'Run controlled rollout']) {
+        for (const name of ['Copy controller scripts', 'Sync optional Metered TURN secrets', 'Write the rollout settings', 'Run controlled rollout']) {
             expect(steps.find((step) => step.name === name)?.if).toBe('inputs.action == \'rollout\'');
         }
         const fixture = await inspect(context);
@@ -479,30 +479,21 @@ describe('hosted controller workflow restoration', () => {
 
     it('transmits omitted topology by default and exact absent/set values for restoration', async (context) => {
         const workflow = await readControllerWorkflow();
-        const run = workflow.jobs.deploy.steps.find((step) => step.name === 'Run controlled rollout')?.run;
+        const run = workflow.jobs.deploy.steps.find((step) => step.name === 'Write the rollout settings')?.run;
         expect(run).toBeDefined();
         const fixture = await mkdtemp(path.join(tmpdir(), 'rallar-workflow-rollout-'));
         context.onTestFinished(() => rm(fixture, { recursive: true, force: true }));
         const script = path.join(fixture, 'rollout.sh');
-        const bin = path.join(fixture, 'bin');
-        await mkdir(bin);
         await writeFile(script, run!);
-        await writeFile(path.join(bin, 'scp'), '#!/usr/bin/env bash\ncp "$3" "$CAPTURED_ROLLOUT_ENV"\n');
-        await writeFile(path.join(bin, 'ssh'), '#!/usr/bin/env bash\ncat >/dev/null\n');
-        await chmod(path.join(bin, 'scp'), 0o755);
-        await chmod(path.join(bin, 'ssh'), 0o755);
-        const capturedEnv = path.join(fixture, 'captured.env');
+        const settingsFile = path.join(fixture, 'rallar-controller-rollout.env');
         const { stdout: commitOutput } = await runOwnedTestProcess(context, {
             executable: 'git',
             args: ['rev-parse', 'HEAD'],
             options: { cwd: repoRoot }
         });
         const baseEnvironment = {
-            PATH: `${bin}:${process.env.PATH}`,
+            PATH: process.env.PATH,
             RUNNER_TEMP: fixture,
-            CAPTURED_ROLLOUT_ENV: capturedEnv,
-            HETZNER_HOST: 'fixture',
-            HETZNER_USER: 'fixture',
             RALLAR_REPO_REF: commitOutput.trim(),
             RALLAR_INCLUDE_CADDY: 'false',
             RALLAR_INSTALL_PLAYWRIGHT: 'false',
@@ -531,7 +522,7 @@ describe('hosted controller workflow restoration', () => {
                     env: { ...baseEnvironment, RALLAR_APPLY_TOPOLOGY: applyTopology, ...values }
                 }
             });
-            return await readFile(capturedEnv, 'utf8');
+            return await readFile(settingsFile, 'utf8');
         }
         const normal = await execute('false', { RALLAR_REPO_REF: 'main' });
         expect(normal).toContain('RALLAR_API_SERVER_TIMING=0');

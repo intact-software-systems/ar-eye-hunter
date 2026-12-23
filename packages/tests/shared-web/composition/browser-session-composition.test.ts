@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/require-rallar-crdt-update.ts';
 import {
     createBrowserCrdtComposition,
     type BrowserSessionCoreComposition,
@@ -50,6 +51,17 @@ describe('the CRDT composition', () => {
         expect(refusal.maxPayloadBytes).toBe(DECLARED_UPDATE_MAX_PAYLOAD_BYTES);
         expect(document.read()).toEqual({});
     });
+
+    it('names the signed-in account in an undo', async () => {
+        const { crdt } = createBrowserCrdtComposition(createDisconnectedInput(DECLARED_POLICY));
+        const document = await crdt.open('notes', { applicationId: 'app', workspaceId: 'workspace', persist: false, tabSync: false });
+        const operations = [{ kind: 'register.set', path: ['title'], policy: 'lww', value: 'x' }] as const;
+        await document.applyLocal(rallarCrdtBatch(operations, { operationGroupId: 'group' }));
+
+        const undo = requireRallarCrdtUpdate(await document.undoOperationGroup({ targetOperationGroupId: 'group', operations }));
+
+        expect(undo.payload.undo?.actorId).toBe('client-a');
+    });
 });
 
 /** A page that read `policy` at its last connect and is disconnected now: it has no middleware. */
@@ -57,6 +69,7 @@ function createDisconnectedInput(policy: RallarServerWsTopicPolicy): CreateBrows
     return {
         session: toTestDouble<BrowserSessionCoreComposition>({
             data: createRallarDataFacade({ manager: new RepositoryManager(), resolveScopeKey: (scope) => String(scope) }),
+            identity: { readClientId: () => 'client-a', resolveDataScopeKey: (scope) => String(scope) },
             session: toTestDouble<RallarSessionController>({
                 readMiddleware: () => undefined,
                 readWsTopicPolicy: () => policy

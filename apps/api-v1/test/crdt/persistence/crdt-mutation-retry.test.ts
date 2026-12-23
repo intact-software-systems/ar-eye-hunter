@@ -39,7 +39,7 @@ interface RetryMutationScenario {
 }
 
 test(
-    'real SQL CAS conflict retries from revoked room membership and commits no owner effect',
+    'real SQL CAS conflict retries from revoked room membership and commits only its refusal',
     verifyRealSqlCasConflictRetry
 );
 
@@ -140,12 +140,12 @@ async function assertRetryMutationOutcome(
           (select count(*) from crdt_updates)::text as updates,
           (select count(*) from crdt_updates where update_id = 'owner-update')::text
               as owner_updates,
-          (select count(*) from resource_inbox
+          (select string_agg(ri_resource_id, ',') from resource_inbox
            where ri_type_id = 'WS_OUTBOX'
-             and ri_resource_id in ('crdt:owner-delivery:reply', 'crdt:owner-update:fanout'))::text
+             and ri_resource_id in ('crdt:owner-delivery:reply', 'crdt:owner-update:fanout'))
               as owner_outbox
   `;
-    assert.deepEqual(counts, { updates: '1', owner_updates: '0', owner_outbox: '0' });
+    assert.deepEqual(counts, { updates: '1', owner_updates: '0', owner_outbox: 'crdt:owner-delivery:reply' });
     assert.equal(documentAuthorityReads, 2);
     const [completion] = await sql<ResourceInboxResultPayloadRow[]>`
       select ris_resource from resource_inbox_results

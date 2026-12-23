@@ -8,7 +8,10 @@ interface SquadLinkChipProps {
 }
 interface PresenceToastStackProps {
     readonly notices: ArenaConnection['presenceNotices'];
+    /** Why the host's match did not start, while no other part of the page shows it. */
+    readonly startRefusal: string | undefined;
     readonly onDismiss: (id: string) => void;
+    readonly onDismissStartRefusal: () => void;
 }
 export function SquadLinkChip({
     linkState,
@@ -46,13 +49,20 @@ export function SquadLinkChip({
 
 export function PresenceToastStack({
     notices,
-    onDismiss
+    startRefusal,
+    onDismiss,
+    onDismissStartRefusal
 }: PresenceToastStackProps) {
-    if (notices.length === 0) {
+    if (notices.length === 0 && startRefusal === undefined) {
         return null;
     }
     return (
         <div className="presence-toasts" aria-live="polite" aria-label="Squad link updates">
+            {startRefusal && (
+                <button type="button" className="presence-toast error-panel" onClick={onDismissStartRefusal}>
+                    <span role="alert">{startRefusal}</span>
+                </button>
+            )}
             {notices.slice(-4).map((notice) => (
                 <button
                     type="button"

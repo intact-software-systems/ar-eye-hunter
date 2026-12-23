@@ -13,6 +13,7 @@ import {
     withClientStateRepositoryInvariantError
 } from '../persistence/client-state-persistence-contracts.ts';
 import { CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE } from '../persistence/client-state-runtime-namespaces.ts';
+import { clientStateSessionStorageKeySuffix } from '../persistence/client-state-session-storage-key.ts';
 import {
     decodeClientStateStorageKey,
     encodeClientStateStorageKeyPart,
@@ -58,7 +59,7 @@ const RECORD_FIELDS = ['version', 'holderId', 'connection', 'expireAtEpochMs'];
 
 /** The holder comes first so that one holder's records are one key range; the key ends with its generation. */
 export function toWsConnectionHolderRecordKey(ref: WsConnectionHolderRecordRef): string {
-    return [toHolderKeyPart(ref.holderId), ...toGenerationKeyParts(ref)].join(':');
+    return `${toHolderKeyPart(ref.holderId)}${toWsConnectionHolderGenerationKeySuffix(ref)}`;
 }
 
 export function toWsConnectionHolderKeyPrefix(holderId: string): string {
@@ -71,7 +72,14 @@ export function toWsConnectionHolderKeyPrefixEnd(holderId: string): string {
 }
 
 export function toWsConnectionHolderGenerationKeySuffix(ref: WsConnectionHolderGenerationRef): string {
-    return `:${toGenerationKeyParts(ref).join(':')}`;
+    return `${clientStateSessionStorageKeySuffix(ref.sessionId)}:generation=${
+        encodeClientStateStorageKeyPart(ref.generationId)
+    }`;
+}
+
+/** The part of a session's record keys between their holder id and their generation id, whichever process holds them. */
+export function toWsConnectionHolderSessionKeyInfix(sessionId: string): string {
+    return `${clientStateSessionStorageKeySuffix(sessionId)}:`;
 }
 
 /** A stored row whose key, value and expiry do not name one record is corruption, never a miss. */
@@ -147,13 +155,6 @@ export function computeWsConnectionHolderReleased(
 
 function toHolderKeyPart(holderId: string): string {
     return `${WS_CONNECTION_HOLDERS_KEY_PREFIX}${encodeClientStateStorageKeyPart(holderId)}`;
-}
-
-function toGenerationKeyParts(ref: WsConnectionHolderGenerationRef): readonly string[] {
-    return [
-        `session=${encodeClientStateStorageKeyPart(ref.sessionId)}`,
-        `generation=${encodeClientStateStorageKeyPart(ref.generationId)}`
-    ];
 }
 
 function decodeWsConnectionHolderRecord(value: JsonWireValue): WsConnectionHolderRecord {

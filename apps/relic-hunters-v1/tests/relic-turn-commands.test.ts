@@ -8,11 +8,13 @@ import {
     createRelicGame,
     RELIC_PROTOCOL_VERSION,
     toPublicRelicSnapshot,
+    toRelicPlannedRound,
     type RelicCommand,
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
 
 import { requireRelicCommandApplied } from '../../../packages/tests/relic-hunters/require-relic-command-applied.ts';
+import { RelicCommandRefusedError } from '../src/game/api.ts';
 import type { RelicHuntersRuntime } from '../src/game/relic-hunters-runtime.ts';
 import type { RelicWsCommandDelivery } from '../src/game/send-relic-ws-command.ts';
 import type { RelicPreferences } from '../src/game/use-relic-preferences.ts';
@@ -24,6 +26,7 @@ const PLAYER = 'alice-session';
 const ROUND_ENDED_MS = 400_000;
 const COMMANDS_BEFORE = { lobby: 0, joined: 1, planning: 2, review: 3 } as const;
 const COMMAND_ECHO_MS = 5_000;
+const ROUND_REFUSAL = 'That plan was for round 1. The expedition is in round 2 now.';
 const PAGE_HIDDEN = 'server-clock-ended: The page was hidden.';
 const preferences: RelicPreferences = {
     lang: 'en',
@@ -41,9 +44,10 @@ describe('a hunter turn while an earlier command is pending', () => {
     let turn: RelicTurn | undefined;
     beforeEach(() => {
         vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-        vi.useFakeTimers({ now: START, toFake: ['Date', 'setInterval', 'clearInterval'] });
+        vi.useFakeTimers({ now: START, toFake: ['Date', 'performance', 'setInterval', 'clearInterval'] });
         root = createRoot(document.createElement('div'));
         backend = new RelicRuntimeBackend();
+        backend.nowEpochMs = () => Date.now();
     });
     afterEach(async () => {
         await act(async () => root.unmount());
@@ -97,6 +101,22 @@ describe('a hunter turn while an earlier command is pending', () => {
         await act(async () => await vi.advanceTimersByTimeAsync(milliseconds));
     }
 
+    function sentRounds(): readonly (number | undefined)[] {
+        return backend.commands.map(({ command }) => command.kind === 'submit-action' ? command.round : undefined);
+    }
+
+    /** No answer comes over WebSocket until the returned release lets commands take their usual way. */
+    function holdWsAnswers(): () => void {
+        const send = backend.sendWsCommand.bind(backend);
+        backend.sendWsCommand = async (roomId, command) => {
+            backend.commands.push({ transport: 'ws', roomId, command });
+            return await new Promise(() => undefined);
+        };
+        return () => {
+            backend.sendWsCommand = send;
+        };
+    }
+
     function sentKinds(): readonly RelicCommand['kind'][] {
         return backend.commands.map(({ command }) => command.kind);
     }
@@ -147,6 +167,98 @@ describe('a hunter turn while an earlier command is pending', () => {
         expect(sentKinds()).toEqual(['submit-action']);
     });
 
+    it('resends a plan cut off by a disconnect for the round it was made in, and not again once refused', async () => {
+        const planning = expedition('planning');
+        const runtime = await play(planning);
+        const releaseWs = holdWsAnswers();
+        await act(async () => void turn?.actions.submit());
+        await act(async () => backend.disconnect(PAGE_HIDDEN));
+        await settle();
+        releaseWs();
+        // The server is in round 2 by now, but the page has read round 1 only.
+        backend.sendRestCommand = async ({ gameId, command }) => {
+            backend.commands.push({ transport: 'rest', roomId: gameId, command });
+            throw new RelicCommandRefusedError('rule-refused', ROUND_REFUSAL);
+        };
+        await pass(ROUND_ENDED_MS);
+        await settle();
+        await pass(10 * COMMAND_ECHO_MS);
+
+        const planned = toRelicPlannedRound(planning);
+        expect(backend.commands.map(({ command }) => command)).toMatchObject([planned, planned]);
+        expect(runtime.getState()).toMatchObject({ connectionState: 'ready', error: ROUND_REFUSAL });
+        await act(async () => backend.deliverSnapshot(roundTwo(planning)));
+        await pass(COMMAND_ECHO_MS);
+        expect(sentRounds()).toEqual([1, 1]);
+    });
+
+    it('sends the plan of a round that ran out again when the server could not take it for a moment', async () => {
+        await play(expedition('planning'));
+        const send = backend.sendRestCommand.bind(backend);
+        backend.sendRestCommand = async () => {
+            backend.sendRestCommand = send;
+            throw new RelicCommandRefusedError('active-membership-required', 'An active room membership is required.');
+        };
+        await pass(ROUND_ENDED_MS);
+        expect(sentRounds()).toEqual([1]);
+    });
+
+    it('sends nothing of a plan cut off in round 1 when the return shows round 2', async () => {
+        const planning = expedition('planning');
+        await play(planning);
+        const releaseWs = holdWsAnswers();
+        await act(async () => void turn?.actions.submit());
+        backend.fetchSnapshot = async () => roundTwo(planning);
+        await act(async () => backend.disconnect(PAGE_HIDDEN));
+        await pass(ROUND_ENDED_MS);
+        await settle();
+        releaseWs();
+        await pass(2 * COMMAND_ECHO_MS);
+
+        expect(turn?.viewModel.turnStatus.canSubmit).toBe(true);
+        expect(sentRounds()).toEqual([1]);
+    });
+
+    it('does not repeat a failed submission of round 1 into round 2, whose own end submits for round 2', async () => {
+        const planning = expedition('planning');
+        await play(planning);
+        backend.sendRestCommand = async ({ gameId, command }) => {
+            backend.commands.push({ transport: 'rest', roomId: gameId, command });
+            throw new Error('network');
+        };
+        await pass(ROUND_ENDED_MS);
+        expect(sentRounds().length).toBeGreaterThan(0);
+        expect(new Set(sentRounds())).toEqual(new Set([1]));
+        const sentInRoundOne = sentRounds().length;
+        await act(async () => backend.deliverSnapshot(roundTwo(planning)));
+        await pass(2 * COMMAND_ECHO_MS);
+        expect(sentRounds()).toHaveLength(sentInRoundOne);
+
+        await pass(planning.roundTimeLimitMs);
+        expect(new Set(sentRounds().slice(sentInRoundOne))).toEqual(new Set([2]));
+    });
+
+    it('sends the plan once, for its own round, when a hidden page gets connection and server time back together', async () => {
+        await play(expedition('planning'));
+        const start = backend.start.bind(backend);
+        const connected = Promise.withResolvers<void>();
+        backend.start = async () => {
+            await connected.promise;
+            backend.holdsServerTime = true;
+            return await start();
+        };
+        backend.holdsServerTime = false;
+        await act(async () => backend.disconnect(PAGE_HIDDEN));
+        await pass(ROUND_ENDED_MS);
+        expect(turn?.isRoundOver).toBe(false);
+        expect(sentRounds()).toEqual([]);
+
+        connected.resolve();
+        await settle();
+        await pass(2 * COMMAND_ECHO_MS);
+        expect(sentRounds()).toEqual([1]);
+    });
+
     it('continues a review whose playback ended meanwhile once the command has ended', async () => {
         const review = expedition('review');
         const runtime = await play(review);
@@ -161,6 +273,18 @@ describe('a hunter turn while an earlier command is pending', () => {
         expect(sentKinds()).toEqual(['continue-review']);
     });
 
+    it('continues a review again 5 s after an accepted request, on a device clock set back one hour meanwhile', async () => {
+        await play(expedition('review'));
+        await act(async () => await turn?.actions.continueReview());
+        vi.setSystemTime(Date.now() - 3_600_000);
+        await pass(COMMAND_ECHO_MS - 1);
+        await act(async () => await turn?.actions.continueReview());
+        expect(sentKinds()).toEqual(['continue-review']);
+        await pass(1);
+        await act(async () => await turn?.actions.continueReview());
+        expect(sentKinds()).toEqual(['continue-review', 'continue-review']);
+    });
+
     it('submits a plan once when the round runs out before a snapshot shows the submission', async () => {
         await play(expedition('planning'));
         const acknowledged = Promise.withResolvers<RelicWsCommandDelivery>();
@@ -170,7 +294,7 @@ describe('a hunter turn while an earlier command is pending', () => {
         };
         await act(async () => void turn?.actions.submit());
         await pass(ROUND_ENDED_MS);
-        await act(async () => acknowledged.resolve({ state: 'acknowledged', reason: undefined }));
+        await act(async () => acknowledged.resolve({ state: 'acknowledged', reason: undefined, unanswered: false }));
         await pass(1_000);
         expect(sentKinds()).toEqual(['submit-action']);
     });
@@ -286,7 +410,7 @@ describe('a hunter turn while an earlier command is pending', () => {
 
     it('sends the plan of a round that ran out once when the server received it and changed nothing', async () => {
         await play(expedition('planning'));
-        backend.wsDelivery = { state: 'acknowledged', reason: undefined };
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
         await pass(ROUND_ENDED_MS);
         expect(sentKinds()).toEqual(['submit-action']);
     });
@@ -315,7 +439,7 @@ describe('a hunter turn while an earlier command is pending', () => {
         await rendered();
         void turn?.actions.continueReview();
         await rendered();
-        answer.resolve({ state: 'acknowledged', reason: undefined });
+        answer.resolve({ state: 'acknowledged', reason: undefined, unanswered: false });
         await rendered();
         vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
         expect(sentKinds()).toEqual(['continue-review']);
@@ -323,7 +447,7 @@ describe('a hunter turn while an earlier command is pending', () => {
 
     it('lets the hunter repeat a review request that was received and changed nothing', async () => {
         await play(expedition('review'));
-        backend.wsDelivery = { state: 'acknowledged', reason: undefined };
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
         await act(async () => await turn?.actions.continueReview());
         await act(async () => await turn?.actions.continueReview());
         expect(sentKinds()).toEqual(['continue-review']);
@@ -348,11 +472,17 @@ function expedition(phase: keyof typeof COMMANDS_BEFORE): RelicPublicSnapshot {
     for (const kind of kinds.slice(0, COMMANDS_BEFORE[phase])) {
         const identity = { protocolVersion: RELIC_PROTOCOL_VERSION, gameId: 'room-1', username: 'Alice' } as const;
         const command: RelicCommand = kind === 'submit-action'
-            ? { ...identity, kind, action: { kind: 'search' } }
+            ? { ...identity, kind, ...toRelicPlannedRound(state), action: { kind: 'search' } }
             : { ...identity, kind };
         state = requireRelicCommandApplied(
             applyRelicCommand(state, command, { presentPlayerIds: [PLAYER], senderId: PLAYER, now: START })
         ).state;
     }
     return toPublicRelicSnapshot(state);
+}
+
+/** Round 2, begun where the tests' long wait ends. */
+function roundTwo(planning: RelicPublicSnapshot): RelicPublicSnapshot {
+    const startedAtEpochMs = START + ROUND_ENDED_MS;
+    return { ...planning, round: 2, roundStartedAtEpochMs: startedAtEpochMs, updatedAtEpochMs: startedAtEpochMs };
 }

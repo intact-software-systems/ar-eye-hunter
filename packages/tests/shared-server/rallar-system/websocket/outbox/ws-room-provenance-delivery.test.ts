@@ -47,6 +47,7 @@ import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
 
 const SCOPE = { applicationId: 'app', workspaceId: 'workspace' };
+const ACCOUNT = { ...SCOPE, principalId: 'principal' };
 const ROOM = { ...SCOPE, groupId: 'room' };
 const PASS_THROUGH_FILTERS: Pick<WsCapturedRecipientEligibilityFilters, 'local' | 'socket'> = {
     local: async (input) => input.candidateSessionIds,
@@ -291,6 +292,23 @@ describe('verified direct room row delivery', () => {
         await bridge.subscriber?.(toPubSubMessage({ channel: 'events', publisherId: 'remote', entry, droppedSessionIds: undefined }));
         expect(fixture.native.get('session')!.sent).toHaveLength(1);
     });
+
+    it('sends an account row that names no target account only within its captured scope', async () => {
+        const bridge = new RecordingBridge();
+        const fixture = await createBridgedRoomFixture(bridge, PASS_THROUGH_FILTERS);
+        const { entry } = await fixture.publish(['session'], 'account');
+        await fixture.engine.runOnce();
+        await expect.poll(() => fixture.native.get('session')!.sent.length).toBe(1);
+        expect(fixture.native.get('late')!.sent).toEqual([]);
+
+        fixture.authentication.scope = { ...SCOPE, workspaceId: 'other' };
+        await bridge.subscriber?.(toPubSubMessage({ channel: 'events', publisherId: 'remote', entry, droppedSessionIds: undefined }));
+        expect(fixture.native.get('session')!.sent).toHaveLength(1);
+
+        fixture.authentication.scope = SCOPE;
+        await bridge.subscriber?.(toPubSubMessage({ channel: 'events', publisherId: 'remote', entry, droppedSessionIds: undefined }));
+        expect(fixture.native.get('session')!.sent).toHaveLength(2);
+    });
 });
 
 /** A room fixture whose service publishes through, and subscribes to, the given bridge. */
@@ -403,13 +421,23 @@ class RoomFixture {
                 }
             }
         );
-        const message: ALMessage = corruption === 'principal'
-            ? { ...broadcast, targets: { mode: 'broadcast', scope: 'principal', principalRef: { ...SCOPE, principalId: 'principal' } } }
+        const message: ALMessage = corruption === 'principal' || corruption === 'account'
+            ? { ...broadcast, targets: { mode: 'broadcast', scope: 'principal', principalRef: ACCOUNT } }
             : broadcast;
         const raw = QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_OUTBOX, Temporal.Now.instant());
         expect(decodePersistedALMessage(raw.resource)).toEqual(message);
         const entry = corruption === 'forged-canonical-key' ? { ...raw, key: { ...raw.key, topicId: 'AL_OUTBOUND_MESSAGE' } } : raw;
-        const proof = createProof(message, entry, { audience, wrongRoom: corruption === 'wrong-room' });
+        const proof = createProof(
+            message,
+            entry,
+            corruption === 'account'
+                ? { kind: 'scoped-principal-broadcast', principalRef: ACCOUNT, admittedAudience: audience }
+                : {
+                    kind: 'scoped-room-broadcast',
+                    groupRef: corruption === 'wrong-room' ? { ...ROOM, groupId: 'other' } : ROOM,
+                    admittedAudience: audience
+                }
+        );
         if (corruption !== 'missing') {
             await this.repository.upsert({
                 namespace: WS_OUTBOX_PROVENANCE_NAMESPACE,
@@ -437,12 +465,7 @@ function countMessageDecodes(message: ALMessage): () => number {
     return () => decodes;
 }
 
-interface RoomProofInput {
-    readonly audience: readonly string[];
-    readonly wrongRoom: boolean;
-}
-
-function createProof(message: ALMessage, entry: ResourceEntry, input: RoomProofInput): WsOutboxProvenance {
+function createProof(message: ALMessage, entry: ResourceEntry, target: WsOutboxProvenance['target']): WsOutboxProvenance {
     const facts: Omit<WsOutboxProvenance, 'digest'> = {
         version: 1,
         producerKind: 'state-sync',
@@ -451,7 +474,7 @@ function createProof(message: ALMessage, entry: ResourceEntry, input: RoomProofI
         messageId: message.id.msgId,
         senderId: 'server',
         expiresAtMs: entry.audit.expiryTs.epochMilliseconds,
-        target: { kind: 'scoped-room-broadcast', groupRef: input.wrongRoom ? { ...ROOM, groupId: 'other' } : ROOM, admittedAudience: input.audience }
+        target
     };
     return { ...facts, digest: computeWsOutboxProvenanceDigest(entry, facts) };
 }

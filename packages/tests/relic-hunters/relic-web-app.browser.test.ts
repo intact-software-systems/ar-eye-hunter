@@ -147,6 +147,8 @@ const soundMock = vi.hoisted(() => ({
 
 vi.mock('@shared-web/browser/rallar.ts', () => ({
     rallar: {
+        deadlineAfter: (durationMs: number) => Date.now() + durationMs,
+        compareDeadline: (deadlineEpochMs: number) => Date.now() >= deadlineEpochMs ? 'at-or-after' as const : 'before' as const,
         auth: {
             restore: () => rallarMock.session,
             onChange: vi.fn<RallarAuthFacade['onChange']>((listener, options) => {
@@ -182,6 +184,7 @@ vi.mock('@shared-web/browser/rallar.ts', () => ({
                 return rallarMock.roomState;
             },
             onChange: () => () => undefined,
+            onPresenceRestore: () => () => undefined,
             create: vi.fn(),
             join: vi.fn()
         },

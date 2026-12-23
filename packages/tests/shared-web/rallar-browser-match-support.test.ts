@@ -327,6 +327,7 @@ function fakeRallarFacade(): RallarGameRallarFacade {
     }]);
     return {
         ...base,
+        deadlineAfter: (durationMs) => Date.now() + durationMs,
         session: () => ({
             clientId: 'principal-a',
             sessionId: 'session-a',

@@ -1,10 +1,12 @@
-import type { ArenaEvent, ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
+import type { ArenaEvent, ArenaSnapshot, PlayerArenaState } from '@ar-eye-hunter/arena-contracts.ts';
 import { type ArenaSimulationState } from '@ar-eye-hunter/arena-contracts.ts';
+import { finishArenaMatchWithDeparted } from '@ar-eye-hunter/arena-match.ts';
 import {
     applyArenaEvent,
     hydrateArenaSnapshot,
-    stepArenaDirectorState
+    stepArenaWorld
 } from '@ar-eye-hunter/simulation.ts';
+import type { ArenaSceneClock } from './arena-scene-contracts.ts';
 
 export namespace ArenaSceneState {
     /** Synchronously commits only against the exact current predecessor; false has no publication effects. */
@@ -26,14 +28,18 @@ export namespace ArenaSceneState {
 /** Owns accepted room state separately from the renderer's speculative state. */
 export class ArenaSceneState {
     private readonly initial: ArenaSimulationState;
+    private readonly clock: Pick<ArenaSceneClock, 'compareDeadline'>;
     private simulation: ArenaSimulationState;
     private observed: ArenaSnapshot | undefined;
     private published: ArenaSnapshot | undefined;
     private authority: ArenaSceneState.Authority | undefined;
     private readonly representedEvents = new Set<string>();
+    /** Kept on every page, as any of them can be the host when the match ends (D1245). */
+    private readonly heldPlayers = new Map<string, PlayerArenaState>();
 
-    constructor(initial: ArenaSimulationState) {
+    constructor(initial: ArenaSimulationState, clock: Pick<ArenaSceneClock, 'compareDeadline'>) {
         this.initial = initial;
+        this.clock = clock;
         this.simulation = initial;
     }
 
@@ -57,9 +63,9 @@ export class ArenaSceneState {
         return this.published ?? this.observed;
     }
 
-    canPublish(nowEpochMs: number): boolean {
+    canPublish(): boolean {
         return this.authority?.roomId !== undefined && this.authority.local && this.authority.fresh &&
-            nowEpochMs <= this.authority.freshUntilEpochMs;
+            this.clock.compareDeadline(this.authority.freshUntilEpochMs) === 'before';
     }
 
     reconcile(observation: ArenaSceneState.Observation): boolean {
@@ -89,8 +95,15 @@ export class ArenaSceneState {
     }
 
     advance(nowEpochMs: number): void {
-        if (this.authority?.roomId === undefined || this.canPublish(nowEpochMs)) {
-            this.simulation = stepArenaDirectorState(this.simulation, nowEpochMs);
+        for (const player of this.observed?.players ?? []) {
+            this.heldPlayers.set(player.sessionId, player);
+        }
+        if (this.authority?.roomId === undefined || this.canPublish()) {
+            this.simulation = finishArenaMatchWithDeparted(
+                stepArenaWorld(this.simulation, nowEpochMs),
+                [...this.heldPlayers.values()],
+                nowEpochMs
+            );
         }
     }
 

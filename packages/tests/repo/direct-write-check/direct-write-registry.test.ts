@@ -18,13 +18,17 @@ const FENCE = 'app-inbox-direct-write-registry-v1';
 const REGISTRY_PATH = 'docs/app-inbox-direct-write-registry.md';
 const REVIEW_PINS_PATH = 'scripts/direct-write-check/direct-write-review-pins.json';
 /**
- * The stores the maintainer has approved to write outside AppInbox, by id, each on the transport admission path: both
- * answered on 2026-11-29 with option 1 of question 1 of the AppInbox direct-writes review. Moving an entry to approved
+ * The stores the maintainer has approved to write outside AppInbox, by id, each on the transport admission path: the two
+ * admission stores on 2026-11-29, with option 1 of question 1 of the AppInbox direct-writes review, and the receipt
+ * record on 2026-12-23 (D1232). Moving an entry to approved
  * needs an edit here, in the review pins the check reads and in the transport admission path contract's store list.
- * Owner: repository-governance maintainers. Removal condition: the maintainer's revisit has ruled on every
- * under-review store.
+ * Owner: repository-governance maintainers. Removal condition: no store writes outside AppInbox.
  */
-const APPROVED_DIRECT_WRITE_IDS: readonly string[] = ['alm-inbound-admission', 'alm-outbound-admission'];
+const APPROVED_DIRECT_WRITE_IDS: readonly string[] = [
+    'alm-inbound-admission',
+    'alm-outbound-admission',
+    'alm-receipt-record'
+];
 /**
  * Each exception the registry holds under a store, with its state. Adding or removing one, or moving one to
  * `approved` when its last open condition is met, needs an edit here and in the review pins the check reads.
@@ -34,7 +38,8 @@ const DIRECT_WRITE_EXCEPTION_STATES: readonly (readonly [string, string])[] = [
     ['alm-inbound-admission/parked-message', 'approved'],
     ['alm-outbound-admission/pending-ack-refused-list', 'approved'],
     ['alm-receipt-record/confirmation-row', 'approved'],
-    ['alm-receipt-record/ended-head', 'approved']
+    ['alm-receipt-record/ended-head', 'approved'],
+    ['alm-receipt-record/open-head', 'approved']
 ];
 
 describe('direct-write registry contract', () => {
@@ -191,24 +196,24 @@ describe('the committed direct-write registry', () => {
         expect([...TRANSPORT_ADMISSION_PATH_STORE_IDS].toSorted()).toEqual([...APPROVED_DIRECT_WRITE_IDS].toSorted());
     });
 
-    it('approves the two ALM admission stores, keeps the receipt record under review and says an exception is no entry', () => {
+    it('approves the two ALM admission stores and the receipt record and says an exception is no entry', () => {
         const stores = (registry as CommittedRegistry).stores ?? [];
 
         expect(stores.map((store) => [store.id, store.review?.state])).toEqual([
             ['alm-inbound-admission', 'approved'],
             ['alm-outbound-admission', 'approved'],
-            ['alm-receipt-record', 'under-review']
+            ['alm-receipt-record', 'approved']
         ]);
         expect(document.replace(/\s+/gu, ' ')).toContain(
             'An entry records that a write exists. It is not an approval. A store\'s review is the record of the ' +
-                'maintainer\'s ruling on that store: two stores are `approved`, on the transport admission path, and no ' +
-                'other entry is approved. An exception, held under a store, is not an entry: it records the ' +
+                'maintainer\'s ruling on that store: three stores are `approved`, on the transport admission path, and ' +
+                'no other entry is approved. An exception, held under a store, is not an entry: it records the ' +
                 'maintainer\'s approval of one row and the write that produces it, under its conditions, and is no ' +
                 'precedent.'
         );
     });
 
-    it('matches the review pins the check reads, which approve the two ALM admission stores', () => {
+    it('matches the review pins the check reads, which approve the three ALM stores', () => {
         const pins = JSON.parse(readFileSync(path.join(process.cwd(), REVIEW_PINS_PATH), 'utf8')) as CommittedReviewPins;
 
         expect(validateDirectWriteReviewPins(registry, pins)).toEqual([]);
@@ -216,7 +221,7 @@ describe('the committed direct-write registry', () => {
         expect(pins.stores).toEqual([
             { id: 'alm-inbound-admission', state: 'approved' },
             { id: 'alm-outbound-admission', state: 'approved' },
-            { id: 'alm-receipt-record', state: 'under-review' }
+            { id: 'alm-receipt-record', state: 'approved' }
         ]);
         expect(pins.exceptions.map((exception) => [exception.id, exception.state])).toEqual(
             DIRECT_WRITE_EXCEPTION_STATES

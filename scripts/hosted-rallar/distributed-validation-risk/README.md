@@ -53,7 +53,8 @@ is the only command entry. It exposes two direct operations:
   and the deployed workspace command use. Adjacent `packages/shared-test` docs and test-data owners
   remain outside this cost boundary;
   the root is not otherwise treated as distributed risk. The deployment policy explicitly includes
-  `.github/workflows/deploy-hetzner-controller.yml` in addition to the supported Hetzner runner
+  `.github/workflows/deploy-hetzner-controller.yml` and the three actions it connects, copies and
+  rolls out through, in addition to the supported Hetzner runner
   workflows and controller scripts.
 - Additional manually selected validation is stated semantically in the pull request and invoked
   through `workflow_dispatch`; no tracked plan record participates in automatic selection.

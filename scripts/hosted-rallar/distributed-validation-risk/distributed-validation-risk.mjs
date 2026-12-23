@@ -16,7 +16,12 @@ const distributedProtocolControllerHeadlessRoots = [
     'packages/shared-test/rallar-bb-test'
 ];
 
-const deploymentWorkflowPaths = new Set(['.github/workflows/deploy-hetzner-controller.yml']);
+const deploymentWorkflowPaths = new Set([
+    '.github/workflows/deploy-hetzner-controller.yml',
+    '.github/actions/hetzner-ssh/action.yml',
+    '.github/actions/copy-hetzner-controller-scripts/action.yml',
+    '.github/actions/run-hetzner-controller-rollout/action.yml'
+]);
 
 const riskFamilies = [
     {

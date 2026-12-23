@@ -5,8 +5,9 @@ import type { AdminOperationsAlmReceiptLosses } from '../../api/admin-operations
  * observer is wired. Five are stated limits, not retried: a confirmation count that answered `conflict` (ruling
  * "Lost count"), a head that expired open, so no terminal receipt was sent (ruling R3's interim count), and the three
  * ways an ended head can yield no terminal `WS_OUTBOX` row (the ruling "Keep two steps" on the terminal receipt). The
- * sixth is an `end` that failed (D1147), which this process does not retry and a later `end` can still make good. It
- * writes nothing anywhere.
+ * sixth is an `end` that failed (D1147), which this process does not retry and a later `end` can still make good. The
+ * last two are an `open` and a count that failed (D1214): a copy sent again can still open the receipt, and a cluster
+ * notice sent again can still count its recipient. It writes nothing anywhere.
  */
 export class WsQueueBoxServerReceiptLosses {
     #droppedCounts = 0;
@@ -15,6 +16,8 @@ export class WsQueueBoxServerReceiptLosses {
     #absentEndedHeads = 0;
     #abandonedEndedReceipts = 0;
     #failedEnds = 0;
+    #failedOpens = 0;
+    #failedCounts = 0;
 
     /** A count the record dropped: its confirmation row was not written, and the receipt may end without it. */
     recordDroppedCount(): void {
@@ -46,6 +49,16 @@ export class WsQueueBoxServerReceiptLosses {
         this.#failedEnds += 1;
     }
 
+    /** An `open` the aggregation asked for that rejected: the receipt may have no head, and the caller still fails. */
+    recordFailedOpen(): void {
+        this.#failedOpens += 1;
+    }
+
+    /** A count the aggregation asked for that rejected: the recipient may have no row, and the caller still fails. */
+    recordFailedCount(): void {
+        this.#failedCounts += 1;
+    }
+
     getCounts(): AdminOperationsAlmReceiptLosses {
         return {
             droppedCounts: this.#droppedCounts,
@@ -53,7 +66,9 @@ export class WsQueueBoxServerReceiptLosses {
             unstoredTerminalReceipts: this.#unstoredTerminalReceipts,
             absentEndedHeads: this.#absentEndedHeads,
             abandonedEndedReceipts: this.#abandonedEndedReceipts,
-            failedEnds: this.#failedEnds
+            failedEnds: this.#failedEnds,
+            failedOpens: this.#failedOpens,
+            failedCounts: this.#failedCounts
         };
     }
 }

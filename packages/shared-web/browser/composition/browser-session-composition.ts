@@ -167,6 +167,7 @@ export function createBrowserCrdtComposition(
     const crdt = createRallarCrdtFacade({
         data: input.session.data,
         readDefaults: input.state.readDefaults,
+        readClientId: input.session.identity.readClientId,
         readTransport: () => input.messaging.messagesController.crdtTransport,
         readWsTopicPolicy: input.session.session.readWsTopicPolicy,
         readMessageMaxPayloadBytes: input.messaging.readMessageMaxPayloadBytes

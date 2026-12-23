@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { createRallarDataFacade, type RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
+import type { RallarRoomPresenceRestoreEvent } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -71,6 +72,8 @@ const authListeners = new Set<(state: RallarAuthState) => void | Promise<void>>(
 const mockRallar = vi.hoisted(() => ({
     data: { open: vi.fn<RallarDataFacade['open']>() },
     serverPeerId: () => 'default-qbox-server',
+    deadlineAfter: (durationMs: number) => Date.now() + durationMs,
+    compareDeadline: (deadlineEpochMs: number) => Date.now() >= deadlineEpochMs ? 'at-or-after' as const : 'before' as const,
     auth: {
         restore: vi.fn(),
         onChange: vi.fn(),
@@ -86,7 +89,8 @@ const mockRallar = vi.hoisted(() => ({
         state: vi.fn(),
         refresh: vi.fn(),
         directory: vi.fn(),
-        onChange: vi.fn()
+        onChange: vi.fn(),
+        onPresenceRestore: vi.fn()
     },
     messages: {
         ws: {
@@ -170,6 +174,7 @@ describe('useRelicHunters auth lifecycle', () => {
         mockRallar.messages.rtc.onMessage.mockReturnValue(vi.fn());
         mockRallar.messages.room.mockImplementation(() => idleRoomChannel());
         mockRallar.messages.onOrderingTrackBreak.mockReturnValue(vi.fn());
+        mockRallar.rooms.onPresenceRestore.mockReturnValue(vi.fn());
         mockRallar.rtc.onStatus.mockReturnValue(vi.fn());
         mockRallar.channels.room.mockReturnValue({
             onMessage: vi.fn(() => vi.fn()),
@@ -622,6 +627,28 @@ describe('useRelicHunters auth lifecycle', () => {
 
         expect(fetchRelicSnapshot).toHaveBeenCalledWith('relic-room-1');
         expect(current?.snapshot?.updatedAtEpochMs).toBe(21);
+    });
+
+    it('shows the round that ended while the page was not yet back in its room', async () => {
+        const restoreListeners: ((event: RallarRoomPresenceRestoreEvent) => void)[] = [];
+        mockRallar.rooms.onPresenceRestore.mockImplementation((listener: (event: RallarRoomPresenceRestoreEvent) => void) => {
+            restoreListeners.push(listener);
+            return vi.fn();
+        });
+        vi.mocked(fetchRelicSnapshot).mockResolvedValue(relicSnapshot(20));
+        await renderHook();
+        await waitForState(() => current?.diagnostics.snapshotReady === true && restoreListeners.length > 0);
+        vi.mocked(fetchRelicSnapshot).mockResolvedValue(relicSnapshot(21));
+
+        await act(async () => {
+            restoreListeners.at(-1)?.({
+                roomRef: { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'relic-room-1' },
+                status: 'restored',
+                error: undefined
+            });
+        });
+
+        await waitForState(() => current?.snapshot?.updatedAtEpochMs === 21);
     });
 
     it('drops a round transition of another incarnation of the game the page holds', async () => {
