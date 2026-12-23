@@ -7213,6 +7213,99 @@ option texts were the drafted options with their costs. The shortened wording sh
 >
 > Options: “Adopt this separation within the existing Rallar packages.” / “Introduce a separate reusable replica networking package.” / “Keep replica networking inside `apps/api-v1` initially.”
 
+### D1251
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: follows D1121 ("Invoke immediately without awaiting completion (recommended)");
+  amends nothing.
+- Question: Live delivery, slice 2 (`plans/active/live-delivery.md`): on a topic that allows
+  immediate delivery, what happens to a server-side handler, which today runs and is awaited before
+  the message is written to the recipient's socket?
+- Options: three, quoted below word for word, in the order shown.
+- Decision: the maintainer, 2026-12-23, in their own words: "yes, write first then run the handler,
+  continue". That is option 1. Worded by the session that asked, not said by the maintainer:
+  - On a topic that allows immediate delivery the server writes first and then runs the topic's
+    handlers without waiting for them. A handler that rejects or throws there is observed, never
+    awaited, and cannot stop or repeat the delivery; the plan's words for application code are
+    "handle synchronous throws and observe asynchronous rejection without awaiting completion".
+  - A topic is not eligible for immediate delivery when it has a proxy rule or an asynchronous
+    `validate` or `authorize`. The question states this under every option, so it is taken as
+    accepted with the answer.
+  - Ordinary topics keep today's order: handlers, then proxy rules, then the topic's fan-out.
+- Reason, as the question and the chosen option give it: the immediate path "must write before the
+  originating callback yields", which cannot hold beside a handler that is awaited first. "None of
+  the five loses anything. The cost is a documented difference between immediate and ordinary
+  topics." Not measured: how long today's handlers hold a message back.
+- What the code shows, read on 2026-12-23 at `b8d21852b`:
+  - Today's order is in `RallarServerWsRouter.route`
+    (`packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts:259-293`):
+    it awaits `notifyListeners` (270), then `dispatchProxyRules` (272), then `publishDefaultFanout`
+    (286). `notifyListeners` awaits each matching listener in turn
+    (`packages/shared-server/rallar-system/websocket/router/rallar-server-ws-topic-registry.ts:156-166`).
+  - Five calls register a handler outside tests and examples, each with a function that returns a
+    promise:
+    `packages/shared-server/rallar-system/crdt/realtime/install-rallar-crdt-ws-topics.ts:85`
+    (CRDT), `apps/relic-hunter-server-v1/src/relic-game-service.ts:129` (the Relic command),
+    `packages/shared-server/rallar-ai/install-rallar-server-ai-websocket-topic.ts:115` (the AI
+    request, which Relic's planning reaches through
+    `apps/relic-hunter-server-v1/src/relic-planning-ai-topic.ts:95`), and
+    `packages/shared-server/game/install-rallar-game-authority-server.ts:224` and `:230` (the game
+    authority's command and sync request).
+  - The proxy rules are the three `createPrincipalPeerRelayRule` rules, one per peer envelope kind
+    (`install-rallar-crdt-ws-topics.ts:61,80,150`); the rule's `targets` awaits
+    `readSenderPrincipalId` (160).
+  - The baseline that records today's order: "an application event behind a topic handler that has
+    not returned" is written once the handler returns within the event's lifetime and never after
+    it (`packages/tests/shared-server/rallar-system/middleware/rtc-signaling-relay-lane.test.ts:206`).
+- Code and tests: none beyond that baseline; the immediate path is built in slice 2.
+  `plans/active/live-delivery.md`.
+- Source: the maintainer's answer of 2026-12-23 to the live delivery orchestrating session, in that
+  session's own conversation. The question was not written down in the repository before this
+  entry, so it is quoted here with every option. The id was given by that session.
+
+Record, the question as it was put and the answer, word for word:
+
+> On a topic that allows immediate delivery, what happens to a server-side handler?
+>
+> Today the server runs a topic's handler, and waits for it, before it writes the message to the
+> recipient's socket. A slow handler delays its own message. A handler that throws stops that
+> attempt, and the message is retried. Slice 2's immediate path must write before the originating
+> callback yields, so both cannot hold.
+>
+> What exists today, from reading `main`:
+>
+> - 5 places register handlers in production code, all asynchronous: CRDT, the Relic command, the
+>   Relic AI planning request and the game authority. None checks or changes the message. They
+>   observe, enqueue or reply.
+> - Checks do not need a handler. A topic's own `validate` and `authorize` run before the write and
+>   can refuse.
+> - No application sends a best-effort message to one peer today. The best-effort room sends in
+>   Dropworks and Grumpy Town are on topics with no handler.
+> - No public document promises that a handler runs before delivery or can stop it.
+> - D1121, your answer on application code: "Invoke immediately without awaiting completion
+>   (recommended)". It does not say whether that covers server-side handlers or only the receiving
+>   page's callback.
+>
+> Options:
+>
+> 1. Write first, then run the handler without waiting for it (recommended). A handler can no
+>    longer delay or stop its message. None of the five loses anything. The cost is a documented
+>    difference between immediate and ordinary topics.
+> 2. A topic with a handler cannot be immediate. It excludes nothing that exists today and keeps
+>    one ordering rule everywhere. The cost is that a server can never observe an immediate topic.
+> 3. Handlers on immediate topics must be synchronous. All five would have to be rewritten, and a
+>    synchronous handler can still block or throw before the write.
+>
+> Under every option, a topic would also be ineligible for immediate delivery when it has a proxy
+> rule or an asynchronous `validate` or `authorize`. The three proxy rules that exist redirect CRDT
+> frames and read the database to do it, so they cannot run after the write. The plan already
+> forbids an unawaited authorizer.
+>
+> Not measured: how long today's handlers hold a message back.
+>
+> Answer: "yes, write first then run the handler, continue"
+
 ### D1126
 
 - Date: 2026-12-19

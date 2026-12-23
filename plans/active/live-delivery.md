@@ -128,7 +128,9 @@ the ordered delivery plan adds in #1195 (`AtMostOnceRuns`, used by
 Invoke the registered callback directly after validation. Reserve capacity before invoking,
 handle synchronous throws and observe asynchronous rejection without awaiting completion.
 Release capacity once on return, throw or settlement. At the limit drop new work. A synchronous
-handler can still block its thread. Applications must keep that work short.
+handler can still block its thread. Applications must keep that work short. On the server, a
+topic's handler on a topic that allows immediate delivery runs after the write and is not awaited
+([D1251](../../docs/decisions/alm/d962-onwards.md#d1251)).
 
 ### Boundaries and pressure
 
@@ -329,7 +331,7 @@ Still to be asked, each when its slice has the evidence:
   publication and deletes its cases. The memory and the later-handler case stay for as long as the
   lane can hand the relay a copy it already wrote.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
-  to D1124, D1132, D1136 and D1140. D1142 is #1236's.
+  to D1124, D1132, D1136, D1140 and D1251. D1142 is #1236's.
 
 ## First two implementation slices
 
