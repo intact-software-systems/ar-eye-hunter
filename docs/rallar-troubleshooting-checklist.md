@@ -55,7 +55,7 @@ Use this checklist when Rallar behavior is surprising in a browser or server int
   `rallar-state-source`, and revision headers that agree with the body.
 - Browser point readers validate authoritative body and response metadata. A
   malformed success response is rejected and is not reconciled into caches.
-- Collection omission and heartbeat/point `404` cleanup is conditional on the
+- Collection omission and point-read `404` cleanup is conditional on the
   originally observed object identity. It is physical deletion, not a
   tombstone; delayed stale publication can reinsert the snapshot.
 - Browser diagnostics use `setBrowserStateReadDiagnosticsSink(...)`. Keep

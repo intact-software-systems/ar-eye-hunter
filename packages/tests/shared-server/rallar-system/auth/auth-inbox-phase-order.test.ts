@@ -96,7 +96,8 @@ describe('auth inbox mutation phase order', () => {
             nowEpochMs: () => {
                 actions.push('clock');
                 return 1_000;
-            }
+            },
+            wakeQueue: undefined
         });
 
         await expect(handler.writeQueuedAuthMutation(intent, createContext(intent))).resolves.toBe(result);
@@ -154,7 +155,8 @@ describe('auth inbox mutation phase order', () => {
             nowEpochMs: () => {
                 actions.push('clock');
                 return 1_000;
-            }
+            },
+            wakeQueue: undefined
         });
 
         await expect(
@@ -184,7 +186,8 @@ describe('auth inbox routing rejection', () => {
             nowEpochMs: () => {
                 actions.push('unexpected-clock');
                 return 1_000;
-            }
+            },
+            wakeQueue: undefined
         });
 
         expect(() => decodeAuthMutationIntent({})).toThrow(

@@ -196,6 +196,33 @@
       }
     },
     {
+      "name": "rejectHeartbeatOfMissingGroupPresence",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{aliceSessionId}/heartbeat/requests/heartbeat-missing-presence-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "generationId": "generation-{runId}",
+          "publicationKey": null,
+          "principalId": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 400,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "group-mutation-rejected",
+          "status": 400
+        }
+      }
+    },
+    {
       "name": "connectAliceGroupPresence",
       "type": "http",
       "connection": "api",
