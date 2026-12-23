@@ -215,8 +215,9 @@ stale when its identity differs from the planned slot's or when the planned slot
 topology-input fingerprint differs from the authority's fingerprint computed at read time. The
 fingerprint covers the present appointed director, so a director appointment after activation
 moves it: a `commanded` group then reads `layoutStale` until a commanded replan roots the layout at
-that director. It covers the dead-link reports in force too, so a layout that a report or
-its end would change, and that the policy holds, reads `layoutStale` as well.
+that director. It covers the dead-link
+reports in force too, and a room that its policy or stage holds follows none: a layout planned with a
+report before the room was held reads `layoutStale` until the next commanded replan.
 
 The replan window (product decision 31, `resolveTopologyReplanWindow`) is decided on the same
 consulted policy: `debounced` coalesces under the policy's `debounceWindowMs` and replans no later

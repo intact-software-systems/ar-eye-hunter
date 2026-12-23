@@ -6,8 +6,8 @@ report a dead neighbour at once. The server then stops using the reported player
 stays in the room and keeps receiving.
 
 Ruled by the maintainer on 2026-12-23 (D1225): "Build it for 1.0 (Recommended)". Slices 1, this design, 2, the
-planning rule, and 3, the report on the server, are done. No page sends a report yet and no plan reads one, so no room
-is planned differently.
+planning rule, 3, the report on the server, and 4, the report in the plan, are done. No page sends a report yet, so no
+room is planned differently.
 
 ## What was measured
 
@@ -275,24 +275,49 @@ accepted or refused with a reason, stays in AppInbox.
 | `runtime_state_store`, namespace `rtc-topology:dead-link-reports` | The AppInbox transaction, only for an accepted report             | After 150 s, by the runtime-state expiry worker, which runs every 60 seconds |
 | `resource_inbox`, one row for the command                         | AppInbox itself: queued, claimed, and finished in the transaction | After the finished retention, by the queue's expiry sweep                    |
 | `resource_inbox_results`, one row with the typed result           | The AppInbox transaction                                          | With the same retention, by the same sweep                                   |
+| `resource_inbox`, two rows of `app-outbox.rtc-topology`           | The AppInbox transaction, only for an accepted report             | After the finished retention, by the queue's expiry sweep                    |
 
-The first row is the only new kind. It needs no table and no migration. Nothing is written outside AppInbox.
+The first row is the only new kind. It needs no table and no migration. The two works are for the report's start, due at
+once, and for its end, due 150 s later. Everything that a report writes, these works included, is in its AppInbox
+transaction. The works then run as every topology work does.
 
 **Statements of one report**, counted on PostgreSQL. The queue reader's empty rounds are not counted.
 
-| Statement                                                              | Accepted | Not live, or no free place | Not a neighbour |
-| ---------------------------------------------------------------------- | -------- | -------------------------- | --------------- |
-| Queue it: read the session, insert the command                         | 2        | 2                          | 2               |
-| Claim it: one update                                                   | 1        | 1                          | 1               |
-| Read the session, the room and the user's places                       | 3        | 3                          | 3               |
-| Read the stored layout                                                 | 1        | -                          | 1               |
-| Read the layout before it, when the stored one does not name the pair  | 0 or 1   | -                          | 1               |
-| One transaction: the row if accepted, the finished command, the result | 3        | 2                          | 2               |
-| **Together**                                                           | 10 or 11 | 8                          | 10              |
+| Statement                                                                                | Accepted | Not live, or no free place | Not a neighbour |
+| ---------------------------------------------------------------------------------------- | -------- | -------------------------- | --------------- |
+| Queue it: read the session, insert the command                                           | 2        | 2                          | 2               |
+| Claim it: one update                                                                     | 1        | 1                          | 1               |
+| Read the session, the room and the user's places                                         | 3        | 3                          | 3               |
+| Read the stored layout                                                                   | 1        | -                          | 1               |
+| Read the layout before it, when the stored one does not name the pair                    | 0 or 1   | -                          | 1               |
+| One transaction: the row and the two works if accepted, the finished command, the result | 4        | 2                          | 2               |
+| **Together**                                                                             | 11 or 12 | 8                          | 10              |
 
 **When two servers take the last place at once**, the loser's insert changes nothing and its transaction ends. One update
 puts the command back into the queue, one claims it again, and the reads and the last transaction are repeated: 15
-statements when it is then refused, 17 or 18 when another place is free.
+statements when it is then refused, 18 or 19 when another place is free.
+
+**From the report to the published layout, and at its end, compared with a player who leaves.** Counted in the statement
+log of PostgreSQL under the real API server: one process, a mesh of three players, one run, a real wait of 150 s, then one
+player closed its connection. A row counts each time it is inserted, updated or deleted.
+
+| Part                                                        | Report starts | Report ends | A player leaves |
+| ----------------------------------------------------------- | ------------- | ----------- | --------------- |
+| Until the topology work is queued: statements               | 11            | 0           | 39              |
+| Until the topology work is queued: rows                     | 7             | 0           | 31              |
+| The plan: claim, 11 reads, one transaction of 7: statements | 19            | 19          | 19              |
+| The plan: rows                                              | 12            | 12          | 12              |
+| **Together: statements**                                    | 30            | 19          | 58              |
+| **Together: rows**                                          | 19            | 12          | 43              |
+
+A report costs 49 statements and 31 rows with its end. Not counted: BEGIN and COMMIT, the queue's empty rounds, the WebSocket
+queue that carries the report in, and everything after the layout is published, which is the same for every new layout.
+The layout was published 60 ms after the command was queued.
+
+**Every plan costs one statement more than before**, also in rooms without a report: the search for the room's reports, by
+key, at the same time as the plan's other reads. A plan also reads the row with the planning inputs before the room, and
+writes it only when it has changed and only over the version it read. Without that, a server that had read the room before
+the report could write after the server that planned with it. The end of the report would then find nothing to end.
 
 **Time of the reads**, one machine, median of 40, room of 15 players, before and after the search by key:
 
@@ -321,7 +346,14 @@ Settled while building it:
   key. One is a conflict, reads again and is refused.
 - **Clocks:** as for the RTT rows, the server's clock sets and judges the end of a report and the database's clock frees
   its row, so a server that is ahead tries a report for a place that has just ended again until the database agrees, and
-  between servers a report lasts longer or shorter by the difference of their clocks.
+  between servers a report lasts longer or shorter by the difference of their clocks. A server whose clock is behind and
+  that plans the room, for another reason, just after another has handled the end still counts the report. The layout then
+  keeps it until the room is planned again.
+- **The plan's reason:** a new layout says `dead-link` when a report starts, `dead-link-end` when one ends. The change is a
+  `repair` at the start and an `attach` at the end, unless the whole room is rebuilt.
+- **A frozen room:** where only a command moves the layout, or in a frozen stage, a report changes nothing. A layout that
+  was planned with a report before the room was frozen keeps it, and the room's status says that the layout is out of
+  date (`layoutStale`). The next command gives the links back.
 - **Session ids** in a report have at most 128 characters, as other identifiers do.
 
 ## Slices
@@ -333,11 +365,10 @@ Each starts with a failing test, and each is reviewed before the next.
    places run out, the kind and the leader.
 3. **The report on the server**, done: command, row, places, admission, receipt, with a black-box recipe
    (`api-v1-rtc-dead-link-report`). What it writes is below.
-4. **The report in the plan:** the planning read, the fingerprint, and the work at a report's start and end.
-   - The read drops a report whose reporter or reported session is gone.
-   - The fingerprint covers every field of a report. Without reports it omits the key, so stored digests stay valid.
-   - The plan record gets a cause and a change kind for a report. Today it would call a report's start an `attach`
-     without a cause.
+4. **The report in the plan**, done: the work at a report's start and end, the planning read, the fingerprint, the plan's
+   reason, and the links that come back. Two servers at once are tested on PostgreSQL. The recipe shows the start from
+   outside. The end is tested below the API, because 150 s are too long for a recipe; its new layout was seen once through the real
+   server, in the run that was counted above.
 5. **The page:** the two cases it reports, and the repeated report ("What a page does while the link stays dead"). Two
    questions must be settled here:
    - A player who vanished can be hung on someone who did not report it. That lane never opens, so this player reports it
