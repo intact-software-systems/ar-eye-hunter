@@ -330,6 +330,28 @@ describe('pending room entry lifecycle', () => {
         expect(browser.requests).toHaveLength(1);
     });
 
+    it.each([
+        { status: 429, message: 'The server is taking no more entries right now. Wait a moment and retry.' },
+        { status: 408, message: 'Could not enter the room. Check your connection and retry.' }
+    ])('does not call a temporary server status $status a denial, and enters on a retry', async ({ status, message }) => {
+        const browser = new EntryBrowser();
+        browser.authenticate();
+        browser.respond = async () => {
+            throw new ApiHttpError('POST', '/join', status, 'temporarily unavailable');
+        };
+        const entry = browser.createEntry();
+        entry.start();
+        entry.enter(DESTINATION);
+
+        expect(await entry.resume()).toMatchObject({
+            status: 'failed',
+            destination: DESTINATION,
+            failure: { kind: 'transport', message }
+        });
+        browser.respond = async (roomRef) => roomSnapshot(roomRef);
+        expect((await entry.resume()).status).toBe('entered');
+    });
+
     it('survives sign-in and reload, then retains membership without the code or auth credentials', async () => {
         const browser = new EntryBrowser();
         browser.url = shareLink(DESTINATION);

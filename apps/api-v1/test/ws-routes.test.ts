@@ -16,6 +16,7 @@ import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-w
 import { registerWsRoutes, toAuthorisedWsClientInput, type RegisterWsRoutesInput } from '../src/routes/ws-routes.ts';
 import {
     hasAuthorisedWsCloseFacts,
+    readAuthorisedWsConnectionEligibility,
     readAuthorisedWsConnectionGenerationVersion,
     releaseAuthorisedWsCloseFacts
 } from '../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
@@ -208,13 +209,7 @@ test.each<[command: string, writeConnect: ConnectRouteInput['writeConnect']]>([
     ['connect abandon', () => Either.ofLeft(toUnexpectedAppInboxFailure())],
     ['disconnect', (connect, socketServer) => {
         socketServer.stopAcceptingConnections(1001, 'server-shutting-down');
-        return Either.ofRight({
-            status: 'ok',
-            result: {
-                snapshot: { ...createClientSnapshot('player'), activeSessions: [createActiveClientSession('session-1', connect.generationId)] },
-                event: null
-            }
-        });
+        return toWrittenConnect(connect);
     }]
 ])('websocket route names the %s it could not enqueue', async (command, writeConnect) => {
     const errors = spyOn(console, 'error').mockImplementation(() => {});
@@ -239,13 +234,7 @@ test.each<[reason: string, arrange: (socketServer: JsonWebSocketServer, client: 
     const route = createConnectRouteApp({
         writeConnect: (connect, socketServer) => {
             arrange(socketServer, client);
-            return Either.ofRight({
-                status: 'ok',
-                result: {
-                    snapshot: { ...createClientSnapshot('player'), activeSessions: [createActiveClientSession('session-1', connect.generationId)] },
-                    event: null
-                }
-            });
+            return toWrittenConnect(connect);
         },
         upgrade: async () => {
             throw new TypeError('the client went away');
@@ -320,6 +309,71 @@ test('a written connect that a newer connection of its session overtook is answe
     }
 });
 
+test('a socket is known as it opens, so a row held for it finds its connection', async () => {
+    const known: boolean[] = [];
+    const route = createConnectRouteApp({
+        writeConnect: (connect, socketServer) => {
+            socketServer.expectedConnections.hold('session-1', {
+                expiresAtEpochMs: Number.MAX_SAFE_INTEGER,
+                send: () => {
+                    const connection = socketServer.connections.get('session-1');
+                    known.push(connection !== undefined && readAuthorisedWsConnectionEligibility(connection) !== undefined);
+                }
+            });
+            return toWrittenConnect(connect);
+        },
+        upgrade: upgradeWebSocket
+    });
+    const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: route.app.fetch, websocket });
+    const client = new WebSocket(`ws://127.0.0.1:${server.port}/api/ws/session-1?ticket=ticket-1`);
+    try {
+        await new Promise((resolve, reject) => {
+            client.onopen = resolve;
+            client.onerror = reject;
+        });
+        assert.deepEqual(known, [true]);
+        assert.deepEqual(route.ends, []);
+    }
+    finally {
+        const connection = route.socketServer.connections.get('session-1');
+        client.close();
+        await server.stop(true);
+        if (connection !== undefined) {
+            releaseAuthorisedWsCloseFacts({
+                sessionId: connection.id,
+                generationId: connection.generationId,
+                generationStartedAtEpochMs: connection.generationStartedAtEpochMs,
+                disconnectedAtEpochMs: connection.generationStartedAtEpochMs,
+                reason: 'test'
+            });
+        }
+    }
+});
+
+test('a socket whose upgrade failed leaves no facts behind', async () => {
+    const route = createConnectRouteApp({
+        writeConnect: toWrittenConnect,
+        upgrade: async () => {
+            throw new TypeError('client went away before the upgrade');
+        }
+    });
+
+    const response = await route.app.request('http://localhost/api/ws/session-1?ticket=ticket-1', { headers: { upgrade: 'websocket' } });
+
+    const { generationId, generationStartedAtEpochMs } = toAuthorisedWsClientConnection(route.enqueued[0]!);
+    assert.equal(response.status, 500);
+    assert.equal(
+        hasAuthorisedWsCloseFacts({
+            sessionId: 'session-1',
+            generationId,
+            generationStartedAtEpochMs,
+            disconnectedAtEpochMs: generationStartedAtEpochMs,
+            reason: 'test'
+        }),
+        false
+    );
+});
+
 interface GenerationEnd {
     readonly generationId: string;
     readonly reason: string;
@@ -352,6 +406,17 @@ function createWrittenConnectRouteApp(
             });
         },
         upgrade: async () => new Response(null)
+    });
+}
+
+/** The answer to a written connect: its own generation is the active one. */
+function toWrittenConnect(connect: ToAuthorisedWsClientConnectEnqueueInput): ConnectOutcome {
+    return Either.ofRight({
+        status: 'ok',
+        result: {
+            snapshot: { ...createClientSnapshot('player'), activeSessions: [createActiveClientSession('session-1', connect.generationId)] },
+            event: null
+        }
     });
 }
 

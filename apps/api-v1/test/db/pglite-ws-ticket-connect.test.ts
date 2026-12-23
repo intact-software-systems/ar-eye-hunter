@@ -176,7 +176,7 @@ async function dequeueUntilSettled<T>(fixture: WsConnectFixture, pending: Promis
     return await observed;
 }
 
-/** `hono/bun` fires the upgrade's open event inside the upgrade call; the test fires it after the upgrade. */
+/** `hono/bun` fires the open event inside the upgrade call; this fixture fires it later, to look at the wait before it. */
 function openUpgradedSocket(fixture: WsConnectFixture, index = fixture.upgradedSockets.length - 1): void {
     const { socket, events } = requireUpgrade(fixture, index);
     socket.open();

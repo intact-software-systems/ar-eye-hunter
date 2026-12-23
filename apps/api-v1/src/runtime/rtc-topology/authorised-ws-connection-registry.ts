@@ -40,6 +40,11 @@ function readRegisteredConnection(connection: ConnectionContext): AuthorisedWsCo
     return record?.connection.generationStartedAtEpochMs === connection.generationStartedAtEpochMs ? record : undefined;
 }
 
+/** Takes back the record of a socket whose upgrade failed; no close will release it. */
+export function forgetAuthorisedWsConnection(sessionId: string, generationId: string): void {
+    AUTHORISED_CONNECTIONS.delete(toAuthorisedConnectionKey(sessionId, generationId));
+}
+
 export function readAuthorisedWsConnectionIdentity(
     connection: ConnectionContext
 ): Readonly<{ principalId: string; }> | undefined {
