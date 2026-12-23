@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import {
     chmod,
@@ -12,7 +13,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { TestContext } from 'vitest';
 
 import { runOwnedTestProcess } from './owned-test-process.ts';
@@ -98,7 +99,7 @@ async function createGamesHost(context: TestContext): Promise<GamesHost> {
         const scripts = at('source/scripts/hosted-rallar/controller');
         await mkdir(scripts, { recursive: true });
         await writeFile(path.join(scripts, 'source-marker'), marker);
-        for (const name of ['07-status-controller.sh', 'rallar-controller-role.sh']) {
+        for (const name of ['07-status-controller.sh', 'rallar-controller-role.sh', 'rallar-controller-lock.sh']) {
             await copyFile(path.join(repoRoot, 'scripts/hosted-rallar/controller', name), path.join(scripts, name));
         }
         await writeFile(path.join(scripts, '08-rollout-controller.sh'), rolloutScript);
@@ -251,17 +252,18 @@ describe('the games server rollout workflow', () => {
         await rollOutGames(context, host, { commit: host.mainCommit });
         const before = await readFile(path.join(host.hostHome, 'rallar-controller-rollout.log'), 'utf8');
         await rm(path.join(host.environment.RUNNER_TEMP, 'games-source'), { recursive: true });
-        const lockFile = path.join(host.hostHome, 'controller.lock');
-        await writeFile(lockFile, '');
-        const holder = spawn('flock', [lockFile, 'cat'], { stdio: ['pipe', 'ignore', 'ignore'] });
+        const lockScript = path.join(host.hostHome, 'rallar-controller/rallar-controller-lock.sh');
+        const holder = spawn('bash', ['-c', 'source "$0" && rallar_lock_controller && echo held && cat', lockScript], {
+            env: host.environment,
+            stdio: ['pipe', 'pipe', 'inherit']
+        });
         context.onTestFinished(() => {
             holder.kill('SIGKILL');
         });
-        await vi.waitFor(async () => {
-            await expect(runOwnedTestProcess(context, { executable: 'flock', args: ['-n', lockFile, 'true'], options: {} })).rejects.toThrow();
-        });
+        const [firstOutput] = await once(holder.stdout, 'data', { signal: context.signal });
+        expect(String(firstOutput)).toBe('held\n');
         await expect(rollOutGames(context, host, { commit: host.previousCommit })).rejects.toMatchObject({
-            stderr: expect.stringContaining('An earlier rollout is still running')
+            stderr: expect.stringContaining('Another rollout or test still runs')
         });
         expect(await readFile(path.join(host.hostHome, 'rallar-controller/source-marker'), 'utf8')).toBe('requested');
         expect(await readFile(path.join(host.hostHome, 'rallar-controller-rollout.log'), 'utf8')).toBe(before);

@@ -21,19 +21,20 @@ runs:
         SOURCE_DIRECTORY: ${{ inputs.source-directory }}
       run: |
         set -euo pipefail
-        ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
-          bash -s <<'REMOTE'
+        # Under the controller lock, because a running rollout still reads these scripts and writes its log.
+        {
+          cat "${SOURCE_DIRECTORY}/rallar-controller-lock.sh"
+          cat <<'REMOTE'
         set -euo pipefail
-        # The lock of rallar-controller-lock.sh. A running rollout still reads these scripts and writes its log.
-        controller_lock="${RALLAR_CONTROLLER_LOCK_ROOT:-/var/lib/rallar-controller}/controller.lock"
-        if [[ -e "${controller_lock}" ]] && ! flock -n "${controller_lock}" true; then
-          echo '::error::An earlier rollout is still running on this server. Wait some minutes and start again.' >&2
+        rallar_lock_controller || {
+          echo '::error::Another rollout or test still runs on this server. Wait some minutes and start again.' >&2
           exit 1
-        fi
+        }
         rallar_script_dir="${HOME}/rallar-controller"
         rm -rf "${rallar_script_dir}"
         mkdir -p "${rallar_script_dir}"
         REMOTE
+        } | ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" bash -s
         scp -i ~/.ssh/hetzner -r "${SOURCE_DIRECTORY}/." \
           "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
         ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
