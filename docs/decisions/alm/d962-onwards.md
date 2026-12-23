@@ -6825,7 +6825,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 
   | Case                                      | Held and released (before) | Closing send           | Paced sends      |
   | ----------------------------------------- | -------------------------- | ---------------------- | ---------------- |
-  | Server burst lowered to 20                | failed 3 of 4              | passed 4 of 4          | passed 1 of 1    |
+  | Server burst lowered to 20                | failed 3 of 4              | passed 4 of 4          | passed 2 of 2    |
   | Default limits                            | passed 1 of 1              | passed 1 of 1          | passed 12 of 12  |
   | Page loses every frame after the first 34 | failed, 63 of 66           | failed, but 67 arrived | failed, 35 of 66 |
   | Server does not release past seq 34       | failed, 34 of 66           | failed, 34 of 67       | failed, 34 of 66 |
