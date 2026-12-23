@@ -10,7 +10,6 @@ import type {
 } from '@shared/api/group-types.ts';
 import { ObservableLoanedRepository } from '@shared/cache/observable/observable-loaned-repository.ts';
 import type { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
-import { isGroupSnapshotLivenessVariation } from '@shared/repository/group-state-snapshot-revision.ts';
 import {
     findGroupStateSnapshotByRef,
     fromGroupStateSnapshotRepositoryKey,
@@ -149,13 +148,13 @@ export class GroupStateSnapshotReadThroughCache {
         if (read === undefined || held === read) {
             return read;
         }
-        if (
-            held === undefined ||
-            compareGroupCausalRevision(readGroupCausalRevision(read), readGroupCausalRevision(held)) === 'dominates'
-        ) {
+        const order = held === undefined
+            ? 'dominates'
+            : compareGroupCausalRevision(readGroupCausalRevision(read), readGroupCausalRevision(held));
+        if (order === 'dominates') {
             observeGroupStateSnapshot(read, manager);
         }
-        else if (held === heldAtStart && isGroupSnapshotLivenessVariation(held, read)) {
+        else if (order === 'equal' && held !== undefined && held === heldAtStart) {
             replaceGroupStateSnapshotIfUnchanged(held, read, manager);
         }
         return read;

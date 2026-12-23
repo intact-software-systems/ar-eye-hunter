@@ -107,6 +107,21 @@ describe('the room list of a room in which nothing but heartbeats happens', () =
         expect(room.resolveReceivers()).toEqual(['alice', 'bob']);
     });
 
+    it('names a session that resumed while the only one it still named lapsed', async () => {
+        const room = createQuietRoom(['alice', 'bob']);
+        room.passTime(LEASE_MS / 2);
+        room.renewLeases(['alice']);
+        room.passTime(LEASE_MS / 2 + 1);
+        await room.service.readCurrentSnapshot(room.ref);
+        expect(room.resolveReceivers()).toEqual(['alice']);
+        room.passTime(LEASE_MS / 2);
+        room.renewLeases(['bob']);
+
+        await room.service.readCurrentSnapshot(room.ref);
+
+        expect(room.resolveReceivers()).toEqual(['bob']);
+    });
+
     it('takes a newer room state that this process was never told of', async () => {
         const room = createQuietRoom(['alice']);
         room.setCurrent(createLeasedRoom(2, ['alice', 'bob'], room.now()));

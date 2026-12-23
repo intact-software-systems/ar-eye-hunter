@@ -10769,10 +10769,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - Form:
   - The list takes the current reads a process already makes, for a heartbeat's reply and at the dequeue. It takes one
     when it is newer. At the same revision it takes one only when the list was not replaced while the read ran: then the
-    read is known to be the later of the two. So a late read brings nobody back, and a session whose lease ended leaves
-    the list and returns to it with its next heartbeat. Two earlier rules compared leases instead. Under the first, one
-    ended lease could leave every member without messages until another lease moved; under the second, a room whose
-    leases had all ended stayed empty after they resumed.
+    read is known to be the later of the two, so a late read brings nobody back. Two earlier rules compared leases
+    instead and could leave a room without receivers after leases had ended.
   - A process that receives another's row makes no such read. When its list has expired it reads the room once, and only
     when a session the row was admitted for has its socket open there. Rows that arrive during the read share it. A read
     that fails or is too late makes the row retry, as any failed remote send does, so a session that already had it on
@@ -10784,6 +10782,10 @@ Card G, a dead tab's message, asked on its own after the six:
     with the first part alone, 0 of 120 with the read. This is a forced worst case.
   - The read's cost over 600 s and 300 messages, all three dequeuing: 6 reads of 3 to 16 ms when all requests go to one
     process, 0 reads when requests are spread in turn over the three. None of the 300 was lost in either.
+- Remaining gap, shown in a test probe, not in a run: when every lease of a room has ended and resumes at the same
+  revision while a slow read still sees the empty room, the slow read can win over a newer one. The room then has no
+  receivers on that process until its next read, at the latest the next heartbeat it serves. Ordering overlapping reads
+  by when they started would not be safe: the one that starts later can see the earlier state.
 - Code and tests: `group-state-snapshot-read-through-cache.ts`, `room-list-renewal.ts`; `quiet-room-list.test.ts`,
   `quiet-room-row-delivery.test.ts`. They use an injected clock or an expired list instead of a two-minute wait.
 - Why no lane caught it: no lane keeps a room unchanged for two minutes while it sends on a declared `outbox` topic.

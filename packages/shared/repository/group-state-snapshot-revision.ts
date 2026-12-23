@@ -70,15 +70,14 @@ export function isGroupSnapshotSessionLeaseAdvance(current: GroupSnapshot, acqui
         isCommonSessionLeaseAdvance(current, acquired);
 }
 
-/** One causal tuple and one content, apart from leases and from which sessions' leases had ended at each read. */
-export function isGroupSnapshotLivenessVariation(left: GroupSnapshot, right: GroupSnapshot): boolean {
-    return compareGroupCausalRevision(readGroupCausalRevision(left), readGroupCausalRevision(right)) === 'equal' &&
-        (isTuplePreservingGroupLivenessReduction(left, right) || isTuplePreservingGroupLivenessReduction(right, left));
-}
-
-/** A liveness variation in which a lease of a session both show moved forward and none moved back. */
+/**
+ * The same causal tuple and content apart from leases and from sessions only one of the two shows, with a lease of a
+ * session both show moved forward and none moved back.
+ */
 export function isGroupSnapshotLivenessAdvance(held: GroupSnapshot, read: GroupSnapshot): boolean {
-    return isGroupSnapshotLivenessVariation(held, read) && isCommonSessionLeaseAdvance(held, read);
+    return (isTuplePreservingGroupLivenessReduction(read, held) ||
+        isTuplePreservingGroupLivenessReduction(held, read)) &&
+        isCommonSessionLeaseAdvance(held, read);
 }
 
 /** Of the sessions both snapshots show, no lease moved back and at least one moved forward. */
