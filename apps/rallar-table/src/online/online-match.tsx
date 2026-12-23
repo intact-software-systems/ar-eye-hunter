@@ -3,9 +3,9 @@ import {
     useState,
     type ComponentType
 } from 'react';
-import { RememberOpponent } from '../opponents/remember-opponent.tsx';
 
 import { GameTable } from '../game-table.tsx';
+import { RememberOpponent } from '../opponents/remember-opponent.tsx';
 import { GameChoice } from '../party/game-choice.tsx';
 import type { GroupTableProps } from '../party/group-table.tsx';
 import type { useTableConnection } from '../party/use-table-connection.ts';
@@ -29,9 +29,8 @@ export function OnlineMatch<P extends TurnState, A>(props: OnlineMatchProps<P, A
     const controls = (
         <>
             {error && <p role="alert">{error}</p>}
-            {(offline || connection.offline || !view?.connected) && (
-                <button onClick={() => void reconnect()}>Reconnect</button>
-            )}
+            {view?.moveError && <p role="alert">{view.moveError}</p>}
+            {(offline || !view?.connected) && <button onClick={() => void reconnect()}>Reconnect</button>}
         </>
     );
     if (!view?.match) {
@@ -97,7 +96,7 @@ function useOnlineMatch<P extends TurnState, A>(
     { table, connection, rules, isAction, isPosition, onEnd }: OnlineMatchProps<P, A>
 ) {
     const [view, setView] = useState<OnlineView<P>>();
-    const [offline, setOffline] = useState(!navigator.onLine);
+    const [waitingForRoom, setWaitingForRoom] = useState(false);
     const [error, setError] = useState('');
     const [session] = useState(() =>
         new OnlineTable({
@@ -118,7 +117,6 @@ function useOnlineMatch<P extends TurnState, A>(
     );
     const [lifetime] = useState(() => new AbortController());
     useEffect(() => {
-        window.addEventListener('offline', () => setOffline(true), { signal: lifetime.signal });
         void session.start().catch(() => {
             if (!lifetime.signal.aborted) {
                 onEnd({ title: table.game.name, status: 'Unable to start. Please rejoin the table.' });
@@ -130,17 +128,23 @@ function useOnlineMatch<P extends TurnState, A>(
         };
     }, [session, lifetime]);
 
+    useEffect(() => {
+        if (waitingForRoom && !connection.offline) {
+            session.sync();
+            setWaitingForRoom(false);
+        }
+    }, [waitingForRoom, connection.offline, session]);
+
     async function reconnect() {
         setError('');
+        if (connection.offline) {
+            setWaitingForRoom(true);
+            connection.reconnect();
+            return;
+        }
         try {
-            if (connection.offline) {
-                connection.reconnect();
-            }
-            else {
-                await reconnectTable(table.room, lifetime.signal);
-            }
+            await reconnectTable(table.room, lifetime.signal);
             if (!lifetime.signal.aborted) {
-                setOffline(false);
                 session.sync();
             }
         }
@@ -150,5 +154,5 @@ function useOnlineMatch<P extends TurnState, A>(
             }
         }
     }
-    return { session, view, offline, error, reconnect };
+    return { session, view, offline: connection.offline || waitingForRoom, error, reconnect };
 }

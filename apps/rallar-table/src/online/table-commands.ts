@@ -31,6 +31,7 @@ export class TableCommands<P extends TurnState, A> {
     private readiness: PendingIntent<A> | undefined;
     private failed = false;
     private message = '';
+    private missedTurn: Pick<TableIntent<A>, 'matchId' | 'revision'> | undefined;
 
     constructor(dependencies: TableCommands.Dependencies<A>) {
         this.dependencies = dependencies;
@@ -44,6 +45,16 @@ export class TableCommands<P extends TurnState, A> {
         return this.message;
     }
 
+    get moveError(): string | undefined {
+        return this.missedTurn ? 'Move not sent. Try again when both players are connected.' : undefined;
+    }
+
+    reportMissedTurn(snapshot: TableSnapshot<P> | undefined): void {
+        if (snapshot?.phase === 'active' && !this.waiting && !this.dependencies.signal.aborted) {
+            this.missedTurn = { matchId: snapshot.match.id, revision: snapshot.match.revision };
+        }
+    }
+
     needsReconciliation(): boolean {
         const now = this.dependencies.now();
         const timeoutMs = this.dependencies.timeoutMs;
@@ -53,6 +64,9 @@ export class TableCommands<P extends TurnState, A> {
 
     submit(snapshot: TableSnapshot<P>, action: TableAction<A>): void {
         this.message = '';
+        if (action.kind === 'turn') {
+            this.missedTurn = undefined;
+        }
         const intent: TableIntent<A> = {
             ...action,
             id: this.dependencies.newId(),
@@ -65,6 +79,12 @@ export class TableCommands<P extends TurnState, A> {
     }
 
     confirm(snapshot: TableSnapshot<P>, recovering: boolean): string | undefined {
+        if (
+            this.missedTurn &&
+            (this.missedTurn.matchId !== snapshot.match.id || this.missedTurn.revision !== snapshot.match.revision)
+        ) {
+            this.missedTurn = undefined;
+        }
         if (recovering) {
             this.failed = false;
         }

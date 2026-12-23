@@ -276,6 +276,47 @@ it('uses the same placement decision on both clients, repairs a failed send and 
     expect(room.stops).toBe(2);
 });
 
+it.each(['retry', 'guest resignation'])('reports a missed click during a seat change until %s', async (next) => {
+    const room = beginTest();
+    const owner = room.table(host);
+    const friend = room.table(guest);
+    await owner.start();
+    await friend.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(room.view(host).canPlay).toBe(true);
+
+    room.snapshot = {
+        ...room.snapshot,
+        activeSessions: room.snapshot.activeSessions.map((session) => session.principalId === guest ? { ...session, generationId: 'replacement' } : session)
+    };
+    owner.play(7);
+    expect(room.view(host)).toMatchObject({
+        canPlay: false,
+        moveError: expect.stringMatching(/move.*try again/i)
+    });
+
+    friend.sync();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(room.view(host).match?.history).toEqual([]);
+    expect(room.view(host).canPlay).toBe(true);
+    expect(room.view(host).moveError).toMatch(/try again/i);
+    if (next === 'retry') {
+        room.failure = 'before-delivery';
+        owner.play(3);
+        expect(room.view(host).pending).toBe(true);
+        expect(room.view(host).moveError).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(3500);
+        expect(room.view(guest).match?.history).toEqual(['3']);
+    }
+    else {
+        friend.resign();
+        expect(room.view(host).match?.result?.winner).toBe(0);
+    }
+    expect(room.view(host).moveError).toBeUndefined();
+    owner.stop();
+    friend.stop();
+});
+
 it.each(['another player', 'a second session'])('stops requesting an occupied seat after the host refuses %s', async (visitorKind) => {
     const room = beginTest();
     const owner = room.table(host);

@@ -138,8 +138,13 @@ export class OnlineTable<P extends TurnState, A> {
     }
 
     play(action: A): void {
-        if (this.view().canPlay) {
+        const view = this.view();
+        if (view.canPlay) {
             this.submit({ kind: 'turn', action });
+        }
+        else if (!view.connected) {
+            this.commands.reportMissedTurn(this.snapshot);
+            this.publish();
         }
     }
 
@@ -325,6 +330,7 @@ export class OnlineTable<P extends TurnState, A> {
 
     private view(): OnlineView<P> {
         return computeOnlineView({
+            moveError: this.commands.moveError,
             snapshot: this.snapshot,
             boardGeneration: this.boardGeneration,
             principal: this.presence.principal,
