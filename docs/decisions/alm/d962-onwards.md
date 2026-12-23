@@ -5440,6 +5440,32 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer in person, 2026-12-22, by a question card of the coordinating session,
   relayed by it; #1249.
 
+### D1194
+
+- Date: 2026-12-23
+- Status: In force
+- Question: "What should happen after a failed frame in the shared frame loop?" One error while
+  drawing a frame ended the loop for good, so the player kept a frozen picture in a game that ran on.
+- Options: "1. skip that frame and keep drawing; stop only after several failures in a row."; "2.
+  Stop, and show a message with a reload button."; "3. Leave it as it is."
+- Decision: option 1, in its own pull request, red test first. Decided by the coordinating session
+  under the maintainer's delegation of 2026-12-22 ("Choose recommended if backed by evidence"), not by
+  the maintainer in person; the maintainer can change it.
+- Reason: the forced failure below. No earlier ruling chose the stop: it came with #775, and the
+  decision record does not mention it.
+- As built, the loop catches the error, because Babylon asks for no further frame once an error
+  leaves its callback. The first error of a series is reported to the page's own error event; a drawn
+  frame ends the series.
+- As built, 60 failed frames in a row end the loop and throw the last error. That is about a second
+  at 60 frames a second, longer than the longest fixed effect in the arena (560 ms), so a fault
+  that one short effect causes ends before the loop does. A slower page takes longer.
+- As built, a loop that has not drawn any frame yet still stops at its first error.
+- Not built: the picture stays frozen without words after the final stop. Telling the player is in
+  the backlog.
+- Code and tests: `packages/shared/resilience/timing/capped-frame-loop.ts`;
+  `packages/tests/shared/resilience/timing/capped-frame-loop.test.ts`.
+- Source: the coordinating session, 2026-12-23.
+
 ### D1117
 
 - Date: 2026-12-18

@@ -9,6 +9,8 @@ export namespace CappedFrameLoop {
     export interface Dependencies {
         readonly driver: Driver;
         readonly nowMs: () => number;
+        /** Receives the first error of a series of failed frames; the error that ends the loop is thrown instead. */
+        readonly reportError: (error: unknown) => void;
         readonly renderFrame: () => 'ready' | 'pending';
     }
 
@@ -17,6 +19,13 @@ export namespace CappedFrameLoop {
     }
 }
 
+/** About a second at 60 frames a second: longer than a scene's short effects last, so one bad effect ends before the loop does. */
+const FAILED_FRAMES_IN_A_ROW_LIMIT = 60;
+
+/**
+ * Draws one frame at a time. A failed frame is lost and the next one is drawn, because a driver such as Babylon's
+ * stops delivering frames when an error reaches it. A loop that never drew, or keeps failing, stops and throws.
+ */
 export class CappedFrameLoop {
     private readonly dependencies: CappedFrameLoop.Dependencies;
     private readonly config: CappedFrameLoop.Config;
@@ -25,6 +34,8 @@ export class CappedFrameLoop {
     private continuous = true;
     private dirty = true;
     private drawing = false;
+    private drawn = false;
+    private failedFramesInARow = 0;
     private invalidationVersion = 0;
     private lastFrameMs = 0;
     private readonly scheduledFrame = () => this.drawScheduledFrame();
@@ -113,16 +124,29 @@ export class CappedFrameLoop {
         this.drawing = true;
         try {
             this.dirty = this.dependencies.renderFrame() === 'pending' || version !== this.invalidationVersion;
+            this.drawn = true;
+            this.failedFramesInARow = 0;
         }
         catch (error) {
-            this.dispose();
-            throw error;
+            this.loseFrame(error);
         }
         finally {
             this.drawing = false;
         }
         if (!this.continuous && !this.dirty) {
             this.stopScheduling();
+        }
+    }
+
+    private loseFrame(error: unknown): void {
+        this.dirty = true;
+        this.failedFramesInARow += 1;
+        if (!this.drawn || this.failedFramesInARow >= FAILED_FRAMES_IN_A_ROW_LIMIT) {
+            this.dispose();
+            throw error;
+        }
+        if (this.failedFramesInARow === 1) {
+            this.dependencies.reportError(error);
         }
     }
 }
