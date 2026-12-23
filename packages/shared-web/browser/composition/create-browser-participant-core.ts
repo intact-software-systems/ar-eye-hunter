@@ -88,7 +88,6 @@ function createBrowserParticipantSessionMessaging(
         deliveries,
         sessionDeliveries,
         publicationStages,
-        nowMs,
         tabInbound,
         state,
         session: sessionPort,

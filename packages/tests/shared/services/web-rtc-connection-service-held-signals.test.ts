@@ -133,6 +133,7 @@ async function createHeldSignalFixture(maxPeerConnections?: number): Promise<Hel
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs: () => Date.now(),
         timers: createDefaultTimers(),
+        readServerExpiryEpochMs: () => Date.now(),
         writeRetainedSignalsDueNow: async (envelopes) => {
             broughtDue.push(envelopes);
             return envelopes;
