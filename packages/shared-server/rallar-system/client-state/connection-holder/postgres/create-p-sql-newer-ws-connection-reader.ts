@@ -32,7 +32,9 @@ export function createPSqlNewerWsConnectionReader(sql: PSqlSql): NewerWsConnecti
 function toNewerWsConnectionStatement(
     held: readonly HeldWsConnectionVersion[]
 ): PSqlFragment<string | readonly string[]> {
-    const bounds = held.map((version) => toReversedKeySuffixBounds(clientStateSessionStorageKeySuffix(version.sessionId)));
+    const bounds = held.map((version) =>
+        toReversedKeySuffixBounds(clientStateSessionStorageKeySuffix(version.sessionId))
+    );
     return PSqlFragment.of`
       select requested.position::integer as position,
              newest.generation_version::text as generation_version,

@@ -72,7 +72,9 @@ export function toWsConnectionHolderKeyPrefixEnd(holderId: string): string {
 }
 
 export function toWsConnectionHolderGenerationKeySuffix(ref: WsConnectionHolderGenerationRef): string {
-    return `${clientStateSessionStorageKeySuffix(ref.sessionId)}:generation=${encodeClientStateStorageKeyPart(ref.generationId)}`;
+    return `${clientStateSessionStorageKeySuffix(ref.sessionId)}:generation=${
+        encodeClientStateStorageKeyPart(ref.generationId)
+    }`;
 }
 
 /** The part of a session's record keys between their holder id and their generation id, whichever process holds them. */

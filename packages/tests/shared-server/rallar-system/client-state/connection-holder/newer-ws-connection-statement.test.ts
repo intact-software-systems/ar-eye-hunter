@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import type { PSqlParameter, PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { createPSqlNewerWsConnectionReader } from '@shared-server/rallar-system/client-state/connection-holder/postgres/create-p-sql-newer-ws-connection-reader.ts';
 import { clientStateSessionStorageKey } from '@shared-server/rallar-system/client-state/persistence/client-state-session-storage-key.ts';
-import type { PSqlParameter, PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 
 const SCOPE = { applicationId: 'app', workspaceId: 'ws', principalId: 'principal', clientInstanceId: 'instance' };
 

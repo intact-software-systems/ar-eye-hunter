@@ -439,6 +439,7 @@ Which of the two meets each condition of "Done when" below:
 | Reconnect delay measured in the three cases, its bound ruled | #1219 and D1132.                                                                                                                                                                                                                                 |
 | #1224 and #1225 on `main`                                    | Both are.                                                                                                                                                                                                                                        |
 | Medium-scale PostgreSQL gate and topology replay, unweakened | Each of the two, on its own final revision.                                                                                                                                                                                                      |
+
 Slice 1 is done when both are merged. The takeover alone does not finish it.
 
 **What dropping while uncertain would cost.** Measured on 2026-12-23 at `86e8a0785`, on three API
