@@ -3556,8 +3556,12 @@ selection and readiness handling.
 RTC data-channel lanes are fixed when the facade connects. Without
 configuration every peer has the `reliable` lane and the `realtime` lane
 (`DEFAULT_REALTIME_DATA_CHANNEL_LANE`). Declare any other `laneId` in
-`rtc.dataChannelLanes` (defaults or `setup`) or in `dataChannelLanes`
-(`start`/`connect` options) before connecting. On an undeclared lane a room
+`rtc.dataChannelLanes` (defaults or `setup`) before connecting, so that every
+connection has it. The `dataChannelLanes` option of `start` and `connect`
+reaches only a connection that this call opens itself: when another operation
+connected first, the call joins that connection and its lanes are ignored
+without an error. `setDefaults(...)` replaces the earlier defaults, so a later
+call must name `rtc` again. On an undeclared lane a room
 send reports `not-ready` and `on(...)`/`onJson(...)` never fires. Declaring
 lanes replaces the default list, so include `DEFAULT_REALTIME_DATA_CHANNEL_LANE`
 to keep `realtime`:

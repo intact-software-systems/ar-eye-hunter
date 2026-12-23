@@ -1660,6 +1660,9 @@ and it has no status list.
 - A player whose network is too slow to connect reads "Remote clock request
   exceeds the allowed round-trip time." in Dropworks. It should say that the
   connection is too slow, in the player's words (D1199, #1268).
+- `connect()` and `start()` ignore, without a word, options that differ from
+  those of the connection they join (`session-connection-lifecycle.ts`): custom
+  `dataChannelLanes` are lost when another operation connected first (D1213).
 - Grumpy Town pauses for the players who stayed when an absent one returns.
   After the old host's outage ended, the other two pages showed "Connection
   paused" for 6.2 to 7.8 s at the longest (4 of 4 runs on `main` 2eb95672d, 25 s
