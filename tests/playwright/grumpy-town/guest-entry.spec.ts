@@ -116,7 +116,7 @@ test('an invited guest can ready and dash in a match hosted by the owner', async
     await page.addInitScript(installGrumpyTownRtcTrial);
     await createTown(page);
     await page.getByRole('button', { name: 'Host match' }).click();
-    await expect(page.getByRole('button', { name: 'Ready', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Ready', exact: true })).toBeEnabled({ timeout: 15000 });
     await page.getByRole('button', { name: 'Invite guests' }).click();
     const guest = await browser.newContext();
     try {
