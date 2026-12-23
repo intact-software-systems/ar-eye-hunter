@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { decodeTownMatchFrame, type TownMatchFrame } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
+import type { ALMessage } from '../../../packages/shared/al-contracts/al-contract.ts';
 import { decodeALMessage } from '../../../packages/shared/al-contracts/al-message-persistence-validation.ts';
 
 export async function registerPlayer(page: Page, username: string): Promise<void> {
@@ -41,9 +42,12 @@ export async function startTownMatch(
 }
 
 export function decodeMatchWire(message: string | Buffer): TownMatchFrame | undefined {
+    const envelope = decodeMatchEnvelope(message);
+    return envelope && decodeTownMatchFrame(JSON.parse(envelope.payload.resource)).right;
+}
+
+/** The ALM message that carries a match frame. */
+export function decodeMatchEnvelope(message: string | Buffer): ALMessage | undefined {
     const envelope = decodeALMessage(String(message)).right;
-    if (!envelope || envelope.payload.typeId !== 'grumpy-town.match.frame') {
-        return undefined;
-    }
-    return decodeTownMatchFrame(JSON.parse(envelope.payload.resource)).right;
+    return envelope?.payload.typeId === 'grumpy-town.match.frame' ? envelope : undefined;
 }

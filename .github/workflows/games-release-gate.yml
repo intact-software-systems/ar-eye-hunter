@@ -74,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ['dropworks', 'ar-eye', 'relic', 'relic-continuity', 'move-together', 'matchmaking', 'ar-eye-tournaments', 'relic-tournaments']
+        lane: ['dropworks', 'ar-eye', 'relic', 'relic-continuity', 'move-together', 'matchmaking', 'ar-eye-tournaments', 'relic-tournaments', 'grumpy-town']
     env:
       DATABASE_URL: postgresql://app:app@localhost:5432/appdb
       RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
@@ -93,12 +93,34 @@ jobs:
           playwright: 'true'
 
       - name: Record room journey source
-        if: ${{ matrix.lane != 'dropworks' }}
+        if: ${{ matrix.lane != 'dropworks' && matrix.lane != 'grumpy-town' }}
         run: echo "RALLAR_ROOM_JOURNEY_REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Run Dropworks workshop browser tests
         if: ${{ matrix.lane == 'dropworks' }}
         run: npx playwright test --config apps/dropworks/playwright.config.ts --workers=1 --trace=retain-on-failure
+
+      - name: Run Grumpy Town shared round browser tests
+        if: ${{ matrix.lane == 'grumpy-town' }}
+        run: |
+          npx playwright test --config apps/grumpy-town/playwright.config.ts \
+            tests/playwright/grumpy-town/guest-entry.spec.ts \
+            tests/playwright/grumpy-town/guest-host-succession.spec.ts \
+            tests/playwright/grumpy-town/online-clock-skew.spec.ts \
+            tests/playwright/grumpy-town/online-player-colors.spec.ts \
+            tests/playwright/grumpy-town/online-presence.spec.ts --trace=retain-on-failure
+
+      # An observation (D1211): a failure here is reported on the run and its evidence uploaded, but it fails no lane.
+      - name: Observe Grumpy Town host loss and realtime (non-blocking)
+        id: grumpy-town-observation
+        if: ${{ !cancelled() && matrix.lane == 'grumpy-town' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          npx playwright test --config apps/grumpy-town/playwright.config.ts \
+            tests/playwright/grumpy-town/online-host-loss.spec.ts \
+            tests/playwright/grumpy-town/online-realtime.spec.ts \
+            --output=tmp/grumpy-town-playwright-observation --trace=retain-on-failure
 
       - name: Run AR Eye room entry browser tests
         if: ${{ matrix.lane == 'ar-eye' }}
@@ -231,7 +253,7 @@ jobs:
           retention-days: 7
 
       - name: Upload room journey observations
-        if: ${{ always() && matrix.lane != 'dropworks' }}
+        if: ${{ always() && matrix.lane != 'dropworks' && matrix.lane != 'grumpy-town' }}
         uses: actions/upload-artifact@v7
         with:
           name: game-room-journeys-${{ matrix.lane }}
@@ -260,7 +282,7 @@ jobs:
             tests/playwright/relic-hunters/turn-reset.spec.ts --trace=retain-on-failure --workers=1
 
       - name: Upload game room failure evidence
-        if: failure()
+        if: ${{ failure() || steps.grumpy-town-observation.outcome == 'failure' }}
         uses: actions/upload-artifact@v7
         with:
           name: game-room-browser-failures-${{ matrix.lane }}
@@ -268,5 +290,7 @@ jobs:
             apps/ar-eye-hunter-v1/test-results
             apps/relic-hunters-v1/test-results
             tmp/dropworks-playwright
+            tmp/grumpy-town-playwright
+            tmp/grumpy-town-playwright-observation
           if-no-files-found: warn
           retention-days: 7

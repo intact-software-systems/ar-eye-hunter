@@ -8851,6 +8851,82 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
 
+### D1143
+
+- Date: 2026-12-22
+- Status: In force
+- Question: four questions on criterion 8 of the readiness plan ("each 1.0 mode runs in a game",
+  queue item 9, A4), put one at a time by the coordinating session. (1) "Row 15, criterion 8 says
+  "each 1.0 mode runs in a game", and the plan does not say what counts. [...] What must "runs in a
+  game" mean to close the criterion: A, B or C?" (2) "Row 15: which games count for "runs in a
+  game", now that a gated lane is required? AR Eye Hunter, Relic Hunters and Dropworks each have
+  gated browser lanes. Grumpy Town has none; its suite is registered as manual. The plan's queue
+  item says "the two games' apps", written before the other two were counted." (3) "Row 15, the
+  unicast mode: the only unicast any game sends is Relic's command to the server peer. No game
+  sends a unicast from one browser to another. Does the server-peer unicast count as the unicast
+  mode's consumer?" (4) "What should Grumpy Town's gated lane run? You ruled "Code path plus a gated
+  lane" for the game consumers, and no CI runs this suite today. [...] 11 files passed whole in both
+  runs. Five of those play a started round with two or three players against a real server; at least
+  three others are solo. [...] Whichever you choose, I would have the 13 failures investigated
+  separately."
+- Options: (1) "A. Code path plus a gated lane (the session's recommendation and mine): a game's
+  shipped code sends the mode, and a gated game lane fails when the send stops. This is about eight
+  small test slices with no product change, plus consumers for the two unused modes. B. Code path
+  only: shown by reading the code. Only the two unused modes need work; nothing guards the rest
+  afterwards. C. Code path plus one lane per game: less test work than A; several modes stay
+  unguarded." (2) "The three with gated lanes (Recommended)": "AR Eye Hunter, Relic Hunters and
+  Dropworks. A mode only Grumpy Town sends does not count until that game has a gated lane."; "AR
+  Eye and Relic only": "As the plan words it. Dropworks' fixed-list audience send would then need a
+  second consumer in one of the two games."; "All four": "Grumpy Town counts too, which means
+  giving it a gated browser lane first." (3) "Server peer counts (Recommended)": "It is the
+  audience and receipt the developer guide's unicast row describes. No new product code; only its
+  gated lane proof."; "Add a browser-to-browser one": "Smallest seen: AR Eye's rematch refusal sent
+  to the one player it concerns, replacing a room event that every other page discards. About 60 to
+  90 lines in 3 or 4 game files, plus its lane proof." (4) "Five shared-round files (Recommended)":
+  "About 13 minutes per pull request that selects the games. Covers what the ALM plan needs from this
+  game: a message to a fixed list of players over WebSocket, with one added assertion on the wire. The
+  other files stay in the manual list."; "All 11 clean files": "About 18 minutes. The same proof plus
+  general game coverage, solo play included."; "Whole suite, in four parts": "About 47
+  runner-minutes, 14 minutes or more of waiting. Blocked until the 13 repeating failures are
+  explained or fixed."; "No lane until all explained": "Row 15 stays open for Grumpy Town until then.
+  No estimate for how long that takes."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session. (1) typed: "Code path
+  plus a gated lane". (2) "All four", which was not the recommendation. (3) "Server peer counts
+  (Recommended)". (4) "Five shared-round files (Recommended)". Worded by the implementing session, not said by the maintainer: a 1.0 mode runs
+  in a game when a shipped code path of AR Eye Hunter, Relic Hunters, Dropworks or Grumpy Town
+  sends it, a send through shared director or game code that only that game reaches included, and a
+  gated browser lane of that game fails when the send stops; each such lane case is shown once to
+  fail with its send removed. Grumpy Town counts once the five-file lane of (4) is gated. Relic's
+  command to the server peer is the unicast mode's consumer.
+- Reason, as the question or the chosen option gives it: (1), (3) and (4) the chosen options' own text
+  above. (2) Reason not recorded.
+- Code and tests: `tests/playwright/relic-hunters/full-stack-propagation.spec.ts` (the first such
+  case: a member who enters during a round, on Relic's server-ordered track); the `grumpy-town` lane
+  of `.github/workflows/games-release-gate.yml`, whose fixed-list proof is in
+  `tests/playwright/grumpy-town/guest-entry.spec.ts`.
+- Source: the maintainer, 2026-12-22, by question cards of the coordinating session, relayed by it;
+  #1235. The evidence put with the questions is in #1235's description.
+
+### D1211
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026;
+  the maintainer can change it
+- Other entries: D1143 (its answer (4), the five shared-round files; stands)
+- Question: do `online-host-loss.spec.ts` and `online-realtime.spec.ts` join Grumpy Town's gated lane?
+- Options: not recorded; this session received the ruling through the Grumpy Town session.
+- Decision: both files join the lane as an observation that blocks nothing, once #1244 is on `main` and
+  each has passed 10 of 10. The Grumpy Town session's words: "join your lane, but only after #1244 is on
+  main and only if each passes 10 of 10 here. First as an observation on GitHub, not blocking."
+- Reason: not recorded.
+- Evidence, reported by the Grumpy Town session from a cloud container with one worker and no retries:
+  each file has two cases. Ten rounds each on #1244 with #1251: 20 of 20 case runs for both files. With
+  #1244 alone: 20 of 20 for `online-host-loss`, 19 of 20 for `online-realtime`. Not run on GitHub's
+  machines before this.
+- Code and tests: the `grumpy-town` lane of `.github/workflows/games-release-gate.yml`;
+  `packages/tests/repo/games-release-gate-lanes.test.ts`.
+- Source: the Grumpy Town session's messages of 2026-12-23, which name the orchestrator; #1235.
+
 ### D1145
 
 - Date: 2026-12-22
@@ -9271,6 +9347,102 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: none.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
+
+### D1213
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026; the maintainer
+  can change it. The decision's own condition, a browser case red without the fix and green with it for both players, is
+  met on `main` at b60d54908, which holds #1248: see the last form of the case below.
+- Other entries: D1158 and D1165 (a page that returns by itself after its connection ends, #1246; both stand).
+- Question, as the implementing session put it to the orchestrator: a page that reconnects after its clock ends comes
+  back without AR Eye's game lanes; which fix?
+- Options, word for word, in the order shown:
+  - "A. AR Eye sets its lanes in rallar.setDefaults(). By source, the facade already falls back to rtc.dataChannelLanes from the defaults, so every connect, on-demand ones too, would carry them. A few lines, one app. The silent drop stays for a later app."
+  - "B. The platform stops dropping lanes silently: connect() refuses or reports a request whose lanes differ from the live connection's. Shared code, a new visible behaviour, needs a design."
+  - "C. A send no longer reconnects by itself after a clock close. Wider effect; I would not."
+  - The session leaned to A, "with the unit test and one browser case; B as a separate question".
+- Decision: an application names its data-channel lanes once, in its defaults, and not in a start option. The
+  orchestrator, 2026-12-23: "D1213, under delegation: fix A, AR Eye names its lanes once, in the defaults; the start
+  option goes. Final when your browser case is red without it and green with it, for guest and director, and the first
+  normal connect opens the same lanes as before."
+- Reason: not recorded. Option A's own text gives one: with the lanes in the defaults "every connect, on-demand ones too,
+  would carry them". The review of the fix adds a stronger one: a refusal in `connect()`, option B, would not have
+  healed the player, because the connection without lanes is already there when `start` asks for them.
+- Second ruling, the orchestrator, 2026-12-23: "#1246 stays (no case better on its parent; hidden tab clearly better on
+  main)", given after the table below. After hearing of the added load: "My decision on #1246 stands: the table rests on
+  states, not speed; state the extra load beside it wherever it is recorded."
+- Evidence for the second ruling: local runs in headless Chromium, two players, one run per cell. The parent of #1246
+  ran from 07:18 to 07:30 UTC and `main` at 2eb95672d from 07:30 to 07:43. Another program used one of the machine's
+  four cores from 07:14 to about 07:53, so both ran under the same added load. The test forced each connection loss.
+
+  | Player who lost the connection        | Parent of #1246                                                                       | `main`                                                          |
+  | ------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+  | Guest, tab hidden                     | out of the arena, score gone; one click returns them, but their input does not arrive | back by itself, score kept, their input arrived in this one run |
+  | Director, tab hidden                  | the same                                                                              | the same, in this one run                                       |
+  | Guest, clock ran out while visible    | the same as hidden                                                                    | back by itself, score gone, their input does not arrive         |
+  | Director, clock ran out while visible | the same as hidden                                                                    | the same as the guest                                           |
+
+- The hidden cells of `main` say what one run saw, not that input always arrives. Four other runs of this session, tab
+  hidden for 1 s on `main` at a321e347, had one silent side in 4 of 4: the page that had accepted the lane, which is the
+  fault of #1248 (the table in its pull request).
+- Against `main` in that table: once back, a player whose clock ran out while visible is no better off than on the
+  parent; and nothing tells them to reload, where on the parent they can see that they are out.
+- How often the clock runs out by itself: on a page that stays visible it needs its answers to take more than 500 ms
+  (`maxRoundTripMs`) until its 30 s reading has run out. In software-drawn Chromium at about 3 frames a second it did so
+  15 times in 24.6 page-minutes of ordinary play, on all 6 pages. It was not measured on a device with a graphics card.
+- A network cut reaches the same fault, as the session of #1263 reported on 2026-12-23; this session did not run it.
+  In one recorded run a presence send connected without lanes 12 ms after the network returned, and the `start` that
+  names six lanes joined that connection at 447 ms; the page did not link in 40 s. That session counted this failure in
+  4 of 14 runs on its branch and 1 of 13 on `main`, and in none of 30 runs with the lanes in the defaults. Those 30 kept
+  the start option too.
+- Evidence for the fix, local runs in software-drawn Chromium, two players:
+  - Unforced play at 2eb95672d, before #1248 was on `main`, 4 minutes a run. After a visible page's clock ran out by itself, that player's input
+    came back after 0 of 16 closes on `main` (4 runs), 7 of 8 with the fix (2 runs), and 7 of 7 with the fix and #1248
+    (1 run; another is left out because a foreign program loaded the machine). The page that stayed dead had its lanes
+    open; the fault of #1248, a lane that stops after its first frames, is suspected and not proven.
+  - The browser case at 81fbc9549, before #1248 was on `main`, green of all runs: `main` 0 of 2 for the director and 0 of 2 for the guest; the fix
+    4 of 4 and 2 of 4; the fix with #1248 2 of 2 and 2 of 2. In both red guest runs of the fix exactly 10 poses reached
+    the director's page at one moment, then none for about 20 s, and no frame the director published held one. A
+    published frame holds only poses accepted in the last second, so whether those 10 were accepted is not known. That is
+    consistent with #1248's fault, not proven; 2 of 2 green runs with #1248 are too few to show it.
+  - That case ended the clock by losing its answers, which #1268 makes last about 8 minutes. The case now moves the page's
+    monotonic clock on by 10 minutes, so its reading of the server's time is too old. That stands for a computer's sleep
+    through which the page's clock runs on, not for the everyday close. The case requires that the server clock ended
+    that page's connection, that it made one new one, and that the other page kept its own. It takes the guest's last
+    step only from a frame that the director's own page sent.
+  - That last form, `main` at b60d54908 (with #1248), no retries, green of all runs, director and guest:
+
+    | Build                          | Director | Guest  |
+    | ------------------------------ | -------- | ------ |
+    | `main`                         | 0 of 2   | 0 of 2 |
+    | `main` with #1268 (00d407de9)  | 0 of 2   | 0 of 2 |
+    | the fix                        | 5 of 5   | 5 of 5 |
+    | the fix with #1268 (00d407de9) | 2 of 2   | 2 of 2 |
+
+    In all 8 red runs the room entry (`RallarRoomEntry.joinDestination`) connected first, with no lanes, 6 to 22 ms after
+    the end; `start`, with its six, joined that connection 2 to 3 ms later, and the returned page then sent none of its
+    player's own poses. So #1248 alone does not heal this. A green case took 31 to 37 s, a red one 48 s to 1.3 min.
+  - Open lanes do not separate the builds, the arriving pose does: in 3 of the 4 red runs of `main` with the earlier form,
+    and in 5 of the 8 with the last, all six lanes opened again. The other page offers them, but the returned page knows only the lanes its own connection was given
+    (`QRtcDataChannel` takes a channel by its label), so nothing there uses the channel and its sends are refused: 324 of
+    324 with "Realtime lane is not ready." in one recorded run.
+  - Earlier forms of the case, each red at least once with the fix alone. More than 20 live poses in 20 s, after a hidden
+    tab and after a clock end: 0 of 4 (it counted 0, 2, 0 and 3), where the director publishes only every 2 to 3 s on the
+    test machine. More than one place in the frames the director publishes: green for the guest, red for the director,
+    whose place the guest also learns from the director's own page. More than one place in either kind of frame: green for
+    the director, red for the guest (one place; that run kept no record of its frames), green for both with #1248, red for
+    both on `main`.
+- Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-rallar-defaults.ts` (`ARENA_RALLAR_DEFAULTS`);
+  `packages/tests/ar-eye-hunter-v1/arena-rallar-defaults.test.ts`,
+  `tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts`,
+  `tests/playwright/ar-eye-hunter/arena-play-capture.ts`. No write outside AppInbox.
+- What this does not fix:
+  - the clock that ends on a visible page by itself (#1268, D1199);
+  - the score a player loses when their connection ends while the page is visible;
+  - `connect()` and `start()`, which still ignore, without a word, options that differ from those of the connection they
+    join. It stands in `plans/backlog.md`, not decided.
+- Source: the orchestrator's messages of 2026-12-23. The id was given by it.
 
 ### D1153
 
@@ -9914,101 +10086,66 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1254.
 
-### D1213
+### D1169
 
-- Date: 2026-12-23
-- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026; the maintainer
-  can change it. The decision's own condition, a browser case red without the fix and green with it for both players, is
-  met on `main` at b60d54908, which holds #1248: see the last form of the case below.
-- Other entries: D1158 and D1165 (a page that returns by itself after its connection ends, #1246; both stand).
-- Question, as the implementing session put it to the orchestrator: a page that reconnects after its clock ends comes
-  back without AR Eye's game lanes; which fix?
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D134 (moved Relic Hunters' command from `local-outbox` to `local-checkpoint`; stands),
+  D1143 (what "runs in a game" means), D1170 (`local-inbox`).
+- Question: "The storage mode `local-outbox` saves each message in the sender's browser before
+  sending, so it survives a page reload. No game uses it. Your rule is that every ALM 1.0 mode runs in
+  a real game. What should happen with it?"
 - Options, word for word, in the order shown:
-  - "A. AR Eye sets its lanes in rallar.setDefaults(). By source, the facade already falls back to rtc.dataChannelLanes from the defaults, so every connect, on-demand ones too, would carry them. A few lines, one app. The silent drop stays for a later app."
-  - "B. The platform stops dropping lanes silently: connect() refuses or reports a request whose lanes differ from the live connection's. Shared code, a new visible behaviour, needs a design."
-  - "C. A send no longer reconnects by itself after a clock close. Wider effect; I would not."
-  - The session leaned to A, "with the unit test and one browser case; B as a separate question".
-- Decision: an application names its data-channel lanes once, in its defaults, and not in a start option. The
-  orchestrator, 2026-12-23: "D1213, under delegation: fix A, AR Eye names its lanes once, in the defaults; the start
-  option goes. Final when your browser case is red without it and green with it, for guest and director, and the first
-  normal connect opens the same lanes as before."
-- Reason: not recorded. Option A's own text gives one: with the lanes in the defaults "every connect, on-demand ones too,
-  would carry them". The review of the fix adds a stronger one: a refusal in `connect()`, option B, would not have
-  healed the player, because the connection without lanes is already there when `start` asks for them.
-- Second ruling, the orchestrator, 2026-12-23: "#1246 stays (no case better on its parent; hidden tab clearly better on
-  main)", given after the table below. After hearing of the added load: "My decision on #1246 stands: the table rests on
-  states, not speed; state the extra load beside it wherever it is recorded."
-- Evidence for the second ruling: local runs in headless Chromium, two players, one run per cell. The parent of #1246
-  ran from 07:18 to 07:30 UTC and `main` at 2eb95672d from 07:30 to 07:43. Another program used one of the machine's
-  four cores from 07:14 to about 07:53, so both ran under the same added load. The test forced each connection loss.
+  - "Preview, find the cause (Recommended)": "Not a 1.0 mode: the guide and limits page call it a
+    preview. A session finds out why saving takes 8 seconds, evidence only; it can be promoted when
+    that is explained and a game needs it."
+  - "Preview only": "Same, but the 8 seconds are not investigated now."
+  - "Keep it in 1.0": "The delay must be explained and fixed first, then a game must use it:
+    Dropworks for unsent drawings, estimated at more than 150 lines, or Relic Hunters, which would
+    reverse D134. Delays 1.0."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Preview, find the cause
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Evidence put with the question: a trial, since reverted, with Relic Hunters' command on
+  `local-outbox` against the real Relic server, in headless Chromium on 4 cores with no GPU. The whole
+  two-player case failed 4 of 4, where it passed 3 of 3 on `local-checkpoint`; the mid-round joiner
+  case failed 2 of 2, where it passed 1 of 1. Admission took 8.5 s and 8.8 s in the two commands
+  logged, against 35 to 499 ms in 14 on `local-checkpoint`, and both commands expired at their 30 s
+  deadline. The cause, and the time on a machine with a GPU, were not known.
+- Found by the investigation, 2026-12-22, evidence only: the time is the page's main thread, blocked
+  about 0.4 s a frame by the scene's software drawing (a synchronous read-back of the WebGL canvas).
+  An admission waits for a chain of IndexedDB results that can arrive only between frames. Same
+  machine, WS carrier admission on the page's own clock: 6.3 to 11.6 s with both pages drawing (11
+  sends, all expired); 9 to 136 ms with neither drawing and 19 to 92 ms at 1/16 resolution (9 sends
+  each, all acknowledged); 11 to 131 ms with only the other page drawing, which rules out general
+  machine load. `local-inbox` behaves as `local-outbox`: 7.5 to 10.9 s, 6 of 6 expired. IndexedDB
+  itself took about 1 ms a transaction, and no lock, retry or lease wait was seen. The evidence times
+  above come from two bounds of the server clock and read up to about 0.5 s too long. Not established:
+  the time with a GPU, and why 8 of the 11 expired commands never got a send attempt.
+- Code and tests: none. The texts are the [developer guide](../../rallar-alm-guide.md) and the
+  [limits page](../../rallar-alm-limits.md).
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1235.
 
-  | Player who lost the connection        | Parent of #1246                                                                       | `main`                                                          |
-  | ------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-  | Guest, tab hidden                     | out of the arena, score gone; one click returns them, but their input does not arrive | back by itself, score kept, their input arrived in this one run |
-  | Director, tab hidden                  | the same                                                                              | the same, in this one run                                       |
-  | Guest, clock ran out while visible    | the same as hidden                                                                    | back by itself, score gone, their input does not arrive         |
-  | Director, clock ran out while visible | the same as hidden                                                                    | the same as the guest                                           |
+### D1170
 
-- The hidden cells of `main` say what one run saw, not that input always arrives. Four other runs of this session, tab
-  hidden for 1 s on `main` at a321e347, had one silent side in 4 of 4: the page that had accepted the lane, which is the
-  fault of #1248 (the table in its pull request).
-- Against `main` in that table: once back, a player whose clock ran out while visible is no better off than on the
-  parent; and nothing tells them to reload, where on the parent they can see that they are out.
-- How often the clock runs out by itself: on a page that stays visible it needs its answers to take more than 500 ms
-  (`maxRoundTripMs`) until its 30 s reading has run out. In software-drawn Chromium at about 3 frames a second it did so
-  15 times in 24.6 page-minutes of ordinary play, on all 6 pages. It was not measured on a device with a graphics card.
-- A network cut reaches the same fault, as the session of #1263 reported on 2026-12-23; this session did not run it.
-  In one recorded run a presence send connected without lanes 12 ms after the network returned, and the `start` that
-  names six lanes joined that connection at 447 ms; the page did not link in 40 s. That session counted this failure in
-  4 of 14 runs on its branch and 1 of 13 on `main`, and in none of 30 runs with the lanes in the defaults. Those 30 kept
-  the start option too.
-- Evidence for the fix, local runs in software-drawn Chromium, two players:
-  - Unforced play at 2eb95672d, before #1248 was on `main`, 4 minutes a run. After a visible page's clock ran out by itself, that player's input
-    came back after 0 of 16 closes on `main` (4 runs), 7 of 8 with the fix (2 runs), and 7 of 7 with the fix and #1248
-    (1 run; another is left out because a foreign program loaded the machine). The page that stayed dead had its lanes
-    open; the fault of #1248, a lane that stops after its first frames, is suspected and not proven.
-  - The browser case at 81fbc9549, before #1248 was on `main`, green of all runs: `main` 0 of 2 for the director and 0 of 2 for the guest; the fix
-    4 of 4 and 2 of 4; the fix with #1248 2 of 2 and 2 of 2. In both red guest runs of the fix exactly 10 poses reached
-    the director's page at one moment, then none for about 20 s, and no frame the director published held one. A
-    published frame holds only poses accepted in the last second, so whether those 10 were accepted is not known. That is
-    consistent with #1248's fault, not proven; 2 of 2 green runs with #1248 are too few to show it.
-  - That case ended the clock by losing its answers, which #1268 makes last about 8 minutes. The case now moves the page's
-    monotonic clock on by 10 minutes, so its reading of the server's time is too old. That stands for a computer's sleep
-    through which the page's clock runs on, not for the everyday close. The case requires that the server clock ended
-    that page's connection, that it made one new one, and that the other page kept its own. It takes the guest's last
-    step only from a frame that the director's own page sent.
-  - That last form, `main` at b60d54908 (with #1248), no retries, green of all runs, director and guest:
-
-    | Build                          | Director | Guest  |
-    | ------------------------------ | -------- | ------ |
-    | `main`                         | 0 of 2   | 0 of 2 |
-    | `main` with #1268 (00d407de9)  | 0 of 2   | 0 of 2 |
-    | the fix                        | 5 of 5   | 5 of 5 |
-    | the fix with #1268 (00d407de9) | 2 of 2   | 2 of 2 |
-
-    In all 8 red runs the room entry (`RallarRoomEntry.joinDestination`) connected first, with no lanes, 6 to 22 ms after
-    the end; `start`, with its six, joined that connection 2 to 3 ms later, and the returned page then sent none of its
-    player's own poses. So #1248 alone does not heal this. A green case took 31 to 37 s, a red one 48 s to 1.3 min.
-  - Open lanes do not separate the builds, the arriving pose does: in 3 of the 4 red runs of `main` with the earlier form,
-    and in 5 of the 8 with the last, all six lanes opened again. The other page offers them, but the returned page knows only the lanes its own connection was given
-    (`QRtcDataChannel` takes a channel by its label), so nothing there uses the channel and its sends are refused: 324 of
-    324 with "Realtime lane is not ready." in one recorded run.
-  - Earlier forms of the case, each red at least once with the fix alone. More than 20 live poses in 20 s, after a hidden
-    tab and after a clock end: 0 of 4 (it counted 0, 2, 0 and 3), where the director publishes only every 2 to 3 s on the
-    test machine. More than one place in the frames the director publishes: green for the guest, red for the director,
-    whose place the guest also learns from the director's own page. More than one place in either kind of frame: green for
-    the director, red for the guest (one place; that run kept no record of its frames), green for both with #1248, red for
-    both on `main`.
-- Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-rallar-defaults.ts` (`ARENA_RALLAR_DEFAULTS`);
-  `packages/tests/ar-eye-hunter-v1/arena-rallar-defaults.test.ts`,
-  `tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts`,
-  `tests/playwright/ar-eye-hunter/arena-play-capture.ts`. No write outside AppInbox.
-- What this does not fix:
-  - the clock that ends on a visible page by itself (#1268, D1199);
-  - the score a player loses when their connection ends while the page is visible;
-  - `connect()` and `start()`, which still ignore, without a word, options that differ from those of the connection they
-    join. It stands in `plans/backlog.md`, not decided.
-- Source: the orchestrator's messages of 2026-12-23. The id was given by it.
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1169 (`local-outbox`), D1143.
+- Question: "And the storage mode `local-inbox`, which also saves each message in the receiver's
+  browser: should it be a preview as well?"
+- Options, word for word, in the order shown:
+  - "Preview too (Recommended)": "Same as `local-outbox`: named a preview in the guide and on the
+    limits page, and covered by the same investigation of the delay."
+  - "Keep it in 1.0": "A game must use it first, for example AR Eye Hunter's match result on its own
+    channel, estimated at more than 100 lines, after the delay is explained. Delays 1.0."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Preview too
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Evidence put with the question: read only; `local-inbox` was not run.
+- Code and tests: none; the guide and the limits page as in D1169.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1235.
 
 ### D1141
 
@@ -10125,6 +10262,66 @@ Card G, a dead tab's message, asked on its own after the six:
   so. That entry counts four runs on `main` since #885; the question counts nine, and the list of the nine was not read here.
 - Code and tests: none changed. The limits entry marked R18 in `docs/rallar-alm-limits.md`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session, relayed by it; #1243.
+
+### D1183
+
+- Date: 2026-12-22
+- Status: In force
+- Question: "AR Eye Hunter: after a guest reloads the page, the host can't start a match for a
+  while. Shall I have it fixed in its own small pull request? The host clicks Start as soon as the
+  room shows the guest is back. On main, that first click was refused in 6 of 6 browser runs. In 3
+  of them a second click worked, 18 to 20 seconds after the first. In the other 3, six clicks over
+  about 80 seconds all failed. The cause: a reload removes the guest from the arena, and only the
+  guest's next position update puts them back. The stuck-channel fix (#1248) ends the permanent
+  case, but the first click was still refused in 5 of 5 runs. With a trial fix on main, the first
+  click worked in 6 of 6 runs, within 0.9 to 1.7 seconds. It changes one function in the game and
+  writes nothing to the database. Not checked yet: that a reloaded player always starts from zero
+  points, and the final standings of such a match."
+- Options, word for word, in the order shown:
+  - "Fix it in its own PR (Recommended)": "Start accepts a player who is ready and present in the
+    room, even before their first position arrives. They begin with zero points. The two unchecked
+    points are tested first."
+  - "Keep the player in the arena": "The guest stays in the arena while reloading. This also needs a
+    change to how position updates are numbered. Not tried."
+  - "Only rely on #1248": "No extra change. The host's first click after a guest's reload still
+    fails, and a second one works after about 18 seconds."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Fix it in its own PR
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Amended 2026-12-22 by the coordinating session, under the maintainer's delegation: the player's
+  first pose in the match sets the score, kills and deaths they are measured from. They still begin
+  with zero points in the match. Until that pose the match marks them as awaiting it, and a player
+  who never sends one finishes with zero.
+- Reason for the amendment: a reloaded page counts from zero, but a page that left the arena without
+  reloading keeps its totals. With #1246 a hidden tab returns that way: in 2 of 2 browser runs a
+  guest who scored nothing was credited with 1,400 old points and the win. Points earned between the
+  start and the first accepted pose did not count (changed on 2026-12-23, below).
+- Amended 2026-12-23 by the coordinating session, under the same delegation: the first pose no
+  longer sets the start values. While the running match awaits them, the player's page adds its
+  totals of the last 30 seconds to its position messages, each with its age, and the host takes the
+  totals from the match start by its own clock. Points earned before the first accepted pose count.
+  A player whose page never states them finishes with zero. Only the host receives the totals.
+- Known limits of that amendment: a page remembers 30 seconds of scoring, and a longer gap counts
+  from the oldest totals it still has. The ages count from the sending, so points earned within the
+  message's delay before the start are credited too. A kill the host accepts just as the page
+  pauses reaches the page's totals on its return, so it can count in the match (read, not run). If
+  the host changes while a player is awaited, a difference between the two hosts' clocks shifts the
+  start by as much, as it already shifts the match's end.
+- Reason for that amendment: with the first pose as the start value and #1248 merged, a reloaded
+  guest who scored about 3 seconds after the start finished with zero in 6 of 12 browser rounds.
+  The page does not work out the start itself: it restamps snapshots with its own clock and can
+  learn of the match from a message without a send time, and the clocks of two devices can differ.
+- Only a player the arena did not hold at the start carries the mark (`ArenaMatchAwaitedBaseline`). A
+  field on every entry would change the tournament match that `decodeTournamentArenaCheckpoint`
+  compares exactly with a stored one. A page of an earlier version ignores the mark and, as host,
+  measures such a player from zero.
+- Code and tests: `startPreparedArenaMatch` in `packages/ar-eye-hunter/arena-rematch.ts`,
+  `setAwaitedMatchBaseline` in `packages/ar-eye-hunter/arena-match.ts` and its call in
+  `upsertPlayerPose`; `apps/ar-eye-hunter-v1/src/game/scene/arena-recent-totals-recorder.ts` and
+  `publishLocalPose` in `arena-scene-step.ts` beside it;
+  `packages/tests/ar-eye-hunter-v1/arena-rematch.test.ts` and `arena-frame-publication.test.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; the amendments, that session's messages of 2026-12-22 and 2026-12-23.
 
 ### D1189
 
