@@ -5,7 +5,7 @@ export interface ProductSocketReceiveFault {
      */
     withholdReceived(text: string): void;
     receiveAll(): void;
-    isWithheld(socket: WebSocket, data: unknown): boolean;
+    isWithheld(socket: WebSocket, data: string | Blob | ArrayBuffer): boolean;
 }
 
 /** `isProductSocket` keeps the control socket out, whose recipes contain the text of their own faults. */

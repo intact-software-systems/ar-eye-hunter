@@ -11,8 +11,8 @@ afterEach(() => {
 
 it('keeps every frame with the text from a listener the product socket adds later, until receive-all, and no other socket\'s', () => {
     vi.stubGlobal('WebSocket', class extends EventTarget {});
-    let productSocket: WebSocket | undefined;
-    const fault = createProductSocketReceiveFault((socket) => socket === productSocket);
+    const productSockets = new Set<WebSocket>();
+    const fault = createProductSocketReceiveFault((socket) => productSockets.has(socket));
     installProductSocketReceiveFault(fault);
     const received: string[] = [];
     const open = (name: string): WebSocket => {
@@ -21,7 +21,8 @@ it('keeps every frame with the text from a listener the product socket adds late
         return socket;
     };
     const receive = (socket: WebSocket, data: string) => socket.dispatchEvent(new MessageEvent('message', { data }));
-    productSocket = open('product');
+    const productSocket = open('product');
+    productSockets.add(productSocket);
     const controlSocket = open('control');
 
     receive(productSocket, 'lost-1 before');
@@ -30,10 +31,11 @@ it('keeps every frame with the text from a listener the product socket adds late
     receive(productSocket, 'lost-1 second copy');
     receive(productSocket, 'lost-2');
     receive(controlSocket, 'lost-1');
-    productSocket = open('reopened');
-    receive(productSocket, 'lost-1');
+    const reopenedSocket = open('reopened');
+    productSockets.add(reopenedSocket);
+    receive(reopenedSocket, 'lost-1');
     fault.receiveAll();
-    receive(productSocket, 'lost-1 resent');
+    receive(reopenedSocket, 'lost-1 resent');
 
     expect(received).toEqual([
         'product:lost-1 before',
