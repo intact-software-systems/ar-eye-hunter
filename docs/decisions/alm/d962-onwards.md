@@ -7549,6 +7549,42 @@ option texts were the drafted options with their costs. The shortened wording sh
   maintainer in person, 2026-12-23, by a question card of the coordinating session, relayed by it, for
   the second; #1264.
 
+### D1229
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: follows from D1212, whose rules refuse the plan this entry is about.
+- Question, by the maintainer's question card, word for word: "Relic Hunters: what should the game do
+  for a hunter who chooses nothing in a round? Today the page sends the hunter's last plan again. If
+  that was a move, the room is now the one they stand in, so the move is refused every time (3 of 3
+  browser runs, 8,160 of 8,160 simulated rounds). Nobody is told: the page says "Waiting on your
+  plan", and the whole party waits until someone presses Resolve. The same happens on main today. An
+  untouched steal can also block the round when nobody is left in the room (158 of 494 simulated)."
+- Options: "Search instead (Recommended)": "Each new round starts from "search", which is always
+  allowed and already is the plan of a hunter who never touches anything. A choice made in the round
+  but not sent stays, and becomes "search" only if it is no longer possible. Page only, own small
+  pull request after #1264."; "Send nothing, tell them": "The hunter is told the choice is no longer
+  possible. The party still waits for them."; "Move to the first room": "The hunter walks to the
+  first possible room, which they did not choose."
+- Decision: "Search instead (Recommended)".
+- As built, `computeRelicGameViewModel` (`apps/relic-hunters-v1/src/game/game-view-model.ts`) names
+  one `selectedAction`: the draft while it is possible, otherwise a search. The page shows that action
+  as selected and sends that action, by hand or at the round's end. Its move and steal targets are the
+  ones the hunter is offered.
+- As built, a choice ends with the round its plan went out for (`use-relic-turn.ts`). A plan that the
+  page sent and got no clear answer to counts as sent, because the server may have taken it. A plan
+  that the rules refused, such as one too late for its round, did not count, so its choice stays. A
+  plan from another of the hunter's sessions ends the choice too, once the page has seen it locked.
+- As built, an action that is not possible here, such as "Escape" away from the exit, leaves "Search"
+  selected when it is pressed; its button says why. Before, it was selected and could not be sent.
+- Kept: pressing "Move" or "Steal" selects a first target with it, visible at once and open to change.
+- Measured with 500 seeded games of three hunters through the real rules and the page's own hook, each
+  hunter choosing in half of the rounds: automatic plans refused 3,622 before and 0 after, plans that
+  could not be sent 158 and 0, rounds left waiting 2,764 of 4,974 and 0 of 4,961. Choosing in the
+  first round only: 4,538 and 0 refused, 3,032 of 4,970 and 0 of 4,970 rounds waiting.
+- Source: the maintainer in person, 2026-12-23, by a question card of the coordinating session,
+  relayed by it.
+
 ### D1129
 
 - Date: 2026-12-20
