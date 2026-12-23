@@ -9592,7 +9592,8 @@ option texts were the drafted options with their costs. The shortened wording sh
 - How often the clock runs out by itself: on a page that stays visible it needs its answers to take more than 500 ms
   (`maxRoundTripMs`) until its 30 s reading has run out. In software-drawn Chromium at about 3 frames a second it did so
   15 times in 24.6 page-minutes of ordinary play, on all 6 pages. It was not measured on a device with a graphics card.
-- A network cut reaches the same fault, as the session of #1263 reported on 2026-12-23; this session did not run it.
+- A network cut reaches the same fault, as the session of #1263 reported on 2026-12-23. This session later cut the network 26 times on f8f60d4e3 and lost no input (the table of later changes
+  below): the fault needs the network back just as a send connects, and there that connect mostly failed before it was.
   In one recorded run a presence send connected without lanes 12 ms after the network returned, and the `start` that
   names six lanes joined that connection at 447 ms; the page did not link in 40 s. That session counted this failure in
   4 of 14 runs on its branch and 1 of 13 on `main`, and in none of 30 runs with the lanes in the defaults. Those 30 kept
@@ -9644,16 +9645,23 @@ option texts were the drafted options with their costs. The shortened wording sh
   | Tab hidden, then shown                                         | 0 of 4                   | 0 of 6                        | not run                        |
   | Network cut, for 40 s or until the page notices its end        | not run                  | 0 of 26                       | not run                        |
   | Page reloaded                                                  | not run                  | 0 of 4                        | not run                        |
-  | Server gone about 20 s, and back as the page starts to connect | not run                  | guest 7 of 7, director 0 of 5 | guest 1 of 10, director 0 of 4 |
+  | Server gone 15 to 30 s, and back as the page starts to connect | not run                  | guest 7 of 7, director 0 of 5 | guest 1 of 10, director 0 of 4 |
 
-  With the fix, on f8f60d4e3, the last row was 0 of 5 for the guest and 0 of 5 for the director; in 4 of those 10 an
-  operation connected first, with the six lanes. In every red run whose call path was recorded, 3 of them, the first
-  caller was the game's own position send. The one on 85f034545 passed the check of #1264 and found the clock ended just
-  after it, inside `connect()`. So the fault is rare on `main` now; it did not heal in the 90 s that were watched. The
-  probe that brings the server back at that moment stood in a scratch tree and is not in the repository.
+  With the fix the last row was 0 of 5 for the guest and 0 of 5 for the director on f8f60d4e3, where in 4 of those 10
+  an operation connected first, with the six lanes; and 0 of 10 for the guest on 12618d31a, where `start` came first
+  each time, so those 10 did not meet the case. In every red run whose call path was recorded, 3 of them, the first
+  caller was the game's own position send. The one on 85f034545 passed the check of #1264 and found the clock ended
+  just after it, inside `connect()`. A lost return did not heal in the 90 s it was watched. The probe that brings the
+  server back at that moment stood in a scratch tree and is not in the repository.
+- Limits of that table. The last row forces the worst moment; how often it happens in play was not measured since #1263.
+  43 more forced returns, in five other forms or on 60f75fa74 (#1263 itself), lost no input. Left out: a first
+  batch of four and one later run, in which the probe did not reliably bring the server back in time. Three of the five
+  lost their input, and in two of those the page made no further attempt in 90 s. That was not explained; when the first new socket was refused on purpose, the page tried again after about
+  0.6 s in 8 of 8 runs. An experimental form of the browser case, which ended the clock just after a drawn frame, was red
+  without the fix in 1 of 4 runs on 85f034545, for the director; it was not kept, because it did not fail each time.
 - What guards it: the unit test, in which a send connects before `start`; without the fix it fails on 85f034545, the
-  second connection having no lanes. The two browser cases no longer fail without the fix on `main` since #1263 (1 run
-  each). They stay as the only cases that show a returned player's input arrive.
+  second connection having no lanes. The two browser cases, as they stand, no longer fail without the fix on `main` since
+  #1263 (1 run each, on 48288958b). They stay as the only cases that show a returned player's input arrive.
 - Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-rallar-defaults.ts` (`ARENA_RALLAR_DEFAULTS`);
   `packages/tests/ar-eye-hunter-v1/arena-rallar-defaults.test.ts`,
   `tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts`,
