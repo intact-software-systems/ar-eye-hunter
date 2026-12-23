@@ -1,8 +1,8 @@
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+
 import { catalogue, playerCounts } from '../catalogue.ts';
 import type { Difficulty } from '../computer-match.tsx';
-
-export const levels = ['Easy', 'Medium', 'Hard'] as const;
+import { levelsFor } from './difficulty.ts';
 
 export interface PlayedGame {
     readonly id: string;
@@ -30,8 +30,11 @@ function readSetup(value: ApiJsonValue): PlayedGame | undefined {
     }
     const { id, count, seat } = value;
     const game = catalogue.find((game) => game.id === id);
-    const level = levels.find((level) => level === value.level);
-    if (!game || !level || typeof count !== 'number' || !playerCounts(game).includes(count)) {
+    if (!game) {
+        return;
+    }
+    const level = levelsFor(game.id).find((level) => level === value.level);
+    if (!level || typeof count !== 'number' || !playerCounts(game).includes(count)) {
         return;
     }
     if (typeof seat !== 'number' || !Number.isInteger(seat) || seat < 0 || seat >= count) {

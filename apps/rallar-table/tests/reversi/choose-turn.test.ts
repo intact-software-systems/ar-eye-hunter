@@ -8,9 +8,16 @@ it('samples legal moves with the supplied random value', () => {
     expect(chooseTurn(reversi.initial(), 'Easy', 0.99)).toBe('e6');
 });
 
-it.each(['Medium', 'Hard'] as const)('takes a safe corner at %s', (level) => {
+it.each(['Beginner', 'Easy', 'Medium', 'Hard', 'Expert'] as const)('%s plays with a safe corner available', (level) => {
     const position: Position = { side: 0, board: { ...reversi.initial().board, b1: 1, c1: 0 } };
-    expect(chooseTurn(position, level, 0.99)).toBe('a1');
+    const move = chooseTurn(position, level, 0.99);
+    expect(reversi.apply(position, move!).right).toBeDefined();
+    if (level === 'Beginner' || level === 'Easy') {
+        expect(move).not.toBe('a1');
+    }
+    else {
+        expect(move).toBe('a1');
+    }
 });
 
 it('forces a pass to win by 28 discs instead of 20 and stops when the board fills', () => {

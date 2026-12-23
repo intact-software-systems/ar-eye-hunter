@@ -29,6 +29,7 @@
 | [RT25](#rt25) | Admit Go players by board size                              | In force; amended by RT27 |
 | [RT26](#rt26) | Track Xiangqi threats by piece identity                     | In force                  |
 | [RT27](#rt27) | Pack large Go snapshots without losing repetition history   | In force                  |
+| [RT28](#rt28) | Offer additional difficulty choices per game                | In force                  |
 
 ### RT1
 
@@ -455,3 +456,20 @@
   `apps/rallar-table/server/create-referee.ts`, `apps/rallar-table/tests/large-go.test.ts`,
   `apps/rallar-table/browser/large-go.spec.ts`
 - Source: [Advanced classics, larger Go](https://github.com/intact-software-systems/ar-eye-hunter/blob/59b14c729/plans/active/rallar-table-advanced-classics.md#later-outcomes-and-decisions-to-earn)
+
+### RT28
+
+- Date: 2026-12-23
+- Status: In force
+- Question: Which games can offer Beginner and Expert?
+- Options: Expose all five labels everywhere, or qualify extra choices per game.
+- Decision: Add both choices for Hex, Checkers, Reversi and Four in a Row. Use one list for setup
+  and saved choices. Beginner deliberately offers a low-scoring one-ply reply. Expert permits
+  four times the Hard node budget and ten plies. Keep the best completed iteration. Leave the
+  existing choices, legal move generation and worker watchdog in place.
+- Reason: The deeper search scored more wins than losses against Hard in these four small paired
+  trials and found a forced Four in a Row win missed on Hard. Mancala split its six games evenly.
+  The trial supports offering alternatives, with no guarantee of a win or rating at any level.
+- Code and tests: `apps/rallar-table/src/library/difficulty.ts`, `apps/rallar-table/src/search-turn.ts`,
+  `apps/rallar-table/browser/difficulty.spec.ts`, `apps/rallar-table/tests/four-in-a-row.test.ts`
+- Source: [Advanced classics, stronger opponents](https://github.com/intact-software-systems/ar-eye-hunter/blob/59b14c729/plans/active/rallar-table-advanced-classics.md#later-outcomes-and-decisions-to-earn)

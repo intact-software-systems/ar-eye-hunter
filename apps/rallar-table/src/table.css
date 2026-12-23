@@ -226,6 +226,11 @@ hr {
     padding: .8em 0;
 }
 
+.levels:has(button:nth-child(5)) button {
+    flex: 1 1 auto;
+    font-size: clamp(13px, 3.65vw, 17px);
+}
+
 .levels button+button {
     border-left: 1px solid var(--ink);
 }

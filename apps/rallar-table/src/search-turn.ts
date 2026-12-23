@@ -26,6 +26,11 @@ interface SearchWindow {
     readonly beta: number;
 }
 
+interface SearchLimits {
+    readonly maximumDepth: number;
+    readonly nodes: number;
+}
+
 export function searchTurn<P extends TurnState, A>(
     { position, level, random, strategy }: SearchTurnInput<P, A>
 ): A | undefined {
@@ -35,16 +40,19 @@ export function searchTurn<P extends TurnState, A>(
     if (level === 'Easy' || turns.length <= 1) {
         return chosen;
     }
-    const maximumDepth = level === 'Hard' ? 8 : 4;
-    const search = new Search(strategy, position.side, level === 'Hard' ? strategy.hardNodes : strategy.mediumNodes);
+
+    const { maximumDepth, nodes } = computeSearchLimits(level, strategy, turns.length);
+    const search = new Search(strategy, position.side, nodes);
     for (let depth = 1; depth <= maximumDepth; depth++) {
         let best = -Infinity;
         let candidate = chosen;
         for (const turn of turns) {
-            const score = search.scoreTurn(position, turn, { depth, alpha: best, beta: Infinity });
-            if (score === undefined) {
+            const evaluation = search.scoreTurn(position, turn, { depth, alpha: best, beta: Infinity });
+            if (evaluation === undefined) {
                 return chosen;
             }
+            // Beginner deliberately offers the player the weakest legal one-ply reply.
+            const score = level === 'Beginner' ? -evaluation : evaluation;
             if (score > best) {
                 best = score;
                 candidate = turn;
@@ -53,6 +61,23 @@ export function searchTurn<P extends TurnState, A>(
         chosen = candidate;
     }
     return chosen;
+}
+
+function computeSearchLimits<P extends TurnState, A>(
+    level: Exclude<Difficulty, 'Easy'>,
+    strategy: SearchStrategy<P, A>,
+    turnCount: number
+): SearchLimits {
+    switch (level) {
+        case 'Beginner':
+            return { maximumDepth: 1, nodes: turnCount };
+        case 'Medium':
+            return { maximumDepth: 4, nodes: strategy.mediumNodes };
+        case 'Hard':
+            return { maximumDepth: 8, nodes: strategy.hardNodes };
+        case 'Expert':
+            return { maximumDepth: 10, nodes: strategy.hardNodes * 4 };
+    }
 }
 
 class Search<P extends TurnState, A> {

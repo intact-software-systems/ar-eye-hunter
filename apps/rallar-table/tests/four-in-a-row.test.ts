@@ -76,7 +76,13 @@ it('samples legal columns and stops on a win', () => {
     expect(chooseTurn(drop('0101010').position, 'Hard', 0)).toBeUndefined();
 });
 
-it.each(['Medium', 'Hard'] as const)('wins and blocks forced threats at %s', (level) => {
+it('passes up an immediate win on Beginner even when Easy samples it', () => {
+    const { position } = drop('010101');
+    expect(chooseTurn(position, 'Easy', 0.75)).toBe(0);
+    expect([1, 2, 3, 4, 5, 6]).toContain(chooseTurn(position, 'Beginner', 0.75));
+});
+
+it.each(['Medium', 'Hard', 'Expert'] as const)('wins and blocks forced threats at %s', (level) => {
     expect(chooseTurn(drop('010101').position, level, 0.9)).toBe(0);
     expect(chooseTurn(drop('01010').position, level, 0.9)).toBe(0);
     expect(chooseTurn(drop('2036').position, level, 0.9)).toBe(4);
@@ -85,4 +91,9 @@ it.each(['Medium', 'Hard'] as const)('wins and blocks forced threats at %s', (le
 it('sees the only forced win five drops ahead on Hard', () => {
     const { position } = drop('64160400061002');
     expect(chooseTurn(position, 'Hard', 0)).toBe(1);
+});
+
+it('finds the only forced win on Expert when the other two columns draw or lose', () => {
+    const { position } = drop('353351561531511153000243006064');
+    expect(chooseTurn(position, 'Expert', 0)).toBe(6);
 });

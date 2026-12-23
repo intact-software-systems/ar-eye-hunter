@@ -1,6 +1,7 @@
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { ComputerMatch, type ComputerMatchProps, type Difficulty } from './computer-match.tsx';
-import { levels, type SavedSetup } from './library/library-preferences.ts';
+import { levelsFor } from './library/difficulty.ts';
+import type { SavedSetup } from './library/library-preferences.ts';
 import { useLibraryOwner } from './library/library-store.ts';
 import { ComputerSetup } from './library/use-record-game.ts';
 import type { BoardProps, TurnState } from './table-match.ts';
@@ -139,7 +140,7 @@ function GameChoices({ game, leave, friend, previous, id, counts, colours, Help,
                     />
                     <h2>Difficulty</h2>
                     <div className="levels">
-                        {levels.map((value) => (
+                        {levelsFor(id).map((value) => (
                             <button
                                 key={value}
                                 aria-pressed={level === value}

@@ -10,6 +10,7 @@ import {
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { GameTable } from './game-table.tsx';
+import type { extendedLevels } from './library/difficulty.ts';
 import {
     createMatch,
     playTurn,
@@ -21,7 +22,8 @@ import {
     type TurnState
 } from './table-match.ts';
 
-export type Difficulty = 'Easy' | 'Medium' | 'Hard';
+export type Difficulty = typeof extendedLevels[number];
+
 export interface SearchRequest<P> {
     readonly id: string;
     readonly revision: number;

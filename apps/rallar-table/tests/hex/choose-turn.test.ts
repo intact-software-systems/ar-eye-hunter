@@ -4,7 +4,7 @@ import { chooseTurn } from '../../src/hex/choose-turn.ts';
 import { hex, type Position } from '../../src/hex/hex.ts';
 import type { Seat } from '../../src/table-match.ts';
 
-const levels = ['Easy', 'Medium', 'Hard'] as const;
+const levels = ['Beginner', 'Easy', 'Medium', 'Hard', 'Expert'] as const;
 
 it.each(levels)('%s fills the only gap to connect or stop the other side', (level) => {
     const vertical = [5, 16, 27, 38, 49, 71, 82, 93, 104, 115];
@@ -16,9 +16,16 @@ it.each(levels)('%s fills the only gap to connect or stop the other side', (leve
     expect(chooseTurn(createPosition([...fillers, 11], horizontal, 1), level, 0.999)).toBe(60);
 });
 
-it.each(['Medium', 'Hard'] as const)('%s takes ownership of a central opening', (level) => {
+it.each(levels)('%s responds to a central opening with a legal placement or swap', (level) => {
     const opening = hex.apply(hex.initial(), 60).right!;
-    expect(chooseTurn(opening, level, 0.25)).toBe('swap');
+    const action = chooseTurn(opening, level, 0.25);
+    if (level === 'Beginner' || level === 'Easy') {
+        expect(action).toBeTypeOf('number');
+        expect(hex.apply(opening, action!).right).toBeDefined();
+    }
+    else {
+        expect(action).toBe('swap');
+    }
 });
 
 it.each(levels)('%s fills the contested gap on the bottom edge and stops after winning', (level) => {

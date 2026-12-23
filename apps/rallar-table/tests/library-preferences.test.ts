@@ -25,3 +25,10 @@ describe('Library preferences', () => {
         expect(played.recent).toEqual([rematch, { ...setup, id: 'chess' }, { ...setup, id: 'checkers' }]);
     });
 });
+
+it('restores qualified difficulty choices without promoting another game to five levels', () => {
+    const beginner = { ...setup, id: 'hex', level: 'Beginner' };
+    const expert = { ...setup, id: 'four-in-a-row', level: 'Expert' };
+    const recent = [beginner, { ...setup, level: 'Expert' }, expert, setup];
+    expect(readLibraryPreferences({ recent }).recent).toEqual([beginner, expert, setup]);
+});

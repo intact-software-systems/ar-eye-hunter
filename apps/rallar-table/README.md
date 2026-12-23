@@ -1,11 +1,14 @@
 # Rallar Table
 
-Choose a classic from the library. Every game offers three computer levels and Rallar friend play.
+Choose a classic from the library. Every game offers Easy, Medium and Hard computer play and Rallar friend play.
 
 From the repository root with workspace dependencies installed, run
 `npm --workspace rallar-table run dev` and open http://127.0.0.1:5181.
 Choose a game, a level and a side. Computer play works without
 a Rallar account or server. Open **How to play** for the rules.
+
+Hex, Checkers, Reversi and Four in a Row also offer Beginner and Expert. Beginner
+leaves openings for practice. Expert searches more replies before choosing a move.
 
 Star a game to pin it. **Play again** remembers up to three games after a move and opens
 setup for confirmation. Favorites, recent choices and saved opponents stay on this browser.
@@ -111,6 +114,10 @@ a rules factory, public move descriptions and a view for each seat. Use PartySet
 PartyMatch. Only the acting seat's view goes to the computer worker. Register the game in
 server/create-referee.ts as well as the catalogue. Keep server rules independent of browser
 modules. Test private views on initial deal, turns and reconnect, including the move list.
+
+For a new difficulty range, compare fixed tactical positions and games from both seats,
+measure worker latency on representative boards and qualify the game in `src/library/difficulty.ts`.
+Setup and recent games use the same list.
 
 See `tests/placement.ts` and `tests/online` for a single-location game using the same lifecycle.
 See the [decisions](../../docs/decisions/rallar-table.md) for the limits of casual play.
