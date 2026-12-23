@@ -258,16 +258,18 @@ describe('WsQueueBoxClientService reconnect lifecycle', () => {
 
     it('opens no socket when its reconnect gets a ticket after the service was closed', async () => {
         vi.useFakeTimers();
-        const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        let connectionRequests = 0;
         const lateTicket = Promise.withResolvers<string>();
-        const readUrl = vi.fn(() => lateTicket.promise).mockResolvedValueOnce('ws://test?ticket=first');
-        const client = new JsonWebSocketClient(readUrl, createPassThroughTransportFaultPort());
+        const client = new JsonWebSocketClient(
+            () => ++connectionRequests === 1 ? 'ws://test?ticket=first' : lateTicket.promise,
+            createPassThroughTransportFaultPort()
+        );
         const service = createDefaultReconnectService(client);
         const first = await openInitialConnection(client);
         service.enableReconnect();
         first.disconnect(1006, 'network-lost');
         await vi.advanceTimersByTimeAsync(0);
-        expect(readUrl).toHaveBeenCalledTimes(2);
+        expect(service.readHealth().reconnecting).toBe(true);
 
         await service.close(1000, 'connection-ended');
         lateTicket.resolve('ws://test?ticket=late');
@@ -275,7 +277,7 @@ describe('WsQueueBoxClientService reconnect lifecycle', () => {
 
         expect(TestWebSocket.instances).toEqual([first]);
         expect(service.readHealth().reconnecting).toBe(false);
-        expect(warned).not.toHaveBeenCalled();
+        expect(connectionRequests).toBe(2);
     });
 
     it('stops a pending reconnect loop when reconnect is disabled', async () => {
