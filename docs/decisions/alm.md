@@ -623,7 +623,7 @@ sentence, or the question); its status.
 - [D565](alm/d477-d681.md#d565): S6ii-R3, one conflict rule. Status: In force.
 - [D566](alm/d477-d681.md#d566): S6ii-R4, the loops. Status: In force.
 - [D567](alm/d477-d681.md#d567): S6ii-R5, the recorder. Status: In force; confirmed by D1066.
-- [D568](alm/d477-d681.md#d568): S7-R1, who is judged at dequeue, and from what. Status: In force; amended by D721.
+- [D568](alm/d477-d681.md#d568): S7-R1, who is judged at dequeue, and from what. Status: In force; amended by D721 and D1235.
 - [D569](alm/d477-d681.md#d569): S7-R2, send-time drops. Status: In force.
 - [D570](alm/d477-d681.md#d570): S7-R3, three lost fences. Status: In force.
 - [D571](alm/d477-d681.md#d571): S7-R4, 6b: A Postgres integration file beside `ws-outbound-dispatch-statements.test.ts` … Status: In force; confirmed by D1066.
@@ -1283,5 +1283,8 @@ sentence, or the question); its status.
 - [D1208](alm/d962-onwards.md#d1208): AR Eye Hunter: a player who reloads the page in the middle of a match returns with a score of 0; what should happen? A player who returns to the same match keeps their score: their own browser tab remembers it. Status: In force.
 - [D1245](alm/d962-onwards.md#d1245): AR Eye Hunter: what should happen to the score of a player whose page is reloading when the match ends? Every page remembers the score of a player who left for 20 s, and the standings use it if the match ends in that time. Status: In force.
 - [D1189](alm/d962-onwards.md#d1189): AR Eye Hunter: the player who directs a room is not shown the other players' shots: is this fixed, and where? In its own small pull request (#1274): the director's page takes a guest's shot in before it publishes it; decided by the orchestrator under delegation. Status: In force.
+- [D1235](alm/d962-onwards.md#d1235): A room message already on its way when a player is removed can still reach that player on another server: what should happen? "State it as a limit (Recommended)": no code; #1293 closed. Status: In force.
+- [D1238](alm/d962-onwards.md#d1238): Does a normal game start lose room messages on two API processes? No loss seen in 60 starts; the earlier loss came from the test driver. Status: In force.
 - [D1239](alm/d962-onwards.md#d1239): After a crash a direct connection can take 13 to 18 s to return: is the repair that was built shipped? No, dropped by the orchestrator under delegation: in one other order of events it took 30 s where `main` often needs 0.2 s. A design page holds the cases and the next idea. Status: In force.
 - [D1240](alm/d962-onwards.md#d1240): Should ALM 1.0 have a repair for how slowly a direct connection comes back after a crash? "State it as a limit (Recommended)": no code changes for 1.0; a design for a later repair is kept. Status: In force.
+- [D1243](alm/d962-onwards.md#d1243): A room message with `outbox` fanout did not reach a member who had just joined, nor anyone two minutes after the room last changed: a send whose room list lacks a connected admitted session reads the room once; decided by the orchestrator under delegation. Status: In force.
