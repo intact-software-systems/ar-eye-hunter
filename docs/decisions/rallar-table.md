@@ -27,6 +27,7 @@
 | [RT23](#rt23) | Swap the Hex opening while keeping Rallar seats fixed       | In force |
 | [RT24](#rt24) | Keep Shogi drops and promotion in one accepted action       | In force |
 | [RT25](#rt25) | Admit Go players by board size                              | In force |
+| [RT26](#rt26) | Track Xiangqi threats by piece identity                     | In force |
 
 ### RT1
 
@@ -417,3 +418,21 @@
 - Code and tests: `apps/rallar-table/src/go`, `apps/rallar-table/server/create-referee.ts`,
   `apps/rallar-table/tests/go-13.test.ts`, `apps/rallar-table/browser/go-13.spec.ts`
 - Source: [Advanced classics](https://github.com/intact-software-systems/ar-eye-hunter/blob/59b14c729/plans/active/rallar-table-advanced-classics.md#later-outcomes-and-decisions-to-earn)
+
+### RT26
+
+- Date: 2026-12-23
+- Status: In force
+- Question: Does repeating a Xiangqi board automatically end the game?
+- Options: Draw on repeated positions, or adjudicate continuous threats and lack of progress.
+- Decision: Adopt Club Xiangqi rules. Track each piece by its starting square. Count consecutive
+  threats to the same target, allowing six, twelve or eighteen for one, two or more attackers
+  respectively. When the opponent is at the limit, allow the immediate reply to resolve mutual
+  offences. Checking loses against chasing. Equal offences draw. Track progress and effective
+  moves separately from the absolute 300 turns per side. Stalemate loses.
+- Reason: A board alone cannot show which piece was chased. Use BSD-licensed
+  `@weshell/xiangqi.js` for legal moves and the Table history for adjudication. Both Shogi and
+  Xiangqi can verify snapshots by replaying the canonical actions shown in history.
+- Code and tests: `apps/rallar-table/src/xiangqi`, `apps/rallar-table/tests/xiangqi`,
+  `apps/rallar-table/browser/xiangqi.spec.ts`, `apps/rallar-table/src/online/matches-notation.ts`
+- Source: [Club Xiangqi basic, advanced and automatic drawing rules](https://www.clubxiangqi.com/rules/)

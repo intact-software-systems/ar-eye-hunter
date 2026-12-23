@@ -9,7 +9,8 @@ import {
     mancalaGame,
     morrisGame,
     reversiGame,
-    shogiGame
+    shogiGame,
+    xiangqiGame
 } from './games.ts';
 import { battleshipGame, chineseCheckersGame, dominoesGame, go13Game, goGame, ludoGame } from './party/games.ts';
 
@@ -173,7 +174,18 @@ export const catalogue = [
         load: lazy(async () => ({ default: (await import('./shogi/shogi-game.tsx')).ShogiGame })),
         friend: lazy(async () => ({ default: (await import('./shogi/friend-match.tsx')).FriendMatch }))
     },
-    goEntry(go13Game)
+    goEntry(go13Game),
+    {
+        ...xiangqiGame,
+        name: 'Xiangqi',
+        image: '/xiangqi.webp',
+        category: 'Strategy',
+        duration: '9×10 board',
+        objective: 'Cross the river and trap the opposing general.',
+        help: lazy(async () => ({ default: (await import('./xiangqi/xiangqi-game.tsx')).XiangqiHelp })),
+        load: lazy(async () => ({ default: (await import('./xiangqi/xiangqi-game.tsx')).XiangqiGame })),
+        friend: lazy(async () => ({ default: (await import('./xiangqi/friend-match.tsx')).FriendMatch }))
+    }
 ];
 
 function goEntry(game: typeof goGame | typeof go13Game) {

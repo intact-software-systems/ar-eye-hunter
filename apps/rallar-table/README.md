@@ -11,6 +11,11 @@ Star a game to pin it. **Play again** remembers up to three games after a move a
 setup for confirmation. Favorites, recent choices and saved opponents stay on this browser.
 Anonymous and signed-in libraries are separate. Clearing recent games keeps your favorites.
 
+In Xiangqi, Red starts. Choose Latin labels or Chinese characters and select a piece to
+see the moves allowed by the river, palace and cannon screens. Stalemate is a loss.
+The game follows [Club Xiangqi](https://www.clubxiangqi.com/rules/) for ongoing checks,
+chases and automatic draws. See **How to play** for the move limits.
+
 In Shogi, play Sente or Gote. Switch between Latin and Japanese labels with **Kanji**.
 Select a captured piece from your hand to see legal drops. A promotion choice stays local
 until you decide. The game uses [FESA rules](https://fesashogi.eu/rules/) with automatic

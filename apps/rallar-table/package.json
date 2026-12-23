@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@types/ws": "8.18.2",
+    "@weshell/xiangqi.js": "1.0.6",
     "chess.js": "1.4.0",
     "jsqr": "1.4.0",
     "react": "^19.2.7",

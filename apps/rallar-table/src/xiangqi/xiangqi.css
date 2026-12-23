@@ -1,0 +1,98 @@
+[data-game=xiangqi] .colour1 {
+    background: #18202a;
+}
+
+.xiangqi {
+    width: min(100%,max(320px,calc(76dvh - 92px)));
+    margin: auto;
+    color: #fff5db;
+}
+
+.xiangqi .board-frame {
+    width: 100%;
+}
+
+.xiangqi .board {
+    aspect-ratio: 9/10;
+    container-type: inline-size;
+    background: repeating-linear-gradient(89deg,#73361312 0 1px,transparent 3px 8px),
+        linear-gradient(125deg,#f5bf75,#ffda9b 44%,#dc9343);
+}
+
+.xiangqi svg {
+    width: 100%;
+    display: block;
+}
+
+.xiangqi .squares {
+    grid-template: repeat(10,1fr) / repeat(9,1fr);
+}
+
+.xiangqi b {
+    display: grid;
+    place-items: center;
+    border: 1px solid;
+    border-radius: 50%;
+    width: 78%;
+    aspect-ratio: 1;
+    color: #17202c;
+    font: 900 5.4cqw/1 Georgia,serif;
+}
+
+.xiangqi b[data-side="0"] {
+    color: #9c180c;
+}
+
+.xiangqi .flat b {
+    background: #ffdb99;
+    box-shadow: 0 0 0 .6cqw #ffdfad,.35cqw .75cqw 1cqw #381605;
+}
+
+.xiangqi .file,.xiangqi .rank {
+    position: absolute;
+    color: #fff2cc;
+    font: 600 2.5cqw system-ui;
+}
+
+.xiangqi .rank {
+    right: 102%;
+}
+
+.xiangqi .file {
+    bottom: 100%;
+}
+
+.xiangqi .squares .chosen:after {
+    border-color: #075944;
+}
+
+.xiangqi .squares .target:after {
+    background: #115847;
+    border-color: #115847;
+}
+
+.xiangqi .squares .target:has(b):after {
+    width: 90%;
+    background: transparent;
+}
+
+.xiangqi .checked b {
+    box-shadow: 0 0 0 .9cqw #d63714;
+}
+
+.xiangqi-tools {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+    margin: 1.5rem 0 .5rem;
+}
+
+.xiangqi-tools button {
+    background: #ffe6b7;
+    color: #143527;
+    min-height: 44px;
+}
+
+.xiangqi-tools button[aria-pressed=true] {
+    background: #e4b760;
+}
