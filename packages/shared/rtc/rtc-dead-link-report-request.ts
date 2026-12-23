@@ -1,6 +1,11 @@
+import {
+    requireExactKeys,
+    requirePositiveInteger,
+    requireRecord,
+    requireString
+} from '../api/exact-object-decoding.ts';
+import type { GroupRef } from '../api/group-types.ts';
 import { decodeExactGroupRef } from '../encoding/decode-exact-group-ref.ts';
-import { requireExactKeys, requirePositiveInteger, requireRecord, requireString } from './exact-object-decoding.ts';
-import type { GroupRef } from './group-types.ts';
 
 /** What a page sends on `AppTopics.rtcDeadLink`: its own link to one neighbour in one room is dead. */
 export interface RtcDeadLinkReportRequest {

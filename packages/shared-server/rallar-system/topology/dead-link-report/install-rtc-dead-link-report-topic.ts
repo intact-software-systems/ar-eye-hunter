@@ -1,6 +1,6 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
-import { decodeRtcDeadLinkReportRequest } from '@shared/api/rtc-dead-link-report-request.ts';
+import { decodeRtcDeadLinkReportRequest } from '@shared/rtc/rtc-dead-link-report-request.ts';
 import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 
 import type { RtcDeadLinkReportInboxService } from './rtc-dead-link-report-inbox-service.ts';

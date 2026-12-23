@@ -2,7 +2,6 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { installRtcDeadLinkReportTopic } from '@shared-server/rallar-system/topology/dead-link-report/install-rtc-dead-link-report-topic.ts';
 import type { RtcDeadLinkReportInboxService } from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-inbox-service.ts';
-import type { RtcDeadLinkReportRequest } from '@shared/api/rtc-dead-link-report-request.ts';
 import {
     AppTopics,
     ConnectionContext,
@@ -13,6 +12,7 @@ import {
     newALUntargetedMessage
 } from '@shared/mod.ts';
 import { toResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import type { RtcDeadLinkReportRequest } from '@shared/rtc/rtc-dead-link-report-request.ts';
 
 import { SimulatedWebSocket } from '../../../../shared/native-websocket-fixture.ts';
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';

@@ -1,5 +1,5 @@
-import type { RtcDeadLinkReportRequest } from '@shared/api/rtc-dead-link-report-request.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import type { RtcDeadLinkReportRequest } from '@shared/rtc/rtc-dead-link-report-request.ts';
 import type { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';

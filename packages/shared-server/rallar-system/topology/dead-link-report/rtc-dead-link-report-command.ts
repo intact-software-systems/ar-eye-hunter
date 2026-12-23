@@ -2,7 +2,7 @@ import { requireRecord, requireString } from '@shared/api/exact-object-decoding.
 import {
     decodeRtcDeadLinkReportRequest,
     type RtcDeadLinkReportRequest
-} from '@shared/api/rtc-dead-link-report-request.ts';
+} from '@shared/rtc/rtc-dead-link-report-request.ts';
 
 import {
     groupStateChildStorageKeySuffix,
