@@ -212,8 +212,8 @@ limit of 2 s on the total uncertainty in place of both bounds is, by the coordin
   parts; that entry is not on `main`.
 - Two layout changes that come close together can lose live messages in two ways (section 11.9). The first is a stated limit (D907);
   the record says both are with the maintainer.
-- A relay that loses only its API connection leaves the members below it without live messages until the next layout: printed on the limits page as
-  "Stated; not ruled".
+- A relay that loses only its API connection leaves the members below it without live messages until the next layout: ruled a
+  stated limit on 2026-12-23 (D1228).
 
 The six entries still labelled open for #1210, which merged on 2026-12-20, were corrected by #1240: two
 are ruled limits, and the four that D1126 lists as what its fix leaves were run in #1245 as D1160 asked: two are closed (D1161) and two are ruled stated limits (D1218). The entry labelled open for #1222, merged on 2026-12-22, is a ruled limit (D1135).
