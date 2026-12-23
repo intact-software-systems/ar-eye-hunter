@@ -86,6 +86,7 @@ interface MutableGroupFormationMetrics {
     wsOutboundRejectedWorkCount: number;
     wsOutboxNoLocalRecipientCount: number;
     wsRoomPublicationNoRecipientCount: number;
+    wsUnicastRefusedLeaseLapsedCount: number;
     rttAcceptedWriteCount: number;
     rttTopologyEffectCount: number;
     wsLiveResend: MutableWsLiveResendCounts;
@@ -168,6 +169,7 @@ function createMutableGroupFormationMetrics(): MutableGroupFormationMetrics {
         wsOutboundRejectedWorkCount: 0,
         wsOutboxNoLocalRecipientCount: 0,
         wsRoomPublicationNoRecipientCount: 0,
+        wsUnicastRefusedLeaseLapsedCount: 0,
         rttAcceptedWriteCount: 0,
         rttTopologyEffectCount: 0,
         wsLiveResend: {
@@ -248,6 +250,9 @@ function recordWsDelivery(metrics: MutableGroupFormationMetrics, event: WsDelive
             return;
         case 'room-publication-no-recipient':
             metrics.wsRoomPublicationNoRecipientCount += 1;
+            return;
+        case 'unicast-refused-lease-lapsed':
+            metrics.wsUnicastRefusedLeaseLapsedCount += 1;
             return;
         case 'live-resend':
             recordWsLiveResend(metrics.wsLiveResend, event);

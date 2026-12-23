@@ -3,6 +3,7 @@ import type {
     NewerWsConnection
 } from '@shared-server/rallar-system/client-state/connection-holder/newer-ws-connection-reader.ts';
 import type { WsConnectionHolderLease } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-lease.ts';
+import type { SessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
 import type { SessionRouteWireNotice } from '@shared-server/rallar-system/websocket/session-route/session-route-notice.ts';
 import { SessionRouteView } from '@shared-server/rallar-system/websocket/session-route/session-route-view.ts';
@@ -123,6 +124,7 @@ export class TestProcess {
     readonly view: SessionRouteView;
     readonly handover: SessionRouteHandover;
     readonly failures: Error[] = [];
+    refusedDeliveries = 0;
     readonly stop: () => Promise<void>;
     isOwnLeaseValid = true;
     receive: ((notice: SessionRouteWireNotice) => void) | undefined;
@@ -153,6 +155,9 @@ export class TestProcess {
             },
             timers: cluster.timers,
             nowMs,
+            onDeliveryRefused: () => {
+                this.refusedDeliveries += 1;
+            },
             onFailure: (error) => this.failures.push(error)
         });
         this.stop = this.handover.start();
@@ -188,6 +193,11 @@ export class TestProcess {
         const predecessors = await this.handover.rememberCommittedAndReadPredecessors(sessionId, generationVersion);
         const generationId = `g${generationVersion}`;
         return this.handover.registerConnect({ sessionId, generationId, generationVersion, predecessors, startedAtMs });
+    }
+
+    /** What a write site asks before it writes a unicast to the session's socket here, if it has one. */
+    decideDelivery(sessionId = SESSION): SessionRouteDelivery {
+        return this.handover.decideDelivery(this.socketServer.connections.get(sessionId));
     }
 
     route(generationVersion: number): SessionRouteView.Route {

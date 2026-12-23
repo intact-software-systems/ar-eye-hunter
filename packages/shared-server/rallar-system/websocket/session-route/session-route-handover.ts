@@ -14,6 +14,7 @@ import type {
     WsSessionHolderReader,
     WsSessionHolderRecord
 } from '../../client-state/connection-holder/ws-session-holder-reader.ts';
+import type { DecideSessionRouteDelivery, SessionRouteDelivery } from './session-route-delivery.ts';
 import {
     encodeSessionRouteNotice,
     type SessionRouteClaim,
@@ -63,6 +64,8 @@ export namespace SessionRouteHandover {
         readonly timers: Timers;
         /** The clock the view reads. */
         readonly nowMs: () => number;
+        /** Told of each unicast neither written nor published because this process's own lease is not valid. */
+        readonly onDeliveryRefused: () => void;
         readonly onFailure: (error: Error) => void;
     }
 }
@@ -143,6 +146,26 @@ export class SessionRouteHandover {
     registerConnect(connect: SessionRouteView.Connect): SessionRouteView.ConnectResult {
         return this.#dependencies.view.registerConnect(connect);
     }
+
+    /**
+     * The one decision of every place that writes a unicast to a session's socket (D1254). A connection that still
+     * awaits an older one's holder is written to: the old holder writes nothing once it heard the claim, and until
+     * then only it knows of no newer connection.
+     */
+    readonly decideDelivery: DecideSessionRouteDelivery = (connection): SessionRouteDelivery => {
+        if (!connection?.isOpen) {
+            return 'not-here';
+        }
+        const route = this.#dependencies.view.resolveRoute(connection.id, connection.generationId);
+        if (route === 'elsewhere') {
+            return 'not-here';
+        }
+        if (route === 'lease-lapsed') {
+            this.#dependencies.onDeliveryRefused();
+            return 'refuse';
+        }
+        return 'write';
+    };
 
     /** Once the socket is open. A claim that is not published is repeated as an unanswered one is. */
     publishClaim(claim: SessionRouteClaim): void {

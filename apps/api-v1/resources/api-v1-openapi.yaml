@@ -7926,6 +7926,7 @@ components:
         - wsEgressBytesByTopicId
         - wsOutboxNoLocalRecipientCount
         - wsRoomPublicationNoRecipientCount
+        - wsUnicastRefusedLeaseLapsedCount
         - wsOutboundRejectedWorkCount
         - rttAcceptedWriteCount
         - rttTopologyEffectCount
@@ -8089,6 +8090,14 @@ components:
             not an alarm. Counted only where the API publishes live notices (`database.pubSub` `postgres`); a room
             publication sent on the outbox is never counted. The admin metrics reset's `group-formation` category
             resets it.
+        wsUnicastRefusedLeaseLapsedCount:
+          type: integer
+          minimum: 0
+          description: >-
+            Unicasts (RTC signals, a server reply, a client's unicast) for a session whose connection this API process
+            held, neither written to it nor published, because the process's own lease was not valid when one was to
+            be delivered (D1254). Zero in normal use: a process past its lease closes its sockets before it reads
+            another frame. The admin metrics reset's `group-formation` category resets it.
         wsOutboundRejectedWorkCount:
           type: integer
           minimum: 0
