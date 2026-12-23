@@ -13,10 +13,11 @@ export interface TestSessionRouteHandover {
 /** The production handover of one started process; `cluster` undefined is the process that shares no database. */
 export function createTestSessionRouteHandover(
     socketServer: JsonWebSocketServer,
-    cluster: SessionRouteHandover.Cluster | undefined
+    cluster: SessionRouteHandover.Cluster | undefined,
+    isOwnLeaseValid: () => boolean = () => true
 ): TestSessionRouteHandover {
     const nowMs = () => performance.now();
-    const view = new SessionRouteView({ holderId: TEST_WS_CONNECTION_HOLDER_ID, nowMs });
+    const view = new SessionRouteView({ holderId: TEST_WS_CONNECTION_HOLDER_ID, nowMs, isOwnLeaseValid });
     const sessionRoutes = new SessionRouteHandover({
         view,
         socketServer,

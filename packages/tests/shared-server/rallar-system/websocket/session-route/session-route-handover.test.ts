@@ -1,131 +1,232 @@
 import { expect, it } from 'vitest';
 
+import { WS_CONNECTION_HOLDER_LAPSE_MARGIN_MS } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-lease.ts';
 import type { SessionRouteNotice } from '@shared-server/rallar-system/websocket/session-route/session-route-notice.ts';
-import { SessionRouteView } from '@shared-server/rallar-system/websocket/session-route/session-route-view.ts';
+import {
+    SESSION_ROUTE_RETENTION_MS,
+    SessionRouteView
+} from '@shared-server/rallar-system/websocket/session-route/session-route-view.ts';
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
 const SESSION = 'session-1';
-const HOLDER_IDS = ['p1', 'p2', 'p3'] as const;
-const SCHEDULES = 4_000;
-const STEPS_PER_SCHEDULE = 60;
-/** Republish rounds without loss after a schedule: more than the holders one connection can come to await. */
+const PROCESS_COUNT = 3;
+const SCHEDULES = 3_000;
+const STEPS_PER_SCHEDULE = 80;
+/** Shorter than the retention, so that a lease can lapse while a connect is still young enough to register. */
+const LEASE_MS = 40_000;
+const HEARTBEAT_MS = 10_000;
+/** Republish rounds without loss after a schedule, one heartbeat apart: enough for every ended process to lapse. */
 const SETTLING_ROUNDS = 8;
 
-/** A committed connect. Its holder record stands from the commit until its disconnect commits, as in the database. */
-interface Generation {
+/** An API process. A paused one runs nothing and keeps its sockets; a gone one has none left. */
+interface Process {
     readonly holderId: string;
+    readonly view: SessionRouteView;
+    renewedAtMs: number;
+    state: 'running' | 'paused' | 'gone';
+}
+
+/** A committed connect. Its record stands until its own disconnect commits, as in the database. */
+interface Generation {
+    readonly process: Process;
+    readonly scope: number;
     readonly generationId: string;
     readonly generationVersion: number;
-    readonly predecessorHolderIds: readonly string[];
     readonly startedAtMs: number;
-    state: 'committed' | 'open' | 'closed' | 'disconnected';
+    predecessorHolderIds: readonly string[];
+    /** The connects committed when it read its predecessors: a later one, older in version, is of the other scope. */
+    committedAtRead: readonly Generation[];
+    state: 'committed' | 'read' | 'open' | 'closed' | 'refused';
+    recorded: boolean;
 }
 
 interface InFlightNotice {
-    readonly to: string;
+    readonly to: Process;
     readonly notice: SessionRouteNotice;
 }
 
-/** Three API processes, one session, the holder records of the database and a network that loses, repeats and reorders. */
+/**
+ * Three API processes that pause, resume, crash and are fenced, one session id used in two scopes, the database's
+ * records and leases, and a network that loses, repeats and reorders.
+ */
 class HandoverModel {
     nowMs = 0;
+    startedProcesses = 0;
+    lapsedWhilePaused = 0;
     readonly random: () => number;
-    readonly views = new Map<string, SessionRouteView>(
-        HOLDER_IDS.map((holderId) => [holderId, new SessionRouteView({ holderId, nowMs: () => this.nowMs })])
-    );
+    readonly processes: Process[] = [];
     readonly generations: Generation[] = [];
-    readonly inFlight: InFlightNotice[] = [];
+    inFlight: InFlightNotice[] = [];
     /** Each move with its share of the steps; together they make one. */
     readonly moves: readonly (readonly [share: number, move: () => void])[] = [
-        [0.14, () => this.commitConnect()],
-        [0.16, () => this.register(this.pickIn('committed'))],
-        [0.30, () => this.deliver(this.takeInFlight())],
-        [0.10, () => this.takeInFlight()],
-        [0.08, () => this.deliver(this.pick(this.inFlight))],
-        [0.05, () => this.close(this.pickIn('open'))],
-        [0.06, () => this.disconnect(this.pickIn('closed'))],
-        [0.05, () => this.republish()],
-        [0.04, () => this.advanceClock()],
+        [0.13, () => this.commitConnect()],
+        [0.10, () => this.readPredecessors(this.pickRunning('committed'))],
+        [0.10, () => this.register(this.pickRunning('read'))],
+        [0.24, () => this.deliver(this.takeInFlight())],
+        [0.08, () => this.takeInFlight()],
+        [0.06, () => this.deliver(this.pick(this.inFlight))],
+        [0.05, () => this.close(this.pickRunning('open'))],
+        [0.05, () => this.disconnect()],
+        [0.04, () => this.republish()],
+        [0.05, () => this.advanceClock(this.pickClockStepMs())],
+        [0.03, () => this.pause()],
+        [0.03, () => this.resume()],
+        [0.02, () => this.fence()],
         [0.005, () => this.crash()],
         [0.015, () => this.pollLeases()]
     ];
 
     constructor(seed: number) {
         this.random = createSeededRandom(seed);
+        for (let count = 0; count < PROCESS_COUNT; count += 1) {
+            this.startProcess();
+        }
+    }
+
+    startProcess(): void {
+        const holderId = `p${this.startedProcesses += 1}`;
+        const process: Process = {
+            holderId,
+            view: new SessionRouteView({
+                holderId,
+                nowMs: () => this.nowMs,
+                isOwnLeaseValid: () => this.isLeaseValid(process)
+            }),
+            renewedAtMs: this.nowMs,
+            state: 'running'
+        };
+        this.processes.push(process);
+    }
+
+    /** By the process's own clock, from the send of its last renewal. */
+    isLeaseValid(process: Process): boolean {
+        return this.nowMs < process.renewedAtMs + LEASE_MS;
+    }
+
+    /** As the database's lease read answers it to another process. */
+    isLapsed(process: Process): boolean {
+        return this.nowMs >= process.renewedAtMs + LEASE_MS + WS_CONNECTION_HOLDER_LAPSE_MARGIN_MS;
     }
 
     pick<T>(values: readonly T[]): T | undefined {
         return values[Math.floor(this.random() * values.length)];
     }
 
-    pickIn(state: Generation['state']): Generation | undefined {
-        return this.pick(this.generations.filter((generation) => generation.state === state));
+    pickRunning(state: Generation['state']): Generation | undefined {
+        return this.pick(this.generations.filter((found) => found.state === state && found.process.state === 'running'));
+    }
+
+    getProcesses(state: Process['state']): readonly Process[] {
+        return this.processes.filter((process) => process.state === state);
+    }
+
+    getNewest(generations: readonly Generation[] = this.generations): Generation | undefined {
+        return generations.toSorted((left, right) => right.generationVersion - left.generationVersion)[0];
     }
 
     publish(notice: SessionRouteNotice | undefined): void {
         if (notice) {
-            this.inFlight.push(...[...this.views.keys()].map((to) => ({ to, notice })));
+            this.inFlight.push(...this.processes.filter(({ state }) => state !== 'gone').map((to) => ({ to, notice })));
         }
     }
 
+    /**
+     * The version is the ticket's, so a connect can commit after a newer one; where that one is of the same scope the
+     * connect is answered `inactive`, with no record, as it is for a process whose lease is not live.
+     */
     commitConnect(): void {
-        const holderId = this.pick([...this.views.keys()])!;
-        const generationVersion = (this.generations.at(-1)?.generationVersion ?? 0) + 1 + Math.floor(this.random() * 3);
+        const process = this.pick(this.getProcesses('running'));
+        const scope = this.random() < 0.3 ? 1 : 0;
+        const offset = 1 + Math.floor(this.random() * 3);
+        const newestVersion = this.getNewest()?.generationVersion ?? 0;
+        const generationVersion = this.random() < 0.3 ? newestVersion - offset : newestVersion + offset;
+        const inScope = this.getNewest(this.generations.filter((committed) => committed.scope === scope));
+        const isKnown = this.generations.some((committed) => committed.generationVersion === generationVersion);
+        if (!process || !this.isLeaseValid(process) || isKnown || generationVersion <= (inScope?.generationVersion ?? 0)) {
+            return;
+        }
         this.generations.push({
-            holderId,
+            process,
+            scope,
             generationId: `g${generationVersion}`,
             generationVersion,
-            predecessorHolderIds: this.generations
-                .filter((generation) => generation.state !== 'disconnected')
-                .map((generation) => generation.holderId),
             startedAtMs: this.nowMs,
-            state: 'committed'
+            predecessorHolderIds: [],
+            committedAtRead: [],
+            state: 'committed',
+            recorded: true
         });
+    }
+
+    readPredecessors(generation: Generation | undefined): void {
+        if (generation) {
+            generation.process.view.rememberCommitted(SESSION, generation.generationVersion);
+            generation.predecessorHolderIds = this.generations.filter(({ recorded }) => recorded).map(({ process }) => process.holderId);
+            generation.committedAtRead = [...this.generations];
+            generation.state = 'read';
+        }
     }
 
     register(generation: Generation | undefined): void {
         if (!generation) {
             return;
         }
-        const registered = this.views.get(generation.holderId)!.registerConnect({ sessionId: SESSION, ...generation });
+        const { process } = generation;
+        const registered = process.view.registerConnect({ sessionId: SESSION, ...generation });
         if (registered.status !== 'registered') {
-            generation.state = 'closed';
+            this.assertRefusable(generation);
+            generation.state = 'refused';
             return;
         }
-        for (const replaced of this.generations) {
-            if (replaced.holderId === generation.holderId && replaced.state === 'open') {
-                replaced.state = 'closed';
-            }
+        expect(this.isLeaseValid(process), `${generation.generationId} opens without a lease`).toBe(true);
+        this.closeReplaced(process, generation.generationVersion);
+        if (this.random() < 0.1) {
+            this.close(generation);
+            return;
         }
         generation.state = 'open';
         this.publish(registered.claim);
     }
 
+    /** What the socket server does: it knows its open sockets, whatever the view has forgotten. */
+    closeReplaced(process: Process, generationVersion: number): void {
+        this.generations
+            .filter((older) => older.process === process && older.state === 'open' && older.generationVersion < generationVersion)
+            .forEach((older) => this.close(older));
+    }
+
     close(generation: Generation | undefined): void {
         if (generation) {
             generation.state = 'closed';
-            this.views.get(generation.holderId)!.closeGeneration(SESSION, generation.generationId);
+            generation.process.view.closeGeneration(SESSION, generation.generationId);
         }
     }
 
-    disconnect(generation: Generation | undefined): void {
-        if (generation) {
-            generation.state = 'disconnected';
+    /** By its own process after the close, or by a survivor once that process's lease lapsed, whatever it still runs. */
+    disconnect(): void {
+        const ended = this.pick(
+            this.generations.filter(({ recorded, state, process }) => recorded && (state === 'closed' || state === 'refused' || this.isLapsed(process)))
+        );
+        if (ended) {
+            ended.recorded = false;
         }
     }
 
+    /** A notice to a paused process waits for it; one to a process that is gone is lost. */
     deliver(sent: InFlightNotice | undefined): void {
-        const view = sent && this.views.get(sent.to);
-        if (!view) {
+        if (sent?.to.state === 'paused') {
+            this.inFlight.push(sent);
+        }
+        if (sent?.to.state !== 'running') {
             return;
         }
+        const { view } = sent.to;
         if (sent.notice.kind === 'session-route-release') {
             view.applyRelease(sent.notice);
             return;
         }
-        const superseded = view.applyClaim(sent.notice);
-        this.close(this.generations.find(({ generationId }) => generationId === superseded.closeGenerationId));
-        this.publish(superseded.release);
+        this.closeReplaced(sent.to, sent.notice.generationVersion);
+        this.publish(view.applyClaim(sent.notice));
     }
 
     takeInFlight(): InFlightNotice | undefined {
@@ -133,34 +234,68 @@ class HandoverModel {
     }
 
     republish(): void {
-        for (const view of this.views.values()) {
+        for (const { view } of this.getProcesses('running')) {
             view.getUnansweredClaims().forEach((claim) => this.publish(claim));
         }
     }
 
-    /** Far enough, now and then, for a remembered version to be forgotten while an older connect is still pending. */
-    advanceClock(): void {
-        this.nowMs += Math.floor(this.random() * 90_000);
+    /** Short, or long enough for a version to be forgotten, or just past the lapse of a paused process. */
+    pickClockStepMs(): number {
+        const paused = this.pick(this.getProcesses('paused'));
+        if (paused && this.random() < 0.4) {
+            return Math.max(0, paused.renewedAtMs + LEASE_MS + WS_CONNECTION_HOLDER_LAPSE_MARGIN_MS - this.nowMs);
+        }
+        return Math.floor(this.random() * (this.random() < 0.5 ? 5_000 : 90_000));
     }
 
-    /** The process ends with its sockets; its records stay until a survivor finds its lease lapsed. */
+    advanceClock(byMs: number): void {
+        const renewing = this.getProcesses('running').filter((process) => this.isLeaseValid(process));
+        this.nowMs += byMs;
+        for (const process of renewing) {
+            process.renewedAtMs += Math.floor((this.nowMs - process.renewedAtMs) / HEARTBEAT_MS) * HEARTBEAT_MS;
+        }
+    }
+
+    pause(): void {
+        const process = this.pick(this.getProcesses('running'));
+        if (process) {
+            process.state = 'paused';
+        }
+    }
+
+    /** What the process was doing goes on before it finds its lease lapsed. */
+    resume(process: Process | undefined = this.pick(this.getProcesses('paused'))): void {
+        if (process) {
+            process.state = 'running';
+            this.lapsedWhilePaused += this.isLapsed(process) ? 1 : 0;
+        }
+    }
+
+    fence(): void {
+        this.end(this.pick(this.getProcesses('running').filter((process) => !this.isLeaseValid(process))));
+    }
+
     crash(): void {
-        const holderId = this.pick([...this.views.keys()])!;
-        if (this.views.size === 1) {
+        this.end(this.pick(this.getProcesses('running')));
+    }
+
+    /** The process ends with its sockets, its records stay, and another process takes its place. */
+    end(process: Process | undefined): void {
+        if (!process) {
             return;
         }
-        this.views.delete(holderId);
-        for (const generation of this.generations) {
-            if (generation.holderId === holderId && generation.state !== 'disconnected') {
-                generation.state = 'closed';
-            }
-        }
+        process.state = 'gone';
+        this.inFlight = this.inFlight.filter(({ to }) => to !== process);
+        this.generations.filter((generation) => generation.process === process).forEach((generation) => {
+            generation.state = 'closed';
+        });
+        this.startProcess();
     }
 
     pollLeases(): void {
-        for (const view of this.views.values()) {
-            view.getAwaitedHolderIds().filter((holderId) => !this.views.has(holderId))
-                .forEach((holderId) => view.removeLapsedHolder(holderId));
+        for (const { view } of this.getProcesses('running')) {
+            this.processes.filter((process) => this.isLapsed(process))
+                .forEach(({ holderId }) => view.removeLapsedHolder(holderId));
         }
     }
 
@@ -176,9 +311,12 @@ class HandoverModel {
     }
 
     settle(): void {
-        this.generations.filter(({ state }) => state === 'committed').forEach((generation) => this.register(generation));
+        this.getProcesses('paused').forEach((process) => this.resume(process));
+        this.getProcesses('running').filter((process) => !this.isLeaseValid(process)).forEach((process) => this.end(process));
+        this.generations.filter(({ state }) => state === 'committed').forEach((generation) => this.readPredecessors(generation));
+        this.generations.filter(({ state }) => state === 'read').forEach((generation) => this.register(generation));
         for (let round = 0; round < SETTLING_ROUNDS; round += 1) {
-            this.nowMs += 1_000;
+            this.advanceClock(HEARTBEAT_MS);
             this.pollLeases();
             this.republish();
             while (this.inFlight.length > 0) {
@@ -188,19 +326,33 @@ class HandoverModel {
         }
     }
 
-    getHere(): readonly string[] {
-        return this.generations
-            .filter(({ holderId, generationId }) => this.views.get(holderId)?.resolveRoute(SESSION, generationId) === 'here')
-            .map(({ generationId }) => generationId);
+    getHere(): readonly Generation[] {
+        return this.generations.filter(({ process, generationId }) => process.state !== 'gone' && process.view.resolveRoute(SESSION, generationId) === 'here');
+    }
+
+    /** The connects this one knew of whose socket is still open where the process may still use it. */
+    getOlderOpen(generation: Generation): readonly Generation[] {
+        return generation.committedAtRead.filter((older) =>
+            older.state === 'open' && older.generationVersion < generation.generationVersion && !this.isLapsed(older.process)
+        );
     }
 
     assertOneHere(): void {
-        expect(this.getHere().length).toBeLessThanOrEqual(1);
+        const here = this.getHere();
+        expect(here.length).toBeLessThanOrEqual(1);
+        expect(here.flatMap((generation) => this.getOlderOpen(generation))).toEqual([]);
+    }
+
+    /** The newest connect is refused for its age or its process's lapsed lease alone. */
+    assertRefusable(refused: Generation): void {
+        const isTooOld = this.nowMs - refused.startedAtMs >= SESSION_ROUTE_RETENTION_MS;
+        const mayBeRefused = refused !== this.getNewest() || isTooOld || !this.isLeaseValid(refused.process);
+        expect(mayBeRefused, `${refused.generationId} is the newest and refused`).toBe(true);
     }
 }
 
-it('never answers here on two processes, and settles on the newest generation, whatever the network does', () => {
-    let settledOnNewest = 0;
+it('serves one generation at a time and settles on the newest, whatever the network and the processes do', () => {
+    const settled = { onNewest: 0, afterNewestClosed: 0, lapsedWhilePaused: 0 };
     for (let seed = 0; seed < SCHEDULES; seed += 1) {
         const model = new HandoverModel(seed);
         for (let step = 0; step < STEPS_PER_SCHEDULE; step += 1) {
@@ -208,11 +360,23 @@ it('never answers here on two processes, and settles on the newest generation, w
             model.assertOneHere();
         }
         model.settle();
-        const newest = model.generations.at(-1);
-        if (newest?.state === 'open') {
-            expect({ seed, here: model.getHere() }).toEqual({ seed, here: [newest.generationId] });
-            settledOnNewest += 1;
+        settled.lapsedWhilePaused += model.lapsedWhilePaused;
+        const newest = model.getNewest();
+        if (!newest || newest.process.state === 'gone' || newest.state === 'refused') {
+            continue;
+        }
+        const olderOpen = model.getOlderOpen(newest).map(({ generationId }) => generationId);
+        expect({ seed, olderOpen }).toEqual({ seed, olderOpen: [] });
+        if (newest.state === 'open') {
+            const here = model.getHere().map(({ generationId }) => generationId);
+            expect({ seed, here }).toEqual({ seed, here: [newest.generationId] });
+            settled.onNewest += 1;
+        }
+        else {
+            settled.afterNewestClosed += 1;
         }
     }
-    expect(settledOnNewest).toBeGreaterThan(SCHEDULES / 4);
+    expect(settled.onNewest).toBeGreaterThan(SCHEDULES / 4);
+    expect(settled.afterNewestClosed).toBeGreaterThan(SCHEDULES / 20);
+    expect(settled.lapsedWhilePaused).toBeGreaterThan(SCHEDULES / 20);
 });

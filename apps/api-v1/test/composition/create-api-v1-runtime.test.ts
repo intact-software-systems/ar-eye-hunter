@@ -180,7 +180,7 @@ test('real runtime closes the socket a newer connection claims and releases it, 
                 sessionId: session.sessionId,
                 generationId: connection.generationId,
                 generationVersion: 1,
-                predecessorHolderIds: await runtime.sessionRoutes.readPredecessorHolderIds(session.sessionId),
+                predecessorHolderIds: await runtime.sessionRoutes.readPredecessorHolderIds(session.sessionId, 1),
                 startedAtMs: runtime.sessionRoutes.getConnectStartMs()
             });
             // The only record is this process's own, so nothing is claimed.
@@ -191,7 +191,8 @@ test('real runtime closes the socket a newer connection claims and releases it, 
                 version: 1,
                 channel: API_V1_SESSION_ROUTE_CHANNEL,
                 sessionId: session.sessionId,
-                generationVersion: 2,
+                // Newer than any number `attachTestWebSocket` gives a socket.
+                generationVersion: Number.MAX_SAFE_INTEGER,
                 awaitedHolderIds: [fixture.input.publisherStreamId]
             });
             closedByClaim.push(native.closedWith);
@@ -201,6 +202,28 @@ test('real runtime closes the socket a newer connection claims and releases it, 
         assert.deepEqual(closedByClaim, [{ code: 1000, reason: 'connection-replaced' }, undefined]);
         assert.equal(released.length, 1);
         assert.equal(released[0]?.kind === 'session-route-release' && released[0].holderId, fixture.input.publisherStreamId);
+    }
+    finally {
+        await fixture.stop();
+    }
+});
+
+test('real runtime registers no connect once its topology delivery lease is no longer kept', async () => {
+    const fixture = await createFixture();
+    try {
+        const { runtime } = fixture;
+        const { session, connection } = await connectAccount(runtime, 'alice', fixture.releases);
+
+        await fixture.stop();
+
+        const registered = runtime.sessionRoutes.registerConnect({
+            sessionId: session.sessionId,
+            generationId: connection.generationId,
+            generationVersion: 1,
+            predecessorHolderIds: [],
+            startedAtMs: runtime.sessionRoutes.getConnectStartMs()
+        });
+        assert.deepEqual(registered, { status: 'lease-lapsed' });
     }
     finally {
         await fixture.stop();

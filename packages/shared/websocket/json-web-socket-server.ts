@@ -182,7 +182,7 @@ export class JsonWebSocketServer {
     }
 
     /** Whether the connection registered under this id is as new as this generation version, or newer. */
-    isOvertaken(id: string, generationVersion: number): boolean {
+    private isOvertaken(id: string, generationVersion: number): boolean {
         const registered = this.generationVersions.get(id);
         return registered !== undefined && generationVersion <= registered;
     }
@@ -315,6 +315,14 @@ export class JsonWebSocketServer {
 
         this.closeContext(ctx, code, reason);
         return true;
+    }
+
+    /** Closes the connection registered under this id as replaced, unless it is as new as this version, or newer. */
+    closeReplacedConnection(connectionId: string, generationVersion: number): void {
+        const ctx = this.connections.get(connectionId);
+        if (ctx !== undefined && !this.isOvertaken(connectionId, generationVersion)) {
+            this.closeContext(ctx, CONNECTION_REPLACED_CLOSE.code, CONNECTION_REPLACED_CLOSE.reason);
+        }
     }
 
     private closeContext(ctx: ConnectionContext, code?: number, reason?: string): void {

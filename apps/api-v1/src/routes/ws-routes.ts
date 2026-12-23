@@ -275,18 +275,14 @@ async function registerAuthorisedWebSocket(
     registering: RegisterSocketConnection
 ): Promise<Response> {
     const { connect, generationVersion } = registering;
-    const predecessorHolderIds = await readPredecessorHolderIds(input, connect.expected.id);
+    const refuse = async (reason: string) =>
+        await writeClosedGenerationResponse(context, input, { connect, generationVersion, reason });
+    const predecessorHolderIds = await readPredecessorHolderIds(input, connect.expected.id, generationVersion);
     if (predecessorHolderIds === undefined) {
-        return await writeClosedGenerationResponse(context, input, {
-            connect,
-            reason: 'websocket-predecessors-unread'
-        });
-    }
-    if (context.req.raw.signal.aborted) {
-        return await writeClosedGenerationResponse(context, input, { connect, reason: 'websocket-upgrade-abandoned' });
+        return await refuse('websocket-predecessors-unread');
     }
     if (!input.socketServer.isAcceptingConnections) {
-        return await writeClosedGenerationResponse(context, input, { connect, reason: 'server-shutting-down' });
+        return await refuse('server-shutting-down');
     }
     const registered = input.sessionRoutes.registerConnect({
         sessionId: connect.expected.id,
@@ -295,12 +291,19 @@ async function registerAuthorisedWebSocket(
         predecessorHolderIds,
         startedAtMs: connect.startedAtMs
     });
+    if (registered.status === 'lease-lapsed') {
+        return await refuse('server-lease-lapsed');
+    }
     if (registered.status !== 'registered') {
         const reason = registered.status === 'superseded'
             ? CONNECTION_REPLACED_CLOSE.reason
             : 'websocket-connect-too-late';
-        await writeClosedGeneration(input, { connect, reason });
+        await writeClosedGeneration(input, { connect, generationVersion, reason });
         return toInactiveGenerationResponse(context);
+    }
+    // Only now: a connect whose client went away replaced the older connections too, and a registered one claims them.
+    if (context.req.raw.signal.aborted) {
+        return await refuse('websocket-upgrade-abandoned');
     }
     return await openRegisteredWebSocket(context, input, { ...registering, claim: registered.claim });
 }
@@ -308,10 +311,11 @@ async function registerAuthorisedWebSocket(
 /** Undefined when the read failed: the connection could not tell which processes may still serve an older one. */
 async function readPredecessorHolderIds(
     input: RegisterWsRoutesInput,
-    sessionId: string
+    sessionId: string,
+    generationVersion: number
 ): Promise<readonly string[] | undefined> {
     try {
-        return await input.sessionRoutes.readPredecessorHolderIds(sessionId);
+        return await input.sessionRoutes.readPredecessorHolderIds(sessionId, generationVersion);
     }
     catch (error) {
         console.error('WebSocket predecessor holders could not be read after the connect committed', error);
@@ -350,9 +354,12 @@ async function openRegisteredWebSocket(
     }
     catch (error) {
         console.error('WebSocket upgrade failed after its connect committed', error);
-        input.sessionRoutes.closeGeneration(connect.expected.id, connect.generation.generationId);
         forgetAuthorisedWsConnection(connect.expected.id, connect.generation.generationId);
-        return await writeClosedGenerationResponse(context, input, { connect, reason: 'websocket-upgrade-failed' });
+        return await writeClosedGenerationResponse(context, input, {
+            connect,
+            generationVersion,
+            reason: 'websocket-upgrade-failed'
+        });
     }
     if (claim !== undefined) {
         input.sessionRoutes.publishClaim(claim);
@@ -363,6 +370,7 @@ async function openRegisteredWebSocket(
 
 interface ClosedGeneration {
     readonly connect: AuthorisedWsConnect;
+    readonly generationVersion: number;
     readonly reason: string;
 }
 
@@ -378,8 +386,9 @@ async function writeClosedGenerationResponse(
 /** A committed connect whose socket never registers costs its disconnect, never a lingering session. */
 async function writeClosedGeneration(
     input: RegisterWsRoutesInput,
-    { connect, reason }: ClosedGeneration
+    { connect, generationVersion, reason }: ClosedGeneration
 ): Promise<void> {
+    input.sessionRoutes.closeGeneration(connect.expected.id, connect.generation.generationId, generationVersion);
     input.socketServer.expectedConnections.release(connect.expected);
     await enqueueGenerationEnd('disconnect', async () => {
         await input.appClientInboxService.enqueueAuthorisedWsClientDisconnect(

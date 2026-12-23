@@ -20,14 +20,18 @@ export interface CreateApiV1SessionRouteHandoverInput {
     readonly database: PSqlSql;
     readonly mode: ApiV1DatabaseConfiguration['pubSub'];
     readonly notification: ApiV1DatabaseNotificationPort | null;
+    readonly isOwnLeaseValid: () => boolean;
 }
 
 export function createApiV1SessionRouteHandover(input: CreateApiV1SessionRouteHandoverInput): SessionRouteHandover {
     const nowMs = () => performance.now();
+    const cluster = createApiV1SessionRouteCluster(input);
+    // Without other processes nobody can take the session over, so a lapsed lease takes nothing from this one.
+    const isOwnLeaseValid = cluster === undefined ? () => true : input.isOwnLeaseValid;
     return new SessionRouteHandover({
-        view: new SessionRouteView({ holderId: input.holderId, nowMs }),
+        view: new SessionRouteView({ holderId: input.holderId, nowMs, isOwnLeaseValid }),
         socketServer: input.socketServer,
-        cluster: createApiV1SessionRouteCluster(input),
+        cluster,
         timers: createDefaultBackgroundTimers(),
         nowMs,
         onFailure: (error) => console.error('Session route handover failed:', error)

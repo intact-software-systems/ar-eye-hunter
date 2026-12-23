@@ -15,8 +15,7 @@ const RELEASE = {
     kind: 'session-route-release',
     sessionId: 'session-1',
     holderId: 'p1',
-    belowGenerationVersion: 8,
-    awaitedHolderIds: []
+    belowGenerationVersion: 8
 } as const;
 
 describe('session route notices', () => {
@@ -33,14 +32,19 @@ describe('session route notices', () => {
         ['another kind', { kind: 'live-ws' }],
         ['an extra field', { extra: true }],
         ['an empty session', { sessionId: '' }],
-        ['a session that is no string', { sessionId: 1 }],
-        ['holders that are no list', { awaitedHolderIds: 'p1' }],
-        ['an empty holder', { awaitedHolderIds: ['p1', ''] }],
-        ['a repeated holder', { awaitedHolderIds: ['p1', 'p1'] }]
+        ['a session that is no string', { sessionId: 1 }]
     ])('refuses %s', (_label, change) => {
         for (const notice of [CLAIM, RELEASE]) {
             expect(decodeSessionRouteNotice({ ...notice, version: 1, channel: 'c', ...change }, 'c')).toBeUndefined();
         }
+    });
+
+    it.each([
+        ['no list', 'p1'],
+        ['an empty holder', ['p1', '']],
+        ['a repeated holder', ['p1', 'p1']]
+    ])('refuses a claim whose awaited holders are %s', (_label, awaitedHolderIds) => {
+        expect(decodeSessionRouteNotice({ ...CLAIM, version: 1, channel: 'c', awaitedHolderIds }, 'c')).toBeUndefined();
     });
 
     it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, '8', null])('refuses %s as a generation version', (version) => {

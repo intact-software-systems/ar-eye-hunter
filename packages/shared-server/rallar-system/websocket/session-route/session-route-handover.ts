@@ -2,7 +2,6 @@ import { FailureBackoff } from '@shared/resilience/failure-backoff.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { startDrainableRepeating } from '@shared/resilience/timing/start-drainable-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
-import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
 import type { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import type { WsConnectionHolderLeaseReader } from '../../client-state/connection-holder/ws-connection-holder-lease.ts';
@@ -43,7 +42,7 @@ export namespace SessionRouteHandover {
 
     export interface Dependencies {
         readonly view: SessionRouteView;
-        readonly socketServer: Pick<JsonWebSocketServer, 'connections' | 'closeConnection' | 'onWebsocketCallbacksDo'>;
+        readonly socketServer: Pick<JsonWebSocketServer, 'closeReplacedConnection' | 'onWebsocketCallbacksDo'>;
         /** Absent where this process is the only one: no other can hold a socket of a session. */
         readonly cluster: Cluster | undefined;
         readonly timers: Timers;
@@ -108,7 +107,8 @@ export class SessionRouteHandover {
     }
 
     /** After the connect committed: every process that may still serve an older connection of the session. */
-    async readPredecessorHolderIds(sessionId: string): Promise<readonly string[]> {
+    async readPredecessorHolderIds(sessionId: string, generationVersion: number): Promise<readonly string[]> {
+        this.#dependencies.view.rememberCommitted(sessionId, generationVersion);
         return await this.#dependencies.cluster?.sessionHolders.readSessionHolderIds(sessionId) ?? [];
     }
 
@@ -123,14 +123,21 @@ export class SessionRouteHandover {
         this.#publishOrReport(claim);
     }
 
-    /** For a registered connect whose socket never opened: no close event will name it. */
-    closeGeneration(sessionId: string, generationId: string): void {
+    /**
+     * For a committed connect that got no socket: no close event will name it. It replaced the session's older
+     * connections all the same, so an older socket here closes, and one elsewhere at the claim of a registered connect.
+     */
+    closeGeneration(sessionId: string, generationId: string, generationVersion: number): void {
         this.#dependencies.view.closeGeneration(sessionId, generationId);
+        this.#closeReplacedConnection(sessionId, generationVersion);
     }
 
-    /** One synchronous turn, so no newer socket can take the closed one's place before the close. */
+    /**
+     * One synchronous turn: the release says that no older socket of the session is open here, so it follows the close
+     * of whichever is, known to the view or not. Where the close fails the claim stays unanswered and is repeated.
+     */
     #applyNotice(notice: SessionRouteNotice): void {
-        const { view, socketServer } = this.#dependencies;
+        const { view } = this.#dependencies;
         if (!this.#receiving) {
             return;
         }
@@ -138,17 +145,25 @@ export class SessionRouteHandover {
             view.applyRelease(notice);
             return;
         }
-        const { closeGenerationId, release } = view.applyClaim(notice);
-        const open = socketServer.connections.get(notice.sessionId);
-        if (open !== undefined && open.generationId === closeGenerationId) {
-            socketServer.closeConnection(
-                notice.sessionId,
-                CONNECTION_REPLACED_CLOSE.code,
-                CONNECTION_REPLACED_CLOSE.reason
-            );
+        if (!this.#closeReplacedConnection(notice.sessionId, notice.generationVersion)) {
+            return;
         }
+        const release = view.applyClaim(notice);
         if (release !== undefined) {
             this.#publishOrReport(release);
+        }
+    }
+
+    /** False when a socket older than the version may still be open. */
+    #closeReplacedConnection(sessionId: string, generationVersion: number): boolean {
+        const { socketServer, onFailure } = this.#dependencies;
+        try {
+            socketServer.closeReplacedConnection(sessionId, generationVersion);
+            return true;
+        }
+        catch (error) {
+            onFailure(toFailure('Replaced socket was not closed', toError(error)));
+            return false;
         }
     }
 
@@ -174,7 +189,7 @@ export class SessionRouteHandover {
      */
     async #removeLapsedHolders(cluster: SessionRouteHandover.Cluster): Promise<void> {
         const { view, nowMs } = this.#dependencies;
-        const holderIds = view.getAwaitedHolderIds();
+        const holderIds = [...new Set(view.getUnansweredClaims().flatMap((claim) => claim.awaitedHolderIds))];
         if (holderIds.length === 0 || nowMs() < this.#nextLeaseReadAtMs) {
             return;
         }

@@ -15,10 +15,13 @@ test('only PostgreSQL pub/sub joins this process to others: any other mode reads
             socketServer: new JsonWebSocketServer(),
             database: UNREAD_DATABASE,
             mode,
-            notification: port
+            notification: port,
+            isOwnLeaseValid: () => false
         });
         const stop = handover.start();
-        assert.deepEqual(await handover.readPredecessorHolderIds('session'), []);
+        assert.deepEqual(await handover.readPredecessorHolderIds('session', 1), []);
+        // No other process can take the session over, so the lapsed lease refuses nothing.
+        assert.deepEqual(handover.registerConnect(CONNECT), { status: 'registered', claim: undefined });
         await stop();
         assert.deepEqual(port.listened, []);
     }
@@ -29,14 +32,25 @@ test('PostgreSQL pub/sub listens on the session route channel and requires the n
         holderId: 'holder',
         socketServer: new JsonWebSocketServer(),
         database: UNREAD_DATABASE,
-        mode: 'postgres'
+        mode: 'postgres',
+        isOwnLeaseValid: () => false
     } as const;
     const port = new RecordingNotificationPort();
-    const stop = createApiV1SessionRouteHandover({ ...input, notification: port }).start();
+    const handover = createApiV1SessionRouteHandover({ ...input, notification: port });
+    const stop = handover.start();
+    assert.deepEqual(handover.registerConnect(CONNECT), { status: 'lease-lapsed' });
     await stop();
     assert.deepEqual(port.listened, ['ws-session-route']);
     assert.throws(() => createApiV1SessionRouteHandover({ ...input, notification: null }), TypeError);
 });
+
+const CONNECT = {
+    sessionId: 'session',
+    generationId: 'generation',
+    generationVersion: 1,
+    predecessorHolderIds: [],
+    startedAtMs: Number.MAX_SAFE_INTEGER
+};
 
 const UNREAD_DATABASE = new Proxy({} as PSqlSql, {
     get: () => {

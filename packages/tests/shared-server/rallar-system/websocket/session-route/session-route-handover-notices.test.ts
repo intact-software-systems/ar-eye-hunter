@@ -60,13 +60,14 @@ class TestProcess {
     readonly handover: SessionRouteHandover;
     readonly failures: Error[] = [];
     readonly stop: () => Promise<void>;
+    isOwnLeaseValid = true;
     receive: ((notice: SessionRouteWireNotice) => void) | undefined;
 
     constructor(cluster: TestCluster, holderId: string) {
         this.cluster = cluster;
         this.holderId = holderId;
         const nowMs = () => cluster.timers.nowMs();
-        this.view = new SessionRouteView({ holderId, nowMs });
+        this.view = new SessionRouteView({ holderId, nowMs, isOwnLeaseValid: () => this.isOwnLeaseValid });
         this.handover = new SessionRouteHandover({
             view: this.view,
             socketServer: this.socketServer,
@@ -99,22 +100,32 @@ class TestProcess {
 
     /** What the upgrade route does once the connect committed. */
     async connect(generationVersion: number, sessionId = SESSION): Promise<TestWebSocket | undefined> {
-        const startedAtMs = this.handover.getConnectStartMs();
-        const holderIds = this.cluster.holderIdsBySession.get(sessionId) ?? new Set();
-        this.cluster.holderIdsBySession.set(sessionId, holderIds.add(this.holderId));
-        const predecessorHolderIds = await this.handover.readPredecessorHolderIds(sessionId);
-        const generationId = `g${generationVersion}`;
-        const registered = this.handover.registerConnect({ sessionId, generationId, generationVersion, predecessorHolderIds, startedAtMs });
+        const registered = await this.register(generationVersion, sessionId);
         if (registered.status !== 'registered') {
             return undefined;
         }
         const socket = new TestWebSocket('ws://session');
         socket.open();
-        this.socketServer.registerConnection(new ConnectionContext({ id: sessionId, socket, generationId }), generationVersion);
+        const context = new ConnectionContext({ id: sessionId, socket, generationId: `g${generationVersion}` });
+        this.socketServer.registerConnection(context, generationVersion);
         if (registered.claim) {
             this.handover.publishClaim(registered.claim);
         }
         return socket;
+    }
+
+    async connectAndFailUpgrade(generationVersion: number): Promise<void> {
+        await this.register(generationVersion, SESSION);
+        this.handover.closeGeneration(SESSION, `g${generationVersion}`, generationVersion);
+    }
+
+    async register(generationVersion: number, sessionId: string): Promise<SessionRouteView.ConnectResult> {
+        const startedAtMs = this.handover.getConnectStartMs();
+        const holderIds = this.cluster.holderIdsBySession.get(sessionId) ?? new Set();
+        this.cluster.holderIdsBySession.set(sessionId, holderIds.add(this.holderId));
+        const predecessorHolderIds = await this.handover.readPredecessorHolderIds(sessionId, generationVersion);
+        const generationId = `g${generationVersion}`;
+        return this.handover.registerConnect({ sessionId, generationId, generationVersion, predecessorHolderIds, startedAtMs });
     }
 
     route(generationVersion: number): SessionRouteView.Route {
@@ -242,29 +253,101 @@ describe('SessionRouteHandover', () => {
         expect(await a.connect(1)).toBeUndefined();
     });
 
-    it('asks again only for what is unanswered: a socket that closes stops its claim', async () => {
+    it('goes on claiming after its socket closed, until the older socket elsewhere is closed too', async () => {
         const { cluster, a, b } = createProcesses();
-        await a.connect(1);
+        const older = await a.connect(1);
         await b.connect(2);
         await settle();
-        const context = b.socketServer.connections.get(SESSION)!;
-        b.socketServer.dispatchConnectionClose(context, 1001, 'gone');
+        cluster.notices.length = 0;
+        b.socketServer.dispatchConnectionClose(b.socketServer.connections.get(SESSION)!, 1001, 'gone');
 
-        await cluster.timers.advance(20_000);
+        await cluster.timers.advance(1_000);
+        await cluster.deliverAll();
 
-        expect(cluster.published).toHaveLength(1);
-        expect(b.route(2)).toBe('elsewhere');
+        expect(older?.closedWith).toEqual(REPLACED);
+        expect([a.route(1), b.route(2)]).toEqual(['elsewhere', 'elsewhere']);
+        await cluster.timers.advance(60_000);
+        expect(cluster.notices).toEqual([]);
     });
 
-    it('publishes nothing for a connect whose socket never opened', async () => {
-        const { cluster, b } = createProcesses();
-        b.handover.registerConnect({ sessionId: SESSION, generationId: 'g2', generationVersion: 2, predecessorHolderIds: ['a'], startedAtMs: 1_000 });
-        b.handover.closeGeneration(SESSION, 'g2');
+    it('claims for a committed connect whose socket never opened: it replaced the older one all the same', async () => {
+        const { cluster, a, b } = createProcesses();
+        const older = await a.connect(1);
+        await b.connectAndFailUpgrade(2);
 
-        await cluster.timers.advance(20_000);
+        await cluster.timers.advance(1_000);
+        await cluster.deliverAll();
 
-        expect(cluster.published).toEqual([]);
-        expect(cluster.leaseReads).toEqual([]);
+        expect(older?.closedWith).toEqual(REPLACED);
+        expect(b.view.getUnansweredClaims()).toEqual([]);
+    });
+
+    it('closes its own older socket when the connect that replaced it got none', async () => {
+        const { a } = createProcesses();
+        const older = await a.connect(1);
+
+        await a.connectAndFailUpgrade(2);
+
+        expect(older?.closedWith).toEqual(REPLACED);
+        expect(a.route(1)).toBe('elsewhere');
+    });
+
+    it('releases only once its older socket is closed: a close that throws is reported and tried again', async () => {
+        const { cluster, a, b } = createProcesses();
+        const older = await a.connect(1);
+        const close = older!.close.bind(older);
+        older!.close = () => {
+            throw new Error('close refused');
+        };
+        await b.connect(2);
+        await cluster.deliverAll();
+        expect(b.route(2)).toBe('uncertain');
+        expect(a.failures.map((failure) => failure.message)).toEqual(['Replaced socket was not closed']);
+
+        older!.close = close;
+        await cluster.timers.advance(1_000);
+        await cluster.deliverAll();
+
+        expect(older?.closedWith).toEqual(REPLACED);
+        expect(b.route(2)).toBe('here');
+    });
+
+    it('closes an older socket its view no longer knows before it releases', async () => {
+        const { cluster, a, b } = createProcesses();
+        const older = await a.connect(1);
+        await a.register(2, SESSION);
+        a.view.closeGeneration(SESSION, 'g2');
+
+        await b.connect(3);
+        await cluster.deliverAll();
+
+        expect(older?.closedWith).toEqual(REPLACED);
+        expect(b.route(3)).toBe('here');
+    });
+
+    it('answers no older claim from the moment it reads its predecessors, before the connect registers', async () => {
+        const { cluster, a, b } = createProcesses();
+        const reading = b.handover.readPredecessorHolderIds(SESSION, 2);
+        cluster.holderIdsBySession.set(SESSION, new Set(['b']));
+        await a.connect(1);
+        await cluster.deliverAll();
+
+        expect(a.route(1)).toBe('uncertain');
+        expect(await reading).toEqual([]);
+        expect(cluster.published.filter(({ notice }) => notice.kind === 'session-route-release')).toEqual([]);
+    });
+
+    it('closes its older socket for a claim after its own lease ran out, and releases nothing', async () => {
+        const { cluster, a, b } = createProcesses();
+        const older = await a.connect(1);
+        a.isOwnLeaseValid = false;
+
+        await b.connect(2);
+        await cluster.deliverAll();
+
+        expect(older?.closedWith).toEqual(REPLACED);
+        expect(cluster.published.map(({ notice }) => notice.kind)).toEqual(['session-route-claim']);
+        expect(b.route(2)).toBe('uncertain');
     });
 
     it.each(['lapsed', 'absent'] as const)('serves the session once the awaited process\'s lease reads %s', async (state) => {
@@ -343,6 +426,27 @@ describe('SessionRouteHandover', () => {
         expect(b.route(2)).toBe('uncertain');
     });
 
+    it('publishes no further claim once its stop began', async () => {
+        const { cluster, b } = createProcesses();
+        for (const sessionId of ['session-1', 'session-2']) {
+            cluster.holderIdsBySession.set(sessionId, new Set(['a']));
+            await b.connect(2, sessionId);
+        }
+        await settle();
+        cluster.published.length = 0;
+        let stopped: Promise<void> | undefined;
+        const publish = cluster.publish.bind(cluster);
+        cluster.publish = async (notice) => {
+            stopped = b.stop();
+            await publish(notice);
+        };
+
+        await cluster.timers.advance(1_000);
+        await stopped;
+
+        expect(cluster.published).toHaveLength(1);
+    });
+
     it('publishes, reads and answers nothing after its stop', async () => {
         const { cluster, a, b } = createProcesses();
         await a.connect(1);
@@ -360,7 +464,7 @@ describe('SessionRouteHandover', () => {
     });
 
     it('serves every connection at once where this process is the only one', async () => {
-        const view = new SessionRouteView({ holderId: 'only', nowMs: () => 0 });
+        const view = new SessionRouteView({ holderId: 'only', nowMs: () => 0, isOwnLeaseValid: () => true });
         const socketServer = new JsonWebSocketServer();
         const timers = createManualTimers(0);
         const handover = new SessionRouteHandover({
@@ -375,7 +479,7 @@ describe('SessionRouteHandover', () => {
         });
         const stop = handover.start();
 
-        expect(await handover.readPredecessorHolderIds(SESSION)).toEqual([]);
+        expect(await handover.readPredecessorHolderIds(SESSION, 1)).toEqual([]);
         expect(handover.registerConnect({ sessionId: SESSION, generationId: 'g1', generationVersion: 1, predecessorHolderIds: [], startedAtMs: 0 }))
             .toEqual({ status: 'registered', claim: undefined });
         expect(view.resolveRoute(SESSION, 'g1')).toBe('here');

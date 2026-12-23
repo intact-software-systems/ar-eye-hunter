@@ -10,15 +10,7 @@ import {
 import { MAX_LIVE_WS_NOTICE_BYTES } from '../../queue-pubsub/live-ws-notice.ts';
 
 const CLAIM_KEYS = ['kind', 'version', 'channel', 'sessionId', 'generationVersion', 'awaitedHolderIds'];
-const RELEASE_KEYS = [
-    'kind',
-    'version',
-    'channel',
-    'sessionId',
-    'holderId',
-    'belowGenerationVersion',
-    'awaitedHolderIds'
-];
+const RELEASE_KEYS = ['kind', 'version', 'channel', 'sessionId', 'holderId', 'belowGenerationVersion'];
 
 /** A session's newer connection: every process stops its older ones, and each awaited holder answers with a release. */
 export interface SessionRouteClaim {
@@ -34,8 +26,6 @@ export interface SessionRouteRelease {
     readonly sessionId: string;
     readonly holderId: string;
     readonly belowGenerationVersion: number;
-    /** Holders of still older connections that the releasing process was itself awaiting. */
-    readonly awaitedHolderIds: readonly string[];
 }
 
 export type SessionRouteNotice = SessionRouteClaim | SessionRouteRelease;
@@ -76,13 +66,14 @@ export function decodeSessionRouteNotice(value: unknown, expectedChannel: string
 }
 
 function toSessionRouteNotice(wire: JsonWireObject): SessionRouteNotice | undefined {
-    const { sessionId, awaitedHolderIds } = wire;
-    if (!isNonEmptyNoticeWireString(sessionId) || !isHolderIds(awaitedHolderIds)) {
+    const { sessionId } = wire;
+    if (!isNonEmptyNoticeWireString(sessionId)) {
         return undefined;
     }
     if (wire.kind === 'session-route-claim') {
-        const { generationVersion } = wire;
-        return hasExactNoticeWireKeys(wire, CLAIM_KEYS) && isGenerationVersion(generationVersion)
+        const { generationVersion, awaitedHolderIds } = wire;
+        return hasExactNoticeWireKeys(wire, CLAIM_KEYS) && isGenerationVersion(generationVersion) &&
+                isHolderIds(awaitedHolderIds)
             ? { kind: wire.kind, sessionId, generationVersion, awaitedHolderIds }
             : undefined;
     }
@@ -90,7 +81,7 @@ function toSessionRouteNotice(wire: JsonWireObject): SessionRouteNotice | undefi
         const { holderId, belowGenerationVersion } = wire;
         return hasExactNoticeWireKeys(wire, RELEASE_KEYS) && isNonEmptyNoticeWireString(holderId) &&
                 isGenerationVersion(belowGenerationVersion)
-            ? { kind: wire.kind, sessionId, holderId, belowGenerationVersion, awaitedHolderIds }
+            ? { kind: wire.kind, sessionId, holderId, belowGenerationVersion }
             : undefined;
     }
     return undefined;

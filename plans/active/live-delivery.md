@@ -190,7 +190,8 @@ receipt and fan-out. Keep a cheap final local generation and eligibility check a
    newer connection. The new owner activates only after that acknowledgement or safe expiry.
    Built: the connect claims the session from every other process that holds a record of it, not only
    from the direct predecessor; the predecessor closes that socket and then answers; an unanswered
-   claim is repeated with a growing delay until the lease lapses. The details stand in
+   claim is repeated with a growing delay until the lease lapses, also after the new connection
+   closed. A process past its own lease deadline serves and answers nothing. The details stand in
    [WebSocket connection holders](../../packages/shared-server/docs/persistence-and-replay.md#handover-between-api-processes).
    Not built yet: the relay and the receiver do not consult the route, so a signal sent while it is
    uncertain is still delivered as before.

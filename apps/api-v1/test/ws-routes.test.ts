@@ -11,11 +11,12 @@ import {
 } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
 import type { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
 import type { SessionRouteWireNotice } from '@shared-server/rallar-system/websocket/session-route/session-route-notice.ts';
-import type { SessionRouteView } from '@shared-server/rallar-system/websocket/session-route/session-route-view.ts';
+import { SESSION_ROUTE_RETENTION_MS, type SessionRouteView } from '@shared-server/rallar-system/websocket/session-route/session-route-view.ts';
 import { toResourceEntryWithKey } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import { TestWebSocket } from '../../../packages/tests/shared/websocket/test-web-socket.ts';
 import { registerWsRoutes, toAuthorisedWsClientInput, type RegisterWsRoutesInput } from '../src/routes/ws-routes.ts';
 import {
     hasAuthorisedWsCloseFacts,
@@ -331,9 +332,14 @@ test('a written connect claims its session from the process that still holds an 
 
     assert.equal(response.status, 101);
     assert.deepEqual(publishedAtUpgrade, [0]);
-    assert.deepEqual(other.published.map((notice) => [notice.kind, notice.sessionId, notice.awaitedHolderIds]), [
-        ['session-route-claim', 'session-1', [OTHER_HOLDER_ID]]
-    ]);
+    assert.deepEqual(other.published, [{
+        kind: 'session-route-claim',
+        version: 1,
+        channel: 'ws-session-route',
+        sessionId: 'session-1',
+        generationVersion: 1,
+        awaitedHolderIds: [OTHER_HOLDER_ID]
+    }]);
 });
 
 test('a written connect whose predecessors cannot be read upgrades nothing, claims nothing and is disconnected', async () => {
@@ -384,22 +390,75 @@ test('a written connect claimed by a newer connection elsewhere before it regist
     assert.deepEqual(route.ends.map((end) => end.reason), ['connection-replaced']);
 });
 
-test('a registered connect whose upgrade failed leaves no claim to repeat: no close event will end it', async () => {
+test.each<[reason: string, abortsFirst: boolean]>([
+    ['websocket-upgrade-failed', false],
+    ['websocket-upgrade-abandoned', true]
+])('a committed connect that gets no socket closes the older one here and goes on claiming the one elsewhere: %s', async (reason, abortsFirst) => {
+    const other = createOtherProcess(async () => [OTHER_HOLDER_ID]);
+    const client = new AbortController();
+    const older = new TestWebSocket('ws://older');
+    older.open();
+    const route = createConnectRouteApp({
+        writeConnect: (connect, socketServer) => {
+            socketServer.registerConnection(new ConnectionContext({ id: 'session-1', socket: older }), 0);
+            if (abortsFirst) {
+                client.abort();
+            }
+            return toWrittenConnect(connect);
+        },
+        upgrade: () => Promise.reject(new TypeError('client went away before the upgrade')),
+        cluster: other.cluster
+    });
+
+    const response = await route.app.request(
+        new Request('http://localhost/api/ws/session-1?ticket=ticket-1', { headers: { upgrade: 'websocket' }, signal: client.signal })
+    );
+
+    assert.equal(response.status, 500);
+    assert.deepEqual(route.ends.map((end) => end.reason), [reason]);
+    assert.deepEqual(older.closedWith, { code: 1000, reason: 'connection-replaced' });
+    assert.deepEqual(route.view.getUnansweredClaims().map((claim) => claim.awaitedHolderIds), [[OTHER_HOLDER_ID]]);
+    assert.deepEqual(other.published, []);
+});
+
+test('a written connect whose process no longer holds its lease registers no socket and is disconnected', async () => {
     const other = createOtherProcess(async () => [OTHER_HOLDER_ID]);
     const route = createConnectRouteApp({
         writeConnect: toWrittenConnect,
-        upgrade: (_context, _events, { view }) => {
-            assert.equal(view.getUnansweredClaims().length, 1);
-            throw new TypeError('client went away before the upgrade');
-        },
-        cluster: other.cluster
+        upgrade: () => Promise.reject(new Error('A process without its lease must not upgrade')),
+        cluster: other.cluster,
+        isOwnLeaseValid: () => false
     });
 
     const response = await route.app.request('http://localhost/api/ws/session-1?ticket=ticket-1', { headers: { upgrade: 'websocket' } });
 
     assert.equal(response.status, 500);
-    assert.deepEqual(route.view.getUnansweredClaims(), []);
-    assert.deepEqual(other.published, []);
+    assert.deepEqual(route.upgrades, []);
+    assert.deepEqual(route.ends.map((end) => end.reason), ['server-lease-lapsed']);
+});
+
+test('a written connect that took longer than the retention is answered 409 and disconnected', async () => {
+    let elapsedMs = 0;
+    const now = performance.now.bind(performance);
+    const clock = spyOn(performance, 'now').mockImplementation(() => now() + elapsedMs);
+    try {
+        const route = createConnectRouteApp({
+            writeConnect: (connect) => {
+                elapsedMs = SESSION_ROUTE_RETENTION_MS;
+                return toWrittenConnect(connect);
+            },
+            upgrade: () => Promise.reject(new Error('A connect that is too late must not upgrade'))
+        });
+
+        const response = await route.app.request('http://localhost/api/ws/session-1?ticket=ticket-1', { headers: { upgrade: 'websocket' } });
+
+        assert.equal(response.status, 409);
+        assert.deepEqual(route.upgrades, []);
+        assert.deepEqual(route.ends.map((end) => end.reason), ['websocket-connect-too-late']);
+    }
+    finally {
+        clock.mockRestore();
+    }
 });
 
 test('the socket registers inside the upgrade call, so no claim can arrive between the two', async () => {
@@ -549,6 +608,7 @@ interface ConnectRouteInput {
     readonly refusesEnds?: boolean;
     /** The other processes; absent where the route's process is the only one. */
     readonly cluster?: SessionRouteHandover.Cluster;
+    readonly isOwnLeaseValid?: () => boolean;
 }
 
 interface OtherProcess {
@@ -556,8 +616,10 @@ interface OtherProcess {
     readonly published: SessionRouteWireNotice[];
 }
 
-/** A cluster in which another process has a holder record of every session. */
-/** `notify` sends the route's process one notice, as the database's channel does. */
+/**
+ * A cluster in which another process answers who holds a record of the session. `notify` sends the route's process one
+ * notice, as the database's channel does.
+ */
 function createOtherProcess(
     readSessionHolderIds: (notify: (notice: SessionRouteWireNotice) => void) => Promise<readonly string[]>
 ): OtherProcess {
@@ -582,9 +644,9 @@ function createOtherProcess(
     };
 }
 
-function createConnectRouteApp({ writeConnect, upgrade, refusesEnds = false, cluster }: ConnectRouteInput): WrittenConnectRoute {
+function createConnectRouteApp({ writeConnect, upgrade, refusesEnds = false, cluster, isOwnLeaseValid }: ConnectRouteInput): WrittenConnectRoute {
     const socketServer = new JsonWebSocketServer();
-    const { view, sessionRoutes } = createTestSessionRouteHandover(socketServer, cluster);
+    const { view, sessionRoutes } = createTestSessionRouteHandover(socketServer, cluster, isOwnLeaseValid);
     const route: WrittenConnectRoute = { socketServer, view, app: createTracedApiTestApp(), enqueued: [], upgrades: [], ends: [] };
     const recordEnd = (end: GenerationEnd): void => {
         if (refusesEnds) {

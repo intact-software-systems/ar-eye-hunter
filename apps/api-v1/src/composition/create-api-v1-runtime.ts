@@ -328,7 +328,8 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
         socketServer: mutation.webSocketServer,
         database: input.database,
         mode: input.databasePubSubMode,
-        notification: input.databaseNotification
+        notification: input.databaseNotification,
+        isOwnLeaseValid: () => services.rtcTopology.hasValidLease()
     });
     input.backgroundTasks.register(sessionRoutes.start());
     startSessionDeadlines({ appInbox, runtime, mutation, input });
