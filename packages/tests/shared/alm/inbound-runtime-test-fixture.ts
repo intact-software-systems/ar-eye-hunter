@@ -546,6 +546,8 @@ export interface InboundTestMessageInput {
     readonly durability?: ALDurabilityAlgo;
     /** Absent mints a fresh trace, as a sender with no earlier operation does. */
     readonly traceId?: string;
+    /** Absent gives the message a 60 s deadline. */
+    readonly ttlMs?: number;
 }
 
 export function createInboundTestMessage(input: InboundTestMessageInput): ALMessage {
@@ -557,7 +559,7 @@ export function createInboundTestMessage(input: InboundTestMessageInput): ALMess
             toPeerId: INBOUND_TEST_SELF_PEER_ID,
             typeId: 'chat.private-text.v1',
             resource: { text: input.msgId },
-            options: { ttlMs: 60_000, qos: toInboundTestQos(input), traceId: input.traceId }
+            options: { ttlMs: input.ttlMs ?? 60_000, qos: toInboundTestQos(input), traceId: input.traceId }
         }
     );
     return {

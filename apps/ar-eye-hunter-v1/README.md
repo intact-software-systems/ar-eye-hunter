@@ -30,7 +30,8 @@ platform does not repair (D1158):
   attempt fails, the player is asked.
 - Another visible tab took the connection. The page leaves its arena, closes the
   operations panels, whose own reads would connect it again, and shows
-  `arena-ui/arena-disconnection-notice.tsx` until its player presses Reconnect.
+  shared-react's `disconnection/tab-disconnection-notice.tsx` until its player
+  presses Reconnect.
   It never reconnects by itself, so two visible tabs do not take the connection
   from each other in turns.
 

@@ -23,6 +23,22 @@ and it has no status list.
 - Rallar CRDT has no snapshot cadence under `packages/shared-web/browser/crdt/`;
   whether a document should take snapshots on a cadence is a design question
   of its own. Outside ALM.
+- The server rolls out only on a `main` push that
+  `scripts/hosted-rallar/distributed-validation-risk/distributed-validation-risk.mjs`
+  selects for distributed validation. A push it skips ends green and leaves the
+  server on the older commit until the next selected push. The push of #1261
+  was skipped on 2026-12-23, and its server change went out with the next one.
+  By reading the rule and running it on the tracked files, not selected:
+  - in `packages/shared-server/rallar-system`: `crdt`, `auth`, `client-state`,
+    `app-inbox`, `app-outbox`, nearly all of `group-state`, and most of
+    `websocket`; also `app-data`, `queuebox` and `runtime-state` beside it;
+  - in `packages/shared`: `alm`, `al-contracts`, `queuebox`, `resilience`;
+  - in `apps/api-v1`: `src/composition`, `src/configuration`, `src/crdt`,
+    `src/db`, `src/group-state`, `src/main.ts` and `prisma/`.
+
+  The entries `websocket/router` and `websocket/targets` never match: they are
+  compared with a file's name, which holds no folder. Open: whether a rollout
+  should depend on the test selection at all.
 - One group-formation acceptance scenario remains unpinned in
   `docs/rallar-group-formation-architecture.md`: `pacing-sweep`, which needs a
   headless parallelism sweep over `maxConcurrentEdgeSetups`.
@@ -1462,6 +1478,15 @@ and it has no status list.
   runs. Read from the code, not run; on `main` before the C2-a reclaim, which
   handles only its own `schema-mismatch` reset this way. It needs a red test
   before any change.
+- AR Eye Hunter: an arena link opened while a leave is in flight joins at once,
+  and when the leave lands last the player is left outside with no message.
+  Page and server agree, so no wrong state is shown. Five browser runs on the
+  real server on 2026-12-23, a guest leaving and entering the same arena: with
+  the leave held until the join was committed (2 runs) the guest ended outside;
+  with nothing held (3 runs) the leave was done before the join and the guest
+  was inside. A leave took 1.3 to 1.8 s, which is the window; opening a link
+  within it without holding the leave was not tried. Follow-up: the rule Relic
+  Hunters has (D1171), the entry waits for the leave.
 - The browser's capture fence after missing storage holds on an incidental
   pause, not on anything awaited. In
   `packages/tests/shared-web/connection/browser-rtc-capture-acquisition.test.ts`
