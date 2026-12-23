@@ -2,6 +2,7 @@ import { expect, type Browser, type Page } from '@playwright/test';
 import { assertIdleViewReads } from './assert-idle-view-reads.ts';
 import { localStartInput } from './local-start-input.ts';
 import {
+    clickArenaCanvas,
     openArenaOperations,
     prepareRoomPlayers,
     signInRoomPlayer,
@@ -122,11 +123,10 @@ export async function scheduledSessionPlayJourney(host: Page, guest: Page, game:
         const canvas = guest.getByLabel('AR Eye Hunter gameplay canvas');
         await expect(canvas).toHaveAttribute('data-arena-avatar-count', /^[1-9]\d*$/, { timeout: 20_000 });
         const shotsBefore = Number(await canvas.getAttribute('data-arena-shot-sequence'));
-        await canvas.click({ position: { x: 400, y: 200 } });
+        await clickArenaCanvas(canvas, { x: 400, y: 200 });
         await expect.poll(async () => Number(await canvas.getAttribute('data-arena-shot-sequence'))).toBeGreaterThan(
             shotsBefore
         );
-        await guest.keyboard.press('Escape');
     }
 }
 

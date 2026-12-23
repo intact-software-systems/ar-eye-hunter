@@ -147,6 +147,100 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rec
         expect(await readStoredRecipients(scope, opening)).toEqual([]);
     }, 60_000);
 
+    // Pins what one `open` costs and that it is one transaction: the head and the work slot in two autocommit reads,
+    // the head's insert and the `AL_RECEIPT_DEADLINE` work row's insert in one transaction, then the prefix read of the
+    // confirmations; seven round trips with BEGIN and COMMIT, whatever the number of recipients. A change that adds a
+    // statement or a transaction to every `open`, or moves a write out of the transaction, shows here.
+    it('opens a head in one transaction and a pinned number of round trips', async () => {
+        const scope = await createScope();
+        const { record, log } = scope.recorded;
+
+        const opened = await record.open(toOpening(scope, ['r1', 'r2', 'r3']));
+
+        expect(opened.right?.head.phase).toBe('open');
+        expect(log.transactions).toBe(1);
+        expect(log.statements.map(toRecordedPostgresStatementShape)).toEqual([
+            { verb: 'select', transaction: null },
+            { verb: 'select', transaction: null },
+            { verb: 'insert', transaction: 1 },
+            { verb: 'insert', transaction: 1 },
+            { verb: 'select', transaction: null }
+        ]);
+        expect(log.statements.filter(({ transaction }) => transaction !== null).map(({ rowCount }) => rowCount))
+            .toEqual([1, 1]);
+    }, 60_000);
+
+    // The first guard: an `open` that found no head while another's was written but uncommitted waits on the head's row
+    // and inserts nothing, so it adds no second deadline row; an `open` after that reads the head and opens no
+    // transaction that writes.
+    it('writes nothing for an open that loses to another open, or that finds a head', async () => {
+        const scope = await createScope();
+        const opening = toOpening(scope, ['r1']);
+        const { record, log } = scope.recorded;
+
+        const race = await racePastHeldCommit({
+            hold: scope.held.hold,
+            startHeld: () => scope.held.record.open(opening),
+            startRaced: () => record.open(opening),
+            blockedAfterMs: BLOCKED_AFTER_MS
+        });
+
+        expect(race.raced).toBe('blocked');
+        expect(race.heldResult.right?.head.phase).toBe('open');
+        expect(race.racedResult.left).toEqual({ kind: 'conflict' });
+        const written = log.statements.filter(({ transaction }) => transaction !== null);
+        expect(written.map(toRecordedPostgresStatementShape)).toEqual([{ verb: 'insert', transaction: 1 }]);
+        expect(written.map(({ rowCount }) => rowCount)).toEqual([0]);
+        log.statements.splice(0);
+
+        expect((await record.open(opening)).left).toEqual({ kind: 'conflict' });
+
+        expect(log.statements.map(toRecordedPostgresStatementShape)).toEqual([{ verb: 'select', transaction: null }]);
+    }, 60_000);
+
+    // The server's own record of a recipient it did not send to is the same write as an ACK's, at the same cost.
+    it('counts the server\'s not-sent record that finds its head in a pinned number of round trips', async () => {
+        const scope = await createScope();
+        const opening = toOpening(scope, ['r1', 'r2', 'r3']);
+        expect((await scope.instances[0].record.open(opening)).right).toBeDefined();
+        const { record, log } = scope.recorded;
+        log.statements.splice(0);
+        log.transactions = 0;
+
+        const counted = await record.count({ ...opening, recipientPeerId: 'r1', kind: 'not-sent' });
+
+        expect(counted.right?.view.tally.outsideAudienceRecipientPeerIds).toEqual(['r1']);
+        expect(log.transactions).toBe(1);
+        expect(log.statements.map(toRecordedPostgresStatementShape)).toEqual([
+            { verb: 'select', transaction: null },
+            { verb: 'insert', transaction: 1 },
+            { verb: 'select', transaction: null }
+        ]);
+    }, 60_000);
+
+    // Neither write waits for the other, so the head can open and read its confirmations while a count written ahead of
+    // it is uncommitted: the open cannot see that count, and the count must then find the head and read itself in it.
+    it('counts a not-sent record that is written ahead and commits after the head opens', async () => {
+        const scope = await createScope();
+        const opening = toOpening(scope, ['r1', 'r2']);
+        const [a, b] = scope.instances;
+        expect((await a.record.countAhead({ ...opening, recipientPeerId: 'r1', kind: 'confirmed' })).right).toEqual({ disposition: 'ahead' });
+
+        const race = await racePastHeldCommit({
+            hold: scope.held.hold,
+            startHeld: () => scope.held.record.countAhead({ ...opening, recipientPeerId: 'r2', kind: 'not-sent' }),
+            startRaced: () => b.record.open(opening),
+            blockedAfterMs: BLOCKED_AFTER_MS
+        });
+
+        expect(race.raced).toBe('finished');
+        expect(race.racedResult.right?.tally).toEqual({ confirmedRecipientPeerIds: ['r1'], outsideAudienceRecipientPeerIds: [], complete: false });
+        expect(race.heldResult.right).toMatchObject({
+            disposition: 'counted',
+            view: { head: { phase: 'open' }, tally: { confirmedRecipientPeerIds: ['r1'], outsideAudienceRecipientPeerIds: ['r2'], complete: true } }
+        });
+    }, 60_000);
+
     // Pins what one ACK costs when its head is open and it does not complete the set, the common case: the head and
     // the confirmation key in one autocommit read, the insert in one transaction, the prefix read for the tally; five
     // round trips with BEGIN and COMMIT. A change that adds a statement or a transaction to every ACK shows here.

@@ -56,11 +56,24 @@
   },
   {
     "paths": [
-      "tests/playwright/grumpy-town"
+      "tests/playwright/grumpy-town/camera-pinch.spec.ts",
+      "tests/playwright/grumpy-town/guest-capacity.spec.ts",
+      "tests/playwright/grumpy-town/guest-diagnostics.spec.ts",
+      "tests/playwright/grumpy-town/online-build-mismatch.spec.ts",
+      "tests/playwright/grumpy-town/online-local-continuity.spec.ts",
+      "tests/playwright/grumpy-town/online-match.spec.ts",
+      "tests/playwright/grumpy-town/online-responsiveness.spec.ts",
+      "tests/playwright/grumpy-town/online-round.spec.ts",
+      "tests/playwright/grumpy-town/online.spec.ts",
+      "tests/playwright/grumpy-town/practice.spec.ts",
+      "tests/playwright/grumpy-town/temporary-room.spec.ts",
+      "tests/playwright/grumpy-town/town-crackdown.spec.ts",
+      "tests/playwright/grumpy-town/town-spectacles.spec.ts",
+      "tests/playwright/grumpy-town/webkit-pinch.spec.ts"
     ],
     "owner": "Knut-Helge Vik",
     "command": "npx playwright test --config apps/grumpy-town/playwright.config.ts",
-    "reason": "Local Babylon gameplay, Rallar social entry, shared rounds and recovery trials. Run these visible-control journeys against the isolated local Rallar server while the game is under evaluation; the current CI game lanes do not select Grumpy Town."
+    "reason": "Local Babylon gameplay, Rallar social entry, shared rounds and recovery trials. The grumpy-town game lane selects the five shared-round files (D1143) and observes two more (D1211). These stay manual: some have failing cases that are not explained yet, and the rest play no started round with a second player."
   },
   {
     "paths": [

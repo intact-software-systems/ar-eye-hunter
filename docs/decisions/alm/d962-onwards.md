@@ -2242,7 +2242,7 @@ Record, verbatim from the source:
 ### D1033
 
 - Date: 2026-11-28
-- Status: In force
+- Status: In force; amended by D1214
 - Question: Does the confirmation-row exception cover all three paths: an ACK, a recipient's
   outside-audience NACK of a server publication, and the server's own `not-sent` record?
 - Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-receipt-record/confirmation-row`.
@@ -2323,7 +2323,7 @@ Record, verbatim from the source:
 ### D1037
 
 - Date: 2026-11-29
-- Status: In force
+- Status: In force; amended by D1214
 - Question: The two confirmation writes entered by a notice from another instance or by a socket
   opening are incoming: are they covered by the confirmation-row exception?
 - Options: as asked, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md), entry `alm-receipt-record/confirmation-row`.
@@ -7788,6 +7788,84 @@ option texts were the drafted options with their costs. The shortened wording sh
   3. "Gaps and confirmations": "The plan's full version. Fewest messages (unit level: 5, about 8 kB). Three more decisions for you: relays lose 'Fix at the relay', a preview receipt kind must be refused, and when a sender hears of a delivery."
   4. "No report; ask once per gap": "No wire change. A page stops asking again for every message held behind a gap (what closed #1172 did). Loses the repeat that covers a lost first ask. Unit level: 26 messages, about 31 kB. Changes nothing for Relic on the shipped WebSocket path."
 
+### D1177
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1165 (a hidden page is not brought back), which this entry keeps as it is.
+- Question: "When a page is in two rooms and its connection drops, only the room it entered last comes
+  back. What should Rallar do? In 2 of 2 runs with real browsers and PostgreSQL, the page never asked
+  to return to the other room, and the app was not told. Messages from others there never arrived, yet
+  their senders saw "acknowledged". The page's own messages to that room reached nobody; in a run that
+  waited longer, they ended as "expired". None of our games or examples were found to use two rooms
+  this way, so players don't meet it today. But the API reference offers it to app authors: "Use
+  leaveCurrent: false when the browser should stay in the previous room too"."
+- Options, word for word, in the order shown:
+  - "Restore every room (Recommended)": "Own pull request. The page keeps its own list of rooms it is
+    in, and never returns to one it left, was removed from or replaced. About 4 more requests per
+    extra room at each reconnect; estimated from the code, not built."
+  - "Tell the app": "Only the last room comes back. The app is told which rooms were lost and can
+    rejoin them itself."
+  - "State it as a limit": "No code. The API reference warns beside the option. An app using two rooms
+    loses one silently at each drop."
+  - "Allow one room per page": "The option is removed, and creating a room leaves the earlier one.
+    Breaks any outside app that uses two rooms."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Restore every room
+  (Recommended)". Each room is restored on its own, so one that fails holds up no other, and
+  `rooms.onPresenceRestore` tells the application how each restore ended. A room entered only by
+  `rooms.acceptInvite` counts as entered.
+- Decided by the coordinating session under delegation, 2026-12-22, not by the maintainer: a page that
+  stays visible while its server clock runs out in a network outage also gets its rooms back on its
+  next connection, if a fact the page already holds tells that case from a hidden page. The page's own
+  hide, freeze and leave events do: they empty its list of rooms, and a clock that runs out does not.
+  D1165 stands for a hidden, frozen or left page.
+- What follows for director relays: a relay created with `director.createRelay` stops where the page
+  leaves all its rooms, and runs on where they are kept. Its timers send nothing while the page
+  has no connection. Before, every lost connection stopped the page's relays for good. An application
+  that kept its match in the restored room then never heard the room's director again.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `rooms/entry/entered-rooms.ts`, `rooms/entry/entered-room-recovery.ts` and
+  `rooms/entry/entered-room-restore.ts` in `packages/shared-web/browser`;
+  `entered-room-recovery.test.ts` and `room-state-store-current-room.test.ts`. The relays:
+  `composition/browser-product-composition.ts` and `director/browser-director-relay-session.ts`;
+  `browser-director-relay-runtime.test.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
+
+### D1204
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1177 (a page is restored to every room it was in, so one refused room beside healthy
+  ones is met more often).
+- Question: the server refuses the heartbeat of one room, for example an archived one. The page
+  stored none of its other rooms' renewals and repeated the round at the retry pace. In a real
+  browser against a real server, a healthy, selected room left the page's own view about 59 s after
+  the archive: for up to 0.1 s with Dropworks' setting, 0.2 to 2.1 s with Grumpy Town's and 12.5 to
+  12.8 s with the default one, three runs each. The server and the other members kept the page in that
+  room. What should the page do?
+- Decided by the coordinating session under delegation, 2026-12-23, not by the maintainer: each room's
+  heartbeat answer is taken by itself. Renewals that succeed are stored even when another room is
+  refused, and a refused room never counts as "all failed". There is no server change. Two points are
+  accepted as they are built:
+  - A refused room is asked again at the normal interval until the next room list drops it. It is not
+    left out until then.
+  - A failure of another room that a new attempt may cure (408, 429, a server error, no network, an
+    answer that cannot be read) repeats the whole round at the retry pace, and the refused room is
+    asked again with it.
+- Exceptions, as before this entry: a 401 on any room is the session's and ends its heartbeat. A guest
+  has no room list; the page keeps asking for its one room instead.
+- Limit, as before this entry: a room whose heartbeat gets no answer in time holds the round. With a
+  `groupPresence` policy the round ends at `requestTimeoutMs`, and the page stores no renewal of that
+  round, although the server has renewed the rooms that answered. Without one the round waits for the
+  request to end.
+- Reason: a refusal that was only temporary heals within one interval, and leaving refused rooms out
+  would need the page to remember them, with a rule for when to forget.
+- Code and tests: `refreshStateHeartbeat` in `packages/shared-web/browser/session/refresh-state-heartbeat.ts`;
+  `browser-session-heartbeat-recovery.test.ts` ("stores the renewal of a room beside one that …") and
+  `refresh-state-heartbeat-http.test.ts`.
+- Source: the coordinating session, 2026-12-23, which gave the id; #1263.
+
 ### D1131
 
 - Date: 2026-12-21
@@ -8831,6 +8909,82 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
 
+### D1143
+
+- Date: 2026-12-22
+- Status: In force
+- Question: four questions on criterion 8 of the readiness plan ("each 1.0 mode runs in a game",
+  queue item 9, A4), put one at a time by the coordinating session. (1) "Row 15, criterion 8 says
+  "each 1.0 mode runs in a game", and the plan does not say what counts. [...] What must "runs in a
+  game" mean to close the criterion: A, B or C?" (2) "Row 15: which games count for "runs in a
+  game", now that a gated lane is required? AR Eye Hunter, Relic Hunters and Dropworks each have
+  gated browser lanes. Grumpy Town has none; its suite is registered as manual. The plan's queue
+  item says "the two games' apps", written before the other two were counted." (3) "Row 15, the
+  unicast mode: the only unicast any game sends is Relic's command to the server peer. No game
+  sends a unicast from one browser to another. Does the server-peer unicast count as the unicast
+  mode's consumer?" (4) "What should Grumpy Town's gated lane run? You ruled "Code path plus a gated
+  lane" for the game consumers, and no CI runs this suite today. [...] 11 files passed whole in both
+  runs. Five of those play a started round with two or three players against a real server; at least
+  three others are solo. [...] Whichever you choose, I would have the 13 failures investigated
+  separately."
+- Options: (1) "A. Code path plus a gated lane (the session's recommendation and mine): a game's
+  shipped code sends the mode, and a gated game lane fails when the send stops. This is about eight
+  small test slices with no product change, plus consumers for the two unused modes. B. Code path
+  only: shown by reading the code. Only the two unused modes need work; nothing guards the rest
+  afterwards. C. Code path plus one lane per game: less test work than A; several modes stay
+  unguarded." (2) "The three with gated lanes (Recommended)": "AR Eye Hunter, Relic Hunters and
+  Dropworks. A mode only Grumpy Town sends does not count until that game has a gated lane."; "AR
+  Eye and Relic only": "As the plan words it. Dropworks' fixed-list audience send would then need a
+  second consumer in one of the two games."; "All four": "Grumpy Town counts too, which means
+  giving it a gated browser lane first." (3) "Server peer counts (Recommended)": "It is the
+  audience and receipt the developer guide's unicast row describes. No new product code; only its
+  gated lane proof."; "Add a browser-to-browser one": "Smallest seen: AR Eye's rematch refusal sent
+  to the one player it concerns, replacing a room event that every other page discards. About 60 to
+  90 lines in 3 or 4 game files, plus its lane proof." (4) "Five shared-round files (Recommended)":
+  "About 13 minutes per pull request that selects the games. Covers what the ALM plan needs from this
+  game: a message to a fixed list of players over WebSocket, with one added assertion on the wire. The
+  other files stay in the manual list."; "All 11 clean files": "About 18 minutes. The same proof plus
+  general game coverage, solo play included."; "Whole suite, in four parts": "About 47
+  runner-minutes, 14 minutes or more of waiting. Blocked until the 13 repeating failures are
+  explained or fixed."; "No lane until all explained": "Row 15 stays open for Grumpy Town until then.
+  No estimate for how long that takes."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session. (1) typed: "Code path
+  plus a gated lane". (2) "All four", which was not the recommendation. (3) "Server peer counts
+  (Recommended)". (4) "Five shared-round files (Recommended)". Worded by the implementing session, not said by the maintainer: a 1.0 mode runs
+  in a game when a shipped code path of AR Eye Hunter, Relic Hunters, Dropworks or Grumpy Town
+  sends it, a send through shared director or game code that only that game reaches included, and a
+  gated browser lane of that game fails when the send stops; each such lane case is shown once to
+  fail with its send removed. Grumpy Town counts once the five-file lane of (4) is gated. Relic's
+  command to the server peer is the unicast mode's consumer.
+- Reason, as the question or the chosen option gives it: (1), (3) and (4) the chosen options' own text
+  above. (2) Reason not recorded.
+- Code and tests: `tests/playwright/relic-hunters/full-stack-propagation.spec.ts` (the first such
+  case: a member who enters during a round, on Relic's server-ordered track); the `grumpy-town` lane
+  of `.github/workflows/games-release-gate.yml`, whose fixed-list proof is in
+  `tests/playwright/grumpy-town/guest-entry.spec.ts`.
+- Source: the maintainer, 2026-12-22, by question cards of the coordinating session, relayed by it;
+  #1235. The evidence put with the questions is in #1235's description.
+
+### D1211
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026;
+  the maintainer can change it
+- Other entries: D1143 (its answer (4), the five shared-round files; stands)
+- Question: do `online-host-loss.spec.ts` and `online-realtime.spec.ts` join Grumpy Town's gated lane?
+- Options: not recorded; this session received the ruling through the Grumpy Town session.
+- Decision: both files join the lane as an observation that blocks nothing, once #1244 is on `main` and
+  each has passed 10 of 10. The Grumpy Town session's words: "join your lane, but only after #1244 is on
+  main and only if each passes 10 of 10 here. First as an observation on GitHub, not blocking."
+- Reason: not recorded.
+- Evidence, reported by the Grumpy Town session from a cloud container with one worker and no retries:
+  each file has two cases. Ten rounds each on #1244 with #1251: 20 of 20 case runs for both files. With
+  #1244 alone: 20 of 20 for `online-host-loss`, 19 of 20 for `online-realtime`. Not run on GitHub's
+  machines before this.
+- Code and tests: the `grumpy-town` lane of `.github/workflows/games-release-gate.yml`;
+  `packages/tests/repo/games-release-gate-lanes.test.ts`.
+- Source: the Grumpy Town session's messages of 2026-12-23, which name the orchestrator; #1235.
+
 ### D1145
 
 - Date: 2026-12-22
@@ -9314,6 +9468,42 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Code and tests: none.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
+
+### D1214
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D770, D779, D830 (the `open`, put off there, is ruled here), D833, D1033 and D1037 (the count
+  on a cluster notice and on a socket opening joins the confirmation row's exception); supersedes D835, which said what
+  followed for the `open` until a ruling.
+- Question: two, asked the same day on two cards, each as "This writes outside AppInbox": may the receipt record's
+  `open` stay a direct write on its two incoming paths, and may its count be written directly on the two paths that had
+  no ruling, a notice from another server and a socket opening?
+- Options: as asked, word for word, in [the AppInbox direct-write registry](../../app-inbox-direct-write-registry.md),
+  entry `alm-receipt-record/open-head` and the last ruling of entry `alm-receipt-record/confirmation-row`.
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Allow it as an exception (Recommended)",
+  then "Add both to the exception (Recommended)". Worded by the implementing session, not said by the maintainer: both
+  writes stay as they were, outside AppInbox, under a store that stays `under-review`. A failed `open` and a failed
+  count are counted in the WS server's memory, as `almReceipts.losses.failedOpens` and `failedCounts`; PostgreSQL tests
+  pin one transaction and 7 round trips for the `open`, and 5 for the count of a recipient the server did not send to.
+  The `open`'s exception ends if the write widens; the count's keeps the ends it had: if the write widens, if a receipt
+  fails because of a lost count, or when ALM is feature-complete.
+- The counters count more than the conditions name: they take every caller in the process, those a queue row starts
+  included, and an attempt that fails after its commit.
+- The second option's "Not verified: a count that arrives before the receipt is opened was only read in the code" ran on
+  PostgreSQL after the answer, before the exception was widened, and no count was lost: through both paths where the
+  count commits first, and on the record alone where the `open` does.
+- Reason, as the chosen options give it: the options' own text, in the registry.
+- Code and tests:
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts` (`openReceipt`,
+  `countOrRecordFailure`),
+  `packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-receipt-losses.test.ts`,
+  `packages/tests/shared-server/integration/postgres/al-receipt-record.test.ts`,
+  `packages/tests/shared-server/integration/postgres/ws-receipt-record-cluster.test.ts`.
+- Source: the maintainer's answers of 2026-12-23 to two question cards of the coordinating session, relayed by it. The
+  evidence is section 13 of `plans/active/app-inbox-direct-writes-review.md`. The id was given by the coordinating
+  session.
 
 ### D1158
 
@@ -9805,6 +9995,22 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none changed; the runs were not kept. The limits entry "A `local-checkpoint` send can be lost when its page is hidden" in `docs/rallar-alm-limits.md` holds the figures.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.
 
+### D1228
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1157, which asks a ruling for such an entry; item 22's ruling 5 of 2026-11-30, which accepts the same gap for a relay whose page unloads or crashes.
+- Question: as the coordinating session relayed it from its question card: "A player who passes updates on to others loses only the connection to the server. Should the short gap this causes be a stated limit for 1.0? What happens: in rooms of five or more, players pass live updates on to each other. When one loses the server connection, the server takes them out and plans new connections. Until then, the players behind them miss live updates and are not told. In AR Eye Hunter, other players would seem to stand still for a moment. The next update after the gap carries the newest positions. Measured on yesterday's code, 8 runs, where 5 of 15 players lost their connection at once: 6 runs had missed updates, 109 in all, sent between about 1 and 3 seconds after the drop. Who can meet it: only AR Eye Hunter, which allows 16 players. The other three games allow 4, where nobody passes updates on. Not measured: just one player dropping, the game itself, or the code since this morning, where a player reconnects faster. You already accepted the same gap for a player whose page crashes, at 0.8 to 1.6 seconds."
+- Options, in the order shown:
+  - "Yes, state it as a limit (Recommended)": Nothing is built. The gap ends by itself, and the limits page gives these figures and what was not measured.
+  - "Measure again first": The same runs on today's code, with one player dropping and with five. Then I ask you again.
+  - "Design a fix": The room would keep using a player whose direct connections still work until the new plan is ready. Not designed yet, size unknown.
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Yes, state it as a limit (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- What stands behind the card: the runs were on `28084e2e` or `683485b4`, both before #1262, by the session that made them. Room sizes, run on the planner with no delay measured and the director as source: in a room of 4 nobody is behind another player, in a room of 5 three are, in a room of 15 thirteen. That AR Eye Hunter's movement updates go this way, and the player limits of the four games, were read in code.
+- Code and tests: none changed. The limits entry "A relay that only loses its API connection" in `docs/rallar-alm-limits.md` holds the figures.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.
+
 ### D1179
 
 - Date: 2026-12-22
@@ -9857,6 +10063,67 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1254.
+
+### D1169
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D134 (moved Relic Hunters' command from `local-outbox` to `local-checkpoint`; stands),
+  D1143 (what "runs in a game" means), D1170 (`local-inbox`).
+- Question: "The storage mode `local-outbox` saves each message in the sender's browser before
+  sending, so it survives a page reload. No game uses it. Your rule is that every ALM 1.0 mode runs in
+  a real game. What should happen with it?"
+- Options, word for word, in the order shown:
+  - "Preview, find the cause (Recommended)": "Not a 1.0 mode: the guide and limits page call it a
+    preview. A session finds out why saving takes 8 seconds, evidence only; it can be promoted when
+    that is explained and a game needs it."
+  - "Preview only": "Same, but the 8 seconds are not investigated now."
+  - "Keep it in 1.0": "The delay must be explained and fixed first, then a game must use it:
+    Dropworks for unsent drawings, estimated at more than 150 lines, or Relic Hunters, which would
+    reverse D134. Delays 1.0."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Preview, find the cause
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Evidence put with the question: a trial, since reverted, with Relic Hunters' command on
+  `local-outbox` against the real Relic server, in headless Chromium on 4 cores with no GPU. The whole
+  two-player case failed 4 of 4, where it passed 3 of 3 on `local-checkpoint`; the mid-round joiner
+  case failed 2 of 2, where it passed 1 of 1. Admission took 8.5 s and 8.8 s in the two commands
+  logged, against 35 to 499 ms in 14 on `local-checkpoint`, and both commands expired at their 30 s
+  deadline. The cause, and the time on a machine with a GPU, were not known.
+- Found by the investigation, 2026-12-22, evidence only: the time is the page's main thread, blocked
+  about 0.4 s a frame by the scene's software drawing (a synchronous read-back of the WebGL canvas).
+  An admission waits for a chain of IndexedDB results that can arrive only between frames. Same
+  machine, WS carrier admission on the page's own clock: 6.3 to 11.6 s with both pages drawing (11
+  sends, all expired); 9 to 136 ms with neither drawing and 19 to 92 ms at 1/16 resolution (9 sends
+  each, all acknowledged); 11 to 131 ms with only the other page drawing, which rules out general
+  machine load. `local-inbox` behaves as `local-outbox`: 7.5 to 10.9 s, 6 of 6 expired. IndexedDB
+  itself took about 1 ms a transaction, and no lock, retry or lease wait was seen. The evidence times
+  above come from two bounds of the server clock and read up to about 0.5 s too long. Not established:
+  the time with a GPU, and why 8 of the 11 expired commands never got a send attempt.
+- Code and tests: none. The texts are the [developer guide](../../rallar-alm-guide.md) and the
+  [limits page](../../rallar-alm-limits.md).
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1235.
+
+### D1170
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: D1169 (`local-outbox`), D1143.
+- Question: "And the storage mode `local-inbox`, which also saves each message in the receiver's
+  browser: should it be a preview as well?"
+- Options, word for word, in the order shown:
+  - "Preview too (Recommended)": "Same as `local-outbox`: named a preview in the guide and on the
+    limits page, and covered by the same investigation of the delay."
+  - "Keep it in 1.0": "A game must use it first, for example AR Eye Hunter's match result on its own
+    channel, estimated at more than 100 lines, after the delay is explained. Delays 1.0."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Preview too
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Evidence put with the question: read only; `local-inbox` was not run.
+- Code and tests: none; the guide and the limits page as in D1169.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1235.
 
 ### D1141
 
@@ -9973,6 +10240,66 @@ Card G, a dead tab's message, asked on its own after the six:
   so. That entry counts four runs on `main` since #885; the question counts nine, and the list of the nine was not read here.
 - Code and tests: none changed. The limits entry marked R18 in `docs/rallar-alm-limits.md`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session, relayed by it; #1243.
+
+### D1183
+
+- Date: 2026-12-22
+- Status: In force
+- Question: "AR Eye Hunter: after a guest reloads the page, the host can't start a match for a
+  while. Shall I have it fixed in its own small pull request? The host clicks Start as soon as the
+  room shows the guest is back. On main, that first click was refused in 6 of 6 browser runs. In 3
+  of them a second click worked, 18 to 20 seconds after the first. In the other 3, six clicks over
+  about 80 seconds all failed. The cause: a reload removes the guest from the arena, and only the
+  guest's next position update puts them back. The stuck-channel fix (#1248) ends the permanent
+  case, but the first click was still refused in 5 of 5 runs. With a trial fix on main, the first
+  click worked in 6 of 6 runs, within 0.9 to 1.7 seconds. It changes one function in the game and
+  writes nothing to the database. Not checked yet: that a reloaded player always starts from zero
+  points, and the final standings of such a match."
+- Options, word for word, in the order shown:
+  - "Fix it in its own PR (Recommended)": "Start accepts a player who is ready and present in the
+    room, even before their first position arrives. They begin with zero points. The two unchecked
+    points are tested first."
+  - "Keep the player in the arena": "The guest stays in the arena while reloading. This also needs a
+    change to how position updates are numbered. Not tried."
+  - "Only rely on #1248": "No extra change. The host's first click after a guest's reload still
+    fails, and a second one works after about 18 seconds."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Fix it in its own PR
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Amended 2026-12-22 by the coordinating session, under the maintainer's delegation: the player's
+  first pose in the match sets the score, kills and deaths they are measured from. They still begin
+  with zero points in the match. Until that pose the match marks them as awaiting it, and a player
+  who never sends one finishes with zero.
+- Reason for the amendment: a reloaded page counts from zero, but a page that left the arena without
+  reloading keeps its totals. With #1246 a hidden tab returns that way: in 2 of 2 browser runs a
+  guest who scored nothing was credited with 1,400 old points and the win. Points earned between the
+  start and the first accepted pose did not count (changed on 2026-12-23, below).
+- Amended 2026-12-23 by the coordinating session, under the same delegation: the first pose no
+  longer sets the start values. While the running match awaits them, the player's page adds its
+  totals of the last 30 seconds to its position messages, each with its age, and the host takes the
+  totals from the match start by its own clock. Points earned before the first accepted pose count.
+  A player whose page never states them finishes with zero. Only the host receives the totals.
+- Known limits of that amendment: a page remembers 30 seconds of scoring, and a longer gap counts
+  from the oldest totals it still has. The ages count from the sending, so points earned within the
+  message's delay before the start are credited too. A kill the host accepts just as the page
+  pauses reaches the page's totals on its return, so it can count in the match (read, not run). If
+  the host changes while a player is awaited, a difference between the two hosts' clocks shifts the
+  start by as much, as it already shifts the match's end.
+- Reason for that amendment: with the first pose as the start value and #1248 merged, a reloaded
+  guest who scored about 3 seconds after the start finished with zero in 6 of 12 browser rounds.
+  The page does not work out the start itself: it restamps snapshots with its own clock and can
+  learn of the match from a message without a send time, and the clocks of two devices can differ.
+- Only a player the arena did not hold at the start carries the mark (`ArenaMatchAwaitedBaseline`). A
+  field on every entry would change the tournament match that `decodeTournamentArenaCheckpoint`
+  compares exactly with a stored one. A page of an earlier version ignores the mark and, as host,
+  measures such a player from zero.
+- Code and tests: `startPreparedArenaMatch` in `packages/ar-eye-hunter/arena-rematch.ts`,
+  `setAwaitedMatchBaseline` in `packages/ar-eye-hunter/arena-match.ts` and its call in
+  `upsertPlayerPose`; `apps/ar-eye-hunter-v1/src/game/scene/arena-recent-totals-recorder.ts` and
+  `publishLocalPose` in `arena-scene-step.ts` beside it;
+  `packages/tests/ar-eye-hunter-v1/arena-rematch.test.ts` and `arena-frame-publication.test.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; the amendments, that session's messages of 2026-12-22 and 2026-12-23.
 
 ### D1189
 
