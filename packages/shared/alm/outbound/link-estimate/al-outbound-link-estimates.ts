@@ -94,7 +94,7 @@ export namespace ALOutboundLinkEstimates {
      * sample, and again once it is idle; the counts stay.
      */
     export interface Loss {
-        /** The messages whose receipt completed with no resend before it, counted at that completion. */
+        /** The messages whose receipt completed with no resend of any kind before it, counted at that completion. */
         readonly firstAttemptCompletions: number;
         /** The messages a receipt wait resent, each counted once, at its first such resend. */
         readonly retransmittedMessages: number;
@@ -102,8 +102,9 @@ export namespace ALOutboundLinkEstimates {
         readonly receiptExhaustedMessages: number;
         /**
          * The smoothed mean of one sample per message: 1 for each one `retransmittedMessages` counts, 0 for each one
-         * `firstAttemptCompletions` counts. A message that is neither gives none: one whose receipt never completes
-         * and is never resent by a receipt wait, as a WS `receiver` send whose receipt the server ends `timed-out`.
+         * `firstAttemptCompletions` counts. A message that is neither gives none: no receipt wait resent it, and
+         * its receipt never completed (as a WS `receiver` send the server ends `timed-out`) or completed after
+         * another kind of resend or after a first send that failed once its submission began.
          */
         readonly retransmittedShare: Share | undefined;
     }

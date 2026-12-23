@@ -1771,9 +1771,13 @@ the message's latency samples and are not loss; a receipt that completes after o
 completion either. An attempt with no receipt is never loss. `retransmittedShare` is over messages, and each message
 gives it at most one sample: a 1 at the resend that counts it in `retransmittedMessages`, or a 0 at the completion
 that counts it in `firstAttemptCompletions`. A message that got part of its receipt before a receipt wait resent it
-gives the 1 alone. A message that is neither gives no sample: one a receipt wait never resent whose receipt never
-completes. That is a WS `receiver` or `leader` send whose receipt the server ends `timed-out`, which the runtime
-states as an `acknowledgement` with `complete: false`, and a message let go by age or by the cap. `backpressure` counts
+gives the 1 alone. A completion is counted whoever it confirms, so a receipt a re-plan completes with nobody newly
+confirmed gives a 0. A message that is neither gives no sample: one no receipt wait resent and whose receipt did not
+complete as a first attempt. Its receipt never completed, or it completed after another kind of resend or after a
+first send that failed once its submission began. The first covers a WS `receiver` or `leader` send whose receipt
+the server ends `timed-out`, which the runtime states as an `acknowledgement` with `complete: false`; a message that
+ended `expired`, `cancelled`, `superseded`, `relay-rejected` or refused by a hop; and a message let go by age or by
+the cap. `backpressure` counts
 `firstSends`, the messages whose first dispatch settled `sent`, and `deferredFirstSends`, those of them the carrier
 deferred at least once before that (a `congestion` diagnostic with action `defer`); `deferredShare` is the smoothed
 mean of 1 for each deferred first send and 0 for each other. How long a deferral lasted is the congestion episodes'
