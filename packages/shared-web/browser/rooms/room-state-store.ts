@@ -55,6 +55,11 @@ export interface RallarRoomStateStorePort {
      */
     departRoom(room: GroupRef): boolean;
     departEveryRoom(): boolean;
+    /**
+     * The server refused the page's presence in the room, which stays entered for a later try. True when it was the
+     * selected one, which is not current again before the page is back in it.
+     */
+    refuseReturn(room: GroupRef): boolean;
     readGroupSnapshots(): GroupSnapshot[];
     findGroupSnapshot(room: string | GroupRef | undefined): GroupSnapshot | undefined;
     /** Whether the cache ever held the room; an expired snapshot reads as absent but stays observed. */
@@ -94,6 +99,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     private readonly entered: EnteredRooms;
     private selection: { session: string; room: GroupRef; } | undefined;
     private clearedSelectionSession: string | undefined;
+    private refusedReturn: GroupRef | undefined;
 
     constructor(input: RoomStateStore.Input) {
         this.input = input;
@@ -239,6 +245,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     private isReturningTo(snapshot: GroupSnapshot, session: AuthSession): boolean {
         const returningRoom = this.returningRoom();
         return returningRoom !== undefined && isSameGroupRef(snapshot.group, returningRoom) &&
+            !(this.refusedReturn && isSameGroupRef(this.refusedReturn, returningRoom)) &&
             isActiveMember(snapshot, session);
     }
 
@@ -262,6 +269,14 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         return this.entered.leaveAll().some((room) => this.isSelection(room));
     }
 
+    refuseReturn(room: GroupRef): boolean {
+        const selected = this.isSelection(room);
+        if (selected) {
+            this.refusedReturn = room;
+        }
+        return selected;
+    }
+
     private isSelection(room: GroupRef): boolean {
         return this.selection !== undefined && isSameGroupRef(this.selection.room, room);
     }
@@ -272,11 +287,15 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         this.selection = session &&
             { session: toAuthSessionKey(session), room: { applicationId, workspaceId, groupId } };
         this.clearedSelectionSession = undefined;
+        this.refusedReturn = undefined;
         this.entered.enter(snapshot.group);
         this.input.runtime.setCurrentRoom(snapshot);
     }
 
     resumeSelection(restored: GroupSnapshot): void {
+        if (this.refusedReturn && isSameGroupRef(this.refusedReturn, restored.group)) {
+            this.refusedReturn = undefined;
+        }
         const session = this.input.readSession();
         if (
             session && this.selection?.session === toAuthSessionKey(session) && !this.clearedSelectionSession &&

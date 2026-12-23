@@ -182,6 +182,7 @@ vi.mock('@shared-web/browser/rallar.ts', () => ({
                 return rallarMock.roomState;
             },
             onChange: () => () => undefined,
+            onPresenceRestore: () => () => undefined,
             create: vi.fn(),
             join: vi.fn()
         },

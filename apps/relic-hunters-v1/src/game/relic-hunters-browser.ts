@@ -82,7 +82,7 @@ export function browserRelicRuntimeDeps(): RelicHuntersRuntime.Dependencies {
         onRoomsChange: (handler) => rallar.rooms.onChange(handler),
         onSnapshotMessage: subscribeToServerSnapshots,
         onAuthoritySnapshotMessage: (handler) => authority.start(handler),
-        onSnapshotRecovery: (changed) => subscribeViewRecovery({ browser: rallar, changed }),
+        onSnapshotRecovery: (changed) => subscribeViewRecovery({ browser: rallar, rooms: rallar.rooms, changed }),
         onRoundTransitionMessage: (roomId, subscription) =>
             subscribeRelicRoundTransitions(rallar, roomId, subscription),
         onHunterEventMessage: (roomId, subscription) => subscribeRelicHunterEvents(rallar, roomId, subscription),

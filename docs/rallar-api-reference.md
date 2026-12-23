@@ -539,10 +539,12 @@ After a dropped connection the page keeps naming its selected room while it retu
 it, so an app does not hear "no room" and then the same room again (D1200,
 [`docs/decisions/alm/d962-onwards.md`](decisions/alm/d962-onwards.md#d1200)). This page's own session
 is missing from the snapshot meanwhile: `rooms.current()` says which room the player is
-in, and `rooms.onPresenceRestore` whether the page is back in it. If the return keeps
-failing, the room stays named for as long as the page holds its snapshot, 60 s after the last
-one. A room the player left or was removed from, one that is archived or deleted, a return the server
-answers with `ended`, and a logout read as no room as soon as the page knows.
+in, and `rooms.onPresenceRestore` whether the page is back in it. While the return keeps
+failing (`retrying`) the room stays named. It reads as no room as soon as the page knows that the
+player left or was removed, that the room is archived or deleted, that the return `failed` or
+`ended`, or that the session signed out. After `failed` the room is named again once a later return
+succeeds. A page that hears nothing of the room for 60 s drops its snapshot, and
+`rooms.current()` is then empty too; `rooms.onChange` reports that only with the next change.
 
 `rooms.onChange(listener, options?)` subscribes to derived room state.
 

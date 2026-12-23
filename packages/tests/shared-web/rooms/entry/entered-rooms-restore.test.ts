@@ -211,6 +211,30 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         expect(entry.getState()).toMatchObject({ status: 'entered', destination: { roomRef: { groupId: 'a' } } });
     });
 
+    it('names no room once the server refuses its presence there, until a later return succeeds', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        const statuses: string[] = [];
+        onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+        const named: (string | undefined)[] = [];
+        onTestFinished(page.rooms.onChange((state) => void named.push(state.currentRoomRef?.groupId)));
+        server.refusePresence('a', true);
+
+        server.dropSocket();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(statuses).toEqual(['failed']));
+
+        expect(named.at(-1)).toBeUndefined();
+        expect(page.rooms.current()).toBeUndefined();
+        expect(page.rooms.selected()?.groupId).toBe('a');
+
+        server.refusePresence('a', false);
+        await expectRestored(server, page, ['a']);
+        expect(page.rooms.current()?.group.groupId).toBe('a');
+        server.dropSocket();
+        expect(page.rooms.current()?.group.groupId).toBe('a');
+    });
+
     it('leaves the selected room, not another one that came back first', async () => {
         const page = await openPage(server);
         await page.rooms.join('b', { scope });
@@ -501,6 +525,7 @@ class RoomServer {
     private sockets = 1;
     private readonly rooms = new Map<string, ServedRoom>();
     private readonly failures = new Map<string, number>();
+    private readonly refusingPresence = new Set<string>();
     private readonly held = new Map<string, Promise<void>>();
     private requests: string[] = [];
 
@@ -517,6 +542,16 @@ class RoomServer {
             throw new Error(`The server has no room ${id}.`);
         }
         return room.snapshot;
+    }
+
+    /** The room still lists the member and shows it; only this session's presence is refused, as at a session limit. */
+    refusePresence(room: string, refuse: boolean): void {
+        if (refuse) {
+            this.refusingPresence.add(room);
+        }
+        else {
+            this.refusingPresence.delete(room);
+        }
     }
 
     fail(room: string, status: number | undefined): void {
@@ -590,7 +625,7 @@ class RoomServer {
         if (method === 'GET') {
             await this.held.get(id);
         }
-        const failure = this.failures.get(id);
+        const failure = method === 'PUT' && this.refusingPresence.has(id) ? 403 : this.failures.get(id);
         if (failure !== undefined) {
             return new Response('failed', { status: failure });
         }

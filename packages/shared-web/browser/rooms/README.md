@@ -5,8 +5,9 @@ results, and state live in `rallar-room-contracts.ts`. Start at the concrete fac
 method, then follow its named workflow below.
 
 `rallar.rooms.selected()` reads a defensive copy of this authenticated session's
-explicit room selection. It can remain available while `rooms.current()` has no
-active presence snapshot, allowing an application to retain its paused view.
+explicit room selection. It can remain available while `rooms.current()` is empty:
+after a refused return, or once the room's snapshot has expired in a long outage. While
+the page returns to the room, `rooms.current()` names it too (D1200).
 It is intent, not proof of membership, room existence or permission. Explicit
 departure and observed membership revocation clear selection; session replacement
 cannot inherit it. `entry/entered-room-recovery.ts` restores presence after an

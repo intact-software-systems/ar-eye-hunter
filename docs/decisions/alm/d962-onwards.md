@@ -4303,6 +4303,13 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   active, and the snapshot the page holds lists the player as an active member. Before, the snapshot had
   to list the page's own session, which the server drops with the connection. The page still names no
   other room in its place.
+- A refusal is a refused read of the room (`ended`) or a refused presence write (`failed`, such as a
+  session limit). After `failed` the room stays selected and entered, and is named again once a later
+  return succeeds.
+- Limit: a page that hears nothing of the room for 60 s drops its snapshot, and then names no room
+  (`BROWSER_STATE_CACHE_TTL_MS`). `rooms.onChange` reports that only with the next change.
+- Result in AR Eye Hunter: the match started over in none of 7 runs where the socket came back into the
+  running match, against 5 of 5 without this change.
 - What it costs: while the server keeps failing, a page names a room it has no presence in.
 - Relic Hunters takes about a second longer after a long outage (25 s), and that is accepted (the
   coordinating session under delegation, 2026-12-23): "Submit Plan" could be pressed 3.0 to 3.7 s after
