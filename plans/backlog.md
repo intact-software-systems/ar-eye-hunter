@@ -296,6 +296,18 @@ and it has no status list.
   inferred), and the "Arena match started" banner is lost
   (`apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-director-message-acceptance.ts:103-123`,
   inferred).
+- An AR Eye director can skip an arena snapshot for good. A snapshot held back
+  by the once-a-second limit is sent only if it is still the current one when
+  its timer fires (`sendReliableArenaSnapshot` in
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/transport/use-arena-network-transport-support.ts`).
+  Every accepted guest pose replaces it without a new revision, so with a guest
+  posing it is dropped, and the other pages get that revision with the next
+  change. Forced on `main` `53d2bc6c0` with the director's scene mounted, as in
+  `packages/tests/ar-eye-hunter-v1/arena-frame-publication.test.ts`: publish one
+  revision, publish the next 50 ms later, let a guest pose twice with score 10,
+  wait 1.3 s. No snapshot is sent. The host still holds the 10 points and the
+  match result gives them, because scores reach it in poses. Start with that
+  case as the red test.
 - The flood of distinct forged statements at a relay (S8-ii, D600, D602): a
   child may send any number of distinct forged statements about a recipient,
   and each is stored, forwarded once and refused at the origin; each retried
