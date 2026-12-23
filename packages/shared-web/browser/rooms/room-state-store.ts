@@ -146,8 +146,8 @@ export class RoomStateStore implements RallarRoomStateStorePort {
             return undefined;
         }
 
-        const currentRoomRef = this.input.runtime.currentRoomRef();
-        const currentRoomSnapshot = this.findGroupSnapshot(currentRoomRef);
+        const returningRoom = this.returningRoom();
+        const currentRoomSnapshot = this.findGroupSnapshot(this.input.runtime.currentRoomRef() ?? returningRoom);
         if (
             currentRoomSnapshot &&
             isGroupActive(currentRoomSnapshot) &&
@@ -156,7 +156,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
             return currentRoomSnapshot.group;
         }
 
-        if (this.returningRoom()) {
+        if (returningRoom) {
             // The page is on its way back to the selected room: another room it is in does not take its place.
             return undefined;
         }

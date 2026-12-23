@@ -113,6 +113,29 @@ describe('room state store current-room projection', () => {
         expect(store.selectedRoom()).toBeUndefined();
     });
 
+    it('still shows the selected room once its connection ended, while the cached room lists the page', () => {
+        const runtime = new BrowserFacadeRuntimeState(
+            new BrowserTransportRuntime({ openSessionChannelPort: () => undefined, pageReload: QUIET_PAGE_RELOAD, readSession })
+        );
+        const earlier = createRoomSnapshot({ groupId: 'earlier', displayName: 'Earlier' });
+        const selected = createRoomSnapshot({ groupId: 'selected', displayName: 'Selected' });
+        stateMocks.groups.push(earlier, selected);
+        stateMocks.repositoriesConfigured = true;
+        const store = new RoomStateStore({
+            runtime,
+            readSession: () => stateMocks.session,
+            stateCache: createRallarStateCacheReadPort()
+        });
+        store.setCurrentRoom(selected);
+
+        runtime.clearCurrentRoom();
+
+        expect(store.state().currentRoom).toBe(selected);
+        stateMocks.groups[1] = createRoomSnapshot({ groupId: 'selected', displayName: 'Selected', sessionIds: [] });
+        // On its way back to the selected room, the page does not show the earlier one in its place.
+        expect(store.state().currentRoom).toBeUndefined();
+    });
+
     it('projects active members and orders display names before username fallbacks', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const facade = createRallarFacade();
