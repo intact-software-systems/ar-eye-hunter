@@ -1,6 +1,7 @@
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { RTC_DEAD_LINK_REPORT_DURATION_MS } from '@shared/rtc/rtc-dead-link-report-request.ts';
 
 import type { RuntimeStateConditionalWrite } from '../../../runtime-state/compute-runtime-state-conditional-write.ts';
 import {
@@ -20,9 +21,6 @@ import {
     RTC_DEAD_LINK_REPORT_PLACES,
     type StoredRtcDeadLinkReport
 } from './stored-rtc-dead-link-report.ts';
-
-/** Longer than another server takes to close a page that vanished with its own server (about 126 s). */
-export const RTC_DEAD_LINK_REPORT_DURATION_MS = 150_000;
 
 export type RtcDeadLinkReportRefusal = 'not-live-in-room' | 'not-neighbours' | 'no-free-place';
 

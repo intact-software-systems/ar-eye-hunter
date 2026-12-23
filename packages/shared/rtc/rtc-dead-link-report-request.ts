@@ -8,6 +8,12 @@ import { isApiMutationRequestId } from '../api/mutation/api-mutation-request.ts'
 import { RALLAR_ROUTE_ID_MAX_LENGTH } from '../api/rallar-validation.ts';
 import { decodeExactGroupRef } from '../encoding/decode-exact-group-ref.ts';
 
+/**
+ * How long an accepted report counts: longer than another server takes to close a page that vanished with its own
+ * server (about 126 s). A page reports a link that is still dead again only after it.
+ */
+export const RTC_DEAD_LINK_REPORT_DURATION_MS = 150_000;
+
 /** What a page sends on `AppTopics.rtcDeadLink`: its own link to one neighbour in one room is dead. */
 export interface RtcDeadLinkReportRequest {
     readonly groupRef: GroupRef;

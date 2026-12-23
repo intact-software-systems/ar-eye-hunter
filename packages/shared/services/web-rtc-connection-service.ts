@@ -303,7 +303,8 @@ export namespace WebRtcConnectionService {
     export interface PeerLifecycleCallback {
         onCreated(peer: WebRtcConnectionService.Peer): void;
 
-        onDeleted(peer: WebRtcConnectionService.Peer): void;
+        /** `issuer` names what ended the connection, which this page may have closed itself. */
+        onDeleted(peer: WebRtcConnectionService.Peer, issuer: RtcSignalingDiagnostics.TerminationIssuer): void;
 
         onEstablished?(
             peer: WebRtcConnectionService.Peer,
@@ -446,7 +447,7 @@ export class WebRtcConnectionService {
                 return false;
             }
 
-            this.notifyPeerLifecycle('onDeleted', (callback) => callback.onDeleted(entry.peer));
+            this.notifyPeerLifecycle('onDeleted', (callback) => callback.onDeleted(entry.peer, issuer));
             return true;
         }
         finally {
