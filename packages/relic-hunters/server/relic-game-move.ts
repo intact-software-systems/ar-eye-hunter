@@ -35,6 +35,7 @@ export type RelicGameMove =
             | Readonly<{ kind: 'set-round-limit'; timeLimitMs: number; }>
             | Readonly<{
                 kind: 'submit-action';
+                round: number;
                 action: Readonly<
                     { kind: RelicActionKind; targetRoomId: string | null; targetPlayerId: string | null; }
                 >;
@@ -101,7 +102,7 @@ export function decodeRelicGameMove(value: unknown): RelicGameMove {
             requireNullableString(move.characterId, 'Relic character ID');
             break;
         case 'submit-action': {
-            requireExactKeys(move, [...keys, 'action'], 'Relic action move');
+            requireExactKeys(move, [...keys, 'round', 'action'], 'Relic action move');
             const action = requireRecord(move.action, 'Relic action');
             requireExactKeys(action, ['kind', 'targetRoomId', 'targetPlayerId'], 'Relic action');
             requireNullableString(action.targetRoomId, 'Relic target room ID');

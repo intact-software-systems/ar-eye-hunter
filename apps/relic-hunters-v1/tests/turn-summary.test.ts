@@ -66,6 +66,7 @@ describe('turn summary and timeline derivation', () => {
             {
                 protocolVersion: RELIC_PROTOCOL_VERSION,
                 kind: 'submit-action',
+                round: 1,
                 gameId: 'game-1',
                 username: 'Alice',
                 action: { kind: 'move', targetRoomId: 'hallway' }

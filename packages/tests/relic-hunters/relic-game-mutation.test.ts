@@ -350,6 +350,7 @@ describe('Relic authoritative save mutations', () => {
                     protocolVersion: RELIC_PROTOCOL_VERSION,
                     gameId: fixture.ref.groupId,
                     kind: 'submit-action',
+                    round: 1,
                     username: fixture.guest.username,
                     action: { kind: 'move', targetRoomId: 'hallway' }
                 }
@@ -408,6 +409,7 @@ describe('Relic authoritative save mutations', () => {
                     protocolVersion: RELIC_PROTOCOL_VERSION,
                     gameId: fixture.ref.groupId,
                     kind: 'submit-action',
+                    round: 1,
                     username: fixture.owner.username,
                     action: { kind: 'search' }
                 }

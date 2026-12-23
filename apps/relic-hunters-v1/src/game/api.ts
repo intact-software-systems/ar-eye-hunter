@@ -90,14 +90,14 @@ export async function sendRelicCommand(
     if (!response.ok) {
         const body = await readApiErrorBody(response);
         const message = `Failed to send expedition command: ${response.status} ${body}`;
-        let refused = false;
+        let refusal: RelicCommandRefusedError | undefined;
         try {
-            refused = decodeRelicCommandRefusal(JSON.parse(body));
+            refusal = decodeRelicCommandRefusal(JSON.parse(body));
         }
         catch {
             // An unreadable error body cannot establish a durable result.
         }
-        throw refused ? new RelicCommandRefusedError(message) : new Error(message);
+        throw refusal ?? new Error(message);
     }
 
     return await decodeRelicResponse(response, 'Failed to send expedition command');
@@ -105,9 +105,12 @@ export async function sendRelicCommand(
 
 /** A durable AppInbox refusal; transport/auth failures do not establish a command outcome. */
 export class RelicCommandRefusedError extends Error {
-    constructor(message: string) {
+    readonly code: string;
+
+    constructor(code: string, message: string) {
         super(message);
         this.name = 'RelicCommandRefusedError';
+        this.code = code;
     }
 }
 
@@ -119,7 +122,9 @@ async function decodeRelicResponse(response: Response, failure: string): Promise
     return decoded.right;
 }
 
-function decodeRelicCommandRefusal(value: unknown): boolean {
+function decodeRelicCommandRefusal(value: unknown): RelicCommandRefusedError | undefined {
     return typeof value === 'object' && value !== null && 'status' in value && value.status === 'refused' &&
-        'code' in value && typeof value.code === 'string' && 'error' in value && typeof value.error === 'string';
+            'code' in value && typeof value.code === 'string' && 'error' in value && typeof value.error === 'string'
+        ? new RelicCommandRefusedError(value.code, value.error)
+        : undefined;
 }

@@ -436,6 +436,7 @@ function submitAndContinue(
             kind: 'submit-action',
             gameId: 'room-1',
             username: 'Alice',
+            round: state.round,
             action
         },
         { presentPlayerIds: ['alice'], senderId: 'alice', now: now }

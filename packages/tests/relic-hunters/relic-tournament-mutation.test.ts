@@ -40,7 +40,7 @@ describe('Relic tournament authority', () => {
                 for (const session of [game.owner, game.guest]) {
                     const hunter = before?.players.find((player) => player.playerId === session.clientId);
                     if (hunter && !hunter.defeated && !hunter.escaped) {
-                        await move(game, session, { kind: 'submit-action', action: { kind: 'search' } });
+                        await move(game, session, { kind: 'submit-action', round: before!.round, action: { kind: 'search' } });
                     }
                 }
                 await move(game, game.owner, { kind: 'continue-review' });
@@ -131,6 +131,7 @@ describe('Relic tournament authority', () => {
                     gameId: game.ref.groupId,
                     username: game.owner.username,
                     kind: 'submit-action',
+                    round: 1,
                     action: { kind: 'search' }
                 }
             }, null);
@@ -147,8 +148,8 @@ describe('Relic tournament authority', () => {
     it('rejects self-steal score inflation before a native save or result can be written', async () => {
         const game = await tournamentFixture();
         try {
-            await move(game, game.owner, { kind: 'submit-action', action: { kind: 'search' } });
-            await move(game, game.guest, { kind: 'submit-action', action: { kind: 'search' } });
+            await move(game, game.owner, { kind: 'submit-action', round: 1, action: { kind: 'search' } });
+            await move(game, game.guest, { kind: 'submit-action', round: 1, action: { kind: 'search' } });
             await move(game, game.owner, { kind: 'continue-review' });
             const snapshot = await game.service.readCurrentSnapshot(game.command, 'relic-test');
             expect(snapshot?.players.find((hunter) => hunter.playerId === game.owner.clientId)?.relicIds).toEqual(['visitor-badge']);
@@ -162,6 +163,7 @@ describe('Relic tournament authority', () => {
                     gameId: game.ref.groupId,
                     username: game.owner.username,
                     kind: 'submit-action',
+                    round: 2,
                     action: { kind: 'steal', targetPlayerId: game.owner.clientId }
                 }
             }, null);
@@ -240,7 +242,7 @@ describe('Relic tournament authority', () => {
 type TournamentMove =
     | { readonly kind: 'join-expedition' | 'start-expedition' | 'continue-review'; }
     | { readonly kind: 'set-round-limit'; readonly timeLimitMs: number; }
-    | { readonly kind: 'submit-action'; readonly action: { readonly kind: 'search'; }; };
+    | { readonly kind: 'submit-action'; readonly round: number; readonly action: { readonly kind: 'search'; }; };
 
 async function tournamentFixture(): Promise<TournamentGameFixture> {
     const game = await createTournamentGameFixture();

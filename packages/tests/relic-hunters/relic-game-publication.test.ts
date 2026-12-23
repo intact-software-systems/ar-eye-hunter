@@ -78,11 +78,11 @@ describe('Relic committed notifications', () => {
                 [owner, move('join-expedition')],
                 [guest, move('join-expedition')],
                 [owner, move('start-expedition')],
-                [owner, move('submit-action')],
-                [guest, move('submit-action')],
+                [owner, plan(1)],
+                [guest, plan(1)],
                 [owner, move('continue-review')],
-                [owner, move('submit-action')],
-                [guest, move('submit-action')],
+                [owner, plan(2)],
+                [guest, plan(2)],
                 [owner, move('continue-review')]
             ];
             for (const [session, command] of moves) {
@@ -245,7 +245,16 @@ function openSocket(sockets: JsonWebSocketServer, sessionId: string): TestWebSoc
     return socket;
 }
 
-function move(kind: 'join-expedition' | 'start-expedition' | 'continue-review' | 'submit-action'): RelicCommand {
-    const base = { protocolVersion: RELIC_PROTOCOL_VERSION, gameId: 'expedition-1', username: 'ignored-issued-name' };
-    return kind === 'submit-action' ? { ...base, kind, action: { kind: 'search' } } : { ...base, kind };
+function move(kind: 'join-expedition' | 'start-expedition' | 'continue-review'): RelicCommand {
+    return { ...COMMAND_IDENTITY, kind };
 }
+
+function plan(round: number): RelicCommand {
+    return { ...COMMAND_IDENTITY, kind: 'submit-action', round, action: { kind: 'search' } };
+}
+
+const COMMAND_IDENTITY = {
+    protocolVersion: RELIC_PROTOCOL_VERSION,
+    gameId: 'expedition-1',
+    username: 'ignored-issued-name'
+} as const;

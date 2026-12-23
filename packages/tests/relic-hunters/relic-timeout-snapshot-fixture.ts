@@ -65,6 +65,7 @@ function submitAliceTimeoutAction(
     return requireRelicCommandApplied(applyRelicCommand(state, {
         protocolVersion: RELIC_PROTOCOL_VERSION,
         kind: 'submit-action',
+        round: 1,
         gameId: 'room-1',
         username: 'Alice',
         action: { kind: 'move', targetRoomId: 'hallway' }

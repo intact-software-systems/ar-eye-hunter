@@ -20,6 +20,7 @@ describe('Relic command evaluation', () => {
         const result = applyRelicCommand(state, {
             protocolVersion: RELIC_PROTOCOL_VERSION,
             kind: 'submit-action',
+            round: 1,
             gameId: 'room-1',
             username: 'Alice',
             action: { kind: 'search' }
@@ -57,7 +58,7 @@ describe('Relic command evaluation', () => {
             applyRelicCommand(state, { ...command, kind: 'start-expedition' }, { presentPlayerIds: ['alice'], senderId: 'alice', now: 3 })
         ).state;
         state = requireRelicCommandApplied(
-            applyRelicCommand(state, { ...command, kind: 'submit-action', action: { kind: 'search' } }, {
+            applyRelicCommand(state, { ...command, kind: 'submit-action', round: 1, action: { kind: 'search' } }, {
                 presentPlayerIds: ['alice'],
                 senderId: 'alice',
                 now: 4

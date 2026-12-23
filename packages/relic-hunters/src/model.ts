@@ -301,6 +301,8 @@ export type RelicCommand =
         kind: 'submit-action';
         gameId: string;
         username: string;
+        /** The round on the snapshot the plan was made on; the rules refuse the plan in any other round. */
+        round: number;
         action: RelicActionInput;
     }>
     | Readonly<{
@@ -498,7 +500,8 @@ export function isRelicCommand(value: unknown): value is RelicCommand {
         case 'pickup-relic':
             return typeof value.relicId === 'string' && value.relicId.length > 0;
         case 'submit-action':
-            return isApiJsonObject(value.action) && isRelicActionKind(value.action.kind);
+            return Number.isSafeInteger(value.round) && isApiJsonObject(value.action) &&
+                isRelicActionKind(value.action.kind);
         default:
             return false;
     }

@@ -337,10 +337,53 @@ describe('RelicHuntersRuntime', () => {
         backend.sendWsCommand = async () => {
             throw new Error('Connection unavailable');
         };
-        await runtime.getState().submitAction({ kind: 'search' });
+        await runtime.getState().submitAction({ kind: 'search' }, 1);
         expect(runtime.getState().error).toBe('Connection unavailable');
         backend.deliverSnapshot({ ...relicSnapshot('room-1', 21), phase: 'finished' });
         expect(runtime.getState().error).toBe('Connection unavailable');
+    });
+
+    it('keeps the round a plan was made in while its delivery waits and moves to REST', async () => {
+        const backend = new RelicRuntimeBackend();
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        backend.deliverSnapshot({ ...relicSnapshot('room-1', 21), phase: 'planning', round: 1 });
+        const wsAttempt = Promise.withResolvers<undefined>();
+        const attempted: RelicCommand[] = [];
+        backend.sendWsCommand = async (_roomId, command) => {
+            attempted.push(command);
+            return await wsAttempt.promise;
+        };
+
+        const sending = runtime.getState().submitAction({ kind: 'search' }, 1);
+        backend.deliverSnapshot({ ...relicSnapshot('room-1', 22), phase: 'planning', round: 2 });
+        expect(runtime.getState().snapshot?.round).toBe(2);
+        wsAttempt.resolve(undefined);
+        await sending;
+
+        expect(attempted).toMatchObject([{ kind: 'submit-action', round: 1 }]);
+        expect(backend.commands).toMatchObject([{ transport: 'rest', command: { kind: 'submit-action', round: 1 } }]);
+    });
+
+    it('shows a plan refused by the rules as the server\'s answer, not as a lost connection, and sends it once', async () => {
+        const backend = new RelicRuntimeBackend();
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        backend.deliverSnapshot({ ...relicSnapshot('room-1', 21), phase: 'planning', round: 2 });
+        const text = 'That plan was for round 1. The expedition is in round 2 now.';
+        backend.sendWsCommand = async () => undefined;
+        let sends = 0;
+        backend.sendRestCommand = async () => {
+            sends += 1;
+            throw new RelicCommandRefusedError('rule-refused', text);
+        };
+
+        await runtime.getState().submitAction({ kind: 'search' }, 1);
+        expect(runtime.getState().error).toBe(text);
+        expect(runtime.getState().diagnostics.phase).toBe('ready');
+        expect(runtime.getState().diagnostics.commandInFlight).toBeUndefined();
+        await backend.timers.advance(30_000);
+        expect(sends).toBe(1);
     });
 
     it('timestamps hydration, commands, and resets using its injected clock', async () => {
@@ -1053,7 +1096,7 @@ describe('RelicHuntersRuntime', () => {
         const requests: string[] = [];
         backend.sendRestCommand = async ({ command }) => {
             requests.push(command.kind);
-            throw new RelicCommandRefusedError('The expedition is full');
+            throw new RelicCommandRefusedError('rule-refused', 'The expedition is full');
         };
         await runtime.getState().joinExpedition();
         await runtime.getState().leaveRoom();

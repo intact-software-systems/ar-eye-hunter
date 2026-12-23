@@ -25,7 +25,7 @@ export type RelicCommandDraft =
     | { readonly kind: 'join-expedition'; readonly characterId?: RelicCharacterId; }
     | { readonly kind: 'start-expedition'; }
     | { readonly kind: 'take-keeper'; }
-    | { readonly kind: 'submit-action'; readonly action: RelicActionInput; }
+    | { readonly kind: 'submit-action'; readonly round: number; readonly action: RelicActionInput; }
     | { readonly kind: 'force-resolve-round'; }
     | { readonly kind: 'pickup-relic'; readonly relicId: string; }
     | { readonly kind: 'continue-review'; }

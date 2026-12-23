@@ -68,9 +68,9 @@ describe('A planned round after the page lost the server time', () => {
 
         await page.pass(250);
         expect(page.turn().isRoundOver).toBe(true);
-        expect(page.sentPlans()).toEqual([chosen]);
+        expect(page.sentPlans()).toEqual([{ round: 1, action: chosen }]);
         await page.pass(10_000);
-        expect(page.sentPlans()).toEqual([chosen]);
+        expect(page.sentPlans()).toEqual([{ round: 1, action: chosen }]);
     });
 
     it('counts and sends nothing when the page never knew the server time in the round', async () => {
@@ -92,7 +92,7 @@ describe('A planned round after the page lost the server time', () => {
         await page.pass(49_000);
         expect(page.sentPlans()).toEqual([]);
         await page.pass(2_000);
-        expect(page.sentPlans()).toEqual([chosen]);
+        expect(page.sentPlans()).toEqual([{ round: 1, action: chosen }]);
     });
 
     it('prefers the server time once the page knows it again', async () => {
@@ -106,21 +106,27 @@ describe('A planned round after the page lost the server time', () => {
 
         page.learnServerTime();
         await page.pass(250);
-        expect(page.sentPlans()).toEqual([chosen]);
+        expect(page.sentPlans()).toEqual([{ round: 1, action: chosen }]);
     });
 
-    it('does not send the old plan into a later round the page has not heard of', async () => {
+    it('names the planned round when the server is already in a later one, and sends the plan once', async () => {
         const page = await openPlanningPage();
-        await page.chooseMove();
+        const chosen = await page.chooseMove();
         await page.pass(10_000);
         page.loseServerTime();
         page.serveSilently({ ...page.round, round: 2, roundStartedAtEpochMs: page.serverEpochMs() + 40_000 });
 
-        await page.pass(52_000);
-        expect(page.sentPlans()).toEqual([]);
-        expect(page.turn().viewModel.snapshot?.round).toBe(2);
-        await page.pass(120_000);
-        expect(page.sentPlans()).toEqual([]);
+        await page.pass(172_000);
+        expect(page.sentPlans()).toEqual([{ round: 1, action: chosen }]);
+    });
+
+    it('sends the plan while the game cannot be read', async () => {
+        const page = await openPlanningPage();
+        const chosen = await page.chooseMove();
+        page.failReads();
+
+        await page.pass(62_000);
+        expect(page.sentPlans()).toEqual([{ round: 1, action: chosen }]);
     });
 
     it.each([
@@ -215,7 +221,12 @@ async function openPlanningPage({ knowsServerTime } = { knowsServerTime: true })
         serveSilently: (snapshot: RelicPublicSnapshot) => {
             backend.fetchSnapshot = async () => snapshot;
         },
-        sentPlans: () => backend.commands.flatMap(({ command }) => command.kind === 'submit-action' ? [command.action] : [])
+        failReads: () => {
+            backend.fetchSnapshot = async () => {
+                throw new Error('Game unavailable');
+            };
+        },
+        sentPlans: () => backend.commands.flatMap(({ command }) => command.kind === 'submit-action' ? [{ round: command.round, action: command.action }] : [])
     };
 }
 

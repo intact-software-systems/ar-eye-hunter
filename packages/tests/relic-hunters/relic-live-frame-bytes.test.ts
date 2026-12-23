@@ -108,7 +108,7 @@ function toExpedition(hunterCount: number, rounds: number): RelicGameState {
         for (let index = 0; index < hunterCount; index += 1) {
             if (isPlanning(state, index)) {
                 const action = toAction(state, index, round);
-                state = applyCommand(state, index, { kind: 'submit-action', action }, now += 7_000);
+                state = applyCommand(state, index, { kind: 'submit-action', round: state.round, action }, now += 7_000);
             }
         }
         if (state.phase === 'review') {
@@ -253,7 +253,7 @@ describe('Relic Hunters live frame bytes', () => {
 
     it('sends a command to the server as a receipted WS unicast', async () => {
         const keeper = await sendCommand(toCommand(0, { kind: 'take-keeper' }));
-        const move = await sendCommand(toCommand(0, { kind: 'submit-action', action: { kind: 'move', targetRoomId: 'treasure' } }));
+        const move = await sendCommand(toCommand(0, { kind: 'submit-action', round: 1, action: { kind: 'move', targetRoomId: 'treasure' } }));
 
         expect(keeper.targets).toEqual({ mode: 'unicast', toPeerId: SERVER_PEER_ID, groupRef: ROOM_REF });
         expect(computeRoomEnvelopeSize(keeper)).toEqual({ payloadBytes: 117, envelopeBytes: 999 });
@@ -261,8 +261,8 @@ describe('Relic Hunters live frame bytes', () => {
     });
 
     it('publishes the hunter\'s recorded action and the resolved round from the server', () => {
-        const search: RelicCommandDraft = { kind: 'submit-action', action: { kind: 'search' } };
         let before = toExpedition(4, 3);
+        const search: RelicCommandDraft = { kind: 'submit-action', round: before.round, action: { kind: 'search' } };
         for (const index of [0, 1, 2]) {
             before = applyCommand(before, index, search, NOW - 1_000 + index);
         }

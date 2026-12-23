@@ -664,13 +664,15 @@ function start(username: string): RelicCommand {
 
 function submit(
     username: string,
-    action: Extract<RelicCommand, { kind: 'submit-action'; }>['action']
+    action: Extract<RelicCommand, { kind: 'submit-action'; }>['action'],
+    round = 1
 ): RelicCommand {
     return {
         protocolVersion: RELIC_PROTOCOL_VERSION,
         kind: 'submit-action',
         gameId: 'room-1',
         username,
+        round,
         action
     };
 }
@@ -710,7 +712,7 @@ function submitAndContinue(
 ): RelicGameState {
     const submitted = requireRelicCommandApplied(applyRelicCommand(
         state,
-        submit('Alice', action),
+        submit('Alice', action, state.round),
         { presentPlayerIds: ['alice'], senderId: 'alice', now: now }
     )).state;
 

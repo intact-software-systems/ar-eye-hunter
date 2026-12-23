@@ -309,6 +309,12 @@ function validateRoundCommand({ state, player, command, now }: RelicRoundCommand
         }
         return issues;
     }
+    if (command.kind === 'submit-action' && command.round !== state.round) {
+        issues.push({
+            code: 'round-changed',
+            message: `That plan was for round ${command.round}. The expedition is in round ${state.round} now.`
+        });
+    }
     if (state.phase === 'review') {
         issues.push({ code: 'review-required', message: 'Review the revealed actions before planning the next turn.' });
     }

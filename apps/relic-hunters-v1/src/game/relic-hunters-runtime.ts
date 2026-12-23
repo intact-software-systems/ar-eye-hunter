@@ -41,6 +41,7 @@ import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { ThrottledFlush } from '@shared/resilience/timing/throttled-flush.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { RelicCommandRefusedError } from './api.ts';
 import {
     createInitialRelicRuntimeDiagnostics,
     toAcceptedRelicSnapshotDiagnostics,
@@ -55,7 +56,7 @@ import {
 } from './relic-snapshot-ordering.ts';
 import { createRelicRoomName } from './runtime/create-relic-room-name.ts';
 import { deliverRelicCommand } from './runtime/deliver-relic-command.ts';
-import { toRelicRoundKey, type RelicServerClock } from './runtime/read-relic-round-clock.ts';
+import type { RelicServerClock } from './runtime/read-relic-round-clock.ts';
 import {
     createRelicRematchDraft,
     type RelicCommandDraft,
@@ -171,9 +172,8 @@ export namespace RelicHuntersRuntime {
         setRematchReady(ready: boolean, characterId: RelicCharacterId): Promise<void>;
         startRematch(): Promise<void>;
         setRematchRoundLimit(timeLimitMs: number): Promise<void>;
-        submitAction(action: RelicActionInput): Promise<void>;
-        /** Reads the game again, and says whether the server is still in the given planned round. */
-        confirmRound(round: RelicPublicSnapshot): Promise<boolean>;
+        /** `round` is that of the snapshot the plan was made on, which may be older than the runtime's. */
+        submitAction(action: RelicActionInput, round: number): Promise<void>;
         forceResolveRound(): Promise<void>;
         pickupRelic(relicId: string): Promise<void>;
         continueReview(): Promise<void>;
@@ -319,8 +319,7 @@ export class RelicHuntersRuntime {
             startRematch: () => this.sendRematchCommand({ kind: 'start-rematch' }),
             setRematchRoundLimit: (timeLimitMs) =>
                 this.sendRematchCommand({ kind: 'set-rematch-round-limit', timeLimitMs }),
-            submitAction: (action) => this.sendCommand({ kind: 'submit-action', action }),
-            confirmRound: (round) => this.confirmRound(round),
+            submitAction: (action, round) => this.sendCommand({ kind: 'submit-action', round, action }),
             forceResolveRound: () => this.sendCommand({ kind: 'force-resolve-round' }),
             pickupRelic: (relicId) => this.sendCommand({ kind: 'pickup-relic', relicId }),
             continueReview: async () => {
@@ -834,28 +833,6 @@ export class RelicHuntersRuntime {
         }
     }
 
-    /** A plan names no round, so a page that may have missed the round's end asks before it sends one by itself. */
-    private async confirmRound(round: RelicPublicSnapshot): Promise<boolean> {
-        const attempt = this.attempt();
-        if (!attempt?.roomId) {
-            return false;
-        }
-        try {
-            const snapshot = await this.deps.fetchSnapshot(attempt.roomId);
-            if (!snapshot || !this.current(attempt, true)) {
-                return false;
-            }
-            this.acceptSnapshot(snapshot, 'timeout-repair', attempt.roomId);
-            return snapshot.phase === 'planning' && toRelicRoundKey(snapshot) === toRelicRoundKey(round);
-        }
-        catch (error) {
-            if (this.current(attempt, true)) {
-                this.diagnose({ lastError: toError(error).message });
-            }
-            return false;
-        }
-    }
-
     private publishSnapshotRepair(): void {
         const attempt = this.attempt();
         const snapshot = this.connection.snapshot;
@@ -1275,7 +1252,11 @@ export class RelicHuntersRuntime {
             this.phase('ready', { snapshotReady: !!this.connection.snapshot, lastError: undefined });
             return;
         }
-        this.phase('degraded', { lastError: error.message }, { error: error.message });
+        // The rules answered over a working connection, so only their text is shown.
+        const refusedByRules = error instanceof RelicCommandRefusedError && error.code === 'rule-refused';
+        this.phase(refusedByRules && this.connection.snapshot ? 'ready' : 'degraded', { lastError: error.message }, {
+            error: error.message
+        });
     }
 
     private finishHydration(refreshesConnection: boolean): void {

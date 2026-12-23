@@ -140,11 +140,14 @@ function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: Reli
         setLockedAction(undefined);
     }, [game.roomId, game.playerId, game.snapshot?.createdAtEpochMs, game.snapshot?.round]);
     const submit = async () => {
+        if (!game.snapshot) {
+            return;
+        }
         const action = toSelectedRelicAction(selection.draft, selection.roomId, viewModel);
         setLockedAction(action);
         playActionSound(action.kind);
         enableAmbient();
-        await game.submitAction(action);
+        await game.submitAction(action, game.snapshot.round);
     };
     return {
         lockedAction,
@@ -227,21 +230,13 @@ function useRelicReviewContinuation(game: RelicHuntersRuntime.Connection, isAdmi
 }
 
 function useRelicRoundClock(
-    { snapshot, roundCountdown, confirmRound }: Pick<
-        RelicHuntersRuntime.Connection,
-        'snapshot' | 'roundCountdown' | 'confirmRound'
-    >,
+    { snapshot, roundCountdown }: Pick<RelicHuntersRuntime.Connection, 'snapshot' | 'roundCountdown'>,
     canSubmit: boolean,
     submit: () => Promise<void>
 ): RelicRoundClock {
     const [remainingMs, setRemainingMs] = useState<number | null>(null);
     const [isOver, setIsOver] = useState(false);
     const submitted = useRef<string | undefined>(undefined);
-    const submitConfirmed = useEffectEvent(() => {
-        if (canSubmit) {
-            void submit();
-        }
-    });
     const tick = useEffectEvent(() => {
         const clock = readRelicRoundClock(snapshot, roundCountdown);
         setRemainingMs(clock.remainingMs);
@@ -252,7 +247,7 @@ function useRelicRoundClock(
         const key = toRelicRoundKey(snapshot);
         if (submitted.current !== key && canSubmit) {
             submitted.current = key;
-            void confirmRound(snapshot).then((isCurrent) => isCurrent && submitConfirmed());
+            void submit();
         }
     });
     useEffect(() => {

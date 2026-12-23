@@ -43,9 +43,9 @@ describe('committed Relic private browser notifications', () => {
             const base = { protocolVersion: RELIC_PROTOCOL_VERSION, gameId: fixture.ref.groupId, username: owner.username };
             const commands: readonly RelicCommand[] = [
                 { ...base, kind: 'join-expedition' },
-                { ...base, kind: 'submit-action', action: { kind: 'search' } },
+                { ...base, kind: 'submit-action', round: 1, action: { kind: 'search' } },
                 { ...base, kind: 'start-expedition' },
-                { ...base, kind: 'submit-action', action: { kind: 'search' } }
+                { ...base, kind: 'submit-action', round: 1, action: { kind: 'search' } }
             ];
             for (const [index, move] of commands.entries()) {
                 fixture.nowEpochMs += 1;

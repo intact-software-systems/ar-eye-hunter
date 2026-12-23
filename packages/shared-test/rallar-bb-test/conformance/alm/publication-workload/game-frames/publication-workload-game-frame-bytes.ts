@@ -44,7 +44,7 @@ export const PUBLICATION_WORKLOAD_GAME_FRAME_BYTES = {
         /** A 4-hunter snapshot in round 4: ALM `relic-hunters.authority.snapshot.v1` over RTC, every 2 s a player. */
         snapshotRepair: { payloadBytes: 14_819, envelopeBytes: 17_727 },
         /** `submit-action` to the server: ALM `relic.command.v1` WS unicast, per command. */
-        command: { payloadBytes: 170, envelopeBytes: 1_062 },
+        command: { payloadBytes: 180, envelopeBytes: 1_074 },
         /** The server's room snapshot after each accepted command: ALM `relic.snapshot.v1` WS broadcast; payload only. */
         serverSnapshot: { payloadBytes: 14_622 },
         /** The server's recorded-action event to the submitting hunter: ALM `relic.hunter.v1` WS; payload only. */

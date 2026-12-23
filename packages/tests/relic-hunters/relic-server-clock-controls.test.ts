@@ -189,7 +189,6 @@ function createConnection(
     return {
         serverClock,
         roundCountdown: new RallarGameDeadlineCountdown({ serverClock, nowMonotonicMs: () => 0 }),
-        confirmRound: async () => true,
         snapshot: createSnapshot(phase),
         session: { clientId: 'alice', sessionId: 'alice', username: 'Alice', accessToken: 'token', expiresAtEpochMs: 1 },
         playerId: 'alice',
