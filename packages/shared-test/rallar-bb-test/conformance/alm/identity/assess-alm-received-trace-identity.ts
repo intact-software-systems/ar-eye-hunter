@@ -1,4 +1,4 @@
-import { decodeAlmReceivedMessageIdentity } from '../../../alm/decode-alm-runtime-result.ts';
+import { decodeAlmReceivedMessageIdentity } from '../../../alm/messages-received/decode-alm-received-message-identity.ts';
 import type { AlmReceivedMessageIdentity } from '../../../alm/rallar-black-box-alm-result-values.ts';
 import type {
     RallarBlackBoxTestCommand,

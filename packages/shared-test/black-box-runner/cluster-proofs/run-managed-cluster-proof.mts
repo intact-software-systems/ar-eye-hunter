@@ -23,6 +23,11 @@ export namespace ManagedClusterProof {
         /** The Postgres `application_name` prefix each process connects under, suffixed with its port. */
         readonly applicationNamePrefix: string;
         readonly environmentOverrides?: Readonly<Record<string, string>>;
+        /**
+         * Absent, the primary alone runs the queue workers. `every-process` is for a proof that faults a process
+         * and needs it to hold the work a production process holds.
+         */
+        readonly queueWorkers?: 'every-process';
         readonly runScenario: (scenario: ScenarioInput) => Promise<void>;
     }
 
@@ -35,7 +40,8 @@ export namespace ManagedClusterProof {
 }
 
 /**
- * Three api-v1 processes on one fresh migrated Postgres database, queue workers on the primary only;
+ * Three api-v1 processes on one fresh migrated Postgres database, queue workers on the primary only unless the
+ * proof asks for them on every process;
  * answers the run's artifact directory once the scenario passed.
  */
 export async function runManagedClusterProof(input: ManagedClusterProof.Input): Promise<string> {
@@ -56,7 +62,7 @@ export async function runManagedClusterProof(input: ManagedClusterProof.Input): 
         });
         assert.deepEqual(await migration.exited, 0);
         const plans = toManagedApiServerPlans(options, env, artifactDir)
-            .map((plan, index) => labelProofPlan(plan, index, input.applicationNamePrefix));
+            .map((plan, index) => labelProofPlan(plan, index, input));
         await withManagedApiServerPlans({
             plans,
             serverCommand: toApiV1ServerCommand(options),
@@ -78,7 +84,7 @@ export async function runManagedClusterProof(input: ManagedClusterProof.Input): 
 function labelProofPlan(
     plan: ManagedApiServerPlan,
     index: number,
-    applicationNamePrefix: string
+    { applicationNamePrefix, queueWorkers }: ManagedClusterProof.Input
 ): ManagedApiServerPlan {
     return {
         ...plan,
@@ -86,7 +92,7 @@ function labelProofPlan(
             ...plan.env,
             DATABASE_URL: toManagedApiDatabaseUrl(plan.env.DATABASE_URL!, `${applicationNamePrefix}-${plan.port}`),
             RALLAR_SERVER_CLOCK_PEER_ID: `${applicationNamePrefix}-${plan.port}`,
-            RALLAR_API_QUEUE_WORKERS: index === 0 ? 'enabled' : 'disabled'
+            RALLAR_API_QUEUE_WORKERS: index === 0 || queueWorkers === 'every-process' ? 'enabled' : 'disabled'
         }
     };
 }

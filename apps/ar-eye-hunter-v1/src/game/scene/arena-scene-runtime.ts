@@ -34,7 +34,9 @@ import {
     type InputDeviceKind,
     type MobileControlSettings
 } from '../mobile-input.ts';
+import { ArenaMatchTotals } from './arena-match-totals.ts';
 import { ArenaModelView } from './arena-model-view.ts';
+import { ArenaRecentTotalsRecorder } from './arena-recent-totals-recorder.ts';
 import type {
     ArenaSceneClock,
     BabylonArenaProps,
@@ -72,6 +74,7 @@ export namespace ArenaSceneRuntime {
         readonly mobileSettings: MobileControlSettings;
         readonly audioSettings: ArenaAudioSettings;
         readonly clock: ArenaSceneClock;
+        readonly tabStorage: ArenaMatchTotals.Input['tabStorage'];
     }
 }
 
@@ -84,6 +87,8 @@ export class ArenaSceneRuntime {
     readonly scene: Scene;
     readonly camera: FreeCamera;
     readonly simulation: ArenaSceneState;
+    readonly recentTotals = new ArenaRecentTotalsRecorder();
+    readonly matchTotals: ArenaMatchTotals;
     readonly avatars = new Map<string, RemoteAvatar>();
     readonly targets = new Map<string, TargetAvatar>();
     readonly pickups = new Map<string, PickupAvatar>();
@@ -135,6 +140,7 @@ export class ArenaSceneRuntime {
         this.canvas = input.canvas;
         this.props = input.props;
         this.clock = input.clock;
+        this.matchTotals = new ArenaMatchTotals({ tabStorage: input.tabStorage, recentTotals: this.recentTotals });
         this.mobileSettings = input.mobileSettings;
         this.audioSettings = input.audioSettings;
         const graphics = createArenaGraphics(input.engine);
@@ -146,7 +152,7 @@ export class ArenaSceneRuntime {
         const initial = snapshot
             ? hydrateArenaSnapshot(snapshot)
             : createInitialArenaState(undefined, this.lastFrameEpochMs);
-        this.simulation = new ArenaSceneState(initial);
+        this.simulation = new ArenaSceneState(initial, input.clock);
         this.localPlayer = createInitialPlayerState(this.lastFrameEpochMs);
         this.audio = new ProceduralArenaAudio(input.audioSettings);
         this.linkTone = input.props.current.linkState.tone;

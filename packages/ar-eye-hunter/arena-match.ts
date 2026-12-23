@@ -1,9 +1,11 @@
 import {
     ArenaSimulationState,
+    type ArenaMatchAwaitedBaseline,
     type ArenaMatchDurationMs,
     type ArenaMatchPlayerBaseline,
     type ArenaMatchStanding,
     type ArenaMatchState,
+    type ArenaRecentTotals,
     type ArenaSnapshot,
     type MatchStartedAccepted,
     type MatchStartIntent,
@@ -12,8 +14,10 @@ import {
 import { createSystemEvent } from './arena-events.ts';
 import { round2 } from './arena-math.ts';
 
+export type ArenaMatchStartRefusalReason = 'invalid-duration' | 'match-active';
+
 export type ArenaMatchStartResolution =
-    | Readonly<{ accepted: false; state: ArenaSimulationState; reason: string; }>
+    | Readonly<{ accepted: false; state: ArenaSimulationState; reason: ArenaMatchStartRefusalReason; }>
     | Readonly<{ accepted: true; state: ArenaSimulationState; acceptedMatch: MatchStartedAccepted; }>;
 
 export function startArenaMatch(
@@ -26,9 +30,6 @@ export function startArenaMatch(
     }
     if (state.match?.status === 'active' && state.match.endsAtEpochMs > nowEpochMs) {
         return { accepted: false, state, reason: 'match-active' };
-    }
-    if (Math.abs(nowEpochMs - intent.sentAtEpochMs) > 5_000) {
-        return { accepted: false, state, reason: 'stale-match-intent' };
     }
 
     const baseline = createArenaMatchBaseline(state.players);
@@ -108,6 +109,31 @@ export function finishArenaMatchIfDue(
 }
 
 /**
+ * Counted from a player's last pose. Longer than a page took to reload and return to the arena, which was 14.2 s at
+ * most in the rounds of D1245.
+ */
+const DEPARTED_SCORE_KEPT_MS = 20_000;
+
+/**
+ * Finishes the match with the scores of the players who left shortly before its end, as a player whose page is
+ * reloading did (D1245); `held` names each player as the arena last held them. They stay out of the arena. The arena
+ * cannot tell a reload from a player who left on purpose.
+ */
+export function finishArenaMatchWithDeparted(
+    state: ArenaSimulationState,
+    held: readonly PlayerArenaState[],
+    nowEpochMs: number
+): ArenaSimulationState {
+    const keptSinceEpochMs = (state.match?.endsAtEpochMs ?? 0) - DEPARTED_SCORE_KEPT_MS;
+    const departed = held.filter((player) =>
+        player.updatedAtEpochMs >= keptSinceEpochMs &&
+        !state.players.some((present) => present.sessionId === player.sessionId)
+    );
+    const finished = finishArenaMatchIfDue({ ...state, players: [...state.players, ...departed] }, nowEpochMs);
+    return { ...finished, players: state.players };
+}
+
+/**
  * Whether a director's snapshot would take a completed match from a page that holds it: it carries no match, or an
  * older revision of the room's arena. A director that holds the match moves the arena on, never back, and starts the
  * rematch as a new match at the arena's next revision (`startPreparedArenaMatch`), so only a director without the
@@ -159,20 +185,57 @@ function isArenaMatchDuration(value: number): value is ArenaMatchDurationMs {
     return value === 60_000 || value === 180_000 || value === 300_000;
 }
 
+/**
+ * Measures an awaited player from what their page counted when the match started. The start values move the arena to a
+ * new revision, so a later director prefers the arena that holds them.
+ */
+export function setAwaitedMatchBaseline(
+    state: ArenaSimulationState,
+    player: PlayerArenaState,
+    recentTotals: readonly ArenaRecentTotals[]
+): ArenaSimulationState {
+    const match = state.match;
+    const awaited = match?.baseline[player.sessionId];
+    if (match?.status !== 'active' || !awaited || !isAwaitedBaseline(awaited) || recentTotals.length === 0) {
+        return state;
+    }
+    const matchAgeMs = player.updatedAtEpochMs - match.startedAtEpochMs;
+    const atStart = recentTotals.findLast((totals) => totals.agoMs >= matchAgeMs) ?? recentTotals[0];
+    const baseline = {
+        ...match.baseline,
+        [player.sessionId]: {
+            sessionId: player.sessionId,
+            username: player.username,
+            score: round2(atStart.score),
+            kills: atStart.kills,
+            deaths: atStart.deaths,
+            joinedOrder: awaited.joinedOrder
+        }
+    };
+    return { ...state, revision: state.revision + 1, match: { ...match, baseline } };
+}
+
 function createArenaMatchBaseline(
     players: readonly PlayerArenaState[]
 ): Readonly<Record<string, ArenaMatchPlayerBaseline>> {
-    return Object.fromEntries(players.map((player, index) => [
-        player.sessionId,
-        {
-            sessionId: player.sessionId,
-            username: player.username,
-            score: round2(player.score),
-            kills: player.vitals.kills,
-            deaths: player.vitals.deaths,
-            joinedOrder: index
-        }
-    ]));
+    return Object.fromEntries(players.map((player, index) => [player.sessionId, toMatchPlayerBaseline(player, index)]));
+}
+
+function toMatchPlayerBaseline(player: PlayerArenaState, joinedOrder: number): ArenaMatchPlayerBaseline {
+    return {
+        sessionId: player.sessionId,
+        username: player.username,
+        score: round2(player.score),
+        kills: player.vitals.kills,
+        deaths: player.vitals.deaths,
+        joinedOrder
+    };
+}
+
+export function isAwaitedBaseline(
+    baseline: ArenaMatchPlayerBaseline | ArenaMatchAwaitedBaseline
+): baseline is ArenaMatchAwaitedBaseline {
+    return 'startValues' in baseline;
 }
 
 function rankArenaMatchPlayers(
@@ -180,7 +243,9 @@ function rankArenaMatchPlayers(
     players: readonly PlayerArenaState[]
 ): readonly ArenaMatchStanding[] {
     const active = players.filter((player) =>
-        match.enrollment === 'open' || Object.hasOwn(match.baseline, player.sessionId)
+        Object.hasOwn(match.baseline, player.sessionId)
+            ? !isAwaitedBaseline(match.baseline[player.sessionId])
+            : match.enrollment === 'open'
     ).map((player, index) => {
         const baseline = match.baseline[player.sessionId] ?? {
             sessionId: player.sessionId,
@@ -200,7 +265,9 @@ function rankArenaMatchPlayers(
         };
     });
     const historical = Object.values(match.baseline)
-        .filter((baseline) => !players.some((player) => player.sessionId === baseline.sessionId))
+        .filter((baseline) =>
+            isAwaitedBaseline(baseline) || !players.some((player) => player.sessionId === baseline.sessionId)
+        )
         .map((baseline) => ({
             sessionId: baseline.sessionId,
             username: baseline.username,

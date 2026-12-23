@@ -55,9 +55,12 @@ interface HttpCatchUpRequest {
     document: RallarCrdtUpdateEnvelope['document'];
 }
 
+/** `rejected` is final; an edit refused for any other reason may be accepted later. */
+type FakeCrdtAppendRefusal = 'rejected' | 'unauthorized' | 'rate-limited' | 'storage-failed';
+
 interface FakeCrdtTransportNetworkOptions {
     rtcStatuses?: readonly string[];
-    appendResponses?: 'accepted' | 'rejected';
+    appendResponses?: 'accepted' | FakeCrdtAppendRefusal;
     /** Edits the server stored before this network's first append. */
     storedBefore?: number;
     /** Answers a durable catch-up request; absent, no answer comes. */
@@ -293,7 +296,8 @@ export class FakeCrdtTransportNetwork {
     private readonly endpoints = new Map<string, FakeCrdtTransportEndpoint>();
     private readonly sent: FakeCrdtSentMessage[] = [];
     private readonly rtcStatuses: string[];
-    private readonly appendResponses: 'accepted' | 'rejected' | undefined;
+    /** How the server answers the next edits; a test changes it when the sender's rights change. */
+    public appendResponses: FakeCrdtTransportNetworkOptions['appendResponses'];
     private readonly answerCatchUp: FakeCrdtTransportNetworkOptions['answerCatchUp'];
     private appendSequence: number;
 
@@ -331,7 +335,7 @@ export class FakeCrdtTransportNetwork {
                     endpoint.deliver(transport, input);
                 }
             }
-            if (this.appendResponses && input.typeId === RALLAR_CRDT_UPDATE_TYPE_ID) {
+            if (input.typeId === RALLAR_CRDT_UPDATE_TYPE_ID) {
                 this.deliverAppendResponse(
                     fromEndpointId,
                     transport,
@@ -391,7 +395,7 @@ export class FakeCrdtTransportNetwork {
         input: RallarCrdtTransportSendInput<RallarCrdtUpdateEnvelope>
     ): void {
         const endpoint = this.endpoints.get(endpointId);
-        if (!endpoint) {
+        if (!endpoint || !this.appendResponses) {
             return;
         }
 
@@ -399,7 +403,7 @@ export class FakeCrdtTransportNetwork {
         this.appendSequence += 1;
         const result = this.appendResponses === 'accepted'
             ? createAcceptedAppendResult(update, this.appendSequence)
-            : createRejectedAppendResult(update);
+            : createRejectedAppendResult(update, this.appendResponses);
         const response: RallarCrdtAppendResponseEnvelope = {
             protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
             requestId: update.updateId,
@@ -453,13 +457,18 @@ function createAcceptedAppendResult(
 }
 
 function createRejectedAppendResult(
-    update: RallarCrdtUpdateEnvelope
+    update: RallarCrdtUpdateEnvelope,
+    refusal: FakeCrdtAppendRefusal
 ): RallarCrdtAppendResult {
+    if (refusal === 'rate-limited' || refusal === 'storage-failed') {
+        return { status: 'rejected', update, code: refusal, reason: 'Not possible now.', retryable: true };
+    }
     return {
         status: 'rejected',
         update,
-        code: 'document-archived',
-        reason: 'Document is archived.',
+        ...(refusal === 'unauthorized'
+            ? { code: 'authorization-denied', reason: 'Not allowed now.' }
+            : { code: 'document-archived', reason: 'Document is archived.' }),
         retryable: false
     };
 }

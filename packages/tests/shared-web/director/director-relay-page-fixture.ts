@@ -31,7 +31,8 @@ export function createDirectorRelayPage(sessionId: string, snapshots: readonly G
         }),
         messages: page.messages,
         timers: createDefaultTimers(),
-        readSession: () => session
+        readSession: () => session,
+        isConnected: () => true
     });
     return { page, session, status, runtime };
 }

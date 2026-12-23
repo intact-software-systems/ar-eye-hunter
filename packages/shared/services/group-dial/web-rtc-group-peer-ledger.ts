@@ -24,6 +24,7 @@ import {
     type ConnectionCapSpend
 } from './compute-connection-cap-spend.ts';
 import { RetainedPeerConnections } from './retained-peer-connections.ts';
+import { RevokedRoomPeers } from './revoked-room-peers.ts';
 import {
     selectEarlyOnlyDialPeerIds,
     selectGroupDialPeerIds,
@@ -75,6 +76,7 @@ export namespace WebRtcGroupPeerLedger {
 export class WebRtcGroupPeerLedger {
     private readonly groupsByKey = new Map<string, WebRtcGroupService>();
     private peerOwnershipCache: WebRtcPeerOwnership | undefined;
+    private readonly revokedRoomPeers = new RevokedRoomPeers();
     private waitingDialCount = 0;
     private readonly diagnostics = emptyGroupPeerLedgerDiagnostics();
 
@@ -120,7 +122,10 @@ export class WebRtcGroupPeerLedger {
             );
             service.onStateDo(
                 this.peerOwnersInvalidationCallbackId(groupKey),
-                async () => {
+                async ({ snapshot }) => {
+                    if (snapshot) {
+                        this.revokedRoomPeers.acceptGroupUpdate(groupKey, snapshot);
+                    }
                     this.invalidatePeerOwners();
                 }
             );
@@ -167,6 +172,7 @@ export class WebRtcGroupPeerLedger {
         }
         else {
             this.retainedPeers.removeRetainedGroup(groupKey);
+            this.revokedRoomPeers.deleteGroup(groupKey);
         }
         return true;
     }
@@ -179,6 +185,7 @@ export class WebRtcGroupPeerLedger {
         }
         this.groupsByKey.clear();
         this.retainedPeers.clear();
+        this.revokedRoomPeers.clear();
         this.invalidatePeerOwners();
     }
 
@@ -246,6 +253,18 @@ export class WebRtcGroupPeerLedger {
         };
     }
 
+    /** Whether the room removed or banned the member behind the peer, whose connection another room can keep. */
+    isRevokedPeer(group: GroupRef, peerId: PeerId): boolean {
+        return this.revokedRoomPeers.isRevokedPeer(toWebRtcGroupKey(group), peerId);
+    }
+
+    takeNewlyRevokedPeerIds(knownPeerIds: ReadonlySet<PeerId>): readonly PeerId[] {
+        return this.revokedRoomPeers.takeNewlyRevokedPeerIds(
+            knownPeerIds,
+            this.groups().flatMap((group) => group.readGroup() ?? [])
+        );
+    }
+
     ownerGroupsOfPeer(peerId: PeerId): readonly GroupId[] {
         const groupIds = this.readPeerOwnership().groupsByPeerId.get(peerId);
         return groupIds ? [...groupIds] : [];
@@ -277,7 +296,8 @@ export class WebRtcGroupPeerLedger {
             lifecycleState: snapshot.group.lifecycleState,
             localSessionId: this.localSessionId,
             planned: readOverlayForGroup(this.plannedOverlayCache, groupRef),
-            accepted: readOverlayForGroup(this.acceptedOverlayCache, groupRef)
+            accepted: readOverlayForGroup(this.acceptedOverlayCache, groupRef),
+            revokedPeerIds: this.revokedRoomPeers.getRevokedPeerIds(toWebRtcGroupKey(groupRef))
         };
     }
 

@@ -62,6 +62,7 @@ function createMatchFacade(page: DirectorRelayPage, roomState: RallarRoomState):
     const base = createRallarFacade();
     const subscribeNone = () => () => {};
     return {
+        deadlineAfter: (durationMs) => Date.now() + durationMs,
         session: () => page.session,
         subscriptions: base.subscriptions,
         rooms: {

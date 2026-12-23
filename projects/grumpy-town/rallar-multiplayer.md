@@ -110,7 +110,7 @@ account upgrades are separate decisions. This proposal adds no runtime behavior.
 - Only a server-appointed current director may advance simulation and outcomes.
   Never appoint by writing metadata or trust a host identity claimed in a payload.
 - Use Rallar RTC realtime room channels first for bounded 20 Hz controls and
-  compact host poses, with WS fallback for unavailable peer channels. Keep 30 Hz
+  compact host poses, with WS fallback at no more than 10 Hz for unavailable peer channels. Keep 30 Hz
   simulation and acknowledged 10 Hz checkpoint proposals for scores and recovery;
   live pose presentation must not wait for checkpoint agreement.
 - Input expires after 250 ms; neutral input replaces held controls on pause/blur.
@@ -1009,8 +1009,9 @@ The combined 21-scenario match/recovery browser run passes, including the full
 three-minute round with committed-state observations and a clean rematch. All
 128 Grumpy Town domain tests, focused typecheck and production build pass. Review corrected
 both premature test observation of commit messages and names lost during recovery;
-regressions protect those cases. Grumpy Town browser tests are explicitly owned as manual
-trials in `tests/manual-suites.json`; test reachability passes. These results do
+regressions protect those cases. The `grumpy-town` lane of the games release gate runs five
+shared-round files; the other Grumpy Town browser tests are explicitly owned as manual trials in
+`tests/manual-suites.json`; test reachability passes. These results do
 not by themselves close human-rescue, multiple-qualifier or physical-phone checks.
 
 A further real two-account browser trial now proves human freeze/rescue and two

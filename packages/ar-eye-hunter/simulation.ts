@@ -3,6 +3,7 @@ import {
     GAME_PROTOCOL,
     type ArenaEvent,
     type ArenaPickupState,
+    type ArenaRecentTotals,
     type ArenaSnapshot,
     type EyeAttackAccepted,
     type EyeAttackCue,
@@ -21,7 +22,7 @@ import {
 } from './arena-contracts.ts';
 import { createSystemEvent } from './arena-events.ts';
 import { blocksShot, FALLBACK_ARENA_LAYOUT, pickPickupAnchor, pickSpawnPoint } from './arena-layout.ts';
-import { finishArenaMatchIfDue } from './arena-match.ts';
+import { finishArenaMatchIfDue, setAwaitedMatchBaseline } from './arena-match.ts';
 import {
     add3,
     distance3,
@@ -110,6 +111,11 @@ export function stepArenaDirectorState(
     state: ArenaSimulationState,
     nowEpochMs: number
 ): ArenaSimulationState {
+    return finishArenaMatchIfDue(stepArenaWorld(state, nowEpochMs), nowEpochMs);
+}
+
+/** Moves on all that the director decides but the end of the match. */
+export function stepArenaWorld(state: ArenaSimulationState, nowEpochMs: number): ArenaSimulationState {
     let next = advanceWaveState(
         respawnArenaPlayers(expirePickups(state, nowEpochMs), nowEpochMs),
         nowEpochMs
@@ -122,7 +128,7 @@ export function stepArenaDirectorState(
     ) {
         next = spawnWeaponPickup(next, nowEpochMs);
     }
-    return finishArenaMatchIfDue(next, nowEpochMs);
+    return next;
 }
 
 export type EyeAttackResolution =
@@ -239,6 +245,7 @@ export function upsertPlayerPose(
         loadout?: PlayerLoadoutState;
         seq: number;
         sentAtEpochMs: number;
+        recentTotals?: readonly ArenaRecentTotals[];
     }>,
     nowEpochMs: number
 ): ArenaSimulationState {
@@ -259,7 +266,7 @@ export function upsertPlayerPose(
         updatedAtEpochMs: nowEpochMs
     };
     return {
-        ...state,
+        ...setAwaitedMatchBaseline(state, player, pose.recentTotals ?? []),
         players: [
             ...state.players.filter((candidate) => candidate.sessionId !== pose.sessionId),
             player

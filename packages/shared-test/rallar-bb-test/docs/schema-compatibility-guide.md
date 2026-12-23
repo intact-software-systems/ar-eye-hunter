@@ -1500,3 +1500,36 @@ name them.
 Verification:
 npx vitest run packages/tests/shared-test/rallar-bb-clock packages/tests/shared-test/alm-publication-workload/publication-workload-clock.test.ts packages/tests/shared-test/rallar-bb-test-schema.test.ts
 ```
+
+```text
+Title: messages.received states an ordered copy's sequence
+Date: 2026-12-22
+Owner: ALM conformance lane
+
+Change type:
+- Compatible optional addition (an optional field on each entry of a result value)
+
+Affected schemas:
+- RallarBlackBoxTestMessagesReceivedResultValue (received[].seq)
+
+Old shape:
+received[] held { msgId, traceId, corrId, transport }, so a recipe could claim an order only by a field its own payload
+carried.
+
+New shape:
+received[] also holds seq, the copy's sequence on its sender's track, for a message its sender ordered; it is absent for
+any other. A received message event's data states it after payload. A seq that is no number fails the command as an
+invalid runtime result.
+
+Migration:
+None: a recipe that does not read received[].seq runs and reports as before.
+
+Golden corpus updates:
+None.
+
+Prompt/documentation updates:
+schema-and-capabilities.md describes the field and the event's key order.
+
+Verification:
+npx vitest run packages/tests/shared-test/rallar-bb-test-alm-commands.test.ts packages/tests/shared-test/rallar-browser-runtime/messaging.test.ts packages/tests/shared-test/alm-conformance-ordered-track-rate-gap-request.test.ts
+```

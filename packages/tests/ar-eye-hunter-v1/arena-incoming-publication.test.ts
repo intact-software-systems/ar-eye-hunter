@@ -22,6 +22,7 @@ import {
     useArenaPeerMessageAcceptance,
     type ArenaPeerMessageAcceptance
 } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-peer-message-acceptance.ts';
+import type { ArenaMatchStartRefusal } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-match-start-state.ts';
 import { useArenaStateAcceptance, type ArenaStateAcceptance } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-state-acceptance.ts';
 import type { ArenaRallarGameMatchHandle } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import { createLiveArenaSnapshotFixture, type LiveArenaSnapshotFixture } from './live-arena-snapshot-fixture.ts';
@@ -41,7 +42,9 @@ vi.mock('@shared-web/browser/rallar.ts', async () => {
     return {
         rallar: {
             session: () => ({ clientId: 'attacker', sessionId: 'attacker', username: 'attacker', accessToken: 'test', expiresAtEpochMs: 9999999999999 }),
-            rooms: { state: () => ({ currentRoom: snapshot }) }
+            rooms: { state: () => ({ currentRoom: snapshot }) },
+            // A server time inside the fixture's leases, which end at 60 s.
+            deadlineAfter: (durationMs: number) => 1_000 + durationMs
         }
     };
 });
@@ -57,7 +60,7 @@ interface IncomingFixture {
     readonly players: DeferredState<ReadonlyMap<string, RemotePlayer>>;
     readonly matchRef: RefObject<Pick<ArenaRallarGameMatchHandle, 'publishEvent' | 'publishSnapshot' | 'status'> | undefined>;
     readonly roomIdRef: RefObject<string | undefined>;
-    error: string | undefined;
+    startRefusal: ArenaMatchStartRefusal | undefined;
     clock: number;
 }
 
@@ -325,7 +328,10 @@ describe('accepted match-start lifetime', () => {
         await mounted.acceptance.acceptMatchStartIntent(intent, () => true);
         expect(snapshots).toEqual([]);
         expect(fixture.live.arenaSnapshotRef.current?.match).toBeUndefined();
-        expect(fixture.error).toBe('Wait until the scheduled start time before starting gameplay.');
+        expect(fixture.startRefusal).toEqual({
+            reason: 'session-refused',
+            message: 'Wait until the scheduled start time before starting gameplay.'
+        });
         const early = await read.mock.results[0]?.value;
         if (!early) {
             throw new Error('Expected a checked scheduled-session preview');
@@ -381,7 +387,7 @@ function incomingFixture(snapshot: ArenaSnapshot): IncomingFixture {
         matchRef: { current: undefined },
         live: createLiveArenaSnapshotFixture(snapshot),
         roomIdRef: { current: 'arena-1' },
-        error: undefined,
+        startRefusal: undefined,
         clock: 5000
     };
 }
@@ -393,8 +399,10 @@ async function mountIncoming(fixture: IncomingFixture): Promise<IncomingOwners> 
     let owners: Omit<IncomingOwners, 'unmount'> | undefined;
     function Harness() {
         const input = {
-            setError: (next: SetStateAction<string | undefined>) => {
-                fixture.error = typeof next === 'function' ? next(fixture.error) : next;
+            setError: () => {},
+            completeMatchStart: () => {},
+            refuseMatchStart: (_matchId: string, refusal: ArenaMatchStartRefusal) => {
+                fixture.startRefusal = refusal;
             },
             nowMs: () => fixture.clock,
             publishMatchLifecycleOutput: async (

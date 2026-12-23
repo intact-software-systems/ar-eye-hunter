@@ -7,9 +7,12 @@ import {
     type RallarRoomRealtimeSendResult,
     type RallarRoomRealtimeSendStatus
 } from '@shared-web/browser/rallar.ts';
+import {
+    isRallarGamePlayer,
+    readRallarGameSessionParticipation
+} from '@shared-web/game/match/rallar-game-participation.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import { readActiveGroupSessionRole } from '@shared/api/group-spectating.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import {
     RallarMotion,
@@ -217,9 +220,9 @@ export function applyRelicMotionPayload(
     ) {
         return false;
     }
-    const senderRole = readActiveGroupSessionRole(roomState.currentRoom, senderPeerId, Date.now());
+    const sender = readRallarGameSessionParticipation(roomState.currentRoom, senderPeerId, rallar);
     if (
-        !senderRole || senderRole === 'spectator' || payload.pid !== senderPeerId ||
+        !isRallarGamePlayer(sender) || payload.pid !== senderPeerId ||
         payload.pid === runtime.localPlayerId.value
     ) {
         return false;
@@ -407,13 +410,11 @@ function resolveRelicLocalMotionSample(
     const roomRef = roomState.currentRoomRef;
     const localPlayerId = runtime.localPlayerId.value;
     const localPlayer = snapshot?.players.find((player) => player.playerId === localPlayerId);
-    const localRole = localPlayerId
-        ? readActiveGroupSessionRole(roomState.currentRoom, localPlayerId, nowEpochMs)
-        : undefined;
+    const local = readRallarGameSessionParticipation(roomState.currentRoom, localPlayerId, rallar);
     if (
         !snapshot || !roomRef || roomRef.groupId !== snapshot.roomId ||
         !localPlayer || localPlayer.escaped || localPlayer.defeated ||
-        !localRole || localRole === 'spectator'
+        !isRallarGamePlayer(local)
     ) {
         return undefined;
     }

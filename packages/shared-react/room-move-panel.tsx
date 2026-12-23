@@ -7,6 +7,7 @@ import {
 } from 'react';
 
 import type { RallarPeopleOperations, RallarPerson } from '@shared-web/browser/people/rallar-people-contracts.ts';
+import type { RallarConnectionOperations } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarRoomMove } from '@shared-web/browser/rooms/move/rallar-room-move.ts';
 import type { RallarRoomSummary } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
@@ -15,9 +16,15 @@ import { computeGroupMemberPresence } from '@shared/api/group-member-presence.ts
 import type { GroupMove } from '@shared/api/mutation/group-move.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
+/** What the view uses of the page's RallarRoomMove. */
+type RoomMoveOwner = Pick<
+    RallarRoomMove,
+    'getState' | 'onChange' | 'start' | 'stop' | 'refresh' | 'propose' | 'act' | 'enter'
+>;
+
 export interface RoomMovePanelProps {
-    readonly owner: RallarRoomMove;
-    readonly party: RallarParty;
+    readonly owner: RoomMoveOwner;
+    readonly party: Pick<RallarParty, 'getState' | 'onChange'>;
     readonly scope: StateScope;
     readonly session: AuthSession | undefined;
     readonly roomId: string | undefined;
@@ -26,6 +33,8 @@ export interface RoomMovePanelProps {
     readonly people: Pick<RallarPeopleOperations, 'onChange'>;
     readonly connected: boolean;
     readonly blockedReason: string | null;
+    /** Leases end by server time; the `rallar` facade reads it. */
+    readonly serverClock: Pick<RallarConnectionOperations, 'deadlineAfter'>;
 }
 
 /** Optional React view; all mutation, recovery and activation behavior belongs to RallarRoomMove. */
@@ -80,7 +89,12 @@ export function RoomMovePanel(props: RoomMovePanelProps) {
             )}
             {state.error && <p role="alert">{state.error}</p>}
             <button type="button" disabled={state.busy} onClick={() => void props.owner.refresh()}>Refresh move</button>
-            <MoveRoomRosters rooms={props.rooms} session={props.session} people={people} />
+            <MoveRoomRosters
+                rooms={props.rooms}
+                session={props.session}
+                people={people}
+                serverEpochMs={props.serverClock.deadlineAfter(0)}
+            />
         </section>
     );
 }
@@ -246,22 +260,29 @@ function MoveConsent({ owner, move, participant, busy, blocked }: MoveConsentPro
 
 interface MoveRoomRostersProps extends Pick<RoomMovePanelProps, 'rooms' | 'session'> {
     readonly people: readonly RallarPerson[];
+    /** Absent while the page holds no server time to judge a lease by. */
+    readonly serverEpochMs: number | undefined;
 }
 
-function MoveRoomRosters({ rooms, session, people }: MoveRoomRostersProps) {
+const UNKNOWN_PRESENCE = 'Presence unknown';
+
+function MoveRoomRosters({ rooms, session, people, serverEpochMs }: MoveRoomRostersProps) {
     return rooms.filter((room) =>
         room.snapshot.members.some((member) => member.principalId === session?.clientId && member.status === 'active')
     ).map((room) => {
-        const members = computeGroupMemberPresence(room.snapshot, Date.now());
+        const isUnknown = serverEpochMs === undefined;
+        // Any time lists the active members; who of them is present is only shown for the server's.
+        const members = computeGroupMemberPresence(room.snapshot, serverEpochMs ?? 0);
         const present = members.filter((entry) => entry.presence === 'present').length;
         return (
             <section key={room.roomId} aria-label={`Members of ${room.roomId}`}>
                 <h4>{room.name}</h4>
-                <p>{present} present · {members.length - present} away</p>
+                <p>{isUnknown ? UNKNOWN_PRESENCE : `${present} present · ${members.length - present} away`}</p>
                 <ul>
                     {members.map(({ member, presence }) => (
                         <li key={member.principalId}>
-                            {toPlayerName(member.principalId, people)} · {presence === 'present' ? 'Present' : 'Away'}
+                            {toPlayerName(member.principalId, people)} ·{' '}
+                            {isUnknown ? UNKNOWN_PRESENCE : presence === 'present' ? 'Present' : 'Away'}
                             {member.role === 'spectator' ? ' · spectator (stays)' : ''}
                         </li>
                     ))}

@@ -13,6 +13,7 @@ import {
 import type { TownMatchRound } from '../town-match-round.ts';
 import type { TownMatchSession } from '../town-match-session.ts';
 import { resolveTownFrameMatchId } from './resolve-town-frame-match-id.ts';
+import { toTownFrameRecipients } from './to-town-frame-recipients.ts';
 import type { TownMatchConnection } from './town-match-connection.ts';
 import type { TownMatchTransport } from './town-match-transport.ts';
 
@@ -75,8 +76,12 @@ export class TownMatchFrames {
         try {
             await this.transport.write(
                 frame,
-                this.round.members.filter((member) => member.sessionId !== senderId)
-                    .map((member) => member.sessionId)
+                toTownFrameRecipients({
+                    frame,
+                    members: this.round.members,
+                    senderId,
+                    directorId: this.dependencies.browser.director.status(this.roomRef).appointment?.sessionId
+                })
             );
         }
         catch (error) {
@@ -94,7 +99,11 @@ export class TownMatchFrames {
         }
     }
 
-    private receptionIssues(frame: TownMatchFrame, senderId: string, targetRoomRef: GroupRef | undefined): readonly string[] {
+    private receptionIssues(
+        frame: TownMatchFrame,
+        senderId: string,
+        targetRoomRef: GroupRef | undefined
+    ): readonly string[] {
         if (this.signal.aborted || !this.connection.permitsMatchFrame(senderId, frame)) {
             return ['This room session cannot exchange match messages.'];
         }

@@ -67,6 +67,26 @@ export interface ArenaMatchPlayerBaseline {
     readonly joinedOrder: number;
 }
 
+/**
+ * The baseline of a player the arena did not hold when the match started. Its zeros stand in until the player's page
+ * states its recent totals (`setAwaitedMatchBaseline`): a reloaded page counts from zero, a page that kept its
+ * scene does not, and either can earn points before its first pose arrives.
+ */
+export interface ArenaMatchAwaitedBaseline extends ArenaMatchPlayerBaseline {
+    readonly startValues: 'awaiting-page';
+}
+
+/**
+ * What a player's own page counted from `agoMs` before it sent them. An age, not a time, because the
+ * clocks of the page and the host need not agree.
+ */
+export interface ArenaRecentTotals {
+    readonly agoMs: number;
+    readonly score: number;
+    readonly kills: number;
+    readonly deaths: number;
+}
+
 export interface ArenaMatchStanding {
     readonly sessionId: string;
     readonly username: string;
@@ -84,7 +104,7 @@ export interface ArenaMatchState {
     readonly directorSessionId: string;
     readonly startedAtEpochMs: number;
     readonly endsAtEpochMs: number;
-    readonly baseline: Readonly<Record<string, ArenaMatchPlayerBaseline>>;
+    readonly baseline: Readonly<Record<string, ArenaMatchPlayerBaseline | ArenaMatchAwaitedBaseline>>;
     readonly results?: readonly ArenaMatchStanding[];
     readonly completedAtEpochMs?: number;
     readonly rematch?: ArenaRematch;

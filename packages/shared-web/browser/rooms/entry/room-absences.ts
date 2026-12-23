@@ -1,0 +1,100 @@
+import type { AuthSession } from '@shared/api/api-config.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+
+import { toAuthSessionKey } from '../../auth/to-auth-session-key.ts';
+import type { GroupRef, GroupSnapshot } from '../room-group-state-translation.ts';
+import { isActiveMember } from './presence-reconnect.ts';
+
+export namespace RoomAbsences {
+    export interface Input {
+        readonly readSession: () => AuthSession | undefined;
+        readonly findSnapshot: (room: GroupRef) => GroupSnapshot | undefined;
+    }
+
+    export interface Absence {
+        readonly session: string;
+        readonly room: GroupRef;
+        readonly cause: 'refused' | 'withdrawn';
+        /** The presence that ended, as the page's snapshot listed it. */
+        readonly presenceGenerationId: string | undefined;
+    }
+}
+
+/** The rooms to which no return is to be assumed, although the page may still be a member there. */
+export class RoomAbsences {
+    private readonly input: RoomAbsences.Input;
+    private absences: readonly RoomAbsences.Absence[] = [];
+
+    constructor(input: RoomAbsences.Input) {
+        this.input = input;
+    }
+
+    refuse(room: GroupRef): void {
+        this.record(room, 'refused');
+    }
+
+    /** Leaves a recorded refusal as it is: asking to leave does not make the refused presence count again. */
+    withdraw(room: GroupRef): void {
+        const session = this.input.readSession();
+        if (session && !this.find(room, session)) {
+            this.record(room, 'withdrawn');
+        }
+    }
+
+    clear(room: GroupRef): void {
+        this.absences = this.absences.filter((absence) => !isSameGroupRef(absence.room, room));
+    }
+
+    /** Drops each absence whose room now lists a later presence of this session. */
+    forgetEnded(): void {
+        const session = this.input.readSession();
+        this.absences = this.absences.filter((absence) => {
+            const snapshot = this.input.findSnapshot(absence.room);
+            const presence = session && snapshot && findPresence(snapshot, session);
+            return !presence || presence.generationId === absence.presenceGenerationId;
+        });
+    }
+
+    /** The server drops the page's presence while its socket is away; the player is still a member of the room. */
+    isInRoom(snapshot: GroupSnapshot, session: AuthSession, returningRoom: GroupRef | undefined): boolean {
+        const isReturning = returningRoom !== undefined && isSameGroupRef(snapshot.group, returningRoom) &&
+            !this.find(returningRoom, session) && isActiveMember(snapshot, session);
+        return isReturning || this.isPresent(snapshot, session);
+    }
+
+    /** A snapshot from before a refusal still lists the presence that the server no longer accepts. */
+    isPresent(snapshot: GroupSnapshot, session: AuthSession): boolean {
+        const presence = findPresence(snapshot, session);
+        const absence = this.find(snapshot.group, session);
+        return presence !== undefined &&
+            !(absence?.cause === 'refused' && absence.presenceGenerationId === presence.generationId);
+    }
+
+    private record(room: GroupRef, cause: RoomAbsences.Absence['cause']): void {
+        const session = this.input.readSession();
+        if (!session) {
+            return;
+        }
+        const listed = this.input.findSnapshot(room);
+        this.clear(room);
+        this.absences = [...this.absences, {
+            session: toAuthSessionKey(session),
+            room,
+            cause,
+            presenceGenerationId: listed && findPresence(listed, session)?.generationId
+        }];
+    }
+
+    private find(room: GroupRef, session: AuthSession): RoomAbsences.Absence | undefined {
+        return this.absences.find((absence) =>
+            absence.session === toAuthSessionKey(session) && isSameGroupRef(absence.room, room)
+        );
+    }
+}
+
+function findPresence(
+    snapshot: GroupSnapshot,
+    session: AuthSession
+): GroupSnapshot['activeSessions'][number] | undefined {
+    return snapshot.activeSessions.find((row) => row.sessionId === session.sessionId);
+}

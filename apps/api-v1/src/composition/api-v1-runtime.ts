@@ -27,6 +27,7 @@ import type {
 } from '@shared-server/rallar-system/topology/persistence/rtc-topology-execution-repository.ts';
 import { type RtcTopologyPublicationRepository } from '@shared-server/rallar-system/topology/publication/rtc-topology-publication-repository.ts';
 import type { ViewWatchService } from '@shared-server/rallar-system/view-watch/view-watch-service.ts';
+import type { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
 import type { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import type { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import type { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
@@ -54,6 +55,8 @@ export interface ApiV1Runtime extends
     readonly appAuthInboxService: AppAuthInboxService;
     readonly appInbox: RallarServerAppInbox;
     readonly viewWatches: ViewWatchService;
+    /** Moves each session's socket between API processes: its claims, releases and the view of who serves whom. */
+    readonly sessionRoutes: SessionRouteHandover;
     readonly authSessionRepository: AuthSessionRepository;
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
     readonly clientRestSnapshotReadSelector: ClientRestSnapshotReadSelector;
@@ -79,6 +82,7 @@ export interface RequireApiV1RuntimeInput {
     readonly runtime: RallarMiddlewareRuntime;
     readonly appInbox: RallarServerAppInbox;
     readonly viewWatches: ViewWatchService;
+    readonly sessionRoutes: SessionRouteHandover;
     readonly authSessionRepository: AuthSessionRepository;
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
     readonly clientRestSnapshotReadSelector: ClientRestSnapshotReadSelector;
@@ -124,6 +128,11 @@ export function requireApiV1Runtime(input: RequireApiV1RuntimeInput): ApiV1Runti
         ...runtime,
         appInbox: input.appInbox,
         viewWatches: input.viewWatches,
+        sessionRoutes: input.sessionRoutes,
+        stopReceivingClusterNotices: () => {
+            runtime.stopReceivingClusterNotices();
+            input.sessionRoutes.stopReceivingNotices();
+        },
         clientStateService: runtime.clientStateService,
         groupStateService: runtime.groupStateService,
         rtcTopologyPublicationRepository: runtime.rtcTopologyPublicationRepository,
