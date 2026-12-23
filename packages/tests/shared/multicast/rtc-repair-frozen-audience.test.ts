@@ -400,7 +400,7 @@ describe('the RTC origin\'s receipt retry re-routed around a failed hop whose fa
 describe('the RTC origin\'s receiver retry toward a frozen recipient a newer layout places below a relay, the replaced layout in force', () => {
     useFakeClock();
 
-    // The retry reaches the missing recipient's new parent only: that parent drops it as a duplicate (F1r, F2).
+    // That parent passes the retry on to the missing recipient (D1126, D1161); this test ends at the relay's own copies.
     it('leaves the confirmed recipient below the relay unvisited in the relay\'s copy, so the relay forwards the retry to it, the missing recipient\'s new parent', async () => {
         const origin = await createLatePlacedRecipientRetryOrigin();
         const relay = createRtcRelayOverlayFixture({
