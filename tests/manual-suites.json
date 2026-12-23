@@ -43,8 +43,8 @@
       "packages/tests/shared-server/integration/postgres/receipt-end-measurement"
     ],
     "owner": "Knut-Helge Vik",
-    "command": "DATABASE_URL=postgres://app:app@localhost:5432/<a migrated database nothing else is connected to> RECEIPT_END_OUT=<results.jsonl> npm run perf:alm:receipt-end",
-    "reason": "Evidence for the maintainer's ruling on the receipt record's `end` (D831, \"Measure first, then decide (Recommended)\"), not a gate: the `end` as `main` writes it against a prototype of one AppInbox command per message, on three instances over one PostgreSQL at +0 and +5 ms a round trip, paced at 2, 10, 50 and 200 messages a second, back to back at 1, 4, 16 and 64 callers, and beside a background of other AppInbox commands. The default three repetitions take about 50 minutes (five, `RECEIPT_END_RUNS=5`, about 85) and clone the named database once each, and the figures compare only between repetitions on one quiet machine with no second load, so a lane would report noise."
+    "command": "DATABASE_URL=postgres://app:app@localhost:5432/<a migrated database nothing else is connected to> RECEIPT_OPERATIONS=<open, count or end, comma-separated; default end> RECEIPT_END_OUT=<results.jsonl> npm run perf:alm:receipt-end",
+    "reason": "Evidence for the maintainer's ruling on the receipt record's `end` (D831, \"Measure first, then decide (Recommended)\") and for the questions on its `open` and its server-made count, not a gate: each write as `main` makes it against a prototype of one AppInbox command per write, with PostgreSQL's JIT off as api-v1 runs it, on three instances over one PostgreSQL at +0 and +5 ms a round trip, paced at 2, 10, 50 and 200 messages a second, back to back at 1, 4, 16 and 64 callers, and beside a background of other AppInbox commands. The default three repetitions take about 50 minutes for each write (five, `RECEIPT_END_RUNS=5`, about 85) and clone the named database once each, and the figures compare only between repetitions on one quiet machine with no second load, so a lane would report noise."
   },
   {
     "paths": [
