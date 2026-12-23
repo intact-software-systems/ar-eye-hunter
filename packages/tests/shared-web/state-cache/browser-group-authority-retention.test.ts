@@ -22,7 +22,7 @@ import type {
 } from '@shared/api/api-config.ts';
 import { isSameGroupRef, toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
 import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager.ts';
 import { computeRtcRoomSnapshotAdmission } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
 import * as clientStateSnapshotsRepository from '@shared/repository/client-state-snapshots-repository.ts';
@@ -427,6 +427,85 @@ describe('browser group authority retention', () => {
         adoptGroupSnapshotsFromHeartbeat([current], [renewed]);
 
         expect(readRtcRoomAuthority()).toBe(newer);
+    });
+
+    it.each([
+        { response: 'at the revision observed before the heartbeat', answeredRevision: 1 },
+        { response: 'at a later revision', answeredRevision: 2 }
+    ])('keeps the lease a heartbeat response $response renewed when a delta overtook it', ({ answeredRevision }) => {
+        const observed = createRoomAuthority(120_000, 20_000);
+        const answered = withCausalRevision(
+            withLeasePairs(observed, [
+                [20_000, 120_000],
+                [30_000, 140_000]
+            ]),
+            answeredRevision
+        );
+        // The delta carries only its own actor's session, so it still holds the receiver's old lease.
+        const overtaking = withCausalRevision(
+            withLeasePairs(observed, [
+                [31_000, 141_000],
+                [20_000, 120_000]
+            ]),
+            3
+        );
+        expect(observeGroupStateSnapshot(observed)).toBe('inserted');
+        expect(setGroupStateSnapshot(overtaking)).toBe(true);
+
+        adoptGroupSnapshotsFromHeartbeat([observed], [answered]);
+
+        expect(readRtcRoomAuthority()).toEqual(withLeasePairs(overtaking, [
+            [31_000, 141_000],
+            [30_000, 140_000]
+        ]));
+    });
+
+    it.each([
+        { since: 'left', toHeldSession: () => [] },
+        {
+            since: 'reconnected',
+            toHeldSession: (session: GroupPresenceSession) => [{ ...session, generationId: 'generation-2' }]
+        },
+        {
+            since: 'started to drain',
+            toHeldSession: (session: GroupPresenceSession) => [{ ...session, drainingAtEpochMs: 25_000 }]
+        }
+    ])('changes nothing for a session that $since after an overtaken heartbeat', ({ toHeldSession }) => {
+        const observed = createRoomAuthority(120_000, 20_000);
+        const answered = createRoomAuthority(140_000, 30_000);
+        const [origin, receiver] = observed.activeSessions;
+        const newer = withCausalRevision(
+            withActiveSessions(observed, [
+                ...toHeldSession(origin!),
+                { ...receiver!, lastHeartbeatAtEpochMs: 31_000, expiresAtEpochMs: 141_000 }
+            ]),
+            2
+        );
+        expect(observeGroupStateSnapshot(observed)).toBe('inserted');
+        expect(setGroupStateSnapshot(newer)).toBe(true);
+
+        adoptGroupSnapshotsFromHeartbeat([observed], [answered]);
+
+        expect(readRtcRoomAuthority()).toBe(newer);
+    });
+
+    it('keeps a removed member removed when an overtaken heartbeat still lists it and renews another session', () => {
+        const observed = createRoomAuthority(120_000, 20_000);
+        const answered = createRoomAuthority(140_000, 30_000);
+        const removed = withCausalRevision(
+            {
+                ...withActiveSessions(observed, [observed.activeSessions[1]!]),
+                members: observed.members.map((member) => member.principalId === 'origin' ? { ...member, status: 'removed' as const } : member)
+            },
+            2
+        );
+        expect(observeGroupStateSnapshot(observed)).toBe('inserted');
+        expect(setGroupStateSnapshot(removed)).toBe(true);
+
+        adoptGroupSnapshotsFromHeartbeat([observed], [answered]);
+
+        expect(readRtcRoomAuthority()).toEqual(withActiveSessions(removed, [answered.activeSessions[1]!]));
+        expect(findGroupStateSnapshotsBySessionIds(['origin'])).toEqual([]);
     });
 
     it('expires room authority without a renewed observation while retaining the accepted overlay', () => {
