@@ -11,10 +11,15 @@ interface OrganizerControlsProps {
     readonly visit: GameNightVisit;
     readonly busy: boolean;
     readonly retryPending: boolean;
+    readonly visible: boolean;
 }
 
-export function OrganizerControls({ event, visit, busy, retryPending }: OrganizerControlsProps) {
+export function OrganizerControls({ event, visit, busy, retryPending, visible }: OrganizerControlsProps) {
+    // A failed refresh hides host controls without clearing the event's pending operation.
     const [pending, setPending] = useState('');
+    if (!visible) {
+        return null;
+    }
     function remove(principalId: string, displayName: string) {
         setPending('removing ' + displayName);
         void event.act({ action: 'remove', targetId: principalId });

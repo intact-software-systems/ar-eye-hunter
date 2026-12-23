@@ -83,26 +83,22 @@ function Welcome({ entry, signal, entered }: WelcomeProps) {
             return;
         }
         setBusy(true);
-        try {
-            const active = entry.kind === 'host'
-                ? await hostGameNight(displayName, signal)
-                : await enterGameNight({ ...entry.invitation, displayName }, signal);
-            if (!signal.aborted) {
-                entered(active);
-            }
+        const admission = entry.kind === 'host'
+            ? hostGameNight(displayName, signal)
+            : enterGameNight({ ...entry.invitation, displayName }, signal);
+        const next = await admission.catch((error) => gameNightFailure(toError(error)));
+        if (signal.aborted) {
+            return;
         }
-        catch (error) {
-            if (signal.aborted) {
-                return;
-            }
-            const failure = gameNightFailure(toError(error));
-            if (failure.kind === 'reconnect' && !gameNightNavigation.active) {
-                setError(failure.message);
-                setBusy(false);
-                return;
-            }
-            entered(failure);
+        setBusy(false);
+        if (next.kind === 'reconnect' && !gameNightNavigation.active) {
+            setError(next.message);
+            return;
         }
+        if (next.kind === 'join') {
+            setError('Could not join. Check your display name and try again.');
+        }
+        entered(next);
     }
 
     return (
@@ -126,6 +122,7 @@ function ActiveLobby({ event, visit }: Extract<GameNightEntry, { kind: 'active';
     const [state, setState] = useState(event.getState());
     useEffect(() => event.onChange(setState), [event]);
     const { view, error, busy, retryPending } = state;
+    const open = !!view && !view.closed;
 
     return (
         <>
@@ -142,13 +139,17 @@ function ActiveLobby({ event, visit }: Extract<GameNightEntry, { kind: 'active';
                             <span>{court.capacity - court.availableSeats} of {court.capacity} seats taken</span>
                         </div>
                     ))}
-                    {view.isOrganizer && (
-                        <OrganizerControls event={event} visit={visit} busy={busy} retryPending={retryPending} />
-                    )}
-                    <p>
-                        Your place stays reserved while you’re away. Return from the library or reopen your invitation.
-                    </p>
                 </>
+            )}
+            <OrganizerControls
+                event={event}
+                visit={visit}
+                busy={busy}
+                retryPending={retryPending}
+                visible={open && view.isOrganizer}
+            />
+            {open && (
+                <p>Your place stays reserved while you’re away. Return from the library or reopen your invitation.</p>
             )}
             {!view && (
                 <p role="alert">
@@ -156,7 +157,7 @@ function ActiveLobby({ event, visit }: Extract<GameNightEntry, { kind: 'active';
                 </p>
             )}
             {view && error && <p role="alert">Could not complete the action. Check your connection.</p>}
-            <button onClick={() => gameNightNavigation.returnToLibrary(!!view && !view.closed)}>Back to library</button>
+            <button onClick={() => gameNightNavigation.returnToLibrary(open)}>Back to library</button>
         </>
     );
 }

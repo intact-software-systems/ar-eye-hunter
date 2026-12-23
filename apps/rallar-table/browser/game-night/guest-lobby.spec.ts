@@ -104,6 +104,20 @@ else {
         await guest.close();
     });
 
+    test('a refused join can be corrected while the invitation is still available', async ({ page, browser }) => {
+        await createGameNight(page);
+        const guest = await browser.newPage();
+        await openInvitation(guest, await copyInvitation(page));
+        await guest.route('**/guests/requests/*', (route) => route.continue({ postData: '{}' }), { times: 1 });
+        const refused = guest.waitForResponse('**/guests/requests/*');
+        await join(guest, 'Bea');
+        expect((await refused).status()).toBe(400);
+        await expect(guest.getByRole('alert')).toContainText(/try again/i);
+        await join(guest, 'Bea');
+        await expectVisitor(guest);
+        await guest.close();
+    });
+
     test('a pending close blocks removal and identifies the action to retry', async ({ page, browser }) => {
         await createGameNight(page);
         const guest = await browser.newPage();
@@ -132,6 +146,12 @@ else {
         await expect(retry).toBeEnabled();
         await expect(remove).toBeDisabled();
         await page.unroute('**/event/requests/*');
+        await page.route('**/groups/*/event', (route) => route.abort('failed'));
+        await page.evaluate(() => window.dispatchEvent(new Event('online')));
+        await expect(page.getByRole('list', { name: 'Participants' })).toBeHidden();
+        await page.unroute('**/groups/*/event');
+        await expect(page.getByRole('list', { name: 'Participants' })).toBeVisible();
+        await expect(retry).toBeEnabled();
         await retry.click();
         await expect(guest.getByText(/closed/i)).toBeVisible();
         await guest.close();
