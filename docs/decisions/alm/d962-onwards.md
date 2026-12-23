@@ -7608,8 +7608,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   first" and the maintainer did not pick it.
 - Correction of the figures, 2026-12-23 (#1250); the questions above keep the figures they were asked
   with. The measurement ran with PostgreSQL's JIT on, which api-v1 turns off. Measured again without
-  it, on the same shared container, three repetitions: 2.5 to 4.3 times the latency (the card said 2.5
-  to 4.2), about 8 to 10 ms more a message locally (about 9) and 56 to 58 ms at 5 ms a round trip
+  it, on the same shared container, three repetitions: 2.5 to 4.2 times the latency (as the
+  card said), about 8 to 10 ms more a message locally (about 9) and 56 to 58 ms at 5 ms a round trip
   (about 56), 25 to 42 % of the saturation rate (26 to 41 %). Round trips, transactions and rows are
   unchanged, and both variants still keep up at 2, 10 and 50 messages a second. The comparison points
   the same way, so the implementing session does not ask for a new ruling. At 200 messages a second,

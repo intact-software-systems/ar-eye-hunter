@@ -73,8 +73,9 @@ export async function createReceiptEndCluster(input: ReceiptEndClusterInput): Pr
     await admin.unsafe(`create database ${databaseName} template ${templateName}`);
     // api-v1 opens its pools with JIT off (`api-v1-database-lifecycle.ts`): with it on, a table that has statistics
     // puts the record's batched read above `jit_above_cost`, and each read then compiles for about 100 ms.
-    const databaseUrl = Object.assign(new URL(template), { pathname: `/${databaseName}`, search: '?jit=off' })
-        .toString();
+    const measured = Object.assign(new URL(template), { pathname: `/${databaseName}` });
+    measured.searchParams.set('jit', 'off');
+    const databaseUrl = measured.toString();
 
     const counts: PostgresRoundTripCounts = { statements: 0, transactions: 0 };
     const clients: PostgresSql[] = [];

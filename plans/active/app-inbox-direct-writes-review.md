@@ -1274,7 +1274,7 @@ this section is from the run without JIT, on 2026-12-23. Old and new side by sid
 
 **The comparison the maintainer decided on points the same way.** The card said 2.5 to 4.2 times the
 latency, about 9 ms more a message locally and 26 to 41 percent of the saturation rate. Without JIT it
-is 2.5 to 4.3 times, about 8 to 10 ms, and 25 to 42 percent. The round trips (17 against 7), the
+is again 2.5 to 4.2 times, about 8 to 10 ms, and 25 to 42 percent. The round trips (17 against 7), the
 transactions (three against one) and the rows do not depend on JIT and are unchanged. No repetition
 of the old run shows the collapse the count had, so JIT seems not to have struck the `end`'s cells;
 why not was not traced. The old run's brackets are in this file's history (#1232).
@@ -1382,7 +1382,7 @@ Back to back, `end` only, on messages opened and counted beforehand:
 | 64      | 0   | 1 217 (1 212–1 253) | 357 (352–408)    | 47.6 / 97.4         | 171 / 233             |
 | 64      | 5   | 904 (817–904)       | 225 (220–225)    | 66.1 / 98.4         | 278 / 311             |
 
-So, below that overload: through AppInbox the `end` takes 2.5 to 4.3 times as long and saturates at 25 to 42 percent of
+So, below that overload: through AppInbox the `end` takes 2.5 to 4.2 times as long and saturates at 25 to 42 percent of
 the direct rate; the AppInbox ceiling at 16 and 64 callers is the lane's K = 4 on three instances.
 At +5 ms the direct latency is its round trips times 5 ms (7 × 5 = 35). The AppInbox 91 to 95 ms is
 18 to 19 waits where the trace shows 17 round trips, 16 of them one after another; the remaining
@@ -1423,7 +1423,7 @@ AppInbox `end`s and 62 percent beside direct ones.
 ### What this setup can and cannot resolve
 
 - Repeats of the same cell differ by up to 1.33 times in p50 at +0 ms and by at most 1.09 times at
-  +5 ms. The AppInbox to direct ratios are 2.5 to 4.3. So the direction and rough size of
+  +5 ms. The AppInbox to direct ratios are 2.5 to 4.2. So the direction and rough size of
   the difference are resolved; a difference under about a third at +0 ms, or a tenth at +5 ms,
   would not be.
 - The +0 ms throughputs are bound by this machine's four shared CPUs and are not another
@@ -1565,7 +1565,9 @@ Back to back:
 
 Through AppInbox the `open` takes 2.2 to 5.1 times as long and saturates at 21 to 42 percent of the
 direct rate. That is about 10 ms more a message at +0 ms and 52 to 58 ms more at +5 ms. Both keep up
-at 2, 10 and 50 messages a second and neither at 200.
+at 2, 10 and 50 messages a second and neither at 200. The far ends of the ranges are the 64-caller
+cells; the paced ones up to 50 messages a second alone are 2.2 to 3.9 times for the `open` and 2.8 to
+5.0 for the count.
 
 Beside eight callers of another AppInbox command:
 
@@ -1612,9 +1614,11 @@ Back to back:
 | 64      | 0   | 1 712 (1 579–1 921) | 487 (423–501)     | 33.7 / 65.5         | 125 / 169             |
 | 64      | 5   | 1 207 (1 187–1 299) | 252 (250–252)     | 49.0 / 75.2         | 248 / 276             |
 
-Through AppInbox the count takes 2.8 to 5.1 times as long and saturates at 21 to 35 percent of the
-direct rate: about 9 to 10 ms more a count at +0 ms and 55 to 56 ms more at +5 ms. Both keep up at 2,
-10 and 50 messages a second and neither at 200.
+Through AppInbox the count takes 2.8 to 5.0 times as long and saturates at 21 to 35 percent of the
+direct rate: about 9 to 10 ms more a count at +0 ms and 55 to 56 ms more at +5 ms. Both keep up
+at 2, 10 and 50 messages a second and neither at 200. The far ends of the ranges are the 64-caller
+cells; the paced ones up to 50 messages a second alone are 2.2 to 3.9 times for the `open` and 2.8 to
+5.0 for the count.
 
 Beside eight callers of another AppInbox command:
 
@@ -1639,7 +1643,7 @@ it either way, about twice as much or more through AppInbox.
 **What the setup resolves.** Repetitions of one cell differ by up to 1.28 times in p50 for the
 `open` and 1.47 for the count at +0 ms, and by at most 1.08 at +5 ms. In every paced cell up to 50
 messages a second and every closed cell the slowest direct repetition is faster than the fastest
-AppInbox one, by 2.1 times at the least. The +0 ms rates are this machine's. How often the server
+AppInbox one, by 2.2 times at the least. The +0 ms rates are this machine's. How often the server
 makes such a count in production was not measured: it is written once per recipient the server did
 not send to, not once per message.
 
@@ -1650,7 +1654,7 @@ not send to, not once per message.
 
 1. A receipted data frame, after its admission has committed (`admitAuthorizedMessage` ->
    `openAdmittedReceipt`): in memory and on PostgreSQL. A client unicast that names no room takes the
-   same route and ran in memory only.
+   same route and ran on both too.
 2. A copy the sender sent again, refused as a duplicate by its own deduplication row, whose head is
    missing (`answerCopy`): in memory and on PostgreSQL, there as the admitting instance lost between
    its admission and its `open`.
@@ -1660,12 +1664,17 @@ Not incoming, started by a queue row, `[ran]`: a server publication at its deque
 
 `[read]` **What a failed `open` costs today.** The `open` is a transaction of its own, after the
 admission's. An `open` that rejects, or an instance lost between the two, leaves an admitted message
-with no head: no terminal receipt can be made, and nothing counts it. Entry 2 is the only repair, and
-it needs the sender to send again while the admission's row and the message's own deadline still
-allow it. AppInbox would retry an `open` that fails after its enqueue; it would not close the gap
-between the admission's commit and the enqueue unless the enqueue joined the admission's transaction,
-which was not built or measured. An AppInbox `open` would also delay the origin's `admitted` answer,
-which is written after the head, by the figures above.
+with no head: no terminal receipt can be made, and nothing counts it (the rejection reaches the
+console). The sender gets no `admitted` answer, so its runtime sends the message again after 2
+seconds and up to three more times 2 seconds apart, and that copy is entry 2. It repairs the `open`
+only when the admission's row committed, the message names its own deadline within the window and it is
+younger than the window. For a message that names no deadline, a lost `open` is never repaired. How
+many consuming apps' sends name one was not read.
+
+AppInbox would retry an `open` that fails after its enqueue, whatever the message names. It would not
+close the gap between the admission's commit and the enqueue unless the enqueue joined the
+admission's transaction, which was not built or measured. An AppInbox `open` would also delay the
+origin's `admitted` answer, which is written after the head, by the figures above.
 
 ### The incoming entries to the server-made count, each run
 
@@ -1682,8 +1691,10 @@ which is written after the head, by the figures above.
 
 `[read]` When the head is absent, both would take `ALReceiptRecord.countAhead`, which writes the same
 row; no test ran that branch from either entry. A count that rejects on a cluster notice reaches the
-bridge's failure path, which puts the `WS_OUTBOX` row back for a retry. A count that answers
-`conflict` is counted as a dropped count, as on the approved paths; one that rejects is not.
+bridge's failure path, which puts the `WS_OUTBOX` row back for a retry. On a socket opening a rejection is only logged (`packages/shared/websocket/held-send-chain.ts`)
+and nothing retries it. A count that answers `conflict` is counted as a dropped count, as on the
+approved paths, and is not retried; one that rejects is not counted on any path. A lost count means
+the receipt can end `timed-out` without that recipient. AppInbox would retry both after the enqueue.
 
 `[ran]` This is the row the approved exception `alm-receipt-record/confirmation-row` covers, written
 by the same function with the same guard and the same 5 round trips, which a PostgreSQL test pins.
@@ -1709,24 +1720,27 @@ owner to put.
 **Question 1, the `open`.**
 
 > The receipt record's `open`. This writes outside AppInbox; it departs from "AppInbox is mandatory
-> for every incoming database mutation". Rows, for each message that asks for a receipt: its head row
-> in `runtime_state_store` (inserted only if absent) and one `AL_RECEIPT_DEADLINE` work row in
-> `resource_inbox`, in one transaction, written by `ALReceiptRecord.open` after the message's
-> admission has committed. Two incoming entries reach it, each run by a test: (1) a WebSocket data
-> frame that asks for a receipt; (2) a copy the sender sent again, when the first `open` was lost.
-> The write exists today. The store `alm-receipt-record` is under review; on 2026-11-28 you answered
+> for every incoming database mutation". Rows, for each admitted message that asks for a receipt and
+> has recipients: its head row in `runtime_state_store` (inserted only if absent) and one
+> `AL_RECEIPT_DEADLINE` work row in `resource_inbox`. `ALReceiptRecord.open` writes both in one
+> transaction that `PSqlAdmissionWorkBackend.write` opens, after the message's admission has
+> committed. Two incoming entries reach it, each run by a test in memory and on PostgreSQL: (1) a
+> WebSocket data frame that asks for a receipt; (2) a copy of it sent again, which finds no head. The
+> write exists today. The store `alm-receipt-record` is under review; on 2026-11-28 you answered
 > "Decide with the inbound store (Recommended)", and the inbound store's approval does not name this
 > write. What AppInbox would cost instead, measured on a shared 4-CPU container: 17 round trips
 > against 7, three transactions against one, 2.2 to 5.1 times the latency (about +10 ms a message
-> locally), 21 to 42 % of the saturation rate, and two more rows kept a day per message. What it would
-> gain: a failed `open` is retried, where today only a copy the sender sends again repairs it and
-> nothing counts the loss. Which do you choose?
+> locally, 52 to 58 ms at 5 ms a round trip), 21 to 42 % of the saturation rate, and two more rows
+> kept a day per message. Both keep up at 2, 10 and 50 messages a second, and with one caller other
+> AppInbox commands were not measurably slowed. What it would gain: a failed `open` is retried. Today
+> the sender's own resend repairs one, but only for a message that names its own deadline; for any
+> other the receipt is lost, and nothing counts it. Which do you choose?
 
 - "Written exception, both entries (Recommended)": "The direct `open` stays, as an exception under the
   under-review store that lists the two entries. Conditions, built test first after your answer: a
   failed `open` is counted like a failed `end`; a PostgreSQL test pins one transaction and 7 round
-  trips; it ends if the write widens. Not verified: entry 1 for a unicast that names no room ran in
-  memory only."
+  trips; it ends if the write widens. A lost `open` of a message without its own deadline stays
+  unrepaired, but is counted, except when the instance itself is lost."
 - "Move the open behind AppInbox": "The `open` on both incoming entries becomes an AppInbox command,
   at the cost measured above. A product change in a pull request of its own, built test first. It
   delays the sender's `admitted` answer, and it triggers the end of the exception you approved for the
@@ -1734,35 +1748,41 @@ owner to put.
   still loses the `open`."
 
 Why the exception is recommended: the `open` runs once for every message that asks for a receipt, so
-its cost falls on every one of them; the gain is a retry of a rare failure, and it leaves the
-crash between admission and `open` as it is. Counting the failure makes its rate visible, and a rate
-that is not rare is a reason to ask again.
+its cost falls on every one of them, and the gain is a retry of a failure whose rate nobody knows.
+Counting the failure makes that rate visible, and a rate that is not negligible is a reason to ask
+again.
 
 **Question 2, the server-made count.**
 
 > The receipt record's count, when a cluster notice or a socket opening writes it. This writes
 > outside AppInbox; it departs from "AppInbox is mandatory for every incoming database mutation".
 > Rows: one confirmation row in `runtime_state_store` for each recipient the server did not send to
-> (inserted only if absent), in one transaction, written by `ALReceiptRecord.count`. Two incoming
-> entries, each run by a test, in memory and on PostgreSQL: (1) a notice from another server instance,
-> whose local send skips a recipient; (2) a socket opening, for which a held row is sent and skips a
-> recipient. The write exists today. It is the same row and the same function as the exception you
-> approved for a session's ACK and the server's own not-sent record; you ruled these two entries
-> incoming on 2026-11-29 and left them with the store, `alm-receipt-record`, under review. What
-> AppInbox would cost instead, measured on a shared 4-CPU container: 15 round trips against 5, three
-> transactions against one, 2.8 to 5.1 times the latency (about +9 ms a count locally), 21 to 35 % of
-> the saturation rate, and two more rows kept a day per count. Which do you choose?
+> (inserted only if absent). `ALReceiptRecord.count` writes it in one transaction that
+> `PSqlAdmissionWorkBackend.write` opens. Two incoming entries, each run by a test in memory and on
+> PostgreSQL: (1) a notice from another server instance, whose local send skips a recipient; (2) a
+> socket opening, for which a held row is sent and skips a recipient. The write exists today. It is
+> the same row and the same function as the exception you approved for a session's ACK and the server's
+> own not-sent record; you ruled these two entries incoming on 2026-11-29 and left them with the
+> store, `alm-receipt-record`, under review. What AppInbox would cost instead, measured on a shared
+> 4-CPU container: 15 round trips against 5, three transactions against one, 2.8 to 5.0 times the
+> latency (about +9 ms a count locally, 55 to 56 ms at 5 ms a round trip), 21 to 35 % of the
+> saturation rate, and two more rows kept a day per count. Both keep up at 2, 10 and 50 messages a
+> second, and with one caller other AppInbox commands were not measurably slowed. What it would gain:
+> a count that fails or loses its commit is retried. Today only a failed one on a cluster notice is,
+> with the notice's row; any other is lost, and the receipt can end timed out without that recipient.
+> Which do you choose?
 
 - "Add both entries to the written exception (Recommended)": "The approved exception for the
-  confirmation row lists these two entries as well, under its existing conditions: a repeat writes
-  nothing, a lost count is counted, and a test pins 5 round trips. It keeps that exception's ends: if
-  the write widens, if a receipt fails because of a lost count, or when ALM is feature-complete. No
-  product change. Not verified: a count that arrives before the receipt's head, from these two
-  entries, was only read in the code."
+  confirmation row lists these two entries as well, under its existing conditions, with its 5 round
+  trips pinned by a test, and one new condition, built test first: a count that fails is counted, as
+  one that loses its commit already is. It keeps that exception's ends: if the write widens, if a
+  receipt fails because of a lost count, or when ALM is feature-complete. Not verified: a count that
+  arrives before the receipt's head, from these two entries, was only read in the code."
 - "Move these two counts behind AppInbox": "The count on these two entries becomes an AppInbox
   command, at the cost measured above; a session's ACK keeps the direct write, so the same row has two
   write paths. A product change in a pull request of its own, built test first. It triggers the end of
   the exception you approved for the `end` (D1147), which would be asked again."
 
 Why the exception is recommended: the row, the guard and the function are the ones already approved,
-and moving only these two entries would give one row two write paths.
+and moving only these two entries would give one row two write paths. The cost weighs less here than
+for the `open`, since the write is made only for a recipient the server did not send to.
