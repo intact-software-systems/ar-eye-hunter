@@ -304,9 +304,9 @@ Its Vite build also reads `RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH
 | `VITE_RALLAR_BROWSER_AI_ENABLED` | No       | Enabled                             | Optional boolean override. `false`, `0`, `no`, or `off` disables browser RallarAI even if `VITE_RALLAR_BROWSER_AI=webllm`.                                                                                                                                                             |
 | `VITE_RALLAR_WEBLLM_MODEL`       | No       | `Llama-3.2-1B-Instruct-q4f16_1-MLC` | WebLLM model ID used when `VITE_RALLAR_BROWSER_AI=webllm`. Choose a small prebuilt WebLLM model for iPad/phone safety.                                                                                                                                                                 |
 
-| Variable                  | Required | Default  | Usage                                                                                                                                        |
-| ------------------------- | -------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RALLAR_ARENA_FULL_STACK` | No       | Disabled | `1` enables `tests/playwright/ar-eye-hunter/director-capability-delivery.spec.ts`, which needs the local API-v1 memory fixture on port 8080. |
+| Variable                  | Required | Default  | Usage                                                                                                                                                                        |
+| ------------------------- | -------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RALLAR_ARENA_FULL_STACK` | No       | Disabled | `1` enables `director-capability-delivery.spec.ts` and `pickup-claim.spec.ts` in `tests/playwright/ar-eye-hunter/`, which need the local API-v1 memory fixture on port 8080. |
 
 The app defaults browser RallarAI to enabled with the deterministic in-browser
 provider. The production build (the `cloudflare-web` job in
