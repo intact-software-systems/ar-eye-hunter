@@ -110,6 +110,31 @@ export function finishArenaMatchIfDue(
 }
 
 /**
+ * Counted from a player's last pose. Longer than a page took to reload and return to the arena, which was 14.2 s at
+ * most in the rounds of D1245.
+ */
+const DEPARTED_SCORE_KEPT_MS = 20_000;
+
+/**
+ * Finishes the match with the scores of the players who left shortly before its end, as a player whose page is
+ * reloading did (D1245); `held` names each player as the arena last held them. They stay out of the arena. The arena
+ * cannot tell a reload from a player who left on purpose.
+ */
+export function finishArenaMatchWithDeparted(
+    state: ArenaSimulationState,
+    held: readonly PlayerArenaState[],
+    nowEpochMs: number
+): ArenaSimulationState {
+    const keptSinceEpochMs = (state.match?.endsAtEpochMs ?? 0) - DEPARTED_SCORE_KEPT_MS;
+    const departed = held.filter((player) =>
+        player.updatedAtEpochMs >= keptSinceEpochMs &&
+        !state.players.some((present) => present.sessionId === player.sessionId)
+    );
+    const finished = finishArenaMatchIfDue({ ...state, players: [...state.players, ...departed] }, nowEpochMs);
+    return { ...finished, players: state.players };
+}
+
+/**
  * Whether a director's snapshot would take a completed match from a page that holds it: it carries no match, or an
  * older revision of the room's arena. A director that holds the match moves the arena on, never back, and starts the
  * rematch as a new match at the arena's next revision (`startPreparedArenaMatch`), so only a director without the

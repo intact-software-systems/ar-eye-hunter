@@ -111,6 +111,11 @@ export function stepArenaDirectorState(
     state: ArenaSimulationState,
     nowEpochMs: number
 ): ArenaSimulationState {
+    return finishArenaMatchIfDue(stepArenaWorld(state, nowEpochMs), nowEpochMs);
+}
+
+/** Moves on all that the director decides but the end of the match. */
+export function stepArenaWorld(state: ArenaSimulationState, nowEpochMs: number): ArenaSimulationState {
     let next = advanceWaveState(
         respawnArenaPlayers(expirePickups(state, nowEpochMs), nowEpochMs),
         nowEpochMs
@@ -123,7 +128,7 @@ export function stepArenaDirectorState(
     ) {
         next = spawnWeaponPickup(next, nowEpochMs);
     }
-    return finishArenaMatchIfDue(next, nowEpochMs);
+    return next;
 }
 
 export type EyeAttackResolution =

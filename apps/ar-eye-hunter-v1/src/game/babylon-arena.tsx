@@ -4,6 +4,8 @@ import {
     type RefObject
 } from 'react';
 
+import { createDefaultTabSessionStorage } from '@shared-web/browser/page-reload/create-default-tab-session-storage.ts';
+
 import { ArenaCanvasRuntime } from './scene/arena-canvas-runtime.ts';
 import type { ArenaSceneClock, BabylonArenaProps } from './scene/arena-scene-contracts.ts';
 import { ArenaSceneControls, useArenaSceneControls } from './scene/arena-scene-controls.tsx';
@@ -81,7 +83,8 @@ function useArenaCanvasRuntime(props: ArenaCanvasProps): ArenaCanvasView {
                 nowEpochMs: Date.now,
                 nowMonotonicMs: () => performance.now(),
                 compareDeadline: (deadlineEpochMs) => propsRef.current.compareDeadline(deadlineEpochMs)
-            }
+            },
+            tabStorage: createDefaultTabSessionStorage()
         });
     }, [props.localColor, props.localSessionId, props.localUsername, props.roomId, props.spectating]);
     useEffect(() => {

@@ -1,0 +1,31 @@
+name: Hetzner SSH access
+description: Install the private key and the pinned host key the later ssh and scp calls of a job use. Both come from secrets.
+inputs:
+  private-key:
+    description: The private key the host accepts. It is saved as ~/.ssh/hetzner.
+    required: true
+  known-hosts:
+    description: The host's public key line. A host that presents another key is refused.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Install the SSH keys
+      shell: bash
+      env:
+        SSH_PRIVATE_KEY: ${{ inputs.private-key }}
+        SSH_KNOWN_HOSTS: ${{ inputs.known-hosts }}
+      run: |
+        set -euo pipefail
+        mkdir -p ~/.ssh
+        chmod 700 ~/.ssh
+        (umask 077 && printf '%s\n' "${SSH_PRIVATE_KEY}" > ~/.ssh/hetzner)
+        printf '%s\n' "${SSH_KNOWN_HOSTS}" > ~/.ssh/known_hosts
+        cat > ~/.ssh/config <<'CONFIG'
+        Host *
+          StrictHostKeyChecking yes
+          ServerAliveInterval 30
+          ServerAliveCountMax 20
+          TCPKeepAlive yes
+        CONFIG
+        chmod 600 ~/.ssh/config

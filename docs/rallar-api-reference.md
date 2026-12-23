@@ -503,6 +503,14 @@ Policy And State Routes below). They call server-side policy endpoints instead
 of exposing raw membership mutation. The legacy self-upsert route remains
 limited to self `active` or `left` transitions and ignores role changes.
 
+When a member is removed or banned, every other page closes its peer connection to that member as soon as
+its room snapshot shows it. A member that drops, reloads or leaves keeps its connection for the 15-second
+grace, so a short absence costs no new connection. When the member's page is also present in another
+room the pages share, the connection stays for that room: `realtime.room(...)` listeners of the room it was
+removed from get no more of its data, while media, `realtime.onJson(...)`, `realtime.onBinary(...)`, targeted
+channels and call channels, which belong to the connection and not to a room, go on. A listener given to two
+`realtime.room(...)` channels is called once by each.
+
 `rooms.waitForPresence(room, options?)` waits for active room sessions to match
 a readiness expectation. Expectations can be `{ min, max? }`, `{ exact }`, or
 `{ sessionIds, allowExtras? }`; the default is `{ min: 1 }`. The result includes
@@ -1717,10 +1725,14 @@ the newest value's `replacementMsgId`. A staged value whose deadline passes
 ends `expired` with no attempt, and a value whose envelope is heavier than
 `drain.bytes` ends `rejected` with
 `failure: { kind: 'refused', reason: 'oversized' }`. A value staged on an idle
-channel is admitted at the session's next engine pass; after that the channel
-admits at each `cadenceMs` boundary at most `drain.messages` values and
-`drain.bytes` bytes, each stream oldest first, and the rest wait for the next
-boundary. Each boundary starts at the stream after the last one the previous
+channel, or once the channel's `cadenceMs` boundary has passed, is admitted at
+once. A value staged before the boundary is admitted at the session's first
+engine pass after it, or when a later value is
+staged after the boundary, unless that value displaces it; on a page whose
+main thread is busy that pass can take seconds, so the last value of a stream
+can end `expired` there (D1248). Each boundary admits at most `drain.messages`
+values and `drain.bytes` bytes, each stream oldest first, and the rest wait for
+the next boundary. Each boundary starts at the stream after the last one the previous
 boundary served, so one busy stream never starves its siblings; two live
 channels never share a budget. A late pass admits once, never a catch-up
 burst. An admitted value continues as any send on its
@@ -3543,8 +3555,12 @@ selection and readiness handling.
 RTC data-channel lanes are fixed when the facade connects. Without
 configuration every peer has the `reliable` lane and the `realtime` lane
 (`DEFAULT_REALTIME_DATA_CHANNEL_LANE`). Declare any other `laneId` in
-`rtc.dataChannelLanes` (defaults or `setup`) or in `dataChannelLanes`
-(`start`/`connect` options) before connecting. On an undeclared lane a room
+`rtc.dataChannelLanes` (defaults or `setup`) before connecting, so that every
+connection has it. The `dataChannelLanes` option of `start` and `connect`
+reaches only a connection that this call opens itself: when another operation
+connected first, the call joins that connection and its lanes are ignored
+without an error. `setDefaults(...)` replaces the earlier defaults, so a later
+call must name `rtc` again. On an undeclared lane a room
 send reports `not-ready` and `on(...)`/`onJson(...)` never fires. Declaring
 lanes replaces the default list, so include `DEFAULT_REALTIME_DATA_CHANNEL_LANE`
 to keep `realtime`:
