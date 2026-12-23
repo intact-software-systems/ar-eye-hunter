@@ -23,6 +23,7 @@ STORE_READ_TIMEOUT_SECONDS=5
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/rallar-controller-role.sh"
+source "${SCRIPT_DIR}/rallar-api-prod-profile.sh"
 
 usage() {
 	cat <<EOF_USAGE
@@ -103,10 +104,12 @@ read_memory_sample() {
 
 # The tables a run adds rows to and leaves them in, all in one statement and so of one moment. The queue table holds the
 # inbox and every outbox. authUserRows and groupRows count what the operator inspect counts under the same names.
+# The caller exports the run's password and tokens, so the database user's process starts from an empty environment.
 query_store_rows() {
-	PGOPTIONS="-c statement_timeout=${STORE_STATEMENT_TIMEOUT_SECONDS}s -c lock_timeout=${STORE_LOCK_TIMEOUT_SECONDS}s" \
+	env -i PATH="${PATH}" \
+		PGOPTIONS="-c statement_timeout=${STORE_STATEMENT_TIMEOUT_SECONDS}s -c lock_timeout=${STORE_LOCK_TIMEOUT_SECONDS}s" \
 		timeout --kill-after=1 "${STORE_READ_TIMEOUT_SECONDS}" \
-		runuser -u postgres -- psql --no-psqlrc --quiet -At -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -d rallar_api_v1 -c "
+		runuser -u postgres -- psql --no-psqlrc --quiet -At -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate -d "${RALLAR_API_DATABASE_NAME}" -c "
 BEGIN TRANSACTION READ ONLY;
 SELECT json_build_object(
   'tableRows', json_build_object(

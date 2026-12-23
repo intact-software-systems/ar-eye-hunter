@@ -36,6 +36,11 @@ interface HostFixture {
     readonly recordPath: string;
 }
 
+interface RecorderLaunch {
+    readonly launch: string;
+    readonly role: string;
+}
+
 interface ReplicaReading {
     readonly processId?: number | null;
     readonly residentKiB?: number | null;
@@ -83,6 +88,8 @@ async function createHostFixture(context: TestContext): Promise<HostFixture> {
         runuser: [
             'echo row >>"${OWNED_DIRECTORY}/reads"',
             'printf %s "${PGOPTIONS:-}" >"${OWNED_DIRECTORY}/session-options"',
+            'printf "%s\\0" "$@" >"${OWNED_DIRECTORY}/store-arguments"',
+            'env >"${OWNED_DIRECTORY}/store-environment"',
             'echo "could not change directory to \\"/root\\": Permission denied" >&2',
             `queue_and_event_rows='${JSON.stringify(queueAndEventRows)}'`,
             'printf \'{"tableRows":{"runtime_state_store":%s,%s,"authUserRows":4,"groupRows":2,"secret":"%s"}\\n\' ' +
@@ -111,7 +118,8 @@ answer="{\\"state\\":\\"$(cat "\${OWNED_DIRECTORY}/state")\\",\\"files\\":{}}"
 if [[ -n "\${output}" ]]; then printf '%s' "\${answer}" >"\${output}"; printf 200; else printf '%s' "\${answer}"; fi`;
 
 async function writeStub(binDirectory: string, name: string, body: string): Promise<void> {
-    await writeFile(path.join(binDirectory, name), `#!/usr/bin/env bash\n${body}\n`);
+    const ownedDirectory = path.dirname(binDirectory);
+    await writeFile(path.join(binDirectory, name), `#!/usr/bin/env bash\nOWNED_DIRECTORY='${ownedDirectory}'\n${body}\n`);
     await chmod(path.join(binDirectory, name), 0o755);
 }
 
@@ -131,7 +139,7 @@ function toEnvironment(fixture: HostFixture): NodeJS.ProcessEnv {
     };
 }
 
-async function runRecorder(context: TestContext, fixture: HostFixture, launch: string, role: string): Promise<OwnedTestProcessOutcome> {
+async function runRecorder(context: TestContext, fixture: HostFixture, { launch, role }: RecorderLaunch): Promise<OwnedTestProcessOutcome> {
     return await runOwnedTestProcess(context, {
         executable: 'bash',
         args: ['-c', launch, 'bash', recorderScriptPath, '--record', fixture.recordPath, '--interval-seconds', '1'],
@@ -164,6 +172,15 @@ async function waitForRunnerEnd(fixture: HostFixture): Promise<void> {
     await expect.poll(async () => await signalProcess(fixture, 'runner', 0).then(() => 'running', () => 'ended'), { timeout: 10_000 }).toBe('ended');
 }
 
+/** The arguments of the row count's command, the statements last, as the recorder gave them. */
+async function recordStoreArguments(context: TestContext, fixture: HostFixture): Promise<readonly string[]> {
+    const run = runRecorder(context, fixture, { launch: launchRecorder, role: 'api' });
+    await waitForReading(fixture, units[0], toLiveReading(process.pid));
+    await signalProcess(fixture, 'recorder', 'SIGTERM');
+    await run;
+    return (await readFile(path.join(fixture.directory, 'store-arguments'), 'utf8')).split('\0').slice(0, -1);
+}
+
 function toLiveReading(processId: number): ReplicaReading {
     return { processId, residentKiB: expect.any(Number) };
 }
@@ -172,7 +189,7 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
     it('records each replica\'s memory through a stop and a restart under a new process, and the row counts on both sides', async (context) => {
         const fixture = await createHostFixture(context);
         const launchedAtEpochMs = Date.now();
-        const run = runRecorder(context, fixture, launchRecorder, 'api');
+        const run = runRecorder(context, fixture, { launch: launchRecorder, role: 'api' });
 
         await waitForReading(fixture, units[1], toLiveReading(process.ppid));
         await setReplicaProcess(fixture, units[1], 0);
@@ -210,9 +227,20 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
         expect(await readFile(path.join(fixture.directory, 'session-options'), 'utf8')).toMatch(/statement_timeout=\d+s .*lock_timeout=\d+s/u);
     });
 
+    it('gives the row count\'s command nothing of what the operator\'s shell exports', async (context) => {
+        const fixture = await createHostFixture(context);
+
+        await recordStoreArguments(context, fixture);
+
+        const environment = await readFile(path.join(fixture.directory, 'store-environment'), 'utf8');
+        expect(environment).toContain('PGOPTIONS=');
+        expect(environment).not.toContain(secret);
+        expect(environment).not.toContain('RALLAR_');
+    });
+
     it('ends by itself when the script that started it is killed, with a whole record', async (context) => {
         const fixture = await createHostFixture(context);
-        const run = runRecorder(context, fixture, launchRecorder, 'api');
+        const run = runRecorder(context, fixture, { launch: launchRecorder, role: 'api' });
 
         await waitForReading(fixture, units[0], toLiveReading(process.pid));
         await signalProcess(fixture, 'runner', 'SIGKILL');
@@ -225,7 +253,7 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
     it('ends by itself when nobody reads its output any more, as after a lost connection', async (context) => {
         const fixture = await createHostFixture(context);
 
-        await runRecorder(context, fixture, launchRecorderWithoutReader, 'api');
+        await runRecorder(context, fixture, { launch: launchRecorderWithoutReader, role: 'api' });
 
         expect(await readFigures(fixture)).toMatchObject({ endedBy: 'output-gone', storeRows: { after: { tableRows: { runtime_state_store: 102 } } } });
     });
@@ -234,7 +262,7 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
         const fixture = await createHostFixture(context);
         await writeStub(fixture.binDirectory, 'systemctl', `echo ${secret} >&2; exit 4`);
         await writeStub(fixture.binDirectory, 'runuser', `echo ${secret} >&2; exit 8`);
-        const run = runRecorder(context, fixture, launchRecorder, 'api');
+        const run = runRecorder(context, fixture, { launch: launchRecorder, role: 'api' });
 
         await waitForReading(fixture, units[2], { notRecorded: 'systemctl show failed with exit code 4' });
         await signalProcess(fixture, 'recorder', 'SIGTERM');
@@ -252,7 +280,7 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
     ])('says why no row count was recorded: $reason', async ({ refusal, reason }, context) => {
         const fixture = await createHostFixture(context);
         await writeStub(fixture.binDirectory, 'runuser', refusal);
-        const run = runRecorder(context, fixture, launchRecorder, 'api');
+        const run = runRecorder(context, fixture, { launch: launchRecorder, role: 'api' });
 
         await waitForReading(fixture, units[0], toLiveReading(process.pid));
         await signalProcess(fixture, 'recorder', 'SIGTERM');
@@ -265,7 +293,7 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
         const fixture = await createHostFixture(context);
         await writeStub(fixture.binDirectory, 'systemctl', neverAnswers);
         await writeStub(fixture.binDirectory, 'runuser', neverAnswers);
-        const run = runRecorder(context, fixture, launchRecorder, 'api');
+        const run = runRecorder(context, fixture, { launch: launchRecorder, role: 'api' });
 
         await waitForReading(fixture, units[2], { notRecorded: 'systemctl show failed with exit code 124' });
         const runEndedAtEpochMs = Date.now();
@@ -280,7 +308,7 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
     it('does not count again when the run ends during the count before it', async (context) => {
         const fixture = await createHostFixture(context);
         await writeStub(fixture.binDirectory, 'runuser', `echo row >>"\${OWNED_DIRECTORY}/reads"; ${neverAnswers}`);
-        const run = runRecorder(context, fixture, launchRecorder, 'api');
+        const run = runRecorder(context, fixture, { launch: launchRecorder, role: 'api' });
 
         await waitForFirstCount(fixture);
         await signalProcess(fixture, 'recorder', 'SIGTERM');
@@ -296,7 +324,7 @@ describe('Hetzner api host figures recorder', { timeout: 30_000 }, () => {
     it('records nothing on a host of another role, and says so', async (context) => {
         const fixture = await createHostFixture(context);
 
-        await runRecorder(context, fixture, launchRecorder, 'control');
+        await runRecorder(context, fixture, { launch: launchRecorder, role: 'control' });
 
         const elsewhere = { notRecorded: 'this host has the control role; the api replicas and their store are on the api host' };
         expect(await readFigures(fixture)).toMatchObject({
