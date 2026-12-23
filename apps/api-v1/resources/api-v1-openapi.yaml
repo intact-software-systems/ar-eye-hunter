@@ -406,7 +406,11 @@ paths:
         - $ref: '#/components/parameters/XRequestId'
       tags: [Auth]
       summary: Logout current session
-      description: Revokes the authenticated server-side auth session.
+      description: |
+        Revokes the authenticated server-side auth session and closes its
+        WebSocket with close code `1000` and reason `auth-logout`: at once on
+        the API process that answered, and after the attempt to deliver the
+        session's logout notice on any other process that holds the socket.
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -922,6 +926,10 @@ paths:
     post:
       tags: [Client State]
       summary: Heartbeat an authenticated client session
+      description: >
+        An unknown client is refused `400` `client-mutation-rejected`
+        ("Client principal not found"), and a session with no stored row `400`
+        `client-mutation-rejected` ("Client session not found").
       security:
         - bearerAuth: []
           clientIdHeader: []
@@ -949,11 +957,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ClientSnapshot'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
         '401':
           $ref: '#/components/responses/ApiMutationFailure'
         '403':
-          $ref: '#/components/responses/ApiMutationFailure'
-        '404':
           $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{principalId}/instances/{clientInstanceId}/sessions/{sessionId}/disconnect/requests/{requestId}:
     post:

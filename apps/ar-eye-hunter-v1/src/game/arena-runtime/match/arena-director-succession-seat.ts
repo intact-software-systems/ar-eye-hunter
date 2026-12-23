@@ -19,7 +19,7 @@ import type { DirectorAttemptSource } from '../arena-connection-contracts.ts';
 export type ArenaAppointResult = Pick<RallarGameHostAppointResult, 'status' | 'reason' | 'directorStatus'>;
 
 export interface ArenaDirectorSuccessionSeatInput {
-    readonly arenaSnapshotRef: RefObject<ArenaSnapshot | undefined>;
+    readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     readonly roomIdRef: RefObject<string | undefined>;
     readonly setDirectorStatus: Dispatch<SetStateAction<RallarDirectorStatus>>;
 }

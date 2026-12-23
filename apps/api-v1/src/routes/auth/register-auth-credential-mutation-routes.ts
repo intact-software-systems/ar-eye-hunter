@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono';
 
 import { readRateLimiter } from '@shared-server/http/rate-limit-service.ts';
+import type { AppAuthInboxService } from '@shared-server/rallar-system/auth/inbox/app-auth-inbox-service.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import type {
     AgentSessionTicketResponse,
@@ -10,6 +11,7 @@ import type {
 } from '@shared/api/api-config.ts';
 import type { ApiMutationFailureJsonObject } from '@shared/api/mutation/api-mutation-failure.ts';
 import { RateLimiter, RateLimiterPolicy } from '@shared/resilience/rate-limiter.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import { readApiAuthCredentialProof, RequestAuthFailure } from '../../services/request-auth-service.ts';
 import { toApiMutationFailureResponse, toApiMutationRateLimitResponse } from '../api-mutation-route-failure.ts';
@@ -51,36 +53,41 @@ async function logoutResponse(
             authSession = await dependencies.requireApiAuthSession(context.req);
         }
         catch (authError) {
-            if (authError instanceof RequestAuthFailure && authError.kind === 'authentication') {
-                const proof = readApiAuthCredentialProof(context.req);
-                if (proof) {
-                    const replay = await dependencies.appAuthInbox
-                        .replayLogoutSessionWithCredentialProof({ requestId, traceId, ...proof });
-                    if (replay !== null) {
-                        return toJsonResponse(
-                            requireAuthMutationResult(replay) satisfies LogoutResponse
-                        );
-                    }
-                }
+            const replayed = authError instanceof RequestAuthFailure && authError.kind === 'authentication'
+                ? await readReplayedLogout(context, dependencies, { requestId, traceId })
+                : null;
+            if (replayed === null) {
+                throw authError;
             }
-            throw authError;
+            return toJsonResponse(replayed);
         }
-        return toJsonResponse(
-            requireAuthMutationResult(
-                await dependencies.appAuthInbox.logoutSession({
-                    requestId,
-                    traceId,
-                    session: authSession
-                })
-            ) satisfies LogoutResponse
-        );
+        const loggedOut = requireAuthMutationResult(
+            await dependencies.appAuthInbox.logoutSession({ requestId, traceId, session: authSession })
+        ) satisfies LogoutResponse;
+        dependencies.closeLoggedOutSessionSocket(authSession.sessionId);
+        return toJsonResponse(loggedOut);
     }
     catch (error) {
-        return toApiMutationFailureResponse(
-            context,
-            error instanceof Error ? error : new Error(String(error))
-        );
+        return toApiMutationFailureResponse(context, toError(error));
     }
+}
+
+/**
+ * The recorded answer of the logout a request id names, for a caller whose session no longer authenticates and whose
+ * credentials are the ones that logout was made with; null when there is none to disclose.
+ */
+async function readReplayedLogout(
+    context: Context,
+    dependencies: ConfigRouteDependencies,
+    request: AppAuthInboxService.RequestIdentity
+): Promise<LogoutResponse | null> {
+    const proof = readApiAuthCredentialProof(context.req);
+    if (!proof) {
+        return null;
+    }
+    const replay = await dependencies.appAuthInbox
+        .replayLogoutSessionWithCredentialProof({ ...request, ...proof });
+    return replay === null ? null : requireAuthMutationResult(replay);
 }
 
 function registerWebSocketTicketRoute(
@@ -100,7 +107,8 @@ async function webSocketTicketResponse(
     rateLimit: RateLimiterPolicy
 ): Promise<Response> {
     try {
-        const authSession = await (dependencies.requireTransportSession ?? dependencies.requireApiAuthSession)(context.req);
+        const requireSession = dependencies.requireTransportSession ?? dependencies.requireApiAuthSession;
+        const authSession = await requireSession(context.req);
         const { requestId, traceId } = await readAuthMutationRequest(context);
         return await RateLimiter.tryToRunOrDefault<Response>(
             readRateLimiter('auth-ws-ticket', authSession.sessionId, rateLimit),
@@ -124,10 +132,7 @@ async function webSocketTicketResponse(
         );
     }
     catch (error) {
-        return toApiMutationFailureResponse(
-            context,
-            error instanceof Error ? error : new Error(String(error))
-        );
+        return toApiMutationFailureResponse(context, toError(error));
     }
 }
 
@@ -162,10 +167,7 @@ async function agentTicketIssueResponse(
         );
     }
     catch (error) {
-        return toApiMutationFailureResponse(
-            context,
-            error instanceof Error ? error : new Error(String(error))
-        );
+        return toApiMutationFailureResponse(context, toError(error));
     }
 }
 
@@ -197,10 +199,7 @@ async function agentTicketConsumeResponse(
         );
     }
     catch (error) {
-        return toApiMutationFailureResponse(
-            context,
-            error instanceof Error ? error : new Error(String(error))
-        );
+        return toApiMutationFailureResponse(context, toError(error));
     }
 }
 
