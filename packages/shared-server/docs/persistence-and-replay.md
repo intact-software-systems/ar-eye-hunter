@@ -205,7 +205,9 @@ it, the new process asks that process to close the socket and learns when it has
   connections in the database, whatever becomes of its own socket. Its claim
   therefore outlives the socket, or an upgrade that failed, until no process is
   awaited any more or a newer connection is found (below). An older socket on the
-  same process closes as the route refuses the connect its socket. Never claimed:
+  same process closes as the route refuses the connect its socket. A connect
+  refused because this process knows of a newer one closes nothing: the newer
+  connect closes the older socket by whether its own socket opens. Never claimed:
   a connect that never registered, because its predecessors could not be read or
   its process was stopping, lost its lease or took longer than the retention; one
   that commits after the route lost its outcome, for which the route only enqueues

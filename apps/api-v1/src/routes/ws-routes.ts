@@ -296,10 +296,14 @@ async function registerAuthorisedWebSocket(
         return await refuse('server-lease-lapsed');
     }
     if (registered.status !== 'registered') {
-        const reason = registered.status === 'superseded'
-            ? CONNECTION_REPLACED_CLOSE.reason
-            : 'websocket-connect-too-late';
-        await writeClosedGeneration(input, { connect, generationVersion, reason });
+        if (registered.status === 'superseded') {
+            // What told this process of the newer connection closes the older socket here: a claim has done so, and a
+            // newer connect of this process does it by whether its own socket opens.
+            await writeGenerationDisconnect(input, connect, CONNECTION_REPLACED_CLOSE.reason);
+        }
+        else {
+            await writeClosedGeneration(input, { connect, generationVersion, reason: 'websocket-connect-too-late' });
+        }
         return toInactiveGenerationResponse(context);
     }
     // Only now: a connect whose client went away replaced the older connections too, and a registered one claims them.
@@ -390,6 +394,14 @@ async function writeClosedGeneration(
     { connect, generationVersion, reason }: ClosedGeneration
 ): Promise<void> {
     input.sessionRoutes.closeGeneration(connect.expected.id, connect.generation.generationId, generationVersion);
+    await writeGenerationDisconnect(input, connect, reason);
+}
+
+async function writeGenerationDisconnect(
+    input: RegisterWsRoutesInput,
+    connect: AuthorisedWsConnect,
+    reason: string
+): Promise<void> {
     input.socketServer.expectedConnections.release(connect.expected);
     await enqueueGenerationEnd('disconnect', async () => {
         await input.appClientInboxService.enqueueAuthorisedWsClientDisconnect(
