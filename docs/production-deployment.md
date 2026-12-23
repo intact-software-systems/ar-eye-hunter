@@ -41,6 +41,31 @@ which take effect at the next Hetzner rollout.
 Only the deploy step receives `CLOUDFLARE_ACCOUNT_ID` and
 `CLOUDFLARE_API_TOKEN`. The token needs **Workers Scripts: Edit** on the account.
 
+## Files of older builds
+
+A page that is still open from an older build can load its later parts after a
+deployment (D1291). `scripts/keep-older-page-files/main.ts` runs between the
+build and the deploy step:
+
+- The files are stored on the live site itself. Each site publishes
+  `older-page-files.json`: its files under `assets/`, their checksums, and since
+  when each older one is no longer part of the newest build. The next deployment
+  reads that list and those files from the live site, checks them and publishes
+  them again.
+- A file is kept for 7 days after the deployment that replaced it. When a site
+  would hold more than 20,000 files, Cloudflare's limit, those replaced longest
+  ago go first.
+- A file of the new build is never replaced, and only files under `assets/` are
+  kept, so never `index.html`.
+- When the list or a file cannot be read back, the deployment goes on without it
+  and the job shows a warning. Such a file is gone; keeping goes on from the new
+  build.
+- Two deployments never run at the same time: `deploy.yml` has one concurrency
+  group and does not cancel a running deployment.
+- To remove an older file at once, start **Deploy Web + API** by hand with
+  `drop_older_files`. It publishes the new build alone. Pages opened before it
+  may need a reload.
+
 ## Cloudflare settings
 
 Cloudflare Git integration is off: no Worker has a Workers Builds connection, so
