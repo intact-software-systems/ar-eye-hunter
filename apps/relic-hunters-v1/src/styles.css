@@ -867,15 +867,6 @@ label {
     overflow-wrap: anywhere;
 }
 
-.target-empty {
-    border: 1px dashed rgba(255, 249, 233, 0.2);
-    border-radius: 7px;
-    padding: 10px;
-    color: #f1d89f;
-    font-size: 0.82rem;
-    line-height: 1.35;
-}
-
 .action-submit-button {
     width: 100%;
 }

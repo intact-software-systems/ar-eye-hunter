@@ -79,16 +79,16 @@ export interface CreateBrowserDirectorCompositionInput {
     readonly session: RallarSessionController;
 }
 
-/** The room is left already, so a state that cannot be read or told, as with blocked storage, does not undo that. */
-function publishDeparture(state: Pick<BrowserStateComposition, 'stateStore'>, selectedRoomLeft: boolean): void {
-    if (!selectedRoomLeft) {
+/** The room is lost already, so a state that cannot be read or told, as with blocked storage, does not undo that. */
+function publishRoomLoss(state: Pick<BrowserStateComposition, 'stateStore'>, selectedRoomLost: boolean): void {
+    if (!selectedRoomLost) {
         return;
     }
     try {
         state.stateStore.emit();
     }
     catch (error) {
-        console.error('Error publishing the Rallar state after a room departure', error);
+        console.error('Error publishing the Rallar state after a room was lost', error);
     }
 }
 
@@ -103,10 +103,14 @@ export function createBrowserRoomsComposition(
                 readConfiguredValue(() => input.state.roomStateStore.departureRoom())
             ].filter((room) => room !== undefined),
         entered: () => input.state.roomStateStore.enteredRooms(),
-        depart: (room) => publishDeparture(input.state, input.state.roomStateStore.departRoom(room)),
+        depart: (room) => {
+            input.state.roomStateStore.refuseReturn(room);
+            publishRoomLoss(input.state, input.state.roomStateStore.departRoom(room));
+        },
+        refuse: (room) => publishRoomLoss(input.state, input.state.roomStateStore.refuseReturn(room)),
         departEveryRoom: () => {
             input.directorRelays.stopAll();
-            publishDeparture(input.state, input.state.roomStateStore.departEveryRoom());
+            publishRoomLoss(input.state, input.state.roomStateStore.departEveryRoom());
         },
         findSnapshot: (room) => input.state.roomStateStore.findGroupSnapshot(room),
         timers: createDefaultTimers(),
@@ -122,6 +126,7 @@ export function createBrowserRoomsComposition(
     registerBrowserRoomsLifecycle({ lifecycle: input.lifecycle, page: input.page, enteredRoomRecovery: recovery });
     input.realtime.wsController.facade.onLifecycle((event) => recovery.onSocket(event.kind), { emitCurrent: false });
     input.state.stateStore.onAfterEmit(() => {
+        input.state.roomStateStore.forgetEndedAbsences();
         const context = input.session.readMiddleware();
         if (!context) {
             return;

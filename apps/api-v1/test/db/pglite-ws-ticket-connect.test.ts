@@ -37,6 +37,7 @@ import { registerWsRoutes, toAuthorisedWsClientDisconnectInput } from '../../src
 import { hasAuthorisedWsCloseFacts, releaseAuthorisedWsCloseFacts } from '../../src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
 import { createApiV1TestQueueResilience } from '../api-v1-test-queue-resilience.ts';
 import { API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from '../api-v1-test-ws-outbound-admission-namespace.ts';
+import { createTestSessionRouteHandover } from '../create-test-session-route-handover.ts';
 import { createTracedApiTestApp } from '../services/create-traced-api-test-app.ts';
 import { completePGliteAppInboxRetry, createPGliteAppInboxWsCloseHarness } from './pglite-app-inbox-ws-close-test-harness.ts';
 import { FUTURE_MS, withPGliteSql } from './pglite-auth-test-harness.ts';
@@ -119,6 +120,7 @@ async function createWsConnectFixture(
         holderId: TEST_WS_CONNECTION_HOLDER_ID,
         readiness: Promise.resolve(),
         socketServer,
+        sessionRoutes: createTestSessionRouteHandover(socketServer, undefined).sessionRoutes,
         appClientInboxService: client,
         readWsConnectTicket: async (ticketDigest) => (await sessions.findWebSocketTicketByDigestEntry(ticketDigest))?.value,
         readWsConnectSession: (sessionId) => sessions.findBySessionId(sessionId),

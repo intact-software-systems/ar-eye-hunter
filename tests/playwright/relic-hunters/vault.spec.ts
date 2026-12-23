@@ -10,6 +10,7 @@ import type { RelicCommand, RelicPublicSnapshot } from '../../../packages/relic-
 import {
     createGroupSnapshot,
     initBrowserTestTransport,
+    RELIC_ROOM_LINK,
     restoreAuthenticatedSession,
     startRelicBrowserBackend
 } from './relic-browser-backend.ts';
@@ -36,7 +37,7 @@ async function enterVault(
         commandSnapshots,
         commandBodies
     });
-    await page.goto('/');
+    await page.goto(RELIC_ROOM_LINK);
     await expect(page.locator('canvas.relic-scene')).toHaveAttribute('data-scene-ready', 'true', modelTimeout);
     return commandBodies;
 }
@@ -291,7 +292,7 @@ for (const status of ['outside the roster', 'defeated', 'escaped']) {
             rooms: [createGroupSnapshot({ onlineMemberCount: 2 })],
             relicSnapshot: { ...snapshot, players }
         });
-        await page.goto('/');
+        await page.goto(RELIC_ROOM_LINK);
         const menu = page.getByRole('navigation', { name: 'Side panel sections' });
         await expect(menu.getByRole('button', { name: 'Intel' })).toBeVisible();
         await expect(page.locator('#hud-ai')).toHaveCount(0);

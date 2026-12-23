@@ -53,6 +53,7 @@ function fixture(groupPresence?: RallarGroupPresencePolicy) {
         depart: (left) => {
             entered = entered.filter((candidate) => candidate !== left);
         },
+        refuse: () => {},
         departEveryRoom: () => {
             entered = [];
         },

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { installRoomCacheClock } from '../delayed-room-heartbeat.ts';
 import type { GroupDirectoryEntry } from '../../../packages/shared/api/group-directory/group-directory-types.ts';
+import { installRoomCacheClock } from '../delayed-room-heartbeat.ts';
 import {
     createGroupSnapshot,
     initBrowserTestTransport,

@@ -22,6 +22,7 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { LatestValueTimer } from '@shared/resilience/timing/latest-value-timer.ts';
 
 import { isArenaSpectator } from '../arena-participation.ts';
+import { useArenaMatchStartState } from './use-arena-match-start-state.ts';
 
 import type {
     ArenaEvent,
@@ -52,17 +53,19 @@ import type {
 
 export function useArenaRuntimeState() {
     const state = useArenaStateOwners();
-    const { scheduler, simulation, presence, diagnostics } = state;
+    const { scheduler, simulation, matchStart, presence, diagnostics } = state;
     const currentRoom = state.rooms.rooms.find((room) => room.roomId === state.rooms.roomId);
     const spectating = isArenaSpectator(currentRoom?.snapshot, state.auth.session?.clientId);
     const clearRoomScopedArenaState = useCallback(() => {
         scheduler.resetReliableArenaSnapshotScheduler();
         simulation.clearSimulation();
+        matchStart.clearMatchStart();
         presence.clearPresence();
         diagnostics.clearRoomDiagnostics();
     }, [
         scheduler.resetReliableArenaSnapshotScheduler,
         simulation.clearSimulation,
+        matchStart.clearMatchStart,
         presence.clearPresence,
         diagnostics.clearRoomDiagnostics
     ]);
@@ -74,6 +77,7 @@ export function useArenaRuntimeState() {
         ...state.director,
         ...state.diagnostics,
         ...state.simulation,
+        ...state.matchStart,
         ...state.presence,
         ...state.scheduler,
         ...state.network,
@@ -91,6 +95,7 @@ function useArenaStateOwners() {
     const director = useArenaDirectorState();
     const diagnostics = useArenaDiagnosticsState();
     const simulation = useArenaSimulationState();
+    const matchStart = useArenaMatchStartState();
     const presence = useArenaPresenceState();
     const scheduler = useArenaSnapshotSchedulerState();
     const network = useArenaNetworkState(
@@ -99,7 +104,7 @@ function useArenaStateOwners() {
         scheduler.resetReliableArenaSnapshotScheduler
     );
     const ai = useArenaAiState();
-    return { auth, rooms, directory, director, diagnostics, simulation, presence, scheduler, network, ai };
+    return { auth, rooms, directory, director, diagnostics, simulation, matchStart, presence, scheduler, network, ai };
 }
 
 function useArenaAuthenticationLifecycle(

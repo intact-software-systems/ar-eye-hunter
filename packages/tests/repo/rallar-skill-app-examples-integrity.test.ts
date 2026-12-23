@@ -130,15 +130,17 @@ describe('Rallar skill app and example integrity', () => {
         expect
             .soft({
                 oneAppStartOptions: initialBoot.match(/const appStartOptions/g)?.length === 1,
-                defaultRealtimeLane: initialBoot.includes('DEFAULT_REALTIME_DATA_CHANNEL_LANE'),
-                defaultLaneOnly: initialBoot.includes('dataChannelLanes: [DEFAULT_REALTIME_DATA_CHANNEL_LANE]'),
+                startOptionsNameNoLanes: !readAppStartOptions(initialBoot).includes('dataChannelLanes'),
+                customLanesInSetupDefaults: initialBoot.includes('`rtc.dataChannelLanes`'),
+                declaredLanesKeepTheDefault: initialBoot.includes('DEFAULT_REALTIME_DATA_CHANNEL_LANE'),
                 setupStartOptions: initialBoot.includes('start: appStartOptions'),
                 postLoginStartOptions: initialBoot.includes('rallar.start(appStartOptions)')
             })
             .toEqual({
                 oneAppStartOptions: true,
-                defaultRealtimeLane: true,
-                defaultLaneOnly: true,
+                startOptionsNameNoLanes: true,
+                customLanesInSetupDefaults: true,
+                declaredLanesKeepTheDefault: true,
                 setupStartOptions: true,
                 postLoginStartOptions: true
             });
@@ -244,6 +246,14 @@ describe('Rallar skill app and example integrity', () => {
         expect(tsconfig.referencePaths).not.toContain('apps/web');
     });
 });
+
+function readAppStartOptions(initialBoot: string): string {
+    const declaration = initialBoot.match(/const appStartOptions = \{[\s\S]*?\} satisfies RallarStartOptions;/);
+    if (!declaration) {
+        throw new TypeError('The first boot example must declare appStartOptions.');
+    }
+    return declaration[0];
+}
 
 function readRepo(filePath: string): string {
     return readAbsolute(path.join(repoRoot, filePath));

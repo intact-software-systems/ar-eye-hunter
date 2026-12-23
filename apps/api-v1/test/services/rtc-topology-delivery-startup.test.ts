@@ -42,11 +42,14 @@ test('API topology delivery startup exposes typed post-readiness lease loss', as
             }
         }
     });
+    assert.equal(lifecycle.hasValidLease(), false);
     await lifecycle.readiness;
+    assert.equal(lifecycle.hasValidLease(), true);
 
     await tasks.get(DELIVERY_CONFIGURATION.heartbeatIntervalMs)?.();
 
     await assert.rejects(lifecycle.healthFailure, RtcTopologyDeliveryLeaseLostError);
+    assert.equal(lifecycle.hasValidLease(), false);
     assert.equal(tasks.size, 0);
     lifecycle.stop();
 });

@@ -19,16 +19,19 @@ import {
     type RallarAlmReceiptDiagnosticsRecorder
 } from '@shared-server/rallar-system/observability/alm-receipt-diagnostics.ts';
 import type { RallarGroupFormationMetricsRecorder } from '@shared-server/rallar-system/observability/formation-metrics.ts';
+import type { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
 import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import {
     createDefaultWsQueueBoxServerCapacityCounts,
     type WsQueueBoxServerCapacityCounts
 } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
+import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import type { ApiV1BackgroundTaskLifecycle } from '../../src/composition/api-v1-background-task-lifecycle.ts';
 import { requireApiV1Runtime } from '../../src/composition/api-v1-runtime.ts';
 import type { ApiV1TopologyServices } from '../../src/composition/create-api-v1-topology-services.ts';
+import { createTestSessionRouteHandover } from '../create-test-session-route-handover.ts';
 
 test('requireApiV1Runtime preserves every complete API capability identity', () => {
     const runtime = createRuntimeCandidate();
@@ -51,6 +54,7 @@ test('requireApiV1Runtime preserves every complete API capability identity', () 
     assert.equal(complete.appAuthInboxService, runtime.appAuthInboxService);
     assert.equal(complete.appInbox, additions.appInbox);
     assert.equal(complete.viewWatches, additions.viewWatches);
+    assert.equal(complete.sessionRoutes, additions.sessionRoutes);
     assert.equal(complete.authSessionRepository, additions.authSessionRepository);
     assert.equal(
         complete.clientRestSnapshotReadSelector,
@@ -133,6 +137,7 @@ interface RuntimeFailureCase {
 interface RuntimeAdditions {
     readonly appInbox: RallarServerAppInbox;
     readonly viewWatches: ViewWatchService;
+    readonly sessionRoutes: SessionRouteHandover;
     readonly authSessionRepository: AuthSessionRepository;
     readonly passwordDerivationAdmission: AuthPasswordDerivationAdmission;
     readonly clientRestSnapshotReadSelector: ClientRestSnapshotReadSelector;
@@ -180,6 +185,7 @@ function createRuntimeAdditions(): RuntimeAdditions {
             },
             nowEpochMs: Date.now
         }),
+        sessionRoutes: createTestSessionRouteHandover(new JsonWebSocketServer(), undefined).sessionRoutes,
         authSessionRepository: {} as AuthSessionRepository,
         passwordDerivationAdmission: new AuthPasswordDerivationAdmission({ maxConcurrentDerivations: 1 }),
         clientRestSnapshotReadSelector: {} as ClientRestSnapshotReadSelector,

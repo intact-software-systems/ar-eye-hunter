@@ -46,7 +46,7 @@ export class ArenaTournamentFrames {
         this.owner = owner;
     }
 
-    subscribe(browser: SubscribeViewRecovery.Browser, run: () => Promise<void>): () => void {
+    subscribe(browser: SubscribeViewRecovery.RoomBrowser, run: () => Promise<void>): () => void {
         const subscriptions = new SubscriptionScope();
         subscriptions.add(browser.messages.ws.onMessage(
             { topicId: ARENA_TOURNAMENT_SNAPSHOT_TOPIC },
@@ -59,6 +59,7 @@ export class ArenaTournamentFrames {
         }, { emitCurrent: false }));
         subscriptions.add(subscribeViewInvalidations({
             browser,
+            rooms: browser.rooms,
             scope: this.room,
             resource: 'tournament',
             changed: () => {
