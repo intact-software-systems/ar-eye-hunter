@@ -109,8 +109,8 @@ await ai.broadcastJson({
     roomId,
     scope: 'principal',
     principalId,
-    topicId: 'room.relic.ai.planning',
-    typeId: 'relic.ai.planning-proposal.v1'
+    topicId: 'room.my-game.ai.planning',
+    typeId: 'my-game.ai.planning-proposal.v1'
 });
 ```
 

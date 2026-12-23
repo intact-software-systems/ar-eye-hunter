@@ -615,7 +615,7 @@ it('publishes nothing and runs no local companion for an ask cancelled while it 
     await flushBrowserEffects();
 
     expect(sentPlanningProposals()).toEqual([]);
-    // interaction: cancellation must suppress the local provider and its fallback publication.
+    // interaction: cancellation must suppress the local provider.
     expect(rallarMock.localGenerateJson).not.toHaveBeenCalled();
 });
 
@@ -648,7 +648,7 @@ it.each([
     await flushBrowserEffects();
 
     expect(sentPlanningProposals()).toEqual([]);
-    // interaction: cancellation must suppress the local provider and its fallback publication.
+    // interaction: cancellation must suppress the local provider.
     expect(rallarMock.localGenerateJson).not.toHaveBeenCalled();
 });
 

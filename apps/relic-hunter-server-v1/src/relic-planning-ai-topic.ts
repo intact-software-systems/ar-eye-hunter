@@ -113,7 +113,9 @@ function toRelicRoomAiWebSocketPort(input: InstallRelicPlanningAiTopicInput): Ra
                 );
             }
             const replied = await port.publish(publication);
-            await showToOtherSessions(input, publication.message, { roomRef, askingSessionId: targets.toPeerId });
+            if (replied.status === 'queued-outbox') {
+                await showToOtherSessions(input, publication.message, { roomRef, askingSessionId: targets.toPeerId });
+            }
             return replied;
         }
     };
@@ -136,7 +138,7 @@ async function showToOtherSessions(
             return;
         }
         const { applicationId, workspaceId, groupId } = roomRef;
-        await input.websocket.publish({
+        const shown = await input.websocket.publish({
             message: newALPrincipalBroadcastMessage({
                 senderId: input.serverSenderId,
                 createdAtEpochMs: Date.now(),
@@ -148,12 +150,17 @@ async function showToOtherSessions(
             }),
             fanout: 'live-only'
         });
+        if (shown.status === 'failed' || shown.status === 'partial-failure') {
+            warnNotShown(shown.reason ?? shown.status);
+        }
     }
     catch (error) {
-        console.warn(
-            `[relic-ai] planning suggestion not shown to the hunter's other sessions: ${toError(error).message}`
-        );
+        warnNotShown(toError(error).message);
     }
+}
+
+function warnNotShown(reason: string): void {
+    console.warn(`[relic-ai] planning suggestion not shown to the hunter's other sessions: ${reason}`);
 }
 
 function isRelicRoomContext(context: RallarServerAiWebSocketMessageContext): boolean {

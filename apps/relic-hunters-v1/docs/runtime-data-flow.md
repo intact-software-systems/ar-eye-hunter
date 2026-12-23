@@ -291,8 +291,8 @@ replying. It admits a request only in a Relic room (the request's room ref is th
 Relic scope's `GroupRef` for its room id), only for the planning schema id and
 version, and sends one reply, `relic.ai.planning-reply.v1`, to the asking session
 alone, through the outbox. The reply carries the request's trace. The server then
-shows the same suggestion to the hunter's other sessions in the room (below). A request that is refused, or whose context cannot be decoded,
-gets no reply.
+shows the same suggestion to the hunter's other sessions in the room (below). A
+request that is refused, or whose context cannot be decoded, gets no reply.
 
 The browser accepts a reply only when its result decodes, its `requestId`, schema
 id and version are the request's, its `baseStateRevision` is still the current
@@ -300,8 +300,8 @@ revision (exactly), and the suggestion passes `decodeRelicPlanningAiSuggestion`
 against the context that was asked. Any other outcome is a fallback reason: no
 server peer, `timeout`, `undelivered` (a rejected send included) or an invalid reply. On a fallback, a build
 with a local provider runs the local path below, and a build without one reads
-Unavailable. A cancelled ask (the panel unmounts or Ask is pressed again) neither
-falls back nor publishes. The local path uses the existing RallarAI browser facade
+Unavailable. A cancelled ask (the panel unmounts or Ask is pressed again) does not
+fall back; the server may still show its suggestion to the other sessions. The local path uses the existing RallarAI browser facade
 with a browser-only policy and rejects a stale result. Its provider is the
 deterministic mock (`computeRelicPlanningAiSuggestion`) in development and tests,
 chosen by `createDefaultRelicPlanningAiProvider`; a production build has no local
@@ -317,8 +317,9 @@ session that is away then does not get it later, and a failure to send it does n
 change the answer. A page sends no proposal itself, so a suggestion made by a
 development build's local provider stays in the page that asked. The panel's one
 suggestion card shows the hunter's newest proposal, whichever of the hunter's
-sessions asked for it: "You" for this session's, the hunter's name for another's. Only the local browser can prime its own suggestion into the existing draft
-controls, and the normal Submit Plan command remains the authoritative submission path.
+sessions asked for it: "You" for this session's, the hunter's name for another's.
+Only the local browser can prime its own suggestion into the existing draft controls,
+and the normal Submit Plan command remains the authoritative submission path.
 
 ## Known Data-Flow Gaps
 

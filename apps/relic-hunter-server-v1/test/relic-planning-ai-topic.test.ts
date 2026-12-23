@@ -16,9 +16,12 @@ import type {
     RallarServerAiWebSocketTopicDefinition
 } from '@shared-server/rallar-ai/install-rallar-server-ai-websocket-topic.ts';
 import type { JsonWireObject } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
-import type { RallarServerWsPublishInputDto } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
+import type {
+    RallarServerWsPublishInputDto,
+    RallarServerWsPublishStatus
+} from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { newALRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { RELIC_PLANNING_AI_CONTEXT_FIXTURE } from '../../../packages/tests/relic-hunters/relic-planning-ai-context-fixture.ts';
 import { installRelicPlanningAiTopic } from '../src/relic-planning-ai-topic.ts';
 
@@ -33,7 +36,9 @@ const MEMBER_CONTEXT: RallarServerAiWebSocketMessageContext = {
 };
 
 /** The router as the planning topic meets it: a request is validated, then authorized, then handled. */
-function createRouterDouble() {
+function createRouterDouble(
+    statusOf: (input: RallarServerWsPublishInputDto) => RallarServerWsPublishStatus = () => 'queued-outbox'
+) {
     const state: {
         topic: RallarServerAiWebSocketTopicDefinition | null;
         listener: RallarServerAiWebSocketListener | null;
@@ -52,7 +57,7 @@ function createRouterDouble() {
             publications.push(input);
             return Promise.resolve({
                 fanout: input.fanout ?? 'live-only',
-                status: 'queued-outbox',
+                status: statusOf(input),
                 message: input.message,
                 entries: []
             });
@@ -204,6 +209,27 @@ describe('the Relic planning AI topic', () => {
         await router.route(planningRequest(), MEMBER_CONTEXT);
 
         expect(router.publications.filter(isPlanningReply)).toHaveLength(1);
+    });
+
+    it('shows nothing to the other sessions when the asking session could not be answered', async () => {
+        const router = createRouterDouble(() => 'failed');
+        installPlanningTopic(router.port);
+
+        await router.route(planningRequest(), MEMBER_CONTEXT);
+
+        expect(router.publications.map((publication) => publication.message.payload.typeId))
+            .toEqual([RELIC_TYPES.aiPlanningReply]);
+    });
+
+    it('warns when the router reports that the other sessions were not reached', async () => {
+        const router = createRouterDouble((input) => isPlanningReply(input) ? 'queued-outbox' : 'failed');
+        installPlanningTopic(router.port);
+        using warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+
+        await router.route(planningRequest(), MEMBER_CONTEXT);
+
+        expect(router.publications).toHaveLength(2);
+        expect(warn.mock.calls.flat().join(' ')).toContain('planning suggestion not shown');
     });
 
     it('answers no request for another schema', async () => {
