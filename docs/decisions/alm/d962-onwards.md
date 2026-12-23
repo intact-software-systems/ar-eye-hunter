@@ -8909,7 +8909,8 @@ option texts were the drafted options with their costs. The shortened wording sh
   limit of 60 a minute, 100 edits at 4 a second lost 40; at 600, none. No path was found that answers
   an edit `storage-failed`; the page treats it the same because the server's contract marks both
   retryable.
-- Limits: the page resends when the application calls `sync()`, not by itself. An edit refused for
+- Limits: the page resends when the application calls `sync()`, not by itself, and a backlog larger
+  than the limit takes several, a minute apart. An edit refused for
   good, for example over a size limit, still keeps the page's later edits from other pages (2 of 2
   runs); that is not changed here.
 - Code and tests: `browser-crdt-durable-catch-up.ts`; `rallar-crdt.test.ts`.

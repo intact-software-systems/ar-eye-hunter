@@ -164,7 +164,7 @@ export class BrowserCrdtDurableCatchUp<TValue extends RallarCrdtJsonValue, TPayl
             }
 
             // The same update may be accepted later, so it stays pending and the next sync sends it again. The page's
-            // later updates depend on it: until it is stored, no other page can apply them.
+            // later updates depend on it: a page that gets them from the server alone can't apply them without it.
             const mayPassLater = result.retryable || result.code === 'authorization-denied';
             if (mayPassLater && !this.options.persistence.isPending(result.update.updateId)) {
                 continue;

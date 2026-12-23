@@ -257,8 +257,10 @@ that the document does not list.
 
 An edit over the document's rate limit (`maxUpdatesPerMinutePerActor`, unset by
 default) is answered `rate-limited`. The page lists it as retryable and keeps it
-pending as well. The page's later edits depend on it, so other pages show those
-only once a later `sync()` has had it stored.
+pending as well. The page's later edits depend on it, so a page that gets them from
+the server alone shows them only once it is stored. Each `sync()` sends every
+pending edit, and the server stores at most the limit a minute, so a backlog
+larger than the limit takes several.
 
 An edit names the account that sends it, or nobody: another name in `actorId`,
 or in the `actorId` of its undo or redo, is refused for good as
