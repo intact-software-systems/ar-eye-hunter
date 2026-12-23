@@ -61,6 +61,7 @@ export interface ALWorkPage {
     readonly nextCursor: ResourceInboxWorkPage.Cursor | null;
 }
 
+/** One page of a status in due order, each work type's rows after the cursor; null reads from the earliest row. */
 export interface ReadALWorkPageInput {
     readonly status: EntityStatus;
     readonly maxToRead: number;
@@ -490,7 +491,9 @@ async function readMergedALWorkPageScans(
  * Reads across every type in `workTypes`, concatenating whole per-type pages until `maxToRead`
  * is met. A type that drains exactly at the cap is not left ambiguous: the read continues into
  * the next type (reads are non-destructive, so re-reading a drained type on a later call is
- * harmless) rather than fabricating a resume position the underlying queue never issued.
+ * harmless) rather than fabricating a resume position the underlying queue never issued. Each type's
+ * page is read in due order (`ResourceInboxWorkPage.Order`), so the rows a page observes, and a claim of
+ * them takes, are the type's earliest: work that queued up is handed on in the order it arrived (D1253).
  */
 async function readMergedALWorkPage(
     queue: QueueBoxResourceEntryRepository,
@@ -509,7 +512,7 @@ async function readMergedALWorkPage(
             typeId: types[index],
             status,
             maxToRead: maxToRead - entries.length,
-            order: 'key',
+            order: 'due',
             cursor: index === cursorIndex ? cursor : null
         });
         entries.push(...page.entries);

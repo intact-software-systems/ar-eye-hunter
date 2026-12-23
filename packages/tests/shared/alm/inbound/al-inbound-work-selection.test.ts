@@ -10,6 +10,7 @@ import {
     vi
 } from 'vitest';
 
+import { PSqlAdmissionWorkBackend } from '@shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts';
 import { createTestALInboundWorkPort } from '@shared-test/shared/create-test-al-inbound-work-port.ts';
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
@@ -19,6 +20,7 @@ import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-sto
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { createALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundAdmittedDelivery } from '@shared/alm/inbound/al-inbound-admitted-delivery.ts';
+import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { toALInboundPendingAdmissionId } from '@shared/alm/inbound/al-inbound-pending-admission.ts';
 import {
     AL_INBOUND_WORK_LEASE_MS,
@@ -45,6 +47,7 @@ import type { ALWorkClaim, ALWorkQueuePort } from '@shared/alm/work/al-work-queu
 import { resolveALWorkEntryDueAtMs } from '@shared/alm/work/read-al-work-ready-at.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { RESOURCE_INBOX_MAX_EXPIRED_ROWS_READ_PAST } from '@shared/queuebox/resource-inbox/resource-inbox-claim-order.ts';
 import {
     EntityStatus,
     toKeyAsString,
@@ -54,6 +57,7 @@ import {
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 import type { ALInboundAdmissionStore, ALInboundDurableEffect } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import { createPSqlAdmissionTestStorage } from '../../../shared-server/al-runtime/postgres/create-p-sql-admission-test-storage.ts';
 import { createManualTimers } from '../../resilience/manual-timers.ts';
 import { createInboundTestDispatch, readInboundTestDispatchEffect } from '../create-inbound-test-dispatch.ts';
 import {
@@ -777,6 +781,132 @@ describe('ALInboundWorkSelector ordered successor', () => {
     });
 });
 
+describe.each(['memory', 'indexeddb', 'pglite'] as const)('ALInboundWorkSelector arrival order on the %s store', (storage) => {
+    it.each([
+        ['less than a page', AL_INBOUND_WORK_PAGE_SIZE / 2],
+        ['more than two pages', 2 * AL_INBOUND_WORK_PAGE_SIZE + 4]
+    ])(
+        'hands on %s of deliveries that queued up in the order they arrived, whatever order their keys sort in',
+        async (_label, rowCount) => {
+            readEveryClockReadingOneMillisecondOn();
+            const fixture = await createDispatchPageFixture(rowCount, toMsgIdSortingAgainstArrival(rowCount), storage);
+            const arrived = fixture.effects.map((effect) => effect.effectId);
+            expect(
+                fixture.effects.map((effect) => toKeyAsString(effect.entry.key)).sort(),
+                'the keys sort against arrival'
+            ).toEqual(fixture.effects.map((effect) => toKeyAsString(effect.entry.key)).reverse());
+
+            // Each batch keeps its claims reserved, as a batch whose handlers are still running does.
+            const handedOn: string[] = [];
+            for (let batch = 0; batch < ROTATION_ROUND_LIMIT && handedOn.length < rowCount; batch += 1) {
+                const selection = await fixture.selector.selectReady(fixture.port, AL_INBOUND_WORK_PAGE_SIZE);
+                handedOn.push(
+                    ...selection.claims.map((claim) => decodeALInboundWorkEntry(claim.entry, fixture.namespace).effectId)
+                );
+            }
+
+            expect(handedOn).toEqual(arrived);
+        }
+    );
+
+    it(
+        storage === 'indexeddb'
+            ? 'pin: hands on deliveries admitted in one millisecond in key order, for the store keeps no admission sequence'
+            : 'hands on deliveries admitted in one millisecond in the order they were admitted',
+        async () => {
+            const admittedAtMs = Date.now() - CLOCK_HEAD_START_MS;
+            vi.spyOn(Date, 'now').mockReturnValue(admittedAtMs);
+            const rowCount = AL_INBOUND_WORK_PAGE_SIZE / 2;
+            const fixture = await createDispatchPageFixture(rowCount, toMsgIdSortingAgainstArrival(rowCount), storage);
+            const arrived = fixture.effects.map((effect) => effect.effectId);
+
+            const selection = await fixture.selector.selectReady(fixture.port, AL_INBOUND_WORK_PAGE_SIZE);
+
+            // The memory store and PostgreSQL number their rows as they are written and a tie falls to that number.
+            // IndexedDB keeps the due time to the millisecond and no such number, so a tie falls to the key (D1253's
+            // stated bound).
+            expect(selection.claims.map((claim) => decodeALInboundWorkEntry(claim.entry, fixture.namespace).effectId))
+                .toEqual(storage === 'indexeddb' ? arrived.toReversed() : arrived);
+        }
+    );
+
+    it('walks past more than two pages of deliveries that are due but held back, to the one that arrived behind them', async () => {
+        readEveryClockReadingOneMillisecondOn();
+        const rowCount = 2 * AL_INBOUND_WORK_PAGE_SIZE + 4;
+        const fixture = await createDispatchPageFixture(rowCount, toMsgIdSortingAgainstArrival(rowCount), storage);
+        const lastArrived = fixture.effects[rowCount - 1]!;
+        const readReadiness = fixture.delivery.readReadiness.bind(fixture.delivery);
+        vi.spyOn(fixture.delivery, 'readReadiness').mockImplementation(async (effect, nowMs) =>
+            effect.effectId === lastArrived.effectId
+                ? await readReadiness(effect, nowMs)
+                : { ready: false, observed: undefined }
+        );
+        const scanned = recordScannedStatuses(fixture.port);
+
+        // One probe walks the NEW pages in arrival order past every held-back row: none of them keeps the row behind
+        // them from the batch, and none is claimed.
+        const probedAtMs = Date.now();
+        expect(await fixture.selector.readNextReadyAtMs(fixture.port, probedAtMs)).toBe(probedAtMs);
+        const selection = await fixture.selector.selectReady(fixture.port, AL_INBOUND_WORK_PAGE_SIZE);
+
+        expect(selection.claims.map((claim) => decodeALInboundWorkEntry(claim.entry, fixture.namespace).effectId))
+            .toEqual([lastArrived.effectId]);
+        expect(scanned).toEqual(Array<EntityStatus>(Math.ceil(rowCount / AL_INBOUND_WORK_PAGE_SIZE)).fill(EntityStatus.NEW));
+    });
+
+    it.skipIf(storage === 'pglite')(
+        'walks past more expired deliveries than one page read passes, to the live one that arrived behind them',
+        async () => {
+            const clock = { atMs: Date.now() - CLOCK_HEAD_START_MS };
+            vi.spyOn(Date, 'now').mockImplementation(() => clock.atMs);
+            const fixture = await createDispatchPageFixture(0, undefined, storage);
+            for (let row = 0; row <= RESOURCE_INBOX_MAX_EXPIRED_ROWS_READ_PAST; row += 1) {
+                await readInboundTestDispatchEffect(
+                    fixture.stores,
+                    createInboundTestMessage({ msgId: `short-lived-${row}`, ttlMs: 50 })
+                );
+            }
+            clock.atMs += 1;
+            const live = await readInboundTestDispatchEffect(fixture.stores, createInboundTestMessage({ msgId: 'live' }));
+            clock.atMs += 100;
+
+            // The first page stops at its bound of expired rows and names a cursor; the walk reads on from it.
+            expect(await fixture.selector.readNextReadyAtMs(fixture.port, clock.atMs)).toBe(clock.atMs);
+            const selection = await fixture.selector.selectReady(fixture.port, AL_INBOUND_WORK_PAGE_SIZE);
+
+            expect(selection.claims.map((claim) => decodeALInboundWorkEntry(claim.entry, fixture.namespace).effectId))
+                .toEqual([live.effectId]);
+        }
+    );
+
+    it('hands on each delivery once, in arrival order, when rows leave and arrive between two of its pages', async () => {
+        readEveryClockReadingOneMillisecondOn();
+        const rowCount = AL_INBOUND_WORK_PAGE_SIZE + 4;
+        const fixture = await createDispatchPageFixture(rowCount, toMsgIdSortingAgainstArrival(rowCount), storage);
+        const arrived = fixture.effects.map((effect) => effect.effectId);
+        const toHandedOn = (claims: readonly ALWorkClaim[]) => claims.map((claim) => decodeALInboundWorkEntry(claim.entry, fixture.namespace).effectId);
+
+        const firstPage = toHandedOn((await fixture.selector.selectReady(fixture.port, AL_INBOUND_WORK_PAGE_SIZE)).claims);
+        // Between the pages: the first row behind the page leaves the queue, and two more deliveries are committed,
+        // whose keys sort before every row of the first page.
+        await fixture.stores.workQueue.removeItem(fixture.effects[AL_INBOUND_WORK_PAGE_SIZE]!.entry.key);
+        const late = [
+            await readInboundTestDispatchEffect(fixture.stores, createInboundTestMessage({ msgId: 'a-late-1' })),
+            await readInboundTestDispatchEffect(fixture.stores, createInboundTestMessage({ msgId: 'a-late-0' }))
+        ].map((effect) => effect.effectId);
+        fixture.selector.requestHeadRead();
+        const rest: string[] = [];
+        for (let batch = 0; batch < ROTATION_ROUND_LIMIT; batch += 1) {
+            rest.push(...toHandedOn((await fixture.selector.selectReady(fixture.port, AL_INBOUND_WORK_PAGE_SIZE)).claims));
+        }
+
+        expect({ firstPage, rest }).toEqual({
+            firstPage: arrived.slice(0, AL_INBOUND_WORK_PAGE_SIZE),
+            rest: [...arrived.slice(AL_INBOUND_WORK_PAGE_SIZE + 1), ...late]
+        });
+    });
+});
+
 describe('ALInboundWorkSelector claim order', () => {
     it.each(
         [
@@ -1293,6 +1423,20 @@ async function readClaimsWhileCommitting(
     return claimedAtBatch;
 }
 
+/** How far behind the wall clock a stepped clock starts, so its readings stay behind PostgreSQL's own `now()`. */
+const CLOCK_HEAD_START_MS = 10_000;
+
+/** Every reading of the clock is one millisecond after the one before, so no two admissions share a millisecond. */
+function readEveryClockReadingOneMillisecondOn(): void {
+    let atMs = Date.now() - CLOCK_HEAD_START_MS;
+    vi.spyOn(Date, 'now').mockImplementation(() => atMs++);
+}
+
+/** Message ids whose queue keys sort last-arrived first. */
+function toMsgIdSortingAgainstArrival(rowCount: number): (row: number) => string {
+    return (row) => `dispatch-${String(rowCount - 1 - row).padStart(3, '0')}`;
+}
+
 async function retainEntries(
     port: ALWorkQueuePort,
     entries: readonly ResourceEntry[]
@@ -1480,6 +1624,7 @@ function createRecordedTrackMessage(seq: number, priorSeqByRecipient: Readonly<R
 
 interface DispatchPageFixture {
     readonly namespace: string;
+    readonly stores: ALInboundRuntimeStores;
     readonly delivery: ALInboundAdmittedDelivery;
     readonly admissionStore: ALInboundAdmissionStore;
     readonly port: ALWorkQueuePort;
@@ -1490,12 +1635,20 @@ interface DispatchPageFixture {
 /** A page of committed `dispatch-local` rows, full by default: every one of them claimable by the next batch. */
 async function createDispatchPageFixture(
     rowCount: number = DISPATCH_PAGE_ROWS,
-    toMsgId: (row: number) => string = (row) => `dispatch-${row}`
+    toMsgId: (row: number) => string = (row) => `dispatch-${row}`,
+    storage: 'memory' | 'indexeddb' | 'pglite' = 'memory'
 ): Promise<DispatchPageFixture> {
     const namespace = 'inbound-dispatch-page';
     const stores = createInboundTestStores({
         namespace,
-        storage: 'memory',
+        storage: storage === 'indexeddb' ? 'indexeddb' : 'memory',
+        backend: storage === 'pglite'
+            ? new PSqlAdmissionWorkBackend({
+                sql: (await createPSqlAdmissionTestStorage()).sql,
+                namespace,
+                nowMs: Date.now
+            })
+            : undefined,
         observer: createPassThroughIndexedDbOperationObserver()
     });
     const effects: ALPersistedInboundEffect[] = [];
@@ -1508,6 +1661,7 @@ async function createDispatchPageFixture(
     const delivery = createInboundTestDispatch(stores, Date.now).delivery;
     return {
         namespace,
+        stores,
         delivery,
         admissionStore: stores.admissionStore,
         port: createTestALInboundWorkPort({ carrier: 'ws', ...stores, nowMs: Date.now }),

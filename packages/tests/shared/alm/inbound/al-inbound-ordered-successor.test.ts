@@ -239,8 +239,8 @@ describe('a batch that hands on', () => {
         const hold = createMessageHold('prime');
         const fixture = createRuntime('successor-full-page', 'memory', { gateDispatch: hold.gate });
         const [first, second] = [toMessage(1), toMessage(2)];
-        // Their work rows come before the track's in queue order, so the page is these and message 1, and message 2's
-        // row is the first one past it.
+        // The page reads work in the order it arrived (D1253), so it is message 1 and these, and message 2's row is
+        // the first one past it.
         const unordered = toSequence(1, AL_INBOUND_WORK_PAGE_SIZE - 1)
             .map((index) => createInboundTestMessage({ msgId: `a-${String(index).padStart(2, '0')}` }));
         await admit(fixture, createInboundTestMessage({ msgId: 'prime' }));
@@ -265,7 +265,7 @@ describe('a batch that hands on', () => {
         const drains = readClaimingDrains(fixture);
         expect(drains.map((drain) => drain.claimedEffectIds)).toEqual([
             [toDispatchId(createInboundTestMessage({ msgId: 'prime' }))],
-            [...unordered, first].map(toDispatchId),
+            [first, ...unordered].map(toDispatchId),
             [toDispatchId(second)]
         ]);
         expect(drains.map((drain) => drain.promoted)).toEqual([0, 0, 0]);

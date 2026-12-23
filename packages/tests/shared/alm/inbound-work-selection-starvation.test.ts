@@ -48,7 +48,7 @@ function toRetryRow(msgId: string, nextAtMs: number, nowMs: number): ResourceEnt
     };
 }
 
-/** `waiting` rows in retry backoff and one row due now: the one whose key sorts last, behind every page of them. */
+/** `waiting` rows in retry backoff and one row due now: the one whose key sorts last, behind every one of them. */
 function toRowsWithLastKeyDue(waiting: number, nowMs: number): { rows: ResourceEntry[]; due: ResourceEntry; } {
     const rows = Array.from({ length: waiting + 1 }, (_, index) => toRetryRow(`retry-${index}`, nowMs, nowMs))
         .sort((left, right) => toKeyAsString(left.key).localeCompare(toKeyAsString(right.key)));
@@ -64,7 +64,7 @@ describe.each(['memory', 'indexeddb'] as const)('inbound work behind rows in ret
     it.each([
         ['a whole page', AL_INBOUND_WORK_PAGE_SIZE],
         ['more than a page', AL_INBOUND_WORK_PAGE_SIZE + 4]
-    ])('claims the row that is due now behind %s of RETRY rows due later, from the one probe that walks to it', async (
+    ])('claims the row that is due now behind %s of RETRY rows due later, from the first RETRY page a probe reads', async (
         _label,
         waiting
     ) => {
@@ -84,29 +84,20 @@ describe.each(['memory', 'indexeddb'] as const)('inbound work behind rows in ret
             onRotationCompleted: () => {}
         });
         const { rows, due } = toRowsWithLastKeyDue(waiting, Date.now());
+        // The due row is written last and its key sorts last: neither key order nor insertion order puts it first.
         for (const row of rows) {
             await port.retainIfAbsent(row);
         }
-        const firstKeyPage = await port.readPage({
-            status: EntityStatus.RETRY,
-            maxToRead: AL_INBOUND_WORK_PAGE_SIZE,
-            cursor: null
-        });
-        expect(firstKeyPage.entries.map((entry) => entry.key), 'the due row is behind the first page').not
-            .toContainEqual(due.key);
         const scanned = recordScannedStatuses(port);
 
-        // The probe reads NEW (empty), then the RETRY pages in key order, and stops at the last of them,
-        // which holds the due row: the backlog in front of it is read past, never answered for.
+        // The probe reads NEW (empty), then RETRY in due order (D671, D1253): the row that is due is the first row of
+        // the first page, however many rows in backoff the status holds.
         const nowMs = Date.now();
         expect(await selector.readNextReadyAtMs(port, nowMs), 'the probe advertises the due row').toBe(nowMs);
         const selection = await selector.selectReady(port, AL_INBOUND_WORK_PAGE_SIZE);
 
         expect(selection.claims.map((claim) => toKeyAsString(claim.entry.key))).toEqual([toKeyAsString(due.key)]);
-        expect(scanned, 'the batch claims from the page the probe held').toEqual([
-            EntityStatus.NEW,
-            ...Array<EntityStatus>(Math.ceil(rows.length / AL_INBOUND_WORK_PAGE_SIZE)).fill(EntityStatus.RETRY)
-        ]);
+        expect(scanned, 'the batch claims from the page the probe held').toEqual([EntityStatus.NEW, EntityStatus.RETRY]);
     });
 });
 

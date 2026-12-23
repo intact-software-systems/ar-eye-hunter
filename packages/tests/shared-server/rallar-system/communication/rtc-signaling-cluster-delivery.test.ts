@@ -15,7 +15,7 @@ import { installRtcSignalingWsTopic } from '@shared-server/rallar-system/communi
 import { createRtcSignalingQueueTiming } from '@shared-server/rallar-system/observability/create-rtc-signaling-queue-timing.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import type { LiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
-import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ClientSession, ClientSnapshot } from '@shared/api/client-types.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
@@ -80,6 +80,44 @@ describe('the RTC signaling relay', () => {
         await expect.poll(() => receiver.sent, { timeout: 2_000 }).toEqual([JSON.stringify(message)]);
         expect(notices).toEqual([]);
         release();
+    });
+
+    it('writes the signals that queued up behind a held currentness read in the order they arrived', async () => {
+        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const receiver = await connectRtcSignalingReceiver(fixture);
+        let reads = 0;
+        let answerFirstRead: (current: boolean) => void = () => undefined;
+        installRtcSignalingWsTopic({
+            service: fixture.service,
+            publication: { transport: createLiveWsNoticeBus(), channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
+            readConnectionCurrentness: () => {
+                reads += 1;
+                return reads === 1
+                    ? new Promise<boolean>((resolve) => {
+                        answerFirstRead = resolve;
+                    })
+                    : Promise.resolve(true);
+            },
+            nowEpochMs: Date.now,
+            timing: undefined
+        });
+        // Message ids whose work keys sort against arrival: the store's key order would write the last offer first.
+        const toOffer = (msgId: string): ALMessage => {
+            const message = createRtcSignalingMessage(msgId);
+            return { ...message, id: { ...message.id, msgId } };
+        };
+        const held = toOffer('offer-held');
+        const queued = ['g', 'f', 'e', 'd', 'c', 'b', 'a'].map((suffix) => toOffer(`offer-${suffix}`));
+
+        expect((await fixture.service.acceptIncomingMessage(held, 'sender')).right?.kind).toBe('admitted');
+        await expect.poll(() => reads).toBe(1);
+        for (const message of queued) {
+            expect((await fixture.service.acceptIncomingMessage(message, 'sender')).right?.kind).toBe('admitted');
+        }
+        answerFirstRead(true);
+
+        await expect.poll(() => receiver.sent.length, { timeout: 2_000 }).toBe(1 + queued.length);
+        expect(receiver.sent).toEqual([held, ...queued].map((message) => JSON.stringify(message)));
     });
 
     it('publishes a signal no socket here takes, and its recipient on another server receives it once', async () => {

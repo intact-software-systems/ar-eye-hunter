@@ -269,6 +269,35 @@ describe('WS client typed ingress and transport effects', () => {
         }
     });
 
+    it('hands the application the messages that arrived behind a running handler in the order they arrived', async () => {
+        const fixture = await createClientIngressFixture();
+        const entered = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        onTestFinished(() => release.resolve());
+        const handed: string[] = [];
+        fixture.service.onInboxMessageDo('message.v1', {
+            onMessage: async (message) => {
+                handed.push(message.id.msgId);
+                if (message.id.msgId === 'held') {
+                    entered.resolve();
+                    await release.promise;
+                }
+            }
+        });
+        // Message ids whose work keys sort against arrival: the store's key order would hand the last one on first.
+        const queued = ['g', 'f', 'e', 'd', 'c', 'b', 'a'].map((msgId) => `queued-${msgId}`);
+
+        await fixture.service.acceptIncomingMessage(createIncomingMessageOf('held'));
+        await entered.promise;
+        for (const msgId of queued) {
+            await fixture.service.acceptIncomingMessage(createIncomingMessageOf(msgId));
+        }
+        release.resolve();
+
+        await expect.poll(() => handed.length).toBe(1 + queued.length);
+        expect(handed).toEqual(['held', ...queued]);
+    });
+
     it('stops later consumers when closed during a handler', async () => {
         const fixture = await createClientIngressFixture();
         const started = Promise.withResolvers<void>();
@@ -515,8 +544,12 @@ async function readControlWorkStatuses(fixture: ClientIngressFixture): Promise<r
 }
 
 function createIncomingMessage(): ALMessage {
+    return createIncomingMessageOf('message-1');
+}
+
+function createIncomingMessageOf(msgId: string): ALMessage {
     return {
-        id: { v: 4, msgId: 'message-1', ts: 1, senderId: 'logical-origin', traceId: 'trace-ws-queue-box-client-ingress' },
+        id: { v: 4, msgId, ts: 1, senderId: 'logical-origin', traceId: 'trace-ws-queue-box-client-ingress' },
         route: { topicId: 'topic', resourceId: 'resource', contextId: 'context' },
         targets: { mode: 'unicast', toPeerId: 'self' },
         payload: { typeId: 'message.v1', contentType: 'application/json', resource: '{}' }

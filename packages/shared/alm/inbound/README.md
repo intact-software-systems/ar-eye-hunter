@@ -1788,7 +1788,16 @@ idle readiness probe answers no work without touching storage.
 The worker holds one 16-entry observation page. It reads through QueueBox's
 `readWorkPage` port and
 [`createALInboundWorkSelector`](./read-al-inbound-work-selection.ts) skips known
-ineligible ordered work before reservation. QueueBox compares the observations
+ineligible ordered work before reservation. Each status is paged in due order
+(D1253). A delivery is written due at the instant its admission observed, so
+the NEW rows that queued up behind a running batch are read, and handed on, in
+the order they arrived, to the millisecond; rows admitted in one millisecond
+follow in the store's own order (insertion order in memory, row id in
+PostgreSQL, key order in IndexedDB). A batch still runs its page's control
+sends, deliveries and forwards in the order `computeALInboundClaimOrder` ranks
+their kinds. A page that holds only held-back or expired rows names the cursor
+the next page reads on from, so no such row keeps the rows behind it from a
+batch. QueueBox compares the observations
 when claiming and owns reservation timeout, retry, exhaustion, and release.
 
 The delivery that an eligibility read cleared does not read that surface again. For a

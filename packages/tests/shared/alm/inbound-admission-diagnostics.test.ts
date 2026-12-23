@@ -4,6 +4,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALMessageHandlingPlan } from '@shared/al-contracts/al-policy.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { ALInboundAcknowledgementEvidence } from '@shared/alm/inbound/control/al-inbound-acknowledgement-evidence.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { INBOX_OUTBOX_ENGINE_MAX_IDLE_MS, InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
@@ -537,16 +538,19 @@ it('names a cleared row the port left unreserved in the drain that ran without i
     const { runtime, stores, diagnostics, delivered } = createRuntime({ kind: 'memory' });
     const message = createInboundTestMessage({ msgId: 'port-unreserved', acknowledged: true });
     const reserveEntries = stores.workQueue.reserveEntries.bind(stores.workQueue);
-    // The port reserves one observed row per batch, as when another owner took the rest first.
+    // The port reserves only the ACK row it observed, as when another owner took the delivery first.
     vi.spyOn(stores.workQueue, 'reserveEntries').mockImplementation((input) =>
-        reserveEntries({ ...input, observedEntries: input.observedEntries?.slice(0, 1) })
+        reserveEntries({
+            ...input,
+            observedEntries: input.observedEntries?.filter((entry) => decodeALInboundWorkEntry(entry, DIAGNOSTICS_NAMESPACE).payload.kind === 'send-control')
+        })
     );
 
     await runtime.ready();
     await runtime.admitIncomingMessage(message, { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID });
     await expect.poll(() => drainsOf(diagnostics).length).toBeGreaterThanOrEqual(1);
 
-    // The admission's commit ran one batch; the port reserved only the ACK row the page sorted first.
+    // The admission's commit ran one batch; the port reserved only the ACK row.
     // Both rows were written by the one admission at one instant, so they share a due time.
     const [control] = claimsOf(diagnostics);
     const [controlDrain] = drainsOf(diagnostics);
