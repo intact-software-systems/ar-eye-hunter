@@ -10325,6 +10325,22 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#delivery-and-repeats) states it.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1298, #1309.
 
+### D1282
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1157, which asks for this ruling; D1221, the messages sent while a member is out of the room; D1168, Dropworks' control messages without confirmation; D814, whose six limits could not be found.
+- Question: as the coordinating session showed it on a question card: "An app can send a room message without asking for a receipt. It is then sent only once. If a player's connection breaks at that moment, they never get it, and nobody is told. Should ALM 1.0 do more? In browser tests, 0 of 2,100 messages were lost without a fault, and exactly 1 when the connection closed and came back. When the network was dead for 5 seconds, 65 to 116 of 300 to 400 were lost, because the games let these messages live for only 1 second. Dropworks and Grumpy Town send such messages. After one lost message they caught up by themselves within 2 seconds; several in a row weren't tested in the games."
+- Options, word for word, in the order shown:
+  - "State it as a limit (Recommended)": "Nothing is built. The documentation says that such a message can be lost, and that an app should ask for a receipt when every player must get it. The findings are in issue #1311."
+  - "Design more first": "A session designs and sizes a way to tell the sender or to repeat such messages, and I ask you again with figures. It would add traffic to messages that are meant to be cheap, and ALM 1.0 would wait for that decision."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "State it as a limit (Recommended)". No criterion's wording changes.
+- Reason, as the chosen option gives it: the option's own text above.
+- Evidence: [#1311](https://github.com/intact-software-systems/ar-eye-hunter/issues/1311), item 4: browser runs of 2026-12-23 on `main` at `1bd253ead`, API-v1 on PostgreSQL, three pages, 3 runs per case; the games on their in-memory API with one message lost on purpose.
+- Not verified: real networks or phones, more than three pages, several losses in a row in the games.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#delivery-and-repeats) states it.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309, #1311.
+
 ### D1242
 
 - Date: 2026-12-23
