@@ -272,7 +272,8 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         const roomRef = this.status().roomRef;
         const commandTypeIds = [this.input.config.intentTypeId, this.syncRequestTypeId];
         if (
-            this.stopped || !roomRef || !input.roomRef || !isSameGroupRef(roomRef, input.roomRef) ||
+            this.stopped || this.hasSessionEnded() || !roomRef || !input.roomRef ||
+            !isSameGroupRef(roomRef, input.roomRef) ||
             !isDirectorRelayEnvelope(input.envelope, this.topicId) ||
             !isAcceptedDirectorRelayEnvelope(this.status(), input.envelope, commandTypeIds)
         ) {

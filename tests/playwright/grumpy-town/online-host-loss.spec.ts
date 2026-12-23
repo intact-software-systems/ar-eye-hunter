@@ -1,4 +1,4 @@
-import { type Browser, expect, test } from '@playwright/test';
+import { type Browser, expect, type Page, test } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { SOCKET_CLOCK_REPLY_PREFIX, socketClockRequest } from '../../../packages/shared/websocket/socket-clock.ts';
 
@@ -10,6 +10,10 @@ test('two survivors replace a silently unreachable host and fence its return', (
 
 test('a player rejoins the same round after a total outage retires its clock', ({ browser }) =>
     restoreHost(browser, true));
+
+async function readTick(page: Page): Promise<number> {
+    return Number(await page.locator('#online-game').getAttribute('data-tick'));
+}
 
 async function restoreHost(browser: Browser, fullOutage: boolean): Promise<void> {
     test.setTimeout(90000);
@@ -121,12 +125,17 @@ async function restoreHost(browser: Browser, fullOutage: boolean): Promise<void>
         expect(deadlines).toHaveLength(1);
         expect(deadlines[0]).toBeGreaterThanOrEqual(partitionedAt + 10_000);
         if (fullOutage) await expect.poll(() => closes, { timeout: 40_000 }).toBeGreaterThan(0);
+        const ticksAtReturn = await Promise.all([bob, carol].map(readTick));
         offline = false;
         await expect(alice.locator('#online-game')).toHaveAttribute('data-director', 'false', { timeout: 15000 });
         await expect(alice.locator('#online-game')).toHaveAttribute('data-seat', fullOutage ? /^(active|observer)$/ : 'active');
         await expect(alice.locator('#online-game')).toHaveAttribute('data-match-id', matchId!);
         // Her match outlives the lost connection, so it names the new host before it hears one.
         if (fullOutage) await expect(alice.locator('#round-results')).toBeHidden({ timeout: 15000 });
+        // The survivors' round goes on: a returned player who hears no host would hold up every checkpoint.
+        for (const [index, survivor] of [bob, carol].entries()) {
+            await expect.poll(() => readTick(survivor), { timeout: 20000 }).toBeGreaterThan(ticksAtReturn[index] + 200);
+        }
         for (const page of pages) {
             await expect(page.locator('#round-results')).toBeHidden();
             const observer = await page.locator('#online-game').getAttribute('data-seat') === 'observer';

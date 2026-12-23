@@ -14,7 +14,7 @@ import type * as AuthApiModule from '@shared-web/browser/auth/session-http-api.t
 import type * as MiddlewareModule from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
 import type * as AppointRoomDirectorModule from '@shared-web/browser/director/appoint-room-director.ts';
-import type { RallarDirectorRelayHandle } from '@shared-web/browser/director/rallar-director-facade.ts';
+import type { RallarDirectorRelayHandle, RallarDirectorRelayMessage } from '@shared-web/browser/director/rallar-director-facade.ts';
 import type { RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import type * as RoomMutationWorkflowsModule from '@shared-web/browser/rooms/room-group-state-mutation-workflows.ts';
@@ -931,6 +931,40 @@ describe('Rallar director relay', () => {
         relay.stop();
     });
 
+    it('keeps a Rallar Game match hearing its director after an outage ended the page\'s connection', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const { createRallarGameMatch } = await import('@shared-web/game/mod.ts');
+        const { configureClientCoMemberViewRepository } = await import('@shared-web/browser/state-cache/client-co-member-views-repository.ts');
+        configureClientCoMemberViewRepository({ ttlMs: 60_000 });
+        const wsInbox = captureWsInbox();
+        mockGroupSnapshot(createDirectorGroupSnapshot({
+            sessionId: 'session-2',
+            principalId: 'principal-2',
+            epoch: 4,
+            appointedAtEpochMs: Date.now() - 60_000,
+            heartbeatTtlMs: 5_000
+        }));
+        const facade = createRallarFacade();
+        await facade.connect();
+        const match = createRallarGameMatch({
+            rallar: facade,
+            protocol: 'test.game.v1',
+            topicId: 'app.game.director',
+            typeIds: { heartbeat: 'game.heartbeat' },
+            roomId: 'room-1'
+        });
+        onTestFinished(() => match.stop());
+        await match.start();
+        await serverClocks.at(-1)?.close();
+        await facade.connect();
+        const beforeHeartbeat = match.status().directorIsFresh;
+
+        await wsInbox.deliver(toDirectorCommandAtEpoch('game.heartbeat', { sessionId: 'session-2', epoch: 4 }, 4));
+
+        expect(beforeHeartbeat).toBe(false);
+        expect(match.status().directorIsFresh).toBe(true);
+    });
+
     it('keeps a director\'s relay silent while an outage left the page no connection, and resumes on the next one', async () => {
         vi.useFakeTimers();
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
@@ -1031,6 +1065,37 @@ describe('Rallar director relay', () => {
         await facade.auth.login({ username: 'principal-9', password: 'password-9' });
 
         expect(await relay.sendIntent({ move: 'left' })).toEqual({ status: 'no-director', reason: 'Auth session ended.' });
+    });
+
+    it('hands another session that logged in after an outage nothing the relay of the earlier one hears', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const wsInbox = captureWsInbox();
+        mockLocalDirector();
+        const facade = createRallarFacade();
+        await facade.connect();
+        const heard: DirectorMove[] = [];
+        createMoveRelay(facade, async (message) => {
+            heard.push(message.data);
+            return { ok: true };
+        });
+        await serverClocks.at(-1)?.close();
+        const next = { ...mocks.ctx.session, sessionId: 'session-9', accessToken: 'token-9' };
+        mocks.loginToApi.mockResolvedValue(next);
+        await facade.auth.login({ username: 'principal-9', password: 'password-9' });
+        mocks.readSession.mockReturnValue(next);
+        mocks.initialiseApiMiddleware.mockResolvedValue({ ...mocks.ctx, session: next });
+        mockGroupSnapshot(createDirectorGroupSnapshot({
+            sessionId: 'session-9',
+            principalId: 'principal-1',
+            epoch: 3,
+            appointedAtEpochMs: Date.now(),
+            heartbeatTtlMs: 60_000
+        }));
+        await facade.connect();
+
+        await wsInbox.deliver(toDirectorCommand('game.intent', { move: 'left' }));
+
+        expect(heard).toEqual([]);
     });
 
     it('opens no connection for the outputs of a command it was still handling when an outage ended the connection', async () => {
@@ -1192,7 +1257,7 @@ function mockLocalDirector(): void {
 
 function createMoveRelay(
     facade: Pick<RallarFacade, 'director'>,
-    onIntent?: () => Promise<DirectorAcknowledgement>
+    onIntent?: (message: RallarDirectorRelayMessage<DirectorMove>) => Promise<DirectorAcknowledgement>
 ): RallarDirectorRelayHandle<DirectorMove, DirectorAcknowledgement> {
     return facade.director.createRelay<DirectorMove, DirectorAcknowledgement>({
         roomId: 'room-1',
