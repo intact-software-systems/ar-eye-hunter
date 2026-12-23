@@ -51,6 +51,11 @@ interface HostFigures {
     readonly storeRows: { readonly before: StoreRows; readonly after: StoreRows; };
 }
 
+interface RunnerSummary {
+    readonly state: string;
+    readonly ok: boolean;
+}
+
 /**
  * Stub `systemctl` answers a unit's MainPID from a file the test writes, with the id of a live process or 0 for a stopped
  * unit, so the memory is a real process's. Stub `runuser` answers the row count query with one row more each time.
@@ -251,7 +256,7 @@ describe('Hetzner distributed recipe run with the api host figures recorder', { 
         });
     }
 
-    async function readRunnerSummary(fixture: HostFixture): Promise<unknown> {
+    async function readRunnerSummary(fixture: HostFixture): Promise<RunnerSummary> {
         return JSON.parse(await readFile(path.join(fixture.directory, 'run', 'runner-summary.json'), 'utf8'));
     }
 
