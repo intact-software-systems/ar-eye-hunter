@@ -259,7 +259,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
 - **Stated limit for 1.0.** An API with no live publication (any `pubSub` mode but `postgres`) does not resend, with one process or several.
   - Applies to: `ws`; API-v1 not in `postgres` pub/sub mode.
   - Removed by: Nothing planned.
-  - Source: [WS server README, limit 5](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path).
+  - Source: [WS server README, limit 5](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path). Findings: [#1311](https://github.com/intact-software-systems/ar-eye-hunter/issues/1311), item 2.
 - **Stated limit for 1.0.** A recipient whose ACK was lost is sent the copy again up to the retry count; its page drops the copy and answers nothing, so the sender can read `timed-out` for a message every recipient has. How often an ACK is lost is not measured.
   - Applies to: `ws`; receipted room sends.
   - Removed by: Nothing planned.
@@ -267,11 +267,11 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
 - **Stated limit for 1.0.** A receipted send that names no deadline is never sent again: its receipt ends one ACK timeout after admission. A browser send always names one: 30 s by default.
   - Applies to: `ws`; receipted room sends from a client that writes its own frames.
   - Removed by: Nothing planned.
-  - Source: [WS server README, limit 9](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path).
+  - Source: [WS server README, limit 9](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path). Findings: [#1311](https://github.com/intact-software-systems/ar-eye-hunter/issues/1311), item 2.
 - **Stated limit for 1.0.** A send whose origin id and message id together pass 256 UTF-16 code units, or whose sender's member id passes 128, is not scheduled for a resend. Keep ids short.
   - Applies to: `ws`; receipted room sends.
   - Removed by: Nothing planned.
-  - Source: [WS server README, limit 10](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path).
+  - Source: [WS server README, limit 10](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path). Findings: [#1311](https://github.com/intact-software-systems/ar-eye-hunter/issues/1311), item 2.
 - **Stated limit for 1.0.** What the server application publishes itself and what a server rule forwards are not resent; its `publish` is told `failed` and can publish again. A broadcast that names no room (to the workspace or to a principal's sessions) has no receipt and is published again only after a failed NOTIFY.
   - Applies to: `ws`; server publications and sends that name no room.
   - Removed by: Nothing planned.
@@ -456,7 +456,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
 - **Stated limit for 1.0.** A send expected by more than 256 recipients, the sender not counted, is admitted and gets no receipt. A recipient that missed its copy is not sent it again, and the sender's handle ends `failed` (`receipt-exhausted`) although every other recipient has the message. A receipt the control cannot carry opens nothing: with ids of 128 characters that begins above 248 recipients.
   - Applies to: `ws`; receipted sends. A room can be that large: the server's default is 256 members, a client may ask for more, and spectators and a member's further sessions come on top.
   - Removed by: Nothing planned.
-  - Source: [Receipt record README, "More than 256 recipients"](../packages/shared/alm/receipt-record/README.md#stated-limits). Run on 2026-12-23 on `main` at `1bd253ead`, server services with fake sockets, not kept: at 255 and 256 recipients a missed copy was sent again after 2 s and the handle read `acknowledged`; at 257 it was not sent again in 45 s and the handle read `failed` after 8 s. Ruled 2026-12-23: "State it as a limit (Recommended)" ([D1280](decisions/alm/d962-onwards.md#d1280)).
+  - Source: [Receipt record README, "More than 256 recipients"](../packages/shared/alm/receipt-record/README.md#stated-limits). Run on 2026-12-23 on `main` at `1bd253ead`, server services with fake sockets, not kept: at 255 and 256 recipients a missed copy was sent again after 2 s and the handle read `acknowledged`; at 257 it was not sent again in 45 s and the handle read `failed` after 8 s. Ruled 2026-12-23: "State it as a limit (Recommended)" ([D1280](decisions/alm/d962-onwards.md#d1280)). Findings: [#1311](https://github.com/intact-software-systems/ar-eye-hunter/issues/1311), item 1.
 - **Stated limit for 1.0.** A send with no first-hop wait (retry `none`, or a kept send whose wait the server's `not-yet-in-sync` ended) whose `admitted` frame is lost reads its terminal receipt alone.
   - Applies to: `ws`; receipted sends.
   - Removed by: Nothing planned.
@@ -535,7 +535,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
 - **Stated limit for 1.0.** The server puts no size limit on a frame it sends on an ordinary socket, short of Bun's limits and its backpressure close. A receiving page drops a WS frame over 128 KiB silently, and an RTC receiver drops a frame over 128 KiB.
   - Applies to: Every carrier; frames to a page.
   - Removed by: Nothing planned.
-  - Source: [`json-web-socket-server.ts`](../packages/shared/websocket/json-web-socket-server.ts) (send); [`to-api-bun-serve-options.ts`](../apps/api-v1/src/runtime/to-api-bun-serve-options.ts) (`closeOnBackpressureLimit`); [`json-web-socket-client.ts`](../packages/shared/websocket/json-web-socket-client.ts) and [`ws-queue-box-client-service.ts`](../packages/shared/services/ws-queue-box-client-service.ts) (page); [`web-rtc-rx-streamer-service.ts`](../packages/shared/services/web-rtc-rx-streamer-service.ts) (RTC). The caps session's trace of 2026-11-30.
+  - Source: [`json-web-socket-server.ts`](../packages/shared/websocket/json-web-socket-server.ts) (send); [`to-api-bun-serve-options.ts`](../apps/api-v1/src/runtime/to-api-bun-serve-options.ts) (`closeOnBackpressureLimit`); [`json-web-socket-client.ts`](../packages/shared/websocket/json-web-socket-client.ts) and [`ws-queue-box-client-service.ts`](../packages/shared/services/ws-queue-box-client-service.ts) (page); [`web-rtc-rx-streamer-service.ts`](../packages/shared/services/web-rtc-rx-streamer-service.ts) (RTC). The caps session's trace of 2026-11-30. Findings: [#1311](https://github.com/intact-software-systems/ar-eye-hunter/issues/1311), item 3.
 - **Stated limit for 1.0.** No room-level cap and no cap on connection floods: the caps defend against one member, not against many sessions together.
   - Applies to: `ws`; every deployment.
   - Removed by: Nothing planned.

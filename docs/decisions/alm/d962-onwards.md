@@ -10308,7 +10308,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Read, not run: a room can be that large. The server's default is 256 members (`RALLAR_GROUP_DEFAULT_MAX_MEMBERS`), a client may ask for more, and spectators and a member's further sessions come on top. Relic Hunters, Grumpy Town and Dropworks allow 4 players.
 - Not verified: PostgreSQL, real sockets, a browser.
 - Code and tests: none changed. The [limits page](../../rallar-alm-limits.md) states it.
-- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; #1309. The findings are in [#1311](https://github.com/intact-software-systems/ar-eye-hunter/issues/1311), item 1.
 
 ### D1242
 
