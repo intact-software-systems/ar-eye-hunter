@@ -5727,6 +5727,90 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared/services/ws-queue-box-server-ordered-repair.test.ts`
 - Source: #1207.
 
+### D1161
+
+- Date: 2026-12-22
+- Status: In force; confirmed by D1175
+- Other entries: amends D1126 (its limits 1 and 2).
+- Question: "When someone joins a room, messages sent in the next second or so can be lost for that
+  person. Should this be fixed for ALM 1.0?", with the figures of #1245.
+- Options: "Fix the relay now (Recommended)": "Fixes the common case, and the related one where a
+  relay just got a new parent. Small changes in the browser's relay code, no server write. The
+  two-step case goes on the limits page."; "Fix the two-step case too": "Covers every miss that
+  could be explained. A larger change, and it amends your earlier rule D686 that a relay sends
+  nothing more for a message it has finished."; "State it, fix nothing": "Plain RTC keeps losing
+  these and tells the sender; the fallback keeps delivering about 8 seconds late."
+- Decision: "Fix the relay now (Recommended)". As built, under a `receiver` or `leader` receipt:
+  - A relay that kept no row opens one for the late-placed hops of a resend, whether or not the
+    receipt counts it: on the copy of the peer it first admitted the message from, or of the
+    origin. A counted relay that delivered the message then repeats `accepted` while the row waits,
+    so its parent keeps waiting on it. This ends D1126's limit 1.
+  - The copy that gives a row a new parent widens the row first. This ends D1126's limit 2.
+  - The recorded parent and the peer the relay first admitted the message from are never late-placed
+    hops.
+  - No hop is added once the volatile lane's 60 s sweep released the message's envelope. A row
+    that owes a hop without its envelope made every later sweep throw, a fault D1126's widening
+    already had. For the same reason a row of a message with no deadline is kept no longer than its
+    envelope.
+- Correction to the figures the question was put with: it said 12 of 18 natural churn misses were a
+  relay without a row and 3 the two-step case. Traced again, 12 were the two-step case, 3 a relay
+  without a row and 3 a member that rejoined. The figures for joins to a room of four stand.
+- Measured in browsers before and after (#1245), plain RTC: 12 joins to a room of four, 60 of 194
+  messages through a relay missed before and 0 of 211 after; with the WS fallback 58 of 194 arrived
+  over WS before and 1 of 203 after. Two 90 s runs of joins and leaves in rooms of 5 to 8: 13 of
+  2,557 pairs missed before, 10 of them the two-step case, and 14 of 2,896 after, 13 of them the
+  two-step case. No application got a duplicate.
+- Limits that stay:
+  1. The two-step case: a member placed below a relay's child that already confirmed gets no
+     resend, and the receipt ends `receipt-exhausted`. Left out here; D1175 orders its design.
+     Pinned in `rtc-relay-late-placed-child-receiver-repair.test.ts`.
+  2. Found, not ruled: a resend after the sweep above reaches no late-placed member. Pinned in
+     `compute-al-inbound-duplicate-changes.test.ts`, and seen once in the runs after the fix.
+  3. Found, not ruled: a member that lost its own first copy and moves below a former sibling gets
+     no resend, because the relay's stored first copy names it visited. Pinned in
+     `rtc-relay-late-placed-child-receiver-repair.test.ts`; not seen in a browser run.
+  4. A relay without a row opens none on the copy of a new parent that is neither the origin nor the
+     peer it first admitted the message from. Pinned in
+     `compute-al-inbound-duplicate-changes.test.ts`.
+  5. D1126's limits 3 and 4 are unchanged.
+- Reason, as the chosen option gives it: "Fixes the common case, and the related one where a relay
+  just got a new parent. Small changes in the browser's relay code, no server write."
+- Code and tests: `packages/shared/alm/inbound/control/to-al-inbound-widened-hops-row.ts`,
+  `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts`;
+  `packages/tests/shared/alm/inbound/compute-al-inbound-duplicate-changes.test.ts`,
+  `packages/tests/shared/multicast/rtc-relay-late-placed-child-receiver-repair.test.ts`.
+- Source: the maintainer in person, 2026-12-22, by a question card of the coordinating session,
+  relayed by it; #1245.
+
+### D1175
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: confirms D1161, put again with its figures corrected.
+- Question: "I gave you a wrong figure when you chose "Fix the relay now" for late joiners. What
+  should happen with the case that fix leaves out? The case left out is the "two-step" one: a player
+  joins or moves behind a relay whose own supplier has already confirmed the message, so no copy is
+  sent again. I told you it was 3 of 18 natural losses. It was 12 of 18; the worker had swapped two
+  numbers. The fix you chose is built and works for joining a small room: 60 of 194 relayed messages
+  were lost before, 0 of 211 after. In rooms of 5 to 8 with people coming and going, it did not
+  lower the losses: 13 of 2,557 before, 14 of 2,896 after (about 0.5 %). 13 of those 14 are the
+  two-step case. On plain RTC the sender is told that it failed. With the WebSocket fallback, the
+  message arrives about 8 seconds late."
+- Options: "Design and size it first (Recommended)": "#1245 goes ahead with the fix you chose. The
+  two-step fix is designed and tried separately, with its cost and extra traffic measured, and you
+  decide then. It would change an earlier decision, D686."; "State it as a limit": "No more code.
+  The limits page names the two-step case with these figures: about 0.5 % in rooms of 5 to 8 with
+  people coming and going."; "Fix it for 1.0 now": "Built without coming back to you first. A larger
+  change that amends D686; not designed or measured yet, so cost and extra traffic are unknown."
+- Decision: "Design and size it first (Recommended)". #1245 ships D1161's fix alone. The two-step
+  case stays a stated limit, and D686 stays unchanged, until the maintainer rules on the design.
+- Reason, as the chosen option gives it: the two-step fix's "cost and extra traffic measured, and
+  you decide then".
+- Code and tests: none of its own; the case is pinned in
+  `packages/tests/shared/multicast/rtc-relay-late-placed-child-receiver-repair.test.ts`.
+- Source: the maintainer in person, 2026-12-22, by a question card of the coordinating session,
+  relayed by it; #1245.
+
 ### D1119
 
 - Date: 2026-12-19
@@ -7988,87 +8072,3 @@ Card G, a dead tab's message, asked on its own after the six:
   scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
-
-### D1161
-
-- Date: 2026-12-22
-- Status: In force; confirmed by D1175
-- Other entries: amends D1126 (its limits 1 and 2).
-- Question: "When someone joins a room, messages sent in the next second or so can be lost for that
-  person. Should this be fixed for ALM 1.0?", with the figures of #1245.
-- Options: "Fix the relay now (Recommended)": "Fixes the common case, and the related one where a
-  relay just got a new parent. Small changes in the browser's relay code, no server write. The
-  two-step case goes on the limits page."; "Fix the two-step case too": "Covers every miss that
-  could be explained. A larger change, and it amends your earlier rule D686 that a relay sends
-  nothing more for a message it has finished."; "State it, fix nothing": "Plain RTC keeps losing
-  these and tells the sender; the fallback keeps delivering about 8 seconds late."
-- Decision: "Fix the relay now (Recommended)". As built, under a `receiver` or `leader` receipt:
-  - A relay that kept no row opens one for the late-placed hops of a resend, whether or not the
-    receipt counts it: on the copy of the peer it first admitted the message from, or of the
-    origin. A counted relay that delivered the message then repeats `accepted` while the row waits,
-    so its parent keeps waiting on it. This ends D1126's limit 1.
-  - The copy that gives a row a new parent widens the row first. This ends D1126's limit 2.
-  - The recorded parent and the peer the relay first admitted the message from are never late-placed
-    hops.
-  - No hop is added once the volatile lane's 60 s sweep released the message's envelope. A row
-    that owes a hop without its envelope made every later sweep throw, a fault D1126's widening
-    already had. For the same reason a row of a message with no deadline is kept no longer than its
-    envelope.
-- Correction to the figures the question was put with: it said 12 of 18 natural churn misses were a
-  relay without a row and 3 the two-step case. Traced again, 12 were the two-step case, 3 a relay
-  without a row and 3 a member that rejoined. The figures for joins to a room of four stand.
-- Measured in browsers before and after (#1245), plain RTC: 12 joins to a room of four, 60 of 194
-  messages through a relay missed before and 0 of 211 after; with the WS fallback 58 of 194 arrived
-  over WS before and 1 of 203 after. Two 90 s runs of joins and leaves in rooms of 5 to 8: 13 of
-  2,557 pairs missed before, 10 of them the two-step case, and 14 of 2,896 after, 13 of them the
-  two-step case. No application got a duplicate.
-- Limits that stay:
-  1. The two-step case: a member placed below a relay's child that already confirmed gets no
-     resend, and the receipt ends `receipt-exhausted`. Left out here; D1175 orders its design.
-     Pinned in `rtc-relay-late-placed-child-receiver-repair.test.ts`.
-  2. Found, not ruled: a resend after the sweep above reaches no late-placed member. Pinned in
-     `compute-al-inbound-duplicate-changes.test.ts`, and seen once in the runs after the fix.
-  3. Found, not ruled: a member that lost its own first copy and moves below a former sibling gets
-     no resend, because the relay's stored first copy names it visited. Pinned in
-     `rtc-relay-late-placed-child-receiver-repair.test.ts`; not seen in a browser run.
-  4. A relay without a row opens none on the copy of a new parent that is neither the origin nor the
-     peer it first admitted the message from. Pinned in
-     `compute-al-inbound-duplicate-changes.test.ts`.
-  5. D1126's limits 3 and 4 are unchanged.
-- Reason, as the chosen option gives it: "Fixes the common case, and the related one where a relay
-  just got a new parent. Small changes in the browser's relay code, no server write."
-- Code and tests: `packages/shared/alm/inbound/control/to-al-inbound-widened-hops-row.ts`,
-  `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts`;
-  `packages/tests/shared/alm/inbound/compute-al-inbound-duplicate-changes.test.ts`,
-  `packages/tests/shared/multicast/rtc-relay-late-placed-child-receiver-repair.test.ts`.
-- Source: the maintainer in person, 2026-12-22, by a question card of the coordinating session,
-  relayed by it; #1245.
-
-### D1175
-
-- Date: 2026-12-22
-- Status: In force
-- Other entries: confirms D1161, put again with its figures corrected.
-- Question: "I gave you a wrong figure when you chose "Fix the relay now" for late joiners. What
-  should happen with the case that fix leaves out? The case left out is the "two-step" one: a player
-  joins or moves behind a relay whose own supplier has already confirmed the message, so no copy is
-  sent again. I told you it was 3 of 18 natural losses. It was 12 of 18; the worker had swapped two
-  numbers. The fix you chose is built and works for joining a small room: 60 of 194 relayed messages
-  were lost before, 0 of 211 after. In rooms of 5 to 8 with people coming and going, it did not
-  lower the losses: 13 of 2,557 before, 14 of 2,896 after (about 0.5 %). 13 of those 14 are the
-  two-step case. On plain RTC the sender is told that it failed. With the WebSocket fallback, the
-  message arrives about 8 seconds late."
-- Options: "Design and size it first (Recommended)": "#1245 goes ahead with the fix you chose. The
-  two-step fix is designed and tried separately, with its cost and extra traffic measured, and you
-  decide then. It would change an earlier decision, D686."; "State it as a limit": "No more code.
-  The limits page names the two-step case with these figures: about 0.5 % in rooms of 5 to 8 with
-  people coming and going."; "Fix it for 1.0 now": "Built without coming back to you first. A larger
-  change that amends D686; not designed or measured yet, so cost and extra traffic are unknown."
-- Decision: "Design and size it first (Recommended)". #1245 ships D1161's fix alone. The two-step
-  case stays a stated limit, and D686 stays unchanged, until the maintainer rules on the design.
-- Reason, as the chosen option gives it: the two-step fix's "cost and extra traffic measured, and
-  you decide then".
-- Code and tests: none of its own; the case is pinned in
-  `packages/tests/shared/multicast/rtc-relay-late-placed-child-receiver-repair.test.ts`.
-- Source: the maintainer in person, 2026-12-22, by a question card of the coordinating session,
-  relayed by it; #1245.
