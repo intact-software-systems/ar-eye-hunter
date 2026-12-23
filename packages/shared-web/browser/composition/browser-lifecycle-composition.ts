@@ -1,6 +1,5 @@
 import type { BrowserPageLifecycleFlush } from '@shared-web/browser/al-runtime/browser-page-lifecycle-flush.ts';
 import { listenForPageSuspension } from '@shared-web/browser/connection/server-clock/listen-for-page-suspension.ts';
-import type { BrowserDirectorRelayRuntime } from '@shared-web/browser/director/browser-director-relay-runtime.ts';
 import type { BrowserLocalMediaSourceRuntime } from '@shared-web/browser/media/browser-local-media-source-runtime.ts';
 import type { BrowserRemoteMediaStreamRuntime } from '@shared-web/browser/media/browser-remote-media-stream-runtime.ts';
 import type { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
@@ -17,8 +16,7 @@ import type { BrowserWebSocketInbox } from '@shared-web/browser/websocket/browse
 
 export interface RegisterBrowserStateLifecycleInput {
     readonly lifecycle: RallarLifecycleCoordinator;
-    readonly directorRelays: Pick<BrowserDirectorRelayRuntime, 'stopAll'>;
-    readonly stateStore: Pick<RallarStatePort, 'attachCache' | 'detachCache' | 'emit'>;
+    readonly stateStore: RallarStatePort;
 }
 
 export interface RegisterBrowserTransportLifecycleInput {
@@ -49,21 +47,7 @@ export interface RegisterBrowserMediaLifecycleInput {
     readonly remoteMediaStreams: BrowserRemoteMediaStreamRuntime;
 }
 
-/**
- * A page whose server clock ran out in an outage keeps its rooms (D1177), so the relays it runs in them go on over its
- * next connection. Every other end leaves the rooms and stops them.
- */
 export function registerBrowserStateLifecycle(input: RegisterBrowserStateLifecycleInput): void {
-    input.lifecycle.register({
-        id: 'director-relays',
-        order: 10,
-        disconnected: (end) => {
-            if (end.kind !== 'server-clock-ended') {
-                input.directorRelays.stopAll();
-            }
-        },
-        disconnectRequested: () => input.directorRelays.stopAll()
-    });
     input.lifecycle.register({
         id: 'state-cache',
         order: 20,

@@ -17,7 +17,7 @@ export namespace BrowserDirectorRelayRuntime {
         readonly messages: RallarMessagesOperations;
         readonly timers: Timers;
         readSession(): AuthSession | undefined;
-        /** Whether the page holds a connection. A relay's timers wait for one, because a send without it opens one. */
+        /** Whether the page holds a connection. What a relay sends unasked waits for one, because a send without it opens one. */
         isConnected(): boolean;
     }
 }

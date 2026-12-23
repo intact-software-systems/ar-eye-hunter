@@ -1,3 +1,4 @@
+import { toAuthSessionKey } from '@shared-web/browser/auth/to-auth-session-key.ts';
 import type {
     RallarDirectorOutputOptions,
     RallarDirectorRelayClaim,
@@ -66,12 +67,15 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
     private readonly subscriptions = new SubscriptionScope();
     private readonly timers: ReturnType<typeof setInterval>[] = [];
     private readonly syncSnapshotWindow: BrowserDirectorSyncSnapshotWindow;
+    /** The session the relay was created for; another one that logs in on the page does not get it. */
+    private readonly owner: string | undefined;
     private stopped = false;
 
     public constructor(
         input: BrowserDirectorRelaySession.Input<TIntent, TOutput, TSnapshot>
     ) {
         this.input = input;
+        this.owner = this.readSessionKey();
         this.topicId = input.config.topicId ?? RALLAR_DIRECTOR_DEFAULT_TOPIC_ID;
         this.heartbeatTypeId = input.config.heartbeatTypeId ??
             `${this.topicId}.heartbeat`;
@@ -207,7 +211,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         if (this.stopped) {
             return authEndedResult();
         }
-        if (!this.input.readSession()) {
+        if (this.hasSessionEnded()) {
             this.stop();
             return authEndedResult();
         }
@@ -358,6 +362,9 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         );
         const outputs = Array.isArray(output) ? output : output ? [output] : [];
         for (const item of outputs) {
+            if (!this.input.isConnected()) {
+                return;
+            }
             await this.sendOutput(item as TOutput);
         }
     }
@@ -415,11 +422,21 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
         });
     }
 
+    private hasSessionEnded(): boolean {
+        const current = this.readSessionKey();
+        return !current || (this.owner !== undefined && current !== this.owner);
+    }
+
+    private readSessionKey(): string | undefined {
+        const session = this.input.readSession();
+        return session && toAuthSessionKey(session);
+    }
+
     private canSendOnTimer(): boolean {
         if (this.stopped) {
             return false;
         }
-        if (!this.input.readSession()) {
+        if (this.hasSessionEnded()) {
             this.stop();
             return false;
         }

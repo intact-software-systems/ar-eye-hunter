@@ -55,6 +55,8 @@ export interface CreateBrowserRoomsCompositionInput
     readonly messaging: BrowserMessagingComposition;
     readonly realtime: BrowserRealtimeCoreComposition;
     readonly session: RallarSessionController;
+    /** The page's relays act in its rooms, so they stop when it leaves them all and outlast what the rooms outlast. */
+    readonly directorRelays: Pick<BrowserDirectorRelayRuntime, 'stopAll'>;
 }
 
 export interface CreateBrowserPeopleStatsCompositionInput {
@@ -102,7 +104,10 @@ export function createBrowserRoomsComposition(
             ].filter((room) => room !== undefined),
         entered: () => input.state.roomStateStore.enteredRooms(),
         depart: (room) => publishDeparture(input.state, input.state.roomStateStore.departRoom(room)),
-        departEveryRoom: () => publishDeparture(input.state, input.state.roomStateStore.departEveryRoom()),
+        departEveryRoom: () => {
+            input.directorRelays.stopAll();
+            publishDeparture(input.state, input.state.roomStateStore.departEveryRoom());
+        },
         findSnapshot: (room) => input.state.roomStateStore.findGroupSnapshot(room),
         timers: createDefaultTimers(),
         newPresenceGenerationId: () => crypto.randomUUID(),

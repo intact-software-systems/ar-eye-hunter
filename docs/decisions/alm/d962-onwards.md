@@ -7162,15 +7162,16 @@ option texts were the drafted options with their costs. The shortened wording sh
   next connection, if a fact the page already holds tells that case from a hidden page. The page's own
   hide, freeze and leave events do: they empty its list of rooms, and a clock that runs out does not.
   D1165 stands for a hidden, frozen or left page.
-- What follows for director relays: a relay created with `director.createRelay` runs on over that
-  next connection too, and its timers send nothing until the page has one. Before, every lost
-  connection stopped the page's relays for good. An application that kept its match in the restored
-  room then never heard the room's director again. A disconnect or a replaced connection still stops
-  them.
+- What follows for director relays: a relay created with `director.createRelay` stops where the page
+  leaves all its rooms, and runs on where they are kept. While the page has no connection it sends
+  nothing by itself. Before, every lost connection stopped the page's relays for good. An application
+  that kept its match in the restored room then never heard the room's director again.
 - Reason, as the chosen option gives it: the option's own text above.
 - Code and tests: `rooms/entry/entered-rooms.ts`, `rooms/entry/entered-room-recovery.ts` and
   `rooms/entry/entered-room-restore.ts` in `packages/shared-web/browser`;
-  `entered-room-recovery.test.ts` and `room-state-store-current-room.test.ts`.
+  `entered-room-recovery.test.ts` and `room-state-store-current-room.test.ts`. The relays:
+  `composition/browser-product-composition.ts` and `director/browser-director-relay-session.ts`;
+  `browser-director-relay-runtime.test.ts`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
 

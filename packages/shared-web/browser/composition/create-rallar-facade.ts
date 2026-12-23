@@ -86,6 +86,11 @@ function createBrowserFacadeCompositions(
     const { state, session, stateEvents, messaging, realtime } = core;
     const sessionPort = session.session;
     const media = createBrowserMediaComposition({ session: sessionPort });
+    const director = createBrowserDirectorComposition({
+        state,
+        messaging,
+        session: sessionPort
+    });
     const rooms = createBrowserRoomsComposition({
         lifecycle: foundation.lifecycle,
         page: readBrowserPageLifecycle(),
@@ -93,7 +98,8 @@ function createBrowserFacadeCompositions(
         stateEvents,
         messaging,
         realtime,
-        session: sessionPort
+        session: sessionPort,
+        directorRelays: director.directorRelays
     });
     const peopleStats = createBrowserPeopleStatsComposition({
         state,
@@ -105,11 +111,6 @@ function createBrowserFacadeCompositions(
         messaging,
         realtime,
         media,
-        session: sessionPort
-    });
-    const director = createBrowserDirectorComposition({
-        state,
-        messaging,
         session: sessionPort
     });
     return {
@@ -134,7 +135,6 @@ function registerBrowserFacadeLifecycle(
 ): void {
     registerBrowserStateLifecycle({
         lifecycle: foundation.lifecycle,
-        directorRelays: compositions.director.directorRelays,
         stateStore: state.stateStore
     });
     registerBrowserTransportLifecycle({

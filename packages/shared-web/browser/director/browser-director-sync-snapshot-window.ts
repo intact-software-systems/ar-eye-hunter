@@ -16,7 +16,7 @@ export namespace BrowserDirectorSyncSnapshotWindow {
         /** The relay's current director status. */
         readStatus(): RallarDirectorStatus;
         /**
-         * Whether the relay may send now: it runs, its auth session lives, and its page directs the room; a relay whose
+         * Whether the relay may send now: it runs, its auth session lives, and its page is connected and directs the room; a relay whose
          * auth session ended stops.
          */
         canSendOnTimer(): boolean;

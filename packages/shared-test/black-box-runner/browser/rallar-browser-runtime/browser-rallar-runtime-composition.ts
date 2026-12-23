@@ -250,6 +250,11 @@ export function createBlackBoxBrowserRallarRuntimeDependency(
         readPublicationStageLimits: input.readPublicationStageLimits,
         readOrderedTrackRateLimits: input.readOrderedTrackRateLimits
     });
+    const director = createBrowserDirectorComposition({
+        state,
+        messaging,
+        session: session.session
+    });
     const rooms = createBrowserRoomsComposition({
         lifecycle: foundation.lifecycle,
         page: readBrowserPageLifecycle(),
@@ -257,20 +262,15 @@ export function createBlackBoxBrowserRallarRuntimeDependency(
         stateEvents,
         messaging,
         realtime,
-        session: session.session
-    });
-    const director = createBrowserDirectorComposition({
-        state,
-        messaging,
-        session: session.session
+        session: session.session,
+        directorRelays: director.directorRelays
     });
     registerBlackBoxBrowserRallarLifecycle({
         foundation,
         state,
         stateEvents,
         messaging,
-        realtime,
-        director
+        realtime
     });
     const crdt = createBrowserCrdtComposition({
         session,
@@ -394,7 +394,6 @@ interface RegisterBlackBoxBrowserRallarLifecycleInput {
     readonly stateEvents: BrowserStateEventComposition;
     readonly messaging: BrowserMessagingComposition;
     readonly realtime: BrowserRealtimeCoreComposition;
-    readonly director: BrowserDirectorComposition;
 }
 
 function registerBlackBoxBrowserRallarLifecycle(
@@ -402,7 +401,6 @@ function registerBlackBoxBrowserRallarLifecycle(
 ): void {
     registerBrowserStateLifecycle({
         lifecycle: input.foundation.lifecycle,
-        directorRelays: input.director.directorRelays,
         stateStore: input.state.stateStore
     });
     registerBrowserTransportLifecycle({

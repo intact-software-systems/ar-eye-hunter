@@ -126,7 +126,7 @@ async function restoreHost(browser: Browser, fullOutage: boolean): Promise<void>
         await expect(alice.locator('#online-game')).toHaveAttribute('data-seat', fullOutage ? /^(active|observer)$/ : 'active');
         await expect(alice.locator('#online-game')).toHaveAttribute('data-match-id', matchId!);
         // Her match outlives the lost connection, so it names the new host before it hears one.
-        await expect(alice.locator('#round-results')).toBeHidden({ timeout: 15000 });
+        if (fullOutage) await expect(alice.locator('#round-results')).toBeHidden({ timeout: 15000 });
         for (const page of pages) {
             await expect(page.locator('#round-results')).toBeHidden();
             const observer = await page.locator('#online-game').getAttribute('data-seat') === 'observer';

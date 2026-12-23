@@ -865,11 +865,11 @@ says the appointed session is active with a fresh heartbeat; check both before
 running authoritative work. `director.createRelay(...)` builds the
 intent/output/snapshot relay around that appointment.
 
-A relay runs until the app stops it or the page's connection ends by a
-disconnect or because another page of the session took it over. When a network
-outage outlasts the page's server clock, the relay stays: it sends nothing on
-its timers while the page has no connection, and goes on over the next one,
-as the page's rooms do (D1177).
+A relay runs until the app stops it, another session logs in on the page, or the
+page leaves all its rooms: by `rallar.disconnect()`, by another page taking the
+session over, or by being hidden, frozen or left. A network outage that outlasts
+the page's server clock stops neither the rooms nor the relay (D1177). Without a
+connection the relay sends nothing by itself, and it goes on over the next one.
 
 The relay addresses the director by role (D167): its `sendIntent(...)` and
 `requestSync(...)` send on the room channel with `ack: 'group-leader'` over
