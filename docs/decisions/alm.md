@@ -1182,6 +1182,7 @@ sentence, or the question); its status.
 - [D1121](alm/d962-onwards.md#d1121): Immediate events and paced values share one live path. Status: In force.
 - [D1196](alm/d962-onwards.md#d1196): How does the ALM conformance lane run its test page? On the production build: the development build slows down as the page's event history grows. That this causes the red cells is not shown. Status: In force.
 - [D1122](alm/d962-onwards.md#d1122): WebSocket ownership and authorization outside live delivery. Status: In force.
+- [D1167](alm/d962-onwards.md#d1167): How should Grumpy Town's live controls survive the server route after a slow clock sample, and should live positions follow? "1 second in this game (Recommended)" and "1 second too (Recommended)": live frames sent over WS live one second; RTC is unchanged. Status: In force.
 - [D1123](alm/d962-onwards.md#d1123): Replica transport selection and trust. Status: In force.
 - [D1124](alm/d962-onwards.md#d1124): Live delivery qualification and clean replacement. Status: In force.
 - [D1126](alm/d962-onwards.md#d1126): Should an ordered recipient a relay's layout places late get gap repair under a `hop` or `subtree` receipt, which hops may an RTC copy resent during a layout overlap leave unvisited, and should a relay pass a `receiver` or `leader` resend on to a recipient a newer layout places below it? Status: In force; amended by D1161.

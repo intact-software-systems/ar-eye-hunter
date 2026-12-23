@@ -6648,6 +6648,37 @@ option texts were the drafted options with their costs. The shortened wording sh
 >
 > Other options: “Authorize only when establishing the peer connection” / “Restrict immediate room delivery to WebSocket”
 
+### D1167
+
+- Date: 2026-12-22
+- Status: In force
+- Question 1: as the coordinating session put it on a question card: "Grumpy Town players can lose
+  their controls when the direct connection is blocked and the game uses the server route instead. How
+  should it be fixed?"
+- Options, word for word, in the order shown:
+  - "1 second in this game (Recommended)": "Only the server-route controls in Grumpy Town live longer.
+    Small change, failing test first; it must also show that an older press never overrides a newer
+    one."
+  - "Better clock check": "After a slow check the platform checks again soon, so short lifetimes keep
+    working in every app. Changes the platform; not built or measured."
+  - "Both": "The game fix now, and the clock check as its own measured platform work afterwards."
+  - "Accept it": "Stated as a limit of play without a direct connection."
+- Question 2: "In Grumpy Town, should the live positions of other players over the server route also be
+  valid for 1 second, like the controls?"
+- Options, word for word, in the order shown:
+  - "1 second too (Recommended)": "Other players keep moving on a slow connection, at worst shown about
+    1 second late. Same small pull request, failing test first."
+  - "Keep 250 ms": "Players on a slow connection see others move in steps. The browser test is changed
+    to accept that."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "1 second in this game
+  (Recommended)" and "1 second too (Recommended)". RTC is unchanged.
+- Reason, as the chosen options give it: the options' own text above.
+- Code and tests: `apps/grumpy-town/src/match/realtime/town-match-transport.ts`,
+  `packages/tests/grumpy-town/match-transport.test.ts`,
+  `packages/tests/grumpy-town/match-simulation.test.ts`.
+- Source: the maintainer's answers of 2026-12-22 to two question cards of the coordinating session,
+  relayed by it.
+
 ### D1123
 
 - Date: 2026-12-19
