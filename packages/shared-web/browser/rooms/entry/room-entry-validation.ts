@@ -37,7 +37,7 @@ export function decodeRoomEntryDestination(
 }
 
 export function invalidDestination(message = 'The room link or reference is invalid.'): RallarRoomEntry.Failure {
-    return { kind: 'invalid-destination', message, admittedRoom: null };
+    return { kind: 'invalid-destination', message, admittedRoom: null, cause: null };
 }
 
 export function decodeScopedDestination(

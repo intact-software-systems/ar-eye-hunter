@@ -24,9 +24,19 @@ export function resolveWsCrdtPrincipalTargetRecipients(
     input: ResolveWsCrdtPrincipalTargetInput
 ): readonly WsServerResolvedRecipient[] | undefined {
     const principalRef = readCrdtPrincipalRef(input.message, input.principalId);
-    if (!principalRef) {
-        return undefined;
-    }
+    return principalRef && resolveWsPrincipalSessionRecipients({ ...input, principalRef });
+}
+
+export interface ResolveWsPrincipalSessionRecipientsInput
+    extends Pick<ResolveWsCrdtPrincipalTargetInput, 'message' | 'webSocketServer' | 'options'> {
+    readonly principalRef: RallarCrdtPrincipalSnapshotRef;
+}
+
+/** The principal's live sessions with an open socket here; none while its client snapshot is not cached. */
+export function resolveWsPrincipalSessionRecipients(
+    input: ResolveWsPrincipalSessionRecipientsInput
+): readonly WsServerResolvedRecipient[] {
+    const { principalRef } = input;
     const snapshot = input.options.findClientSnapshotByRef?.(
         principalRef,
         input.message
@@ -43,11 +53,11 @@ export function resolveWsCrdtPrincipalTargetRecipients(
     return snapshot.activeSessions
         .filter((session) =>
             isClientSnapshotSessionLive(session, nowEpochMs) &&
-            input.webSocketServer.connections.get(session.connectionId ?? session.sessionId)?.isOpen
+            input.webSocketServer.connections.get(session.sessionId)?.isOpen
         )
         .map((session) => ({
             peerId: session.sessionId,
-            connectionId: session.connectionId ?? session.sessionId
+            connectionId: session.sessionId
         }));
 }
 

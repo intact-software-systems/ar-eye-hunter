@@ -25,15 +25,16 @@ map covers the api-v1 side a boundary change (flags, admission, response contrac
 6. [createStateApiResilienceMiddleware](../services/state-api-resilience-middleware.ts#createStateApiResilienceMiddleware)
    is the blanket `/api/state/*` sliding-window limiter and circuit breaker every route here already
    sits behind.
-7. [requireGroupAdmissionQuota](../services/group-admission-rate-limit.ts#requireGroupAdmissionQuota)
+7. [createGroupAdmissionQuota](../services/group-admission-rate-limit.ts#createGroupAdmissionQuota)
    is the family-scoped join-admission limiter guard (join, invite-accept, upsert-self member,
    presence connect) composing with the blanket middleware; over-limit answers `429` with
-   `Retry-After: 60`.
+   the wait until the next one would pass in `Retry-After`, in whole seconds.
 8. [ApiV1Configuration](../configuration/api-v1-configuration.ts) owns the single damped formation
    path and the operational default member cap passed through composition.
-9. [toGroupStateErrorResponse](./group-state-route-errors.ts#toGroupStateErrorResponse) maps typed
-   policy denials (including `group-full`), admission rate limits, and inbox failures to HTTP
-   responses.
+9. [toGroupStateErrorResponse](./group-state-route-errors.ts#toGroupStateErrorResponse) maps the
+   read routes' typed policy denials and failures to HTTP responses;
+   [toGroupMutationErrorResponse](./group-state-route-errors.ts#toGroupMutationErrorResponse) maps
+   the mutation routes' ones, admission rate limits included.
 10. [registerGroupPublicationRoutes](./register-group-publication-routes.ts#registerGroupPublicationRoutes)
     owns the publication grant and revoke routes.
 11. [registerGroupTopicSubscriptionRoutes](./register-group-topic-subscription-routes.ts#registerGroupTopicSubscriptionRoutes)

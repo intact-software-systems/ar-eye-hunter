@@ -193,6 +193,7 @@ describe('browser RTC runtime composition', () => {
         onTestFinished(() => queueBox.close());
         await expect(initialiseRtcConnectionService({
             creationEpochMs: Date.now,
+            readServerExpiryEpochMs: Date.now,
             webSocketQueueBox: queueBox,
             qboxEngine: new InboxOutboxEngine(),
             clientData: { clientId: 'self', sessionId: 'self', isOnline: true },
@@ -440,7 +441,7 @@ describe('browser RTC runtime composition', () => {
             toScopedOverlayId(group.group),
             createAcceptedOverlayFixture(group, 1, ['accepted-peer'])
         );
-        const fixture = openConnectedPeer('accepted-peer');
+        const fixture = openConnectedPeer('accepted-peer', () => serverNow);
         const engine = new InboxOutboxEngine();
         const drain = captureOutboundWorkRunnable(engine);
         onTestFinished(() => engine.stop());
@@ -774,6 +775,7 @@ async function startRtcRuntimeWithStartupOffer(mode: RtcSignalingDiagnostics.Cap
     const groupPeerLedger = createStartupGroupPeerLedger();
     const initializing = initialiseRtcConnectionService({
         creationEpochMs: Date.now,
+        readServerExpiryEpochMs: Date.now,
         webSocketQueueBox: queueBox,
         qboxEngine: new InboxOutboxEngine(),
         clientData: { clientId: 'self', sessionId: 'self', isOnline: true },
@@ -863,7 +865,10 @@ async function nameStartupPeerInRoom(startup: StartupRtcRuntime): Promise<void> 
 }
 
 /** A native peer connection to `peerId` whose channels are open, torn down with the test. */
-function openConnectedPeer(peerId: string): ReturnType<typeof createNativeRtcConnectionFixture> {
+function openConnectedPeer(
+    peerId: string,
+    readServerExpiryEpochMs: () => number = () => Date.now()
+): ReturnType<typeof createNativeRtcConnectionFixture> {
     const nativeRuntime = installNativeRtcRuntime();
     const fixture = createNativeRtcConnectionFixture(
         {
@@ -874,7 +879,7 @@ function openConnectedPeer(peerId: string): ReturnType<typeof createNativeRtcCon
             rtcSignalingTopicId: 'rtc'
         },
         nativeRuntime,
-        { faultPort: createPassThroughTransportFaultPort(), peerAdmission: UNGATED_TEST_PEER_ADMISSION }
+        { faultPort: createPassThroughTransportFaultPort(), peerAdmission: UNGATED_TEST_PEER_ADMISSION, readServerExpiryEpochMs }
     );
     onTestFinished(() => {
         try {

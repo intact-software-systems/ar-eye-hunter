@@ -140,7 +140,7 @@ export class WorkshopGuest implements WorkshopRole {
             epoch: drawing?.attempt ?? 0,
             revision: this.control?.revision ?? -1,
             sequence: drawing?.sequence ?? 0
-        }, undefined);
+        }, [this.director.sessionId]);
     }
 
     private showMotion(packet: WorkshopPacket.Motion): void {
