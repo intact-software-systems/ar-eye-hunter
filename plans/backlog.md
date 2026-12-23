@@ -1739,6 +1739,18 @@ and it has no status list.
 - One line in the server's log where the retries of an admitted message end
   without delivery, for every kind of topic. Today a message whose handling
   fails until its deadline ends with nothing printed (D1292). Not measured.
+- Grumpy Town: the host sends an acknowledgement of its own checkpoint
+  proposal, which every member could infer from the proposal itself
+  (`apps/grumpy-town/src/match/agreement/match-checkpoints.ts`). Dropping it
+  saves the host one frame per checkpoint. Not for 1.0 (the coordinating
+  session, 2026-12-23): since #1307 (D1237) the host stays inside the server's
+  send rate without it. Needs a decision number, because the checkpoint
+  protocol changes.
+- Grumpy Town: move its rejoin after a lost connection to the shared rejoin
+  part of #1246, in place of its own
+  (`apps/grumpy-town/src/online/watch-town-clock-loss.ts` and the rejoin it
+  starts). Small; after #1244. Not for 1.0 (the coordinating session,
+  2026-12-23).
 - A queue task that runs one at a time misses the ask right after its run has
   finished (D1290, evidence only; no change now). `runRound` in
   `packages/shared/resilience/ComputeAsyncTask.ts` checks the concurrency
