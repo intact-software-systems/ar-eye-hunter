@@ -222,7 +222,7 @@ function RelicExpeditionPanel({ game, turn, preferences, reset }: RelicExpeditio
                 <RelicAiCompanionPanel
                     state={planningAi}
                     snapshot={game.snapshot}
-                    localPlayerId={game.playerId}
+                    hunterName={game.session.username}
                     onAsk={planningAi.ask}
                     onPrime={turn.selection.prime}
                 />

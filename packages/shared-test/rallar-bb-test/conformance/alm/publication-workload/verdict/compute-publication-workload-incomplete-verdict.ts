@@ -1,0 +1,53 @@
+import type { ControlDistributedRunSnapshot } from '../../../../control-snapshots.ts';
+
+import type { PublicationWorkloadDeliverySoFar } from './compute-publication-workload-delivery-so-far.ts';
+
+type RunState = ControlDistributedRunSnapshot['state'];
+
+/** A distributed run that ended without a pass, whose evidence cannot show what it delivered. */
+export interface PublicationWorkloadIncompleteVerdict extends PublicationWorkloadDeliverySoFar {
+    readonly outcome: 'failed';
+    readonly evidence: 'incomplete';
+    readonly runState: RunState;
+    readonly failures: readonly string[];
+    /** Why the evidence cannot be judged, one sentence each. */
+    readonly evidenceIssues: readonly string[];
+}
+
+/** What stands for a comparison where the artifacts could not be read at all. */
+export const NO_PUBLICATION_WORKLOAD_DELIVERY_SO_FAR: PublicationWorkloadDeliverySoFar = {
+    missingSoFar: [],
+    duplicatesSoFar: [],
+    notCompared: ['every publisher and subscriber: an artifact cannot be read']
+};
+
+/** The run ended, and not with a pass. One that passed, or that has not ended, did not fail. */
+export function hasPublicationWorkloadRunFailed(runState: RunState): boolean {
+    return runState === 'failed' || runState === 'cancelled' || runState === 'timed-out';
+}
+
+/** A run that has not ended has no verdict, however whole its evidence: what it delivers is still to come. */
+export function validatePublicationWorkloadRunEnded(runState: RunState): readonly string[] {
+    return runState === 'passed' || hasPublicationWorkloadRunFailed(runState)
+        ? []
+        : [`the distributed run has not ended: it is ${runState}`];
+}
+
+export function toPublicationWorkloadRunStateFailures(runState: RunState): readonly string[] {
+    return runState === 'passed' ? [] : [`the distributed run ended ${runState}, not passed`];
+}
+
+export function toPublicationWorkloadIncompleteVerdict(
+    runState: RunState,
+    evidenceIssues: readonly string[],
+    soFar: PublicationWorkloadDeliverySoFar
+): PublicationWorkloadIncompleteVerdict {
+    return {
+        outcome: 'failed',
+        evidence: 'incomplete',
+        runState,
+        failures: toPublicationWorkloadRunStateFailures(runState),
+        evidenceIssues,
+        ...soFar
+    };
+}

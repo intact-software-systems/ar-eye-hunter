@@ -29,6 +29,13 @@ const CONFIG = {
     rallar: { apiBaseUrl: 'https://test.invalid', applicationId: 'app', workspaceId: 'default' }
 };
 
+const POLICY_CHANGES = [
+    [true, false],
+    [false, true],
+    [true, 'admissions'],
+    ['admissions', true]
+] as const;
+
 function appliedConfigurations(events: readonly BlackBoxRallarEvent[]): BlackBoxRallarEvent[] {
     return events.filter((event) =>
         (event.topic === 'rallar.browser.crdt.configure_completed' || event.topic === 'rallar.browser.connect.phase_completed') &&
@@ -36,7 +43,7 @@ function appliedConfigurations(events: readonly BlackBoxRallarEvent[]): BlackBox
     );
 }
 
-it.each([true, false])('rejects actual SDK active and queued policy changes from %s before defaults mutation', async (almDiagnostics) => {
+it.each(POLICY_CHANGES)('rejects actual SDK active and queued policy changes from %s to %s before defaults mutation', async (almDiagnostics, changed) => {
     const { page, facade, events } = createCaptureApplicationRuntime();
     onTestFinished(async () => {
         await page.close();
@@ -52,7 +59,7 @@ it.each([true, false])('rejects actual SDK active and queued policy changes from
     });
     const first = page.connect({ ...CONFIG, rallar: { ...CONFIG.rallar, almDiagnostics } });
     await entered.promise;
-    const queued = page.connect({ ...CONFIG, rallar: { ...CONFIG.rallar, almDiagnostics: !almDiagnostics } })
+    const queued = page.connect({ ...CONFIG, rallar: { ...CONFIG.rallar, almDiagnostics: changed } })
         .then(() => 'accepted', (error: Error) => error.message);
     const writes = defaults.mock.calls.length;
     release.resolve();
@@ -60,14 +67,14 @@ it.each([true, false])('rejects actual SDK active and queued policy changes from
     expect(await queued).toMatch(/close.*reinitializ/i);
     expect(defaults.mock.calls).toHaveLength(writes);
     expect(appliedConfigurations(events)).toHaveLength(1);
-    await expect(page.connect({ ...CONFIG, rallar: { ...CONFIG.rallar, almDiagnostics: !almDiagnostics } }))
+    await expect(page.connect({ ...CONFIG, rallar: { ...CONFIG.rallar, almDiagnostics: changed } }))
         .rejects.toThrow(/close.*reinitializ/i);
     expect(defaults.mock.calls).toHaveLength(writes);
     expect(appliedConfigurations(events)).toHaveLength(1);
     expect(facade.isConnected()).toBe(true);
 });
 
-it.each([true, false])('rejects connected CRDT reuse with the opposite policy to %s', async (almDiagnostics) => {
+it.each(POLICY_CHANGES)('rejects connected CRDT reuse of policy %s with %s', async (almDiagnostics, changed) => {
     const { page, facade, events } = createCaptureApplicationRuntime();
     onTestFinished(async () => {
         await page.close();
@@ -80,11 +87,11 @@ it.each([true, false])('rejects connected CRDT reuse with the opposite policy to
         apiBaseUrl: CONFIG.rallar.apiBaseUrl,
         applicationId: 'app',
         workspaceId: 'default',
-        rallar: { almDiagnostics: !almDiagnostics }
+        rallar: { almDiagnostics: changed }
     })).rejects.toThrow(/close.*reinitializ/i);
     expect(defaults).not.toHaveBeenCalled();
     expect(appliedConfigurations(events)).toHaveLength(1);
-    await expect(page.crdt.open({ name: 'implicit-conflict', transport: 'ws', rallar: { almDiagnostics: !almDiagnostics } }))
+    await expect(page.crdt.open({ name: 'implicit-conflict', transport: 'ws', rallar: { almDiagnostics: changed } }))
         .rejects.toThrow(/close.*reinitializ/i);
     expect(defaults).not.toHaveBeenCalled();
     expect(facade.isConnected()).toBe(true);

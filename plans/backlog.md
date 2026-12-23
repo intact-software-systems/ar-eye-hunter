@@ -30,15 +30,14 @@ and it has no status list.
   was skipped on 2026-12-23, and its server change went out with the next one.
   By reading the rule and running it on the tracked files, not selected:
   - in `packages/shared-server/rallar-system`: `crdt`, `auth`, `client-state`,
-    `app-inbox`, `app-outbox`, nearly all of `group-state`, and most of
-    `websocket`; also `app-data`, `queuebox` and `runtime-state` beside it;
+    `app-inbox`, `app-outbox`, nearly all of `group-state`, and `websocket`
+    outside `outbox`, `router` and `targets`; also `app-data`, `queuebox` and
+    `runtime-state` beside it;
   - in `packages/shared`: `alm`, `al-contracts`, `queuebox`, `resilience`;
   - in `apps/api-v1`: `src/composition`, `src/configuration`, `src/crdt`,
     `src/db`, `src/group-state`, `src/main.ts` and `prisma/`.
 
-  The entries `websocket/router` and `websocket/targets` never match: they are
-  compared with a file's name, which holds no folder. Open: whether a rollout
-  should depend on the test selection at all.
+  Open: whether a rollout should depend on the test selection at all.
 - One group-formation acceptance scenario remains unpinned in
   `docs/rallar-group-formation-architecture.md`: `pacing-sweep`, which needs a
   headless parallelism sweep over `maxConcurrentEdgeSetups`.
@@ -256,22 +255,26 @@ and it has no status list.
 - An RTC `receiver` or `leader` resend does not reach a session a newer layout
   places two hops below a relay, under a child that already confirmed: the relay
   passes it to nobody, and the receipt ends `receipt-exhausted` (#1245, D1161).
+  Ruled a stated limit for 1.0; D1215 keeps two measured shapes of a fix and what
+  the 60 s sweep below adds to it.
 - A resend that reaches a relay after the volatile lane's 60 s sweep released
   the message's envelope is passed to no session a newer layout placed below the
-  relay (#1245, D1161; found, not ruled).
+  relay (#1245, D1161; a stated limit, D1218).
 - A member that lost its own first copy and moves below a former sibling gets
   no resend: the relay's stored first copy names it visited (#1245, D1161;
-  found, not ruled).
+  a stated limit, D1218).
 - A relay without a row opens none on the copy of a new parent that is neither
-  the origin nor the peer it first admitted the message from (#1245, D1161).
+  the origin nor the peer it first admitted the message from (#1245, D1161;
+  a stated limit, D1218).
 - A relay that passes the origin's resend of a message its own receipt already
   ended on to a session a newer layout placed below it sends the copy only: it
   opens no receipt of its own, so it never retries toward that session itself;
-  only the origin's next resend serves it again (#1210, D1126; limits page).
+  only the origin's next resend serves it again (#1210, D1126; a stated
+  limit, D1218).
 - After a relay's own receipt ended with a child unconfirmed, the origin's
   resend that goes to that child and to a session a newer layout placed below
   the relay is refused whole, so the new session misses that resend (#1210,
-  D1126; limits page). Serving only the new session needs one of three
+  D1126; a stated limit, D1218). Serving only the new session needs one of three
   contract changes: a hop per prepared copy in `ALOutboundDispatchPlan`, the
   ended record's hops passed to the relay's planner, or one retransmission per
   hop with its own attempt identity.
@@ -288,6 +291,10 @@ and it has no status list.
   `0` as nothing owed is not to be built, since it would skip a conversation
   the sender has forgotten. The origin's silent refusal of the ask for a
   sequence outside the joiner's audience stays (D1118, D530).
+- AR Eye Hunter and Relic Hunters say nothing when their scene stops drawing
+  for good, after 5 s of failed frames (D1194). The player keeps a still
+  picture while the game goes on. Tell the player, with a way to reload. Relic
+  Hunters already says so when the first frame fails; AR Eye Hunter does not.
 - An AR Eye joiner whose first director output arrives late misses it (Case
   C, found in #1210; shown by a scratch test on the edge-order page fixture,
   not committed): its edge-order stream starts at the later output once the
@@ -1502,6 +1509,9 @@ and it has no status list.
   was inside. A leave took 1.3 to 1.8 s, which is the window; opening a link
   within it without holding the leave was not tried. Follow-up: the rule Relic
   Hunters has (D1171), the entry waits for the leave.
+- Relic Hunters: after a short connection loss (2 s measured, 12 of 12 runs, before and after #1265) the page shows
+  "No Expedition" for 0.2 to 0.4 s before the game is back. It should keep showing the last game while it returns.
+  Cause not looked for.
 - The browser's capture fence after missing storage holds on an incidental
   pause, not on anything awaited. In
   `packages/tests/shared-web/connection/browser-rtc-capture-acquisition.test.ts`
@@ -1515,6 +1525,27 @@ and it has no status list.
   `await Promise.resolve()` passes all 45. On `main` too. Either the test
   changes authentication at a real await, as its "unavailable" case does, or the
   downgrade reads the fence after an await on what can change it.
+- The ALM lane cell `edge-order-late-join` fails now and then over `rtc`, on
+  `main` too, with "no message" on both sides. In the
+  observation job `rtc, two-agent,addressed,same-context` from 2026-12-20 to
+  2026-12-23 it failed in 1 of 26 runs on `main` and 3 of 64 on pull requests:
+  jobs 157585569113 (`main`, a890f82), 156325490116, 158124071791 and
+  158214065353. The runner's speed does not separate them: the cell started
+  639 to 678 s into the lane where it failed and 595 to 684 s where it passed.
+  In three of the four `buffered-track-drains` failed in the same job. D1192
+  does not cover it.
+  - Cause, as another session reproduced it on 2026-12-23 (this cell alone, in
+    memory: 1 of 6 runs on `main` 1e13c68, 2 of 6 on #1262): the cell holds send
+    4 back and cancels it at the end. The held send runs out of receipt retries
+    first ("3 of 3"), so `assert-cancelled-4` reads `failed` where it expects
+    `cancelled`. Those three failures came while other work ran on the machine;
+    load was not tested on its own.
+  - Not shown: that the four hosted failures stop at the same step.
+  - The log says "no message" because a reload pair carries its error in
+    `result.error`, and `toControlErrorSummary` in
+    `tests/playwright/rallar-black-box/full-stack-helpers.ts` is given only the
+    top-level `error`. The failing step is in the lane's `alm-rtc-full.json`.
+    Printing the inner error comes first; it would confirm the hosted cause.
 - ALM sending page's main thread, paused with the browser hop-order sender
   work (D1129): on slow hosted runners (38 to 42 ms/op) #1211 measured a
   relayed gap repair leaving 18 to 23 s after the request, with the page's

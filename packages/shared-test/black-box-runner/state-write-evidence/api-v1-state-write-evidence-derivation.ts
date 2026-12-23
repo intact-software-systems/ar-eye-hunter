@@ -18,6 +18,7 @@ import {
 import type { PersistedCommandEvidence } from './api-v1-state-write-receipt-evidence.ts';
 import { validatePersistedAppInboxResult } from './api-v1-state-write-result-evidence.ts';
 import { matchesRoomAccessEffect, type RoomAccessEvidenceIdentity } from './room-access-effect-evidence.ts';
+import { toAdminPrunePageEvidence } from './to-admin-prune-page-evidence.ts';
 import { toStateWriteEvidenceInstant } from './to-state-write-evidence-instant.ts';
 
 export interface ApiV1StateWriteEvidenceDerivationInput {
@@ -174,18 +175,27 @@ export function deriveApiV1StateWriteEvidence({
         resourceOutbox,
         commandEvidence
     });
-    return createDerivedEvidenceResult({
-        spec,
-        selectedTypes,
-        selectedPrefixes,
-        appInbox,
-        statusResultFailures,
-        resourceOutbox,
-        downstreamOutbox,
-        effectFailures,
-        intermediateMutationIntents,
-        overdueRecoveryFixture
-    });
+    const adminPruneEvidence = appInbox
+        .flatMap((row) => findPersistedCommandEvidence(commandEvidence, row) ?? [])
+        .filter((evidence) => evidence.adminPruneCommand !== undefined);
+    return {
+        ...createDerivedEvidenceResult({
+            spec,
+            selectedTypes,
+            selectedPrefixes,
+            appInbox,
+            statusResultFailures,
+            resourceOutbox,
+            downstreamOutbox,
+            effectFailures,
+            intermediateMutationIntents,
+            overdueRecoveryFixture
+        }),
+        ...(adminPruneEvidence.length === 0 ? {} : toAdminPrunePageEvidence({
+            commandEvidence: adminPruneEvidence,
+            effects: resourceOutbox
+        }))
+    };
 }
 
 function toEvidenceMessageIdentity(

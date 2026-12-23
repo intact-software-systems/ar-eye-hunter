@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { createCrdtMutationCommand } from '@shared-server/rallar-system/crdt/mutation/crdt-mutation-command-codec.ts';
 import {
@@ -8,6 +8,7 @@ import {
     type CrdtMutationRead
 } from '@shared-server/rallar-system/crdt/mutation/crdt-mutation-contracts.ts';
 import { createCrdtMutationService } from '@shared-server/rallar-system/crdt/mutation/create-crdt-mutation-service.ts';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     RALLAR_CRDT_OPERATION_VERSION,
     RALLAR_CRDT_PROTOCOL_VERSION,
@@ -18,6 +19,10 @@ import {
     type RallarCrdtSnapshotEnvelope,
     type RallarCrdtUpdateEnvelope
 } from '@shared/crdt/mod.ts';
+import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
+import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
+import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 const DOCUMENT: RallarCrdtDocumentRef = {
     applicationId: 'app-1',
@@ -83,8 +88,8 @@ describe('CRDT command and outbox invariants', () => {
             operation: 'append',
             commandId: 'principal-update',
             actor: { actorId: 'client-1', principalId: 'alice', sessionId: 'session-1', serverId: 'server-1' },
-            capturedAtEpochMs: 1_000,
-            expireAtEpochMs: 61_000,
+            capturedAtEpochMs: Date.now(),
+            expireAtEpochMs: Date.now() + 60_000,
             document,
             responseAudience: { kind: 'principal', senderSessionId: 'session-1', topicId: 'app.crdt', contextId: 'client-1' },
             update: { ...update('principal-update'), document },
@@ -94,7 +99,17 @@ describe('CRDT command and outbox invariants', () => {
         const accepted = compute(command, read());
 
         expect(outboxMessage(accepted, 'reply').targets).toEqual({ mode: 'unicast', toPeerId: 'session-1' });
-        expect(outboxMessage(accepted, 'fanout').targets).toEqual({ mode: 'unicast', toPeerId: 'client-1' });
+        expect(outboxMessage(accepted, 'fanout').targets).toEqual({
+            mode: 'broadcast',
+            scope: 'principal',
+            principalRef: { applicationId: 'app-1', workspaceId: 'workspace-1', principalId: 'client-1' },
+            exceptPeerIds: ['session-1']
+        });
+
+        const secondDevice = createBrowserInbox('session-2');
+        const message = outboxMessage(accepted, 'fanout');
+        await secondDevice.service.acceptIncomingMessage(message);
+        await expect.poll(() => secondDevice.delivered).toEqual([message]);
     });
 
     it('rejects unknown fields in incoming update and generated WS payloads', async () => {
@@ -354,6 +369,28 @@ function outboxMessage(computed: CrdtMutationComputed, effect: string) {
         throw new Error(`Missing ${effect} outbox entry`);
     }
     return JSON.parse(entry.resource);
+}
+
+/** The page's own transport client, which drops what its session is not a recipient of. */
+function createBrowserInbox(sessionId: string): { readonly service: WsQueueBoxClientService; readonly delivered: ALMessage[]; } {
+    const delivered: ALMessage[] = [];
+    const service = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
+        qosProvider: {},
+        outbox: new InMemoryQueueBox(),
+        socket: new JsonWebSocketClient('ws://configured-server', createPassThroughTransportFaultPort()),
+        sessionId,
+        serverPeerId: 'server-1',
+        readAuthenticatedPrincipalId: () => 'client-1'
+    });
+    service.onAnyInboxMessageDo('observer', {
+        onMessage: (message) => {
+            delivered.push(message);
+            return Promise.resolve();
+        }
+    });
+    onTestFinished(() => service.close());
+    return { service, delivered };
 }
 
 function outboxPayload(computed: CrdtMutationComputed, effect: string) {
