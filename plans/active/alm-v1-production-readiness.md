@@ -446,7 +446,7 @@ Can start now, each beside the others:
   and D1129 stand for it.
 
 Already under way in other sessions: #1227's fix (row 3), the evidence for a game consumer per 1.0 mode (row 15),
-the work loop's late retry (D1146), and #1224 and #1229.
+the logout close (D1141), the work loop's late retry (D1146), and #1224 and #1229.
 
 Waits:
 
@@ -461,11 +461,14 @@ Waits:
 | Row 16, D770 and criterion 8's AppInbox clause                 | The `end` is ruled (D1147). What waits: a ruling on the record's `open`, which until then follows the older stores' ruling, and on the count a cluster notice or a socket opening writes.                                                                                           |
 | Row 11, and criterion 3                                        | `rtc`: the runs of D1146's pull request, then the question again (ruled 2026-12-22). The fallback: D1146's fix and its runs. Then, for each carrier, ten green counted runs, a recorded cause for every failure the ledger has read, and its own pull request (D702).               |
 | D1136 part (a)                                                 | #1224, then the writer, in a release after #1230's readers.                                                                                                                                                                                                                         |
-| Whether the findings, #1229's and D1136 part (a) are a 1.0 row | Ruled 2026-12-22 (D1148). Rows 19 (#1234) and 20 (#1236) are closed; the two limits entries are printed (#1240).                                                                                                                                                                    |
+| Whether the findings, #1229's and D1136 part (a) are a 1.0 row | Ruled 2026-12-22 (D1148). Row 19 waits on #1234's merge; row 20 is closed; the two limits entries are printed (#1240).                                                                                                                                                              |
 
 Rows 12 to 14 and 17 are one chain, and it is the longest: its preparation is in #1233 and no hosted run of it has
 been made, and criterion 5 and part of criterion 8 stand on it. The deploy for row 10, the lanes for row 15 and
 the question left in row 16 each run beside that chain and beside each other.
+
+Since that list was written, #1234 has merged (2026-12-23, `2653e3f6a`): the logout close (D1141) is done, and row 19
+is closed like row 20.
 
 **Criterion 4's proof missed its own margin once, on this pull request's gate.** In run 51100044798 (head `a552db3`, a
 documents-only diff) the Postgres integration lane failed one test of 884: `lost-ws-connection-holder-closes.test.ts`
