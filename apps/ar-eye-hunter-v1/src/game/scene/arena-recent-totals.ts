@@ -3,7 +3,7 @@ import type { LocalPlayerState } from '@ar-eye-hunter/arena-player-state.ts';
 
 type RecordedTotals = Omit<ArenaRecentTotals, 'agoMs'> & Readonly<{ recordedAtEpochMs: number; }>;
 
-/** Longer than a returning player's pose takes to arrive after a match start, and bounds the pose that carries it. */
+/** Longer than a returning player's pose takes to arrive after a match start; bounds the message with the totals. */
 const REMEMBERED_MS = 30_000;
 
 /** Remembers when the local player's totals changed. A new scene counts from zero, so each scene has its own. */

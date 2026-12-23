@@ -8128,9 +8128,10 @@ Card G, a dead tab's message, asked on its own after the six:
   A player whose page never states them finishes with zero. Only the host receives the totals.
 - Known limits of that amendment: a page remembers 30 seconds of scoring, and a longer gap counts
   from the oldest totals it still has. The ages count from the sending, so points earned within the
-  message's delay before the start are credited too. If the host changes while a player is awaited,
-  a difference between the two hosts' clocks shifts the start by as much, as it already shifts the
-  match's end.
+  message's delay before the start are credited too. A kill the host accepts just as the page
+  pauses reaches the page's totals on its return, so it can count in the match (read, not run). If
+  the host changes while a player is awaited, a difference between the two hosts' clocks shifts the
+  start by as much, as it already shifts the match's end.
 - Reason for that amendment: with the first pose as the start value and #1248 merged, a reloaded
   guest who scored about 3 seconds after the start finished with zero in 6 of 12 browser rounds.
   The page does not work out the start itself: it restamps snapshots with its own clock and can

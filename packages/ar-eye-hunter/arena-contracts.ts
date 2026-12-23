@@ -77,7 +77,7 @@ export interface ArenaMatchAwaitedBaseline extends ArenaMatchPlayerBaseline {
 }
 
 /**
- * What a player's own page counted from `agoMs` before the pose that carries it. An age, not a time, because the
+ * What a player's own page counted from `agoMs` before it sent them. An age, not a time, because the
  * clocks of the page and the host need not agree.
  */
 export interface ArenaRecentTotals {
