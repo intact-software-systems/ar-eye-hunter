@@ -1736,15 +1736,3 @@ and it has no status list.
   passed. A task that always has work could then keep a pass going, up to 1000
   checks. A failing test is in #1309's text. Take it up if a player or an
   operator notices such a wait, or readiness checks get slower.
-- A page that was open before a deploy can go blank. With the Recipe Console
-  open, a click on "Advanced" after a deploy failed in 3 of 3 runs, with an
-  empty page in the two that captured it (two local production builds of
-  `main` be993c781, Chromium, 2026-12-23): the page asks for a script file that
-  the new build names differently, "Failed to fetch dynamically imported
-  module". The live server deletes the old files at each rollout
-  (`08-rollout-controller.sh`, "Publishing SPA static files"), so it should
-  happen there too; read, not tried. Grumpy Town
-  (`apps/grumpy-town/src/main.ts`) and Dropworks
-  (`apps/dropworks/src/multiplayer/init-workshop-entry.ts`) also load parts
-  later, from Cloudflare; whether a player meets it there is not tested. Test
-  that first.
