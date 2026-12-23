@@ -1,3 +1,4 @@
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -13,6 +14,7 @@ import { computeAppOutboxInsert, type AppOutboxInsert } from '../../app-outbox/a
 import { validateComputedProjection } from '../../computed-data-validation.ts';
 import { isLivePairInActiveGroupAt } from '../../rtc-rtt/policy/rtc-rtt-measurement-policy.ts';
 import { computeRtcTopologyDeadLinkReportEntries } from '../mutation/rtc-topology-outbox-entry.ts';
+import type { DeadLinkPlayerPresence } from '../planning/dead-link/resolve-dead-link-reports-in-force.ts';
 import { toRtcDeadLinkReportQueueIdentity, type RtcDeadLinkReportCommand } from './rtc-dead-link-report-command.ts';
 import type { RtcDeadLinkReportRead, RtcDeadLinkReportRoomRead } from './rtc-dead-link-report-repository.ts';
 import {
@@ -120,7 +122,7 @@ function resolveAcceptedPlace(input: RtcDeadLinkReportInput): Either<RtcDeadLink
 }
 
 function computeAcceptance(
-    { command, completionFacts, traceId }: RtcDeadLinkReportInput,
+    { command, read, completionFacts, traceId }: RtcDeadLinkReportInput,
     accepted: Pick<StoredRtcDeadLinkReport, 'place' | 'acceptedAtEpochMs' | 'endsAtEpochMs'>
 ): RtcDeadLinkReportAcceptance {
     const { groupRef, reporterPrincipalId, reporterSessionId, reportedSessionId, reportId } = command;
@@ -130,7 +132,9 @@ function computeAcceptance(
             reporterPrincipalId,
             reporterSessionId,
             reportedSessionId,
-            reportId
+            reportId,
+            reporterPresence: toPlayerPresence(read.group, reporterSessionId),
+            reportedPresence: toPlayerPresence(read.group, reportedSessionId)
         }),
         planWorkWrites: computeRtcTopologyDeadLinkReportEntries({
             ...accepted,
@@ -140,6 +144,15 @@ function computeAcceptance(
             traceId
         }).map(computeAppOutboxInsert)
     };
+}
+
+/** An accepted report names two players that are live in the room it was judged by. */
+function toPlayerPresence(group: GroupSnapshot | null, sessionId: string): DeadLinkPlayerPresence {
+    const session = group?.activeSessions.find((active) => active.sessionId === sessionId);
+    if (session === undefined) {
+        throw new TypeError('An accepted RTC dead-link report requires both players in the room');
+    }
+    return { generationId: session.generationId, generationVersion: session.generationVersion };
 }
 
 function computeCompletion(

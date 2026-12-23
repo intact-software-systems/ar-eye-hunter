@@ -237,6 +237,7 @@ async function readRtcTopologyWorkComputationInput(
         options.topologyPlanning.readTopologyPlanningAuthorityIfPresent({
             groupRef,
             requestOptions: fromCanonicalGroupTopologyConfigPatch(work.requestOptions),
+            layoutUpdatedAtEpochMs: mutationRead.snapshot?.value.updatedAtEpochMs,
             ...(work.kind === 'rtt-refresh' ? { knownGroup: work.groupSnapshot } : {})
         }),
         readTopologyPromotion({

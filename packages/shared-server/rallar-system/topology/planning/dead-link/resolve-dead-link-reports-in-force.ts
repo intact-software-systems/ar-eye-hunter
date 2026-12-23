@@ -1,37 +1,49 @@
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { toTopologyPlanningGroup } from '../canonical-topology-planning-input.ts';
 import { holdsLayoutAgainstAutomaticWork, type GroupTopologyReplanningRead } from '../resolve-topology-plan-action.ts';
 import type { RtcDeadLinkReport } from './rtc-dead-link-report.ts';
 
+/** One stay of a session in the room: a session that left and came back under its id has another. */
+export interface DeadLinkPlayerPresence {
+    readonly generationId: string;
+    readonly generationVersion: number;
+}
+
 /** A report as its room's rows hold it. */
 export interface TimedRtcDeadLinkReport extends RtcDeadLinkReport {
     readonly endsAtEpochMs: number;
+    /** The stays that the report was accepted in. */
+    readonly reporterPresence: DeadLinkPlayerPresence;
+    readonly reportedPresence: DeadLinkPlayerPresence;
 }
 
 export interface ResolveDeadLinkReportsInForceInput {
     readonly reports: readonly TimedRtcDeadLinkReport[];
     readonly group: GroupSnapshot;
     readonly replanning: GroupTopologyReplanningRead;
-    readonly nowEpochMs: number;
+    readonly atEpochMs: number;
 }
 
 /**
- * The reports that a plan at `nowEpochMs` follows: those that have not ended and whose two players are in the layout.
+ * The reports that a plan at `atEpochMs` follows: those that have not ended and whose two players are in the layout and have
+ * not left since. That is judged by their presence, not by a time, so no server's clock can lose or revive a report.
  * A room whose layout moves only on command, or stands still in its stage, follows none.
  */
 export function resolveDeadLinkReportsInForce(
-    { reports, group, replanning, nowEpochMs }: ResolveDeadLinkReportsInForceInput
+    { reports, group, replanning, atEpochMs }: ResolveDeadLinkReportsInForceInput
 ): readonly RtcDeadLinkReport[] {
     if (holdsLayoutAgainstAutomaticWork(group.group.lifecycleState, replanning)) {
         return [];
     }
-    const playerIds = new Set(toTopologyPlanningGroup(group).activeSessions.map((session) => session.sessionId));
+    const players = new Map(
+        toTopologyPlanningGroup(group).activeSessions.map((session) => [session.sessionId, session])
+    );
     return reports
         .filter((report) =>
-            report.endsAtEpochMs > nowEpochMs &&
-            playerIds.has(report.reporterSessionId) &&
-            playerIds.has(report.reportedSessionId)
+            report.endsAtEpochMs > atEpochMs &&
+            isSamePresence(players.get(report.reporterSessionId), report.reporterPresence) &&
+            isSamePresence(players.get(report.reportedSessionId), report.reportedPresence)
         )
         .map(({ reporterSessionId, reporterPrincipalId, reportedSessionId, acceptedAtEpochMs }) => ({
             reporterSessionId,
@@ -39,4 +51,8 @@ export function resolveDeadLinkReportsInForce(
             reportedSessionId,
             acceptedAtEpochMs
         }));
+}
+
+function isSamePresence(session: GroupPresenceSession | undefined, presence: DeadLinkPlayerPresence): boolean {
+    return session?.generationId === presence.generationId && session.generationVersion === presence.generationVersion;
 }

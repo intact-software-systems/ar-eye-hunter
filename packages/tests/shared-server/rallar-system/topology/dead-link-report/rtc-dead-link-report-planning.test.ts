@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { NotReadyException } from '@shared/queuebox/resource-inbox/not-ready-exception.ts';
 
-import { createDeadLinkRoomHarness, DEAD_LINK_ROOM } from './dead-link-room-harness.ts';
+import { createDeadLinkRoomHarness, createDeadLinkRoomPlanning, DEAD_LINK_ROOM } from './dead-link-room-harness.ts';
 import { createLayout, toReportId } from './rtc-dead-link-report-test-fixtures.ts';
 
 /** Bob is everybody's neighbour. */
@@ -108,6 +108,63 @@ describe('the layout of a room with a dead-link report', () => {
         const layout = await room.readLayout();
         expect(layout.activeSessionIds).toEqual(['alice-second-session', 'alice-session', 'carol-session']);
         expect((await room.readPlanRecords()).flatMap((record) => record.causes)).toEqual(['leave']);
+    });
+
+    it.each([1, 1_000, 10_000])('is not followed again by a server whose clock is %i ms behind the one that planned its end', async (behindMs) => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        await room.useMesh();
+        await room.report({});
+        await room.runPlanWork();
+        room.clock.nowEpochMs += 150_000;
+        await room.runPlanWork();
+        const ended = await room.readLayout();
+        const behind = createDeadLinkRoomPlanning(room.harness, { nowEpochMs: room.clock.nowEpochMs - behindMs });
+
+        await room.report({ reporterSessionId: 'bob-session', reportedSessionId: ended.nextHopsBySessionId['bob-session'][0] });
+        await behind.runPlanWorkEntry(room.readPlanWork().at(-2)!);
+
+        expect((await room.readLayout()).nextHopsBySessionId['bob-session'].length).toBeGreaterThan(1);
+        expect((await room.readPlanRecords()).at(-1)).toMatchObject({ causes: ['dead-link'] });
+    });
+
+    describe.each([{ player: 'reporter', sessionId: 'alice-session' }, { player: 'reported player', sessionId: 'bob-session' }])(
+        'when the $player comes back under its session id within the report\'s time',
+        ({ sessionId }) => {
+            it.each([-10_000, 0, 10_000])('no longer follows the report, whatever the clock that saw it return (%i ms)', async (aheadMs) => {
+                const room = await createDeadLinkRoomHarness([STAR]);
+                await room.report({});
+
+                await room.rejoin(sessionId, room.clock.nowEpochMs + aheadMs);
+                await room.runPlanWork();
+
+                expect((await room.readLayout()).nextHopsBySessionId['bob-session']).toEqual(STAR.nextHopsBySessionId['bob-session']);
+                expect((await room.readPlanRecords()).flatMap((record) => record.causes)).not.toContain('dead-link');
+            });
+        }
+    );
+
+    it('follows the report while the two players only stay', async () => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        await room.report({});
+
+        room.clock.nowEpochMs += 60_000;
+        await room.heartbeat('alice-session');
+        await room.heartbeat('bob-session');
+        await room.runPlanWork();
+
+        expect((await room.readLayout()).nextHopsBySessionId['bob-session']).toEqual(['carol-session']);
+    });
+
+    it('follows a report of players that connected on a server whose clock was ahead', async () => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        await room.rejoin('bob-session', room.clock.nowEpochMs + 1_000);
+        room.clock.nowEpochMs += 1_000;
+        await room.report({});
+
+        room.clock.nowEpochMs -= 1_000;
+        await room.runPlanWork();
+
+        expect((await room.readLayout()).nextHopsBySessionId['bob-session']).toEqual(['carol-session']);
     });
 
     it.each(

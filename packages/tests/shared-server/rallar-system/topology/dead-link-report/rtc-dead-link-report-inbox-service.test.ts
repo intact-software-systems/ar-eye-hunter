@@ -34,7 +34,9 @@ describe('a page\'s report of its own dead link', () => {
             reportedSessionId: 'bob-session',
             reportId: toReportId(1),
             acceptedAtEpochMs,
-            endsAtEpochMs: acceptedAtEpochMs + 150_000
+            endsAtEpochMs: acceptedAtEpochMs + 150_000,
+            reporterPresence: { generationId: 'alice-session-generation', generationVersion: acceptedAtEpochMs - 1 },
+            reportedPresence: { generationId: 'bob-session-generation', generationVersion: acceptedAtEpochMs - 1 }
         }]);
         expect(room.readResults()).toEqual([
             { status: 'accepted', requestId: expect.any(String), endsAtEpochMs: acceptedAtEpochMs + 150_000 }

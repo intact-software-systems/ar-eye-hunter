@@ -17,7 +17,9 @@ const REPORT = {
     reportedSessionId: 'bob-session',
     reportId: toReportId(7),
     acceptedAtEpochMs: 1_000,
-    endsAtEpochMs: 151_000
+    endsAtEpochMs: 151_000,
+    reporterPresence: { generationId: 'alice-generation', generationVersion: 900 },
+    reportedPresence: { generationId: 'bob-generation', generationVersion: 800 }
 };
 
 describe('a stored dead-link report', () => {
@@ -38,6 +40,7 @@ describe('a stored dead-link report', () => {
     it.each([
         ['an unknown field', { extra: true }],
         ['no end', { endsAtEpochMs: undefined }],
+        ['a player whose stay is not named', { reportedPresence: { generationId: 'bob-generation' } }],
         ['an id that no page draws', { reportId: 'too-short' }]
     ])('is reported as corrupt with %s', (_name, change) => {
         const { key, value } = computeRtcDeadLinkReportWrite(ROOM, REPORT);
