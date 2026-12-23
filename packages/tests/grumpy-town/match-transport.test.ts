@@ -85,7 +85,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         transport.stop();
     });
 
-    it.each([3, 125, 275, 495].flatMap((roundTripMs) => [{ roundTripMs, live: frame }, { roundTripMs, live: poses }]))(
+    it.each([3, 125, 275, 495, 1_900].flatMap((roundTripMs) => [{ roundTripMs, live: frame }, { roundTripMs, live: poses }]))(
         'keeps live $live.action.kind sent over WS alive in transit when both ends share a $roundTripMs ms clock sample',
         async ({ roundTripMs, live }) => {
             const attempts: WsAttempt[] = [];
@@ -95,16 +95,17 @@ describe('RTC-first game transport with scoped WS fallback', () => {
                 realtime: { on: () => () => {}, send: () => Promise.reject(new Error('RTC closed')) }
             });
             await transport.write(live, ['bob']);
-            // A sample's round trip widens the window: creation reads its earliest instant, expiry its latest.
+            // A sample's round trip widens the window: a lifetime starts and ends at its latest instant.
             const readClock = (nowMonotonicMs: number) =>
                 computeRemoteClockWindow({
                     observation: { remoteEpochMs: 1_000_000, requestStartedAtMonotonicMs: 0, responseReceivedAtMonotonicMs: roundTripMs },
-                    policy: { maxRoundTripMs: 500, maxAgeMs: 30_000, maxRelativeDriftPpm: 1_000, maxMonotonicErrorMs: 2 },
-                    nowMonotonicMs
+                    policy: { maxUncertaintyMs: 2_000, maxRelativeDriftPpm: 1_000, maxMonotonicErrorMs: 2 },
+                    nowMonotonicMs,
+                    unmeasuredElapsedMs: 0
                 }).right!;
             const sentAt = 5_000;
             const measuredTransitMs = 155;
-            const expiresAt = readClock(sentAt).earliestEpochMs + attempts[0].options!.ttlMs!;
+            const expiresAt = readClock(sentAt).latestEpochMs + attempts[0].options!.ttlMs!;
             expect(expiresAt).toBeGreaterThan(readClock(sentAt + measuredTransitMs).latestEpochMs);
             transport.stop();
         }
