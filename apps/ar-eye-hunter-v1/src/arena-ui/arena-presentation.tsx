@@ -19,6 +19,7 @@ import type { ModelQuality } from '../../../../packages/game-assets/model-qualit
 import type { ArenaConnection } from '../game/arena-runtime/arena-connection-contracts.ts';
 import { BabylonArena } from '../game/babylon-arena.tsx';
 import { colorForId } from '../game/color.ts';
+import { toRejoiningArenaLink } from '../game/squad-link.ts';
 import { SquadLinkChip } from './squad-link-chip.tsx';
 import { toDirectorLabel, toMatchLabel } from './to-arena-labels.ts';
 
@@ -44,6 +45,8 @@ interface ArenaPresentation {
 export interface ArenaPresentationProps {
     readonly arena: ArenaConnection;
     readonly presentation: ArenaPresentation;
+    /** The arena runs on while its socket reconnects for long; the page only says so. */
+    readonly reconnecting: boolean;
 }
 interface ArenaSceneProps extends ArenaPresentationProps {
     readonly diagnosticsAttributes: Readonly<Record<string, string>>;
@@ -84,17 +87,45 @@ export function useArenaPresentation(arena: ArenaConnection, nowMs: () => number
     };
 }
 
-export function ArenaScene({ arena, presentation, diagnosticsAttributes }: ArenaSceneProps) {
+export function ArenaScene({ arena, presentation, reconnecting, diagnosticsAttributes }: ArenaSceneProps) {
+    const roomReady = isArenaRoomReady(arena);
+    return (
+        <>
+            <ArenaCanvas
+                arena={arena}
+                presentation={presentation}
+                roomReady={roomReady}
+                diagnosticsAttributes={diagnosticsAttributes}
+            />
+            {reconnecting && roomReady && (
+                <div className="arena-blocker">
+                    <div className="arena-blocker__panel">Reconnecting...</div>
+                </div>
+            )}
+        </>
+    );
+}
+
+function isArenaRoomReady({ connectionState, roomId, tournament }: ArenaConnection): boolean {
+    return connectionState === 'connected' && Boolean(roomId) && tournament.mode !== 'loading' &&
+        (tournament.mode !== 'tournament' || tournament.snapshot?.state != null);
+}
+
+interface ArenaCanvasProps extends Omit<ArenaSceneProps, 'reconnecting'> {
+    readonly roomReady: boolean;
+}
+
+function ArenaCanvas({ arena, presentation, roomReady, diagnosticsAttributes }: ArenaCanvasProps) {
     return (
         <BabylonArena
             modelQuality={presentation.quality}
-            localSessionId={arena.tournament.mode === 'tournament' ? arena.session?.clientId : arena.session?.sessionId}
+            localSessionId={arena.tournament.mode === 'tournament'
+                ? arena.session?.clientId
+                : arena.session?.sessionId}
             localUsername={arena.session?.username ?? 'hunter'}
             localColor={presentation.localColor}
             roomId={arena.roomId}
-            roomReady={arena.connectionState === 'connected' && Boolean(arena.roomId) &&
-                arena.tournament.mode !== 'loading' &&
-                (arena.tournament.mode !== 'tournament' || arena.tournament.snapshot?.state != null)}
+            roomReady={roomReady}
             rejoining={arena.connectionState === 'rejoining'}
             networkEnabled={arena.networkEnabled && arena.tournament.mode !== 'loading'}
             tournament={arena.tournament.snapshot
@@ -139,7 +170,7 @@ export function ArenaScene({ arena, presentation, diagnosticsAttributes }: Arena
 }
 
 export function ArenaHud(
-    { arena, presentation, diagnosticsOpen, onToggleDiagnostics, onOpenDiagnostics }: ArenaHudProps
+    { arena, presentation, reconnecting, diagnosticsOpen, onToggleDiagnostics, onOpenDiagnostics }: ArenaHudProps
 ) {
     const [linkDetailsOpen, setLinkDetailsOpen] = useState(false);
     const currentRoom = arena.rooms.find((room) => room.roomId === arena.roomId);
@@ -164,7 +195,7 @@ export function ArenaHud(
                     </div>
                 ))}
                 <SquadLinkChip
-                    linkState={arena.linkState}
+                    linkState={reconnecting ? toRejoiningArenaLink(arena.linkState.playerCount) : arena.linkState}
                     open={linkDetailsOpen}
                     onToggle={() => setLinkDetailsOpen((open) => !open)}
                     onOpenDiagnostics={() => {

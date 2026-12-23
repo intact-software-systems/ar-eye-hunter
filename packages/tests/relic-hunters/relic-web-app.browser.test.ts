@@ -9,6 +9,7 @@ import {
     beforeEach,
     expect,
     it,
+    onTestFinished,
     vi
 } from 'vitest';
 
@@ -37,6 +38,7 @@ import {
     type PageReloadAtSafePoint
 } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import { createRallarDataFacade, type RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
+import type { RallarWsFacade } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type { RallarRoomState } from '@shared-web/browser/rallar.ts';
 import type { RallarAuthFacade } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import {
@@ -62,6 +64,7 @@ import '../setup-browser-indexeddb.ts';
 import App from '../../../apps/relic-hunters-v1/src/app.tsx';
 import { computePartyCoordination } from '../../../apps/relic-hunters-v1/src/game/hud/relic-party.tsx';
 import type { RelicSceneProps } from '../../../apps/relic-hunters-v1/src/game/relic-scene.tsx';
+import { SwitchableWsStatus, WS_STATUS } from '../shared-react/disconnection/switchable-ws-status.ts';
 import { createBrowserTestStorage } from '../shared-test/browser-test-storage.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import {
@@ -116,6 +119,7 @@ type PlanningRequestAnswer = (
 
 const rallarMock = vi.hoisted(() => ({
     dataOpen: vi.fn<RallarDataFacade['open']>(),
+    onWsStatus: vi.fn<RallarWsFacade['onStatus']>(() => () => undefined),
     session: undefined as AuthSession | undefined,
     roomState: undefined as RallarRoomState | undefined,
     wsMessageHandler: undefined as ((message: MockWsMessage) => void) | undefined,
@@ -165,7 +169,7 @@ vi.mock('@shared-web/browser/rallar.ts', () => ({
         },
         session: () => rallarMock.session,
         people: { onChange: () => () => undefined },
-        ws: { onLifecycle: () => () => undefined },
+        ws: { onLifecycle: () => () => undefined, onStatus: rallarMock.onWsStatus },
         // Absent unless a test sets it: commands then take the REST fallback these tests read.
         serverPeerId: () => rallarMock.serverPeerId,
         start: async () => {
@@ -319,6 +323,39 @@ afterEach(() => {
     container.remove();
     clearSession();
     vi.unstubAllGlobals();
+});
+
+it.each([
+    { where: 'in an expedition returns to it', inRoom: true },
+    { where: 'in no room stays as it was', inRoom: false }
+])('shows once its socket was closed for 7 s that a page $where', async ({ inRoom }) => {
+    const ws = new SwitchableWsStatus(WS_STATUS.open);
+    rallarMock.onWsStatus.mockImplementation(ws.onStatus);
+    writeSession(session());
+    if (!inRoom) {
+        rallarMock.roomState = { ...roomState(1), currentRoom: undefined, currentRoomId: undefined, currentRoomRef: undefined };
+    }
+    stubSnapshotFetchSequence(snapshotWithPlayers(1, 'planning'));
+    await renderApp();
+    await waitFor(() => (sceneMoveButton() !== undefined) === inRoom);
+    await flushBrowserEffects();
+    const connected = readPhaseText();
+    const controls = readControls();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+        vi.useRealTimers();
+    });
+
+    act(() => ws.publish(WS_STATUS.dropped));
+    act(() => void vi.advanceTimersByTime(6_999));
+    expect(readPhaseText()).toBe(connected);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(readPhaseText()).toBe(inRoom ? 'Returning to your expedition' : connected);
+    expect(readControls()).toEqual(controls);
+    expect(sceneMoveButton() !== undefined).toBe(inRoom);
+
+    act(() => ws.publish(WS_STATUS.open));
+    expect(readPhaseText()).toBe(connected);
 });
 
 it('asks players whether to restart when online room members no longer match the expedition roster', async () => {
@@ -917,6 +954,14 @@ async function renderApp(
     await act(async () => {
         root?.render(createElement(App, { pageReload }));
     });
+}
+
+function readPhaseText(): string | null | undefined {
+    return container.querySelector('.brand p')?.textContent;
+}
+
+function readControls(): readonly { readonly label: string | null; readonly disabled: boolean; }[] {
+    return [...container.querySelectorAll('button')].map(({ textContent, disabled }) => ({ label: textContent, disabled }));
 }
 
 function atmosphereButtons(): HTMLButtonElement[] {

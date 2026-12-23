@@ -5,7 +5,7 @@ import { computeRateLimitRetryDelayMs } from '../../api/compute-rate-limit-retry
 import { ApiHttpError } from '../../api/http-error.ts';
 import { BrowserActivity } from '../../browser-activity.ts';
 import type { RallarWsFacade } from '../../rallar-realtime-facade.ts';
-import { SERVER_CLOCK_ENDED_REASON_PREFIX } from '../../session/rallar-lifecycle-coordinator.ts';
+import { isLostConnectionEnd } from '../../session/is-lost-connection-end.ts';
 
 /** The waits before each attempt, longer where a rate limit states it; a page just shown can be ahead of its network. */
 const ATTEMPT_DELAYS_MS = [0, 500, 1_000, 2_000, 4_000, 8_000] as const;
@@ -44,8 +44,9 @@ interface RejoinWait {
 }
 
 /**
- * The way back of a page the platform disconnected because it was hidden, frozen or offline for too long. It never acts
- * on `connection-replaced`, or two visible tabs would take the connection from each other in turns.
+ * The way back of a page the platform disconnected because it was hidden, frozen or offline for too long, or because it
+ * gave up reconnecting its socket. It never acts on `connection-replaced`, or two visible tabs would take the connection
+ * from each other in turns.
  */
 export function startRejoinAfterSuspension(input: RejoinAfterSuspensionInput): RejoinAfterSuspension {
     const activity = new BrowserActivity();
@@ -61,7 +62,7 @@ export function startRejoinAfterSuspension(input: RejoinAfterSuspensionInput): R
         if (event.kind !== 'disconnected') {
             return;
         }
-        if (event.reason?.startsWith(SERVER_CLOCK_ENDED_REASON_PREFIX)) {
+        if (isLostConnectionEnd(event)) {
             restart();
         }
         else {

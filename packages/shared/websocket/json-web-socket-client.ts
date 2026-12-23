@@ -11,6 +11,8 @@ export interface WebSocketClientCallbacks {
     onOpen?: (ev: Event) => void;
     onError?: (ev: Event) => void;
     onClose?: (ev: CloseEvent) => void;
+    /** The client's owner gave up reconnecting; nothing tries again. */
+    onReconnectExhausted?: () => void;
 }
 
 export interface OnWebSocketMessageCallback {
@@ -182,6 +184,10 @@ export class JsonWebSocketClient {
                 this.ws = undefined;
             }
         });
+    }
+
+    notifyReconnectExhausted(): void {
+        this.notifyLifecycle((callback) => callback.onReconnectExhausted?.());
     }
 
     private notifyLifecycle(deliver: (callback: WebSocketClientCallbacks) => void): void {

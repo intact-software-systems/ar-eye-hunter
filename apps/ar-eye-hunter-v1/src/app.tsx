@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 
 import { TabDisconnectionNotice } from '@shared-react/disconnection/tab-disconnection-notice.tsx';
+import { useLongReconnect } from '@shared-react/disconnection/use-long-reconnect.ts';
 import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-reload-at-safe-point.ts';
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { ArenaOperations } from './arena-ui/arena-operations.tsx';
 import {
@@ -27,6 +29,8 @@ interface AppProps {
 
 export default function App({ pageReload }: AppProps) {
     const arena = useRallarArena();
+    const longReconnect = useLongReconnect(rallar.ws);
+    const reconnecting = longReconnect && arena.connectionState === 'connected' && arena.roomId !== undefined;
     const presentation = useArenaPresentation(arena, Date.now);
     const [returnedFrom, writeReturnedFrom] = useReturnedArenaOutcome(pageReload.wasOpenedBySignal());
     const outcome = resolveShownArenaOutcome(presentation.winnerMatch, arena, returnedFrom);
@@ -41,7 +45,14 @@ export default function App({ pageReload }: AppProps) {
     return (
         <main className="app-root" data-operations={operationsOpen ? 'open' : 'closed'} {...diagnosticsAttributes}>
             {showScene
-                ? <ArenaScene arena={arena} presentation={presentation} diagnosticsAttributes={diagnosticsAttributes} />
+                ? (
+                    <ArenaScene
+                        arena={arena}
+                        presentation={presentation}
+                        reconnecting={reconnecting}
+                        diagnosticsAttributes={diagnosticsAttributes}
+                    />
+                )
                 : (
                     <div className="arena-blocker">
                         <div className="arena-blocker__panel">Close Ops to preview the arena.</div>
@@ -50,6 +61,7 @@ export default function App({ pageReload }: AppProps) {
             <ArenaHud
                 arena={arena}
                 presentation={presentation}
+                reconnecting={reconnecting}
                 diagnosticsOpen={diagnosticsOpen}
                 onToggleDiagnostics={() => setDiagnosticsOpen((open) => !open)}
                 onOpenDiagnostics={() => setDiagnosticsOpen(true)}

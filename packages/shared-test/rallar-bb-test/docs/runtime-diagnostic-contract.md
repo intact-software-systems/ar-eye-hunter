@@ -99,10 +99,11 @@ turn arbitrary console output into test evidence.
 ## WS Lifecycle Diagnostics
 
 `rallar.browser.ws.lifecycle` carries one public WS lifecycle event per emission. A `disconnected` event's `reason`
-says why the connection ended: `rallar-disconnect` for the session's own disconnect, and
+says why the connection ended: `rallar-disconnect` for the session's own disconnect, `connection-replaced` when another
+page of the session took the connection, `reconnect-exhausted` when the page gave up reconnecting its socket, and
 `server-clock-ended: <cause>` when the connection's server clock ended it outside any command, with the clock's own
 reason (`Browser page suspension invalidated its server clock.`, `Remote clock observation has expired.` and the
-like). A page that leaves its room with no command and no auth end therefore names the clock as the cause.
+like). A page that leaves its room with no command and no auth end therefore names its cause.
 
 ## Page Reload Diagnostics
 

@@ -109,9 +109,9 @@ export function registerBrowserTransportLifecycle(
 
 /**
  * A connect another page of the session replaced can no longer hear how its open sends end, so each handle ends
- * `unobservable` at once, before `rallar.ws.onLifecycle` delivers `disconnected`. A disconnect and a lost server clock
- * leave the handles as they are. Each connect watches the RTC sends with a WS fallback a reload resumed (P4), once its
- * page owns the session's durable work.
+ * `unobservable` at once, before `rallar.ws.onLifecycle` delivers `disconnected`. Every other end leaves the handles as
+ * they are. Each connect watches the RTC sends with a WS fallback a reload resumed (P4), once its page owns the
+ * session's durable work.
  */
 export function registerBrowserDeliveryLifecycle(input: RegisterBrowserDeliveryLifecycleInput): void {
     input.lifecycle.register({
