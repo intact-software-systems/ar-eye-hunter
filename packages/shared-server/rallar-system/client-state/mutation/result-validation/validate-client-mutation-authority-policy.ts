@@ -13,7 +13,7 @@ import type {
 
 export function validateClientMutationAuthorityPolicy(
     command: ClientMutationCommand,
-    read: ClientMutationRead
+    read: Pick<ClientMutationRead, 'authoritySession'>
 ): readonly ClientMutationValidationIssue[] {
     const authority = command.authority;
     if (authority.kind === 'system') {
@@ -115,7 +115,7 @@ function validateIssuedClientMutationAuthoritySession(
 
 function validateSystemClientMutationAuthority(
     command: ClientMutationCommand,
-    read: ClientMutationRead,
+    read: Pick<ClientMutationRead, 'authoritySession'>,
     authority: ClientMutationSystemAuthority
 ): readonly ClientMutationValidationIssue[] {
     const issues: ClientMutationValidationIssue[] = [];

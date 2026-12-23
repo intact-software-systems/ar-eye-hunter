@@ -192,12 +192,12 @@ async function commitClientSnapshot(sql: PSqlSql, recipient: SnapshotRecipient):
         trace: createPostgresAppInboxWorkerTrace()
     });
     await runtime.authSessions.putSession(authSession);
-    const ticketDigest = await putAuthorisedWsTestTicket(runtime.authSessions, authSession);
+    const presentedTicket = await putAuthorisedWsTestTicket(runtime.authSessions, { session: authSession, generationVersion: 1 });
     const result = await runtime.runUntilCompletion(() =>
         runtime.client.writeAuthorisedWsClientConnect({
             authSession,
             generationId: 'generation',
-            ticketDigest,
+            ...presentedTicket,
             holderId: TEST_WS_CONNECTION_HOLDER_ID,
             traceId: 'trace-client-snapshot-cluster-bridge',
             input: {
@@ -223,23 +223,26 @@ function registerRecipientConnection(socket: JsonWebSocketServer, recipient: Sna
         new ConnectionContext({ id: recipient.sessionId, socket: native, generationId: 'generation', generationStartedAtEpochMs: recipient.now })
     );
     rememberAuthorisedWsConnection(recipient.sessionId, 'generation', {
-        authSession: {
-            clientId: recipient.sessionId,
-            username: recipient.sessionId,
-            sessionId: recipient.sessionId,
-            issuedAtEpochMs: recipient.now - 1_000,
+        connection: {
+            authSession: {
+                clientId: recipient.sessionId,
+                username: recipient.sessionId,
+                sessionId: recipient.sessionId,
+                issuedAtEpochMs: recipient.now - 1_000,
+                expiresAtEpochMs: recipient.now + 60_000
+            },
+            generationId: 'generation',
+            generationStartedAtEpochMs: recipient.now,
+            scope: recipient.scope,
+            principalId: recipient.sessionId,
+            clientInstanceId: 'browser',
+            displayName: recipient.sessionId,
+            userAgent: null,
+            platform: 'web',
+            capabilities: [],
             expiresAtEpochMs: recipient.now + 60_000
         },
-        generationId: 'generation',
-        generationStartedAtEpochMs: recipient.now,
-        scope: recipient.scope,
-        principalId: recipient.sessionId,
-        clientInstanceId: 'browser',
-        displayName: recipient.sessionId,
-        userAgent: null,
-        platform: 'web',
-        capabilities: [],
-        expiresAtEpochMs: recipient.now + 60_000
+        generationVersion: 1
     });
 }
 

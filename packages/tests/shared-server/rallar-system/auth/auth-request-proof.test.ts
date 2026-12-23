@@ -72,14 +72,16 @@ it('keeps same-user sessions independent when one session logs out', async () =>
         clientId: sessionA.clientId,
         sessionId: sessionA.sessionId,
         issuedAtEpochMs: 1_100,
-        expiresAtEpochMs
+        expiresAtEpochMs,
+        generationVersion: 1
     });
     await repository.putWebSocketTicket({
         ticket: 'ticket-b-after-logout',
         clientId: sessionB.clientId,
         sessionId: sessionB.sessionId,
         issuedAtEpochMs: 1_101,
-        expiresAtEpochMs
+        expiresAtEpochMs,
+        generationVersion: 2
     });
 
     await repository.deleteSession(sessionA);

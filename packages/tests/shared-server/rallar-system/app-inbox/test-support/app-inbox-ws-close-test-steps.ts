@@ -43,6 +43,23 @@ export async function enqueueClientClose(
     });
 }
 
+/** What the upgrade route enqueues for a connect whose outcome it never saw. */
+export async function enqueueConnectAbandon(
+    harness: Pick<AppInboxWsCloseHarness, 'client' | 'presentedTicketOf'>,
+    facts: AuthorisedWsCloseFacts
+): Promise<ResourceEntry> {
+    return await harness.client.enqueueAuthorisedWsClientConnectAbandon({
+        connection: toAuthorisedWsClientConnection({
+            authSession: facts.authSession,
+            generationId: facts.generationId,
+            input: facts.input
+        }),
+        ...harness.presentedTicketOf(facts.generationId),
+        disconnectedAtEpochMs: facts.disconnectedAtEpochMs,
+        reason: 'websocket-connect-failed'
+    });
+}
+
 export async function enqueueGroupClose(
     service: GroupStateInboxService,
     facts: AuthorisedWsCloseFacts

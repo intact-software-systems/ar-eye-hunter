@@ -24,7 +24,7 @@ describe('AppInbox fake materialization ownership', () => {
         const entry = await queue.writeMaterializedIfAbsentOrReplaceExpired(placeholder(), async () => {
             throw new Error('An active row must not require materialization');
         });
-        expect(entry).toEqual(existing);
+        expect(entry).toEqual({ ...existing, db: { id: '1' } });
     });
 
     it('cleans up a rejected materialization so the same key can be retried', async () => {

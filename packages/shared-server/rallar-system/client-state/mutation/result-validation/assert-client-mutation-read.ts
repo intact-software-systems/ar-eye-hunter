@@ -24,31 +24,29 @@ import { assertClientExpiredSessionAuthority } from '../assert-client-expired-se
 import type { ClientMutationCommand, ClientMutationRead } from '../client-mutation-contracts.ts';
 import { resolveClientMutationAudienceReadScope } from '../resolve-client-mutation-audience-read-scope.ts';
 
+const CLIENT_MUTATION_READ_KEYS: readonly string[] = [
+    'authoritySession',
+    'idempotency',
+    'principal',
+    'instance',
+    'session',
+    'expiredSessionEntry',
+    'snapshot',
+    'receiptEvent',
+    'partyMemberView',
+    'friendsPresence',
+    'viewWatchCleanup',
+    'audienceObservedAtEpochMs',
+    'audienceGroupMemberships',
+    'audienceCoMemberSessions'
+];
+
 export function assertClientMutationRead(
     command: ClientMutationCommand,
     read: ClientMutationRead
 ): void {
     const root = decodeClientValidationRecord(read, 'Client mutation read');
-    requireExactKeys(
-        root,
-        [
-            'authoritySession',
-            'idempotency',
-            'principal',
-            'instance',
-            'session',
-            'expiredSessionEntry',
-            'snapshot',
-            'receiptEvent',
-            'partyMemberView',
-            'friendsPresence',
-            'viewWatchCleanup',
-            'audienceObservedAtEpochMs',
-            'audienceGroupMemberships',
-            'audienceCoMemberSessions'
-        ],
-        'Client mutation read'
-    );
+    requireExactKeys(root, CLIENT_MUTATION_READ_KEYS, 'Client mutation read');
     assertPartyMemberViewRead(command.aggregateRef, read.partyMemberView);
     assertFriendsPresenceRead(command.aggregateRef.principalId, read.friendsPresence);
     assertViewWatchSessionCleanup(command, read.viewWatchCleanup);

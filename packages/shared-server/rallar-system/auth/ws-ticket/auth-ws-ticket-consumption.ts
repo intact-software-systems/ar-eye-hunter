@@ -1,15 +1,24 @@
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
+import type { RuntimeStateEntry } from '../../../runtime-state/runtime-state-repository.ts';
 import type { AuthPersistenceOperation } from '../mutation/auth-mutation-contracts.ts';
 import { writeAuthPersistenceOperation } from '../mutation/write-auth-mutation.ts';
 import { WS_AUTH_TICKETS_NAMESPACE } from '../persistence/auth-storage-keys.ts';
 import type { PersistedAuthSession } from '../persistence/persisted-auth-session.ts';
 import type { PersistedWebSocketTicket } from '../persistence/persisted-auth-ticket.ts';
 
-/** The ticket an upgrade presented and the session the route read for it, captured when the connect was enqueued. */
-export interface AuthWsTicketConsumptionClaim {
+/**
+ * One issue of a ticket. A repeated issue request stores the same digest again once its finished row expired, so the
+ * issue time the upgrade route read tells the ticket it was presented from the one that replaced it.
+ */
+export interface PresentedWsTicket {
     readonly ticketDigest: string;
+    readonly ticketIssuedAtEpochMs: number;
+}
+
+/** The ticket an upgrade presented and the session the route read for it, captured when the connect was enqueued. */
+export interface AuthWsTicketConsumptionClaim extends PresentedWsTicket {
     readonly clientId: string;
     readonly sessionId: string;
     readonly sessionIssuedAtEpochMs: number;
@@ -25,6 +34,7 @@ export interface AuthWsTicketConsumptionRead {
 export type AuthWsTicketConsumptionIssue =
     | 'ticket-missing'
     | 'ticket-expired'
+    | 'ticket-issued-again'
     | 'ticket-session-differs'
     | 'session-missing'
     | 'session-differs'
@@ -44,6 +54,9 @@ export function validateAuthWsTicketConsumption(
     }
     else if (ticket.expiresAtEpochMs <= claim.capturedAtEpochMs) {
         issues.push('ticket-expired');
+    }
+    if (ticket !== undefined && !isPresentedWsTicket(ticket, claim)) {
+        issues.push('ticket-issued-again');
     }
     if (ticket !== undefined && (ticket.sessionId !== claim.sessionId || ticket.clientId !== claim.clientId)) {
         issues.push('ticket-session-differs');
@@ -66,19 +79,26 @@ export function validateAuthWsTicketConsumption(
     return issues;
 }
 
-export function computeAuthWsTicketConsumption(read: AuthWsTicketConsumptionRead): AuthWsTicketConsumption {
-    if (read.ticket === null) {
-        throw new TypeError('WebSocket ticket consumption requires the read ticket');
-    }
+/** Whether the row stored under the presented digest still is that ticket: the identity a connect and its abandon share. */
+export function isPresentedWsTicket(stored: PersistedWebSocketTicket, presented: PresentedWsTicket): boolean {
+    return stored.issuedAtEpochMs === presented.ticketIssuedAtEpochMs;
+}
+
+export function computeAuthWsTicketConsumption(
+    storedTicket: Pick<RuntimeStateEntry, 'key' | 'revision'>
+): AuthWsTicketConsumption {
     return {
         kind: 'delete',
         namespace: WS_AUTH_TICKETS_NAMESPACE,
-        key: read.ticket.entry.key,
-        expectedRevision: read.ticket.entry.revision
+        key: storedTicket.key,
+        expectedRevision: storedTicket.revision
     };
 }
 
-/** The connect's first guard: a ticket consumed or replaced since the read is a write conflict, never a second use. */
+/**
+ * The first guard of a connect and of the abandon that ends an uncommitted one: a ticket consumed since the read is a
+ * write conflict, so exactly one of the two spends it.
+ */
 export async function writeAuthWsTicketConsumption(
     transaction: PSqlSql,
     consumption: AuthWsTicketConsumption

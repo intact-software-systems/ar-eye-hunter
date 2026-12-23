@@ -114,6 +114,7 @@ export function validFacts(): ClientMutationFacts {
         eventId: 'event-1',
         commandHash: `sha256:${'a'.repeat(64)}`,
         attemptCount: 1,
+        inboxRowNumber: 1,
         expireAtEpochMs: 10_000,
         disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
     };

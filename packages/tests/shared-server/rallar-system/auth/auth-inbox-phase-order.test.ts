@@ -57,7 +57,7 @@ describe('auth inbox mutation phase order', () => {
             expiredBySessionEntry: null
         };
         const command = (
-            await readAuthMutationAttempt(intent, 'trace-auth-inbox-phase-order', {
+            await readAuthMutationAttempt(intent, { traceId: 'trace-auth-inbox-phase-order', inboxRowNumber: 1 }, {
                 credentialIssuer: createCredentialIssuer([]),
                 mutationService: {
                     serviceId: 'auth-service',
@@ -328,7 +328,8 @@ function createContext(
             expiryTs: Temporal.Instant.from('2026-08-07T13:00:00Z')
         },
         status: EntityStatus.RESERVED,
-        dequeueAudit: { attempts: 1 }
+        dequeueAudit: { attempts: 1 },
+        db: { id: '1' }
     };
     return {
         enqueue,

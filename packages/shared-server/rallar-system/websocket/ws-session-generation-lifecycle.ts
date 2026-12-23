@@ -9,14 +9,12 @@ import {
     computeWsSessionConnectGuard,
     computeWsSessionGenerationClosed,
     decodeWsSessionCloseHighWaterState,
-    isWsSessionGenerationClosed,
     isWsSessionGenerationRecordedClosed,
     isWsSessionObservedAtClosed,
     toWsSessionLifecycleKey,
     WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
     type WsSessionCloseHighWaterState,
     type WsSessionGenerationCloseFacts,
-    type WsSessionGenerationFacts,
     type WsSessionGenerationGuardFacts,
     type WsSessionGenerationLifecycleComputed,
     type WsSessionGenerationLifecycleRead,
@@ -26,10 +24,6 @@ import {
 
 export interface WsSessionGenerationLifecycleService {
     read(identity: WsSessionHighWaterIdentity): Promise<WsSessionGenerationLifecycleRead>;
-    isGenerationClosed(
-        facts: WsSessionGenerationFacts,
-        read: WsSessionGenerationLifecycleRead
-    ): boolean;
     isObservedAtClosed(
         observation: WsSessionObservation,
         read: WsSessionGenerationLifecycleRead
@@ -58,7 +52,6 @@ export function createWsSessionGenerationLifecycleService(
                 identity,
                 await repository.findEntry(WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE, toWsSessionLifecycleKey(identity))
             ),
-        isGenerationClosed: isWsSessionGenerationClosed,
         isObservedAtClosed: isWsSessionObservedAtClosed,
         isGenerationRecordedClosed: isWsSessionGenerationRecordedClosed,
         computeClosed: computeWsSessionGenerationClosed,
@@ -102,7 +95,7 @@ async function writeWsSessionCloseHighWater(
 }
 
 /** The close high-water row of a session, expired or not, as the generation lifecycle reads it. */
-export function toWsSessionGenerationLifecycleRead(
+function toWsSessionGenerationLifecycleRead(
     identity: WsSessionHighWaterIdentity,
     entry: RuntimeStateEntry | undefined
 ): WsSessionGenerationLifecycleRead {

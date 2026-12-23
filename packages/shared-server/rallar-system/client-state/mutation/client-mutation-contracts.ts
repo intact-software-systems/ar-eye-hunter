@@ -30,10 +30,6 @@ import type { PrincipalAudienceSessions } from '../../state-sync/state-sync-prin
 import type { ViewWatchSessionCleanupRead } from '../../view-watch/view-watch-session-cleanup.ts';
 import type { GuardedViewPublication } from '../../websocket/outbox/guarded-view-publication.ts';
 import type {
-    WsSessionGenerationLifecycleRead,
-    WsSessionHighWaterIdentity
-} from '../../websocket/ws-session-generation-computation.ts';
-import type {
     WsConnectionHolderRecordEntry,
     WsConnectionHolderRecordRef
 } from '../connection-holder/ws-connection-holder-record.ts';
@@ -250,17 +246,15 @@ export type ClientMutationRead = Readonly<{
 export type ClientAuthorisedWsConnectReadInput = Readonly<{
     command: ClientMutationCommand;
     ticketClaim: AuthWsTicketConsumptionClaim;
-    lifecycle: WsSessionHighWaterIdentity;
     holder: WsConnectionHolderRecordRef;
 }>;
 
 /**
- * An authorised WebSocket connect's ticket, close high-water, holder record and mutation rows, read by one point
- * statement. The holder record is the live one under the command's holder, or null.
+ * An authorised WebSocket connect's ticket, holder record and mutation rows, read by one point statement. The holder
+ * record is the live one under the command's holder, or null.
  */
 export type ClientAuthorisedWsConnectRead = Readonly<{
     ticket: AuthWsTicketConsumptionRead;
-    lifecycle: WsSessionGenerationLifecycleRead;
     holder: WsConnectionHolderRecordEntry | null;
     mutation: ClientMutationRead;
 }>;
@@ -272,6 +266,11 @@ export type ClientMutationFacts = Readonly<{
     eventId: string;
     commandHash: string;
     attemptCount: number;
+    /**
+     * The row number the inbox gave this command's row: greater for a command enqueued later, on every API process.
+     * An HTTP connect takes it as its generation's version.
+     */
+    inboxRowNumber: number;
     /**
      * When the command's idempotency record and the outbox rows it derives expire: its ingress plus
      * `finishedRetentionMs` (the contract on `MIN_APP_INBOX_FINISHED_RETENTION_MS`).
