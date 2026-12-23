@@ -11543,14 +11543,20 @@ Card G, a dead tab's message, asked on its own after the six:
 - Decision, the maintainer, 2026-12-23: "Repair both ways (Recommended)".
 - Form in AR Eye Hunter and Relic Hunters: the weekly series and the seat alerts are ordinary imports of
   `packages/shared-react`, so they come with the page.
-- Accepted later parts of these two games, listed in the test: the model loaders of Babylon, which the scene asks for
-  itself and not a player's click, and the browser AI library, which loads only in a build that turns the browser AI on
-  and was not tested.
-- Not covered: Dropworks and Grumpy Town, until the deployment keeps older files, which is a pull request of its own.
+- Reason, as the question or the chosen option gives it: the page stops working at every deployment, "even in the middle
+  of a round"; with this answer "No page reloads by itself."
+- Accepted later parts of these two games, listed in the test:
+  - Babylon's model loaders, which come with the scene. In AR Eye Hunter the scene opens with the page, except when the
+    page was opened from a scheduled session's link: then it waits until the player closes Ops, signs in or enters a room.
+    A deployment in between leaves the robots and props out until a reload; the page does not go blank (3 of 3 runs, and
+    0 of 3 without a deployment). In Relic Hunters the scene opens with the expedition; the loaders kept their names
+    there, and joining and playing after a deployment worked, 3 of 3.
+  - The browser AI library, which loads only in a build that turns the browser AI on. Not tested.
+- Babylon also loads shader files of its own later. They kept their names when only the build id changed.
 - Rejected: an automatic reload. It could end a round, and it could repeat.
 - Code and tests: `packages/shared-react/session-series-panel.tsx`,
   `packages/shared-react/scheduled-booking-actions.tsx`; `packages/tests/repo/game-page-later-parts.test.ts` fails when
   one of the two games gets another later part.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer, relayed by the orchestrating session on 2026-12-23. The scripts that ran the figures
-  stood in a scratch tree and are not in the repository.
+  stood in a scratch tree and are not in the repository. #1320.

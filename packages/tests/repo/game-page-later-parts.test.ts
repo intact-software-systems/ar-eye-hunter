@@ -17,7 +17,7 @@ const pages = [
         acceptedLaterParts: [
             // Only when a build turns the browser AI on.
             'apps/ar-eye-hunter-v1/src/game/browser-ai/arena-webllm-provider.ts -> @mlc-ai/web-llm',
-            // As the scene opens with the page, not at a later click.
+            // With the scene. It opens with the page, except from a scheduled session's link (D1291).
             ...babylonModelLoading
         ]
     },
@@ -26,10 +26,11 @@ const pages = [
 
 /**
  * A deployment removes the script files of the build before it. An open page that asks for one of them later cannot load
- * it, and React then takes the whole page away, also in the middle of a round (D1291).
+ * it, and when React asked for it, the whole page goes blank, also in the middle of a round (D1291). Seen here are the
+ * plain and lazy imports of this repository's own files, not a path put together at run time or a package's own parts.
  */
 describe.each(pages)('$game after a deployment', ({ game, acceptedLaterParts }) => {
-    it('has loaded every part a player can still open', () => {
+    it('imports nothing later than the page except the accepted parts', () => {
         const { metafile } = buildSync({
             entryPoints: [`apps/${game}/src/main.tsx`],
             absWorkingDir: path.resolve(import.meta.dirname, '../../..'),
