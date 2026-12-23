@@ -76,7 +76,7 @@ describe('browser group authority retention', () => {
         configureApiClient({ apiBaseUrl: '' });
         vi.useFakeTimers();
         vi.setSystemTime(1_000);
-        initialiseBrowserCacheRepositories();
+        initialiseBrowserCacheRepositories(Date.now);
     });
 
     afterEach(() => {

@@ -7,6 +7,7 @@ import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager
 import {
     findAcceptedOverlayById,
     findPlannedOverlayById,
+    readableLayoutTransitionsCache,
     setCurrentAcceptedServerOverlayById,
     setCurrentPlannedServerOverlayById
 } from '@shared/repository/overlays-repository.ts';
@@ -17,12 +18,15 @@ const roomRef = {
     groupId: 'room-1'
 };
 
+/** Far from the device clock below, so a time read from the wrong clock shows. */
+const SERVER_NOW_EPOCH_MS = 500_000;
+
 describe('browser cache overlay retention', () => {
     beforeEach(async () => {
         await defaultRepositoryManager.clear();
         vi.useFakeTimers();
         vi.setSystemTime(1_000);
-        initialiseBrowserCacheRepositories();
+        initialiseBrowserCacheRepositories(() => SERVER_NOW_EPOCH_MS);
     });
 
     afterEach(() => {
@@ -38,6 +42,16 @@ describe('browser cache overlay retention', () => {
 
         expect(findAcceptedOverlayById(overlay.overlayId)).toEqual(overlay);
         expect(findPlannedOverlayById(overlay.overlayId)).toBeUndefined();
+    });
+
+    it('dates a replaced layout by the clock its overlap is judged by, not by the device clock', () => {
+        const replaced = createOverlay();
+        setCurrentAcceptedServerOverlayById(replaced.overlayId, replaced);
+        setCurrentAcceptedServerOverlayById(replaced.overlayId, { ...replaced, overlayVersion: 2, nextHopSessionIds: ['peer-b'] });
+
+        expect(readableLayoutTransitionsCache().read(replaced.overlayId)).toEqual([
+            expect.objectContaining({ replaced, replacedAtEpochMs: SERVER_NOW_EPOCH_MS })
+        ]);
     });
 });
 
