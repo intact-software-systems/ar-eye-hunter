@@ -141,6 +141,29 @@ describe('AR Eye play again together', () => {
         expect(later.revision).toBe(returned.revision);
     });
 
+    it('credits nothing to a player whose start values are still awaited when the arena holds them again', () => {
+        const held = { ...startWithout(['bob']), players: confirmedMatch().players };
+        expect(finishArenaMatchIfDue(held, 122_000).match?.results).toMatchObject([
+            { sessionId: 'alice', scoreDelta: 0 },
+            { sessionId: 'bob', scoreDelta: 0 }
+        ]);
+    });
+
+    it('ranks an absent player after the players present at the start on a tie, before and after their first pose', () => {
+        const started = startWithout(['alice']);
+        const returned = withPose(started, { sessionId: 'alice', seq: 1, score: 300, kills: 1, deaths: 0 });
+        for (const state of [started, returned]) {
+            expect(finishArenaMatchIfDue(state, 122_000).match?.results?.map((entry) => entry.sessionId)).toEqual(['bob', 'alice']);
+        }
+    });
+
+    it('leaves a completed match as it is when the awaited player returns after it', () => {
+        const completed = finishArenaMatchIfDue(startWithout(['bob']), 122_000);
+        const returned = withPose(completed, { sessionId: 'bob', seq: 1, score: 1_400, kills: 4, deaths: 3 });
+        expect(returned.match).toBe(completed.match);
+        expect(returned.revision).toBe(completed.revision);
+    });
+
     it('keeps a player who never sends a pose in the standings by name, and in the next preparation', () => {
         const completed = finishArenaMatchIfDue(startWithout(['bob']), 122_000);
         expect(completed.match?.results).toEqual([

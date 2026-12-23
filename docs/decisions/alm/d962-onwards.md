@@ -7956,7 +7956,20 @@ Card G, a dead tab's message, asked on its own after the six:
 - Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Fix it in its own PR
   (Recommended)".
 - Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: `startPreparedArenaMatch` in `packages/ar-eye-hunter/arena-rematch.ts`;
-  `packages/tests/ar-eye-hunter-v1/arena-rematch.test.ts`.
+- Amended 2026-12-22 by the coordinating session, under the maintainer's delegation: the player's
+  first pose in the match sets the score, kills and deaths they are measured from. They still begin
+  with zero points in the match. Until that pose the match marks them as awaiting it, and a player
+  who never sends one finishes with zero.
+- Reason for the amendment: a reloaded page counts from zero, but a page that left the arena without
+  reloading keeps its totals. With #1246 a hidden tab returns that way: in 2 of 2 browser runs a
+  guest who scored nothing was credited with 1,400 old points and the win. Points earned between the
+  start and the first accepted pose do not count.
+- Only a player the arena did not hold at the start carries the mark (`ArenaMatchAwaitedBaseline`). A
+  field on every entry would change the tournament match that `decodeTournamentArenaCheckpoint`
+  compares exactly with a stored one. A page of an earlier version ignores the mark and, as host,
+  measures such a player from zero.
+- Code and tests: `startPreparedArenaMatch` in `packages/ar-eye-hunter/arena-rematch.ts`,
+  `setAwaitedMatchBaseline` in `packages/ar-eye-hunter/arena-match.ts` and its call in
+  `upsertPlayerPose`; `packages/tests/ar-eye-hunter-v1/arena-rematch.test.ts`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
-  relayed by it.
+  relayed by it; the amendment, that session's message of the same day.

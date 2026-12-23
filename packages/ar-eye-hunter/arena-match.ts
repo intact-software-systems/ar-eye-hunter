@@ -160,10 +160,7 @@ function isArenaMatchDuration(value: number): value is ArenaMatchDurationMs {
     return value === 60_000 || value === 180_000 || value === 300_000;
 }
 
-/**
- * An active match that awaits the player's start values takes them from this first pose. The arena moves to a new
- * revision, so its director publishes the values and a later director prefers the arena that holds them.
- */
+/** The start values move the arena to a new revision, so a later director prefers the arena that holds them. */
 export function setAwaitedMatchBaseline(state: ArenaSimulationState, player: PlayerArenaState): ArenaSimulationState {
     const match = state.match;
     const awaited = match?.baseline[player.sessionId];
