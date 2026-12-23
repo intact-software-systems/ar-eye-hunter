@@ -1493,3 +1493,8 @@ and it has no status list.
   not on `main`: no reader in the repository, +0.7 KiB in each bundle. Their
   code and tests are on #1215 at `df1fa4f2ff` and `ba84154c61`. Reopens with
   D1129.
+- A Grumpy Town test waits at most one second:
+  `packages/tests/grumpy-town/open-guest-invitation-activation-failure.test.ts`
+  uses `vi.waitFor` with its default limit. It failed once in a whole unit run
+  while other suites used the machine, and passed 3 of 3 alone. Give it a limit
+  that a busy runner meets.
