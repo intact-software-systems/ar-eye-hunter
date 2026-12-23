@@ -173,7 +173,6 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
-        nowMs: Date.now,
         timers: createDefaultTimers(),
         // The page's own clock is the fake Date: `vi.setSystemTime` stands for a page too busy to run its timers,
         // and a faked `performance.now` would not see that time pass.

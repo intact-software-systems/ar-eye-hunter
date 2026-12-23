@@ -21,6 +21,7 @@ import {
     SimulatedNativeRtcPeerConnection
 } from './native-rtc-connection-fixture.ts';
 import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.ts';
+import { createAgreeingRtcSendClocks } from './webrtc/rtc-send-clocks-fixture.ts';
 
 let runtime: NativeRtcRuntime;
 const peers: QRtcPeerConnection[] = [];
@@ -42,6 +43,7 @@ describe('QRtcDataChannel', () => {
         const fixture = createNativeDataChannelFixture();
         const channel = new QRtcDataChannel(fixture.peerConnection, {
             faultPort: createPassThroughTransportFaultPort(),
+            clocks: createAgreeingRtcSendClocks(),
             peerId: 'peer-1',
             dataChannelName: 'room',
             flowControl: { overflow: 'queue' }
@@ -74,6 +76,7 @@ describe('QRtcDataChannel', () => {
         const fixture = createNativeDataChannelFixture();
         const channel = new QRtcDataChannel(fixture.peerConnection, {
             faultPort: createPassThroughTransportFaultPort(),
+            clocks: createAgreeingRtcSendClocks(),
             peerId: 'peer-1',
             dataChannelName: 'room',
             flowControl: { overflow: 'queue' }
@@ -110,6 +113,7 @@ describe('QRtcDataChannel', () => {
         const fixture = createNativeDataChannelFixture();
         const channel = new QRtcDataChannel(fixture.peerConnection, {
             faultPort: createPassThroughTransportFaultPort(),
+            clocks: createAgreeingRtcSendClocks(),
             peerId: 'peer-1',
             dataChannelName: 'room'
         });
@@ -152,7 +156,7 @@ describe('QRtcDataChannel', () => {
         const peerConnection = createNativeDataChannelFixture();
         const dataChannel = new QRtcDataChannel(
             peerConnection.peerConnection,
-            { faultPort: createPassThroughTransportFaultPort(), peerId: 'peer-1', dataChannelName: 'room' }
+            { faultPort: createPassThroughTransportFaultPort(), clocks: createAgreeingRtcSendClocks(), peerId: 'peer-1', dataChannelName: 'room' }
         );
         const lifecycle: string[] = [];
         const typedMessages: string[] = [];
@@ -226,7 +230,7 @@ describe('QRtcDataChannel', () => {
         const peerConnection = createNativeDataChannelFixture();
         const dataChannel = new QRtcDataChannel(
             peerConnection.peerConnection,
-            { faultPort: createPassThroughTransportFaultPort(), peerId: 'peer-1', dataChannelName: 'room' }
+            { faultPort: createPassThroughTransportFaultPort(), clocks: createAgreeingRtcSendClocks(), peerId: 'peer-1', dataChannelName: 'room' }
         );
         const opened: string[] = [];
 
@@ -263,11 +267,13 @@ describe('QRtcDataChannel', () => {
         const peerConnection = createNativeDataChannelFixture();
         const reliable = new QRtcDataChannel(peerConnection.peerConnection, {
             faultPort: createPassThroughTransportFaultPort(),
+            clocks: createAgreeingRtcSendClocks(),
             peerId: 'peer-1',
             dataChannelName: 'rtc-data-channel'
         });
         const realtime = new QRtcDataChannel(peerConnection.peerConnection, {
             faultPort: createPassThroughTransportFaultPort(),
+            clocks: createAgreeingRtcSendClocks(),
             peerId: 'peer-1',
             dataChannelName: 'rtc-realtime'
         });
@@ -284,7 +290,12 @@ describe('QRtcDataChannel', () => {
 
     it('does not reactivate a reset receiver until it connects again', async () => {
         const { peerConnection, native } = createNativeDataChannelFixture();
-        const channel = new QRtcDataChannel(peerConnection, { faultPort: createPassThroughTransportFaultPort(), peerId: 'peer-1', dataChannelName: 'room' });
+        const channel = new QRtcDataChannel(peerConnection, {
+            faultPort: createPassThroughTransportFaultPort(),
+            clocks: createAgreeingRtcSendClocks(),
+            peerId: 'peer-1',
+            dataChannelName: 'room'
+        });
         channel.connect(false);
         channel.reset();
         const ignored = await native.receiveDataChannel('room');
@@ -302,7 +313,12 @@ describe('QRtcDataChannel', () => {
 
     it('isolates rejected open observers and still completes other observers', async () => {
         const { peerConnection, native } = createNativeDataChannelFixture();
-        const channel = new QRtcDataChannel(peerConnection, { faultPort: createPassThroughTransportFaultPort(), peerId: 'peer-1', dataChannelName: 'room' });
+        const channel = new QRtcDataChannel(peerConnection, {
+            faultPort: createPassThroughTransportFaultPort(),
+            clocks: createAgreeingRtcSendClocks(),
+            peerId: 'peer-1',
+            dataChannelName: 'room'
+        });
         const observed: string[] = [];
         vi.spyOn(console, 'error').mockImplementation(() => {});
         channel.onRtcCallbacksDo('rejected', {
@@ -325,7 +341,7 @@ describe('QRtcDataChannel', () => {
         const peerConnection = createNativeDataChannelFixture();
         const dataChannel = new QRtcDataChannel(
             peerConnection.peerConnection,
-            { faultPort: createPassThroughTransportFaultPort(), peerId: 'peer-1', dataChannelName: 'room' }
+            { faultPort: createPassThroughTransportFaultPort(), clocks: createAgreeingRtcSendClocks(), peerId: 'peer-1', dataChannelName: 'room' }
         );
 
         dataChannel.connect(true);
@@ -344,6 +360,7 @@ describe('QRtcDataChannel', () => {
             const fixture = createNativeDataChannelFixture();
             const channel = new QRtcDataChannel(fixture.peerConnection, {
                 faultPort: createPassThroughTransportFaultPort(),
+                clocks: createAgreeingRtcSendClocks(),
                 peerId: 'peer-1',
                 dataChannelName: 'room'
             });
@@ -371,7 +388,7 @@ describe('QRtcDataChannel', () => {
             const peerConnection = createNativeDataChannelFixture();
             const dataChannel = new QRtcDataChannel(
                 peerConnection.peerConnection,
-                { faultPort: createPassThroughTransportFaultPort(), peerId: 'peer-1', dataChannelName: 'room' }
+                { faultPort: createPassThroughTransportFaultPort(), clocks: createAgreeingRtcSendClocks(), peerId: 'peer-1', dataChannelName: 'room' }
             );
 
             dataChannel.connect(true);
@@ -390,7 +407,7 @@ describe('QRtcDataChannel', () => {
         const peerConnection = createNativeDataChannelFixture();
         const dataChannel = new QRtcDataChannel(
             peerConnection.peerConnection,
-            { faultPort: createPassThroughTransportFaultPort(), peerId: 'peer-1', dataChannelName: 'room' }
+            { faultPort: createPassThroughTransportFaultPort(), clocks: createAgreeingRtcSendClocks(), peerId: 'peer-1', dataChannelName: 'room' }
         );
 
         dataChannel.connect(false);
@@ -410,7 +427,7 @@ describe('QRtcDataChannel', () => {
         const peerConnection = createNativeDataChannelFixture();
         const dataChannel = new QRtcDataChannel(
             peerConnection.peerConnection,
-            { faultPort: createPassThroughTransportFaultPort(), peerId: 'peer-1', dataChannelName: 'room' }
+            { faultPort: createPassThroughTransportFaultPort(), clocks: createAgreeingRtcSendClocks(), peerId: 'peer-1', dataChannelName: 'room' }
         );
         const lifecycle: string[] = [];
 
@@ -441,7 +458,7 @@ describe('QRtcDataChannel', () => {
         const peerConnection = createNativeDataChannelFixture();
         const dataChannel = new QRtcDataChannel(
             peerConnection.peerConnection,
-            { faultPort: createPassThroughTransportFaultPort(), peerId: 'peer-1', dataChannelName: 'room' }
+            { faultPort: createPassThroughTransportFaultPort(), clocks: createAgreeingRtcSendClocks(), peerId: 'peer-1', dataChannelName: 'room' }
         );
 
         dataChannel.connect(true);
@@ -462,7 +479,7 @@ describe('QRtcDataChannel', () => {
         const peerConnection = createNativeDataChannelFixture();
         const dataChannel = new QRtcDataChannel(
             peerConnection.peerConnection,
-            { faultPort: createPassThroughTransportFaultPort(), peerId: 'peer-1', dataChannelName: 'room' }
+            { faultPort: createPassThroughTransportFaultPort(), clocks: createAgreeingRtcSendClocks(), peerId: 'peer-1', dataChannelName: 'room' }
         );
 
         dataChannel.connect(true);
@@ -500,7 +517,7 @@ describe('QRtcDataChannel', () => {
         const peerConnection = createNativeDataChannelFixture();
         const dataChannel = new QRtcDataChannel(
             peerConnection.peerConnection,
-            { faultPort: createPassThroughTransportFaultPort(), peerId: 'peer-1', dataChannelName: 'room' }
+            { faultPort: createPassThroughTransportFaultPort(), clocks: createAgreeingRtcSendClocks(), peerId: 'peer-1', dataChannelName: 'room' }
         );
 
         dataChannel.connect(true);
@@ -532,6 +549,7 @@ describe('QRtcDataChannel', () => {
             peerConnection.peerConnection,
             {
                 faultPort: createPassThroughTransportFaultPort(),
+                clocks: createAgreeingRtcSendClocks(),
                 peerId: 'peer-1',
                 dataChannelName: 'realtime',
                 flowControl: {
@@ -581,6 +599,7 @@ describe('QRtcDataChannel', () => {
             peerConnection.peerConnection,
             {
                 faultPort: createPassThroughTransportFaultPort(),
+                clocks: createAgreeingRtcSendClocks(),
                 peerId: 'peer-1',
                 dataChannelName: 'realtime',
                 flowControl: {
@@ -628,7 +647,7 @@ describe('QRtcDataChannel', () => {
         const peerConnection = createNativeDataChannelFixture();
         const dataChannel = new QRtcDataChannel(
             peerConnection.peerConnection,
-            { faultPort: createPassThroughTransportFaultPort(), peerId: 'peer-1', dataChannelName: 'room' }
+            { faultPort: createPassThroughTransportFaultPort(), clocks: createAgreeingRtcSendClocks(), peerId: 'peer-1', dataChannelName: 'room' }
         );
 
         dataChannel.connect(false);
@@ -662,6 +681,7 @@ describe('QRtcDataChannel', () => {
             peerConnection.peerConnection,
             {
                 faultPort: createPassThroughTransportFaultPort(),
+                clocks: createAgreeingRtcSendClocks(),
                 peerId: 'peer-1',
                 dataChannelName: 'realtime',
                 dataChannelInit,
@@ -719,6 +739,7 @@ describe('QRtcDataChannel', () => {
             peerConnection.peerConnection,
             {
                 faultPort: createPassThroughTransportFaultPort(),
+                clocks: createAgreeingRtcSendClocks(),
                 peerId: 'peer-1',
                 dataChannelName: 'realtime',
                 flowControl: {
@@ -791,7 +812,7 @@ describe('QRtcDataChannel', () => {
         const peerConnection = createNativeDataChannelFixture();
         const dataChannel = new QRtcDataChannel(
             peerConnection.peerConnection,
-            { faultPort: createPassThroughTransportFaultPort(), peerId: 'peer-1', dataChannelName: 'room' }
+            { faultPort: createPassThroughTransportFaultPort(), clocks: createAgreeingRtcSendClocks(), peerId: 'peer-1', dataChannelName: 'room' }
         );
         const rawMessages: string[] = [];
 
@@ -820,6 +841,7 @@ describe('QRtcDataChannel', () => {
             peerConnection.peerConnection,
             {
                 faultPort: createPassThroughTransportFaultPort(),
+                clocks: createAgreeingRtcSendClocks(),
                 peerId: 'peer-1',
                 dataChannelName: 'realtime',
                 flowControl: {
@@ -867,6 +889,7 @@ describe('QRtcDataChannel', () => {
             peerConnection.peerConnection,
             {
                 faultPort: createPassThroughTransportFaultPort(),
+                clocks: createAgreeingRtcSendClocks(),
                 peerId: 'peer-1',
                 dataChannelName: 'realtime',
                 flowControl: {
@@ -917,6 +940,7 @@ describe('QRtcDataChannel', () => {
             peerConnection.peerConnection,
             {
                 faultPort: createPassThroughTransportFaultPort(),
+                clocks: createAgreeingRtcSendClocks(),
                 peerId: 'peer-1',
                 dataChannelName: 'realtime',
                 flowControl: {
@@ -971,6 +995,7 @@ describe('QRtcDataChannel', () => {
         });
         const channel = new QRtcDataChannel(fixture.peerConnection, {
             faultPort: faults,
+            clocks: createAgreeingRtcSendClocks(),
             peerId: 'peer-1',
             dataChannelName: 'room'
         });

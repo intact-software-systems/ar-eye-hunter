@@ -109,6 +109,8 @@ export namespace WebRtcConnectionService {
     export interface Dependencies extends QRtcPeerConnection.Dependencies {
         readonly faultPort: TransportFaultPort;
         readonly nowEpochMs: () => number;
+        /** The time its data channels judge a send's deadline by (`QRtcDataChannel.Clocks`). */
+        readonly readServerExpiryEpochMs: QRtcDataChannel.Clocks['readServerExpiryEpochMs'];
         /** Times the backed-off release of a setup whose offer failed (decision RTC2), on the clock of `nowEpochMs`. */
         readonly timers: Timers;
         /** Brings the transport's retained delivery of each held signal due now; answers the envelopes it brought due. */
@@ -1180,6 +1182,10 @@ export class WebRtcConnectionService {
                         peerId,
                         dataChannelName: lane.label,
                         faultPort: this.dependencies.faultPort,
+                        clocks: {
+                            readServerExpiryEpochMs: this.dependencies.readServerExpiryEpochMs,
+                            readDeviceEpochMs: this.dependencies.nowEpochMs
+                        },
                         dataChannelInit: lane.init,
                         binaryType: lane.binaryType,
                         flowControl: lane.flowControl

@@ -91,6 +91,7 @@ export async function runRtcDataChannelDrain(
     peerFixture.native.pendingChannels.push(dependencies.nativeChannel);
     const dataChannel = new QRtcDataChannel(peerFixture.peer, {
         faultPort: createPassThroughTransportFaultPort(),
+        clocks: { readServerExpiryEpochMs: () => Date.now(), readDeviceEpochMs: () => Date.now() },
         peerId: 'rtc-b02-peer',
         dataChannelName: 'realtime',
         flowControl: {
