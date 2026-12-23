@@ -322,8 +322,8 @@ Each section that is empty prints one line saying so.
 
 ### Recording a cause
 
-A failed `alm-full` job of the Release Gate is re-run only once its cause is recorded here; the
-`publishing-plan-progress` skill states that rule.
+A failed `alm-full` job of the Release Gate is re-run only once its cause is written down; the
+`publishing-plan-progress` skill states that rule, and by when the entry here follows.
 
 When a failure's root cause is known, add an entry to
 `packages/shared-test/rallar-bb-test/conformance/alm/ledger/alm-lane-flake-causes.json`. The file is
@@ -598,7 +598,7 @@ the lane builds the black-box page and serves that build (D1196).
 ## Reading a red
 
 Where the steps below say to re-run, a job of the Release Gate's `alm-full` lane also waits for its
-cause to be recorded ([Recording a cause](#recording-a-cause)).
+cause to be written down, as the `publishing-plan-progress` skill states.
 
 > **Classify before judging.** A run is `normal` only when its `regime` and its
 > `pageRegime.regime` are both `normal`, and `slow` when either is `slow` — `slow` takes precedence
