@@ -41,3 +41,40 @@ test('a lost creation response keeps the original host and tables visible before
     await expect(visitor.getByText(/started by Alex/)).toBeVisible();
     await visitor.close();
 });
+
+for (const state of ['cleared', 'replaced']) {
+    test(`Retry refuses a request ${state} by another tab`, async ({ page, context }) => {
+        const creation = '**/guest-events/requests/*';
+        const other = await context.newPage();
+        await page.route(creation, async (route) => {
+            const response = await route.fetch();
+            expect(response.ok()).toBe(true);
+            await route.abort();
+        }, { times: 1 });
+        await createGameNight(page);
+        await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+        await createGameNight(other);
+        await expect(other.getByRole('button', { name: 'Copy link' })).toBeVisible();
+        if (state === 'replaced') {
+            await other.getByRole('button', { name: 'Back to library' }).click();
+            await expect(other.getByRole('button', { name: 'Host Game Night' })).toBeVisible();
+            await other.route(creation, (route) => route.abort(), { times: 1 });
+            await createGameNight(other);
+            await expect(other.getByRole('button', { name: 'Retry' })).toBeVisible();
+        }
+
+        let sent = false;
+        await page.route(creation, (route) => {
+            sent = true;
+            return route.continue();
+        });
+        await page.getByRole('button', { name: 'Retry' }).click();
+        await expect.poll(async () => sent || await page.getByText(/no longer pending/).isVisible()).toBe(true);
+        expect(sent).toBe(false);
+        await expect(page.getByRole('button', { name: 'Retry' })).toBeHidden();
+        if (state === 'replaced') {
+            await other.getByRole('button', { name: 'Retry' }).click();
+            await expect(other.getByRole('button', { name: 'Copy link' })).toBeVisible();
+        }
+    });
+}

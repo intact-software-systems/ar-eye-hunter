@@ -74,7 +74,9 @@ function RetryCreation({ entry, signal, entered }: WelcomeProps<'pending'>) {
     const [busy, setBusy] = useState(false);
     async function retry() {
         setBusy(true);
-        const next = await hostGameNight(entry.choices, signal).catch((error) => gameNightFailure(toError(error)));
+        const next = await hostGameNight(entry.choices, signal, entry.requestId).catch((error) =>
+            gameNightFailure(toError(error))
+        );
         if (!signal.aborted) {
             setBusy(false);
             entered(next);

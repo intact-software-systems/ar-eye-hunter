@@ -20,7 +20,7 @@ import { gameNightNavigation } from './game-night-navigation.ts';
 
 export type GameNightEntry =
     | { readonly kind: 'host'; }
-    | { readonly kind: 'pending'; readonly choices: GameNightChoices; }
+    | { readonly kind: 'pending'; readonly requestId: string; readonly choices: GameNightChoices; }
     | { readonly kind: 'join'; readonly invitation: GameNightInvitation; readonly host: string; }
     | { readonly kind: 'unavailable'; readonly message: string; }
     | { readonly kind: 'reconnect'; readonly message: string; }
@@ -33,6 +33,11 @@ export interface GameNightVisit extends GameNightInvitation {
 interface GameNightChoices {
     readonly displayName: string;
     readonly twoTables: boolean;
+}
+
+interface SavedCreation {
+    readonly saved: string;
+    readonly entry: Extract<GameNightEntry, { kind: 'pending'; }>;
 }
 
 export async function openGameNight(link: string, signal: AbortSignal): Promise<GameNightEntry> {
@@ -86,20 +91,32 @@ async function previewGameNight(invitation: GameNightInvitation, signal: AbortSi
         : { kind: 'join', invitation, host: preview.displayName };
 }
 
-export async function hostGameNight(choices: GameNightChoices, signal: AbortSignal): Promise<GameNightEntry> {
-    let pending: GameNightChoices | undefined;
+export async function hostGameNight(
+    choices: GameNightChoices,
+    signal: AbortSignal,
+    retryRequestId?: string
+): Promise<GameNightEntry> {
+    let recovery: Extract<GameNightEntry, { kind: 'pending' | 'unavailable'; }> | undefined;
     const creation = new TemporaryRoomCreation(scope, {
         async readOrCreate(key, candidate) {
-            // The SDK replays the first saved request even if another tab submitted different choices.
-            const saved = await browserCredentialStore.readOrCreate(key, candidate);
-            pending = saved === candidate ? choices : toGameNightChoices(JSON.parse(saved));
-            if (pending.displayName !== choices.displayName || pending.twoTables !== choices.twoTables) {
+            const attempt = await readCreationAttempt(key, candidate, retryRequestId);
+            if (!attempt) {
+                recovery = {
+                    kind: 'unavailable',
+                    message: 'This Game Night request is no longer pending. Check your other tab.'
+                };
+                throw new DOMException(recovery.message, 'AbortError');
+            }
+            recovery = attempt.entry;
+            if (
+                recovery.choices.displayName !== choices.displayName || recovery.choices.twoTables !== choices.twoTables
+            ) {
                 throw new DOMException('Confirm the pending Game Night before replaying it.', 'AbortError');
             }
-            return saved;
+            return attempt.saved;
         },
         async removeIfEqual(key, saved) {
-            pending = undefined;
+            recovery = undefined;
             await browserCredentialStore.removeIfEqual(key, saved);
         }
     });
@@ -112,10 +129,10 @@ export async function hostGameNight(choices: GameNightChoices, signal: AbortSign
         }, signal);
     }
     catch (error) {
-        if (!pending) {
+        if (!recovery) {
             throw error;
         }
-        return { kind: 'pending', choices: pending };
+        return recovery;
     }
     const visit = { lobby: created.room, invitationSecret: created.invitationSecret, displayName: choices.displayName };
     await saveVisit(visit, signal);
@@ -123,15 +140,39 @@ export async function hostGameNight(choices: GameNightChoices, signal: AbortSign
     return connectGameNight(visit, signal);
 }
 
-function toGameNightChoices(saved: ApiJsonValue): GameNightChoices {
+async function readCreationAttempt(
+    key: string,
+    candidate: string,
+    retryRequestId: string | undefined
+): Promise<SavedCreation | undefined> {
+    // Only Create can reserve a new request. Retry must leave a different tab's attempt untouched.
+    const saved = retryRequestId === undefined
+        ? await browserCredentialStore.readOrCreate(key, candidate)
+        : await browserCredentialStore.read(key);
+    if (!saved) {
+        return;
+    }
+    const entry = toPendingGameNight(JSON.parse(saved));
+    if (retryRequestId !== undefined && entry.requestId !== retryRequestId) {
+        return;
+    }
+    return { saved, entry };
+}
+
+function toPendingGameNight(saved: ApiJsonValue): Extract<GameNightEntry, { kind: 'pending'; }> {
     if (
-        !isApiJsonObject(saved) || !isRoomGuestDisplayName(saved.displayName) ||
+        !isApiJsonObject(saved) || typeof saved.requestId !== 'string' || !saved.requestId ||
+        !isRoomGuestDisplayName(saved.displayName) ||
         !Array.isArray(saved.courtCapacities) || ![1, 2].includes(saved.courtCapacities.length) ||
         !saved.courtCapacities.every((capacity) => capacity === 2)
     ) {
         throw new TypeError('Invalid saved Game Night choices.');
     }
-    return { displayName: saved.displayName, twoTables: saved.courtCapacities.length === 2 };
+    return {
+        kind: 'pending',
+        requestId: saved.requestId,
+        choices: { displayName: saved.displayName, twoTables: saved.courtCapacities.length === 2 }
+    };
 }
 
 async function saveVisit({ lobby, displayName, invitationSecret }: GameNightVisit, signal: AbortSignal) {
