@@ -306,10 +306,35 @@ Three things the design settles first:
   `rallar.messages.readUsage()`, and the page sends no estimate to the server. The design names
   the read and states, in its documentation, that its shape may change.
 
+What the code settled, read on 2026-12-23 (the pull request holds the citations):
+
+- **The key has no room in it.** One WebSocket carries every room of a connect, so the WS key is
+  the connection, per receipt mode. One peer connection per remote session is shared by every
+  room, so the RTC key is the peer, per receipt mode. A settlement names no room.
+- **Leaving a room clears nothing, and cannot.** Nothing in the outbound stack is cleared on leave
+  today, and with no room in the key there is no room state to return. The estimate lives for the
+  connect, as the congestion episodes do; its paths are capped; and a path with no new sample for
+  a stated idle bound states "no sample" again. That is what the peers of a left room become,
+  unless another room still uses them.
+- **A sample is timed on a monotonic clock, not on a settlement's `atMs`.** `atMs` is the server
+  clock's work estimate, which includes each clock sample's own round trip and steps at every
+  renewal. The owner of the estimate stamps each observation from an injected monotonic clock.
+- **A first attempt is recognised by its attempt identity.** A receipt names the message, not the
+  attempt. A message is a sample only while every send of it carries the identity `initial`.
+- **An attempt with no receipt is not loss.** Best-effort sends, control sends and relay forwards
+  pass through the same sinks and are never acknowledged. Loss is counted from ACK-timeout
+  resends and spent receipt budgets, per carrier, because a resend names no mode and no peer.
+- **The stand-ins, named and not built.** The server clock's round trip is the browser-to-server
+  hop on the same socket, without ALM's work at either end; samples above 500 ms are refused, so
+  it is censored on a slow link. The RTC heartbeat's round trip is the hop to one peer on the same
+  data channel, measured by only one side of each pair and for at most five peers a room. Neither
+  is retained in the browser today. Each could stand in for a `hop` receipt as a lower bound, and
+  for no other mode.
+
 - Acceptance: the estimate is a pure function of injected observations and clock; its state is
-  capped and returns to baseline when a room is left; the diagnostic read states it, with "no sample"
-  where it has none; no send's effective policy, timing or outcome changes, which the existing ALM
-  unit and lane suites show unchanged.
+  capped, lives for the connect, and a path returns to "no sample" after its idle bound; the
+  diagnostic read states it, with "no sample" where it has none; no send's effective policy, timing
+  or outcome changes, which the existing ALM unit and lane suites show unchanged.
 - Validation: unit tests of the estimate under seeded latency, loss and retransmission (a retried
   receipt is not a sample; receipt modes are not mixed); the shared-web public API snapshots and
   browser bundle-boundary checks for the diagnostic read.
