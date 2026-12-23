@@ -109,10 +109,10 @@ export function finishArenaMatchIfDue(
     };
 }
 
-/** A player who left the arena, as it last held them. */
-export interface ArenaDepartedPlayer {
+/** A player as the page last saw the arena hold them. */
+export interface ArenaSeenPlayer {
     readonly player: PlayerArenaState;
-    readonly leftAtEpochMs: number;
+    readonly lastSeenAtEpochMs: number;
 }
 
 /** Longer than a page took to reload and return to the arena: 14.2 s at most in the rounds of D1245. */
@@ -124,17 +124,17 @@ const DEPARTED_SCORE_KEPT_MS = 20_000;
  */
 export function finishArenaMatchWithDeparted(
     state: ArenaSimulationState,
-    departed: readonly ArenaDepartedPlayer[],
+    seen: readonly ArenaSeenPlayer[],
     nowEpochMs: number
 ): ArenaSimulationState {
     const keptSinceEpochMs = (state.match?.endsAtEpochMs ?? 0) - DEPARTED_SCORE_KEPT_MS;
-    const kept = departed
-        .filter(({ player, leftAtEpochMs }) =>
-            leftAtEpochMs >= keptSinceEpochMs &&
+    const departed = seen
+        .filter(({ player, lastSeenAtEpochMs }) =>
+            lastSeenAtEpochMs >= keptSinceEpochMs &&
             !state.players.some((present) => present.sessionId === player.sessionId)
         )
         .map(({ player }) => player);
-    const finished = finishArenaMatchIfDue({ ...state, players: [...state.players, ...kept] }, nowEpochMs);
+    const finished = finishArenaMatchIfDue({ ...state, players: [...state.players, ...departed] }, nowEpochMs);
     return { ...finished, players: state.players };
 }
 

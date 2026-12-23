@@ -35,6 +35,7 @@ import { createTournamentArena } from '@ar-eye-hunter/tournament-arena.ts';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { createDefaultTabSessionStorage } from '@shared-web/browser/page-reload/create-default-tab-session-storage.ts';
 import { createRallarGameEnvelope, type RallarGameEnvelope } from '@shared-web/game/mod.ts';
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { createDefaultArenaAudioSettings } from '../../../apps/ar-eye-hunter-v1/src/game/arena-audio.ts';
 import type { GameRealtimeMessage, PlayerPose } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { createDefaultMobileControlSettings } from '../../../apps/ar-eye-hunter-v1/src/game/mobile-input.ts';
@@ -311,6 +312,24 @@ it('takes the start values on the host alone, and passes the totals on to no oth
     const frame = mockMatch.publishLive.mock.calls.at(-1)![0];
     expect(frame).toMatchObject({ kind: 'director-pose-frame', poses: [{ sessionId: GUEST, score: 140 }] });
     expect(JSON.stringify(frame)).not.toContain('agoMs');
+});
+
+it('keeps the score of a guest whose page is away when the match ends, on the page of the host', async () => {
+    const start = createUnmeasuredMatch('one');
+    const { config, runtime } = await mountDirectorScene({ ...start, match: { ...start.match!, enrollment: 'open' } });
+    now += 50_000;
+    receiveGuestPose(config, 1);
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    const state = mockRallar.rooms.state();
+    const room = state.currentRoom as GroupSnapshot;
+    const left = { ...state, currentRoom: { ...room, activeSessions: room.activeSessions.filter(({ sessionId }) => sessionId !== GUEST) } };
+    mockRallar.rooms.state.mockReturnValue(left);
+    await act(async () => mockRallar.rooms.onChange.mock.calls.forEach(([listener]) => listener(left)));
+    expect(getLivePlayer(GUEST)).toBeUndefined();
+    now += 11_000;
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    expect(arena.current!.getArenaSnapshot()?.match?.results).toContainEqual(expect.objectContaining({ sessionId: GUEST, scoreDelta: 7 }));
+    expect(getLivePlayer(GUEST)).toBeUndefined();
 });
 
 it.each(['guest', 'director'] as const)('counts on from its totals when the %s reloads in a match, twice', async (role) => {

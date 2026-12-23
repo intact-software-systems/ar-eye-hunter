@@ -25,19 +25,41 @@ const host: ArenaSceneState.Authority = {
 const guest: ArenaSceneState.Authority = { ...host, local: false };
 const alice = createPlayer('alice', { score: 10 });
 const bob = createPlayer('bob', { score: 191, kills: 3, deaths: 2 });
+const nothing = { sessionId: 'bob', scoreDelta: 0, killsDelta: 0, deathsDelta: 0 };
 const bobsResult = { sessionId: 'bob', scoreDelta: 191, killsDelta: 3, deathsDelta: 2 };
 
 describe('the score of a player who is not in the arena when the match ends (D1245)', () => {
     it.each([
-        { left: '20 s before the end', leftAt: ENDS_AT - 20_000, expected: bobsResult },
-        { left: 'after the end, before the host drew a frame', leftAt: ENDS_AT + 500, expected: bobsResult },
-        { left: 'more than 20 s before the end', leftAt: ENDS_AT - 20_001, expected: { sessionId: 'bob', scoreDelta: 0, killsDelta: 0, deathsDelta: 0 } }
-    ])('$left', ({ leftAt, expected }) => {
+        { seen: 'last seen 20 s before the end', seenAt: ENDS_AT - 20_000, expected: bobsResult },
+        { seen: 'last seen at the end', seenAt: ENDS_AT, expected: bobsResult },
+        { seen: 'last seen more than 20 s before the end', seenAt: ENDS_AT - 20_001, expected: nothing }
+    ])('$seen', ({ seenAt, expected }) => {
         const scene = new ArenaSceneState(initial);
-        show(scene, createSnapshot([alice, bob]), leftAt - 100);
-        show(scene, createSnapshot([alice]), leftAt);
+        show(scene, createSnapshot([alice, bob]), seenAt - 1_000);
+        show(scene, createSnapshot([alice, bob]), seenAt);
+        show(scene, createSnapshot([alice]), seenAt + 100);
         scene.advance(ENDS_AT + 1_000);
         expect(getResult(scene, 'bob')).toMatchObject(expected);
+    });
+
+    it('is not kept because the page drew no frame, or held no arena, while the player left', () => {
+        const paused = new ArenaSceneState(initial);
+        show(paused, createSnapshot([alice, bob]), 12_000);
+        show(paused, createSnapshot([alice]), ENDS_AT);
+        expect(getResult(paused, 'bob')).toMatchObject(nothing);
+        const cleared = new ArenaSceneState(initial);
+        show(cleared, createSnapshot([alice, bob]), 12_000);
+        cleared.reconcile({ snapshot: undefined, authority: host });
+        cleared.advance(61_000);
+        show(cleared, createSnapshot([alice]), ENDS_AT);
+        expect(getResult(cleared, 'bob')).toMatchObject(nothing);
+    });
+
+    it('leaves the end of the match the last event of its frame', () => {
+        const scene = new ArenaSceneState(initial);
+        show(scene, createSnapshot([alice]), ENDS_AT);
+        expect(scene.getSimulation().events.length).toBeGreaterThan(1);
+        expect(scene.getSimulation().activeEvent?.kind).toBe('match-ended');
     });
 
     it('is kept by the page that becomes the host after the player left', () => {
@@ -48,6 +70,14 @@ describe('the score of a player who is not in the arena when the match ends (D12
         expect(scene.getSimulation().match?.status).toBe('active');
         show(scene, createSnapshot([alice]), ENDS_AT + 3_000, { ...host, epoch: 2 });
         expect(getResult(scene, 'bob')).toMatchObject(bobsResult);
+    });
+
+    it('is kept for the host who left, by the page that takes over', () => {
+        const scene = new ArenaSceneState(initial);
+        show(scene, createSnapshot([alice, bob]), 58_000, { ...guest, sessionId: 'bob' });
+        show(scene, createSnapshot([bob]), 59_000, { ...guest, sessionId: 'bob' });
+        show(scene, createSnapshot([bob]), ENDS_AT, { ...host, sessionId: 'bob', epoch: 2 });
+        expect(scene.getSimulation().match?.results).toMatchObject([bobsResult, { sessionId: 'alice', scoreDelta: 10 }]);
     });
 
     it('is their present score, once, when they are back before the end', () => {

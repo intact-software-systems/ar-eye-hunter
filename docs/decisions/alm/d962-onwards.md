@@ -10179,18 +10179,22 @@ Card G, a dead tab's message, asked on its own after the six:
 - Measured before, in browser runs on one machine: a guest with 191 points who reloaded 2.5 to 7 s
   before the end got 0 in 7 of 7 runs, about 10 s before it in 2 of 8, and 9 to 13 s before it
   under load in 4 of 4. The director's arena held the player again 6.5 to 14.2 s after the reload.
-- How: the scene of every page remembers how the room's arena last held each player who left it,
-  and when it saw them gone. The director's scene ends the match with the scores of those it saw
-  gone at most 20 s before the end, unless they are back. They count as players who are present do,
-  so their start values apply. They stay out of the arena. The other pages take the director's
-  standings as before.
+- How: the scene of every playing page remembers each player as it last saw the room's arena hold
+  them, and when. The director's scene ends the match with the scores of those it last saw at most
+  20 s before the end and who are not back. They count as players who are present do, so their
+  start values apply. They stay out of the arena. The other pages take the director's standings as
+  before.
 - Reason: every page sees a player leave, so the page that takes over from a director holds the
-  score too, and nothing is added to a message, the arena's shared data or the server.
-- Known limits: the arena cannot tell a reload from a player who left on purpose. A director that
-  joined, or loaded its own page, after the player left does not know the score, and the player
-  gets 0. A page that takes over holds the score the last director's snapshot gave it.
+  score too, and nothing is added to a message, the arena's shared data or the server. The time
+  counts from when the page last saw the player: counted from when it noticed the leave, a page
+  that drew no frame for a while would keep the score of a player who left long before.
+- Known limits: the arena cannot tell a reload from a player who left on purpose. A director whose
+  scene started after the player left does not know the score, and the player gets 0: its page
+  joined or loaded later, came back to the room, or was watching. The same holds for a director
+  that drew no frame in the last 20 s in which the player was there. A page that takes over holds
+  the score the last director's snapshot gave it.
 - Code and tests: `finishArenaMatchWithDeparted` in `packages/ar-eye-hunter/arena-match.ts`,
-  `ArenaDepartedPlayers` in `apps/ar-eye-hunter-v1/src/game/scene/arena-departed-players.ts` and
-  `ArenaSceneState` in `arena-scene-state.ts` beside it;
-  `packages/tests/ar-eye-hunter-v1/arena-departed-player-score.test.ts`.
+  `ArenaSceneState.advance` in `apps/ar-eye-hunter-v1/src/game/scene/arena-scene-state.ts`;
+  `arena-departed-player-score.test.ts` and `arena-frame-publication.test.ts` in
+  `packages/tests/ar-eye-hunter-v1`.
 - Source: the coordinating session's message of 2026-12-23 with the maintainer's answer.
