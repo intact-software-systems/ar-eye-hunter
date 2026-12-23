@@ -11082,10 +11082,11 @@ Card G, a dead tab's message, asked on its own after the six:
   session's open socket when its connection id differs from the named one and its number is smaller.
   Both are compared because an HTTP connect can store the open socket's own id under a larger number.
   A retry or a repair skips the refused socket too, so its NACK does not fetch the row. A socket
-  without a number is never refused, and neither is a session the row does not name. A refused row waits while the process still expects a connection of that session, with a
-  cluster publisher or without one. If the one that opens is also older than the named one, the row
-  keeps its place and waits on. Without a publisher, a row is lost if the named connection opens
-  between the row's dispatch and its hold; api-v1 runs without one only when its pub/sub is disabled.
+  without a number is never refused, and neither is a session the row does not name. A refused row
+  waits while the process still expects a connection of that session, with a cluster publisher or
+  without one. If the one that opens is also older than the named one, the row keeps its place and
+  waits on. Without a publisher, a row is lost if the named connection opens between the row's
+  dispatch and its hold; api-v1 runs without one only when its pub/sub is disabled.
 - Reason, as the chosen options give it: the options' own text above.
 - Code and tests: `packages/shared-server/rallar-system/websocket/outbox/to-client-session-admitted-connections.ts`,
   `packages/shared/services/ws-queue-box-server/ws-queue-box-server-recipient-selection.ts`,
