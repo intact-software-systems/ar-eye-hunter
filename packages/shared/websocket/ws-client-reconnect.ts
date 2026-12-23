@@ -165,7 +165,7 @@ export class WsClientReconnect {
             .maxAttempts(this.dependencies.reconnect.maxAttempts)
             .retryIntervalMsecs(this.dependencies.reconnect.retryIntervalMsecs)
             .maxRetryIntervalMsecs(this.dependencies.reconnect.maxRetryIntervalMsecs)
-            .jitterRatio(0)
+            .jitterRatio(this.dependencies.reconnect.retryJitterRatio)
             .retryIf(() => this.isReconnectCurrent(reconnectGeneration));
     }
 

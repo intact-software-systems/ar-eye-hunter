@@ -7988,3 +7988,30 @@ Card G, a dead tab's message, asked on its own after the six:
   scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
+
+### D1186
+
+- Date: 2026-12-23
+- Status: In force
+- Question: as the measuring session wrote it for the maintainer: "A connection drop of more than about 1.5 seconds keeps
+  a page offline for about 15 seconds, even if the network is back after 2. Should the page come back sooner?"
+- Options, word for word, in the order given:
+  - "Come back within about 2 seconds of the network (Recommended)": "trial B. Two files, no server change, no database
+    write. After a server restart each page would ask every 2 to 3 seconds instead of every 20, so random spread between
+    pages should be added; many pages at once was not measured."
+  - "Only stop counting requests that got no answer": "trial A. One file. Helps drops of about 1.5 to 7.5 seconds; longer
+    ones stay as today."
+  - "State it as a limit": "no code. A drop over 1.5 seconds costs about 15 seconds, and one over 15.5 seconds about 31."
+- Decision: taken by the coordinating session on the maintainer's behalf, 2026-12-22, who can overturn it: the first
+  option, on the condition that many pages at once were measured first, that the server copes, and that nobody waits
+  longer than before. "a 429 or 503 there must still slow the pages down." A page now tries again after 0.5, 1 and 2 s and
+  then every 2.5 s, each wait changed at random by up to half, 55 times in all, which spans about the same two minutes as
+  before. Its ticket circuit breaker counts only answers of 500 and above.
+- Reason, as the measurements give it: the breaker opened on the third request that got no answer and refused the next two
+  tries inside the page. With 100 pages and the API process away for 5 s, the ticket route saw at most 37 requests in a
+  second instead of 75, none was refused, and the last page was back 6.1 s after the server instead of 14.7 s.
+- Code and tests: `packages/shared-web/browser/auth/websocket-ticket-http-api.ts`,
+  `packages/shared/services/ws-queue-box-client-service.ts`, `packages/shared/websocket/ws-client-reconnect.ts`;
+  `packages/tests/shared-web/auth/websocket-ticket-http-api.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-client-reconnect.test.ts`.
+- Source: the coordinating session's message of 2026-12-22; #1262, whose description holds the runs.

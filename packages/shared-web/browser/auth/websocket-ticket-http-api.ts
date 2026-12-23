@@ -222,14 +222,11 @@ async function sendWebSocketTicketAttempt(
     }
 }
 
-function isSuccessfulWebSocketTicketAttempt(attempt: WebSocketTicketAttempt): boolean {
-    if (attempt.kind === 'ok') {
-        return true;
-    }
-    if (attempt.kind === 'http-error') {
-        return attempt.error.status < 500;
-    }
-    return attempt.error.name === 'AbortError';
+/** The circuit spares a server that answers with failures; a request that got no answer says nothing about it. */
+function isServerFailure(
+    attempt: WebSocketTicketAttempt
+): attempt is Extract<WebSocketTicketAttempt, { kind: 'http-error'; }> {
+    return attempt.kind === 'http-error' && attempt.error.status >= 500;
 }
 
 function throwWebSocketTicketAttempt(attempt: WebSocketTicketAttempt): never {
@@ -237,10 +234,6 @@ function throwWebSocketTicketAttempt(attempt: WebSocketTicketAttempt): never {
         throw new Error('Cannot throw a successful WebSocket ticket attempt.');
     }
     throw attempt.error;
-}
-
-function readWebSocketTicketAttemptStatus(attempt: WebSocketTicketAttempt): number {
-    return attempt.kind === 'http-error' ? attempt.error.status : 503;
 }
 
 function markWebSocketTicketCircuitOpen(lastStatus: number = 503): void {
@@ -268,7 +261,7 @@ async function createWebSocketTicketThroughCircuitBreaker(
     const result = await CircuitBreaker.tryToRun<WebSocketTicketAttempt>(
         webSocketTicketCircuitBreaker,
         () => sendWebSocketTicketAttempt(options),
-        isSuccessfulWebSocketTicketAttempt
+        (attempt) => !isServerFailure(attempt)
     );
     return result.fold(
         () => {
@@ -284,11 +277,8 @@ async function createWebSocketTicketThroughCircuitBreaker(
             if (attempt.kind === 'ok') {
                 return attempt.ticket;
             }
-            if (
-                !isSuccessfulWebSocketTicketAttempt(attempt) &&
-                webSocketTicketCircuitBreaker.isOpen()
-            ) {
-                markWebSocketTicketCircuitOpen(readWebSocketTicketAttemptStatus(attempt));
+            if (isServerFailure(attempt) && webSocketTicketCircuitBreaker.isOpen()) {
+                markWebSocketTicketCircuitOpen(attempt.error.status);
             }
             throwWebSocketTicketAttempt(attempt);
         }

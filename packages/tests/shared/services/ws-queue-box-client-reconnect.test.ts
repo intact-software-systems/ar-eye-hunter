@@ -266,6 +266,32 @@ describe('WsQueueBoxClientService reconnect lifecycle', () => {
         });
     });
 
+    it.each([
+        { spread: 'the shortest waits', randomUnit: 0, waitsMs: [250, 500, 1_000, 1_250, 1_250] },
+        { spread: 'the longest waits', randomUnit: 1, waitsMs: [750, 1_500, 3_000, 3_750, 3_750] }
+    ])('keeps trying a few seconds apart through a long outage, with $spread', async ({ randomUnit, waitsMs }) => {
+        vi.useFakeTimers();
+        vi.spyOn(Math, 'random').mockReturnValue(randomUnit);
+        const requestedAtMs: number[] = [];
+        const client = new JsonWebSocketClient(() => {
+            requestedAtMs.push(Date.now());
+            if (requestedAtMs.length > 1) {
+                throw new Error('offline');
+            }
+            return 'ws://test';
+        }, createPassThroughTransportFaultPort());
+        const service = createDefaultReconnectService(client);
+        const socket = await openInitialConnection(client);
+        service.enableReconnect();
+
+        socket.disconnect(1006, 'network-lost');
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        const attemptsMs = requestedAtMs.slice(1);
+        expect(attemptsMs.slice(1, 6).map((atMs, index) => atMs - attemptsMs[index])).toEqual(waitsMs);
+        expect(service.readHealth()).toMatchObject({ reconnecting: true, reconnectExhausted: false });
+    });
+
     it('aborts the real pending socket when an individual reconnect attempt times out', async () => {
         vi.useFakeTimers();
         vi.spyOn(console, 'warn').mockImplementation(() => {});

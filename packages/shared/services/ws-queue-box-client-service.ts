@@ -91,10 +91,12 @@ import { acceptWsQueueBoxClientControlMessage } from './ws-queue-box-client/ws-q
 export const AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES = 256 * 1024;
 
 export const DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS: WsQueueBoxClientService.ReconnectOptions = {
-    maxAttempts: 12,
+    maxAttempts: 55,
     connectTimeoutMsecs: 10_000,
     retryIntervalMsecs: 500,
-    maxRetryIntervalMsecs: 20_000,
+    maxRetryIntervalMsecs: 2_500,
+    // Clients that lost the same server come back spread out.
+    retryJitterRatio: 0.5,
     canReconnect: () => true
 };
 
@@ -104,6 +106,8 @@ export namespace WsQueueBoxClientService {
         readonly connectTimeoutMsecs: number;
         readonly retryIntervalMsecs: number;
         readonly maxRetryIntervalMsecs: number;
+        /** The share of each wait, from 0 to 1, that is added or taken away at random. */
+        readonly retryJitterRatio: number;
         readonly canReconnect: () => boolean;
     }
 
