@@ -4,6 +4,7 @@ import { DeadLinkReporterFixture, NEIGHBOUR, OTHER, SELF } from './dead-link-rep
 
 const LANE_CLOSED_LIMIT_MS = 1_500;
 const LANE_OPENING_LIMIT_MS = 10_000;
+const REPLACED_LANE_LIMIT_MS = 5_000;
 /** The latest a report can reach the server. */
 const REPORT_LIFETIME_MS = 15_000;
 /** From a report to the next one of the same player: its 150 s have ended, however late it arrived. */
@@ -298,17 +299,29 @@ describe('a lane that is closed for a good reason', () => {
             await page.disturbConnection(NEIGHBOUR);
             await page.acceptRoom([SELF, NEIGHBOUR, OTHER, 'd-joiner']);
         }]
-    ])('is not reported when this page %s, unless it then does not open within the opening limit', async (_name, closeOwn) => {
+    ])('is reported only when this page %s and it then stays down for 5 s', async (_name, closeOwn) => {
         const page = await startWithOpenLane();
         const closed = page.connections.readPeer(NEIGHBOUR);
 
         await closeOwn(page);
-        await page.advance(LANE_OPENING_LIMIT_MS - 1);
+        await page.advance(REPLACED_LANE_LIMIT_MS - 1);
         expect(page.connections.readPeer(NEIGHBOUR)).not.toBe(closed);
         expect(page.reports()).toEqual([]);
         await page.advance(1);
 
         expect(page.reportedPeerIds()).toEqual([NEIGHBOUR]);
+    });
+
+    it('is not reported after a disturbance of 4 s during which another player joined', async () => {
+        const page = await startWithOpenLane();
+
+        await page.disturbConnection(NEIGHBOUR);
+        await page.acceptRoom([SELF, NEIGHBOUR, OTHER, 'd-joiner']);
+        await page.advance(4_000);
+        await page.openLane(NEIGHBOUR);
+        await page.advance(REPORT_INTERVAL_MS);
+
+        expect(page.reports()).toEqual([]);
     });
 
     it('gives no more time to a lane that never opened, or to another neighbour', async () => {

@@ -70,7 +70,11 @@ export class RtcDeadLinkReporter {
         connections.onRtcPeerLifecycleDo(CALLBACK_ID, {
             onCreated: (peer) => this.#observeLane(peer),
             onDeleted: (peer) => {
-                this.#watchedLinks = computeLinksAfterRemoval(this.#watchedLinks, peer.peerId);
+                this.#watchedLinks = computeLinksAfterRemoval(
+                    this.#watchedLinks,
+                    peer.peerId,
+                    this.#input.nowMonotonicMs()
+                );
             }
         });
         this.#startWatching();

@@ -15,6 +15,12 @@ export const LANE_CLOSED_LIMIT_MS = 1_500;
  */
 export const LANE_OPENING_LIMIT_MS = 10_000;
 
+/**
+ * A link whose open connection this page removed has this long to open again. It is as long as `QRtcPeerConnection` waits
+ * for a disturbed connection (its private `DISCONNECT_TIMEOUT_MSECS`); the two change together.
+ */
+const REPLACED_LANE_LIMIT_MS = 5_000;
+
 /** The latest a report can reach the server, counted from when it was sent. */
 export const DEAD_LINK_REPORT_TTL_MS = 15_000;
 
@@ -65,14 +71,20 @@ function computeWatchedLink(previous: WatchedLink | undefined, link: LayoutLink,
 }
 
 /**
- * This page removes its connection to a peer. An open lane is closed by the page itself, so the link is forgotten and
- * set up anew. A lane that had closed or never opened keeps its time.
+ * This page removes its connection to a peer, and an open lane with it. A lane that had closed or never opened keeps its
+ * time.
  */
 export function computeLinksAfterRemoval(
     watchedLinks: ReadonlyMap<string, WatchedLink>,
-    peerId: PeerId
+    peerId: PeerId,
+    nowMs: number
 ): ReadonlyMap<string, WatchedLink> {
-    return new Map([...watchedLinks].filter(([, link]) => link.peerId !== peerId || link.deadAtMs !== null));
+    return new Map(
+        [...watchedLinks].map(([key, link]) => [
+            key,
+            link.peerId === peerId ? { ...link, deadAtMs: link.deadAtMs ?? nowMs + REPLACED_LANE_LIMIT_MS } : link
+        ])
+    );
 }
 
 /** When the link is to be reported, never before its last report has ended; null while its lane is open. */
