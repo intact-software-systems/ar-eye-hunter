@@ -15,7 +15,7 @@ export interface ALOverlayLayout {
 
 /**
  * A frozen multicast drops a neighbour only when no route from it to a recipient avoids this peer: over its own
- * layout, or over the union of the layouts in force when a visited path child may have been addressed over the other.
+ * layout, or over the union of the layouts in force when a visited path child may have been addressed over another one.
  * A recipient behind the sender in every layout in force means the layouts disagree, so every neighbour stays.
  */
 export function resolveALOwnedChildPeerIds(
@@ -47,7 +47,7 @@ export function resolveALOwnedChildPeerIds(
                 recipientPeerIds,
                 toALOwnableNeighborPredicate(msg, context, [])
             )
-        ? toALOverlapAdjacency(layouts.map((layout) => layout.adjacency))
+        ? toALOverlapAdjacency(context.selfPeerId, layouts)
         : undefined;
     const ownedPeerIds = layouts.flatMap((layout, index) =>
         prunedPeerIds[index] ??
@@ -74,7 +74,7 @@ function toALLayoutChildCandidates(
             neighborPeerIds: context.overlayNeighborPeerIds ?? [],
             nextHopsBySessionId: context.overlayNextHopsBySessionId
         },
-        ...(context.previousOverlayLayout === undefined ? [] : [context.previousOverlayLayout])
+        ...context.replacedOverlayLayouts ?? []
     ];
     return layouts.map((layout) => ({
         neighborPeerIds: layout.neighborPeerIds,
@@ -104,30 +104,23 @@ function toALOwnableNeighborPredicate(
         (hintedNextHops.size === 0 || hintedNextHops.has(peerId));
 }
 
-/** Both layouts' edges as one adjacency, while a replaced layout is in force and each layout carries its adjacency. */
+/** The edges of every layout in force as one adjacency; absent when one of them carries none. */
 function toALOverlapAdjacency(
-    adjacencies: readonly (ALOverlayAdjacency | undefined)[]
+    selfPeerId: string,
+    layouts: readonly ALLayoutChildCandidates[]
 ): ALOverlayAdjacency | undefined {
-    const [accepted, replaced] = adjacencies;
-    if (accepted === undefined || replaced === undefined) {
+    const adjacencies = layouts.flatMap(({ adjacency }) => adjacency === undefined ? [] : [adjacency]);
+    if (adjacencies.length < layouts.length) {
         return undefined;
     }
-    const sessionIds = new Set([
-        ...Object.keys(accepted.nextHopsBySessionId),
-        ...Object.keys(replaced.nextHopsBySessionId)
-    ]);
+    const sessionIds = new Set(adjacencies.flatMap((adjacency) => Object.keys(adjacency.nextHopsBySessionId)));
     const nextHopsBySessionId = Object.fromEntries(
         [...sessionIds].map((sessionId) => [
             sessionId,
-            [
-                ...new Set([
-                    ...accepted.nextHopsBySessionId[sessionId] ?? [],
-                    ...replaced.nextHopsBySessionId[sessionId] ?? []
-                ])
-            ]
+            [...new Set(adjacencies.flatMap((adjacency) => adjacency.nextHopsBySessionId[sessionId] ?? []))]
         ])
     );
-    return { selfPeerId: accepted.selfPeerId, nextHopsBySessionId };
+    return { selfPeerId, nextHopsBySessionId };
 }
 
 /**

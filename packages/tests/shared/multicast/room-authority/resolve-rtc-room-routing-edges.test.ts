@@ -65,7 +65,7 @@ function input(overrides: Partial<ResolveRtcRoomRoutingEdgesInput> = {}): Resolv
 
 const acceptedAlone = {
     acceptedNeighborPeerIds: ['new-parent', 'both'],
-    previous: null,
+    replacedOverlayLayouts: [],
     admittedEdgePeerIds: ['new-parent', 'stranger', 'both'],
     awaitedEdgePeerIds: []
 };
@@ -79,7 +79,7 @@ describe('resolveRtcRoomRoutingEdges', () => {
         for (const nowMs of [replacedAtEpochMs, replacedAtEpochMs + forwardingHalfMs - 1]) {
             const edges = resolveRtcRoomRoutingEdges(input({ nowMs }));
             expect(edges.acceptedNeighborPeerIds).toEqual(acceptedAlone.acceptedNeighborPeerIds);
-            expect(edges.previous).toEqual({ neighborPeerIds: ['old-parent', 'both'], nextHopsBySessionId: replaced.nextHopsBySessionId });
+            expect(edges.replacedOverlayLayouts).toEqual([{ neighborPeerIds: ['old-parent', 'both'], nextHopsBySessionId: replaced.nextHopsBySessionId }]);
             // A neighbour of both layouts is admitted once; a peer of neither layout is never admitted.
             expect(edges.admittedEdgePeerIds).toEqual(['new-parent', 'stranger', 'both', 'old-parent']);
             expect(edges.admittedEdgePeerIds).not.toContain('bystander');
@@ -87,11 +87,10 @@ describe('resolveRtcRoomRoutingEdges', () => {
     });
 
     it('a peer forwards over the replaced layout only for the first half of the overlap', () => {
-        expect(resolveRtcRoomRoutingEdges(input({ nowMs: replacedAtEpochMs + forwardingHalfMs - 1 })).previous).toEqual({
-            neighborPeerIds: ['old-parent', 'both'],
-            nextHopsBySessionId: replaced.nextHopsBySessionId
-        });
-        expect(resolveRtcRoomRoutingEdges(input({ nowMs: replacedAtEpochMs + forwardingHalfMs })).previous).toBeNull();
+        expect(resolveRtcRoomRoutingEdges(input({ nowMs: replacedAtEpochMs + forwardingHalfMs - 1 })).replacedOverlayLayouts).toEqual([
+            { neighborPeerIds: ['old-parent', 'both'], nextHopsBySessionId: replaced.nextHopsBySessionId }
+        ]);
+        expect(resolveRtcRoomRoutingEdges(input({ nowMs: replacedAtEpochMs + forwardingHalfMs })).replacedOverlayLayouts).toEqual([]);
     });
 
     it('a receiver admits the replaced layout\'s neighbours for the whole overlap', () => {
@@ -105,9 +104,9 @@ describe('resolveRtcRoomRoutingEdges', () => {
 
     it('an odd overlap rounds the forwarding half down', () => {
         const oddOverlap = layoutChanges({ replacedLayoutOverlapMs: 15_001 });
-        expect(resolveRtcRoomRoutingEdges(input({ layoutChanges: oddOverlap, nowMs: replacedAtEpochMs + 7_499 })).previous).not.toBeNull();
+        expect(resolveRtcRoomRoutingEdges(input({ layoutChanges: oddOverlap, nowMs: replacedAtEpochMs + 7_499 })).replacedOverlayLayouts).toHaveLength(1);
         const atHalf = resolveRtcRoomRoutingEdges(input({ layoutChanges: oddOverlap, nowMs: replacedAtEpochMs + 7_500 }));
-        expect(atHalf.previous).toBeNull();
+        expect(atHalf.replacedOverlayLayouts).toEqual([]);
         expect(atHalf.admittedEdgePeerIds).toContain('old-parent');
         expect(resolveRtcRoomRoutingEdges(input({ layoutChanges: oddOverlap, nowMs: replacedAtEpochMs + 15_000 })).admittedEdgePeerIds).toContain(
             'old-parent'
@@ -117,7 +116,7 @@ describe('resolveRtcRoomRoutingEdges', () => {
     it('with an overlap of one millisecond, forwards over the replaced layout never and admits it for that millisecond', () => {
         const oneMillisecond = layoutChanges({ replacedLayoutOverlapMs: 1 });
         const atReplacement = resolveRtcRoomRoutingEdges(input({ layoutChanges: oneMillisecond, nowMs: replacedAtEpochMs }));
-        expect(atReplacement.previous).toBeNull();
+        expect(atReplacement.replacedOverlayLayouts).toEqual([]);
         expect(atReplacement.admittedEdgePeerIds).toEqual(['new-parent', 'stranger', 'both', 'old-parent']);
         expect(resolveRtcRoomRoutingEdges(input({ layoutChanges: oneMillisecond, nowMs: replacedAtEpochMs + 1 }))).toEqual(acceptedAlone);
     });
@@ -159,7 +158,7 @@ describe('resolveRtcRoomRoutingEdges', () => {
         ];
         for (const replacedLayout of untrusted) {
             const edges = resolveRtcRoomRoutingEdges(input({ layoutChanges: layoutChanges({ transitions: [transition({ replaced: replacedLayout })] }) }));
-            expect(edges.previous).toBeNull();
+            expect(edges.replacedOverlayLayouts).toEqual([]);
             expect(edges.admittedEdgePeerIds).not.toContain('old-parent');
         }
     });
@@ -176,17 +175,17 @@ describe('resolveRtcRoomRoutingEdges', () => {
                 input({ accepted: acceptedLayout, layoutChanges: layoutChanges({ transitions: [transition({ replacedBy })] }) })
             );
             expect(edges.acceptedNeighborPeerIds).toEqual([]);
-            expect(edges.previous).toBeNull();
+            expect(edges.replacedOverlayLayouts).toEqual([]);
             expect(edges.admittedEdgePeerIds).toEqual(acceptedLayout.nextHopSessionIds);
         }
     });
 
     it('never admits a replaced neighbour that is not authorized now', () => {
         const edges = resolveRtcRoomRoutingEdges(input());
-        expect(edges.previous?.neighborPeerIds).not.toContain('expelled');
+        expect(edges.replacedOverlayLayouts.flatMap((replacedLayout) => replacedLayout.neighborPeerIds)).not.toContain('expelled');
         expect(edges.admittedEdgePeerIds).not.toContain('expelled');
         const removedFromRoom = resolveRtcRoomRoutingEdges(input({ authorizedPeerIds: authorizedPeerIds.filter((peerId) => peerId !== 'old-parent') }));
-        expect(removedFromRoom.previous?.neighborPeerIds).toEqual(['both']);
+        expect(removedFromRoom.replacedOverlayLayouts.map((replacedLayout) => replacedLayout.neighborPeerIds)).toEqual([['both']]);
         expect(removedFromRoom.admittedEdgePeerIds).not.toContain('old-parent');
     });
 
@@ -202,7 +201,7 @@ describe('resolveRtcRoomRoutingEdges', () => {
         const edges = resolveRtcRoomRoutingEdges(input({ layoutChanges: layoutChanges({ transitions: [transition({ replaced: accepted })] }) }));
         expect(edges).toEqual({
             ...acceptedAlone,
-            previous: { neighborPeerIds: ['new-parent', 'both'], nextHopsBySessionId: accepted.nextHopsBySessionId }
+            replacedOverlayLayouts: [{ neighborPeerIds: ['new-parent', 'both'], nextHopsBySessionId: accepted.nextHopsBySessionId }]
         });
     });
 });
@@ -243,14 +242,30 @@ describe('resolveRtcRoomRoutingEdges over a history of several replaced layouts'
         );
     });
 
-    it('forwards over the most recent replaced layout only', () => {
-        for (const nowMs of [replacedAtEpochMs, replacedAtEpochMs + forwardingHalfMs - 1]) {
-            expect(resolveRtcRoomRoutingEdges(input({ layoutChanges: twoPromotions, nowMs })).previous).toEqual({
-                neighborPeerIds: ['old-parent', 'both'],
-                nextHopsBySessionId: replaced.nextHopsBySessionId
-            });
+    it('forwards over the most recent replaced layout only once the older one\'s own forwarding half has ended', () => {
+        for (const nowMs of [oldestReplacedAtEpochMs + forwardingHalfMs, replacedAtEpochMs + forwardingHalfMs - 1]) {
+            expect(resolveRtcRoomRoutingEdges(input({ layoutChanges: twoPromotions, nowMs })).replacedOverlayLayouts).toEqual([
+                { neighborPeerIds: ['old-parent', 'both'], nextHopsBySessionId: replaced.nextHopsBySessionId }
+            ]);
         }
-        expect(resolveRtcRoomRoutingEdges(input({ layoutChanges: twoPromotions, nowMs: replacedAtEpochMs + forwardingHalfMs })).previous).toBeNull();
+        expect(resolveRtcRoomRoutingEdges(input({ layoutChanges: twoPromotions, nowMs: replacedAtEpochMs + forwardingHalfMs })).replacedOverlayLayouts).toEqual(
+            []
+        );
+    });
+
+    it('forwards over every replaced layout inside its own forwarding half, newest first', () => {
+        for (const nowMs of [replacedAtEpochMs, oldestReplacedAtEpochMs + forwardingHalfMs - 1]) {
+            expect(resolveRtcRoomRoutingEdges(input({ layoutChanges: twoPromotions, nowMs })).replacedOverlayLayouts).toEqual([
+                { neighborPeerIds: ['old-parent', 'both'], nextHopsBySessionId: replaced.nextHopsBySessionId },
+                { neighborPeerIds: ['oldest-parent', 'both'], nextHopsBySessionId: oldest.nextHopsBySessionId }
+            ]);
+        }
+    });
+
+    it('never forwards over a replaced layout to a neighbour that is not authorized now, however old the layout', () => {
+        const edges = resolveRtcRoomRoutingEdges(input({ layoutChanges: twoPromotions, authorizedPeerIds: ['self', 'new-parent', 'old-parent', 'both'] }));
+        expect(edges.replacedOverlayLayouts.map((replacedLayout) => replacedLayout.neighborPeerIds)).toEqual([['old-parent', 'both'], ['both']]);
+        expect(edges.admittedEdgePeerIds).not.toContain('oldest-parent');
     });
 
     it('an entry outside the chain that ends at the accepted layout, and every entry older than it, is not in force', () => {
@@ -295,7 +310,7 @@ describe('resolveRtcRoomRoutingEdges with a planned layout held', () => {
         expect(edges.awaitedEdgePeerIds).toEqual(['planned-parent']);
         expect(edges.admittedEdgePeerIds).not.toContain('planned-parent');
         expect(edges.acceptedNeighborPeerIds).not.toContain('planned-parent');
-        expect(edges.previous?.neighborPeerIds).not.toContain('planned-parent');
+        expect(edges.replacedOverlayLayouts.flatMap((replacedLayout) => replacedLayout.neighborPeerIds)).not.toContain('planned-parent');
     });
 
     it('awaits nobody when no planned layout is held, when it is not a live server layout of this room, or when the peer is not authorized now', () => {

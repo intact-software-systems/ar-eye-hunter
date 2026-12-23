@@ -4,6 +4,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { isRtcRoomSnapshotRefreshReason } from '@shared/multicast/room-authority/is-rtc-room-snapshot-refresh-reason.ts';
 import { RTC_ROOM_LAYOUT_PROMOTION_AWAITED_REASON } from '@shared/multicast/room-authority/resolve-rtc-room-edge-denial.ts';
+import { MAX_RECORDED_LAYOUT_TRANSITIONS } from '@shared/repository/compute-recorded-layout-transitions.ts';
 
 import {
     acceptMeshLayout,
@@ -15,6 +16,7 @@ import {
     toOpenEdgePeerIds,
     type LayoutMesh,
     type RoomLayout,
+    type SessionNextHops,
     type TransportCopy
 } from './rtc-layout-mesh-fixture.ts';
 import {
@@ -22,6 +24,8 @@ import {
     createOriginSnapshot,
     enqueueAndDrain,
     readCopies,
+    SERVED_REPLACED_LAYOUT_OVERLAP_MS,
+    toOriginFrozenTargets,
     useFakeClock,
     type FrameReliability
 } from './rtc-origin-overlay-fixture.ts';
@@ -488,7 +492,7 @@ describe('a sender that applied both promotions, and a receiver that applied onl
     useFakeClock();
 
     it.each(['at-least-once', 'best-effort'] as const)(
-        'answers the %s copy over the edge one layout ahead as not yet in sync, and the message arrives once over the accepted layout\'s edge',
+        'answers the %s copy over the edge one layout ahead as not yet in sync, and the message arrives once over the edges of the layouts it knows',
         async (reliability) => {
             const roomOnL3 = toSteppedPromotions(L2, L3);
             const observed = await observeFrame({
@@ -503,20 +507,156 @@ describe('a sender that applied both promotions, and a receiver that applied onl
                 sendAtMs: SEND_AT_MS
             }, reliability);
 
-            expect(observed.copiesIntoReceiver).toEqual(['c>d', 'g>d']);
-            expect(observed.verdicts).toEqual(['c authorized -', `g pending ${RTC_ROOM_LAYOUT_PROMOTION_AWAITED_REASON}`]);
+            // `b` still forwards over L1 and `c` over L2; `d` admits both, and only `g`'s copy crosses an L3 edge.
+            expect(observed.copiesIntoReceiver).toEqual(['b>d', 'c>d', 'g>d']);
+            expect(observed.verdicts).toEqual(['b authorized -', 'c authorized -', `g pending ${RTC_ROOM_LAYOUT_PROMOTION_AWAITED_REASON}`]);
             // An at-least-once relay `g` re-sends at each of its receipt's three retry deadlines while `d` holds L3 only
             // planned; a best-effort copy keeps no receipt.
             expect(observed.admissionReasons).toEqual(
-                reliability === 'at-least-once' ? ['admitted', AWAITED, AWAITED, AWAITED, AWAITED] : ['admitted', AWAITED]
+                reliability === 'at-least-once'
+                    ? ['admitted', 'duplicate', AWAITED, AWAITED, AWAITED, AWAITED]
+                    : ['admitted', 'duplicate', AWAITED]
             );
             expect(observed.deliveredCopies).toBe(1);
             expect(observed.receiverAnswers).toEqual(
-                reliability === 'at-least-once' ? ['c ack', 'g nack', 'g nack', 'g nack', 'g nack'] : ['g nack']
+                reliability === 'at-least-once' ? ['b ack', 'c ack', 'g nack', 'g nack', 'g nack', 'g nack'] : ['g nack']
             );
             expect(observed.roomRefreshReasons).toEqual([]);
         }
     );
+});
+
+describe('a sender that applied both promotions while neither new edge to the receiver is open', () => {
+    useFakeClock();
+
+    /** The first promotion lands at 0 ms and is forwarded over until this instant; the second one's half ends a second later. */
+    const FIRST_FORWARDING_HALF_END_MS = SERVED_REPLACED_LAYOUT_OVERLAP_MS / 2;
+
+    function toBothAppliedCase(sendAtMs: number): PromotionMeshInput {
+        const roomOnL3 = { promotions: toSteppedPromotions(L2, L3) };
+        return {
+            sessions: { a: roomOnL3, b: roomOnL3, c: roomOnL3, g: roomOnL3, d: roomOnL3 },
+            closedEdges: ['c>d', 'g>d'],
+            sendAtMs
+        };
+    }
+
+    it.each(['at-least-once', 'best-effort'] as const)(
+        'the %s message arrives once over the open edge of the layout before the last one replaced',
+        async (reliability) => {
+            const observed = await observeFrame(toBothAppliedCase(SEND_AT_MS), reliability);
+
+            expect(observed.copiesIntoReceiver).toEqual(['b>d']);
+            expect(observed.admissionReasons).toEqual(['admitted']);
+            expect(observed.deliveredCopies).toBe(1);
+            expectDeliveredOutcome(observed, reliability);
+        }
+    );
+
+    // The older layout is forwarded over for its own half, not until the half of the newest replaced one ends.
+    it.each([
+        { when: 'a millisecond before the first promotion\'s forwarding half ends', sendAtMs: FIRST_FORWARDING_HALF_END_MS - 1, copies: 1 },
+        { when: 'as it ends', sendAtMs: FIRST_FORWARDING_HALF_END_MS, copies: 0 }
+    ])('an unreceipted message sent $when is delivered $copies times', async ({ sendAtMs, copies }) => {
+        const observed = await observeFrame(toBothAppliedCase(sendAtMs), 'best-effort');
+
+        expect(observed.copiesIntoReceiverOverTime).toHaveLength(copies);
+        expect(observed.deliveredCopies).toBe(copies);
+    });
+});
+
+describe('a session with as many replaced layouts recorded as the history keeps', () => {
+    useFakeClock();
+
+    const PROMOTION_INTERVAL_MS = 400;
+
+    /** Every promotion moves `d` between `c` and `g`, so only the first layout links `b` to `d`. */
+    function toPromotedOften(promotionCount: number): readonly TimedPromotion[] {
+        return Array.from({ length: promotionCount }, (_, index) => ({
+            layout: { version: index + 2, tree: (index % 2 === 0 ? L2 : L3).tree },
+            atMs: index * PROMOTION_INTERVAL_MS
+        }));
+    }
+
+    // Every send below comes inside the first layout's own forwarding half: only the history's bound takes it away.
+    it.each([
+        { recorded: 'the first layout is the oldest one kept', promotionCount: MAX_RECORDED_LAYOUT_TRANSITIONS, copies: 1 },
+        { recorded: 'one promotion more dropped the first layout', promotionCount: MAX_RECORDED_LAYOUT_TRANSITIONS + 1, copies: 0 }
+    ])('when $recorded, an unreceipted message is delivered $copies times over its edge', async ({ promotionCount, copies }) => {
+        const promoted = { promotions: toPromotedOften(promotionCount) };
+        const observed = await observeFrame({
+            sessions: { a: promoted, b: promoted, c: promoted, g: promoted, d: promoted },
+            closedEdges: ['c>d', 'g>d'],
+            sendAtMs: (promotionCount - 1) * PROMOTION_INTERVAL_MS
+        }, 'best-effort');
+
+        expect(observed.copiesIntoReceiver).toEqual(copies === 1 ? ['b>d'] : []);
+        expect(observed.deliveredCopies).toBe(copies);
+    });
+});
+
+describe('a limited audience over three layouts in force', () => {
+    useFakeClock();
+
+    it('puts the payload on the relays that lead to the recipient in each layout, which deliver it to nobody, and on no other session', async () => {
+        const withLeafE = ({ version, tree }: RoomLayout): RoomLayout => ({ version, tree: { ...tree, b: [...tree.b!, 'e'], e: ['b'] } });
+        const [first, second, third] = [L1, L2, L3].map(withLeafE);
+        const sessionIds = [...SESSION_IDS, 'e'];
+        const trees = [first!.tree, second!.tree, third!.tree];
+        const mesh = createLayoutMesh({
+            snapshot: createOriginSnapshot(sessionIds, 4),
+            initialTree: first!.tree,
+            sessionIds,
+            openEdgePeerIds: (sessionId) => toOpenEdgePeerIds(sessionId, trees),
+            copyBudget: EXCHANGE_COPY_BUDGET
+        });
+        for (const layout of [second!, third!]) {
+            await vi.advanceTimersByTimeAsync(SEND_AT_MS);
+            sessionIds.forEach((sessionId) => acceptMeshLayout(mesh, sessionId, layout));
+        }
+        const frame = { ...createOriginFrame('best-effort', 'limited-audience'), targets: toOriginFrozenTargets(['d'], 4) };
+        await enqueueAndDrain(mesh.origin.manager, frame);
+
+        const carried = await exchangeUntilQuiet(mesh);
+
+        const holders = new Set(carried.filter((copy) => copy.message.id.msgId === frame.id.msgId).map((copy) => copy.toPeerId));
+        expect([...holders].sort()).toEqual(['b', 'c', 'd', 'g']);
+        const delivered = [...mesh.peers].filter(([, peer]) => readCopies(peer.delivered, frame) > 0).map(([sessionId]) => sessionId);
+        expect(delivered).toEqual(['d']);
+        expect(readCopies(mesh.peers.get('d')!.delivered, frame)).toBe(1);
+    });
+});
+
+describe('a loop through the union of three layouts', () => {
+    useFakeClock();
+
+    /** `c`-`d` is an edge of the first layout alone; with `b`-`c` and `b`-`g`-`d` it closes the square `b`, `c`, `d`, `g`. */
+    const SQUARE_L1: SessionNextHops = { a: ['b'], b: ['a', 'c'], c: ['b', 'd'], d: ['c', 'g'], g: ['d'] };
+    const SQUARE_L2: RoomLayout = { version: 2, tree: { a: ['b'], b: ['a', 'c', 'g'], c: ['b'], d: ['g'], g: ['b', 'd'] } };
+    const SQUARE_L3: RoomLayout = { version: 3, tree: { a: ['b'], b: ['a', 'g'], c: ['g'], d: ['g'], g: ['b', 'c', 'd'] } };
+
+    it('carries the message over each edge at most once and delivers it once to each session', async () => {
+        const trees = [SQUARE_L1, SQUARE_L2.tree, SQUARE_L3.tree];
+        const mesh = createLayoutMesh({
+            snapshot: createOriginSnapshot(SESSION_IDS, 4),
+            initialTree: SQUARE_L1,
+            sessionIds: SESSION_IDS,
+            openEdgePeerIds: (sessionId) => toOpenEdgePeerIds(sessionId, trees),
+            copyBudget: EXCHANGE_COPY_BUDGET
+        });
+        for (const layout of [SQUARE_L2, SQUARE_L3]) {
+            await vi.advanceTimersByTimeAsync(SEND_AT_MS);
+            SESSION_IDS.forEach((sessionId) => acceptMeshLayout(mesh, sessionId, layout));
+        }
+        const frame = createOriginFrame('best-effort', 'three-layout-loop');
+        await enqueueAndDrain(mesh.origin.manager, frame);
+
+        const carried = await exchangeUntilQuiet(mesh);
+
+        const edges = carried.filter((copy) => copy.message.id.msgId === frame.id.msgId).map((copy) => `${copy.fromPeerId}>${copy.toPeerId}`);
+        expect([...edges].sort()).toEqual(['a>b', 'b>c', 'b>g', 'c>d', 'g>d']);
+        expect([...mesh.peers.values()].map((peer) => readCopies(peer.delivered, frame))).toEqual([1, 1, 1, 1]);
+    });
 });
 
 describe('a second promotion that returns to the first layout\'s edges', () => {

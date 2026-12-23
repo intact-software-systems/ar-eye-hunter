@@ -19,7 +19,7 @@ left open is listed at the end.
 
 - every browser dials the edges the new layout adds;
 - for the replaced-layout overlap (15 s, served in `/api/config`) each browser admits frames over
-  the edges of the layout it replaced, and for the first half of it sends over both;
+  the edges of every layout it replaced, and for the first half of each one's overlap also sends over it;
 - a relay that changes its children re-plans its forwards, and an origin's receipts wait on hops
   that no longer carry its frames.
 

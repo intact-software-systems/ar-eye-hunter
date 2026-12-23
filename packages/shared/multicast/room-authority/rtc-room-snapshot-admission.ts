@@ -58,10 +58,10 @@ export type RtcRoomSnapshotAdmission =
         readonly memberSessions: readonly GroupPresenceSession[];
         readonly forwardingPeerIds: readonly string[];
         /**
-         * The replaced layout's edges a sender and a relay also forward over, only in the first half of the overlap
-         * this receiver admits; else `null`.
+         * The replaced layouts a sender and a relay also forward over, newest first, each only in the first half of the
+         * overlap this receiver admits; empty when none is in that half.
          */
-        readonly previousForwarding: ALOverlayLayout | null;
+        readonly replacedOverlayLayouts: readonly ALOverlayLayout[];
         readonly snapshotVersion: number;
         /** The room's leader the snapshot appoints and holds present, to which a `group-leader` send narrows. */
         readonly leaderSessionId: string | undefined;
@@ -78,7 +78,7 @@ interface RtcRoomAdmissionAuthority extends RtcRoomSessionObservation {
 
 const NO_RTC_ROOM_ROUTING_EDGES: RtcRoomRoutingEdges = {
     acceptedNeighborPeerIds: [],
-    previous: null,
+    replacedOverlayLayouts: [],
     admittedEdgePeerIds: [],
     awaitedEdgePeerIds: []
 };
@@ -303,7 +303,7 @@ function toAuthorizedRoomAdmission(
         memberPeerIds: authorizedPeerIds,
         memberSessions: authorizedSessions,
         forwardingPeerIds: routingEdges.acceptedNeighborPeerIds,
-        previousForwarding: routingEdges.previous,
+        replacedOverlayLayouts: routingEdges.replacedOverlayLayouts,
         snapshotVersion: snapshot.group.snapshotVersion,
         leaderSessionId: resolveRallarGroupLeaderSessionId(snapshot),
         deliversLocally: resolveALAdmittedRoomAudience(input.message, authorizedPeerIds).includes(input.selfPeerId)

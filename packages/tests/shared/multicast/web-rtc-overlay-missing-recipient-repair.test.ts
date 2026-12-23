@@ -1261,7 +1261,7 @@ function planRefusedRetry(input: RefusedRetryInput): RefusedRetry {
         selfPeerId: 'a',
         readRepairRouting: () => {
             routingReads += 1;
-            return { adjacency: undefined, layouts: { overlayNextHopsBySessionId: undefined } };
+            return { adjacency: undefined, layouts: { overlayNextHopsBySessionId: undefined, replacedOverlayLayouts: [] } };
         },
         planOutgoingMessage: (msg) => {
             const visited = msg.diagnostics?.visitedPeerIds ?? [];
@@ -1339,10 +1339,9 @@ function planOverlapRetry(input: OverlapRetryInput): OverlapRetry {
 function toOverlapLayouts(input: OverlapRetryInput): RtcLayoutsInForce {
     return {
         overlayNextHopsBySessionId: input.accepted,
-        previousOverlayLayout: {
-            neighborPeerIds: (input.replaced ?? input.accepted).a!,
-            nextHopsBySessionId: input.replaced
-        }
+        replacedOverlayLayouts: [
+            { neighborPeerIds: (input.replaced ?? input.accepted).a!, nextHopsBySessionId: input.replaced }
+        ]
     };
 }
 

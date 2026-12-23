@@ -230,7 +230,7 @@ export namespace ALInboundMessageRuntime {
          */
         readonly readGapNackRelayHops: (msg: ALMessage, pathPeerIds: readonly string[]) => number;
         /**
-         * Whether `peerId`, the peer a gap was first reported to, is a connected neighbour of the layout this lane
+         * Whether `peerId`, the peer a gap was first reported to, is a connected neighbour of a layout this lane
          * replaced while it still forwards over that one, so a renewal keeps asking it unless the accepted layout links
          * this peer to the origin. A runtime with no overlay (WS) passes `() => false` at its composition root.
          */

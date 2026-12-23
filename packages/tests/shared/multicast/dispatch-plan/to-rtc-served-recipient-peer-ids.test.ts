@@ -16,7 +16,7 @@ describe('the recipients each first-hop copy of a frozen multicast serves', () =
             msg: createFrozenMulticast(['b', 'c', 'd']),
             selfPeerId: 'a',
             nextHopPeerIds: ['b', 'c'],
-            layouts: { overlayNextHopsBySessionId: RELAY_TREE }
+            layouts: { overlayNextHopsBySessionId: RELAY_TREE, replacedOverlayLayouts: [] }
         })).toEqual([['b', 'd'], ['c']]);
     });
 
@@ -25,7 +25,7 @@ describe('the recipients each first-hop copy of a frozen multicast serves', () =
             msg: createFrozenMulticast(['d']),
             selfPeerId: 'a',
             nextHopPeerIds: ['b', 'c'],
-            layouts: { overlayNextHopsBySessionId: RELAY_TREE }
+            layouts: { overlayNextHopsBySessionId: RELAY_TREE, replacedOverlayLayouts: [] }
         })).toEqual([['d'], []]);
     });
 
@@ -36,9 +36,25 @@ describe('the recipients each first-hop copy of a frozen multicast serves', () =
             nextHopPeerIds: ['b', 'c'],
             layouts: {
                 overlayNextHopsBySessionId: PROMOTED_TREE,
-                previousOverlayLayout: { neighborPeerIds: ['b', 'c'], nextHopsBySessionId: RELAY_TREE }
+                replacedOverlayLayouts: [{ neighborPeerIds: ['b', 'c'], nextHopsBySessionId: RELAY_TREE }]
             }
         })).toEqual([['b', 'd'], ['c', 'd']]);
+    });
+
+    it('reads each replaced layout in force on its own: no copy serves a recipient only a mix of their edges leads to', () => {
+        // `d` is below `b` over the oldest layout alone, and `e` below `d` over the one after it alone.
+        expect(toRtcServedRecipientPeerIds({
+            msg: createFrozenMulticast(['d', 'e']),
+            selfPeerId: 'a',
+            nextHopPeerIds: ['b', 'c'],
+            layouts: {
+                overlayNextHopsBySessionId: { a: ['b', 'c'], b: ['a'], c: ['a', 'd', 'e'], d: ['c'], e: ['c'] },
+                replacedOverlayLayouts: [
+                    { neighborPeerIds: ['b', 'c'], nextHopsBySessionId: { a: ['b', 'c'], b: ['a'], c: ['a', 'd'], d: ['c', 'e'], e: ['d'] } },
+                    { neighborPeerIds: ['b'], nextHopsBySessionId: { a: ['b'], b: ['a', 'd'], d: ['b'] } }
+                ]
+            }
+        })).toEqual([['d'], ['d', 'e']]);
     });
 
     it('makes no copy serve a recipient its layout does not place (F1)', () => {
@@ -46,7 +62,7 @@ describe('the recipients each first-hop copy of a frozen multicast serves', () =
             msg: createFrozenMulticast(['b', 'c', 'x']),
             selfPeerId: 'a',
             nextHopPeerIds: ['b', 'c'],
-            layouts: { overlayNextHopsBySessionId: RELAY_TREE }
+            layouts: { overlayNextHopsBySessionId: RELAY_TREE, replacedOverlayLayouts: [] }
         })).toEqual([['b'], ['c']]);
     });
 
@@ -55,7 +71,7 @@ describe('the recipients each first-hop copy of a frozen multicast serves', () =
             msg: createFrozenMulticast(['b', 'c']),
             selfPeerId: 'a',
             nextHopPeerIds: ['b', 'c'],
-            layouts: {}
+            layouts: { replacedOverlayLayouts: [] }
         })).toEqual([['b', 'c'], ['b', 'c']]);
     });
 
@@ -64,7 +80,7 @@ describe('the recipients each first-hop copy of a frozen multicast serves', () =
             msg: createMulticast(),
             selfPeerId: 'a',
             nextHopPeerIds: ['b'],
-            layouts: { overlayNextHopsBySessionId: RELAY_TREE }
+            layouts: { overlayNextHopsBySessionId: RELAY_TREE, replacedOverlayLayouts: [] }
         })).toBeUndefined();
     });
 });

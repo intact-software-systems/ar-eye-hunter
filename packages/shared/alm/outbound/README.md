@@ -1355,7 +1355,7 @@ sender version, after the sequence is known, stamps the copy's `ordering.priorSe
 frame carries `{}`), and its commit moves each recipient below the sequence to it beside the ordering head, fenced by
 the same sender version. A latest-wins copy's admission also reads each message it supersedes on its track, with every
 send its sent row keeps in `sendEffectIds` and the recipients each send stored it serves (`servedRecipientPeerIds`: on
-RTC the frozen audience's recipients below the copy's first hop in the accepted and the replaced layout,
+RTC the frozen audience's recipients below the copy's first hop in the accepted layout and each replaced one in force,
 [`toRtcServedRecipientPeerIds`](../../multicast/dispatch-plan/to-rtc-served-recipient-peer-ids.ts), and for a targeted
 repair's copy the recipients of its peer's subtree; `null` when the plan states none, and then the send serves every
 recipient; a kept admission's pending row keeps each copy's set as its plan stated it, so its replay, after a reload too,

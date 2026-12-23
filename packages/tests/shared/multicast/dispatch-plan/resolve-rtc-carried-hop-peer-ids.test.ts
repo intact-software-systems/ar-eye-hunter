@@ -13,7 +13,7 @@ describe('the unsent hops a first-hop copy of a frozen multicast carries on towa
         expect(readCarriedHopPeerIds({
             recipientPeerIds: ['y', 'r', 'c'],
             unsentHopPeerIds: ['y'],
-            layouts: { overlayNextHopsBySessionId: { a: ['y', 'r'], y: ['a'], r: ['a', 'c'], c: ['r'] } }
+            layouts: { overlayNextHopsBySessionId: { a: ['y', 'r'], y: ['a'], r: ['a', 'c'], c: ['r'] }, replacedOverlayLayouts: [] }
         })).toEqual([]);
     });
 
@@ -29,7 +29,7 @@ describe('the unsent hops a first-hop copy of a frozen multicast carries on towa
         expect(readCarriedHopPeerIds({
             recipientPeerIds: ['r', 'x', 'c'],
             unsentHopPeerIds: ['x'],
-            layouts: { overlayNextHopsBySessionId: { a: ['r', 'x'], r: ['a', 'x'], x: ['a', 'r', 'c'], c: ['x'] } }
+            layouts: { overlayNextHopsBySessionId: { a: ['r', 'x'], r: ['a', 'x'], x: ['a', 'r', 'c'], c: ['x'] }, replacedOverlayLayouts: [] }
         })).toEqual([]);
     });
 
@@ -66,7 +66,7 @@ describe('the unsent hops a first-hop copy of a frozen multicast carries on towa
             unsentHopPeerIds: ['c'],
             layouts: {
                 overlayNextHopsBySessionId: { a: ['r'], r: ['a', 'c'], c: ['r'] },
-                previousOverlayLayout: { neighborPeerIds: ['c', 'r'], nextHopsBySessionId: undefined }
+                replacedOverlayLayouts: [{ neighborPeerIds: ['c', 'r'], nextHopsBySessionId: undefined }]
             }
         })).toBeUndefined();
     });
@@ -93,6 +93,6 @@ function readCarriedHopPeerIds(input: CarriedHopsCase): readonly string[] | unde
 function toOverlap(accepted: SessionNextHops, replaced: SessionNextHops): RtcLayoutsInForce {
     return {
         overlayNextHopsBySessionId: accepted,
-        previousOverlayLayout: { neighborPeerIds: replaced.a!, nextHopsBySessionId: replaced }
+        replacedOverlayLayouts: [{ neighborPeerIds: replaced.a!, nextHopsBySessionId: replaced }]
     };
 }

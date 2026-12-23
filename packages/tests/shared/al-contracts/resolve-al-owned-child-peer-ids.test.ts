@@ -152,14 +152,14 @@ describe('the children a peer owns while a replaced layout is in force', () => {
             fromPeerId: 'a',
             overlayNeighborPeerIds: TREE.r,
             overlayNextHopsBySessionId: TREE,
-            previousOverlayLayout: { neighborPeerIds: REPLACED_TREE.r!, nextHopsBySessionId: REPLACED_TREE }
+            replacedOverlayLayouts: [{ neighborPeerIds: REPLACED_TREE.r!, nextHopsBySessionId: REPLACED_TREE }]
         })).toEqual(['b', 'c', 'a1', 'b1']);
         // `b` is a neighbour in both layouts and is owned once, so one dispatch sends it one copy.
         expect(resolveALOwnedChildPeerIds(message, {
             nowMs: 0,
             selfPeerId: 'r',
             overlayNeighborPeerIds: ['b'],
-            previousOverlayLayout: { neighborPeerIds: ['b', 'x'], nextHopsBySessionId: undefined }
+            replacedOverlayLayouts: [{ neighborPeerIds: ['b', 'x'], nextHopsBySessionId: undefined }]
         })).toEqual(['b', 'x']);
     });
 
@@ -171,7 +171,7 @@ describe('the children a peer owns while a replaced layout is in force', () => {
             selfPeerId: 'r',
             overlayNeighborPeerIds: TREE.r,
             overlayNextHopsBySessionId: TREE,
-            previousOverlayLayout: { neighborPeerIds: REPLACED_TREE.r!, nextHopsBySessionId: REPLACED_TREE }
+            replacedOverlayLayouts: [{ neighborPeerIds: REPLACED_TREE.r!, nextHopsBySessionId: REPLACED_TREE }]
         })).toEqual(['c', 'a1']);
     });
 
@@ -188,7 +188,7 @@ describe('the children a peer owns while a replaced layout is in force', () => {
                 fromPeerId: 'a',
                 overlayNeighborPeerIds: ACCEPTED.b,
                 overlayNextHopsBySessionId: ACCEPTED,
-                previousOverlayLayout: { neighborPeerIds: REPLACED.b, nextHopsBySessionId: REPLACED }
+                replacedOverlayLayouts: [{ neighborPeerIds: REPLACED.b, nextHopsBySessionId: REPLACED }]
             })).toEqual([]);
         });
 
@@ -202,7 +202,7 @@ describe('the children a peer owns while a replaced layout is in force', () => {
                 fromPeerId: 'a',
                 overlayNeighborPeerIds: ACCEPTED.b,
                 overlayNextHopsBySessionId: ACCEPTED,
-                previousOverlayLayout: { neighborPeerIds: REPLACED.b, nextHopsBySessionId: REPLACED }
+                replacedOverlayLayouts: [{ neighborPeerIds: REPLACED.b, nextHopsBySessionId: REPLACED }]
             })).toEqual([]);
         });
 
@@ -218,7 +218,7 @@ describe('the children a peer owns while a replaced layout is in force', () => {
                 fromPeerId: 'a',
                 overlayNeighborPeerIds: ACCEPTED.b,
                 overlayNextHopsBySessionId: ACCEPTED,
-                previousOverlayLayout: { neighborPeerIds: replaced.b, nextHopsBySessionId: replaced }
+                replacedOverlayLayouts: [{ neighborPeerIds: replaced.b, nextHopsBySessionId: replaced }]
             })).toEqual(['e']);
         });
 
@@ -233,7 +233,7 @@ describe('the children a peer owns while a replaced layout is in force', () => {
                 fromPeerId: 'a',
                 overlayNeighborPeerIds: accepted.b,
                 overlayNextHopsBySessionId: accepted,
-                previousOverlayLayout: { neighborPeerIds: REPLACED.b, nextHopsBySessionId: REPLACED }
+                replacedOverlayLayouts: [{ neighborPeerIds: REPLACED.b, nextHopsBySessionId: REPLACED }]
             })).toEqual([]);
         });
 
@@ -247,7 +247,7 @@ describe('the children a peer owns while a replaced layout is in force', () => {
                 fromPeerId: 'a',
                 overlayNeighborPeerIds: accepted.b,
                 overlayNextHopsBySessionId: accepted,
-                previousOverlayLayout: { neighborPeerIds: REPLACED.b, nextHopsBySessionId: REPLACED }
+                replacedOverlayLayouts: [{ neighborPeerIds: REPLACED.b, nextHopsBySessionId: REPLACED }]
             })).toEqual([]);
         });
 
@@ -272,7 +272,7 @@ describe('the children a peer owns while a replaced layout is in force', () => {
                 selfPeerId: 'a',
                 overlayNeighborPeerIds: accepted.a,
                 overlayNextHopsBySessionId: accepted,
-                previousOverlayLayout: { neighborPeerIds: replaced.a, nextHopsBySessionId: replaced }
+                replacedOverlayLayouts: [{ neighborPeerIds: replaced.a, nextHopsBySessionId: replaced }]
             })).toEqual(['d']);
         });
 
@@ -283,8 +283,63 @@ describe('the children a peer owns while a replaced layout is in force', () => {
                 fromPeerId: 'a',
                 overlayNeighborPeerIds: TREE.r,
                 overlayNextHopsBySessionId: TREE,
-                previousOverlayLayout: { neighborPeerIds: ['b'], nextHopsBySessionId: TREE }
+                replacedOverlayLayouts: [{ neighborPeerIds: ['b'], nextHopsBySessionId: TREE }]
             })).toEqual(['b', 'c']);
+        });
+    });
+
+    describe('when the replaced layout replaced another one still in force', () => {
+        /** The layout before `REPLACED_TREE`: `r` led to `x` and `y`, and `c` hung below `x`. */
+        const OLDEST_TREE = { r: ['x', 'y'], x: ['r', 'c'], c: ['x'], y: ['r', 'b'], b: ['y'] };
+        const LAYOUTS_IN_FORCE = {
+            nowMs: 0,
+            selfPeerId: 'r',
+            overlayNeighborPeerIds: TREE.r,
+            overlayNextHopsBySessionId: TREE,
+            replacedOverlayLayouts: [
+                { neighborPeerIds: REPLACED_TREE.r!, nextHopsBySessionId: REPLACED_TREE },
+                { neighborPeerIds: OLDEST_TREE.r, nextHopsBySessionId: OLDEST_TREE }
+            ]
+        };
+
+        it('prunes a frozen multicast over each of the three layouts\' own adjacency', () => {
+            // `y` leads to `c` over no single layout, but over the edges of all three it does.
+            expect(resolveALOwnedChildPeerIds(createFrozenMulticast(['c']), LAYOUTS_IN_FORCE)).toEqual(['c', 'a1', 'x']);
+        });
+
+        it('owns the neighbours of all three once each, and none that is visited', () => {
+            const copy = {
+                ...newALMulticastMessage({
+                    createdAtEpochMs: Date.now(),
+                    senderId: 'origin',
+                    route: { topicId: 'chat', resourceId: 'shot', contextId: 'room' },
+                    groupRef: ROOM,
+                    typeId: 'chat.v1',
+                    resource: {}
+                }),
+                diagnostics: { visitedPeerIds: ['c', 'b1', 'x'] }
+            };
+
+            expect(resolveALOwnedChildPeerIds(copy, LAYOUTS_IN_FORCE)).toEqual(['a', 'b', 'a1', 'y']);
+        });
+
+        it('keeps a neighbour that reaches the recipient only over the oldest layout\'s edges', () => {
+            // `b` failed and is named visited; `d` is a neighbour over the replaced layout, and reaches `c` through `g`
+            // over the oldest one alone.
+            const accepted = { a: ['b'], b: ['a', 'c'], c: ['b'] };
+            const replaced = { a: ['b', 'd', 'e'], b: ['a', 'c'], c: ['b'], d: ['a'], e: ['a'] };
+            const oldest = { a: ['b'], b: ['a', 'g'], g: ['b', 'c', 'd'], c: ['g'], d: ['g'] };
+
+            expect(resolveALOwnedChildPeerIds({ ...createFrozenMulticast(['c']), diagnostics: { visitedPeerIds: ['b'] } }, {
+                nowMs: 0,
+                selfPeerId: 'a',
+                overlayNeighborPeerIds: accepted.a,
+                overlayNextHopsBySessionId: accepted,
+                replacedOverlayLayouts: [
+                    { neighborPeerIds: replaced.a, nextHopsBySessionId: replaced },
+                    { neighborPeerIds: oldest.a, nextHopsBySessionId: oldest }
+                ]
+            })).toEqual(['d']);
         });
     });
 

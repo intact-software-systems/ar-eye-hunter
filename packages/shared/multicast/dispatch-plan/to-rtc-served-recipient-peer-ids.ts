@@ -4,11 +4,14 @@ import type { ALMessagePlanningContext } from '../../al-contracts/al-policy.ts';
 import {
     toALOverlayAdjacency,
     toALSubtreePeerIds,
-    type ALOverlayAdjacency
+    type ALOverlayAdjacency,
+    type ALOverlayLayout
 } from '../../al-contracts/resolve-al-owned-child-peer-ids.ts';
 
-/** The layouts in force a copy is routed over: the accepted one, and the one it replaced while that is in force. */
-export type RtcLayoutsInForce = Pick<ALMessagePlanningContext, 'overlayNextHopsBySessionId' | 'previousOverlayLayout'>;
+/** The layouts in force a copy is routed over: the accepted one, and each replaced one while that is in force. */
+export interface RtcLayoutsInForce extends Pick<ALMessagePlanningContext, 'overlayNextHopsBySessionId'> {
+    readonly replacedOverlayLayouts: readonly ALOverlayLayout[];
+}
 
 export interface ToRtcServedRecipientPeerIdsInput {
     readonly msg: ALMessage;
@@ -20,7 +23,7 @@ export interface ToRtcServedRecipientPeerIdsInput {
 
 /**
  * The recipients each first-hop copy of a frozen multicast serves: those the hop's subtree holds, rooted away from this
- * peer, over each layout in force, since a relay routes the copy over the layout it replaced too while that one is in
+ * peer, over each layout in force, since a relay routes the copy over each layout it replaced too while that one is in
  * force; a recipient no layout in force places below the hop is served by no copy (F1). A layout without an adjacency
  * cannot prove that a subtree holds none of them: each copy serves all. Absent without a frozen audience.
  */
@@ -46,12 +49,10 @@ export function toRtcLayoutInForceAdjacencies(
     selfPeerId: string,
     layouts: RtcLayoutsInForce
 ): readonly ALOverlayAdjacency[] | undefined {
-    const { overlayNextHopsBySessionId, previousOverlayLayout } = layouts;
+    const { overlayNextHopsBySessionId, replacedOverlayLayouts } = layouts;
     const adjacencies = [
         toALOverlayAdjacency(selfPeerId, overlayNextHopsBySessionId),
-        ...(previousOverlayLayout === undefined
-            ? []
-            : [toALOverlayAdjacency(selfPeerId, previousOverlayLayout.nextHopsBySessionId)])
+        ...replacedOverlayLayouts.map((layout) => toALOverlayAdjacency(selfPeerId, layout.nextHopsBySessionId))
     ];
     const known = adjacencies.filter((adjacency): adjacency is ALOverlayAdjacency => adjacency !== undefined);
     return known.length < adjacencies.length ? undefined : known;

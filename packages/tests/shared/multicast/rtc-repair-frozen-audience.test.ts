@@ -9,7 +9,7 @@ import type { ALOutboundPendingAckSnapshot } from '@shared/alm/al-runtime-state-
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
-import { toAcceptedLayout, toPromotedLayout, type SessionNextHops } from './rtc-layout-mesh-fixture.ts';
+import { toAcceptedLayout, toPromotedLayout, type RoomLayout, type SessionNextHops } from './rtc-layout-mesh-fixture.ts';
 import {
     acknowledgeAtOrigin,
     createOriginOverlay,
@@ -342,6 +342,39 @@ describe('the RTC origin\'s repair of an ungranted ordered room send after a lay
             expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(sentToRBefore), missing)).toEqual([]);
         }
     );
+});
+
+describe('the RTC origin\'s repair to a relay that leads to the frozen recipient only in the layout before the last one replaced', () => {
+    useFakeClock();
+
+    /** Two promotions after `C_BELOW_RELAY_R`: neither leaves `r` a neighbour of the origin, nor `c` below it. */
+    const PROMOTED_TWICE: readonly RoomLayout[] = [
+        { version: 2, tree: { a: ['b', 'c'], b: ['a', 'r'], r: ['b'], c: ['a'] } },
+        { version: 3, tree: { a: ['c'], c: ['a', 'b'], b: ['c', 'r'], r: ['b'] } }
+    ];
+    const FIRST_FORWARDING_HALF_MS = SERVED_REPLACED_LAYOUT_OVERLAP_MS / 2;
+
+    it.each(
+        (['hop', 'subtree'] as const).flatMap((ack) => [
+            { ack, when: 'inside that layout\'s forwarding half', askedAfterMs: FIRST_FORWARDING_HALF_MS - 1, copies: 1 },
+            { ack, when: 'as that half ends', askedAfterMs: FIRST_FORWARDING_HALF_MS, copies: 0 }
+        ])
+    )('answers its gap NACK for a $ack-receipted sequence with $copies copies $when', async ({ ack, askedAfterMs, copies }) => {
+        const origin = await createListedTrackOrigin({ ack, audienceBySeq: SEQ_2_TO_C_ALONE, nextHops: C_BELOW_RELAY_R });
+        const missing = origin.frames[1]!;
+        for (const layout of PROMOTED_TWICE) {
+            const accepted = toAcceptedLayout(origin.snapshot, layout, 'a');
+            origin.fixture.groups.accept('room', accepted.snapshot);
+            origin.fixture.acceptOverlay(accepted.overlay);
+        }
+        await vi.advanceTimersByTimeAsync(askedAfterMs);
+        const sentToRBefore = origin.fixture.channels.r!.sent.length;
+
+        await acceptGapNack(origin.fixture, { fromPeerId: 'r', logicalRecipientPeerId: 'r', revealing: origin.frames[2]! });
+
+        expect(readControlAdmissionOutcomes(origin.fixture, 'gap-from-r')).toEqual(['committed']);
+        expect(readCopiesOf(origin.fixture.channels.r!.sent.slice(sentToRBefore), missing)).toHaveLength(copies);
+    });
 });
 
 describe('the RTC origin\'s repair through a relay after a frozen recipient refused the sequence, the replaced layout in force', () => {

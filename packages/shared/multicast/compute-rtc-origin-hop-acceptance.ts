@@ -14,8 +14,8 @@ export interface ComputeRtcOriginHopAcceptanceInput {
 }
 
 /**
- * This session's own send over an authorized layout: the children it owns, over the accepted layout and, in the first
- * half of its overlap, a replaced layout, split by whether their lane is open. Undefined for any other send.
+ * This session's own send over an authorized layout: the children it owns, over the accepted layout and each
+ * replaced layout in the first half of its overlap, split by whether their lane is open. Undefined for any other send.
  */
 export function computeRtcOriginHopAcceptance(
     input: ComputeRtcOriginHopAcceptanceInput

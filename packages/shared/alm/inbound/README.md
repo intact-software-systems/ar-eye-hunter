@@ -821,15 +821,18 @@ room's, a removal and a tombstone clear it
 ([`computeAcceptedLayoutTransitions`](../../repository/compute-accepted-layout-transitions.ts)).
 In that first half a relay and an origin also own that layout's
 authorized neighbours, after the accepted layout's children and without
-repeats, a frozen multicast pruned over that layout's own adjacency. The fallback is narrower in that
+repeats, a frozen multicast pruned over that layout's own adjacency. When
+promotions follow each other closely, that holds for every replaced layout still
+in its own first half, newest first: the edges of the newer ones may still be
+connecting while those of an older one are open. The fallback is narrower in that
 half: when every recipient some layout in force places has a neighbour that leads to it and only the visited
-set removes (a path child the
-other layout may have addressed), a relay keeps only the neighbours whose subtree holds a recipient over the
-edges of both layouts, not every neighbour. A recipient behind the sender in every layout in force and a
+set removes (a path child
+another layout may have addressed), a relay keeps only the neighbours whose subtree holds a recipient over the
+edges of all of them, not every neighbour. A recipient behind the sender in every layout in force and a
 layout with no adjacency still keep every child, as does a path child the room, hint or broadcast list
 removes, and the relays below a flooding peer flood too; a recipient no layout's adjacency places keeps no child for itself.
 A layout whose own adjacency finds
-no route keeps only the neighbours that the union of both layouts' edges leads to a recipient; a layout whose
+no route keeps only the neighbours that the union of the edges of every layout in force leads to a recipient; a layout whose
 adjacency finds one prunes over its own. The missing-recipient retry and the failed-peer
 repair keep the accepted layout's adjacency, but a failed-peer repair's re-plan
 is an ordinary dispatch, so its copy can also reach a replaced-layout child. The
@@ -1188,7 +1191,7 @@ wrote, and a burst of later frames arms one row; reports caused by arrivals keep
 with the message (a held start range's live for the track's ordering TTL without retaining its message, "Entry,
 omission and witness"), and on the server's PostgreSQL store an expired row is never claimed and the queue's expiry sweep
 removes it. A durable lane renews after a reload, a volatile lane does not. A run asks the peer the gap was first
-reported to, which the row records, while the lane still routes over it: on `rtc`, a connected neighbour of the
+reported to, which the row records, while the lane still routes over it: on `rtc`, a connected neighbour of a
 layout it replaced while that one is still forwarded over
 ([`isRtcRoutedPeerReady`](../../multicast/resolve-rtc-upstream-peer-id.ts)), so during a reshape's overlap the old
 relay, which still forwards to the leaf, is asked. A direct link wins over that: once the accepted layout links the

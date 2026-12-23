@@ -207,9 +207,9 @@ function planOriginFanout(qos: ALQosPolicyRequest, msgId: string, layouts: Origi
         connectedPeerIds: layouts.readyPeerIds,
         groupMemberPeerIds: ['a', ...layouts.acceptedPeerIds, ...layouts.replacedPeerIds ?? []],
         overlayNeighborPeerIds: layouts.acceptedPeerIds,
-        previousOverlayLayout: layouts.replacedPeerIds === undefined
-            ? undefined
-            : { neighborPeerIds: layouts.replacedPeerIds, nextHopsBySessionId: undefined }
+        replacedOverlayLayouts: layouts.replacedPeerIds === undefined
+            ? []
+            : [{ neighborPeerIds: layouts.replacedPeerIds, nextHopsBySessionId: undefined }]
     }).forwarding.nextHopPeerIds;
 }
 

@@ -84,7 +84,7 @@ export function isRtcLayoutChildPeer(
 }
 
 /**
- * Whether `peerId` is a connected neighbour of the layout this session replaced, while a sender or relay still forwards
+ * Whether `peerId` is a connected neighbour of a layout this session replaced, while a sender or relay still forwards
  * over that one: the old relay a reshape's overlap still routes through.
  */
 export function isRtcRoutedPeerReady(observation: RtcOutboundObservation, selfPeerId: string, peerId: string): boolean {
@@ -99,7 +99,7 @@ export function isRtcRoutedPeerReady(observation: RtcOutboundObservation, selfPe
         authorizedPeerIds: readGroupMemberSessionIds(context.room),
         nowMs: context.nowMs
     });
-    return edges.previous?.neighborPeerIds.includes(peerId) === true;
+    return edges.replacedOverlayLayouts.some((layout) => layout.neighborPeerIds.includes(peerId));
 }
 
 /** The parent a relay holding nothing of a message forwards a child's gap NACK to, and the relays it grants it. */

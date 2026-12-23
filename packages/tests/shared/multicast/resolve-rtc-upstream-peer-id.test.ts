@@ -14,6 +14,7 @@ import {
     isRtcRoutedPeerReady,
     resolveRtcRelayParent
 } from '@shared/multicast/resolve-rtc-upstream-peer-id.ts';
+import { toOverlayLayoutIdentity } from '@shared/repository/to-overlay-layout-identity.ts';
 
 import { toAcceptedLayout, type SessionNextHops } from './rtc-layout-mesh-fixture.ts';
 import { createOriginOverlay, createOriginSnapshot, ORIGIN_ROOM } from './rtc-origin-overlay-fixture.ts';
@@ -25,6 +26,9 @@ const BELOW_R: SessionNextHops = { a: ['r', 'b'], r: ['a', 'c'], b: ['a'], c: ['
 
 /** The accepted layout: `c` below `b`, with a child `d` of its own. */
 const BELOW_B: SessionNextHops = { a: ['r', 'b'], r: ['a'], b: ['a', 'c'], c: ['b', 'd'], d: ['c'] };
+
+/** The layout `BELOW_R` replaced: `c` below `x`. */
+const BELOW_X_BEFORE: SessionNextHops = { a: ['x'], x: ['a', 'c'], c: ['x'] };
 
 /** Another room's accepted layout, in which `b` hangs below `x`. */
 const BELOW_X: SessionNextHops = { a: ['x'], x: ['a', 'b'], b: ['x', 'c'], c: ['b'] };
@@ -41,6 +45,22 @@ describe('whether the peer a gap was first reported to is still routed over', ()
         { name: 'an accepted neighbour that is not upstream', peerId: 'd', connected: ['b', 'd'], elapsedMs: 1_000, routed: false }
     ])('$name: $routed', ({ peerId, connected, elapsedMs, routed }) => {
         expect(isRtcRoutedPeerReady(toLeafObservation(connected, elapsedMs), 'c', peerId)).toBe(routed);
+    });
+
+    it.each([
+        { name: 'inside its own forwarding half', elapsedMs: 999, routed: true },
+        { name: 'once its own forwarding half has ended', elapsedMs: 1_000, routed: false }
+    ])('the neighbour of the layout before the replaced one, replaced a second earlier, $name: $routed', ({ elapsedMs, routed }) => {
+        const observation = toLeafObservation(['x', 'b'], elapsedMs);
+        const belowX = { ...createOriginOverlay(BELOW_X_BEFORE.c!, BELOW_X_BEFORE), overlayVersion: 0 };
+        const earlier = {
+            replaced: belowX,
+            replacedBy: toOverlayLayoutIdentity(observation.layoutChanges.transitions[0]!.replaced),
+            replacedAtEpochMs: REPLACED_AT_MS - 1_000
+        };
+        const layoutChanges = { ...observation.layoutChanges, transitions: [...observation.layoutChanges.transitions, earlier] };
+
+        expect(isRtcRoutedPeerReady({ ...observation, layoutChanges }, 'c', 'x')).toBe(routed);
     });
 
     it('no peer, without an accepted layout', () => {

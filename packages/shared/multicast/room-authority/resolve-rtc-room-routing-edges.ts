@@ -31,10 +31,10 @@ export interface ResolveRtcRoomRoutingEdgesInput {
 export interface RtcRoomRoutingEdges {
     readonly acceptedNeighborPeerIds: readonly string[];
     /**
-     * The most recent replaced layout's edges a sender or relay may still forward over: only for the first half of the
-     * overlap, rounded down to a whole millisecond; else `null`.
+     * The replaced layouts a sender or relay may still forward over, newest first, each only for the first half of its
+     * own overlap, rounded down to a whole millisecond; empty when none is in that half.
      */
-    readonly previous: ALOverlayLayout | null;
+    readonly replacedOverlayLayouts: readonly ALOverlayLayout[];
     /**
      * The accepted layout's next hops, and the authorized neighbours of every replaced layout in the chain that ends at
      * the accepted layout, each for its own whole overlap.
@@ -49,11 +49,9 @@ export interface RtcRoomRoutingEdges {
 }
 
 interface RtcReplacedLayoutEdges {
-    readonly previous: ALOverlayLayout | null;
+    readonly replacedOverlayLayouts: readonly ALOverlayLayout[];
     readonly admittedPeerIds: readonly string[];
 }
-
-const NO_REPLACED_LAYOUT_EDGES: RtcReplacedLayoutEdges = { previous: null, admittedPeerIds: [] };
 
 export function resolveRtcRoomRoutingEdges(input: ResolveRtcRoomRoutingEdgesInput): RtcRoomRoutingEdges {
     const authorizedPeerIdSet = new Set(input.authorizedPeerIds);
@@ -64,7 +62,12 @@ export function resolveRtcRoomRoutingEdges(input: ResolveRtcRoomRoutingEdgesInpu
     const admittedEdgePeerIds = [...new Set([...input.accepted.nextHopSessionIds, ...replaced.admittedPeerIds])];
     const awaitedEdgePeerIds = resolvePlannedLayoutNeighbors(input, authorizedPeerIdSet)
         .filter((peerId) => !admittedEdgePeerIds.includes(peerId));
-    return { acceptedNeighborPeerIds, previous: replaced.previous, admittedEdgePeerIds, awaitedEdgePeerIds };
+    return {
+        acceptedNeighborPeerIds,
+        replacedOverlayLayouts: replaced.replacedOverlayLayouts,
+        admittedEdgePeerIds,
+        awaitedEdgePeerIds
+    };
 }
 
 function resolvePlannedLayoutNeighbors(
@@ -79,26 +82,22 @@ function resolvePlannedLayoutNeighbors(
 
 /**
  * A receiver admits the authorized neighbours of every replaced layout in the chain that ends at the accepted layout
- * whose own overlap is open; a sender or relay forwards over the most recent one only, for the first half of its
- * overlap.
+ * whose own overlap is open; a sender or relay forwards over each of them for the first half of its own overlap.
  */
 function resolveReplacedLayoutEdges(
     input: ResolveRtcRoomRoutingEdgesInput,
     authorizedPeerIdSet: ReadonlySet<string>
 ): RtcReplacedLayoutEdges {
     const chain = resolveReplacingTransitionChain(input);
-    const newest = chain[0];
-    if (newest === undefined) {
-        return NO_REPLACED_LAYOUT_EDGES;
-    }
     const overlapMs = input.layoutChanges.replacedLayoutOverlapMs;
-    const forwards = isLayoutTransitionInsideWindow(newest, input.nowMs, computeReplacedLayoutForwardingMs(overlapMs));
-    const admittedPeerIds = chain
-        .filter((transition) => isLayoutTransitionInsideWindow(transition, input.nowMs, overlapMs))
-        .flatMap((transition) => toAuthorizedNeighborPeerIds(transition.replaced, authorizedPeerIdSet));
+    const forwardingMs = computeReplacedLayoutForwardingMs(overlapMs);
     return {
-        previous: forwards ? toALOverlayLayout(newest.replaced, authorizedPeerIdSet) : null,
-        admittedPeerIds
+        replacedOverlayLayouts: chain
+            .filter((transition) => isLayoutTransitionInsideWindow(transition, input.nowMs, forwardingMs))
+            .map((transition) => toALOverlayLayout(transition.replaced, authorizedPeerIdSet)),
+        admittedPeerIds: chain
+            .filter((transition) => isLayoutTransitionInsideWindow(transition, input.nowMs, overlapMs))
+            .flatMap((transition) => toAuthorizedNeighborPeerIds(transition.replaced, authorizedPeerIdSet))
     };
 }
 
