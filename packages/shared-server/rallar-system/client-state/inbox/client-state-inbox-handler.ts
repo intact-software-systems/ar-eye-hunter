@@ -1,20 +1,16 @@
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
-import { resourceInboxRetryExpiryAtEpochMs } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
 import type { AppInboxAttemptMetadata, AppInboxMessageContext } from '../../app-inbox/app-inbox-contracts.ts';
 import type { AppInboxMutationTransactionWriter } from '../../app-inbox/handler/app-inbox-transaction-writer.ts';
+import { toAppInboxRowNumber } from '../../app-inbox/to-app-inbox-row-number.ts';
 import type { AppOutboxInsert } from '../../app-outbox/app-outbox-insert.ts';
 import {
+    isPresentedWsTicket,
     writeAuthWsTicketConsumption,
     type AuthWsTicketConsumptionClaim
 } from '../../auth/ws-ticket/auth-ws-ticket-consumption.ts';
 import type { ClientSessionExpiryCandidate } from '../../presence/session-expiry.ts';
 import { writeGuardedViewPublication } from '../../websocket/outbox/guarded-view-publication.ts';
-import {
-    type WsSessionGenerationCloseFacts,
-    type WsSessionGenerationFacts
-} from '../../websocket/ws-session-generation-computation.ts';
-import type { WsSessionGenerationLifecycleService } from '../../websocket/ws-session-generation-lifecycle.ts';
 import {
     type ClientExpiredSessionPageInput,
     type ClientStateMutationService,
@@ -48,6 +44,7 @@ import {
 } from '../mutation/write-client-mutation.ts';
 import type { ClientMutationValidationIssue } from '../validation/client-mutation-rejection.ts';
 import type {
+    ClientAuthorisedWsConnectAbandonAppInboxPayload,
     ClientAuthorisedWsSessionConnectAppInboxPayload,
     ClientAuthorisedWsSessionDisconnectAppInboxPayload,
     ClientAuthorisedWsTicketConnectAppInboxPayload
@@ -73,6 +70,12 @@ import {
     type MissingSessionDisconnectComputed
 } from './client-state-inbox-computation.ts';
 import type { AuthorisedWsClientMutationResult } from './client-state-inbox-result-codec.ts';
+import {
+    computeUncommittedWsConnectAbandon,
+    validateUncommittedWsConnectAbandon,
+    type ComputeUncommittedWsConnectAbandonInput,
+    type UncommittedWsConnectAbandonComputed
+} from './compute-uncommitted-ws-connect-abandon.ts';
 
 export interface ClientExpiryContinuationWriter {
     write(transaction: PSqlSql, computed: AppOutboxInsert): Promise<void>;
@@ -81,6 +84,10 @@ export interface ClientExpiryContinuationWriter {
 interface MissingSessionDisconnectAttemptInput extends ComputeMissingSessionDisconnectInput {
     readonly command: ClientMutationCommand;
     readonly read: ClientMutationRead;
+}
+
+interface UncommittedWsConnectAbandonAttemptInput extends ComputeUncommittedWsConnectAbandonInput {
+    readonly command: ClientMutationCommand;
 }
 
 interface WriteClientMutationOperationInput {
@@ -96,8 +103,8 @@ interface WriteExpiredSessionsOperationInput {
 export namespace ClientStateInboxHandler {
     export interface Input {
         readonly mutationService: ClientStateMutationService;
-        readonly sessionGenerationLifecycle: Pick<WsSessionGenerationLifecycleService, 'read' | 'write'>;
         readonly connectionHolders: Pick<WsConnectionHolderRecordReader, 'readGenerationRecord'>;
+        readonly wsTickets: Pick<ClientStateService, 'readStoredWsTicket'>;
         readonly holderLeases: WsConnectionHolderLeaseReader;
         readonly expiryCandidates: Pick<ClientStateService, 'readExpiredSessionPage'>;
         readonly expiryContinuationWriter: ClientExpiryContinuationWriter;
@@ -131,7 +138,7 @@ export class ClientStateInboxHandler {
             command,
             read,
             completionFacts,
-            lifecycle: undefined
+            holderRead: null
         });
         if (computed.outcome === 'idempotency-conflict') {
             throwClientMutationIdempotencyConflict(command, computed.mutation);
@@ -148,13 +155,11 @@ export class ClientStateInboxHandler {
         const { connection, holderId } = ticketConnect;
         const completionFacts = this.dependencies.transactionWriter.readCompletionFacts(context);
         const ticketClaim = toAuthWsTicketConsumptionClaim(ticketConnect, context.message.id.ts);
-        const lifecycleFacts = toWsSessionGenerationFacts(connection);
         const command = this.toAuthorisedWsConnectCommand(context, connection);
         const [holderLease] = await this.dependencies.holderLeases.readHolderLeases([holderId]);
         const read = await this.dependencies.mutationService.readAuthorisedWsConnect({
             command,
             ticketClaim,
-            lifecycle: lifecycleFacts,
             holder: { holderId, sessionId: connection.authSession.sessionId, generationId: connection.generationId }
         });
         const computed = this.measureAuthorisedConnectComputation({
@@ -163,8 +168,6 @@ export class ClientStateInboxHandler {
             ticketRead: read.ticket,
             command,
             read: read.mutation,
-            lifecycleFacts,
-            lifecycleRead: read.lifecycle,
             holderId,
             holderLease,
             holderRead: read.holder,
@@ -219,8 +222,6 @@ export class ClientStateInboxHandler {
         context: AppInboxMessageContext<AuthorisedWsClientMutationResult>
     ): Promise<AuthorisedWsClientMutationResult> {
         const completionFacts = this.dependencies.transactionWriter.readCompletionFacts(context);
-        const lifecycleFacts = toAuthorisedWsDisconnectLifecycleFacts(input);
-        const lifecycleRead = await this.dependencies.sessionGenerationLifecycle.read(lifecycleFacts);
         const holderRead = await this.dependencies.connectionHolders.readGenerationRecord({
             sessionId: input.connection.authSession.sessionId,
             generationId: input.connection.generationId
@@ -232,8 +233,6 @@ export class ClientStateInboxHandler {
                 commandInput: input,
                 command,
                 read,
-                lifecycleFacts,
-                lifecycleRead,
                 holderRead,
                 completionFacts
             });
@@ -242,7 +241,7 @@ export class ClientStateInboxHandler {
             command,
             read,
             completionFacts,
-            lifecycle: { facts: lifecycleFacts, read: lifecycleRead, holderRead }
+            holderRead
         });
         if (computed.outcome === 'idempotency-conflict') {
             throwClientMutationIdempotencyConflict(command, computed.mutation);
@@ -250,6 +249,37 @@ export class ClientStateInboxHandler {
         const result = await this.writeMutationOperation({ context, computed });
         await this.observeCommittedSnapshots(computed.committedSnapshots);
         return result;
+    }
+
+    /**
+     * Ends a connect whose outcome its route never saw. While the ticket row is stored, expired or not, that connect
+     * has not committed, and the row's guarded delete is what stops it: the connect's own delete then finds none. Once
+     * the row is gone, or holds the ticket issued again in its place, the connect either committed or never can: the
+     * ordinary disconnect then ends whatever that generation opened. So the ticket is read before the session.
+     */
+    async writeQueuedAuthorisedWsConnectAbandon(
+        { ticketDigest, ticketIssuedAtEpochMs, ...disconnect }: ClientAuthorisedWsConnectAbandonAppInboxPayload,
+        context: AppInboxMessageContext<AuthorisedWsClientMutationResult>
+    ): Promise<AuthorisedWsClientMutationResult> {
+        const storedTicket = await this.dependencies.wsTickets.readStoredWsTicket(ticketDigest);
+        if (
+            storedTicket === null ||
+            !isPresentedWsTicket(storedTicket.value, { ticketDigest, ticketIssuedAtEpochMs })
+        ) {
+            return await this.writeQueuedAuthorisedWsDisconnect(disconnect, context);
+        }
+        const completionFacts = this.dependencies.transactionWriter.readCompletionFacts(context);
+        const computed = this.measureConnectAbandonComputation({
+            command: this.toAuthorisedWsDisconnectCommand(context, disconnect),
+            connection: disconnect.connection,
+            storedTicket,
+            completionFacts
+        });
+        return await this.dependencies.transactionWriter.writeComputedMutation(
+            context,
+            computed.completion,
+            async (transaction) => await writeAuthWsTicketConsumption(transaction, computed.ticketConsumption)
+        );
     }
 
     async writeQueuedExpiredSessionCommands(
@@ -350,6 +380,26 @@ export class ClientStateInboxHandler {
         return computed;
     }
 
+    private measureConnectAbandonComputation(
+        input: UncommittedWsConnectAbandonAttemptInput
+    ): UncommittedWsConnectAbandonComputed {
+        const { command } = input;
+        const computed = timeClientStateMutationPhase(
+            { timing: this.dependencies.mutationTiming, command, operation: 'mutation.compute' },
+            () => computeUncommittedWsConnectAbandon(input)
+        );
+        timeClientStateMutationPhase(
+            { timing: this.dependencies.mutationTiming, command, operation: 'mutation.validate' },
+            () =>
+                throwFirstClientMutationValidationIssue([
+                    ...validateUncommittedWsConnectAbandon(input),
+                    // A close stands without its login, so none was read.
+                    ...validateClientMutationAuthorityPolicy(command, { authoritySession: null })
+                ])
+        );
+        return computed;
+    }
+
     private measureExpiredSessionsComputation(
         input: ComputeExpiredSessionsOperationInput
     ): ExpiredSessionsOperationComputed {
@@ -376,8 +426,7 @@ export class ClientStateInboxHandler {
     }
 
     /**
-     * The connect's guarded batch is its first write: the ticket, lifecycle, holder-record and client rows in one
-     * statement.
+     * The connect's guarded batch is its first write: the ticket, holder-record and client rows in one statement.
      */
     private async writeAuthorisedConnectMutation(
         context: AppInboxMessageContext<AuthorisedWsClientMutationResult>,
@@ -409,15 +458,7 @@ export class ClientStateInboxHandler {
                     context,
                     computed.completion,
                     async (transaction) => {
-                        if (computed.lifecycleComputed) {
-                            await this.dependencies.sessionGenerationLifecycle.write(
-                                transaction,
-                                computed.lifecycleComputed
-                            );
-                        }
-                        if (computed.holderRelease !== null) {
-                            await writeWsConnectionHolderReleased(transaction, computed.holderRelease);
-                        }
+                        await writeHolderRelease(transaction, computed.holderRelease);
                         for (const mutation of computed.writes) {
                             await this.dependencies.mutationService.write(transaction, mutation);
                         }
@@ -426,6 +467,7 @@ export class ClientStateInboxHandler {
         );
     }
 
+    /** A disconnect whose session row is gone still releases its connection's holder record. */
     private async writeMissingSessionDisconnectOperation(
         context: AppInboxMessageContext<AuthorisedWsClientMutationResult>,
         input: MissingSessionDisconnectAttemptInput
@@ -434,19 +476,8 @@ export class ClientStateInboxHandler {
         return await this.dependencies.transactionWriter.writeComputedMutation(
             context,
             computed.completion,
-            async (transaction) => await this.writeMissingSessionDisconnect(transaction, computed)
+            async (transaction) => await writeHolderRelease(transaction, computed.holderRelease)
         );
-    }
-
-    /** A disconnect whose session row is gone still closes its generation and releases its holder record. */
-    private async writeMissingSessionDisconnect(
-        transaction: PSqlSql,
-        computed: MissingSessionDisconnectComputed
-    ): Promise<void> {
-        await this.dependencies.sessionGenerationLifecycle.write(transaction, computed.lifecycleComputed);
-        if (computed.holderRelease !== null) {
-            await writeWsConnectionHolderReleased(transaction, computed.holderRelease);
-        }
     }
 
     private async writeExpiredSessionsOperation(
@@ -556,6 +587,15 @@ export class ClientStateInboxHandler {
     }
 }
 
+async function writeHolderRelease(
+    transaction: PSqlSql,
+    holderRelease: MissingSessionDisconnectComputed['holderRelease']
+): Promise<void> {
+    if (holderRelease !== null) {
+        await writeWsConnectionHolderReleased(transaction, holderRelease);
+    }
+}
+
 function throwFirstClientMutationValidationIssue(
     issues: readonly ClientMutationValidationIssue[]
 ): void {
@@ -597,6 +637,7 @@ function toClientMutationPersistedFacts(
             ])
         }`,
         attemptCount: context.entry.dequeueAudit.attempts,
+        inboxRowNumber: toAppInboxRowNumber(context.entry),
         expireAtEpochMs: context.message.id.ts + dependencies.finishedRetentionMs,
         disconnectedSessionRetentionMs: dependencies.disconnectedSessionRetentionMs,
         traceId: context.message.id.traceId
@@ -610,42 +651,12 @@ function toAuthWsTicketConsumptionClaim(
     const { authSession } = ticketConnect.connection;
     return {
         ticketDigest: ticketConnect.ticketDigest,
+        ticketIssuedAtEpochMs: ticketConnect.ticketIssuedAtEpochMs,
         clientId: authSession.clientId,
         sessionId: authSession.sessionId,
         sessionIssuedAtEpochMs: authSession.issuedAtEpochMs,
         sessionExpiresAtEpochMs: authSession.expiresAtEpochMs,
         capturedAtEpochMs
-    };
-}
-
-function toWsSessionGenerationFacts(
-    connection: ClientAuthorisedWsSessionConnectAppInboxPayload
-): WsSessionGenerationFacts {
-    return {
-        scope: {
-            kind: 'client' as const,
-            ...connection.scope,
-            principalId: connection.principalId,
-            clientInstanceId: connection.clientInstanceId
-        },
-        sessionId: connection.authSession.sessionId,
-        generationId: connection.generationId,
-        generationStartedAtEpochMs: connection.generationStartedAtEpochMs
-    };
-}
-
-function toAuthorisedWsDisconnectLifecycleFacts(
-    input: ClientAuthorisedWsSessionDisconnectAppInboxPayload
-): WsSessionGenerationCloseFacts {
-    const connection = input.connection;
-    return {
-        ...toWsSessionGenerationFacts(connection),
-        disconnectedAtEpochMs: input.disconnectedAtEpochMs,
-        reason: input.reason,
-        expireAtEpochMs: resourceInboxRetryExpiryAtEpochMs(
-            input.disconnectedAtEpochMs,
-            Math.max(input.disconnectedAtEpochMs, connection.expiresAtEpochMs)
-        )
     };
 }
 

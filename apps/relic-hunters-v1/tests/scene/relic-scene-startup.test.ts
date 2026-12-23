@@ -44,6 +44,7 @@ it('disposes the allocated engine if early scaling fails before Scene constructi
         focusRoomId: undefined,
         inputEnabled: true,
         rtcReady: false,
+        connected: true,
         reviewDirector: false,
         onSelectRoom: () => undefined,
         onPrimeAction: () => undefined,

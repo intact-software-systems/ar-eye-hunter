@@ -15,11 +15,10 @@ test('PGlite close high-water converges after a stale write, and a later close o
         );
         const identity = {
             scope: {
-                kind: 'client',
+                kind: 'group',
                 applicationId: 'ar-eye-hunter',
                 workspaceId: 'default',
-                principalId: 'owner',
-                clientInstanceId: 'owner-instance'
+                principalId: 'owner'
             },
             sessionId: 'owner-session'
         } as const;

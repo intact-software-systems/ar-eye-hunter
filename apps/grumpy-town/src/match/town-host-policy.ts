@@ -1,3 +1,4 @@
+import type { RallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
 import type { RoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
 
 /**
@@ -11,3 +12,13 @@ export const townHostPolicy: RoomDirectorSuccession.Policy = {
     deputyWindowMs: 30_000,
     deputyPrincipalId: null
 };
+
+/**
+ * Null is a town that never had a host, which only an organizer opens (D1164). Undefined is a member whose place in
+ * the town is not confirmed yet.
+ */
+export function toTownHostWaitReason(appointment: RallarGroupDirectorAppointment | null | undefined): string {
+    return appointment === null
+        ? 'An organizer must start the first match.'
+        : 'Waiting for the host or the next eligible player.';
+}

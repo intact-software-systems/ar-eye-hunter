@@ -1,5 +1,10 @@
 import type { ALCongestionCounters } from '../../../../../shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { AlmLaneCellOrderRecord } from '../lane/resolve-alm-lane-plan.ts';
+import {
+    computeALMObservationLapseReleases,
+    toALMObservationLapseReleasesSummary,
+    type ALMObservationLapseReleases
+} from './alm-observation-lapse-releases.ts';
 import type {
     ALMObservationPageDiagnosticRecord,
     ALMObservationPageDiagnosticsFile
@@ -190,6 +195,7 @@ export interface ALMObservationRegime {
     readonly pageRegime: ALMObservationPageRegime;
     readonly ledger: ALMObservationLedger;
     readonly congestion: ALMObservationCongestion;
+    readonly lapseReleases: ALMObservationLapseReleases;
     readonly snapshotIssues: readonly string[];
 }
 
@@ -242,6 +248,10 @@ export function computeALMObservationRegime(input: ALMObservationRegimeInput): A
         pageRegime,
         ledger: computeLedger(input.snapshot.ledgerReadings),
         congestion: computeCongestion(input.snapshot.congestionReadings),
+        lapseReleases: computeALMObservationLapseReleases(
+            input.snapshot.lapseReleaseReadings,
+            input.snapshot.firstEventAtEpochMs
+        ),
         snapshotIssues: []
     };
 }
@@ -268,6 +278,7 @@ export function createUnreadableALMObservationRegime(
         pageRegime: { outcome: 'unmeasured', sampleCount: 0, regime: 'unclassified' },
         ledger: { outcome: 'no-readings' },
         congestion: { outcome: 'no-readings' },
+        lapseReleases: { outcome: 'unmeasured' },
         snapshotIssues: input.snapshotIssues
     };
 }
@@ -306,6 +317,7 @@ export function toALMObservationRegimeSummary(regime: ALMObservationRegime): str
     const source = regime.regimeSource === 'page' ? ' (page)' : '';
     return `ALM observation ${regime.carrier}-${regime.scope}: regime=${regime.regime}${source} ` +
         `perOperation=${perOperation} outcome=${regime.cellOutcome} ${toPageRegimeSummary(regime.pageRegime)} ` +
+        `${toALMObservationLapseReleasesSummary(regime.lapseReleases)} ` +
         `order=${regime.cellOrder.mode} seed=${regime.cellOrder.seed ?? 'none'} rooms=${regime.cellOrder.rooms}`;
 }
 

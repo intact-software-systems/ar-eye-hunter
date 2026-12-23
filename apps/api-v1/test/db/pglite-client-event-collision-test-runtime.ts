@@ -47,6 +47,8 @@ interface PreparePGliteClientEventInput {
     readonly operation: 'upsertPrincipal' | 'upsertInstance';
     readonly eventId: string;
     readonly nowEpochMs: number;
+    /** The number of the command's inbox row: the seed's is 1, the colliding instance write's the later 2. */
+    readonly inboxRowNumber: number;
 }
 
 export async function createPGliteClientEventCollisionFixture(
@@ -93,7 +95,8 @@ export async function createPGliteClientEventCollisionFixture(
         }),
         operation: 'upsertInstance',
         eventId: `${requestId}-event`,
-        nowEpochMs: 3_000
+        nowEpochMs: 3_000,
+        inboxRowNumber: 2
     });
     return {
         before,
@@ -111,7 +114,7 @@ export async function createPGliteClientEventCollisionFixture(
 async function preparePGliteClientEvent(
     input: PreparePGliteClientEventInput
 ): Promise<ClientMutationComputedAppliedWrite> {
-    const { commandInput, operation, eventId, nowEpochMs, service, authority, scope } = input;
+    const { commandInput, operation, eventId, nowEpochMs, inboxRowNumber, service, authority, scope } = input;
     const command = toClientMutationCommand(
         commandInput,
         {
@@ -121,6 +124,7 @@ async function preparePGliteClientEvent(
             wsOutboundAdmissionNamespace: API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
             eventId,
             attemptCount: 1,
+            inboxRowNumber,
             expireAtEpochMs: FUTURE_MS,
             disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
         },
@@ -167,7 +171,8 @@ async function seedPGliteClientPrincipal(input: SeedPGliteClientPrincipalInput):
         }),
         operation: 'upsertPrincipal',
         eventId: `${seedRequestId}-event`,
-        nowEpochMs: 2_000
+        nowEpochMs: 2_000,
+        inboxRowNumber: 1
     });
     await sql.begin(async (transaction) => {
         await service.write(transaction, seed);

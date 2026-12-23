@@ -3242,3 +3242,36 @@ label {
     text-align: center;
     font-style: italic;
 }
+
+.tab-disconnection {
+    width: min(460px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    border: 1px solid var(--fresh-border);
+    border-radius: 8px;
+    padding: 20px;
+    color: var(--fresh-ink);
+    background: #070e1a;
+    box-shadow: 0 16px 40px var(--fresh-shadow);
+}
+
+.tab-disconnection::backdrop {
+    background: rgba(3, 7, 14, 0.86);
+}
+
+.tab-disconnection h2 {
+    margin: 0 0 10px;
+    font-size: 24px;
+    line-height: 1.15;
+}
+
+.tab-disconnection p {
+    margin: 0 0 14px;
+    color: var(--fresh-muted);
+    line-height: 1.45;
+}
+
+.tab-disconnection button {
+    width: 100%;
+    min-height: 44px;
+}

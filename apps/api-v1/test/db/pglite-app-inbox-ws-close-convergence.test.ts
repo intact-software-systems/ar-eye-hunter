@@ -19,6 +19,7 @@ import {
     pauseNextAuthorisedWsConnectRead,
     pauseNextLifecycleRead
 } from '../../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/app-inbox-ws-close-test-harness.ts';
+import { enqueueConnectAbandon } from '../../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/app-inbox-ws-close-test-steps.ts';
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { createApiV1TestQueueResilience } from '../api-v1-test-queue-resilience.ts';
 import { waitForPGliteQueueRow } from './pglite-app-inbox-test-runtime.ts';
@@ -35,7 +36,7 @@ import {
 
 const SCOPE: StateScope = { applicationId: 'ar-eye-hunter', workspaceId: 'default' };
 
-test('PGlite client connect conflicts when close commits after lifecycle read', async () => {
+test('PGlite client connect conflicts when its abandon commits after its read', async () => {
     await withPGliteSql(async (sql) => {
         const harness = await createPGliteAppInboxWsCloseHarness(sql);
         const generationId = 'pglite-client-interleaved';
@@ -50,11 +51,7 @@ test('PGlite client connect conflicts when close commits after lifecycle read', 
         const staleConnect = dequeueNext(harness.reader);
         await pause.reached;
 
-        await harness.client.enqueueAuthorisedWsClientDisconnect({
-            connection: toAuthorisedWsClientConnection(connectInput),
-            disconnectedAtEpochMs: connectedAtEpochMs + 1,
-            reason: 'socket-closed'
-        });
+        await enqueueConnectAbandon(harness, { ...connectInput, disconnectedAtEpochMs: connectedAtEpochMs + 1, reason: 'websocket-connect-failed' });
         await dequeueNext(harness.secondReader);
         pause.resume();
         await staleConnect;
@@ -224,7 +221,7 @@ test('PGlite group presence completion can precede its causal summary revision',
     });
 });
 
-test('PGlite client close tombstone suppresses a delayed AppInbox connect row', async () => {
+test('PGlite client abandon spends the ticket of a delayed AppInbox connect row', async () => {
     await withPGliteSql(async (sql) => {
         const harness = await createPGliteAppInboxWsCloseHarness(sql);
         const generationId = 'pglite-client-close-first';
@@ -237,11 +234,7 @@ test('PGlite client close tombstone suppresses a delayed AppInbox connect row', 
 
         const connectEntry = await harness.startAuthorisedWsConnect(connectInput);
         await delay(sql, connectEntry.key);
-        await harness.client.enqueueAuthorisedWsClientDisconnect({
-            connection: toAuthorisedWsClientConnection(connectInput),
-            disconnectedAtEpochMs: connectedAtEpochMs + 1,
-            reason: 'socket-closed'
-        });
+        await enqueueConnectAbandon(harness, { ...connectInput, disconnectedAtEpochMs: connectedAtEpochMs + 1, reason: 'websocket-connect-failed' });
         await dequeueNext(harness.reader);
         await release(sql, connectEntry.key);
         await dequeueNext(harness.reader);
@@ -254,7 +247,7 @@ test('PGlite client close tombstone suppresses a delayed AppInbox connect row', 
         assert.deepEqual(snapshot?.activeSessions ?? [], []);
         await assertPGliteQueuedTypes(sql, [
             AppInboxType.CLIENT_AUTHORISED_WS_CONNECT,
-            AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT
+            AppInboxType.CLIENT_AUTHORISED_WS_CONNECT_ABANDON
         ]);
     });
 });

@@ -431,11 +431,11 @@ async function connectAccount(runtime: ApiV1Runtime, principalId: string, releas
     const generationId = crypto.randomUUID();
     const now = Date.now();
     const input = { ...SCOPE, clientInstanceId: `browser-${principalId}`, connectedAtEpochMs: now, expiresAtEpochMs: now + 60000 };
-    const ticketDigest = await putAuthorisedWsTestTicket(runtime.authSessionRepository, session);
+    const presentedTicket = await putAuthorisedWsTestTicket(runtime.authSessionRepository, { session, generationVersion: 1 });
     const connected = await runtime.appClientInboxService.writeAuthorisedWsClientConnect({
         authSession: session,
         generationId,
-        ticketDigest,
+        ...presentedTicket,
         holderId: runtime.rtcTopologyDelivery.publisherStreamId,
         input,
         traceId: `connect-${principalId}`
@@ -444,7 +444,10 @@ async function connectAccount(runtime: ApiV1Runtime, principalId: string, releas
     const native = new TestWebSocket(`ws://${principalId}`);
     native.open();
     const connection = new ConnectionContext({ id: session.sessionId, socket: native, generationId, generationStartedAtEpochMs: now });
-    rememberAuthorisedWsConnection(session.sessionId, generationId, toAuthorisedWsClientConnection({ authSession: session, generationId, input }));
+    rememberAuthorisedWsConnection(session.sessionId, generationId, {
+        connection: toAuthorisedWsClientConnection({ authSession: session, generationId, input }),
+        generationVersion: 1
+    });
     attachTestWebSocket(runtime.wsQBoxServerService.socket, connection);
     releases.push(() =>
         releaseAuthorisedWsCloseFacts({

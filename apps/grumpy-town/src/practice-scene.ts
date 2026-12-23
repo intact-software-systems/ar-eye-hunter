@@ -52,7 +52,10 @@ export class PracticeScene {
     constructor(canvas: HTMLCanvasElement) {
         this.canvas = canvas;
         this.engine = new Engine(canvas, true, { stencil: false, preserveDrawingBuffer: true }, false);
-        this.engine.setHardwareScalingLevel(1 / Math.min(devicePixelRatio, 1.5));
+        // The browser tests' own build mode draws an eighth of the resolution, so software rendering keeps up (D1155).
+        this.engine.setHardwareScalingLevel(
+            import.meta.env.MODE === 'coarse-picture' ? 8 : 1 / Math.min(devicePixelRatio, 1.5)
+        );
         this.scene = new Scene(this.engine);
         this.scene.detachControl();
         this.scene.clearColor = Color4.FromHexString('#b1a18aff');

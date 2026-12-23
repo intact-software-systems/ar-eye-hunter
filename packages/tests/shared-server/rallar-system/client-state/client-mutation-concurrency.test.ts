@@ -84,6 +84,7 @@ describe('client mutation stable-read concurrency', () => {
                 wsOutboundAdmissionNamespace: TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
                 eventId: 'stable-client-read-event',
                 attemptCount: 1,
+                inboxRowNumber: 1,
                 expireAtEpochMs: session.expiresAtEpochMs + 60_000,
                 disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
             },

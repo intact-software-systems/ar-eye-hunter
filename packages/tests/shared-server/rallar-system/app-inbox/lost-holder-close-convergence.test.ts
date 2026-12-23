@@ -132,8 +132,8 @@ describe('A lost server\'s closes converge with each other and with clean closes
                 disconnectedAtEpochMs: first.disconnectedAtEpochMs,
                 reason: first.reason
             };
-            expect(afterFirst.guards.client.state).toMatchObject(closedAtFirst);
-            expect(afterFirst.guards.group.state).toMatchObject(closedAtFirst);
+            expect(afterFirst.session).toMatchObject({ disconnectedAtEpochMs: first.disconnectedAtEpochMs });
+            expect(afterFirst.groupGuard.state).toMatchObject(closedAtFirst);
             expect(await readStatuses(harness, AppInboxType.GROUP_PRESENCE_SESSION_CLEANUP))
                 .toEqual([EntityStatus.COMPLETED, EntityStatus.COMPLETED]);
             expect(await readStatuses(harness, AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT))
@@ -296,16 +296,11 @@ async function runServerLostClose(harness: AppInboxWsCloseHarness, facts: Author
     await dequeueNext(harness.reader);
 }
 
-/** The rows a close ends and the guards it writes, as every later reader of the session reads them. */
+/** The rows a close ends and the room guard it writes, as every later reader of the session reads them. */
 async function readCloseState(harness: AppInboxWsCloseHarness, rooms: readonly string[]) {
     const principalId = harness.authSession.clientId;
     const ref = { ...SCOPE, principalId };
     const sessionId = harness.authSession.sessionId;
-    // The harness's connects name no client instance, so the socket's instance is its auth client.
-    const client = await harness.clientState.sessionGenerationLifecycle.read({
-        scope: { kind: 'client', ...SCOPE, principalId, clientInstanceId: principalId },
-        sessionId
-    });
     const group = await harness.groupState.sessionGenerationLifecycle.read({
         scope: { kind: 'group', ...SCOPE, principalId },
         sessionId
@@ -318,10 +313,7 @@ async function readCloseState(harness: AppInboxWsCloseHarness, rooms: readonly s
         ),
         activeGenerations: await Promise.all(rooms.map(async (groupId) => await readActiveConnectionGenerations(harness, groupId))),
         presenceSessions: await harness.groups.listAllPresenceSessions(),
-        guards: {
-            client: { revision: client.revision, state: client.state },
-            group: { revision: group.revision, state: group.state }
-        }
+        groupGuard: { revision: group.revision, state: group.state }
     };
 }
 

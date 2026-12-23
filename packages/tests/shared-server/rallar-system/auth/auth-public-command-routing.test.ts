@@ -394,7 +394,8 @@ it('rejects websocket ticket issuance when the presented session token differs',
             sessionId: session.sessionId,
             clientId: session.clientId,
             issuedAtEpochMs: now,
-            expiresAtEpochMs: now + 30_000
+            expiresAtEpochMs: now + 30_000,
+            generationVersion: 1
         }
     };
     const service = createAuthMutationService({
