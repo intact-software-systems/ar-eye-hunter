@@ -1508,6 +1508,9 @@ and it has no status list.
   was inside. A leave took 1.3 to 1.8 s, which is the window; opening a link
   within it without holding the leave was not tried. Follow-up: the rule Relic
   Hunters has (D1171), the entry waits for the leave.
+- Relic Hunters: after a short connection loss (2 s measured, 12 of 12 runs, before and after #1265) the page shows
+  "No Expedition" for 0.2 to 0.4 s before the game is back. It should keep showing the last game while it returns.
+  Cause not looked for.
 - The browser's capture fence after missing storage holds on an incidental
   pause, not on anything awaited. In
   `packages/tests/shared-web/connection/browser-rtc-capture-acquisition.test.ts`
@@ -1577,6 +1580,3 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
-- Relic Hunters: after a short connection loss (2 s measured, 12 of 12 runs, before and after #1265) the page shows
-  "No Expedition" for 0.2 to 0.4 s before the game is back. It should keep showing the last game while it returns.
-  Cause not looked for.
