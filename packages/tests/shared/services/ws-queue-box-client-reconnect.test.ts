@@ -23,6 +23,18 @@ interface ReconnectTestConfig {
     readonly reconnect?: Partial<WsQueueBoxClientService.ReconnectOptions>;
 }
 
+class Unanswered extends Error {}
+
+interface FailingReconnectInput {
+    readonly randomUnit: number;
+    readonly toFailure: (attempt: number) => Error | Promise<never>;
+}
+
+interface FailingReconnect {
+    readonly service: WsQueueBoxClientService;
+    readonly readWaitsMs: () => number[];
+}
+
 describe('WsQueueBoxClientService reconnect lifecycle', () => {
     afterEach(() => {
         vi.useRealTimers();
@@ -269,27 +281,52 @@ describe('WsQueueBoxClientService reconnect lifecycle', () => {
     it.each([
         { spread: 'the shortest waits', randomUnit: 0, waitsMs: [250, 500, 1_000, 1_250, 1_250] },
         { spread: 'the longest waits', randomUnit: 1, waitsMs: [750, 1_500, 3_000, 3_750, 3_750] }
-    ])('keeps trying a few seconds apart through a long outage, with $spread', async ({ randomUnit, waitsMs }) => {
-        vi.useFakeTimers();
-        vi.spyOn(Math, 'random').mockReturnValue(randomUnit);
-        const requestedAtMs: number[] = [];
-        const client = new JsonWebSocketClient(() => {
-            requestedAtMs.push(Date.now());
-            if (requestedAtMs.length > 1) {
-                throw new Error('offline');
-            }
-            return 'ws://test';
-        }, createPassThroughTransportFaultPort());
-        const service = createDefaultReconnectService(client);
-        const socket = await openInitialConnection(client);
-        service.enableReconnect();
+    ])('tries a few seconds apart while the server is out of reach, with $spread', async ({ randomUnit, waitsMs }) => {
+        const attempts = await startFailingReconnect({ randomUnit, toFailure: () => new Unanswered() });
 
-        socket.disconnect(1006, 'network-lost');
         await vi.advanceTimersByTimeAsync(60_000);
 
-        const attemptsMs = requestedAtMs.slice(1);
-        expect(attemptsMs.slice(1, 6).map((atMs, index) => atMs - attemptsMs[index])).toEqual(waitsMs);
-        expect(service.readHealth()).toMatchObject({ reconnecting: true, reconnectExhausted: false });
+        expect(attempts.readWaitsMs().slice(0, 5)).toEqual(waitsMs);
+        expect(attempts.service.readHealth()).toMatchObject({ reconnecting: true, reconnectExhausted: false });
+    });
+
+    it('backs off up to 20 s from a server that answers with failures', async () => {
+        const attempts = await startFailingReconnect({ randomUnit: 0.5, toFailure: () => new Error('refused') });
+
+        await vi.advanceTimersByTimeAsync(80_000);
+
+        expect(attempts.readWaitsMs()).toEqual([500, 1_000, 2_000, 4_000, 8_000, 16_000, 20_000, 20_000]);
+    });
+
+    it('keeps backing off from a failing server when some requests get no answer', async () => {
+        const attempts = await startFailingReconnect({
+            randomUnit: 0.5,
+            toFailure: (attempt) => attempt % 3 === 0 ? new Unanswered() : new Error('refused')
+        });
+
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(attempts.readWaitsMs().slice(0, 8)).toEqual([500, 1_000, 500, 2_000, 4_000, 1_000, 8_000, 16_000]);
+    });
+
+    it('stops after about two minutes while the server is out of reach', async () => {
+        const attempts = await startFailingReconnect({ randomUnit: 0.5, toFailure: () => new Unanswered() });
+
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(attempts.service.readHealth().reconnectExhausted).toBe(false);
+        await vi.advanceTimersByTimeAsync(20_000);
+
+        expect(attempts.service.readHealth()).toMatchObject({ reconnectAttempts: 55, reconnectExhausted: true });
+    });
+
+    it('stops after about four minutes when every try hangs until its timeout', async () => {
+        const attempts = await startFailingReconnect({ randomUnit: 0.5, toFailure: () => new Promise<never>(() => {}) });
+
+        await vi.advanceTimersByTimeAsync(200_000);
+        expect(attempts.service.readHealth().reconnectExhausted).toBe(false);
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(attempts.service.readHealth().reconnectExhausted).toBe(true);
     });
 
     it('aborts the real pending socket when an individual reconnect attempt times out', async () => {
@@ -359,6 +396,33 @@ function createDefaultReconnectService(
     });
     onTestFinished(() => service.close(1000, 'test-finished'));
     return service;
+}
+
+async function startFailingReconnect({ randomUnit, toFailure }: FailingReconnectInput): Promise<FailingReconnect> {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(randomUnit);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const attemptedAtMs: number[] = [];
+    let connected = false;
+    const client = new JsonWebSocketClient(async () => {
+        if (!connected) {
+            return 'ws://test';
+        }
+        attemptedAtMs.push(Date.now());
+        const failure = await toFailure(attemptedAtMs.length);
+        throw failure;
+    }, createPassThroughTransportFaultPort());
+    const service = createDefaultReconnectService(client, {
+        reconnect: { isUnanswered: (error) => error instanceof Unanswered }
+    });
+    const socket = await openInitialConnection(client);
+    connected = true;
+    service.enableReconnect();
+    socket.disconnect(1006, 'network-lost');
+    return {
+        service,
+        readWaitsMs: () => attemptedAtMs.slice(1).map((atMs, index) => atMs - attemptedAtMs[index])
+    };
 }
 
 async function openInitialConnection(client: JsonWebSocketClient): Promise<TestWebSocket> {

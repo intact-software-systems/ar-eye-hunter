@@ -160,11 +160,19 @@ export class WsClientReconnect {
     }
 
     private toReconnectPolicy(reconnectGeneration: number): TryWithPolicy {
+        const { maxRetryIntervalMsecs, maxUnansweredRetryIntervalMsecs } = this.dependencies.reconnect;
+        let unansweredCount = 0;
         return TryWithPolicy.defaults()
             .label(`ws-reconnect:${this.sessionId}`)
             .maxAttempts(this.dependencies.reconnect.maxAttempts)
             .retryIntervalMsecs(this.dependencies.reconnect.retryIntervalMsecs)
-            .maxRetryIntervalMsecs(this.dependencies.reconnect.maxRetryIntervalMsecs)
+            .maxElapsedMsecs(this.dependencies.reconnect.maxElapsedMsecs)
+            .selectBackoff(({ attempt, error }) => {
+                if (this.dependencies.reconnect.isUnanswered(error)) {
+                    return { attempt: ++unansweredCount, maxRetryIntervalMsecs: maxUnansweredRetryIntervalMsecs };
+                }
+                return { attempt: attempt - unansweredCount, maxRetryIntervalMsecs };
+            })
             .jitterRatio(this.dependencies.reconnect.retryJitterRatio)
             .retryIf(() => this.isReconnectCurrent(reconnectGeneration));
     }

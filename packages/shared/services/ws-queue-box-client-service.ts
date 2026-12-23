@@ -94,20 +94,30 @@ export const DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS: WsQueueBoxClientServ
     maxAttempts: 55,
     connectTimeoutMsecs: 10_000,
     retryIntervalMsecs: 500,
-    maxRetryIntervalMsecs: 2_500,
+    maxRetryIntervalMsecs: 20_000,
+    maxUnansweredRetryIntervalMsecs: 2_500,
+    maxElapsedMsecs: 250_000,
     // Clients that lost the same server come back spread out.
     retryJitterRatio: 0.5,
+    isUnanswered: () => false,
     canReconnect: () => true
 };
 
 export namespace WsQueueBoxClientService {
     export interface ReconnectOptions {
+        /** Reconnecting stops at this many tries or at `maxElapsedMsecs`, whichever comes first. */
         readonly maxAttempts: number;
+        readonly maxElapsedMsecs: number;
         readonly connectTimeoutMsecs: number;
         readonly retryIntervalMsecs: number;
+        /** The longest wait after a try the server answered, or that hung until its timeout. */
         readonly maxRetryIntervalMsecs: number;
+        /** The longest wait after a try `isUnanswered` names: it cost the server nothing. */
+        readonly maxUnansweredRetryIntervalMsecs: number;
         /** The share of each wait, from 0 to 1, that is added or taken away at random. */
         readonly retryJitterRatio: number;
+        /** Whether a failed try ended at once without any answer, as with no network or no server there. */
+        readonly isUnanswered: (error: unknown) => boolean;
         readonly canReconnect: () => boolean;
     }
 

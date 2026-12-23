@@ -8004,14 +8004,19 @@ Card G, a dead tab's message, asked on its own after the six:
   - "State it as a limit": "no code. A drop over 1.5 seconds costs about 15 seconds, and one over 15.5 seconds about 31."
 - Decision: taken by the coordinating session on the maintainer's behalf, 2026-12-22, who can overturn it: the first
   option, on the condition that many pages at once were measured first, that the server copes, and that nobody waits
-  longer than before. "a 429 or 503 there must still slow the pages down." A page now tries again after 0.5, 1 and 2 s and
-  then every 2.5 s, each wait changed at random by up to half, 55 times in all, which spans about the same two minutes as
-  before. Its ticket circuit breaker counts only answers of 500 and above.
+  longer than before. "a 429 or 503 there must still slow the pages down." While its ticket requests get
+  no answer, a page now tries again after 0.5, 1 and 2 s and then every 2.5 s. After a try that the server answered, or
+  that hung, the waits still double up to 20 s. Each wait is changed at random by up to half. The page stops after 55
+  tries or 250 s. Its ticket circuit breaker no longer counts a request without an answer, except the one that probes
+  after a pause.
 - Reason, as the measurements give it: the breaker opened on the third request that got no answer and refused the next two
   tries inside the page. With 100 pages and the API process away for 5 s, the ticket route saw at most 37 requests in a
   second instead of 75, none was refused, and the last page was back 6.1 s after the server instead of 14.7 s.
 - Code and tests: `packages/shared-web/browser/auth/websocket-ticket-http-api.ts`,
-  `packages/shared/services/ws-queue-box-client-service.ts`, `packages/shared/websocket/ws-client-reconnect.ts`;
+  `packages/shared-web/browser/websocket/create-browser-web-socket-queue-box.ts`,
+  `packages/shared/services/ws-queue-box-client-service.ts`, `packages/shared/websocket/ws-client-reconnect.ts`,
+  `packages/shared/resilience/try-with-policy.ts`;
   `packages/tests/shared-web/auth/websocket-ticket-http-api.test.ts`,
+  `packages/tests/shared-web/websocket/create-browser-web-socket-queue-box.test.ts`,
   `packages/tests/shared/services/ws-queue-box-client-reconnect.test.ts`.
 - Source: the coordinating session's message of 2026-12-22; #1262, whose description holds the runs.

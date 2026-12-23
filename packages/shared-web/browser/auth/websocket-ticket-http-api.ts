@@ -222,18 +222,25 @@ async function sendWebSocketTicketAttempt(
     }
 }
 
-/** The circuit spares a server that answers with failures; a request that got no answer says nothing about it. */
-function isServerFailure(
-    attempt: WebSocketTicketAttempt
-): attempt is Extract<WebSocketTicketAttempt, { kind: 'http-error'; }> {
-    return attempt.kind === 'http-error' && attempt.error.status >= 500;
+/** The circuit spares a server that fails. A request without an answer shows neither failure nor recovery. */
+function recordWebSocketTicketAttempt(attempt: WebSocketTicketAttempt): void {
+    if (attempt.kind === 'ok' || (attempt.kind === 'http-error' && attempt.error.status < 500)) {
+        webSocketTicketCircuitBreaker.success();
+        return;
+    }
+    const isWithoutAnswer = isUnansweredWebSocketTicketRequest(attempt.error) || attempt.error.name === 'AbortError';
+    if (isWithoutAnswer && !webSocketTicketCircuitBreaker.isHalfOpen()) {
+        return;
+    }
+    webSocketTicketCircuitBreaker.failure();
+    if (webSocketTicketCircuitBreaker.isOpen()) {
+        markWebSocketTicketCircuitOpen(attempt.kind === 'http-error' ? attempt.error.status : undefined);
+    }
 }
 
-function throwWebSocketTicketAttempt(attempt: WebSocketTicketAttempt): never {
-    if (attempt.kind === 'ok') {
-        throw new Error('Cannot throw a successful WebSocket ticket attempt.');
-    }
-    throw attempt.error;
+/** `fetch` rejects with a `TypeError` when no server answered; an aborted request rejects with another error. */
+export function isUnansweredWebSocketTicketRequest(error: unknown): boolean {
+    return error instanceof TypeError;
 }
 
 function markWebSocketTicketCircuitOpen(lastStatus: number = 503): void {
@@ -258,29 +265,14 @@ async function rejectWebSocketTicketLocalRateLimit(): Promise<WebSocketTicketRes
 async function createWebSocketTicketThroughCircuitBreaker(
     options: ApiMutationRequestOptions
 ): Promise<WebSocketTicketResponse> {
-    const result = await CircuitBreaker.tryToRun<WebSocketTicketAttempt>(
-        webSocketTicketCircuitBreaker,
-        () => sendWebSocketTicketAttempt(options),
-        (attempt) => !isServerFailure(attempt)
-    );
-    return result.fold(
-        () => {
-            markWebSocketTicketCircuitOpen();
-            throw new ApiHttpError(
-                'POST',
-                '/api/auth/ws-ticket',
-                503,
-                WS_TICKET_CIRCUIT_OPEN_REASON
-            );
-        },
-        (attempt) => {
-            if (attempt.kind === 'ok') {
-                return attempt.ticket;
-            }
-            if (isServerFailure(attempt) && webSocketTicketCircuitBreaker.isOpen()) {
-                markWebSocketTicketCircuitOpen(attempt.error.status);
-            }
-            throwWebSocketTicketAttempt(attempt);
-        }
-    );
+    if (!webSocketTicketCircuitBreaker.allow()) {
+        markWebSocketTicketCircuitOpen();
+        throw new ApiHttpError('POST', '/api/auth/ws-ticket', 503, WS_TICKET_CIRCUIT_OPEN_REASON);
+    }
+    const attempt = await sendWebSocketTicketAttempt(options);
+    recordWebSocketTicketAttempt(attempt);
+    if (attempt.kind !== 'ok') {
+        throw attempt.error;
+    }
+    return attempt.ticket;
 }
