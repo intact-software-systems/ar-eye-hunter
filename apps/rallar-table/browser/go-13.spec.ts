@@ -14,6 +14,21 @@ const title = /13×13 Go/;
 const phone = { width: 320, height: 700 };
 const intersections = /^[A-HJ-N](?:1[0-3]|[1-9]), /;
 
+test('13×13 Go enlarges intersections on a large desktop and restores their size', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1080 });
+    await page.goto('/');
+    await page.getByRole('button', { name: title }).click();
+    await page.getByRole('button', { name: /Start game/ }).click();
+    const centre = page.getByLabel('G7, empty');
+    const readWidth = () => centre.evaluate((point) => point.getBoundingClientRect().width);
+    const width = await readWidth();
+
+    await page.getByRole('button', { name: 'Zoom in' }).click();
+    await expect.poll(readWidth).toBeGreaterThan(width);
+    await page.getByRole('button', { name: 'Zoom out' }).click();
+    await expect.poll(readWidth).toBe(width);
+});
+
 test.describe('13×13 Go on a phone without WebGL', () => {
     test.use({ hasTouch: true, viewport: phone, reducedMotion: 'reduce' });
 

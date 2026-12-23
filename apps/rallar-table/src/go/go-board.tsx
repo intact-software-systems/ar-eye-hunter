@@ -14,6 +14,7 @@ export function GoBoard(props: BoardProps<Position, Action, number>) {
     const { position, disabled, ended, onTurn } = props;
     const grid = resolveGrid(position.board);
     const [zoom, setZoom] = useState(false);
+    const minWidth = zoom ? `max(125%, ${grid.size * 48}px)` : undefined;
     const scene = useCallback(() => loadScene(grid), [grid]);
     const scoring = position.passes === 2;
     const area = scoring ? computeArea(position) : undefined;
@@ -22,7 +23,7 @@ export function GoBoard(props: BoardProps<Position, Action, number>) {
     return (
         <div className="go" role="group" aria-label="Go board">
             <BoardViewport className={zoom ? 'go-window enlarged' : 'go-window'}>
-                <div className="board-frame" style={{ minWidth: zoom ? grid.size * 48 : undefined }}>
+                <div className="board-frame" style={{ minWidth }}>
                     <div className="board">
                         <Grid grid={grid} />
                         <canvas ref={canvas} hidden={!visible} aria-hidden="true" />
