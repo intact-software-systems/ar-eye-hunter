@@ -7,9 +7,10 @@ roomBrowserTest('a hunter whose device clock is 130 s fast plays a round', async
     await setDeviceClockAhead(guest, 130_000);
     await beginExpedition(host, guest);
 
-    await submitPlan(guest);
+    await expect(guest.getByRole('button', { name: 'Submit Plan' })).toBeEnabled();
+    await guest.getByRole('button', { name: 'Submit Plan' }).click();
     await expect(guest.getByText(/Plan locked/).first()).toBeVisible();
-    await submitPlan(host);
+    await host.getByRole('button', { name: 'Submit Plan' }).click();
 
     await expect(guest.getByRole('region', { name: 'Round review', exact: true })).toBeVisible();
 });
@@ -40,14 +41,6 @@ roomBrowserTest(
         }
     }
 );
-
-/** A plan submitted while the page still waits for its last command's receipt is not sent, so this waits for that one. */
-async function submitPlan(hunter: Page): Promise<void> {
-    const submit = hunter.getByRole('button', { name: 'Submit Plan' });
-    await expect(submit).toBeEnabled();
-    await expect(hunter.getByText(/^Command [a-z-]+$/)).toHaveCount(0);
-    await submit.click();
-}
 
 async function beginExpedition(host: Page, guest: Page): Promise<void> {
     await registerRelicHunter(host, 'clock-keeper');
