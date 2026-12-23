@@ -38,8 +38,8 @@ application-data table. Application data enters through
   both sessions, and the reported session and end of the ended report that had this place before (`replaced`).
 - **Write:** one conditional write, only in the AppInbox transaction of the `RTC_DEAD_LINK_REPORT` command: an insert
   into a place without a row, or an update of an ended report's row at the revision that was read. Two reports that
-  both read a place as free write the same key, so one of them is a conflict and is tried again with a fresh read. A row is never updated while its report counts. The same transaction inserts two `APP_OUTBOX` rows
-  of topology work, kind `dead-link-report`: one for the report's start, due at once, and one for its end, due 150
+  both read a place as free write the same key, so one of them is a conflict and is tried again with a fresh read. A row is never updated while its report
+  counts. The same transaction inserts two `APP_OUTBOX` rows of topology work, kind `dead-link-report`: one for the report's start, due at once, and one for its end, due 150
   seconds later. A crash after the commit loses neither.
 - **Read:** every plan of a room reads its reports beside the room's authority, with one indexed prefix scan, and
   leaves out a report that is over or whose reporter or reported session is gone.

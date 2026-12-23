@@ -219,10 +219,8 @@ report that link:
 | 30, ten           | tree   | 39.0, 21.3               | 5.5, 3.9                 | 9.5, 1 %                       |
 | 30, ten           | mesh   | 42.0, 21.8               | 4.8, 2.9                 | 8, 1 %                         |
 
-In the table every player is a user of their own. If each user has two tabs, a vanished player can take two places of one
-user. In rooms of 8 with three gone, neither end could then report in 17.6 % of 1,500 trees and 19.9 % of 1,500 meshes.
-Without the limit it is 87.5 and 81.5 %. Counting reports instead of users gives 16.1 and 15.7 %, but then one liar could
-keep everyone else from reporting a player for 150 s.
+In the table every player is a user of their own; if each has two tabs, neither end could report in 17.6 % of 1,500 trees
+and 19.9 % of 1,500 meshes of 8 with three gone (no limit: 87.5 and 81.5 %, counting reports: 16.1 and 15.7 %).
 
 The price: a player who is still there, whom two others reported, can hang on a link that dies too. The player at the
 other end of that link is then refused, but the reported player's own page can report the link and is given another.
@@ -238,8 +236,12 @@ a rebuild of the room 150 s later. Players whose neighbours change then open new
 while they do. The reshape gate counts this rebuild or holds it back.
 
 **Links come back.** At first a mesh left the player with its one link, and every ended report made the room thinner.
-Now the row with the planning inputs also says which reports the stored layout was planned with. A player that is named
-there and by no report now is taken out of the old layout before the new one is made from it, so it joins again. Mean of
+Nothing stores which reports a layout was planned with. The next plan finds it out: a report that does not count any more
+and that ended later than the stored layout was made may have shaped that layout. If its player still has one link in a
+mesh, it is taken out of the old layout before the new one is made from it, so it joins again. If the layout was made
+without the report, the player has more links and nothing changes, or it had one link anyway and is given those of a player
+that joins. The time of the acceptance is not asked, so it does not matter whether the clock of the server that accepted
+the report was ahead. Only the server that plans judges the end, and it stamps its layout with the same clock. Mean of
 25 rooms after ten ended reports, planning step only, without RTT measurements:
 
 | Mesh, at most 5 links | Links at first | No links back | Links come back | Ten players left and joined |
@@ -304,14 +306,17 @@ The report travels as an RTT measurement does: a WebSocket message on the topic 
 command `RTC_DEAD_LINK_REPORT`, then its transaction. The page gets no answer, as for a measurement. The typed result,
 accepted or refused with a reason, stays in AppInbox.
 
-| Row                                                               | Written by                                                        | Deleted                                                                      |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `runtime_state_store`, namespace `rtc-topology:dead-link-reports` | The AppInbox transaction, only for an accepted report             | After 150 s, by the runtime-state expiry worker, which runs every 60 seconds |
-| `resource_inbox`, one row for the command                         | AppInbox itself: queued, claimed, and finished in the transaction | After the finished retention, by the queue's expiry sweep                    |
-| `resource_inbox_results`, one row with the typed result           | The AppInbox transaction                                          | With the same retention, by the same sweep                                   |
-| `resource_inbox`, two rows of `app-outbox.rtc-topology`           | The AppInbox transaction, only for an accepted report             | After the finished retention, by the queue's expiry sweep                    |
+| Row                                                               | Written by                                                        | Deleted                                                                   |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `runtime_state_store`, namespace `rtc-topology:dead-link-reports` | The AppInbox transaction, only for an accepted report             | Ten minutes after its end, by the runtime-state expiry worker, every 60 s |
+| `resource_inbox`, one row for the command                         | AppInbox itself: queued, claimed, and finished in the transaction | After the finished retention, by the queue's expiry sweep                 |
+| `resource_inbox_results`, one row with the typed result           | The AppInbox transaction                                          | With the same retention, by the same sweep                                |
+| `resource_inbox`, two rows of `app-outbox.rtc-topology`           | The AppInbox transaction, only for an accepted report             | After the finished retention, by the queue's expiry sweep                 |
 
-The first row is the only new kind. It needs no table and no migration. The two works are for the report's start, due at
+The first row is the only new kind. It needs no table and no migration. It outlives its report by ten minutes, because the
+plan for the end has to see which report ended: that work is tried for about five minutes, and the rest is margin. The
+place is free at the end all the same. A new report then writes over the row, and the row names the player and the end of
+the report it replaced, in case no plan has followed that end yet. The two works are for the report's start, due at
 once, and for its end, due 150 s later. Everything that a report writes, these works included, is in its AppInbox
 transaction. The works then run as every topology work does.
 
@@ -327,7 +332,7 @@ transaction. The works then run as every topology work does.
 | One transaction: the row and the two works if accepted, the finished command, the result | 4        | 2                                                 | 2               |
 | **Together**                                                                             | 11 or 12 | 8                                                 | 10              |
 
-**When two servers take the last place at once**, the loser's insert changes nothing and its transaction ends. One update
+**When two servers take the last place at once**, the loser's write changes nothing and its transaction ends. One update
 puts the command back into the queue, one claims it again, and the reads and the last transaction are repeated: 15
 statements when it is then refused, 18 or 19 when another place is free.
 
@@ -353,10 +358,10 @@ search for the room's reports, by key, at the same time as the other reads. Besi
 the room's formation view, each formation timer and activation status clock that runs, each check whether a forming room
 has enough connections, and each command to form the layout again.
 
-A plan also reads the row with the planning inputs before the room. It writes that row with every layout, and when the
+A plan also reads the row with the digest of its inputs before the room. It writes that row with every layout, and when the
 layout stays but the inputs have changed, and only over the version it read. Without that, a server that had read the
-room before the report could write after the server that planned with it. The end of the report would then find nothing
-to end, or a layout with the dead link would stay.
+room before the report could write after the server that planned with it, and a layout with the dead link would stay. The
+row has the same two fields as on `main`: the reports are part of the digest, and no field names them.
 
 **Time of the reads**, one machine, median of 40, room of 15 players, before and after the search by key:
 
@@ -382,14 +387,14 @@ Settled while building it:
 - **The receipt** is the result AppInbox keeps: at least one hour, 24 hours by default.
 - **A second report of the same link under a new id, while the first still counts**, takes a place of its own, with
   its own 150 s, and the first one keeps its end. So a page that repeats too early only uses up its user's places.
-- **The three places are three keys per user and room.** Two servers that both see the last place free insert the same
-  key. One is a conflict, reads again and is refused.
+- **The three places are three keys per user and room.** Two servers that both see the last place free write the same
+  key, as an insert or over the version of the ended report that both read. One is a conflict, reads again and is
+  refused.
 - **Who left is not judged by a time.** The row names the stay of both players in the room: the id that the page draws
   for each join and the time the server noted. A heartbeat and the same join sent twice keep both; a reload, another tab
   on the same session and a new join after a lost connection change them. Comparing the time of joining with the time of
   the report was rejected: a player who joined on a server whose clock is ahead would lose a true report without a word.
-- **Clocks:** as for the RTT rows, the server's clock sets and judges the end of a report and the database's clock frees
-  its row, so a server that is ahead tries a report for a place that has just ended again until the database agrees. A
+- **Clocks:** the server's clock sets and judges the end of a report. The database's clock only deletes the row. A
   plan judges the reports at its server's clock or at the time of the stored layout, whichever is later. So a report that
   ended for one layout has ended for the next one too, also on a server whose clock is behind. A server whose clock is
   ahead ends a report too early, for all servers, by no more than its clock is ahead.
@@ -397,25 +402,29 @@ Settled while building it:
   count the report again until its own clock passes the end. A layout that it stores in that time keeps the report until
   the room is planned again. And a formation view that it answers can call a layout out of date for that long.
 - **The plan's reason:** a new layout says `dead-link` when a report starts, `dead-link-end` when one ends, also when
-  others about the same player still count. A reported player that leaves is a `leave` alone. The change is a
+  others about the same player still count. Both are read from the two layouts: the reported player is now where the
+  report wants it, or it had one link and was given others. A reported player that leaves is a `leave` alone. The change is a
   `repair` at the start and an `attach` at the end, unless the whole room is rebuilt.
 - **A frozen room:** where only a command moves the layout, or in a frozen stage, a report changes nothing. A layout that
   was planned with a report before the room was frozen keeps it, and the room's status says that the layout is out of
-  date (`layoutStale`). The next command gives the links back.
-- **Old and new processes:** a process without this code cannot read the two works of a report. It tries each up to 20
-  times, about five minutes, and then the work has failed for good, unless a new process takes one of the tries. It also
-  cannot read a row with the planning inputs that names reports, so it cannot plan that room or answer its formation
-  view. That ends only when a new process plans the room after its last report has ended, and so writes the row without
-  reports. The row itself never expires, and nothing deletes it.
+  date (`layoutStale`). The next command gives the links back, unless it comes more than ten minutes after the report's
+  end: then the row is gone, and a player of a mesh keeps its one link until its place in the room changes.
+- **Old and new processes:** a process without this code plans a room with reports as if there were none, because no row it
+  reads has changed its shape. It leaves the report rows alone. It cannot read the two works of a report: each fails for
+  good at its first try and holds up no other work.
 - **The hosted rollout stops every API process before it starts the first new one** (`08-rollout-controller.sh`), so the
   two do not run at once. One gap: the checkout changes before the stop, so a process that crashes in between restarts
   from the new files.
-- **A rollback is the same rollout with an older ref, and it keeps the store.** Then no new process is left, and a room
-  whose row names reports is not planned again until a build with this code runs. So no page may send a report until the
-  build that a rollback would return to can read these rows: the server part goes out one release before the pages
-  report. D1140 rules the same order, readers first, for another row. If a rollback goes further back, delete the rows of
-  `rtc-topology:input-fingerprints` that name `deadLinkReports` while the API is stopped. An old process then plans such a
-  room as one without a stored fingerprint. The rows of a room without a report are the same as before.
+- **A rollback is the same rollout with an older ref, and it keeps the store.** It needs no release in between and nothing
+  has to be deleted. This was run on PostgreSQL with the code of `main` itself, after this code had planned the room, in
+  a star and in a mesh: with a report in force, with a report that ended while no process ran, and with both works still
+  queued. A player then joined. The code of `main` planned the room in all six cases, wrote its row, and the works failed
+  at their first try. Two things stay different:
+  - The reported player gets the dead link back as soon as the repair chooses it, and stays without its other links
+    in a mesh until its place in the room changes. The room is then as on `main` after such a link has died.
+  - When this code runs again, it plans with a report that is still in force. When the report has ended meanwhile, it does
+    not find out that the older layout has a player with one link because of it: that layout is newer than the end. That
+    player gets its links at its next change of place.
 - **Session ids** in a report have at most 128 characters, as other identifiers do.
 
 ## Slices
