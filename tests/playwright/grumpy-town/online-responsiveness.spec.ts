@@ -31,13 +31,14 @@ test('remote movement is rendered between confirmations', async ({ browser }) =>
                 new Promise<PeerMotionObservation[]>((resolve) => {
                     const samples: PeerMotionObservation[] = [];
                     const started = performance.now();
+                    let confirmations = 0;
                     const observe = (): void => {
-                        samples.push({
-                            at: performance.now() - started,
-                            confirmed: Number(root.getAttribute('data-peer-x')),
-                            rendered: Number(root.getAttribute('data-render-peer-x'))
-                        });
-                        if (performance.now() - started >= 1500) {
+                        const at = performance.now() - started;
+                        const confirmed = Number(root.getAttribute('data-tick'));
+                        confirmations += Number(samples.length > 0 && confirmed !== samples.at(-1)!.confirmed);
+                        samples.push({ at, confirmed, rendered: Number(root.getAttribute('data-render-peer-x')) });
+                        // A slow machine confirms less often; the 10 s bound still turns a stall red (D1188).
+                        if ((at >= 1500 && confirmations > 3) || at >= 10_000) {
                             resolve(samples);
                         }
                         else {
@@ -53,6 +54,7 @@ test('remote movement is rendered between confirmations', async ({ browser }) =>
             const renderedChanges = observations.filter((sample, index) =>
                 index > 0 && Math.abs(sample.rendered - observations[index - 1].rendered) > 0.00001
             ).length;
+            console.log(`${confirmedChanges} confirmations in ${Math.round(observations.at(-1)!.at)} ms`);
             await writeFile(
                 test.info().outputPath('peer-presentation.json'),
                 JSON.stringify(
@@ -67,6 +69,8 @@ test('remote movement is rendered between confirmations', async ({ browser }) =>
             );
             expect(confirmedChanges).toBeGreaterThan(3);
             expect(renderedChanges).toBeGreaterThan(confirmedChanges * 2);
+            // Over a longer watch, a peer that jerks after each confirmation and then stands still must not count as smooth.
+            expect(renderedChanges).toBeGreaterThan(observations.length * 0.95);
             expect(observations.every((sample) =>
                 Number.isFinite(sample.rendered)
             )).toBe(true);
@@ -106,7 +110,7 @@ test('only eligible players can host and a resolved appointment failure leaves t
         await guest.getByLabel('Town code').fill(await owner.getByLabel('Room code').inputValue());
         await guest.getByRole('button', { name: 'Join town', exact: true }).click();
         await expect(guest.getByRole('button', { name: 'Host match', exact: true })).toBeDisabled();
-        await expect(guest.locator('#match-controls')).toContainText('owner/admin');
+        await expect(guest.locator('#match-controls')).toContainText('An organizer must start the first match.');
         await owner.route('**/director/appoint/requests/*', (route) => route.abort());
         await owner.getByRole('button', { name: 'Host match', exact: true }).click();
         await expect(owner.locator('#match-controls')).toContainText(/failed|fetch|network/i);
@@ -168,13 +172,14 @@ test('a returning owner replaces a guest appointment failure with healthy lobby 
         await registerPlayer(guest, `waiting-guest-${Date.now()}`);
         await owner.getByRole('button', { name: 'Create town', exact: true }).click();
         const roomCode = await owner.getByLabel('Room code').inputValue();
+        // Only an organizer opens a town; a guest may claim it once the lost host's reconnect window ends.
+        await owner.getByRole('button', { name: 'Host match', exact: true }).click();
         await guest.getByLabel('Town code').fill(roomCode);
         await guest.getByRole('button', { name: 'Join town', exact: true }).click();
-        await expect(guest.getByRole('button', { name: 'Host match', exact: true })).toBeDisabled();
+        await expect(guest.getByRole('button', { name: 'Ready', exact: true })).toBeEnabled({ timeout: 15000 });
+        await guest.route('**/director/appoint/requests/*', (route) => route.abort());
         await owner.close();
         await expect(guest.getByRole('button', { name: 'Host match', exact: true })).toBeEnabled({ timeout: 15000 });
-        await guest.route('**/director/appoint/requests/*', (route) => route.abort());
-        await guest.getByRole('button', { name: 'Host match', exact: true }).click();
         await expect(guest.locator('#match-controls')).toContainText(/failed|fetch|network/i);
         const returned = await ownerContext.newPage();
         await returned.goto('/');

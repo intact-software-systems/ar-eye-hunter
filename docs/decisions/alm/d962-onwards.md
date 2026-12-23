@@ -6931,6 +6931,29 @@ option texts were the drafted options with their costs. The shortened wording sh
 >
 > Other options: “Rely on WebSocket connection state” / “Reuse the PostgreSQL server lease for transport health”
 
+### D1191
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D711, which adds the row; D191, whose cap evicts the tracks it names.
+- Question: how to repair the volatile inbound sweep, which refused a row the inbound store itself
+  writes. Once a page held more than 256 ordered streams in its volatile lane, the store wrote one row
+  naming the streams it evicted, and the sweep's list of known rows did not name it. Each sweep, one a
+  minute per carrier lane, then failed before it released an envelope: the page kept the envelopes of
+  finished messages until each expired, logged the error, and could send a gap repair request due in
+  that pass a few seconds late. No message was lost, and the state ended one hour after the last
+  eviction or on a reload.
+- Options: its own small pull request (chosen); into #1254 (rejected: "that PR changes no product
+  code"); state it as a limit.
+- Decision: the sweep accepts the exact evicted-tracks key, still refuses a row it does not know, and
+  leaves the row to its own expiry. By the coordinating session, 2026-12-23, under delegation; not the
+  maintainer, who can overturn it.
+- Reason: "The fault is proven at its own level (256 streams pass, 257 fail), no message is lost, so it
+  is not a 1.0 blocker; one line and two tests are smaller than a stated limit."
+- Code and tests: `packages/shared/alm/inbound/admission/evict-terminal-volatile-inbound-messages.ts`,
+  `packages/tests/shared/alm/inbound/evict-terminal-volatile-inbound-messages.test.ts`.
+- Source: the coordinating session's ruling of 2026-12-23, relayed by it.
+
 ### D1124
 
 - Date: 2026-12-19
@@ -7757,6 +7780,95 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Source: the maintainer in person, 2026-12-21, by a question card of the coordinating session,
   relayed by it; #1221.
 
+### D1155
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it on a question card: "How should Grumpy Town's
+  timing-sensitive browser tests run on test machines without a graphics card?"
+- Options, word for word, in the order shown:
+  - "Coarser picture in tests (Recommended)": "The test run draws at a lower resolution; game rules,
+    network and time limits stay the same. Runs on today's machines. The full-quality picture is then
+    not tested for speed there."
+  - "Only with a graphics card": "Keeps the real picture, but today's test machines have no card, so
+    these tests would not guard pull requests until such a machine is set up."
+  - "Longer time limits": "Keeps the real picture on today's machines, but a real slowdown in the game
+    would then be noticed later or not at all."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Coarser picture in tests
+  (Recommended)". The Playwright run builds in Vite mode `coarse-picture`, which sets the picture's
+  scale and nothing else, into `dist-coarse-picture`; deployment builds and publishes `dist`.
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/grumpy-town/playwright.config.ts`, `apps/grumpy-town/vite.config.ts`,
+  `apps/grumpy-town/src/practice-scene.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1244.
+
+### D1156
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it on a question card: "When a Grumpy Town host loses the
+  connection for a moment, must that same player get the host role back?"
+- Options, word for word, in the order shown:
+  - "Any host, same match (Recommended)": "What matters is that the match continues; either the
+    returning host or another player may run it. No game change, the test is corrected to check that
+    the match goes on."
+  - "Reserve the role longer": "The same host nearly always returns, for example with a 2-second
+    reservation. When the host is really gone, everyone waits that much longer for a new one."
+  - "Make return faster": "Keeps the 0.5-second rule and the test, and speeds up how quickly presence
+    comes back. This is platform work, its effort is not measured, and it may not get below 0.5
+    seconds."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Any host, same match
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `tests/playwright/grumpy-town/online-match.spec.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1244, which measured presence back 0.64 to 1.46 s after a drop.
+
+### D1164
+
+- Date: 2026-12-22
+- Status: In force
+- Question: as the coordinating session put it on a question card: "In Grumpy Town, should other
+  players be able to start a match if the owner leaves before ever starting one?"
+- Options, word for word, in the order shown:
+  - "Keep the rule (Recommended)": "Only an organizer opens a room for the first time. No game change.
+    The guest's message is made clearer: that an organizer must start the first match."
+  - "Let guests start": "If the owner is gone for a while, the next player may start the first match.
+    Changes who may take control of a room, including private ones, so it needs its own design and
+    tests."
+  - "Keep it, change nothing": "Rule and message stay as they are; the test already matches."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Keep the rule
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/grumpy-town/src/match/town-host-policy.ts`,
+  `packages/tests/grumpy-town/town-presence.test.ts`,
+  `tests/playwright/grumpy-town/online-responsiveness.spec.ts`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1244.
+
+### D1188
+
+- Date: 2026-12-23
+- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+  overturned by the maintainer.
+- Question, as the working session put it to the coordinating session: "One Grumpy Town test checks
+  that other players move smoothly between confirmed game states. It also needs 4 confirmations within
+  1.5 seconds, which this slow test machine sometimes misses although the movement is smooth. What
+  should the test do?"
+- Options, word for word, in the order shown:
+  - "Watch until 4 confirmations (Recommended)": "The smoothness check stays the same. The test no
+    longer checks how fast confirmations come."
+  - "Keep 1.5 seconds": "The test also guards the speed of confirmations, and fails now and then on
+    slow machines: 1 of 5 here."
+- Decision: the coordinating session, 2026-12-23, "decided by me under delegation tonight (not the
+  maintainer's own answer [...])": option 1, with a bound: "fail if 4 confirmations do not come within
+  10 s, and print how long they took, so a stall still turns red and the speed stays visible".
+- Reason, as given: "the smoothness is what the case measures, and movement was smooth (88 of 89
+  frames) in the failed run".
+- Code and tests: `tests/playwright/grumpy-town/online-responsiveness.spec.ts`.
+- Source: the coordinating session's message of 2026-12-23 to the working session; #1244.
+
 ### D1134
 
 - Date: 2026-12-21
@@ -8379,6 +8491,27 @@ option texts were the drafted options with their costs. The shortened wording sh
   recipe is `api-v1-crdt-live-read-access`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it.
+
+### D1203
+
+- Date: 2026-12-23
+- Status: In force
+- Question: the rule that selects distributed validation on a `main` push, and with it the server's
+  rollout, names the folders `websocket/router` and `websocket/targets`, but no file in them was
+  ever selected. Should that be corrected? (A summary, not a card's own words.)
+- Options: not recorded.
+- Decision: the coordinating session, 2026-12-23, under the maintainer's delegation: "fix exactly
+  that (the two folders move to the isWithin list), red test first with one file of each folder, no
+  other widening." Whether every server change should select a rollout stays open in
+  `plans/backlog.md`.
+- Reason: the two entries were compared with a file's name, which holds no folder. The push of #1261
+  changed both folders and was skipped.
+- Effect, measured on the last 60 commits of `main` at 4d15cfb08: the old rule selects 30, the
+  corrected one 31; the one more is #1261. A selected push updates the hosted server and runs its
+  five recipes.
+- Code and tests: `scripts/hosted-rallar/distributed-validation-risk/distributed-validation-risk.mjs`;
+  `packages/tests/repo/distributed-validation-risk/distributed-validation-risk.test.ts`.
+- Source: a message of the coordinating session, 2026-12-23.
 
 ### D1147
 
