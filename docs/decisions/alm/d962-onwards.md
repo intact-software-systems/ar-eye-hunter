@@ -10405,7 +10405,10 @@ Card G, a dead tab's message, asked on its own after the six:
     three runs of a prototype.
   - B: the stage keeps a timer of its own. 0.46 s in one run; it would also cover the last value of a stream.
   - C: the inbound lanes remember an answer for 3 s. 3.0 s in one run, and the lane's code says no answer may stand.
-  - D: the inbound answer needs fewer reads. Not tried; larger, and only wanted if other messages wait for it too.
+  - D: the inbound answer needs fewer reads. Not tried; larger, and only wanted if other messages wait for it too. They
+    do not: with the host and the guest kept busy for 240 ms a turn, the messages Grumpy Town, Dropworks and AR Eye send
+    outside the paced channel left a median 2 to 13 ms after the game asked, and an acknowledgement 6 to 15 ms after what
+    it answers. A lost AR Eye intent was sent again after a median 2.9 s, against 2.4 s on a page that was not kept busy.
   - E: the engine runs a task that falls due while a round is open. Not tried; it would cover the last value too, but it
     changes the scheduling of every queue in the browser and on the server.
 - Decision: A. The cadence still holds and one pass runs at a time; of the passes a staging opens, at most one waits
