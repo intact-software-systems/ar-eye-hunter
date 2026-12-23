@@ -1521,3 +1521,10 @@ and it has no status list.
     A join refused on the first connect or through a button, followed by a tab
     switch within the stated wait (about a second), is repeated at once; shown
     in a test with a stated wait of 30 s.
+- `npm run check:direct-writes` computes a row family only from an exported key
+  builder, so a store that builds a key inline adds a kind of row the check does
+  not see. Four kinds of the inbound admission store are named in the registry's
+  text for that reason (`dedup`, `claim`, `ordering`, `delivered`); all are covered
+  by the approval of 2026-11-29. Either the check reads inline keys, or those keys
+  move to exported builders with an entry each. No unrecorded server write was
+  found when this was looked for on 2026-12-23.
