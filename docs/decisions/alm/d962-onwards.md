@@ -5614,7 +5614,7 @@ option texts were the drafted options with their costs. The shortened wording sh
   precise sample; the older layout so keeps its open overlap.
 - Not corrected here: a player whose device is ahead by more than what is left of the presence lease
   (120 s by default) can still go silent in a game match, because the match judges the lease by the
-  device's clock. That gets its own pull request. The other comparisons the search found, in the
+  device's clock. That is corrected by D1206. The other comparisons the search found, in the
   games and on the server, are listed in the pull request.
 - Unchanged: the page's cached room snapshots live 60 s of elapsed device time, so a device clock
   that jumps ahead by more than 60 s expires them at once.
@@ -7278,6 +7278,88 @@ option texts were the drafted options with their costs. The shortened wording sh
   `packages/tests/shared/multicast/rtc-relay-late-placed-child-hop-gap-repair.test.ts`,
   `docs/rallar-alm-limits.md`
 - Source: #1210.
+
+### D1206
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: completes D1166, whose "not corrected here" names this fault.
+- Question: Relic Hunters and AR Eye Hunter judged server times (presence leases, the end of a
+  round, the director's heartbeat) by the device's own clock, so a player with a wrong clock was
+  taken for absent, or their plan was sent early or late. What decides, and what does a page do
+  while it does not know the server's time?
+- Options: none were put to the maintainer; the coordinating session decided it on their behalf.
+- Decision: presence in a match has three answers, `present`, `absent` and `unknown`. A lease is
+  judged by the latest possible server time. `unknown` decides nothing: nobody is removed, no role
+  changes and no hand-over starts.
+- As built, one owner answers it for every game: `readRallarGameSessionParticipation`
+  (`packages/shared-web/game/match/rallar-game-participation.ts`). The server clock is a required
+  input and no game keeps an offset of its own (the one exception is D1209).
+- Not corrected here: in AR Eye Hunter a hit is refused when two players' clocks differ by more than
+  1.5 s, a match start when they differ by more than 5 s, and the tournament page compares server
+  times with the device's clock. D1207 is their own pull request.
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation; #1264.
+
+### D1209
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: an exception to D1206.
+- Question: what should a Relic Hunters round's countdown do when the page loses the server's time in
+  the middle of the round? A hidden tab ends its connection, and its server clock with it. By D1206
+  the page then sent nothing, so a hunter with a right clock who hid the tab lost the plan they had
+  chosen, and the others waited until someone resolved the round by hand; before #1264 the plan was
+  sent.
+- Options: count on by elapsed time; keep the rule and send nothing; let the server end the round.
+  They were put to the coordinating session, not to the maintainer.
+- Decision: count on. While the page knows the server's time it notes how much of the round is left;
+  when it loses that time it counts the rest down by elapsed device time (`performance.now`), never
+  by the wall clock. It sends the plan by itself only when the round is certainly over. A page that
+  never knew the server's time in this round counts nothing and sends nothing.
+- A hidden page ends its connection and sends no command until it is connected again (D1171). So the
+  plan of a hidden tab goes out just after the player returns, and the round waits for it until then,
+  unless a player presses "Resolve Timed-Out Round".
+- As built, the clock's own uncertainty and drift allowance are added, so a plan goes out late, never
+  early: by at most 0.69 s in a 60 s round and 1.17 s in a 300 s round, and later still by the page's
+  own tick, by the slower timers of a hidden tab and by the time a device sleeps.
+- As built, the countdown, the automatic plan, the round's repair and the "Resolve Timed-Out Round"
+  button read one count: `RallarGameDeadlineCountdown`
+  (`packages/shared-web/game/match/rallar-game-deadline-countdown.ts`). Presence does not use it.
+- A round that the server ends by itself would also cover a closed tab. It is in the backlog.
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation; #1264.
+
+### D1212
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: follows from D1209.
+- Question: a Relic Hunters plan did not say which round it was for, so one that reached the server
+  after its round had ended counted in the next round. How should it be kept out? And how should the
+  change go live, since page and server must match?
+- Options for the first: "the plan names its round", or the page asks the server for the round before
+  it sends. They were put to the coordinating session, not to the maintainer.
+- Decision, the first: the plan names its round. `submit-action` carries a required `round`, taken
+  from the snapshot the plan was made on and kept when the plan is sent again. The server's rules
+  refuse a plan for any other round as an ordinary refusal, on the same AppInbox path and with no new
+  database write.
+- Decision, the second: ruled by the maintainer, 2026-12-23, word for word: "#1264 (Relic Hunters)
+  makes every plan name its round. Without it, a plan that arrives late can count in the next round; a
+  test proved this on the old code. The page and the game server must match, and you update the game
+  server by hand. While they differ, no plan is accepted: the player gets an error after about 32
+  seconds and can submit again. Pages that are already open work again after a reload once both sides
+  are new. How should it go live?" Options: "In one step (Recommended)": "I merge only when you're
+  ready. As soon as the new page is live, you update the game server with the script at a quiet time.
+  In between, nobody can plan. How long the script takes hasn't been measured. No old form stays in
+  the code."; "In two steps": "First a server that also accepts plans without a round, then the page,
+  then a small pull request that makes the round required. Nobody is interrupted, but it needs two
+  server updates and keeps the old form for a while, which you normally don't want." Answer: "In one
+  step (Recommended)".
+- As built, over the live connection the page cannot tell this refusal from a server that does not
+  answer, because the router answers a payload its topic's check refuses with `no-route`, which means
+  "try again". So the page names an update only as a possibility. Over HTTP it can tell, and says so.
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation, for the first; the
+  maintainer in person, 2026-12-23, by a question card of the coordinating session, relayed by it, for
+  the second; #1264.
 
 ### D1129
 
