@@ -50,13 +50,16 @@ export function ArenaRoomHosting({ arena }: ArenaRoomHostingProps) {
                 <RoomModerationPanel
                     session={arena.session}
                     rooms={rallar.rooms}
+                    serverClock={rallar}
                 />
             )}
             <div className="room-actions">
                 <button type="button" disabled={creationDisabled} onClick={() => void create('open', 'unlisted')}>
                     New unlisted arena
                 </button>
-                <button type="button" disabled={creationDisabled} onClick={() => void create('code')}>New code arena</button>
+                <button type="button" disabled={creationDisabled} onClick={() => void create('code')}>
+                    New code arena
+                </button>
                 <button type="button" disabled={creationDisabled} onClick={() => void create('invite-only')}>
                     New invite-only arena
                 </button>

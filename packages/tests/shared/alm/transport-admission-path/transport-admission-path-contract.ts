@@ -12,7 +12,11 @@ import { EntityStatus, NEVER_EXPIRE_TS, type ResourceEntry } from '@shared/queue
  * `convergent-service-writing.md`). A store joins the path only with a contract run: every run supplies a subject for
  * each id, and the registry test compares this list with the approved stores.
  */
-export const TRANSPORT_ADMISSION_PATH_STORE_IDS = ['alm-inbound-admission', 'alm-outbound-admission'] as const;
+export const TRANSPORT_ADMISSION_PATH_STORE_IDS = [
+    'alm-inbound-admission',
+    'alm-outbound-admission',
+    'alm-receipt-record'
+] as const;
 
 export type TransportAdmissionPathStoreId = (typeof TRANSPORT_ADMISSION_PATH_STORE_IDS)[number];
 
@@ -42,8 +46,8 @@ const CONTRACT_TIMEOUT_MS = 60_000;
  * The requirements of the transport admission path that a store's backend shows at its own boundary: conditional
  * writes lose no update, a commit is all or nothing, a work row written alone is insert-if-absent, and a corrupt row
  * fails closed. The departures the doctrine rules (the in-call loops, the intermediate work row, one authorization per
- * arrival, insert-if-absent outbox rows, in-memory results and the row lock) are not pinned here: each store's
- * `departures` in `docs/app-inbox-direct-write-registry.md` names the tests that pin them.
+ * arrival, insert-if-absent outbox rows, in-memory results, the row lock and the receipt record's lost count) are not
+ * pinned here: each store's `departures` in `docs/app-inbox-direct-write-registry.md` names the tests that pin them.
  */
 export function describeTransportAdmissionPathContract(input: TransportAdmissionPathContract.Input): void {
     for (const storeId of TRANSPORT_ADMISSION_PATH_STORE_IDS) {

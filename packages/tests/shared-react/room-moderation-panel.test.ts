@@ -257,6 +257,33 @@ function createRoomEntry(props: RoomModerationPanelProps, join: (room: GroupRef)
     }, { scope: { applicationId: 'game', workspaceId: 'default' } });
 }
 
+it('judges who is present by server time, and says so while the page holds none', async () => {
+    const fixture = createModerationFixture();
+    const view = await renderModeration(fixture.props);
+    const renderAt = (serverEpochMs: number | undefined) =>
+        act(async () =>
+            view.root.render(createElement(RoomModerationPanel, {
+                ...fixture.props,
+                serverClock: { deadlineAfter: (durationMs) => serverEpochMs === undefined ? undefined : serverEpochMs + durationMs }
+            }))
+        );
+    try {
+        await renderAt(LEASES_END_AT_EPOCH_MS - 1);
+        expect(memberRow(view.container)).toBe('guest · Present');
+        await renderAt(undefined);
+        expect(memberRow(view.container)).toBe('guest · Presence unknown');
+        await renderAt(LEASES_END_AT_EPOCH_MS);
+        expect(memberRow(view.container)).toBe('guest · Away');
+    }
+    finally {
+        await view.close();
+    }
+});
+
+function memberRow(container: HTMLElement): string | null | undefined {
+    return container.querySelector('li span')?.textContent;
+}
+
 it('does not treat a failed access read as revocation', async () => {
     const fixture = createModerationFixture();
     const view = await renderModeration(fixture.props);
@@ -269,6 +296,9 @@ it('does not treat a failed access read as revocation', async () => {
         await view.close();
     }
 });
+
+/** The group fixture's session leases end at this server time, long before this device's clock. */
+const LEASES_END_AT_EPOCH_MS = 60_000;
 
 function createModerationFixture() {
     const snapshot = createGroupSnapshotFixture({ applicationId: 'game', workspaceId: 'default', groupId: 'room', sessionIds: ['host', 'guest'] });
@@ -284,6 +314,7 @@ function createModerationFixture() {
     });
     let accessListener: ((access: RoomAccessObservation) => void) | undefined;
     const props: RoomModerationPanelProps = {
+        serverClock: { deadlineAfter: (durationMs) => durationMs },
         session: { clientId: 'host', sessionId: 'host', username: 'host', accessToken: 'test-token', expiresAtEpochMs: 4_000_000_000_000 },
         rooms: {
             watchAccess: (_room, listener, options) => {

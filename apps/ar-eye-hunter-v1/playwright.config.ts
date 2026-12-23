@@ -100,6 +100,7 @@ export default defineConfig({
             name: 'desktop-delivery',
             testMatch: [
                 '**/director-capability-delivery.spec.ts',
+                '**/device-clock.spec.ts',
                 '**/director-shot-delivery.spec.ts',
                 '**/open-arena-directory.spec.ts',
                 '**/private-room-entry.spec.ts',

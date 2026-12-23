@@ -41,7 +41,9 @@ vi.mock('@shared-web/browser/rallar.ts', async () => {
     return {
         rallar: {
             session: () => ({ clientId: 'attacker', sessionId: 'attacker', username: 'attacker', accessToken: 'test', expiresAtEpochMs: 9999999999999 }),
-            rooms: { state: () => ({ currentRoom: snapshot }) }
+            rooms: { state: () => ({ currentRoom: snapshot }) },
+            // A server time inside the fixture's leases, which end at 60 s.
+            deadlineAfter: (durationMs: number) => 1_000 + durationMs
         }
     };
 });

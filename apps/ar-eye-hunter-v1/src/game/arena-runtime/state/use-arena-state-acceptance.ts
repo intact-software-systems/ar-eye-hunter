@@ -1,8 +1,8 @@
 import { applyArenaRematchCommand, type ArenaRematchCommand } from '@ar-eye-hunter/arena-rematch.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { startScheduledGameplay } from '@shared-web/browser/rooms/sessions/start-scheduled-gameplay.ts';
+import { readRallarGameRoomParticipants } from '@shared-web/game/match/rallar-game-participation.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
-import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 import type {
     Dispatch,
     RefObject,
@@ -235,11 +235,16 @@ async function acceptArenaRematch(
     if (!isCurrent() || !previous || !roomId || !match || previous.roomId !== roomId) {
         return;
     }
+    const participants = readRallarGameRoomParticipants(rallar.rooms.state().currentRoom, rallar);
+    if (!participants) {
+        // A director without a server time is disconnected: it judges no consent, and its player confirms again.
+        return;
+    }
     const nowEpochMs = input.nowMs();
     const result = applyArenaRematchCommand(hydrateArenaSnapshot(previous), command, {
         nowEpochMs,
         leaderSessionId: match.status().directorPeerId,
-        participants: readRallarGameParticipants(rallar.rooms.state().currentRoom, nowEpochMs)
+        participants
     });
     if (result.left) {
         await match.publishEvent(toArenaRematchRefusedMessage(command, result.left.message));

@@ -1,7 +1,10 @@
-import type { RelicActionInput, RelicCharacterId, RelicPublicSnapshot } from '@relic-hunters/mod.ts';
+import type { RelicActionInput, RelicCharacterId, RelicPlannedRound, RelicPublicSnapshot } from '@relic-hunters/mod.ts';
 import { createRelicRematch } from '@relic-hunters/src/relic-rematch.ts';
+import {
+    readRallarGameRoomParticipants,
+    type RallarGameServerClock
+} from '@shared-web/game/match/rallar-game-participation.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
-import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 
 export type RelicRematchDraft =
     | { readonly kind: 'set-rematch-ready'; readonly ready: boolean; readonly characterId: RelicCharacterId; }
@@ -22,7 +25,7 @@ export type RelicCommandDraft =
     | { readonly kind: 'join-expedition'; readonly characterId?: RelicCharacterId; }
     | { readonly kind: 'start-expedition'; }
     | { readonly kind: 'take-keeper'; }
-    | { readonly kind: 'submit-action'; readonly action: RelicActionInput; }
+    | ({ readonly kind: 'submit-action'; readonly action: RelicActionInput; } & RelicPlannedRound)
     | { readonly kind: 'force-resolve-round'; }
     | { readonly kind: 'pickup-relic'; readonly relicId: string; }
     | { readonly kind: 'continue-review'; }
@@ -32,13 +35,13 @@ export interface RelicRematchDraftInput {
     readonly snapshot: RelicPublicSnapshot | undefined;
     readonly room: GroupSnapshot | undefined;
     readonly sessionId: string | undefined;
-    readonly now: number;
+    readonly serverClock: RallarGameServerClock;
     readonly request: RelicRematchDraft;
 }
 
 /** Capture the exact game, settings and membership displayed when the player clicked. */
 export function createRelicRematchDraft(
-    { snapshot, room, sessionId, now, request }: RelicRematchDraftInput
+    { snapshot, room, sessionId, serverClock, request }: RelicRematchDraftInput
 ): RelicCommandDraft | undefined {
     if (!snapshot || snapshot.phase !== 'finished') {
         return undefined;
@@ -54,6 +57,9 @@ export function createRelicRematchDraft(
     if (request.kind !== 'set-rematch-ready') {
         return { ...request, ...identity };
     }
-    const participant = readRallarGameParticipants(room, now).find((entry) => entry.sessionId === sessionId);
+    // While the page holds no server time its membership is unproven, so the click sends nothing.
+    const participant = readRallarGameRoomParticipants(room, serverClock)?.find((entry) =>
+        entry.sessionId === sessionId
+    );
     return participant ? { ...request, ...identity, participationKey: participant.participationKey } : undefined;
 }

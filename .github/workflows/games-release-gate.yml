@@ -141,6 +141,7 @@ jobs:
           trap 'kill "$sampler_pid" 2>/dev/null || true; wait "$sampler_pid" 2>/dev/null || true' EXIT
           npx playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts \
             tests/playwright/ar-eye-hunter/director-capability-delivery.spec.ts \
+            tests/playwright/ar-eye-hunter/device-clock.spec.ts \
             tests/playwright/ar-eye-hunter/director-shot-delivery.spec.ts \
             tests/playwright/ar-eye-hunter/open-arena-directory.spec.ts \
             tests/playwright/ar-eye-hunter/pickup-claim.spec.ts \
@@ -186,7 +187,8 @@ jobs:
             tests/playwright/relic-hunters/full-stack-command-checkpoint.spec.ts \
             tests/playwright/relic-hunters/full-stack-planning-companion.spec.ts \
             tests/playwright/relic-hunters/full-stack-refused-hunter.spec.ts \
-            tests/playwright/relic-hunters/full-stack-snapshot-repair.spec.ts --trace=retain-on-failure
+            tests/playwright/relic-hunters/full-stack-snapshot-repair.spec.ts \
+            tests/playwright/relic-hunters/full-stack-device-clock.spec.ts --trace=retain-on-failure
 
       - name: Run Relic propagation browser tests
         if: ${{ matrix.lane == 'relic-continuity' }}
