@@ -496,7 +496,7 @@ describe('QRtcPeerConnection', () => {
         });
     });
 
-    it('baseline of the shared chain: starts an ICE candidate send only after an earlier offer 250 ms admission retry pause', async () => {
+    it('baseline of the shared chain: starts an ICE candidate send only after an earlier offer\'s 250 ms admission retry pause', async () => {
         vi.useFakeTimers();
         const service = createDefaultWsQueueBoxClientService({
             onOrderingSkip: () => {},
