@@ -7409,6 +7409,56 @@ option texts were the drafted options with their costs. The shortened wording sh
   and a close about 6 s after the cut, where the question says 7 to 9 and about 9.5 s; the limits
   page carries the measured figures.
 
+### D1178
+
+- Date: 2026-12-22
+- Status: In force
+- Question: "Shared document (CRDT) edits in a room are never saved for players who registered their
+  own account. Fix it now, in its own small pull request? In 5 of 5 runs, with no connection
+  trouble, the server refused the edit and sent the page no answer. The server looks the member up
+  by username, while rooms list members by their client id. Your own draft #1181 (Fjordfall) already
+  contains a fix: two lines in the same file, one of them for room documents. But #1181 is a large
+  draft, so main keeps the fault until it merges."
+- Options, word for word, in the order shown:
+  - "Own pull request now (Recommended)": "The same change as in #1181, taken out on its own, with a
+    test that fails first and a check that others cannot edit. #1181 is not touched; identical lines
+    should merge cleanly later."
+  - "Leave it to #1181": "No extra work. Self-registered players' shared edits stay unsaved on main
+    until Fjordfall merges."
+- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Own pull request now
+  (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: `apps/api-v1/src/crdt/create-api-crdt-document-authorizer.ts` finds the room
+  member by the session's client id. `apps/api-v1/test/crdt/inbox/crdt-document-authority.test.ts`
+  and the black-box recipe `api-v1-crdt-room-self-registered` failed before the change.
+- Second question, the same day: "The fix for self-registered players' lost shared edits: how much
+  of your draft #1181 should it take? The fault is confirmed on real servers with PostgreSQL.
+  Self-registered players' room edits were stored in 0 of 5 runs, and in 5 of 5 with the first of
+  #1181's two lines. Outsiders and removed members stay refused. You approved taking both lines,
+  but the second one, for shared documents outside a room, isn't safe alone. In 5 of 5 runs, edits
+  to a player's own document were let in and then failed inside the server, with nothing stored.
+  It needs further changes that are only in #1181. One more line there is needed for rooms: when
+  the page has to read a room document over plain HTTP, self-registered members are refused too (5
+  of 5)."
+- Its options, word for word, in the order shown:
+  - "Room edits and room reads (Recommended)": "The first line plus the HTTP read line.
+    Self-registered players can edit and read shared room documents. Documents outside a room stay
+    refused as today, until #1181 merges."
+  - "Room edits only": "The HTTP read stays refused for them. The page tries its live connection
+    first, which works."
+  - "Also outside rooms": "Takes both lines plus another file from #1181. App-wide documents from
+    our own browser code would still be refused until #1181 merges."
+- Second decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Do all
+  necessary changes including if anything is needed from 1181. Do not wait for merge."
+- Reason: not recorded.
+- Code and tests for it: `create-api-crdt-document-authorizer.ts` matches every scope by the
+  session's client id; `create-crdt-mutation-outbox.ts` fans a principal document out to its own
+  principal; `browser-crdt-transport.ts` names the application as an app document's context. All
+  three come from #1181. Its HTTP read line is in the pull request of D1184. The black-box recipe
+  `api-v1-crdt-client-scopes-self-registered` failed before the change.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it.
+
 ### D1145
 
 - Date: 2026-12-22
@@ -7930,56 +7980,6 @@ Card G, a dead tab's message, asked on its own after the six:
   written. The run's scripts are not kept.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1240.
-
-### D1178
-
-- Date: 2026-12-22
-- Status: In force
-- Question: "Shared document (CRDT) edits in a room are never saved for players who registered their
-  own account. Fix it now, in its own small pull request? In 5 of 5 runs, with no connection
-  trouble, the server refused the edit and sent the page no answer. The server looks the member up
-  by username, while rooms list members by their client id. Your own draft #1181 (Fjordfall) already
-  contains a fix: two lines in the same file, one of them for room documents. But #1181 is a large
-  draft, so main keeps the fault until it merges."
-- Options, word for word, in the order shown:
-  - "Own pull request now (Recommended)": "The same change as in #1181, taken out on its own, with a
-    test that fails first and a check that others cannot edit. #1181 is not touched; identical lines
-    should merge cleanly later."
-  - "Leave it to #1181": "No extra work. Self-registered players' shared edits stay unsaved on main
-    until Fjordfall merges."
-- Decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Own pull request now
-  (Recommended)".
-- Reason, as the chosen option gives it: the option's own text above.
-- Code and tests: `apps/api-v1/src/crdt/create-api-crdt-document-authorizer.ts` finds the room
-  member by the session's client id. `apps/api-v1/test/crdt/inbox/crdt-document-authority.test.ts`
-  and the black-box recipe `api-v1-crdt-room-self-registered` failed before the change.
-- Second question, the same day: "The fix for self-registered players' lost shared edits: how much
-  of your draft #1181 should it take? The fault is confirmed on real servers with PostgreSQL.
-  Self-registered players' room edits were stored in 0 of 5 runs, and in 5 of 5 with the first of
-  #1181's two lines. Outsiders and removed members stay refused. You approved taking both lines,
-  but the second one, for shared documents outside a room, isn't safe alone. In 5 of 5 runs, edits
-  to a player's own document were let in and then failed inside the server, with nothing stored.
-  It needs further changes that are only in #1181. One more line there is needed for rooms: when
-  the page has to read a room document over plain HTTP, self-registered members are refused too (5
-  of 5)."
-- Its options, word for word, in the order shown:
-  - "Room edits and room reads (Recommended)": "The first line plus the HTTP read line.
-    Self-registered players can edit and read shared room documents. Documents outside a room stay
-    refused as today, until #1181 merges."
-  - "Room edits only": "The HTTP read stays refused for them. The page tries its live connection
-    first, which works."
-  - "Also outside rooms": "Takes both lines plus another file from #1181. App-wide documents from
-    our own browser code would still be refused until #1181 merges."
-- Second decision: the maintainer, 2026-12-22, relayed by the coordinating session: "Do all
-  necessary changes including if anything is needed from 1181. Do not wait for merge."
-- Reason: not recorded.
-- Code and tests for it: `create-api-crdt-document-authorizer.ts` matches every scope by the
-  session's client id; `create-crdt-mutation-outbox.ts` fans a principal document out to its own
-  principal; `browser-crdt-transport.ts` names the application as an app document's context. All
-  three come from #1181. Its HTTP read line is in the pull request of D1184. The black-box recipe
-  `api-v1-crdt-client-scopes-self-registered` failed before the change.
-- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
-  relayed by it.
 
 ### D1182
 
