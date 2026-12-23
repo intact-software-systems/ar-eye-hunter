@@ -1740,6 +1740,10 @@ and it has no status list.
   stores are `approved` since D1232 (2026-12-23). Wording only: no write, class
   or count changes. Left alone because a change to the register needs the
   maintainer's own yes.
+- Refuse a message at the call when its signature would take it past the frame
+  limit on RTC (D1289). Today it ends `failed`, and 11 in a row stop the page's
+  RTC message sends for about 10 s. Only text of about 64.8 KB that is almost
+  wholly quotes or backslashes reaches it. Not designed or sized.
 - One line in the server's log where the retries of an admitted message end
   without delivery, for every kind of topic. Today a message whose handling
   fails until its deadline ends with nothing printed (D1292). Not measured.

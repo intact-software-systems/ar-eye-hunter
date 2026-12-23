@@ -10908,7 +10908,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1285
 
 - Date: 2026-12-23
-- Status: In force; D1293 takes two of the rests named below out of the limits.
+- Status: In force; D1289 decides the first rest named below, and D1293 takes the other two out of the limits.
 - Other entries: D1157, which asks for this ruling; D1280 and D1282, ruled the same day from the same sort.
 - Question: as the coordinating session showed it on a question card: "These are the last smaller ALM limits. May they all stand as stated limits for ALM 1.0? (1) An old and a new version of a page in one room: messages without a receipt over a direct connection don't arrive (0 of 20 each way) until the old page is reloaded. (2) During an update where servers of two versions run side by side: some live messages and large replies are lost. It doesn't happen if all servers are stopped and then started, which is the rule. (3) A page opened on plain http instead of https can't use Rallar. (4) A few messages with a receipt are never sent again: on a server without the shared database channel, or with a client that sets no deadline or very long ids. (5) A page drops a server message over 128 KB without a trace. (6) Three rare cases with ordered messages."
 - Options, word for word, in the order shown:
@@ -10978,6 +10978,33 @@ Card G, a dead tab's message, asked on its own after the six:
 - In the four games, joining a running match, no lasting wrong state: the pages agreed 7 to 9 s after the join.
 - Database writes outside AppInbox: none.
 - Source: the measuring session's runs and the orchestrator's message of 2026-12-23.
+
+### D1289
+
+- Date: 2026-12-23
+- Status: In force; decided by the coordinating session under the maintainer's delegation; the maintainer can change it.
+- Other entries: D1285, which left this rest.
+- Question: what is done about a message that is too large for a direct connection?
+- Options:
+  - State it as a limit.
+  - Count the signature at the call, so that such a message is refused as `oversized` like the others. Not designed or sized.
+- Decision: state it as a limit. The second option is a backlog line.
+- What happens: Rallar's message sends never put a frame over 131,072 bytes on RTC. A payload over 64 KiB is refused at the call. A message that fits until its signature is added ends `failed`, and nobody receives it. After 11 of those in a row the page's RTC circuit breaker opens, and every RTC message send fails for about 10 s, small ones too; `rtc-with-ws-fallback` sends those over WS.
+- Figures, Chromium, two pages, PostgreSQL, `af8dacb7e`, 20 sends, 3 runs a case, all alike, with and without a receipt:
+
+  | Send                                                | Result                                                   |
+  | --------------------------------------------------- | -------------------------------------------------------- |
+  | Payload 65,536 bytes; signed frame 131,000, 131,072 | 20 of 20 arrived                                         |
+  | Payload 65,537 or 200,044 bytes                     | `rejected`, `oversized`                                  |
+  | Signed frame of 131,073 or 131,200, `rtc`           | 0 of 20: 11 `failed`, then 9 refused by the open breaker |
+  | The same, `rtc-with-ws-fallback`                    | 11 `failed`, 9 over WS                                   |
+
+- Reach: the band ended between 131,500 and 131,600 bytes (one run). Only a payload of about 64.8 KB that is almost wholly quotes or backslashes reaches it. By reading, it is wider in larger rooms.
+- The games are far from it. Largest frame on the wire in their browser tests, in-memory API, one run each: Grumpy Town 23,867 bytes, Relic Hunters 19,947, AR Eye 17,487, Dropworks 3,896. AR Eye's snapshot for eight players is 21,084 bytes in a test. Longer matches and full rooms were not measured.
+- `rallar.realtime` has a limit of its own: 262,144 bytes arrived 20 of 20, and 262,145 throws.
+- Not verified: relayed and larger rooms; granted topics.
+- Code and tests: none changed; the runs were not kept as tests. The [limits page](../../rallar-alm-limits.md) states it.
+- Source: runs of 2026-12-23 for #1309, and the coordinating session's decision of the same day.
 
 ### D1292
 
