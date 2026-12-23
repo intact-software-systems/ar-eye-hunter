@@ -86,6 +86,14 @@ The maintainer ruled on 2026-11-27: the application contract is at-least-once, d
 idempotent handlers. A handler can be handed the same message twice. Write every handler so a
 second run changes nothing.
 
+### A message the page still holds when it ends
+
+With `local-checkpoint`, `admittedDurable: true` does not mean the message is saved yet: it can still
+be lost for up to about a second if the page is ended. For a message that must survive the page being
+ended, use `local-outbox` and wait until its handle reads `admittedDurable: true`. Until then it can be
+lost, and the next page is not told ([D1223](decisions/alm/d962-onwards.md#d1223);
+[limits page](rallar-alm-limits.md#delivery-and-repeats)).
+
 ### What the page already drops
 
 Every admitted message writes one dedup row keyed by its message id. A copy that meets it reads

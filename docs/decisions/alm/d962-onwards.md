@@ -9166,3 +9166,18 @@ Card G, a dead tab's message, asked on its own after the six:
 - The three corrections: the send ends at the usual time with one frame fewer, not one retry early; a re-plan that drops silently, named before as a cause, did not occur in 592 re-plans; the second commit failing without a crash is a cause that was not named.
 - Code and tests: none changed; the runs were not kept. The limits entry "A receipted WS send's first-hop wait" in `docs/rallar-alm-limits.md` holds the figures.
 - Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.
+
+### D1223
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1157, which asks a ruling for such an entry.
+- Question: as the coordinating session relayed it from its question card: "A message with the setting `local-checkpoint` is saved in the browser about once a second, and again when the page is hidden. If the page is frozen just after hiding and then closed by the phone or browser, a message still waiting to be sent can be lost. The app was told the message counts as saved (`admittedDurable: true`), although it wasn't yet, and the reopened page says nothing. In Chromium, with the page offline and frozen right after hiding, 18 of 20 were lost when it was hidden right after sending, 1 of 30 after a quarter of a second or more, and 0 of 20 after 3 seconds. A page that is only frozen loses nothing. It hasn't been run on a real phone, where the rates will differ. Should this be a stated limit for 1.0?"
+- Options, word for word, in the order shown:
+  - "Yes, state it as a limit (Recommended)": "Nothing is built. The guide says that `admittedDurable` doesn't mean "already saved" for this setting, and that messages which must survive should use `local-outbox`. By reading the code, that one saves first and then confirms; a short run checks this before the guide says it."
+  - "Design a fix first": "A session tests whether the save can finish before the freeze, or whether the app can be told honestly that the message isn't saved yet. The size isn't known."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Yes, state it as a limit (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- The short run the card asked for, after the answer, same script in Chromium on the in-memory API, 20 tries each (not run on a phone or PostgreSQL): a `local-outbox` send whose page was frozen at once, before its handle read `admittedDurable: true`, was lost 20 of 20; frozen as soon as the handle read it, 0 of 20. So it does save first and then confirm, and the guide adds what the card did not say: wait for that confirmation. The coordinating session tells the maintainer so.
+- Code and tests: none changed; the runs were not kept. The limits entry "A `local-checkpoint` send can be lost when its page is hidden" in `docs/rallar-alm-limits.md` holds the figures.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it.
