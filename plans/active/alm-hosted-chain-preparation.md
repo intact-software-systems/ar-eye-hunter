@@ -269,7 +269,7 @@ re-plan loss. Both manifests set `metadata.rtcTopologyEnv`, so each needs the pr
   come from `RALLAR_GRANTED_WS_TOPICS_JSON`, which only the local test servers set; no controller script writes it.
   The hosted API needs that declaration in its environment, which is a rollout of the api role.
 - **The dispatch helper cannot start it.** Read: `scripts/hosted-rallar/dispatch-distributed-recipe.sh` dispatches
-  `hetzner-distributed-recipe.yml` unless told another workflow, has no dry-run mode, and does not refuse manifest 25 before dispatch.
+  `hetzner-distributed-recipe.yml` unless told another workflow, and does not refuse manifest 25 before dispatch.
 
 ### 3.2 The clock offset
 
@@ -650,8 +650,8 @@ Dispatch inputs a rung run needs (read; nothing dispatched): `manifest_path` the
 `agents_per_job` 3, a `room_id` of its own for every run (the default is the fixed `hetzner-headless-room`, and a
 reused room carries its last layout), and `rollout_control_plane` `false` (its default is `true`, the restart the
 topology ruling avoids). A run with `rollout_control_plane` `false` still restarts the API when its `server_timing`
-input differs from what the last rollout left in `/etc/rallar/api-v1.env` (runner `:678-685`); the dispatch does
-not say so up front, and making it say so is not built. After a guidance run of manifest 07 or 09, every rung run
+input differs from what the last rollout left in `/etc/rallar/api-v1.env` (`rallar-api-rollout-cause.sh`); see 11.5,
+item 6, for what says so up front. After a guidance run of manifest 07 or 09, every rung run
 fails at the owner's config assert until a clearing rollout, as designed.
 
 ### 11.3 What a hosted rung run still cannot produce (read)
@@ -698,7 +698,13 @@ window.
    the window, the workflow's `always()` restart step, the judge's pass, fail or void.
 4. The recorders of section 6 (replica memory, store row counts).
 5. Manifest 25's principal step and topic declaration (3.1).
-6. The dispatch's statement of whether it will restart the API.
+6. Built for `dispatch-distributed-recipe.sh`: it prints whether the run WILL, MAY or WILL NOT restart the API, from the
+   function the runner itself decides by (`rallar-api-rollout-cause.sh`), and `--dry-run` prints that and the inputs and
+   dispatches nothing. With no rollout asked for, the answer is always MAY, except in the `run` phase
+   (`--operator-phase run`), which never rolls out. Not covered: a rung run, which starts through the GitHub Free workflow.
+   The helper cannot dispatch it, its prepare job has no input that rules a restart out, and its answer for
+   `rollout_control_plane` `false` is MAY. Proposed, not built: an input with which the runner fails on a server timing
+   difference instead of rolling out, which makes the answer WILL NOT.
 
 The rung's go-ahead is not due until these exist: decision 13's condition is unchanged.
 

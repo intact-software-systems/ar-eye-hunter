@@ -339,6 +339,27 @@ defaults `register_before_login=true` and `stop_after_run=true`. Passing only
 you intentionally want to leave browser processes running after artifact capture
 for live debugging or back-to-back warm experiments.
 
+Before it dispatches, the helper prints whether the run restarts the API, from
+the rule the runner itself uses
+(`scripts/hosted-rallar/controller/rallar-api-rollout-cause.sh`, read from your
+checkout; the run uses the one at `--ref`):
+
+- `WILL`: `rollout_before_run` is true. A rollout stops and starts every replica.
+- `MAY`: it is false (`--fast`), and the run still rolls the API out unless the
+  API already runs with the requested server timing. Only the host knows that.
+  `Deploy Hetzner Controller` with `action=inspect` shows its
+  `RALLAR_TIMING_LOGS`, which a run queued before yours can still change.
+- `WILL NOT`: `--operator-phase run`. The run uses the build and server timing
+  the API already has. It fails when the deployed commit is not the ref's as the
+  host last fetched it, so it does not notice a branch that has moved since.
+
+`--dry-run` prints that and every input it would send, and calls no `gh`: it
+dispatches nothing and does not check the secrets.
+
+The GitHub Free workflow has the same rule in its prepare job:
+`rollout_control_plane` `true` or `preserve-public-settings` restarts the API,
+`false` may, and no input rules it out. The helper cannot dispatch that workflow.
+
 Pass `--server-timing` to attribute where a run's time goes on the server. It
 sends `server_timing=true`, the run rolls the API out with its timing and
 AppInbox phase timing logs on, and the operation artifact's `api-journal.log`

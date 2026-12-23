@@ -1,6 +1,7 @@
 import { load } from 'js-yaml';
 import {
     chmod,
+    copyFile,
     mkdir,
     mkdtemp,
     readFile,
@@ -131,6 +132,8 @@ interface RemoteRecipeScenario {
 const repoRoot = path.resolve(__dirname, '../../..');
 const dispatchScriptPath = path.join(repoRoot, 'scripts/hosted-rallar/dispatch-distributed-recipe.sh');
 
+const healthManifestPath = 'apps/rallar-black-box/manifests/hetzner/01-health-2-agent.json';
+
 function recommendedTerminalTimeoutSecondsOf(manifestName: string): number | undefined {
     const recommended = createHetznerDistributedManifestCatalog()
         .find((entry) => entry.filePath.endsWith(`/${manifestName}.json`))
@@ -148,6 +151,13 @@ const distributedWorkflowPath = '.github/workflows/hetzner-distributed-recipe.ym
 const distributedRunnerWorkflowPath = '.github/workflows/hetzner-distributed-recipe-runner.yml';
 
 const supportedManifestsWorkflowPath = '.github/workflows/hetzner-supported-distributed-manifests.yml';
+
+/** Every server timing the runner can read on the host, by the API environment file that makes it read so. */
+const hostApiEnvironments: Readonly<Record<string, string | undefined>> = {
+    false: 'RALLAR_TIMING_LOGS=0\n',
+    true: 'RALLAR_TIMING_LOGS=1\n',
+    unknown: undefined
+};
 
 const productionConcurrency = {
     group: 'hetzner-production-distributed-recipe',
@@ -357,6 +367,46 @@ async function runWorkflowDefaults(context: TestContext, input: WorkflowDefaults
     });
 }
 
+/** The inputs a dispatch by the script reaches the runner with: the workflow's defaults under the ones it sent. */
+async function readDispatchedInputs(argsFile: string): Promise<ReadonlyMap<string, string>> {
+    const declared = (await readWorkflow(distributedWorkflowPath)).on.workflow_dispatch?.inputs ?? {};
+    const inputs = new Map(Object.entries(declared).map(([name, input]) => [name, String(input.default ?? '')]));
+    for (const argument of (await readFile(argsFile, 'utf8')).trim().split('\n')) {
+        const separator = argument.indexOf('=');
+        if (separator > 0) {
+            inputs.set(argument.slice(0, separator), argument.slice(separator + 1));
+        }
+    }
+    return inputs;
+}
+
+/** Which of the server timings a host can be in make the runner's own remote body roll the API out. */
+async function readRolloutHostTimings(context: TestContext, inputs: ReadonlyMap<string, string>): Promise<readonly string[]> {
+    const rolledOut: string[] = [];
+    for (const [timing, apiEnvironment] of Object.entries(hostApiEnvironments)) {
+        const fixture = await createRemoteRecipeFixture(context);
+        const apiEnvFile = path.join(fixture.directory, 'api-v1.env');
+        if (apiEnvironment !== undefined) {
+            await writeFile(apiEnvFile, apiEnvironment);
+        }
+        await runRemoteRecipe(context, fixture, {
+            phase: inputs.get('operator_phase') as RemoteRecipeScenario['phase'],
+            agentSource: 'external',
+            rollout: inputs.get('rollout_before_run') === 'true',
+            sourceHash: 'owned-source-hash',
+            recipeExit: 0,
+            topology: {},
+            serverTiming: { requested: inputs.get('server_timing') ?? '', apiEnvFile }
+        });
+        expect(await readFile(path.join(fixture.directory, 'run-output.txt'), 'utf8')).toContain('exit_code=0\n');
+        const effects = await readFile(fixture.effectsPath, 'utf8').catch(() => '');
+        if (effects.includes('rollout|')) {
+            rolledOut.push(timing);
+        }
+    }
+    return rolledOut;
+}
+
 async function createRemoteRecipeFixture(context: TestContext): Promise<RemoteRecipeFixture> {
     const directory = await mkdtemp(path.join(tmpdir(), 'rallar-owned-remote-recipe-'));
     context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
@@ -408,6 +458,11 @@ async function writeRemoteRecipeControllerPorts(fixture: RemoteRecipeFixture): P
     for (const [name, body] of Object.entries(scripts)) {
         await writeFile(path.join(fixture.controllerDirectory, name), `#!/usr/bin/env bash\nset -euo pipefail\n${body}\n`);
     }
+    // The rule under test, not a boundary: the remote body reads the one the workflow copies to the host.
+    await copyFile(
+        path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-api-rollout-cause.sh'),
+        path.join(fixture.controllerDirectory, 'rallar-api-rollout-cause.sh')
+    );
 }
 
 function toRemoteRecipeEnvironment(fixture: RemoteRecipeFixture, scenario: RemoteRecipeScenario): Readonly<Record<string, string>> {
@@ -1562,6 +1617,86 @@ describe('Hetzner workflow contracts and effects', () => {
         expect(args).toContain('server_timing=true');
         expect(args).toContain('run_id=timing-on');
         expect(stdout).toContain('Timing   : API timing logs on');
+    });
+
+    it.for([
+        {
+            options: [],
+            rolledOutTimings: ['false', 'true', 'unknown'],
+            statement: 'WILL restart the API: rollout_before_run is true'
+        },
+        {
+            options: ['--fast'],
+            rolledOutTimings: ['true', 'unknown'],
+            statement: 'MAY restart the API: it will unless the API runs with server timing false.'
+        },
+        {
+            options: ['--fast', '--server-timing'],
+            rolledOutTimings: ['false', 'unknown'],
+            statement: 'MAY restart the API: it will unless the API runs with server timing true.'
+        },
+        {
+            options: ['--operator-phase', 'prepare'],
+            rolledOutTimings: ['false', 'true', 'unknown'],
+            statement: 'WILL restart the API: rollout_before_run is true'
+        },
+        {
+            options: ['--operator-phase', 'run'],
+            rolledOutTimings: [],
+            statement: 'WILL NOT restart the API: operator_phase run rolls nothing out'
+        }
+    ])('states before the dispatch what the runner then does to the API with $options', async (input, context) => {
+        const fixture = await createGhDispatchFixture({ label: 'rallar-dispatch-restart-gh-', secretResponses: completeSecretResponses });
+        const { stdout } = await runOwnedTestProcess(context, {
+            executable: 'bash',
+            args: [dispatchScriptPath, healthManifestPath, '--run-id', 'restart-statement', ...input.options],
+            options: { cwd: repoRoot, env: fixture.environment }
+        });
+
+        expect(stdout).toContain(`Restart  : ${input.statement}`);
+        expect(await readRolloutHostTimings(context, await readDispatchedInputs(fixture.argsFile))).toEqual(input.rolledOutTimings);
+    });
+
+    it('claims no rule for a workflow other than the one it knows', async (context) => {
+        const fixture = await createGhDispatchFixture({ label: 'rallar-dispatch-other-workflow-gh-' });
+        const { stdout } = await runOwnedTestProcess(context, {
+            executable: 'bash',
+            args: [dispatchScriptPath, healthManifestPath, '--operator-phase', 'run', '--workflow', 'other.yml', '--dry-run'],
+            options: { cwd: repoRoot, env: fixture.environment }
+        });
+
+        expect(stdout).toContain('Restart  : MAY restart the API: this script knows the rule of hetzner-distributed-recipe.yml only, not of other.yml.');
+    });
+
+    it('prints the inputs and the restart statement of a dry run and never calls gh', async (context) => {
+        const args = [dispatchScriptPath, healthManifestPath, '--run-id', 'dry-run', '--ref', 'feature/dry', '--room-id', 'owned-room', '--fast'];
+        const dispatched = await createGhDispatchFixture({ label: 'rallar-dispatch-real-gh-', secretResponses: completeSecretResponses });
+        await runOwnedTestProcess(context, { executable: 'bash', args, options: { cwd: repoRoot, env: dispatched.environment } });
+        // Without canned secrets, the stand-in records every call, the secret listing included.
+        const dry = await createGhDispatchFixture({ label: 'rallar-dispatch-dry-gh-' });
+        const { stdout } = await runOwnedTestProcess(context, {
+            executable: 'bash',
+            args: [...args, '--dry-run'],
+            options: { cwd: repoRoot, env: dry.environment }
+        });
+
+        await expect(readFile(dry.argsFile)).rejects.toMatchObject({ code: 'ENOENT' });
+        const sentInputs = (await readFile(dispatched.argsFile, 'utf8')).trim().split('\n').filter((argument) => argument.includes('='));
+        const printedInputs = stdout.split('\n').filter((line) => /^ {2}\w+=/.test(line)).map((line) => line.trim());
+        expect(printedInputs).toEqual(sentInputs);
+        expect(stdout).toContain('Restart  : MAY restart the API');
+        expect(stdout).toContain('Dry run: nothing was dispatched.');
+        expect(stdout).not.toContain('Dispatch');
+    });
+
+    it('rejects an unknown operator phase before invoking gh', async (context) => {
+        const fixture = await createGhDispatchFixture({ label: 'rallar-dispatch-invalid-phase-gh-' });
+        await expect(runOwnedTestProcess(context, {
+            executable: 'bash',
+            args: [dispatchScriptPath, healthManifestPath, '--operator-phase', 'deploy'],
+            options: { cwd: repoRoot, env: fixture.environment }
+        })).rejects.toMatchObject({ stderr: expect.stringContaining('operator_phase must be full, prepare, or run. Received: deploy') });
+        await expect(readFile(fixture.argsFile)).rejects.toMatchObject({ code: 'ENOENT' });
     });
 
     it('rejects invalid timeout inputs before invoking gh', async (context) => {
