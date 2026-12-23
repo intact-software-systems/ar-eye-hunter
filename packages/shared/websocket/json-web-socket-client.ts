@@ -32,6 +32,7 @@ export class JsonWebSocketClient {
     public url: string;
     public ws?: WebSocket = undefined;
     private connectPromise?: Promise<void> = undefined;
+    private closeGeneration = 0;
     private readonly urlProvider: WebSocketUrlProvider;
     private resolvedRequestId: string | undefined;
     private readonly faultPort: TransportFaultPort;
@@ -112,7 +113,12 @@ export class JsonWebSocketClient {
     }
 
     private async openSocket(options: WebSocketConnectOptions): Promise<void> {
+        const closeGeneration = this.closeGeneration;
         const nextUrl = await this.urlProvider(options);
+        // A socket opened for a closed client would take its session's place from the connection that followed it.
+        if (this.closeGeneration !== closeGeneration) {
+            throw new Error('WebSocket client was closed while connecting.');
+        }
         this.resolvedRequestId = options.requestId;
         if (options.signal?.aborted) {
             throw new Error('WebSocket connect aborted.');
@@ -260,6 +266,7 @@ export class JsonWebSocketClient {
     }
 
     close(code?: number, reason?: string): void {
+        this.closeGeneration++;
         this.ws?.close(code, reason);
         this.ws = undefined;
         this.connectPromise = undefined;

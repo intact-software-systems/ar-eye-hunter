@@ -223,4 +223,47 @@ describe('JsonWebSocketClient', () => {
         expect(client.ws).toBeUndefined();
         expect(socket.readyState).toBe(TestWebSocket.CLOSED);
     });
+
+    it('opens no socket for a ticket that arrives after the client was closed', async () => {
+        vi.stubGlobal('WebSocket', TestWebSocket);
+        const ticket = Promise.withResolvers<string>();
+        const client = new JsonWebSocketClient(() => ticket.promise, createPassThroughTransportFaultPort());
+
+        const connecting = client.connect({ requestId: 'closed' });
+        client.close(1000, 'connection-ended');
+        ticket.resolve('ws://test?ticket=late');
+
+        await expect(connecting).rejects.toThrow('WebSocket client was closed while connecting.');
+        expect(TestWebSocket.instances).toHaveLength(0);
+        expect(client.ws).toBeUndefined();
+    });
+
+    it.each(['granted', 'refused'])('keeps the connection made after a close when the closed one is %s its ticket late', async (outcome) => {
+        vi.stubGlobal('WebSocket', TestWebSocket);
+        const lateTicket = Promise.withResolvers<string>();
+        const client = new JsonWebSocketClient(
+            ({ requestId }) => requestId === 'closed' ? lateTicket.promise : 'ws://test?ticket=current',
+            createPassThroughTransportFaultPort()
+        );
+
+        const closed = client.connect({ requestId: 'closed' });
+        const closedOutcome = expect(closed).rejects.toThrow();
+        client.close(1000, 'connection-ended');
+        const current = client.connect({ requestId: 'current' });
+        await Promise.resolve();
+        TestWebSocket.instances[0].open();
+        await current;
+        if (outcome === 'granted') {
+            lateTicket.resolve('ws://test?ticket=late');
+        }
+        else {
+            lateTicket.reject(new Error('ticket refused'));
+        }
+
+        await closedOutcome;
+        expect(TestWebSocket.instances.map((socket) => socket.url)).toEqual(['ws://test?ticket=current']);
+        expect(client.ws).toBe(TestWebSocket.instances[0]);
+        expect(client.url).toBe('ws://test?ticket=current');
+        expect(client.isUrlResolvedFor('current')).toBe(true);
+    });
 });
