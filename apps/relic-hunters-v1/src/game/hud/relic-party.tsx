@@ -15,7 +15,7 @@ import {
     type Lang
 } from '../lang.ts';
 import type { RelicHuntersRuntime } from '../relic-hunters-runtime.ts';
-import { isRelicDisconnected } from '../runtime/is-relic-disconnected.ts';
+import { canJoinRelicExpedition } from '../runtime/relic-expedition-participation.ts';
 import { playUiSound } from '../sound.ts';
 import type { RelicPreferences } from '../use-relic-preferences.ts';
 import type { RelicTurn } from '../use-relic-turn.ts';
@@ -126,9 +126,7 @@ function RelicExpeditionAdmission(props: RelicExpeditionAdmissionProps) {
                             type="button"
                             className="primary lobby-ready-btn"
                             disabled={!game.snapshot || game.snapshot.players.length >= 4 ||
-                                game.participation !== 'player' ||
-                                isRelicDisconnected(game.connectionState) ||
-                                game.diagnostics.commandInFlight !== undefined}
+                                !canJoinRelicExpedition(game)}
                             onClick={() => void join()}
                         >
                             {lang === 'no' ? 'Bli med som' : 'Join as'} {findRelicCharacter(characterId).name}

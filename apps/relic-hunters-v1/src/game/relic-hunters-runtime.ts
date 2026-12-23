@@ -67,7 +67,11 @@ import { subscribeRelicRoom, type RelicRoomSubscription } from './runtime/subscr
 import { toCreatedRelicRoomSnapshot } from './runtime/to-created-relic-room-snapshot.ts';
 import { toRelicRoomConnection } from './runtime/to-relic-room-connection.ts';
 import type { RelicWsCommandDelivery } from './send-relic-ws-command.ts';
-import { toRelicCommandPhase, type RelicCommandResult } from './to-relic-command-phase.ts';
+import {
+    isRelicReviewAlreadyContinued,
+    toRelicCommandPhase,
+    type RelicCommandResult
+} from './to-relic-command-phase.ts';
 
 const SNAPSHOT_REPAIR_INTERVAL_MS = 2_000;
 const LEAVE_IN_FLIGHT = 'leave-expedition';
@@ -336,7 +340,7 @@ export class RelicHuntersRuntime {
         const next = { ...this.connection, ...patch };
         this.connection = {
             ...next,
-            canCommand: this.admission.accepts('submit-action', next),
+            canCommand: this.admission.canCommand(next),
             playerId: next.session ? relicPlayerId(next.snapshot?.tournament?.binding ?? null, next.session) : undefined
         };
         this.notifications.publishLatest(undefined);
@@ -845,9 +849,8 @@ export class RelicHuntersRuntime {
             }
             const message = toError(error).message;
             if (refreshesConnection) {
-                this.phase('degraded', { snapshotReady: !!this.connection.snapshot, lastError: message }, {
-                    error: message
-                });
+                this.phase('degraded', { lastError: message }, { error: message });
+                this.roundRepair.repeat();
             }
             else {
                 this.diagnose({ lastError: message });
@@ -1199,11 +1202,8 @@ export class RelicHuntersRuntime {
                 return 'interrupted';
             }
             if (outcome.transport === 'rest' && outcome.snapshot) {
-                this.acceptSnapshot(
-                    outcome.snapshot,
-                    outcome.operation === 'reset' ? 'rest-reset' : 'rest-command',
-                    attempt.roomId
-                );
+                const source = outcome.operation === 'reset' ? 'rest-reset' : 'rest-command';
+                this.acceptSnapshot(outcome.snapshot, source, attempt.roomId);
             }
             if (!this.current(attempt, true)) {
                 return 'interrupted';
@@ -1234,10 +1234,7 @@ export class RelicHuntersRuntime {
         if (!this.current(attempt, true)) {
             return 'interrupted';
         }
-        if (
-            input.kind === 'continue-review' && error.message.includes('There is no review to continue') &&
-            this.connection.snapshot?.phase !== 'review'
-        ) {
+        if (isRelicReviewAlreadyContinued(input.kind, error, this.connection.snapshot)) {
             this.phase('ready', { snapshotReady: !!this.connection.snapshot, lastError: undefined });
             return 'accepted';
         }
@@ -1246,9 +1243,12 @@ export class RelicHuntersRuntime {
     }
 
     private finishHydration(refreshesConnection: boolean): void {
-        if (refreshesConnection) {
-            this.phase(this.connection.snapshot ? 'ready' : 'connected', {
+        const { connectionState, diagnostics, snapshot } = this.connection;
+        this.roundRepair.observe(snapshot);
+        if (refreshesConnection || connectionState === 'connected' || !diagnostics.gameRead) {
+            this.phase(snapshot ? 'ready' : 'connected', {
                 ...toRelicRoomDiagnostics(this.connection, this.deps.authorityStatus()),
+                gameRead: true,
                 lastError: undefined
             });
         }

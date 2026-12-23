@@ -25,6 +25,9 @@ import { playActionSound, playUiSound } from './sound.ts';
 import type { RelicCommandResult } from './to-relic-command-phase.ts';
 import type { RelicPreferences } from './use-relic-preferences.ts';
 
+/** An answered command shows in a snapshot a moment later; until then it is not sent again. */
+const COMMAND_ECHO_MS = 5_000;
+
 export interface RelicTurnSelection {
     readonly draft: ActionDraft;
     readonly primedAction: RelicActionInput | undefined;
@@ -35,8 +38,9 @@ export interface RelicTurnSelection {
 
 export interface RelicTurnActions {
     readonly lockedAction: RelicActionInput | undefined;
-    readonly submittedAtEpochMs: number;
     submit(): Promise<RelicCommandResult>;
+    /** Sends the plan unless the server already received it: again after a failure, a moment later. */
+    submitAtRoundEnd(): Promise<void>;
     selectKind(kind: RelicActionKind): void;
     selectMove(roomId: string): void;
     selectSteal(playerId: string): void;
@@ -69,7 +73,7 @@ export function useRelicTurn(
         revealedEvents
     });
     const actions = useRelicTurnActions({ game, selection, viewModel, enableAmbient: preferences.enableAmbient });
-    const timeRemainingMs = useRelicRoundClock(game.snapshot, viewModel.turnStatus.canSubmit, actions);
+    const timeRemainingMs = useRelicRoundClock(game.snapshot, viewModel.turnStatus.canSubmit, actions.submitAtRoundEnd);
     useRelicTurnKeyboard({
         phase: game.snapshot?.phase,
         actions,
@@ -135,7 +139,8 @@ interface RelicTurnActionsInput {
 
 function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: RelicTurnActionsInput): RelicTurnActions {
     const [lockedAction, setLockedAction] = useState<RelicActionInput | undefined>();
-    const [submittedAtEpochMs, setSubmittedAtEpochMs] = useState(0);
+    const answeredAtEpochMs = useRef(0);
+    const endedRound = useRef<string | undefined>(undefined);
     const continueReview = useRelicReviewContinuation(game, viewModel.isAdmin);
     useEffect(() => {
         setLockedAction(undefined);
@@ -145,16 +150,26 @@ function useRelicTurnActions({ game, selection, viewModel, enableAmbient }: Reli
         setLockedAction(action);
         playActionSound(action.kind);
         enableAmbient();
+        // A submission cut off by a disconnection has no answer, and the round clock sends it again.
         const result = await game.submitAction(action);
-        if (result === 'accepted') {
-            setSubmittedAtEpochMs(Date.now());
+        if (result !== 'interrupted') {
+            answeredAtEpochMs.current = Date.now();
         }
         return result;
     };
     return {
         lockedAction,
-        submittedAtEpochMs,
         submit,
+        submitAtRoundEnd: async () => {
+            const { snapshot } = game;
+            const round = snapshot && `${toRelicRoundTrackKey(snapshot)}:${snapshot.round}`;
+            if (endedRound.current === round || Date.now() - answeredAtEpochMs.current < COMMAND_ECHO_MS) {
+                return;
+            }
+            if (await submit() === 'accepted') {
+                endedRound.current = round;
+            }
+        },
         continueReview,
         selectKind: (kind) => selection.prime(toSelectedRelicAction({ kind }, selection.roomId, viewModel)),
         selectMove: (targetRoomId) => selection.prime({ kind: 'move', targetRoomId }),
@@ -206,39 +221,30 @@ function cycleRelicTarget(
     }
 }
 
-/** The playback asks once, so a request that cannot be sent now, or is interrupted, waits. A failed one can be repeated. */
+/** The playback asks once, so a request that cannot be sent now, or is interrupted, waits. */
 function useRelicReviewContinuation(game: RelicHuntersRuntime.Connection, isAdmin: boolean): () => Promise<void> {
-    const inFlight = useRef<string | undefined>(undefined);
-    const sent = useRef<string | undefined>(undefined);
+    const accepted = useRef<{ readonly key: string; readonly atEpochMs: number; } | undefined>(undefined);
     const [waiting, setWaiting] = useState<string | undefined>();
     const snapshot = game.snapshot;
-    const revision = snapshot?.updatedAtEpochMs;
     const key = snapshot?.phase === 'review' && isAdmin
         ? `${snapshot.gameId}:${snapshot.createdAtEpochMs}:${snapshot.round}`
         : undefined;
     const continueReview = async () => {
-        if (key === undefined || inFlight.current === key || sent.current === `${key}:${revision}`) {
+        const { current } = accepted;
+        if (key === undefined || current?.key === key && Date.now() - current.atEpochMs < COMMAND_ECHO_MS) {
             return;
         }
         if (!game.canCommand) {
             setWaiting(key);
             return;
         }
-        inFlight.current = key;
         playUiSound('start');
-        try {
-            const result = await game.continueReview();
-            if (result === 'accepted') {
-                sent.current = `${key}:${revision}`;
-            }
-            else if (result === 'interrupted') {
-                setWaiting(key);
-            }
+        const result = await game.continueReview();
+        if (result === 'accepted') {
+            accepted.current = { key, atEpochMs: Date.now() };
         }
-        finally {
-            if (inFlight.current === key) {
-                inFlight.current = undefined;
-            }
+        else if (result === 'interrupted') {
+            setWaiting(key);
         }
     };
     const continueWaiting = useEffectEvent(() => {
@@ -253,16 +259,12 @@ function useRelicReviewContinuation(game: RelicHuntersRuntime.Connection, isAdmi
     return continueReview;
 }
 
-/** An accepted plan shows in a snapshot a moment later; until then the round clock does not submit it again. */
-const SUBMISSION_ECHO_MS = 5_000;
-
 function useRelicRoundClock(
     snapshot: RelicPublicSnapshot | undefined,
     canSubmit: boolean,
-    { submittedAtEpochMs, submit }: Pick<RelicTurnActions, 'submittedAtEpochMs' | 'submit'>
+    submitAtRoundEnd: () => Promise<void>
 ): number | null {
     const [remaining, setRemaining] = useState<number | null>(null);
-    const submitted = useRef<string | undefined>(undefined);
     const tick = useEffectEvent(() => {
         if (!snapshot || snapshot.phase !== 'planning' || !snapshot.roundStartedAtEpochMs) {
             setRemaining(null);
@@ -270,15 +272,8 @@ function useRelicRoundClock(
         }
         const next = snapshot.roundStartedAtEpochMs + snapshot.roundTimeLimitMs - Date.now();
         setRemaining(next);
-        const key = `${toRelicRoundTrackKey(snapshot)}:${snapshot.round}`;
-        const echoed = Date.now() - submittedAtEpochMs >= SUBMISSION_ECHO_MS;
-        if (next <= 0 && submitted.current !== key && canSubmit && echoed) {
-            // Marked with its result only: a submission cut off by a disconnection is sent again.
-            void submit().then((result) => {
-                if (result !== 'interrupted') {
-                    submitted.current = key;
-                }
-            });
+        if (next <= 0 && canSubmit) {
+            void submitAtRoundEnd();
         }
     });
     useEffect(() => {

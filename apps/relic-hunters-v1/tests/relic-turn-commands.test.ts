@@ -23,6 +23,8 @@ const START = 1_800_000_000_000;
 const PLAYER = 'alice-session';
 const ROUND_ENDED_MS = 400_000;
 const COMMANDS_BEFORE = { lobby: 0, joined: 1, planning: 2, review: 3 } as const;
+const COMMAND_ECHO_MS = 5_000;
+const PAGE_HIDDEN = 'server-clock-ended: The page was hidden.';
 const preferences = {
     lang: 'en',
     enableAmbient: () => undefined,
@@ -130,7 +132,7 @@ describe('a hunter turn while an earlier command is pending', () => {
             await connected.promise;
             return await start();
         };
-        await act(async () => backend.disconnect('server-clock-ended: The page was hidden.'));
+        await act(async () => backend.disconnect(PAGE_HIDDEN));
         await pass(ROUND_ENDED_MS);
         expect(turn?.actions.lockedAction).toBeUndefined();
         await act(async () => {
@@ -174,7 +176,7 @@ describe('a hunter turn while an earlier command is pending', () => {
         holdNextAnswer(expedition('planning'));
         await pass(ROUND_ENDED_MS);
         expect(turn?.viewModel.turnStatus.canSubmit).toBe(false);
-        await act(async () => backend.disconnect('server-clock-ended: The page was hidden.'));
+        await act(async () => backend.disconnect(PAGE_HIDDEN));
         await settle();
         await pass(1_000);
         expect(sentKinds()).toEqual(['submit-action']);
@@ -184,7 +186,7 @@ describe('a hunter turn while an earlier command is pending', () => {
         await play(expedition('planning'));
         const read = Promise.withResolvers<RelicPublicSnapshot>();
         backend.fetchSnapshot = async () => await read.promise;
-        await act(async () => backend.disconnect('server-clock-ended: The page was hidden.'));
+        await act(async () => backend.disconnect(PAGE_HIDDEN));
         await pass(ROUND_ENDED_MS);
         await settle();
         await pass(1_000);
@@ -209,6 +211,91 @@ describe('a hunter turn while an earlier command is pending', () => {
         await act(async () => backend.deliverSnapshot(expedition('joined')));
         await settle();
         expect(runtime.getState().canCommand).toBe(true);
+    });
+
+    it('offers commands when another read overtakes the first one after a return', async () => {
+        const runtime = await play(expedition('planning'));
+        const fetch = backend.fetchSnapshot;
+        const read = Promise.withResolvers<void>();
+        backend.fetchSnapshot = async (roomId) => {
+            backend.fetchSnapshot = fetch;
+            await read.promise;
+            return await fetch(roomId);
+        };
+        await act(async () => backend.disconnect(PAGE_HIDDEN));
+        await settle();
+        expect(runtime.getState()).toMatchObject({ connectionState: 'connected', canCommand: false });
+        await act(async () => backend.recovery.publishLatest(undefined));
+        await act(async () => void await backend.timers.advance(1));
+        await settle();
+        await act(async () => read.resolve());
+        await settle();
+        expect(runtime.getState()).toMatchObject({ connectionState: 'ready', canCommand: true });
+    });
+
+    it('sends no plan while the read after a return fails, and one once a later read succeeds', async () => {
+        await play(expedition('planning'));
+        const fetch = backend.fetchSnapshot;
+        backend.fetchSnapshot = async () => {
+            throw new Error('read failed');
+        };
+        await act(async () => backend.disconnect(PAGE_HIDDEN));
+        await pass(ROUND_ENDED_MS);
+        await settle();
+        await pass(1_000);
+        expect(sentKinds()).toEqual([]);
+        backend.fetchSnapshot = fetch;
+        await act(async () => void await backend.timers.advance(10_000));
+        await settle();
+        await pass(1_000);
+        expect(sentKinds()).toEqual(['submit-action']);
+    });
+
+    it('submits after a return when the lost connection first failed the submission', async () => {
+        await play(expedition('planning'));
+        failNextRequest();
+        await pass(ROUND_ENDED_MS);
+        await act(async () => backend.disconnect(PAGE_HIDDEN));
+        await settle();
+        await pass(COMMAND_ECHO_MS + 250);
+        expect(sentKinds()).toEqual(['submit-action']);
+    });
+
+    it('sends the plan of a round that ran out once when the server received it and changed nothing', async () => {
+        await play(expedition('planning'));
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined };
+        await pass(ROUND_ENDED_MS);
+        expect(sentKinds()).toEqual(['submit-action']);
+    });
+
+    it('lets the hunter continue a review after a disconnect cut off the first request', async () => {
+        await play(expedition('review'));
+        holdNextAnswer(expedition('review'));
+        await act(async () => void turn?.actions.continueReview());
+        await act(async () => backend.disconnect(PAGE_HIDDEN));
+        await settle();
+        await act(async () => await turn?.actions.continueReview());
+        expect(sentKinds()).toEqual(['continue-review']);
+    });
+
+    it('lets the hunter repeat a review request that was received and changed nothing', async () => {
+        await play(expedition('review'));
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined };
+        await act(async () => await turn?.actions.continueReview());
+        await act(async () => await turn?.actions.continueReview());
+        expect(sentKinds()).toEqual(['continue-review']);
+        await pass(COMMAND_ECHO_MS);
+        await act(async () => await turn?.actions.continueReview());
+        expect(sentKinds()).toEqual(['continue-review', 'continue-review']);
+    });
+
+    it('sends a Join chosen before the page has read the game', async () => {
+        const runtime = await play(expedition('lobby'));
+        backend.fetchSnapshot = async () => await new Promise(() => undefined);
+        await act(async () => backend.disconnect(PAGE_HIDDEN));
+        await settle();
+        await act(async () => void await runtime.getState().joinExpedition());
+        expect(sentKinds()).toEqual(['join-expedition']);
     });
 });
 

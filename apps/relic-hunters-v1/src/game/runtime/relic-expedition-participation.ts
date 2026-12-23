@@ -15,6 +15,7 @@ import { BoundedConcurrencyAdmission } from '@shared/resilience/bounded-concurre
 import { RelicCommandRefusedError, type RelicCommandRequest } from '../api.ts';
 import type { RelicHuntersRuntime } from '../relic-hunters-runtime.ts';
 import { isRelicDisconnected } from './is-relic-disconnected.ts';
+import type { RelicCommandDraft } from './relic-command-draft.ts';
 
 interface PendingAdmission {
     readonly requestId: string;
@@ -51,6 +52,14 @@ export function acceptsRelicPlayer(snapshot: RelicPublicSnapshot | undefined): b
         snapshot.phase === 'lobby' && snapshot.players.length < RELIC_EXPEDITION_CAPACITY;
 }
 
+/** A Join sent now is not dropped; whether the expedition has a place is the lobby's question. */
+export function canJoinRelicExpedition(
+    { roomId, participation, connectionState, diagnostics }: RelicHuntersRuntime.Connection
+): boolean {
+    return !!roomId && participation === 'player' && !isRelicDisconnected(connectionState) &&
+        diagnostics.commandInFlight === undefined;
+}
+
 /** Owns durable expedition admission and withdrawal; uncertain admission is reconciled before departure. */
 export class RelicExpeditionParticipation {
     private readonly dependencies: RelicExpeditionParticipation.Dependencies;
@@ -65,15 +74,15 @@ export class RelicExpeditionParticipation {
         return !!roomId && !!sessionId && this.pending.get(JSON.stringify([roomId, sessionId])) !== false;
     }
 
-    /** One command at a time. An unconfirmed Join holds back all but another Join until a snapshot shows the hunter. */
-    accepts(
-        kind: RelicCommand['kind'] | 'reset-expedition',
-        { roomId, session, playerId, participation, snapshot, connectionState, diagnostics }:
-            RelicHuntersRuntime.Connection
-    ): boolean {
-        return !!roomId && participation === 'player' && diagnostics.commandInFlight === undefined &&
-            connectionState !== 'connected' && !isRelicDisconnected(connectionState) &&
-            (kind === 'join-expedition' || !this.hasPending(roomId, session?.sessionId) ||
+    accepts(kind: RelicCommandDraft['kind'], connection: RelicHuntersRuntime.Connection): boolean {
+        return kind === 'join-expedition' ? canJoinRelicExpedition(connection) : this.canCommand(connection);
+    }
+
+    /** An unconfirmed Join holds back every command but another Join until a snapshot shows the hunter. */
+    canCommand(connection: RelicHuntersRuntime.Connection): boolean {
+        const { roomId, session, playerId, snapshot, diagnostics } = connection;
+        return canJoinRelicExpedition(connection) && diagnostics.gameRead &&
+            (!this.hasPending(roomId, session?.sessionId) ||
                 !!snapshot?.players.some((player) => player.playerId === playerId));
     }
 

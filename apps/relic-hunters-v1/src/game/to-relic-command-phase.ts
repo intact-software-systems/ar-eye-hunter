@@ -4,6 +4,7 @@ import type {
 import type { RelicRuntimeDiagnostics } from './relic-runtime-diagnostics.ts';
 
 import type { RelicPublicSnapshot } from '@relic-hunters/mod.ts';
+import type { RelicCommandDraft } from './runtime/relic-command-draft.ts';
 import type { RelicWsCommandDelivery } from './send-relic-ws-command.ts';
 
 export type RelicCommandOutcome =
@@ -62,4 +63,14 @@ export function toRelicCommandPhase(
         },
         error
     };
+}
+
+/** Someone else continued the review first, so a refused request has nothing to report. */
+export function isRelicReviewAlreadyContinued(
+    kind: RelicCommandDraft['kind'],
+    error: Error,
+    snapshot: RelicPublicSnapshot | undefined
+): boolean {
+    return kind === 'continue-review' && error.message.includes('There is no review to continue') &&
+        snapshot?.phase !== 'review';
 }
