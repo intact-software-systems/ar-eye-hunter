@@ -21,7 +21,6 @@ import {
     type RtcTopologyMutationInput,
     type RtcTopologyMutationRead
 } from '../../mutation/rtc-topology-mutations.ts';
-import type { RtcTopologyReshapeDueWork } from '../../mutation/rtc-topology-outbox-entry.ts';
 import {
     computeGroupTopologyFromAuthority,
     validateComputedTopologySnapshot
@@ -41,12 +40,9 @@ import {
     type ComputedTopologyReshapeGate,
     type TopologyReshapeGatePlanOutcome
 } from '../../planning/reshape-gate/compute-topology-reshape-gate.ts';
-import type { TopologyReshapeDue } from '../../planning/reshape-gate/resolve-topology-reshape-due.ts';
 import {
     computeStagedTopologyReshapeGate,
-    resolveStagedTopologyReshapeDue,
-    resolveStagedTopologyReshapePermission,
-    type TopologyReshapeGateStage
+    resolveStagedTopologyReshapePermission
 } from '../../planning/reshape-gate/topology-reshape-gate-stage.ts';
 import {
     resolveRttReplanPromotion,
@@ -67,6 +63,7 @@ import {
     type StoredRtcTopologyPlanInputs
 } from './rtc-topology-input-fingerprint.ts';
 import type { PersistedRtcTopologyWork, RtcTopologyWorkEnvelope } from './rtc-topology-work-codec.ts';
+import { resolveReshapeDueWork, toWorkReshapeGateStage } from './rtc-topology-work-due.ts';
 import type { TopologyPromotionRead } from './topology-promotion-request.ts';
 
 export interface RtcTopologyWorkFacts {
@@ -283,37 +280,6 @@ function computeAcceptedRtcTopologyWork(
         publicationExpireAtTimestamp: input.publicationExpireAtTimestamp,
         rttReplanPromotion: rttReplan
     });
-}
-
-/** How long a delayed row still waits by the clock the room is planned with; null for a row that is due. */
-export function resolveRtcTopologyWorkRetryAfterMs(input: ComputeRtcTopologyWorkInput): number | null {
-    const work = input.facts.workEnvelope.data;
-    if (work.kind === 'dead-link-report') {
-        const waitMs = (work.notBeforeEpochMs ?? 0) - input.read.authority.nowEpochMs;
-        return waitMs > 0 ? waitMs : null;
-    }
-    const due = resolveRtcTopologyWorkReshapeDue(input);
-    return due?.decision === 'not-due' ? due.retryAfterMs : null;
-}
-
-/** What a reshape-due row finds when it runs; null for every other work kind. */
-function resolveRtcTopologyWorkReshapeDue(input: ComputeRtcTopologyWorkInput): TopologyReshapeDue | null {
-    const work = input.facts.workEnvelope.data;
-    return work.kind === 'reshape-due' ? resolveReshapeDueWork(input.read, work) : null;
-}
-
-function resolveReshapeDueWork(read: RtcTopologyWorkRead, work: RtcTopologyReshapeDueWork): TopologyReshapeDue {
-    return resolveStagedTopologyReshapeDue(toWorkReshapeGateStage(read), work.periodStartedAtEpochMs);
-}
-
-function toWorkReshapeGateStage(read: RtcTopologyWorkRead): TopologyReshapeGateStage {
-    const { authority, reshapeGate } = read;
-    return {
-        lifecycleState: authority.group.group.lifecycleState,
-        state: reshapeGate?.state ?? null,
-        bounds: authority.reshapeBounds,
-        nowEpochMs: authority.nowEpochMs
-    };
 }
 
 /** The handler releases a reshape-due row that is not due before computing it, so compute sees settled or due. */

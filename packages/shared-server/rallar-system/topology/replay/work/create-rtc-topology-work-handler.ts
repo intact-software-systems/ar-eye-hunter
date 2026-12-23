@@ -31,7 +31,6 @@ import {
 } from './compute-rtc-topology-work-write.ts';
 import {
     computeRtcTopologyWork,
-    resolveRtcTopologyWorkRetryAfterMs,
     validateRtcTopologyWork,
     type ComputeRtcTopologyWorkInput,
     type RtcTopologyWorkFacts
@@ -47,6 +46,7 @@ import {
     computeRtcTopologyReservationFinish,
     writeRtcTopologyWorkCompletion
 } from './rtc-topology-work-completion.ts';
+import { resolveRtcTopologyWorkRetryAfterMs } from './rtc-topology-work-due.ts';
 import { recordRtcTopologyWorkTiming } from './rtc-topology-work-timing.ts';
 import {
     readTopologyPromotion,
@@ -265,7 +265,7 @@ async function readRtcTopologyWorkComputationInput(
  * due by this clock, and readiness spends none of its attempts.
  */
 function releaseWorkNotDue(input: ComputeRtcTopologyWorkInput): void {
-    const retryAfterMs = resolveRtcTopologyWorkRetryAfterMs(input);
+    const retryAfterMs = resolveRtcTopologyWorkRetryAfterMs(input.read, input.facts.workEnvelope.data);
     if (retryAfterMs !== null) {
         throw new NotReadyException(retryAfterMs, `This ${input.facts.workEnvelope.data.kind} work is not due yet`);
     }
