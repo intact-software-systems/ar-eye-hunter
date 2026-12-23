@@ -1719,7 +1719,8 @@ ends `expired` with no attempt, and a value whose envelope is heavier than
 `failure: { kind: 'refused', reason: 'oversized' }`. A value staged on an idle
 channel, or once the channel's `cadenceMs` boundary has passed, is admitted at
 once. A value staged before the boundary is admitted at the session's first
-engine pass after it, or with the next value staged after it; on a page whose
+engine pass after it, or when a later value is
+staged after the boundary, unless that value displaces it; on a page whose
 main thread is busy that pass can take seconds, so the last value of a stream
 can end `expired` there (D1248). Each boundary admits at most `drain.messages`
 values and `drain.bytes` bytes, each stream oldest first, and the rest wait for

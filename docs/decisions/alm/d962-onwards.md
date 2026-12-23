@@ -10406,23 +10406,25 @@ Card G, a dead tab's message, asked on its own after the six:
   - B: the stage keeps a timer of its own. 0.46 s in one run; it would also cover the last value of a stream.
   - C: the inbound lanes remember an answer for 3 s. 3.0 s in one run, and the lane's code says no answer may stand.
   - D: the inbound answer needs fewer reads. Not tried; larger, and only wanted if other messages wait for it too. They
-    do not: with the host and the guest kept busy for 240 ms a turn, the messages Grumpy Town, Dropworks and AR Eye send
+    did not in the three games measured: with the host and the guest kept busy for 240 ms a turn, the messages Grumpy Town, Dropworks and AR Eye send
     outside the paced channel left a median 2 to 13 ms after the game asked, and an acknowledgement 6 to 15 ms after what
     it answers. A lost AR Eye intent was sent again after a median 2.9 s, against 2.4 s on a page that was not kept busy.
+    Relic Hunters, which sends commands with `local-checkpoint`, was not measured.
   - E: the engine runs a task that falls due while a round is open. Not tried; it would cover the last value too, but it
     changes the scheduling of every queue in the browser and on the server.
 - Decision: A. The cadence still holds and one pass runs at a time; of the passes a staging opens, at most one waits
   behind it.
 - As built, normal drawing, 2 runs: 0.29 and 0.28 s between sends, 0.31 and 0.30 s between arrivals at the guest, at
   3.5 turns a second. With nothing drawn, 0.101 s as before.
-- As built, on top of #1288: the host's score goes from 191 to 200 about 1.1 s before the host reloads (D1245's case).
-  With the change the guest had 200 after 0.44, 0.48 and 0.59 s. With the old wait 200 never came in two of three
-  rounds, so the match ended at 191, and took 1.39 s in the third.
+- As built, on top of #1288: the host's score goes from 191 to 200 about 1.1 s before the host reloads (the case of D1245, an entry
+  #1288 adds).
+  With the change the guest had 200 after 0.44, 0.48 and 0.59 s in three runs. With the old wait 200 never came in two of three
+  runs, so the match ended at 191, and took 1.39 s in the third.
 - Limit: a value with none staged after it past the boundary, a stream's last one or one the drain budget deferred, still
   waits for the round. A live value lives 1 s by default, so on such a page it usually ends `expired` and is never sent.
 - Found beside it, not changed here: a round's second ask skips a task that ran in its first and has finished since,
-  because `runRound` in `packages/shared/resilience/ComputeAsyncTask.ts` drops finished tasks only when a task is not
-  ready. So a due lane waits for two asks instead of one.
+  because `runRound` in `packages/shared/resilience/ComputeAsyncTask.ts` checks a task's concurrency limit before it
+  drops the finished ones. So a due lane waits for two asks instead of one.
 - Limit: a page cannot send faster than it runs, about once a turn.
 - Who it reaches: every `live` channel. AR Eye's director frame is the only one in the games.
 - Code and tests: `packages/shared/alm/outbound/publication/al-outbound-publication-stage.ts`,
