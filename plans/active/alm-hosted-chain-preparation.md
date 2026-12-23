@@ -658,20 +658,15 @@ fails at the owner's config assert until a clearing rollout, as designed.
 
 Found by the review of 11.2 against the campaign document's section 2.4:
 
-- No hosted step computes the family's figures record: the age percentiles, duplicates, admitted against observed
-  and the achieved rate exist only in the local browser spec's path.
+- No hosted step computed the family's figures record. Built since, not run hosted: 11.10.
 - The hosted control server keeps the last 2,000 events (`02-deploy-controller.sh:238-239`); a rung run logs at
   least 8,400 arrivals. Duplicates, and the socket-drop events fault 1's rule needs, cannot be read from a hosted
   run as it is. Not verified: whether the exported `events.jsonl` is trimmed as the in-memory list is.
 - Clock skew alone no longer fails a run (11.6). What still can: a clock that steps during the window, an agent that
   gets no usable reading of the API's clock, and a clock 5 s or more ahead of the API's, which makes the product
   itself send nothing over RTC (11.6).
-- Nothing gates M2's "every admitted frame arrives, once" over RTC. The manifests pass a subscriber with 570 of 600,
-  in steady state and under loss. The local spec compares observed with admitted exactly for `ws` under loss only
-  (`expectLossFigures` in `full-stack-publication-workload.spec.ts`); on every point it checks duplicates
-  (`expectChurnFigures`).
-  The orchestrating session's rule since: a run with missing frames is not a pass unless their cause is named. The
-  judge of 11.5 must hold it.
+- Nothing gated M2's "every admitted frame arrives, once" over RTC: the manifests pass a subscriber with 570 of 600,
+  in steady state and under loss. The judge of 11.10 holds it, under D1181.
 - Fault 1: manifests 26 and 28 unchanged do not judge it. The delivery gate can pass a run that lost frames and
   fail one that should be judged on reconnect; nothing detects a void run; a stop during setup fails the run for
   the wrong reason, so the stop must be timed from the window's start, not the run's.
@@ -690,9 +685,10 @@ window.
 1. The fix of the re-plan loss (11.7) on `main`: #1249, required before the go-ahead is asked for. It ends the losses
    the clocks cause. What remains is in 11.8: overtaken frames, which the judge lists apart (D1181), and two
    platform gaps when layout changes come close together (11.9), which are with the maintainer.
-2. A hosted figures and judge step over the exported results and events, with the retention it needs. It lists every
-   admitted frame that did not arrive beside the layout changes of the window.
-3. Fault 1: a point variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's
+2. The judge step is built (11.10). Open: the event retention it needs, and a log setting with which the subscribers'
+   pages can prove a skip. Manifests 26 to 31 log no admissions at the subscribers today, so there every overtaken
+   frame fails the run.
+3. Fault 1: first the ruling that 11.11 needs, then a point variant whose gates fit the ruling, the hook in `14` timed from the window, the workflow's
    `always()` restart step, the judge's pass, fail or void.
 4. The recorders of section 6 (replica memory, store row counts).
 5. Manifest 25's principal step and topic declaration (3.1).
@@ -851,3 +847,47 @@ trial does not touch. One more trial run did not start. The trial is a scratch e
 Not verified: how often two changes come this close in a real or hosted room. The pairs were made on purpose. Among the
 runs with changes 9 s apart, one loss of this kind was seen, where an RTT refinement fell beside a requested change. Fault
 1 makes sessions leave and return together, which may do the same; that was not run.
+
+Both gaps were known as text: the first was accepted as a stated limit on 2026-12-02 (D907, R11), and D648 keeps the
+history "only for the identity the newest record names". Fixes for both are built on a local branch that is not pushed;
+the maintainer has not ruled. The table above leaves out frames that reached nobody. Recounted by the judge of 11.10,
+with #1249: neither fix lost 27 of 4,984 deliveries in 4 runs, the second gap's trial fix alone 56 of 10,066 in 8, both
+trial fixes 17 of 10,010 in 8. Of these, 42 and 14 were frames sent while the publisher's page held no layout: over
+`rtc` alone an unreceipted send is not held then (D96), and its handle ends `failed`, `unroutable`/`no-route` (ran on
+the real admission path).
+
+### 11.10 The judge step (built, proven locally; nothing hosted)
+
+`apps/rallar-black-box/scripts/publication-workload-verdict/write-publication-workload-verdict.ts` reads a run's
+downloaded artifacts and writes a verdict beside them. The hosted recipe runner's workflow calls it after the run. Exit
+0 is a pass, 1 a fail, 2 evidence from which no verdict can be given. The local browser spec uses the same judge.
+
+- Every admitted frame that did not arrive is a loss, one that reached no subscriber included. It is counted apart, as
+  overtaken, only when the pages' logs prove that a newer frame came first (D1181).
+- A run that has not ended, a cut event log or a row that cannot be read gives no verdict, never a pass.
+- A publisher that admitted nothing, or whose every frame the fault dropped, fails.
+
+Ran over 130 recorded local runs: 59 passed, 61 failed, 10 unusable. No hosted run, and no workflow run, has used it.
+
+### 11.11 One of three API processes ends: a clean stop loses frames, a kill does not
+
+Ran, 15 agents, three API processes on PostgreSQL, one ended while the publisher sent, back after 30 s; 4 to 6 agents cut
+off, the publisher among them each time; 90 frames in each run. Nine runs each way: three without #1249, three with it
+and three with the trial fixes of 11.9 as well.
+
+| How it ends                 | Runs with no loss | Deliveries lost per run  |
+| --------------------------- | ----------------- | ------------------------ |
+| SIGKILL                     | 9 of 9            | 0                        |
+| SIGTERM (what fault 1 does) | 0 of 9            | 28 to 118 of about 1,240 |
+
+**Cause.** A clean stop closes every socket, and each close queues the session's removal from the room
+(`ws-lifecycle-service.ts`, `observeClose`). In the logs of the nine clean stops the cut-off sessions were removed within
+about 1.1 s; in the nine kills none was, since a killed server's sessions end only when its lease lapses, 126 s by
+default, and every agent had a new socket within about half a second. Of the 605 lost deliveries, 280 were sent while the
+publisher's page held no layout, 125 while it was cut off and still used the old one, 67 to receivers just back, 5 to
+receivers out of the room, and 128 to receivers that were never cut off.
+
+So D1144's rule for fault 1, "every admitted frame arrives", fails on a clean stop as the platform is. A deployment
+stops servers too: `02-deploy-controller.sh` and `08-rollout-controller.sh` stop every replica and then start them all.
+Being measured on a scratch copy: a stopping server that leaves the removals to the lease, and the shape of a deployment.
+The question for the maintainer waits for those runs.
