@@ -110,7 +110,7 @@ account upgrades are separate decisions. This proposal adds no runtime behavior.
 - Only a server-appointed current director may advance simulation and outcomes.
   Never appoint by writing metadata or trust a host identity claimed in a payload.
 - Use Rallar RTC realtime room channels first for bounded 20 Hz controls and
-  compact host poses, with WS fallback for unavailable peer channels. Keep 30 Hz
+  compact host poses, with WS fallback at no more than 10 Hz for unavailable peer channels. Keep 30 Hz
   simulation and acknowledged 10 Hz checkpoint proposals for scores and recovery;
   live pose presentation must not wait for checkpoint agreement.
 - Input expires after 250 ms; neutral input replaces held controls on pause/blur.

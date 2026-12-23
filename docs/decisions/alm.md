@@ -1189,6 +1189,7 @@ sentence, or the question); its status.
 - [D1224](alm/d962-onwards.md#d1224): How does `buffered-track-drains` over `ws` stop losing its last message to the server's send rate? Its sends are paced, not held and released together; a closing send was tried and hid the loss the cell must catch. Status: In force.
 - [D1122](alm/d962-onwards.md#d1122): WebSocket ownership and authorization outside live delivery. Status: In force.
 - [D1167](alm/d962-onwards.md#d1167): How should Grumpy Town's live controls survive the server route after a slow clock sample, and should live positions follow? "1 second in this game (Recommended)" and "1 second too (Recommended)": live frames sent over WS live one second; RTC is unchanged. Status: In force.
+- [D1237](alm/d962-onwards.md#d1237): Grumpy Town without a direct connection: the host sends more than the server takes and loses about 17% of its checkpoint messages; what should give way? Under delegation: live frames go at most every 100 ms while they need WS, checkpoint messages are never held back, and the server's limits stay. Status: In force.
 - [D1123](alm/d962-onwards.md#d1123): Replica transport selection and trust. Status: In force.
 - [D1191](alm/d962-onwards.md#d1191): The volatile inbound sweep accepts the evicted-streams row the inbound store writes, so a page past 256 ordered streams still releases finished envelopes. Status: In force.
 - [D1124](alm/d962-onwards.md#d1124): Live delivery qualification and clean replacement. Status: In force.
