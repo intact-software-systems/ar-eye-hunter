@@ -104,7 +104,7 @@ describe('state heartbeat HTTP workflow', () => {
     it.each([
         ['the server\'s own answer for a missing room session', 400, 'group-mutation-rejected'],
         ['a not-found answer', 404, 'not-found']
-    ])('fails on %s, after the other room\'s heartbeat was sent', async (_case, status, code) => {
+    ])('renews the other room on %s', async (_case, status, code) => {
         const calls: FetchCall[] = [];
         stubFetch(calls, ({ url }) => {
             if (url.includes('/clients/principal-1/')) {
@@ -115,15 +115,16 @@ describe('state heartbeat HTTP workflow', () => {
                 : failureResponse(status, code, 'Group presence session not found: session-1');
         });
 
-        await expect(refreshStateHeartbeat(clientData, [groupSnapshot('group-2'), groupSnapshot('group-1')], {
+        const refreshed = await refreshStateHeartbeat(clientData, [groupSnapshot('group-2'), groupSnapshot('group-1')], {
             heartbeatAtEpochMs: 1_000,
             publicationKey: null,
             generationId: 'generation-1',
             wsConnectionGenerationId: undefined,
             clientSnapshot: undefined
-        })).rejects.toMatchObject({ status });
+        });
 
-        expect(calls.filter((call) => call.url.includes('/groups/group-1/'))).toHaveLength(1);
+        expect(refreshed.groups.map((snapshot) => snapshot.group.groupId)).toEqual(['group-1']);
+        expect(refreshed.retryableFailure).toBeUndefined();
     });
 
     it.each([
@@ -174,10 +175,6 @@ describe('state heartbeat HTTP workflow', () => {
 
     it('reuses distinct client and group request IDs across retries', async () => {
         const calls: FetchCall[] = [];
-        vi.spyOn(crypto, 'randomUUID')
-            .mockReturnValueOnce('client-heartbeat-request-001' as ReturnType<typeof crypto.randomUUID>)
-            .mockReturnValueOnce('group-heartbeat-request-0001' as ReturnType<typeof crypto.randomUUID>)
-            .mockReturnValue('unused-request-0000001' as ReturnType<typeof crypto.randomUUID>);
         let clientAttempts = 0;
         let groupAttempts = 0;
         stubFetch(calls, ({ url, method }) => {
@@ -207,14 +204,11 @@ describe('state heartbeat HTTP workflow', () => {
 
         const clientRequestIds = requestIdsFor(calls, '/clients/principal-1/');
         const groupRequestIds = requestIdsFor(calls, '/groups/group-1/');
-        expect(clientRequestIds).toEqual([
-            'client-heartbeat-request-001',
-            'client-heartbeat-request-001'
-        ]);
-        expect(groupRequestIds).toEqual([
-            'group-heartbeat-request-0001',
-            'group-heartbeat-request-0001'
-        ]);
+        expect(clientRequestIds).toHaveLength(2);
+        expect(groupRequestIds).toHaveLength(2);
+        expect(new Set(clientRequestIds).size).toBe(1);
+        expect(new Set(groupRequestIds).size).toBe(1);
+        expect(groupRequestIds[0]).not.toBe(clientRequestIds[0]);
     });
 
     it('forwards the provided auth session', async () => {

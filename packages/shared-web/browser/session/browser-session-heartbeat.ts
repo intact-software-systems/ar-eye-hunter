@@ -261,6 +261,9 @@ class BrowserStateHeartbeatRuntime {
                 this.readGroupCacheDeadline()
             );
         }
+        if (refreshed.retryableFailure) {
+            throw refreshed.retryableFailure;
+        }
     }
 
     /** Cache expiry loses renewal targets, not membership. Re-read authority without admitting any room. */
@@ -401,7 +404,7 @@ async function writeHeartbeatResult(
     ]);
 
     console.log(
-        `State heartbeat refreshed for client ${clientData.clientId} and ${joinedGroups.length} groups`
+        `State heartbeat refreshed for client ${clientData.clientId} and ${refreshed.groups.length} groups`
     );
 }
 
