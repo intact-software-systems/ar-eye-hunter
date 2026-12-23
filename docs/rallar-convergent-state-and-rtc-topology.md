@@ -687,9 +687,9 @@ earlier ICE credentials, carry the current generation, so they are applied to
 the description the native connection holds and refused natively, as before
 the generation existed.
 
-Before targeted, heartbeat, or complete collection reads, browser repair
-captures the observed snapshot identity. An authoritative `404`, heartbeat
-absence, or successful complete collection omission removes that value only if
+Before targeted or complete collection reads, browser repair captures the
+observed snapshot identity. An authoritative `404` from a point read, or a
+successful complete collection omission, removes that value only if
 the repository still contains the identical observation. Failed, aborted,
 malformed, or partial collection reads do not reconcile absence. This is a
 race fence for physical cleanup, not a deletion tombstone: a delayed stale

@@ -9,9 +9,9 @@ import {
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import type {
-    ConnectStateClientSessionBody,
     ConnectStateGroupPresenceSessionBody,
-    CreateStateGroupBody
+    CreateStateGroupBody,
+    HeartbeatStateClientSessionBody
 } from '@shared-web/browser/api/state-mutation-http-contracts.ts';
 import { readApiConfig, readIceCandidates } from '@shared-web/browser/connection/connection-http-api.ts';
 import { crdtCatchUpHttpApi } from '@shared-web/browser/crdt/crdt-catch-up-http-api.ts';
@@ -19,7 +19,7 @@ import { appointStateGroupDirector } from '@shared-web/browser/director/appoint-
 import { roomGroupStateHttpApi } from '@shared-web/browser/rooms/room-group-state-http-api.ts';
 import { rotateStateGroupJoinCode } from '@shared-web/browser/rooms/room-membership-group-state-workflows.ts';
 import { readStateGroupTopology, readStateScopedGlobalGraph } from '@shared-web/browser/rtc/rtc-topology-http-api.ts';
-import { connectStateClientSession } from '@shared-web/browser/session/client-session-http-api.ts';
+import { heartbeatStateClientSession } from '@shared-web/browser/session/client-session-http-api.ts';
 import { refreshStateHeartbeat } from '@shared-web/browser/session/refresh-state-heartbeat.ts';
 import { readStateClientSnapshot, readStateGroupSnapshot } from '@shared-web/browser/state-read/point-read.ts';
 import { refreshStateSnapshots } from '@shared-web/browser/state-read/refresh-state-snapshots.ts';
@@ -160,11 +160,11 @@ describe('browser HTTP feature ownership characterization', () => {
             options: { requestId: 'presence-request-0001' },
             scope
         });
-        await connectStateClientSession({
+        await heartbeatStateClientSession({
             principalId: 'owner-1',
             clientInstanceId: 'browser-1',
             sessionId: 'session-1',
-            request: connectClientSessionBody(),
+            request: heartbeatClientSessionBody(),
             options: { requestId: 'client-request-000001' },
             scope
         });
@@ -445,7 +445,7 @@ function expectedMutationPaths(): string[] {
     return [
         `POST ${base}/groups/requests/create-request-000001`,
         `PUT ${base}/groups/room-1/sessions/session-1/requests/presence-request-0001`,
-        `PUT ${base}/clients/owner-1/instances/browser-1/sessions/session-1/requests/client-request-000001`,
+        `POST ${base}/clients/owner-1/instances/browser-1/sessions/session-1/heartbeat/requests/client-request-000001`,
         `POST ${base}/groups/room-1/director/appoint/requests/director-request-0001`
     ];
 }
@@ -475,15 +475,12 @@ function connectGroupPresenceBody(): ConnectStateGroupPresenceSessionBody {
     };
 }
 
-function connectClientSessionBody(): ConnectStateClientSessionBody {
+function heartbeatClientSessionBody(): HeartbeatStateClientSessionBody {
     return {
         generationId: 'generation-1',
         actorPrincipalId: 'owner-1',
         actorSessionId: 'session-1',
         presenceState: 'online' as const,
-        transport: 'ws' as const,
-        connectionId: 'connection-1',
-        connectedAtEpochMs: 1,
         lastHeartbeatAtEpochMs: 1,
         expiresAtEpochMs: 60_000
     };
