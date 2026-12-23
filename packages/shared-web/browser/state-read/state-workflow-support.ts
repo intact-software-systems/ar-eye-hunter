@@ -14,16 +14,12 @@ export function requireStateWorkflowResult<K, V>(
     return value;
 }
 
-export function tolerateStateWorkflowNotFound<T>(error: unknown, value: T): T {
-    if (isStateWorkflowNotFoundError(error)) {
+export function tolerateStateWorkflowNotFound<T>(error: Error, value: T): T {
+    if (error instanceof ApiHttpError && error.status === 404) {
         return value;
     }
 
     throw error;
-}
-
-export function isStateWorkflowNotFoundError(error: unknown): boolean {
-    return error instanceof ApiHttpError && error.status === 404;
 }
 
 export function toApiMutationWorkflowRequestId(): string {

@@ -141,7 +141,8 @@ directory does not own product workflows.
   [state-snapshot-http-api.ts](./state-read/state-snapshot-http-api.ts), then
   returns the validated `StateSnapshots` result.
 - [refreshStateHeartbeat](./session/refresh-state-heartbeat.ts) owns heartbeat
-  retry and missing-presence repair. Client-session HTTP lives in
+  retry. The socket's own connect, not a heartbeat, restores a missing client session. Client-session
+  HTTP lives in
   [client-session-http-api.ts](./session/client-session-http-api.ts), while
   room presence HTTP remains with the room group-state owner.
 - [appointStateGroupDirector](./director/appoint-room-director.ts) owns director

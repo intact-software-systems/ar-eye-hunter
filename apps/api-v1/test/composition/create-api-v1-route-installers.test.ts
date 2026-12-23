@@ -12,7 +12,7 @@ import type { RuntimeStateReadBatchSelection, RuntimeStateReadBatchSelector } fr
 import type { RuntimeStateRepositoryLike } from '@shared-server/runtime-state/runtime-state-repository.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { JsonWebSocketServer, type ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
+import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 import { SOCKET_CLOCK_REPLY_PREFIX, socketClockRequest } from '@shared/websocket/socket-clock.ts';
 
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
@@ -233,6 +233,46 @@ test('the installed websocket route answers a socket clock request with the inst
     const connection = runtime.wsQBoxServerService.socket.connections.get('session-1');
     assert.ok(connection);
     releaseAuthorisedWsCloseFacts({ ...connection, sessionId: connection.id, disconnectedAtEpochMs: 2, reason: 'test-finished' });
+});
+
+test('the installed logout route closes the open socket of that session alone, with no queue worker running', async () => {
+    const input = createInput();
+    const socketServer = new JsonWebSocketServer();
+    const [loggedOut, other] = ['session-1', 'session-2'].map((id) => {
+        const socket = new TestWebSocket(`ws://${id}`);
+        socket.open();
+        socketServer.registerConnection(new ConnectionContext({ id, socket }), 1);
+        return socket;
+    });
+    const runtime: ApiV1RouteInstallerRuntime = {
+        ...input.runtime,
+        wsQBoxServerService: { ...input.runtime.wsQBoxServerService, socket: socketServer },
+        appAuthInboxService: {
+            ...input.runtime.appAuthInboxService,
+            logoutSession: async () => Either.ofRight({ loggedOut: true })
+        }
+    };
+    const app = createTracedApiTestApp();
+    const installers = constructApiV1RouteInstallers({ ...input, runtime }, {
+        ...TEST_OPERATIONS,
+        requireApiAuthSession: async () => ({
+            clientId: 'player',
+            username: 'player',
+            accessToken: 'access-token',
+            sessionId: 'session-1',
+            issuedAtEpochMs: 1,
+            expiresAtEpochMs: Number.MAX_SAFE_INTEGER
+        })
+    });
+    for (const install of installers.rest) {
+        install(app, { getTopicPolicy: () => NO_DECLARATIONS });
+    }
+
+    const response = await app.request('/api/auth/logout/requests/InstalledLogoutRequest_0123', { method: 'POST', body: '{}' });
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(loggedOut?.closedWith, { code: 1000, reason: 'auth-logout' });
+    assert.equal(other?.closedWith, undefined);
 });
 
 const INSTALLED_HOLDER_ID = '00000000-0000-4000-8000-0000000000b2';

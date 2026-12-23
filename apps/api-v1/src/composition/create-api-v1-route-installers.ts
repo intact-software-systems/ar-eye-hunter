@@ -30,6 +30,7 @@ import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/per
 import type { PersistedWebSocketTicket } from '@shared-server/rallar-system/auth/persistence/persisted-auth-ticket.ts';
 import type { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import type { RallarCrdtAdminReadRepository } from '@shared/crdt/mod.ts';
+import { closeLoggedOutSessionSocket } from '@shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts';
 
 import { registerAdminOperationsRoutes } from '../admin-operations/register-admin-operations-routes.ts';
 import { registerAdminRoomRoutes } from '../admin-operations/register-admin-room-routes.ts';
@@ -378,6 +379,9 @@ function registerApiV1StateRoutes<
         now: input.nowEpochMs,
         createTokenId: input.createTokenId,
         appAuthInbox: input.runtime.appAuthInboxService,
+        closeLoggedOutSessionSocket: (sessionId) => {
+            closeLoggedOutSessionSocket(input.runtime.wsQBoxServerService.socket, sessionId);
+        },
         passwordDerivationAdmission: input.runtime.passwordDerivationAdmission,
         authUserRepository: input.authUserRepository,
         authentication: input.authentication,

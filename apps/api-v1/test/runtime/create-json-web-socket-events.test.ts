@@ -34,3 +34,34 @@ test.each([
     assert.ok(sent[0]?.startsWith(prefix));
     assert.deepEqual(JSON.parse(sent[0].slice(prefix.length)), { serverPeerId: 'node-a', serverNowEpochMs: 2_000, build });
 });
+
+test('a frame arriving after the server closed its socket gets no clock reply and reaches no message callback', async () => {
+    const sent: string[] = [];
+    const dispatched: string[] = [];
+    const socket: ConnectionContext.Socket = {
+        readyState: 1,
+        send: (text) => sent.push(text),
+        close: () => undefined
+    };
+    const ws = { raw: socket } as WSContext<ConnectionContext.Socket>;
+    const socketServer = new JsonWebSocketServer().onMessageDo('recorder', {
+        onMessage: (_connection, message) => {
+            dispatched.push(JSON.stringify(message));
+            return Promise.resolve();
+        }
+    });
+    const events = createJsonWebSocketEvents(
+        socketServer,
+        { id: 'session-1', generationId: 'generation-1', generationStartedAtEpochMs: 1, generationVersion: 1 },
+        { serverPeerId: 'node-a', nowEpochMs: () => 2_000, build: null }
+    );
+    events.onOpen?.(new Event('open'), ws);
+    await events.onMessage?.(new MessageEvent('message', { data: '{"before":"close"}' }), ws);
+
+    assert.equal(socketServer.closeConnection('session-1', 1000, 'auth-logout'), true);
+    events.onClose?.(new CloseEvent('close', { code: 1000, reason: 'auth-logout' }), ws);
+    await events.onMessage?.(new MessageEvent('message', { data: socketClockRequest(crypto.randomUUID()) }), ws);
+    await events.onMessage?.(new MessageEvent('message', { data: '{"after":"close"}' }), ws);
+
+    assert.deepEqual({ sent, dispatched }, { sent: [], dispatched: ['{"before":"close"}'] });
+});

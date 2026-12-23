@@ -25,6 +25,12 @@ export namespace ClusterProofSocket {
         readonly timeoutMs: number;
         readonly now: () => number;
     }
+
+    /** One close event of the socket, whoever closed it. */
+    export interface Close {
+        readonly code: number;
+        readonly reason: string;
+    }
 }
 
 /**
@@ -35,7 +41,7 @@ export abstract class ClusterProofSocket {
     protected readonly socket: WebSocket;
     protected readonly policy: ClusterProofSocket.Policy;
     readonly #frames: ALMessage[] = [];
-    readonly #closeCodes: number[] = [];
+    readonly #closes: ClusterProofSocket.Close[] = [];
     readonly #waiters = new Set<() => void>();
     #failure: Error | undefined;
 
@@ -48,7 +54,7 @@ export abstract class ClusterProofSocket {
             this.#wakeWaiters();
         });
         this.socket.addEventListener('close', (event) => {
-            this.#closeCodes.push(event.code);
+            this.#closes.push({ code: event.code, reason: event.reason });
             this.#wakeWaiters();
         });
         this.socket.addEventListener('error', () => {
@@ -61,8 +67,12 @@ export abstract class ClusterProofSocket {
         return this.#frames;
     }
 
+    get closes(): readonly ClusterProofSocket.Close[] {
+        return this.#closes;
+    }
+
     get closeCodes(): readonly number[] {
-        return this.#closeCodes;
+        return this.#closes.map((close) => close.code);
     }
 
     get readyState(): number {
@@ -88,22 +98,14 @@ export abstract class ClusterProofSocket {
         return await this.waitFor(() => this.#frames.slice(after).find(predicate), 'a matching frame');
     }
 
+    /** Resolves with the socket's first close, the one wait a close answers; a recorded failure or the deadline rejects. */
+    async waitForClose(): Promise<ClusterProofSocket.Close> {
+        return await this.#waitUntil(() => this.#closes[0], () => this.#assertNotFailed(), 'the socket to close');
+    }
+
     /** Resolves with the first value `read` answers; a recorded failure, a close or the deadline rejects first. */
     protected async waitFor<Value>(read: () => Value | undefined, awaited: string): Promise<Value> {
-        const { label, timeoutMs, now } = this.policy;
-        const deadline = now() + timeoutMs;
-        while (true) {
-            const value = read();
-            if (value !== undefined) {
-                return value;
-            }
-            this.#assertUsable();
-            const remaining = deadline - now();
-            if (remaining <= 0) {
-                throw new Error(`Proof socket ${label} timed out after ${timeoutMs}ms waiting for ${awaited}.`);
-            }
-            await this.#waitForEvent(remaining);
-        }
+        return await this.#waitUntil(read, () => this.#assertUsable(), awaited);
     }
 
     assertOpen(): void {
@@ -124,15 +126,40 @@ export abstract class ClusterProofSocket {
         return Either.ofRight(true);
     }
 
+    async #waitUntil<Value>(
+        read: () => Value | undefined,
+        assertWaitable: () => void,
+        awaited: string
+    ): Promise<Value> {
+        const { label, timeoutMs, now } = this.policy;
+        const deadline = now() + timeoutMs;
+        while (true) {
+            const value = read();
+            if (value !== undefined) {
+                return value;
+            }
+            assertWaitable();
+            const remaining = deadline - now();
+            if (remaining <= 0) {
+                throw new Error(`Proof socket ${label} timed out after ${timeoutMs}ms waiting for ${awaited}.`);
+            }
+            await this.#waitForEvent(remaining);
+        }
+    }
+
     #assertUsable(): void {
+        this.#assertNotFailed();
+        const close = this.#closes[0];
+        if (close !== undefined) {
+            throw new Error(
+                `Proof socket ${this.policy.label} closed with code ${close.code}; a proof socket never reconnects.`
+            );
+        }
+    }
+
+    #assertNotFailed(): void {
         if (this.#failure) {
             throw this.#failure;
-        }
-        const closeCode = this.#closeCodes[0];
-        if (closeCode !== undefined) {
-            throw new Error(
-                `Proof socket ${this.policy.label} closed with code ${closeCode}; a proof socket never reconnects.`
-            );
         }
     }
 

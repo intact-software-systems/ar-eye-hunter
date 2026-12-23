@@ -19,6 +19,8 @@ export interface AuthInboxHandlerDependencies {
     readonly credentialIssuer: AuthCredentialIssuer;
     readonly transactionWriter: AppInboxMutationTransactionWriter;
     readonly nowEpochMs: () => number;
+    /** Announces a committed outbound row to this process's queue workers. */
+    readonly wakeQueue: (() => void) | undefined;
 }
 
 export class AuthInboxHandler {
@@ -75,13 +77,17 @@ export class AuthInboxHandler {
         if (completionIssues[0] !== undefined) {
             throw completionIssues[0].cause;
         }
-        return await this.dependencies.transactionWriter.writeComputedMutation(
+        const result = await this.dependencies.transactionWriter.writeComputedMutation(
             context,
             computedCompletion,
             async (transaction) => {
                 await this.dependencies.mutationService.write(transaction, computedMutation);
             }
         );
+        if (computedMutation.persistence.logoutOutbox !== null) {
+            this.dependencies.wakeQueue?.();
+        }
+        return result;
     }
 }
 

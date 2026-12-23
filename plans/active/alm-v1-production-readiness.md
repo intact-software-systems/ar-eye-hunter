@@ -179,7 +179,7 @@ red twice since.
   it does not turn the red `rtc` observation cells green.
 - #1219 (2026-12-22, D1132): live delivery slice 1's records, with no product code.
 - #1225 (2026-12-22, D1136 part b): on a topology delivery health failure the API stops cluster notices and closes
-  its sockets before it joins queue work. Part (a) is ruled and not built; it waits for #1224.
+  its sockets before it joins queue work. Part (a) is ruled and not built; the connection number it compares is #1224's (D1137).
 
 **Open and bearing on criterion 2 or 6. #1227 is what is left of row 3; two of the others became rows by the ruling at
 the end of this list (D1148).**
@@ -204,8 +204,8 @@ the end of this list (D1148).**
 - #1229 itself (draft, live delivery slice 1, red by design; read) holds another duplication: one session with
   sockets on two or three API processes gets every relayed RTC signal on each socket.
 - D1136 part (a), the send-time connection check: ruled on 2026-12-22 "Readers first, two steps (Recommended)"
-  (D1140); its readers are on `main` since #1230 (2026-12-22), and its writer is not built. It waits for #1224 (draft, tests: two connections of one session
-  can order wrongly across API processes).
+  (D1140); its readers are on `main` since #1230 (2026-12-22), and its writer is not built. #1224 gives it
+  the number that orders one session's connections across API processes (D1137).
 - Whether any of these makes a row was the maintainer's, and is ruled in the next item (D1148). The question's basis:
   The logged-out socket would touch criterion 6 ("written and true": the guide states what a revoked or departed party
   can still cause, and neither it nor the limits page names a logged-out session's socket). The relayed signal
@@ -394,7 +394,7 @@ Can start now, each beside the others:
   question again.
 
 Already under way in other sessions: #1227's fix (row 3), the evidence for a game consumer per 1.0 mode (row 15),
-the logout close (D1141), the work loop's late retry (D1146), and #1224 and #1229.
+the logout close (D1141), the work loop's late retry (D1146), and #1229.
 
 Waits:
 
@@ -408,7 +408,7 @@ Waits:
 | Row 15, and criterion 8's game clause                          | Ruled on 2026-12-22 (#1235): a code path and a gated lane in each of the four games. What waits is the lanes.                                                                                                                                                                       |
 | Row 16, D770 and criterion 8's AppInbox clause                 | The `end` is ruled (D1147). What waits: a ruling on the record's `open`, which until then follows the older stores' ruling, and on the count a cluster notice or a socket opening writes.                                                                                           |
 | Row 11, and criterion 3                                        | `rtc`: the runs of D1146's pull request, then the question again (ruled 2026-12-22). The fallback: D1146's fix and its runs. Then, for each carrier, ten green counted runs, a recorded cause for every failure the ledger has read, and its own pull request (D702).               |
-| D1136 part (a)                                                 | #1224, then the writer, in a release after #1230's readers.                                                                                                                                                                                                                         |
+| D1136 part (a)                                                 | The writer, in a release after #1230's readers.                                                                                                                                                                                                                                     |
 | Whether the findings, #1229's and D1136 part (a) are a 1.0 row | Ruled 2026-12-22 (D1148). Row 19 waits on #1234's merge; row 20 is closed; the two limits entries are printed (#1240).                                                                                                                                                              |
 
 Rows 12 to 14 and 17 are one chain, and it is the longest: its preparation is in #1233 and no hosted run of it has
