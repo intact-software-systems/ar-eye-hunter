@@ -343,6 +343,7 @@ export async function initialiseMiddleware(
         baseUrl: apiBaseUrl,
         serverPeerId: apiConfig.clockPeerId ?? apiConfig.serverPeerId,
         readSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.ws,
+        dropSilentSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.dropSilentSocket(),
         signal: options.signal,
         renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics,
         serverBuildSink: options.serverBuildSink

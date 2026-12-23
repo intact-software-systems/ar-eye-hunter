@@ -74,6 +74,7 @@ import {
 } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../../shared/ungated-test-peer-admission.ts';
 import { DeterministicRtcOfferIds } from '../../shared/webrtc/deterministic-rtc-offer-ids.ts';
+import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 import { createAcceptedGroupSnapshotFixture, createAcceptedOverlayFixture } from '../authoritative-group-fixtures.ts';
 
@@ -229,6 +230,25 @@ describe('server clock startup gate', () => {
 
         expect(failures).toEqual([expect.objectContaining({ code: 'http', roundTripMs: undefined })]);
         expect(failures[0]!.remainingAgeMs).toBeGreaterThan(900_000);
+    });
+
+    it('drops the socket of the connection once its clock requests meet only silence', async () => {
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] });
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const { connected } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+        const { socket } = connected.middleware.webSocketQueueBox;
+        const silent = new TestWebSocket('ws://test');
+        silent.open();
+        socket.ws = silent;
+        const closes: string[] = [];
+        socket.onWebsocketCallbacksDo('test', { onClose: ({ reason }) => closes.push(reason) });
+
+        await vi.advanceTimersByTimeAsync(27_000);
+
+        expect(closes).toEqual(['silent-socket']);
+        expect(socket.ws).toBeUndefined();
     });
 
     it('refuses an unavailable server clock before starting transports', async () => {

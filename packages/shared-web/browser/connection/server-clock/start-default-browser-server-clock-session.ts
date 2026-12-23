@@ -6,11 +6,13 @@ import { BrowserServerClockSession } from './browser-server-clock-session.ts';
 import { BrowserServerClock } from './browser-server-clock.ts';
 
 import { readSocketClockSample, type ReadSocketClockSampleInput } from './read-socket-clock-sample.ts';
+import { SilentSocketWatch } from './silent-socket-watch.ts';
 
 export interface StartDefaultBrowserServerClockSessionInput {
     readonly baseUrl: string;
     readonly serverPeerId: string;
     readonly readSocket: ReadSocketClockSampleInput['readSocket'];
+    readonly dropSilentSocket: SilentSocketWatch.Input['dropSilentSocket'];
     readonly signal: AbortSignal | undefined;
     readonly renewalDiagnostics: BrowserServerClockSession.RenewalFailureSink;
     readonly serverBuildSink: BrowserServerClock.ServerBuildSink;
@@ -66,6 +68,7 @@ function createDefaultBrowserServerClockSession(
         nowDeviceEpochMs: () => Date.now(),
         serverBuildSink: input.serverBuildSink
     });
+    const silentSocketWatch = new SilentSocketWatch(input);
     return new BrowserServerClockSession({
         clock,
         page: readBrowserPageLifecycle(),
@@ -76,17 +79,24 @@ function createDefaultBrowserServerClockSession(
         retryBackoff: { baseMs: 500, maxMs: 2_000 },
         acquisitionAttempts: 4,
         renewalDiagnostics: input.renewalDiagnostics,
-        // While the socket is not open, as between a drop and its reconnect, the clock is renewed over HTTP.
-        renewClock: () =>
-            input.readSocket()?.readyState === 1
-                ? clock.refresh((signal, nowMonotonicMs) =>
-                    readSocketClockSample({
-                        readSocket: input.readSocket,
-                        expectedServerPeerId: input.serverPeerId,
-                        signal,
-                        nowMonotonicMs
-                    })
-                )
-                : clock.refresh()
+        renewClock: () => {
+            const socket = input.readSocket();
+            // While the socket is not open, as between a drop and its reconnect, the clock is renewed over HTTP.
+            if (socket?.readyState !== 1) {
+                return clock.refresh();
+            }
+            return silentSocketWatch.observe(
+                socket,
+                () =>
+                    clock.refresh((signal, nowMonotonicMs) =>
+                        readSocketClockSample({
+                            readSocket: input.readSocket,
+                            expectedServerPeerId: input.serverPeerId,
+                            signal,
+                            nowMonotonicMs
+                        })
+                    )
+            );
+        }
     });
 }

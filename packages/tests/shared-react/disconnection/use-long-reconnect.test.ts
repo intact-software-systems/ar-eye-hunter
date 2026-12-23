@@ -80,6 +80,19 @@ describe('a page whose socket stays closed while it reconnects', () => {
         expect(isLongReconnect).toBe(false);
     });
 
+    it('says nothing in a short outage after a long one', async () => {
+        await publish(WS_STATUS.dropped);
+        await pass(20_000);
+        await publish(WS_STATUS.open);
+
+        await publish(WS_STATUS.dropped);
+        expect(isLongReconnect).toBe(false);
+        await pass(6_999);
+        expect(isLongReconnect).toBe(false);
+        await publish(WS_STATUS.open);
+        expect(isLongReconnect).toBe(false);
+    });
+
     it('stops saying so when the connection ends', async () => {
         await publish(WS_STATUS.dropped);
         await pass(7_000);

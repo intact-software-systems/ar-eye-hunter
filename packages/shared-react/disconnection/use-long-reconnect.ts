@@ -26,6 +26,6 @@ export function useLongReconnect(ws: Pick<RallarWsFacade, 'onStatus'>): boolean 
     return reconnecting && long;
 }
 
-function isReconnecting({ connectState, isOpen, reconnectEnabled }: RallarWsStatus): boolean {
-    return connectState === 'connected' && !isOpen && reconnectEnabled;
+function isReconnecting({ isOpen, reconnectEnabled }: RallarWsStatus): boolean {
+    return !isOpen && reconnectEnabled;
 }

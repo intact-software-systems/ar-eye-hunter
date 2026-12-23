@@ -58,8 +58,9 @@ export namespace BrowserServerClock {
 
 /**
  * The time a device's monotonic clock missed since a request, as while it slept: the largest rise of its wall clock
- * against it. Taken above the lowest offset seen, so that a wall clock set back hides no later sleep, and never a sum
- * of rises, which would add up rounding noise.
+ * against it. Taken above the lowest offset seen, so that a wall clock set back does not hide a sleep after it. Never a
+ * sum of rises, which would add up rounding noise: of two sleeps with a set back between them, within one reading, only
+ * the larger rise counts.
  */
 class UnmeasuredTime {
     #lowestOffsetMs: number;

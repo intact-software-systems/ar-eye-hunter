@@ -52,6 +52,7 @@ describe('default browser clock acquisition', () => {
         const pending = startDefaultBrowserServerClockSession({
             baseUrl: 'https://test',
             readSocket: () => undefined,
+            dropSilentSocket: () => {},
             serverPeerId: 'server',
             signal: controller.signal,
             renewalDiagnostics: () => {},
@@ -79,6 +80,7 @@ describe('default browser clock renewal', () => {
         const session = await startDefaultBrowserServerClockSession({
             baseUrl: 'https://test',
             readSocket: () => socket,
+            dropSilentSocket: () => {},
             serverPeerId: 'server',
             signal: undefined,
             renewalDiagnostics: () => {},
@@ -101,6 +103,7 @@ describe('default browser clock renewal', () => {
         const session = await startDefaultBrowserServerClockSession({
             baseUrl: 'https://test',
             readSocket: () => socket,
+            dropSilentSocket: () => {},
             serverPeerId: 'server',
             signal: undefined,
             renewalDiagnostics: () => {},
@@ -127,6 +130,7 @@ describe('default browser clock renewal', () => {
         const session = await startDefaultBrowserServerClockSession({
             baseUrl: 'https://test',
             readSocket: () => socket,
+            dropSilentSocket: () => {},
             serverPeerId: 'server',
             signal: undefined,
             renewalDiagnostics: () => {},

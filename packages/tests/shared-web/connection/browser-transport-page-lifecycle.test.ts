@@ -103,6 +103,7 @@ describe('the page lifecycle of a connected browser transport', () => {
             serverClock: await startDefaultBrowserServerClockSession({
                 baseUrl: 'https://test',
                 readSocket: () => undefined,
+                dropSilentSocket: () => {},
                 serverPeerId: 'server',
                 signal: options.signal,
                 renewalDiagnostics: () => {},
@@ -151,6 +152,7 @@ describe('the page lifecycle of a connected browser transport', () => {
             serverClock: await startDefaultBrowserServerClockSession({
                 baseUrl: 'https://test',
                 readSocket: () => undefined,
+                dropSilentSocket: () => {},
                 serverPeerId: 'server',
                 signal: options.signal,
                 renewalDiagnostics: () => {},
@@ -189,6 +191,7 @@ describe('the page lifecycle of a connected browser transport', () => {
         const serverClock = await startDefaultBrowserServerClockSession({
             baseUrl: 'https://test',
             readSocket: () => undefined,
+            dropSilentSocket: () => {},
             serverPeerId: 'server',
             signal: undefined,
             renewalDiagnostics: () => {},

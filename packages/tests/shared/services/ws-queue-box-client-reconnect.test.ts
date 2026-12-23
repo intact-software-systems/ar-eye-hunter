@@ -193,6 +193,44 @@ describe('WsQueueBoxClientService reconnect lifecycle', () => {
         );
     });
 
+    it('reconnects at once when its silent socket is dropped, and ignores what that socket still reports', async () => {
+        const client = new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort());
+        const service = createDefaultReconnectService(client);
+        const silent = await openInitialConnection(client);
+        service.enableReconnect();
+        const closes: { readonly code: number; readonly reason: string; readonly wasClean: boolean; }[] = [];
+        const frames: unknown[] = [];
+        client.onWebsocketCallbacksDo('observer', {
+            onClose: ({ code, reason, wasClean }) => closes.push({ code, reason, wasClean })
+        });
+        client.onWebSocketMessageDo('observer', { onMessage: async (frame) => void frames.push(frame) });
+
+        client.dropSilentSocket();
+        expect(silent.closedWith).toBeDefined();
+        expect(closes).toEqual([{ code: 1006, reason: 'silent-socket', wasClean: false }]);
+        // Before the replacement exists, and once it is open.
+        silent.receive('{"late":1}');
+        silent.disconnect(1000, 'connection-replaced');
+        await vi.waitFor(() => expect(TestWebSocket.instances).toHaveLength(2));
+        TestWebSocket.instances[1].open();
+        silent.receive('{"late":2}');
+        silent.disconnect(1000, 'connection-replaced');
+
+        await vi.waitFor(() => expect(service.readHealth()).toMatchObject({ readyState: 'open', reconnecting: false }));
+        expect(service.readHealth()).toMatchObject({ reconnectEnabled: true, replaced: false });
+        expect(closes).toHaveLength(1);
+        expect(frames).toEqual([]);
+        expect(TestWebSocket.instances).toHaveLength(2);
+    });
+
+    it('drops nothing when no socket is open', async () => {
+        const client = new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort());
+        createDefaultReconnectService(client).enableReconnect();
+        client.dropSilentSocket();
+        await Promise.resolve();
+        expect(TestWebSocket.instances).toEqual([]);
+    });
+
     it('yields a replaced session connection without requesting another socket, and reads replaced until a later connect enables reconnect', async () => {
         vi.useFakeTimers();
         const client = new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort());

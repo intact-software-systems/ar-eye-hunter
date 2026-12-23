@@ -38,6 +38,7 @@ async function connect(): Promise<BrowserServerClockSession | Error> {
     const pending = startDefaultBrowserServerClockSession({
         baseUrl: 'https://test',
         readSocket: () => undefined,
+        dropSilentSocket: () => {},
         serverPeerId: 'server',
         signal: undefined,
         renewalDiagnostics: () => {},
