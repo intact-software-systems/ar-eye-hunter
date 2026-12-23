@@ -540,11 +540,13 @@ it, so an app does not hear "no room" and then the same room again (D1200,
 [`docs/decisions/alm/d962-onwards.md`](decisions/alm/d962-onwards.md#d1200)). This page's own session
 is missing from the snapshot meanwhile: `rooms.current()` says which room the player is
 in, and `rooms.onPresenceRestore` whether the page is back in it. While the return keeps
-failing (`retrying`) the room stays named. It reads as no room as soon as the page knows that the
-player left or was removed, that the room is archived or deleted, that the server refused the
-return (`ended`, or `failed` with an `ApiHttpError`), or that the session signed out. After a refused
-return the room is named again once a later one succeeds. A return that `failed` for another reason,
-such as a reply the page could not read, leaves the room named. A page that hears nothing of the room for 60 s drops its snapshot, and
+failing (`retrying`) the room stays named. It is no longer named as soon as the page knows that the
+player left or was removed, that the room is archived or deleted, that the server refused the return
+(a 403 or 404: `ended` for the room itself, `failed` for the presence write), or that the session
+signed out. `rooms.current()` is then empty, or, unless the refused room is still to be returned to,
+another room this page is present in. After `failed` the room is named again once a later return
+succeeds or the player enters it again. A return that `failed` for another reason, such as a reply the
+page could not read, leaves the room named. A page that hears nothing of the room for 60 s drops its snapshot, and
 `rooms.current()` is then empty too; `rooms.onChange` reports that only with the next change.
 
 `rooms.onChange(listener, options?)` subscribes to derived room state.

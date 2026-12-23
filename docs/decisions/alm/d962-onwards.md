@@ -4303,10 +4303,12 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   active, and the snapshot the page holds lists the player as an active member. Before, the snapshot had
   to list the page's own session, which the server drops with the connection. The page still names no
   other room in its place.
-- A refusal is a refused read of the room (`ended`) or a refused presence write (`failed` with an `ApiHttpError`, such as
-  a session limit). The page then names no room at once, also when its snapshot still lists its presence from before the
-  outage. After a refused write the room stays selected and entered, and is named again once a later return succeeds or the
-  player enters it again. A return that `failed` in the page itself is no refusal, and the room stays named.
+- A refusal is a 403 or 404 to the read of the room (`ended`) or to the presence write (`failed`), such as at a session
+  limit. The page then stops naming the room at once, also when its snapshot still lists the presence it had before the
+  outage; a snapshot that lists a later presence names it again. After a refused write the room stays selected and entered,
+  so no other room takes its place, and it is named again once a later return succeeds or the player enters it again.
+  After `ended` another room the page is present in may be named. Any other `failed` return is no refusal, and the room
+  stays named.
 - Limit: a page that hears nothing of the room for 60 s drops its snapshot, and then names no room
   (`BROWSER_STATE_CACHE_TTL_MS`). `rooms.onChange` reports that only with the next change.
 - Result in AR Eye Hunter: the match started over in none of 7 runs where the socket came back into the

@@ -8,7 +8,6 @@ import {
 } from '../../connection/server-clock/browser-server-clock-session.ts';
 import { readGroupPresenceCreationEpochMs } from '../../session/group-presence-policy.ts';
 
-import { ApiHttpError } from '../../api/http-error.ts';
 import { isRetryableApiViewFailure } from '../../api/read-api-view.ts';
 import { toAuthSessionKey } from '../../auth/to-auth-session-key.ts';
 import type { ApiMiddleware } from '../../rallar-connection-facade.ts';
@@ -139,6 +138,7 @@ export class EnteredRoomRestore {
     private settleRestore(outcome: 'restored' | 'ended'): void {
         this.retries.recordSuccess();
         if (outcome === 'ended') {
+            this.input.refuse(this.room);
             this.input.depart(this.room);
         }
         this.publish(outcome, undefined);
@@ -153,7 +153,7 @@ export class EnteredRoomRestore {
         const nowMs = this.input.timers.nowMs();
         const retryAtMs = this.retries.recordFailure(nowMs);
         if (!isRetryableApiViewFailure(error)) {
-            if (error instanceof ApiHttpError) {
+            if (isRoomRefusal(error)) {
                 this.input.refuse(this.room);
             }
             this.publish('failed', error);

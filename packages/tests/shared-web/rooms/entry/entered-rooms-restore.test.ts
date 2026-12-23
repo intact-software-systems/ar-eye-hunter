@@ -289,6 +289,63 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         expect(page.rooms.current()?.group.groupId).toBe('a');
     });
 
+    it('tells the app that it is in the room again when it accepts an invite there after a refusal', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        const statuses: string[] = [];
+        onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+        server.refusePresence('a', true);
+        server.dropSocket();
+        server.reopenSocket();
+        await vi.waitFor(() => expect(statuses).toEqual(['failed']));
+        server.refusePresence('a', false);
+        const named: (string | undefined)[] = [];
+        onTestFinished(page.rooms.onChange((state) => void named.push(state.currentRoomRef?.groupId)));
+
+        await page.rooms.acceptInvite('a', { scope });
+
+        expect(named.at(0)).toBeUndefined();
+        expect(named.at(-1)).toBe('a');
+    });
+
+    it('names the room when only the read that confirms its committed presence failed', async () => {
+        const page = await openPage(server);
+        await page.rooms.join('a', { scope });
+        const statuses: string[] = [];
+        onTestFinished(page.rooms.onPresenceRestore((event) => void statuses.push(event.status)));
+        server.dropSocket();
+        server.lagPresence('a', 409);
+        server.reopenSocket();
+        await vi.waitFor(() => expect(statuses).toEqual(['failed']));
+
+        await publishRoomSnapshots([server.snapshot('a')]);
+
+        expect(server.isPresent('a')).toBe(true);
+        expect(page.rooms.current()?.group.groupId).toBe('a');
+    });
+
+    it.each(SWITCHES.filter((change) => change.keepsMembership))(
+        'names a room all the way through a $name, though the room it goes from still lists it for a while',
+        async ({ run }) => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            const named: (string | undefined)[] = [];
+            onTestFinished(page.rooms.onChange((state) => void named.push(state.currentRoomRef?.groupId)));
+            const listed = server.snapshot('a');
+            server.lagPresence('a', undefined);
+            const reads = server.hold('a');
+
+            const change = run(page);
+            await vi.waitFor(() => expect(server.requestsSinceDrop().at(-1)).toBe('GET a'));
+            await publishRoomSnapshots([listed, createRoomSnapshot('unrelated', ['other'])]);
+            reads.resolve();
+            await change;
+
+            expect(named).not.toContain(undefined);
+            expect(named.at(-1)).toBe('b');
+        }
+    );
+
     it('leaves the selected room, not another one that came back first', async () => {
         const page = await openPage(server);
         await page.rooms.join('b', { scope });
@@ -581,6 +638,7 @@ class RoomServer {
     private readonly failures = new Map<string, number>();
     private readonly refusingPresence = new Set<string>();
     private readonly garbled = new Set<string>();
+    private readonly lagging = new Map<string, number | undefined>();
     private readonly held = new Map<string, Promise<void>>();
     private requests: string[] = [];
 
@@ -607,6 +665,11 @@ class RoomServer {
         else {
             this.refusingPresence.delete(room);
         }
+    }
+
+    /** A write's answer still shows the presence from before it; reads after it fail with the status, if one is given. */
+    lagPresence(room: string, status: number | undefined): void {
+        this.lagging.set(room, status);
     }
 
     /** The room's reads answer with a body the page cannot read. */
@@ -695,6 +758,10 @@ class RoomServer {
         const room = this.rooms.get(id) ?? { snapshot: withPresence(createRoomSnapshot(id, ['other', 'session-1']), undefined), member: false };
         const next = answerRoom(room, url, method, init);
         this.rooms.set(id, next);
+        if (method !== 'GET' && this.lagging.has(id)) {
+            this.fail(id, this.lagging.get(id));
+            return toResponse(room.snapshot, room.snapshot);
+        }
         return toResponse(next.snapshot, url.includes('/quick-join/') ? { status: 'joined', snapshot: next.snapshot } : next.snapshot);
     }
 }
