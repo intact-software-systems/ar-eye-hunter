@@ -49,7 +49,6 @@ export namespace BrowserRallarMessagesController {
         readonly deliveries: BrowserRallarDeliveryRegistry;
         readonly sessionDeliveries: BrowserSessionDeliveries;
         readonly publicationStages: BrowserPublicationStages;
-        readonly nowMs: () => number;
         /** The page's timers: edge order releases what it holds by them. */
         readonly timers: Pick<Timers, 'schedule'>;
         /** The page's own monotonic clock: edge order measures a listener's run time by it. */
@@ -130,9 +129,10 @@ export class BrowserRallarMessagesController {
             input,
             () => {
                 const context = input.requireMiddleware();
-                edgeOrderStreams.closeEndedSends(readBrowserServerExpiryEpochMs(context.serverTime));
+                const serverNowMs = readBrowserServerExpiryEpochMs(context.serverTime);
+                edgeOrderStreams.closeEndedSends(serverNowMs);
                 return {
-                    ...context.middleware.volatileBudget.readReport(input.nowMs()),
+                    ...context.middleware.volatileBudget.readReport(serverNowMs),
                     ...input.deliveries.getReplyCounts(),
                     publication: input.publicationStages.readReport(context),
                     ordering: context.middleware.orderingCounters.readReport(),
