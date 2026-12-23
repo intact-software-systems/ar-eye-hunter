@@ -283,8 +283,9 @@ the end of this list (D1148).**
   one process cut off from the database a relayed signal reached a local socket twice, intermittently (10, 0, 6 and 0
   frames for 5 signals in four runs); the cause is read and not isolated. Ruled on 2026-12-22 (D1142) and fixed by
   #1236, merged at `470e525`; row 20 (D1148).
-- #1229 itself (draft, live delivery slice 1, red by design; read) holds another duplication: one session with
-  sockets on two or three API processes gets every relayed RTC signal on each socket.
+- #1229 itself (live delivery slice 1; read) showed another duplication: one session with sockets on two or three API
+  processes gets every relayed RTC signal on each socket. Its proof was red for that until the session handover closed
+  the old sockets; until each closes, the duplication stays (the limits page, "Carriers").
 - D1136 part (a), the send-time connection check: ruled on 2026-12-22 "Readers first, two steps (Recommended)"
   (D1140); its readers are on `main` since #1230 (2026-12-22), and its writer is not built. #1224 gives it
   the number that orders one session's connections across API processes (D1137).

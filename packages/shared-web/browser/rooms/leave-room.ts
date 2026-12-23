@@ -35,6 +35,7 @@ export interface LeaveRoomInput {
         | 'departureRoom'
         | 'clearCurrentRoomIfMatches'
         | 'departRoom'
+        | 'withdrawPresence'
         | 'onCacheChange'
     >;
     readonly roomLayoutSlots: Pick<RallarRoomLayoutSlotsPort, 'readAccepted'>;
@@ -162,6 +163,10 @@ async function departRoom(
     fence: RoomSessionFence
 ): Promise<GroupSnapshot | undefined> {
     const { input, context, target, leaveOptions } = departure;
+    // Before the request: its answer can be lost, or the membership kept, although the presence ended.
+    if (target.roomRef) {
+        input.stateStore.withdrawPresence(target.roomRef);
+    }
     const snapshot = await leaveStateGroup(leave);
     fence.assertCurrent();
     input.stateStore.clearCurrentRoomIfMatches(target.roomRef ?? target.roomId, leaveOptions.clearCurrent ?? true);

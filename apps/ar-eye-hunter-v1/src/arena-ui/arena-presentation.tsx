@@ -20,8 +20,9 @@ import type { ModelQuality } from '../../../../packages/game-assets/model-qualit
 import type { ArenaConnection } from '../game/arena-runtime/arena-connection-contracts.ts';
 import { BabylonArena } from '../game/babylon-arena.tsx';
 import { colorForId } from '../game/color.ts';
+import { toArenaMatchLabel } from './arena-match-start.ts';
 import { SquadLinkChip } from './squad-link-chip.tsx';
-import { toDirectorLabel, toMatchLabel } from './to-arena-labels.ts';
+import { toDirectorLabel } from './to-arena-labels.ts';
 
 interface ArenaPresentationClock {
     readonly matchId: string | undefined;
@@ -244,7 +245,7 @@ function toHudRows(
     if (arena.spectating) {
         return [['Arena', 'Watching'], ['Wave', wave ? `${wave.number} ${wave.phase}` : 'waiting'], [
             'Match',
-            toMatchLabel(arena.arenaSnapshot?.match, matchRemainingMs, arena.tournament.mode === 'tournament')
+            toArenaMatchLabel(arena, matchRemainingMs)
         ], ['Threats', String(hostileEyeCount)]];
     }
     return [
@@ -252,7 +253,7 @@ function toHudRows(
         ['Score', String(localCombat.score)],
         ['Health', localVitals.health <= 0 ? 'respawn' : `${Math.ceil(localVitals.health)}/${localVitals.maxHealth}`],
         ['Wave', wave ? `${wave.number} ${wave.phase}` : 'arming'],
-        ['Match', toMatchLabel(arena.arenaSnapshot?.match, matchRemainingMs, arena.tournament.mode === 'tournament')],
+        ['Match', toArenaMatchLabel(arena, matchRemainingMs)],
         ['Threats', incomingAttack ? 'incoming' : String(hostileEyeCount)],
         ['Weapon', getWeaponStats(localLoadout.weaponKind).label],
         ['Combo', `x${localCombat.combo}`],

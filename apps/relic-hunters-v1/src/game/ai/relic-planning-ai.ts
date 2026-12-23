@@ -18,7 +18,7 @@ import {
     type RallarAiJsonRequest,
     type RallarAiJsonResult
 } from '@shared/rallar-ai/mod.ts';
-import type { ActionDraft, RelicActionOption, RelicGameViewModel } from '../game-view-model.ts';
+import type { RelicActionOption, RelicGameViewModel } from '../game-view-model.ts';
 import type { Lang } from '../lang.ts';
 import type { SceneObjective } from '../scene/objectives.ts';
 
@@ -58,7 +58,7 @@ export function buildRelicPlanningAiContext({
 }: Readonly<{
     snapshot: RelicPublicSnapshot;
     localPlayerId?: string;
-    draft: ActionDraft;
+    draft: RelicActionInput;
     lang: Lang;
     viewModel: RelicGameViewModel;
     sceneObjective?: SceneObjective;
@@ -194,7 +194,7 @@ export function relicPlanningAiBaseStateRevision({
 }: Readonly<{
     snapshot: RelicPublicSnapshot;
     localPlayerId?: string;
-    draft: ActionDraft;
+    draft: RelicActionInput;
 }>): string {
     const localRoomId = snapshot.players.find((player) => player.playerId === localPlayerId)?.roomId;
     return [
@@ -228,7 +228,7 @@ export function relicPlanningAiDedupeKey({
     ].join(':');
 }
 
-export function relicPlanningAiDraftKey(draft: ActionDraft): string {
+export function relicPlanningAiDraftKey(draft: RelicActionInput): string {
     return [
         draft.kind,
         draft.targetRoomId ?? '',
@@ -354,7 +354,7 @@ function toContextActionOption(option: RelicActionOption): RelicPlanningAiContex
 }
 
 function toPlanningAiAction(
-    action: RelicActionInput | ActionDraft | undefined
+    action: RelicActionInput | undefined
 ): RelicPlanningAiSuggestedAction | undefined {
     if (!action) {
         return undefined;
