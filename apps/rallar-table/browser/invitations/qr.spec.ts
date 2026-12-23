@@ -16,7 +16,7 @@ test('mobile host can hide the join code, enlarge the QR and share a fresh table
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
     await page.setViewportSize({ width: 844, height: 390 });
-    await image.scrollIntoViewIfNeeded();
+    await image.evaluate((element) => element.scrollIntoView({ block: 'center' }));
     await expect(image).toBeInViewport({ ratio: 1, timeout: 2000 });
     expect(await readInvitationQr(page) === link).toBe(true);
     await page.getByRole('button', { name: 'Reduce QR code' }).click();
