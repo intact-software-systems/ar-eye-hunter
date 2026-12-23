@@ -10301,7 +10301,8 @@ Card G, a dead tab's message, asked on its own after the six:
     therefore ends up to about 71 s after its last good answer. Not counted from the good answer, because a page that stood still, behind a dialog
     for example, would then lose a healthy connection on one late answer. Stated limit: a page that stands still for
     about 50 s just after one request failed can still lose a healthy connection on one more late answer. A page that
-    stayed visible gets its rooms back on its next connection.
+    stayed visible gets its rooms back on its next connection. Three runs of ordinary play with this limit, about four
+    minutes each with two pages, ended no connection; three clock requests of about 1 s failed and were retried within 1.5 s.
   - The old 30 s also ended pages whose connection was gone, and three things took that over. A page that gives up
     reconnecting ends its connection as `reconnect-exhausted`. A socket that is open but dead is closed 11.5 to 26.5 s
     after its path died, once four clock requests in a row met silence. AR Eye Hunter and Relic Hunters show their
@@ -10311,11 +10312,19 @@ Card G, a dead tab's message, asked on its own after the six:
 - Why 1 s and not 2 s: a receiver judges a deadline at its latest possible server time, so a page less certain than a
   message's lifetime drops it. In Dropworks, whose control messages live 1 s (D1168), a player at a round trip of 1000 or
   1500 ms stayed connected under 2 s, dropped every such message, and the game never started. Under 1 s that player is
-  refused at the start with an error, and 600 and 900 ms play a whole drop. One run each.
+  refused at the start with an error. One run each.
+- What 1 s gives a slow host, at a constant round trip from the start, three runs per cell of 60 to 90 s: at 600 ms all
+  nine runs of Dropworks, Grumpy Town and AR Eye Hunter kept their connection and played. At 900 ms six of nine lost it at
+  least once (AR Eye Hunter three, Grumpy Town two, Dropworks one, before its guest joined), because a reading of 900 ms leaves
+  about 100 ms for drift and for a busy page; AR Eye Hunter drew about 4 frames a second. Such a host comes back
+  and can lose it again about 11 s after the first loss. `main` refuses a round trip over 500 ms at the start.
 - Why an open socket has its own limit: the clock alone would hold for about 8 minutes. In Dropworks, a host that turned
   to a 2500 ms round trip lost every 1 s message, hosting moved away after 81 s, and its page said "You host" until the
   run ended at 161 s. `main` cut that host off after 21 s. One run each.
-- Costs: a page whose round trip is always about 1 s or more cannot connect. A page that turns slow after a good reading
+  With the limit of 50 s that host is cut off after 63 s, no longer says "You host" 0.2 s later, and the guest's page says
+  so by 72 s; at 1500 ms the same happens after 60 s and by 70 s. One run each.
+- Costs: a page whose round trip is always about 1 s or more cannot connect, and from about 900 ms it may connect and lose
+  the connection again and again. A page that turns slow after a good reading
   stays connected for up to about 71 s, where it was cut off after 17 to 31 s, and may lose messages that live 1 s
   meanwhile. One good answer within the limit keeps it connected, even if most are bad. A device clock set back by the
   limit on the uncertainty or more and then corrected ends the connection once. A server outage of 2 to 4 minutes ends a
