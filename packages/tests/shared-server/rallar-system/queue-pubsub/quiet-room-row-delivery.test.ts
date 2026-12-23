@@ -79,14 +79,19 @@ describe('a room row that reaches a process whose room list has run out', () => 
             .toEqual({ alice: 1, bob: 1, reads: 1 });
     });
 
-    it('is not sent to a session the room no longer names, though its socket is still open', async () => {
-        const cluster = await createQuietCluster({ receivingList: undefined, currentRoom: ['alice'] });
-        const removed = cluster.connectReceiving('bob');
+    it.each([undefined, ['alice']] as const)(
+        'is not sent to a session the room no longer names, though its socket is still open, with the list at %j',
+        async (receivingList) => {
+            const cluster = await createQuietCluster({ receivingList, currentRoom: ['alice'] });
+            const alice = cluster.connectReceiving('alice');
+            const removed = cluster.connectReceiving('bob');
 
-        await cluster.deliver(1);
+            await cluster.deliver(1);
 
-        expect({ sent: removed.sent.length, reads: cluster.roomReads() }).toEqual({ sent: 0, reads: 1 });
-    });
+            expect({ alice: alice.sent.length, removed: removed.sent.length, reads: cluster.roomReads() })
+                .toEqual({ alice: 1, removed: 0, reads: 1 });
+        }
+    );
 
     it('reads nothing when no admitted session has its socket there', async () => {
         const cluster = await createQuietCluster({ receivingList: undefined, currentRoom: ['alice', 'bob'] });
