@@ -273,7 +273,8 @@ A scenario that did not run is never counted by itself: when a scenario fails or
 after it do not run, and the failed one answers for them. Each counts as a **failure without a
 cause** while the causes file has no entry for its key. The count is of distinct keys per carrier:
 a key that failed in several runs counts once, and one cause entry clears it in every run. A carrier may become required when its
-streak reaches ten with no rerun and that count is 0; making it required stays the maintainer's
+streak reaches ten with no rerun and that count is 0, counting only `main` runs on the page's production build (D1196; the
+ledger does not know the build, so leave out the runs before that change); making it required stays the maintainer's
 decision.
 
 ### The output

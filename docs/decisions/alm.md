@@ -757,7 +757,7 @@ sentence, or the question); its status.
 - [D699](alm/d682-d851.md#d699): A `timed-out` receipt always ends its receipt at the WS client (D696). Status: In force; confirmed by D923.
 - [D700](alm/d682-d851.md#d700): The proofs of today's limits, and the slice's runs (D696). Status: In force.
 - [D701](alm/d682-d851.md#d701): The maintainer's rulings of 2026-11-21 on the held-send path (D696 to D700). Status: In force; confirmed by D923.
-- [D702](alm/d682-d851.md#d702): The ALM conformance lane in CI: the smoke scope is required, the full scope is observed on PostgreSQL, and … Status: In force; amended by D794.
+- [D702](alm/d682-d851.md#d702): The ALM conformance lane in CI: the smoke scope is required, the full scope is observed on PostgreSQL, and … Status: In force; amended by D794, D1196.
 - [D703](alm/d682-d851.md#d703): The maintainer's rulings of 2026-11-21 on receipt truth, part C (the relay statement rules, D642), each asked … Status: In force.
 - [D704](alm/d682-d851.md#d704): Item 2: a relay encodes each control's signed content once per scan, and a retried copy's grouping compares … Status: In force; confirmed by D924.
 - [D705](alm/d682-d851.md#d705): Item 1: with no recorder left a relay forwards the control and the origin judges it (D703 ruling 3; replaces … Status: In force; confirmed by D924.
