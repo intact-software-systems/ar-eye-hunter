@@ -380,8 +380,11 @@ the `receiver`, or names an arrival step. In a barriered cell (`toAlmCellResettl
 settle role then meets at `<name>-changed`; after a `replan` the `receiver` runs the formation poll
 (`<name>-formation-poll`, as above) and every role meets at `<name>-settled`; every page reads the
 room's head (`<name>-head-read`) and waits until it applied it (`<name>-head-applied`, the floor
-wait above, but from its own cell's history); every role meets at `<name>-applied` and only then
-runs its next step.
+wait above). A page that kept its document reads its own cell's history there: its prologue opened the
+mark before the change, and its page still holds earlier cells' events. A page the cell reloaded reads
+its whole history (`metadata.historyFrom: 'page'`), which holds nothing older than the reload: it can
+apply the head before its reconnect's first event, which opens the mark. Every role then meets at
+`<name>-applied` and only then runs its next step.
 
 The changing role arrives only once the server's snapshot holds its change, so the formation poll
 judges the room the change left and every head read after it is at or past the change, never the
@@ -421,7 +424,8 @@ the `left` re-settle's budget and the leave's proof.
   prefix; that event can come before the command's result. If no event of the prefix exists yet, it opens at the next event recorded. A wait that names its own start must name
   a command of its own cell, or recipe creation throws. A wait for a fact of something that outlives
   a cell carries `metadata.historyFrom: 'page'` and keeps the page's whole history: the head wait
-  above, a store's recovery that a fresh document reports during its first connect, and
+  above, the same wait of a re-settle on a page its cell reloaded, a store's recovery that a fresh
+  document reports during its first connect, and
   `server-ordered-entry`'s `entered` with `priorSeq` 0 on the sender principal's track. A page states
   `entered` when a connect opens a new connection, at its first recorded copy on the track, since that
   connection's volatile inbound lane holds no position (`createBrowserALVolatileInboundRuntimeStores`;

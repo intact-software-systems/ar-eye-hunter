@@ -1,7 +1,10 @@
 import {
+    afterEach,
+    beforeEach,
     describe,
     expect,
-    it
+    it,
+    vi
 } from 'vitest';
 
 import { RALLAR_BLACK_BOX_BARRIER_RESOLUTION_GRACE_MS } from '@shared-test/rallar-bb-test/barrier/rallar-black-box-barrier-resolution-grace-ms.ts';
@@ -19,7 +22,12 @@ import {
     toAlmConformanceRoleRecipe,
     type AlmConformanceScenario
 } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
-import type { RallarBlackBoxTestCommand, RallarBlackBoxTestRecipe } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+import type {
+    RallarBlackBoxTestCommand,
+    RallarBlackBoxTestRecipe,
+    RallarBlackBoxTestRuntime
+} from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
 
 import { CONFORMANCE_BARRIERED_SETTLE, toConformanceInput } from './alm-conformance-test-input.ts';
 import { toNestedCommands } from './to-nested-commands.ts';
@@ -37,6 +45,8 @@ interface ResettledCell {
     readonly joinsAfter: Partial<Record<AlmConformanceRole, string>>;
     /** The role whose page left the room with the change, which takes no part in the re-settle. */
     readonly departed?: AlmConformanceRole;
+    /** The role whose change replaced its page's document, so its page held no event of the cell before it reconnected. */
+    readonly reloaded?: AlmConformanceRole;
     /** The sending role's next send after the change, which every page must admit. */
     readonly nextSend: { readonly role: AlmConformanceRole; readonly name: string; };
 }
@@ -135,6 +145,7 @@ const RESETTLED_CELLS: readonly ResettledCell[] = [
         carrier: 'rtc-with-ws-fallback',
         name: 'reload',
         replans: true,
+        reloaded: 'sender',
         joinsAfter: { sender: 'reconnect', receiver: 'held-overtaking-send' },
         nextSend: { role: 'sender', name: 'send-4' }
     },
@@ -143,6 +154,7 @@ const RESETTLED_CELLS: readonly ResettledCell[] = [
         carrier: 'ws',
         name: 'reload',
         replans: true,
+        reloaded: 'sender',
         joinsAfter: { sender: 'reconnect', receiver: 'health-during-reload' },
         nextSend: { role: 'receiver', name: 'send-5' }
     },
@@ -217,9 +229,120 @@ function toResettleCommands(recipe: RallarBlackBoxTestRecipe, rolePrefix: string
     return recipe.commands.slice(ids.indexOf(`${rolePrefix}${cell.name}-changed`), ids.indexOf(`${rolePrefix}${cell.name}-applied`) + 1);
 }
 
+/** A page's room and the head its read returns in the applied-head histories below, as the red lane run recorded it. */
+const APPLIED_HEAD = { groupRevision: 52, presenceRevision: 37 } as const;
+
+interface AppliedEventInput {
+    readonly groupRevision: number;
+    readonly presenceRevision: number;
+    readonly change?: 'held' | 'removed';
+    readonly groupId?: string;
+}
+
+/** A page that answers every request with the room's head and records events only when the test does. */
+function createHeadPageRuntime(): RallarBlackBoxTestRuntime {
+    return createDefaultRallarBlackBoxTestRuntime({
+        commandRunner: async (command) =>
+            command.kind === 'http.request'
+                ? { status: 'ok', value: { status: 200, body: { causalRevision: APPLIED_HEAD } }, nextStatus: 'running' }
+                : undefined
+    });
+}
+
+function recordApplied(
+    page: RallarBlackBoxTestRuntime,
+    { groupRevision, presenceRevision, change = 'held', groupId = toConformanceInput('ws').group.groupId }: AppliedEventInput
+): void {
+    const groupRef = { ...toConformanceInput('ws').group, groupId };
+    page.recordEvent({
+        kind: 'diagnostic',
+        topic: 'rallar.browser.group_state.applied',
+        severity: 'info',
+        payload: { data: { groupRef, groupRevision, presenceRevision, change } }
+    });
+}
+
+/** What opens the cell's history mark on the page: the first event of one of the role's own commands. */
+function recordFirstCommandEvent(page: RallarBlackBoxTestRuntime, commandId: string): void {
+    page.recordEvent({ kind: 'diagnostic', topic: 'rallar.bb.rtc.readiness_wait_started', commandId, severity: 'info', payload: {} });
+}
+
+/** Runs the role's head read and its applied wait as the cell's recipe holds them, past the wait's own timeout. */
+async function runHeadWait(page: RallarBlackBoxTestRuntime, cell: ResettledCell, role: AlmConformanceRole) {
+    const rolePrefix = `alm-${cell.carrier}-${cell.scenarioKey}-${role}-`;
+    const commands = toRecipe(toBarrieredScenario(cell), role).commands;
+    const [read, applied] = ['read', 'applied'].map((step) => commands.find((command) => command.commandId === `${rolePrefix}${cell.name}-head-${step}`)!);
+    expect((await page.run(read!)).ok, read!.commandId).toBe(true);
+    const outcome = page.run(applied!);
+    await vi.advanceTimersByTimeAsync(applied!.timeoutMs!);
+    return await outcome;
+}
+
+/** The cells whose sender reloads mid-body, on every carrier. */
+const RELOADED_CELLS: readonly ResettledCell[] = RESETTLED_CELLS
+    .filter((cell) => cell.reloaded !== undefined)
+    .flatMap((cell) => ALM_CONFORMANCE_CARRIERS.map((carrier) => ({ ...cell, carrier })));
+
 function toCommandsMs(commands: readonly RallarBlackBoxTestCommand[]): number {
     return commands.reduce((sum, command) => sum + (command.timeoutMs ?? 0) + (command.kind === 'rtc.connect' ? command.readiness?.timeoutMs ?? 0 : 0), 0);
 }
+
+describe('alm-conformance re-settle head wait over a page\'s recorded history', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it.each(RELOADED_CELLS)('$scenarioKey over $carrier: the reloaded page\'s wait finds the head it applied before its first command event', async (cell) => {
+        const page = createHeadPageRuntime();
+        recordApplied(page, { groupRevision: 50, presenceRevision: 37 });
+        recordApplied(page, APPLIED_HEAD);
+        recordFirstCommandEvent(page, `alm-${cell.carrier}-${cell.scenarioKey}-${cell.reloaded!}-reconnect`);
+
+        const outcome = await runHeadWait(page, cell, cell.reloaded!);
+        expect(outcome.error).toBeUndefined();
+        expect(outcome).toMatchObject({
+            ok: true,
+            value: { matched: true, event: { payload: { data: APPLIED_HEAD } } }
+        });
+    });
+
+    it.each(RELOADED_CELLS)('$scenarioKey over $carrier: the reloaded page\'s wait times out when it never applied the head', async (cell) => {
+        const page = createHeadPageRuntime();
+        const recordOtherThanTheHead = () => {
+            recordApplied(page, { groupRevision: 51, presenceRevision: 37 });
+            recordApplied(page, { groupRevision: 52, presenceRevision: 36 });
+            recordApplied(page, { ...APPLIED_HEAD, change: 'removed' });
+            recordApplied(page, { groupRevision: 99, presenceRevision: 99, groupId: 'room-other' });
+        };
+        recordOtherThanTheHead();
+        recordFirstCommandEvent(page, `alm-${cell.carrier}-${cell.scenarioKey}-${cell.reloaded!}-reconnect`);
+        recordOtherThanTheHead();
+
+        expect(await runHeadWait(page, cell, cell.reloaded!)).toMatchObject({ ok: false, error: { code: 'RALLAR_BLACK_BOX_WAIT_TIMEOUT' } });
+    });
+
+    it.each(RELOADED_CELLS)('$scenarioKey over $carrier: the page that kept its document does not take an earlier cell\'s head for its own', async (cell) => {
+        const createKeptPage = () => {
+            const page = createHeadPageRuntime();
+            recordApplied(page, { groupRevision: 60, presenceRevision: 40 });
+            recordFirstCommandEvent(page, `alm-${cell.carrier}-${cell.scenarioKey}-receiver-ensure-group`);
+            recordApplied(page, { groupRevision: 99, presenceRevision: 99, groupId: 'room-other' });
+            return page;
+        };
+        const behind = createKeptPage();
+        const caughtUp = createKeptPage();
+        recordApplied(caughtUp, APPLIED_HEAD);
+
+        expect(await runHeadWait(behind, cell, 'receiver')).toMatchObject({ ok: false, error: { code: 'RALLAR_BLACK_BOX_WAIT_TIMEOUT' } });
+        expect(await runHeadWait(caughtUp, cell, 'receiver')).toMatchObject({
+            ok: true,
+            value: { matched: true, event: { payload: { data: APPLIED_HEAD } } }
+        });
+    });
+});
 
 describe('alm-conformance mid-cell re-settle', () => {
     it('every settle role meets at the re-settle\'s barriers in order, a re-plan\'s owner polls the room, and every page applies the head between the last two', () => {
@@ -264,7 +387,7 @@ describe('alm-conformance mid-cell re-settle', () => {
         }
     });
 
-    it('the head wait floors both revisions at the page\'s own head read and reads its own cell\'s history', () => {
+    it('the head wait floors both revisions at the page\'s own head read, over its own cell\'s history, or the page\'s when the cell reloaded it', () => {
         for (const cell of RESETTLED_CELLS) {
             const scenario = toBarrieredScenario(cell);
             for (const role of toResettleRoles(scenario, cell)) {
@@ -277,7 +400,6 @@ describe('alm-conformance mid-cell re-settle', () => {
                     kind: 'wait',
                     match: {
                         topic: 'rallar.browser.group_state.applied',
-                        sinceCommandIdPrefix: rolePrefix,
                         payloadFields: { 'data.change': 'held' },
                         payloadMinimums: {
                             'data.groupRevision': `${head}.groupRevision}`,
@@ -286,7 +408,16 @@ describe('alm-conformance mid-cell re-settle', () => {
                     },
                     metadata: { cellSettle: 'lane' }
                 });
-                expect(applied!.metadata, `${cell.scenarioKey} ${role}`).not.toHaveProperty('historyFrom');
+                // A reloaded page holds nothing older than the reload and can apply the head before its cell's mark opens; a
+                // page that kept its document opened the mark before the change and still holds earlier cells' events.
+                if (role === cell.reloaded) {
+                    expect(applied!.metadata, `${cell.scenarioKey} ${role}`).toEqual({ historyFrom: 'page', cellSettle: 'lane' });
+                    expect(applied, `${cell.scenarioKey} ${role}`).not.toHaveProperty('match.sinceCommandIdPrefix');
+                }
+                else {
+                    expect(applied!.metadata, `${cell.scenarioKey} ${role}`).toEqual({ cellSettle: 'lane' });
+                    expect(applied, `${cell.scenarioKey} ${role}`).toHaveProperty('match.sinceCommandIdPrefix', rolePrefix);
+                }
             }
         }
     });
