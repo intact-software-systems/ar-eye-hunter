@@ -2379,6 +2379,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "id": "packages/shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-replay-maintenance.ts",
       "class": "downstream-work",
       "statements": [
+        "delete:rtc_topology_delivery_stream",
         "delete:rtc_topology_replay_cursor"
       ],
       "basis": "Topology delivery and replay statements, run by the delivery stream service and the replay consumer on their own timers."

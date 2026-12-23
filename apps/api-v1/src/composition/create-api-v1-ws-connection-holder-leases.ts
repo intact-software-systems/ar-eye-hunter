@@ -4,7 +4,11 @@ import {
     type WsConnectionHolderLease,
     type WsConnectionHolderLeaseReader
 } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-lease.ts';
-import { WS_CONNECTION_HOLDERS_KEY_PREFIX } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record.ts';
+import {
+    toWsConnectionHolderSessionKeyInfix,
+    WS_CONNECTION_HOLDERS_KEY_PREFIX
+} from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record.ts';
+import type { WsSessionHolderReader } from '@shared-server/rallar-system/client-state/connection-holder/ws-session-holder-reader.ts';
 import { CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
 import type {
     RtcTopologyReplayStreamRetirementPolicy
@@ -16,6 +20,8 @@ import {
 } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts';
 import { isRtcTopologyDeliveryStreamId } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-validation.ts';
 import { readRtcTopologyDeliveryStreamLeases } from '@shared-server/rallar-system/topology/replay/postgres/read-rtc-topology-delivery-stream-leases.ts';
+import { readRtcTopologyDeliveryStreamsWithHoldingRows } from '@shared-server/rallar-system/topology/replay/postgres/read-rtc-topology-delivery-streams-with-holding-rows.ts';
+import { toExclusivePrefixEnd } from '@shared-server/runtime-state/postgres/runtime-state-sql-values.ts';
 
 /**
  * A holder's lease is its stream's row, so a lapsed stream is kept while a live record of that holder remains: the
@@ -41,6 +47,20 @@ export const API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT: RtcTopologyReplayStreamRetir
 export function createApiV1WsConnectionHolderLeases(database: PSqlSql): WsConnectionHolderLeaseReader {
     return {
         readHolderLeases: async (holderIds) => await readApiV1WsConnectionHolderLeases(database, holderIds)
+    };
+}
+
+/** A session's holders are the streams its records name: one statement over the few stream rows, each a key range. */
+export function createApiV1WsSessionHolderReader(database: PSqlSql): WsSessionHolderReader {
+    return {
+        readSessionHolderIds: async (sessionId) => {
+            const sessionKeyInfix = toWsConnectionHolderSessionKeyInfix(sessionId);
+            return await readRtcTopologyDeliveryStreamsWithHoldingRows(database, {
+                ...API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT.holdingRows,
+                keyPrefixAfterStreamId: sessionKeyInfix,
+                keyPrefixEndAfterStreamId: toExclusivePrefixEnd(sessionKeyInfix)
+            });
+        }
     };
 }
 

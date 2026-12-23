@@ -1,3 +1,4 @@
+import { PSqlFragment } from '../../../../postgres/p-sql-fragment.ts';
 import type { PSqlSql } from '../../../../postgres/p-sql-sql.ts';
 import type {
     RtcTopologyReplayCursorRetirementInput,
@@ -6,6 +7,7 @@ import type {
     RtcTopologyReplayStreamRetirementResult
 } from '../consumer/rtc-topology-replay-contracts.ts';
 import { RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE } from '../consumer/rtc-topology-replay-policy.ts';
+import { toLiveHoldingRowPredicate } from './read-rtc-topology-delivery-streams-with-holding-rows.ts';
 
 export async function retireExpiredRtcTopologyReplayConsumerCursors(
     sql: PSqlSql,
@@ -43,10 +45,9 @@ export async function retireRtcTopologyReplayEmptyStreams(
     validateRetirementPageSize(input.pageSize);
     validatePositiveSafeInteger(input.retireAfterLapseMs, 'retirement floor');
     validatePositiveSafeInteger(input.holderRetentionCapMs, 'holder retention cap');
-    const { holdingRows } = input;
     return await sql.begin(async (transaction) => {
         await releaseSafePublisherCursors(transaction, input.pageSize);
-        const deleted = await transaction<Readonly<{ stream_id: string; }>[]>`
+        const statement = PSqlFragment.of`
       delete from rtc_topology_delivery_stream
       where stream_id in (
         select stream.stream_id
@@ -68,24 +69,14 @@ export async function retireRtcTopologyReplayEmptyStreams(
           and (
             stream.lease_expires_at <=
               clock_timestamp() - ${input.holderRetentionCapMs} * interval '1 millisecond'
-            or not exists (
-              select 1
-              from runtime_state_store as holding
-              where holding.store_namespace = ${holdingRows.namespace}
-                and holding.store_key collate "C" >=
-                    ${holdingRows.keyPrefixBeforeStreamId} || stream.stream_id::text ||
-                    ${holdingRows.keyPrefixAfterStreamId}
-                and holding.store_key collate "C" <
-                    ${holdingRows.keyPrefixBeforeStreamId} || stream.stream_id::text ||
-                    ${holdingRows.keyPrefixEndAfterStreamId}
-                and holding.expire_at_ts > clock_timestamp()
-            )
+            or not ${toLiveHoldingRowPredicate(input.holdingRows)}
           )
         order by stream.updated_at, stream.stream_id
         limit ${input.pageSize}
       )
       returning stream_id::text
     `;
+        const deleted = await transaction<Readonly<{ stream_id: string; }>[]>(...statement.toStatement());
         return { deletedStreamCount: deleted.length };
     });
 }

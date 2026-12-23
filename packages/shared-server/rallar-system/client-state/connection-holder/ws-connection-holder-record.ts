@@ -74,6 +74,11 @@ export function toWsConnectionHolderGenerationKeySuffix(ref: WsConnectionHolderG
     return `:${toGenerationKeyParts(ref).join(':')}`;
 }
 
+/** The part of a session's record keys between their holder id and their generation id, whichever process holds them. */
+export function toWsConnectionHolderSessionKeyInfix(sessionId: string): string {
+    return `:${toSessionKeyPart(sessionId)}:`;
+}
+
 /** A stored row whose key, value and expiry do not name one record is corruption, never a miss. */
 export function decodeWsConnectionHolderRecordEntry(entry: RuntimeStateEntry): WsConnectionHolderRecordEntry {
     return withClientStateRepositoryInvariantError(entry.key, () => {
@@ -149,9 +154,13 @@ function toHolderKeyPart(holderId: string): string {
     return `${WS_CONNECTION_HOLDERS_KEY_PREFIX}${encodeClientStateStorageKeyPart(holderId)}`;
 }
 
+function toSessionKeyPart(sessionId: string): string {
+    return `session=${encodeClientStateStorageKeyPart(sessionId)}`;
+}
+
 function toGenerationKeyParts(ref: WsConnectionHolderGenerationRef): readonly string[] {
     return [
-        `session=${encodeClientStateStorageKeyPart(ref.sessionId)}`,
+        toSessionKeyPart(ref.sessionId),
         `generation=${encodeClientStateStorageKeyPart(ref.generationId)}`
     ];
 }
