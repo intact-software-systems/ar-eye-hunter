@@ -45,6 +45,10 @@ and it has no status list.
   - `deploy.yml` can call the same workflow. A failed rollout is a red run that names the earlier commit.
   - It does not help with a change that makes the server refuse the old page's plans, as #1264 did. For
     that, the server accepts both forms for one release.
+- A shared-document edit the server refuses for good (for example over `maxUpdateBytes`, unset by
+  default) keeps the page's later edits from other pages, because they depend on it: 2 of 2 runs with
+  a 3,000-byte limit, also after a sync and one more edit. Left as a recorded limit (D1246). Idea, not
+  tested: remove the refused edit from the author's page, so that later edits no longer depend on it.
 - The server ends the round of a casual Relic Hunters expedition itself when its time is over.
   Today such a round ends when every plan is in, or when a player presses "Resolve Timed-Out Round". A
   hidden tab sends its plan only after the return (D1209) and a closed tab sends none, so the others
