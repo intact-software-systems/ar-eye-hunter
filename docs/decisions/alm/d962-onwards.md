@@ -8115,6 +8115,90 @@ option texts were the drafted options with their costs. The shortened wording sh
 >
 > Other options: "Shorten the lease, e.g. 30 s" / "Separate short lease"
 
+### D1250
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: follows D1123 ("Automatic discovery through PostgreSQL") and D1132 (the lease
+  fencing relies on); changes neither.
+- Question: Live delivery, slice 3 (`plans/active/live-delivery.md`), put as "This writes outside
+  AppInbox": may the row each API process inserts into `rtc_topology_delivery_stream` when it starts
+  also carry the process's internal link address, so that servers find each other through it?
+- Options: four, quoted below word for word, in the order shown.
+- Decision: the maintainer, 2026-12-23, in their own words: "yes, one column on the lease row,
+  continue". That is option 1. Worded by the session that asked, not said by the maintainer:
+  - The approval covers one thing: the address, in one new nullable column, in the insert that
+    registers the stream at process start. It is written at registration and never on a path a
+    request, a WebSocket frame or a peer message can start.
+  - It approves no other write. The lease's renewal and every other statement stay as they are.
+  - The incarnation the plan also asked about needs no column: the row's key already is one.
+- Reason, as the question and the chosen option give it:
+  - The write is not on an incoming path; it widens a write that already exists outside AppInbox.
+    The register holds that write as `downstream-work`, "which is a record, not an approval".
+  - Peers read the address with the discovery read they already make every second, and liveness
+    and removal are the lease's.
+  - What AppInbox would cost instead: not measured.
+  - Not verified when asked: whether the direct-write check reports the wider insert.
+- What the code on `main` shows, read on 2026-12-23 at `5cd22c3ef`:
+  - The stream id is the process's incarnation: one `crypto.randomUUID()` per process start
+    (`apps/api-v1/src/runtime/runtime-identity.ts:1-3`), passed as the stream id
+    (`apps/api-v1/src/composition/create-default-rallar-server.ts:239`).
+  - The insert is `registerStream`
+    (`packages/shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-delivery-repository.ts:64-81`),
+    one statement guarded by `on conflict (stream_id) do nothing`. Its one caller in the servers is
+    `RtcTopologyDeliveryStreamService.start`
+    (`packages/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts:107,127`),
+    which the API process calls once when it starts
+    (`apps/api-v1/src/runtime/rtc-topology/rtc-topology-delivery-startup.ts:51`). A second start of
+    the same id is a conflict and throws.
+  - The lease is 120 s and its renewal runs every 10 s (`topology.delivery.leaseDurationMs` and
+    `heartbeatIntervalMs` in `apps/api-v1/resources/configuration/defaults-config.json`).
+  - Each process reads every stream row once a second (`antiEntropyIntervalMs` 1000 in the same
+    file): the replay consumer's `discoverPublishers`
+    (`packages/shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-replay-repository.ts:127`)
+    joins its cursors to `rtc_topology_delivery_stream`
+    (`packages/shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-replay-rows.ts:95`).
+  - The register's entry for the repository file lists `insert:rtc_topology_delivery_stream` under
+    class `downstream-work` (`docs/app-inbox-direct-write-registry.md`).
+- Code and tests: none. The column's migration and the wider insert come with slice 3.
+  `plans/active/live-delivery.md`.
+- Source: the maintainer's answer of 2026-12-23 to the live delivery orchestrating session, in that
+  session's own conversation. The question was not written down in the repository before this
+  entry, so it is quoted here with every option. The id was given by that session.
+
+Record, the question as it was put and the answer, word for word:
+
+> May the lease row carry the server's internal address? (slice 3: how servers find each other)
+>
+> This writes outside AppInbox.
+>
+> - The rule: "AppInbox is mandatory for incoming database mutations". This write is not on an
+>   incoming path; it widens a write that already exists outside AppInbox.
+> - Row: the one `rtc_topology_delivery_stream` row each API process inserts when it starts. The
+>   register records it as `downstream-work`, which is a record, not an approval.
+> - Change: that insert also stores the process's internal link address, in one new nullable
+>   column.
+> - Path: process start, then `RtcTopologyDeliveryStreamService.start`, then `registerStream`. One
+>   statement, guarded by `on conflict (stream_id) do nothing`. The 10 s renewal and all other
+>   statements stay as they are. No HTTP request, WebSocket frame or peer message leads to it.
+> - What AppInbox would cost instead: not measured.
+>
+> Options:
+>
+> 1. Yes, one column on the lease row (recommended). Peers read it with the discovery read they
+>    already make every second. Liveness and removal are the lease's.
+> 2. No, a row of its own. A new row per process written at start, with its own expiry: a new row
+>    family outside AppInbox, and a second lifetime to keep in step with the lease.
+> 3. No row, announce by notification. No database write, but a lost notice delays a link until the
+>    next announce.
+> 4. Static addresses in configuration. No write, but D1123 ruled "Automatic discovery through
+>    PostgreSQL".
+>
+> Not verified: whether the direct-write check reports the wider insert. That shows only when it is
+> built.
+>
+> Answer: "yes, one column on the lease row, continue"
+
 ### D1133
 
 - Date: 2026-12-21

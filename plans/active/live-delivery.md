@@ -292,8 +292,12 @@ Still to be asked, each when its slice has the evidence:
    processes; #1219 has one run of it per group, which separates nothing. Slice 1's proof scenarios
    do not wait for this question.
 2. Slice 2: the public result names, after the fit check against the existing send results.
-3. Slice 3: whether the replica lease may carry an internal address and incarnation. If that adds
-   or widens a database write, it is put as the mutation doctrine requires, before any code.
+3. Slice 3: whether the replica lease may carry an internal address and incarnation. Answered on
+   2026-12-23, [D1250](../../docs/decisions/alm/d962-onwards.md#d1250): "yes, one column on the
+   lease row, continue". The insert that registers a process's lease row at start may also store
+   its internal link address, in one new nullable column; the ruling approves no other write. The
+   incarnation needed no change, because the row's key already is one: a random id per process
+   start.
 
 ## Where this meets other work
 
@@ -329,7 +333,7 @@ Still to be asked, each when its slice has the evidence:
   publication and deletes its cases. The memory and the later-handler case stay for as long as the
   lane can hand the relay a copy it already wrote.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
-  to D1124, D1132, D1136 and D1140. D1142 is #1236's.
+  to D1124, D1132, D1136, D1140 and D1250. D1142 is #1236's.
 
 ## First two implementation slices
 
