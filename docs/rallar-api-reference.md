@@ -2730,7 +2730,7 @@ forwards without ordering.
 |                         | Unordered (the default) | Edge order (`order: 'edge'`)                                    | Hop order (`orderingKey`)                                         |
 | ----------------------- | ----------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Who orders              | nobody                  | the sender's and each receiver's page, in memory                | the sender, the RTC origin or the WS server, and each receiver    |
-| Order the app sees      | arrival order           | the sender's send order, per sender page                        | the sender's send order, per sender session                       |
+| Order the app sees      | arrival order           | the sender's send order, per sender page                        | the order the sender's session admitted the sends (see below)     |
 | Across a sender reload  | not applicable          | a new stream starts                                             | the track continues                                               |
 | A missing message       | not noticed             | waited for while it can still arrive, then skipped and reported | NACK and repair; then `resync-required`, and the track ends       |
 | Late joiner             | gets what arrives       | starts at the first message it gets                             | enters at a recorded position                                     |
@@ -2854,6 +2854,26 @@ fixed. An RTC room send that states `seq` without a key orders on the room's
 default key; a WS send states its key beside a `seq` (`missing-ordering-key`),
 and a WS send outside a room, which no outbound sequences, states both or
 neither (`missing-seq`).
+
+**The order of two sends.** A track is numbered in the order its sends are
+admitted, which is not always the order of the calls. A send whose storage
+commit loses to other work three times is set aside and admitted later, and the
+next send on the track can be admitted before it. Its receivers then deliver the
+two in reverse, and with a `supersedenceKey` the newer value can lose to the
+older one. Awaiting `send(...)` does not prevent it, since the handle returns
+before admission. When order matters, wait for each send's admission before you
+call the next one on its track:
+
+```ts
+const first = await channel.sendRtc(one, { orderingKey: 'moves' });
+const outcome = await first.wait({ until: AL_DELIVERY_ADMITTED_STATES, timeoutMs: 10_000 });
+if (isALDeliveryAdmitted(outcome.lifecycle)) {
+    await channel.sendRtc(two, { orderingKey: 'moves' });
+}
+```
+
+A wait that times out leaves the first send still to be admitted, so a send
+called then can overtake it (see the ALM limits page, Ordering).
 
 **Rate of one track.** A browser session admits a hop-ordered track at 2
 sends a second, with a burst of 2 (`AL_ORDERED_TRACK_RATE_LIMITS`). A track
