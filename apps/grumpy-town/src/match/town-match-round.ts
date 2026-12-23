@@ -6,6 +6,12 @@ import { TownMatchCheckpoints, type TownCheckpoint, type TownMatchAuthority } fr
 import { TownMatchRecoveryWindow } from './agreement/town-match-recovery-window.ts';
 import type { TownMatchFrame } from './match-protocol.ts';
 import type { TownMatchSeatObservation } from './match-seats.ts';
+import {
+    canOutliveConnection,
+    isChoiceSettled,
+    isChoiceStillPossible,
+    type PendingTownChoice
+} from './pending-choice.ts';
 import { TownMatchLivePoses } from './realtime/town-match-live-poses.ts';
 import type { TownMatchRoom } from './town-match-room.ts';
 import type { TownMatchSession } from './town-match-session.ts';
@@ -39,7 +45,7 @@ export class TownMatchRound {
     private readonly dependencies: TownMatchRound.Dependencies;
     private readonly room: Pick<TownMatchRoom, 'getView'>;
     private readonly signal: AbortSignal;
-    intent: { readonly frame: TownMatchFrame; readonly sessionId: string; } | undefined;
+    intent: PendingTownChoice | undefined;
     lastProposal: TownMatchFrame | undefined;
     committedProposal: TownMatchFrame | undefined;
 
@@ -95,13 +101,8 @@ export class TownMatchRound {
         if (!session) {
             return;
         }
-        // A ready choice or a request for a new round may still be in flight when another player joins or leaves.
-        const choice = this.intent?.frame.action.kind;
-        const stillPossible = (choice === 'ready' && working?.phase === 'lobby') ||
-            (choice === 'rematch' && (working?.phase === 'finished' || working?.phase === 'interrupted'));
-        const retryChoice = stillPossible && this.intent?.frame.matchId === working?.matchId &&
-            this.intent?.frame.epoch === authority.epoch && this.intent.sessionId === session.sessionId;
-        if (!retryChoice) {
+        const setting = { working, epoch: authority.epoch, sessionId: session.sessionId };
+        if (this.intent && !isChoiceStillPossible(this.intent, setting)) {
             this.intent = undefined;
         }
         this.lastProposal = undefined;
@@ -141,8 +142,7 @@ export class TownMatchRound {
             this.lastProposal = undefined;
             this.committedProposal = undefined;
         }
-        const choice = this.intent?.frame.action.kind;
-        if (choice !== 'ready' && choice !== 'rematch') {
+        if (this.intent && !canOutliveConnection(this.intent)) {
             this.intent = undefined;
         }
         this.simulation?.pause(this.dependencies.timers.nowMs());
@@ -206,19 +206,7 @@ export class TownMatchRound {
             this.committedProposal = this.lastProposal;
             this.lastProposal = undefined;
         }
-        const action = this.intent?.frame.action;
-        if (!action) {
-            return;
-        }
-        const state = committed.state;
-        const local = state.members.find((member) => member.id === localId);
-        if (
-            (action.kind === 'ready' && local?.ready === action.ready) ||
-            (action.kind === 'start' && state.phase !== 'lobby') ||
-            (action.kind === 'extend' && (state.phase !== 'playing' ||
-                state.tick + state.remainingTicks > action.expectedDurationTicks)) ||
-            (action.kind === 'rematch' && state.matchId === action.nextMatchId)
-        ) {
+        if (this.intent && isChoiceSettled(this.intent.frame.action, committed.state, localId)) {
             this.intent = undefined;
         }
     }
