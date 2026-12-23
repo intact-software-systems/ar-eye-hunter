@@ -46,6 +46,8 @@ No ranked play, durable saves or mixed computer and human rooms are provided.
 
 ## Game Night pilot
 
+Use the [home Wi-Fi field test](field-test.md) to check a full evening on phones.
+
 Start the local API as above and launch the browser with
 `VITE_GAME_NIGHT=true npm --workspace rallar-table run dev`. Choose **Host Game Night**,
 choose Checkers or Battleship, enter a name and optionally select **Two tables** for four

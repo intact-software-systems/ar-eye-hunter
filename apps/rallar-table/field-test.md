@@ -1,0 +1,56 @@
+# Game Night on home Wi-Fi
+
+Allow about 15 minutes. Use six independent browser sessions, including Safari on a
+physical iPhone and Chrome on a physical Android phone. Label the sessions A to F.
+Use temporary names and keep the invitation private. Have a stopwatch ready.
+
+Open the same trusted HTTPS site and its `/api/config` path on each device. Check that
+both respond. Stop if the certificate is untrusted. Record reachability failures
+separately from problems joining or playing.
+
+## Run one Checkers evening
+
+1. A chooses **Host Game Night**, **Checkers** and **Two tables**. B, C and D scan
+   the same invitation together. Enter names and tap **Join**. Refresh D during
+   admission. A should see four participants including one host. Nobody signs in.
+   Measure each scan until the lobby appears.
+2. B uses the Android phone and chooses **Play next** and **Take seat**. C chooses **Play next** on the iPhone
+   and locks it while the offer is visible. Keep C locked for more than two minutes.
+   E and F join. D, E and F each queue and take a seat in turn. Wait for the last
+   offer if necessary. Unlock C. Confirm the four seated players retain their seats
+   and C can queue again. A and C should **Watch** Table 1 and choose **Play next**.
+3. Play an opening move on Table 2. On Table 1 check B is Red.
+   Disable cellular data, move c3 to d4 and immediately
+   switch Wi-Fi off. Restore Wi-Fi. Use **Reconnect** or **Resume seat** if prompted.
+   Time recovery from reconnection. Compare the move list, position and turn across
+   both players and watchers. An accepted move appears once. If the round reports
+   interruption, record it and release the affected table to continue.
+4. A chooses **Release table** and **Confirm release** on Table 1. A and C take
+   their offers. Check the opening position and empty history. Read the seat labels
+   to find Red. Play one move. Verify the previous pair cannot move. Table 2 should
+   retain its first move and accept a reply. If an old release request is still
+   pending, let it arrive and verify the replacement survives. Record this as
+   untested if no delayed request occurred. A new release targets the new round.
+5. The previous pair queue again. A releases Table 1 a second time. The returning
+   pair take seats and play from a clean opening without scanning again. Measure
+   both rotations from **Confirm release** until the next pair's first move.
+6. A uses **Offer hosting** for a seated player. That player chooses **Accept hosting**.
+   Verify only the new host has release controls. Close A's browser. Verify play
+   continues and the new host can release Table 1.
+7. Close all the new host's tabs without handing over. Wait for **Claim hosting**
+   (at least two minutes under the local policy). Two survivors try to claim at
+   once. Verify only one gains organizer controls.
+8. The organizer selects **Close Game Night** and **Confirm close**. Reopen the
+   original invitation in a fresh browser. Verify it cannot join and existing
+   tabs cannot play.
+
+Stop on unauthorized play, duplicate seats, disclosure of private information or
+unexplained disagreement. Record the step, temporary labels and last agreed move
+number. Restore any network settings you changed after testing. A browser simulation does not establish a phone result.
+
+## Record the outcome
+
+For each label record device, OS and browser versions and network type. For each
+exercise record successes over attempts, elapsed seconds where timed, interventions
+and any untested steps. Share only this summary. Exclude names, URLs, QR codes,
+screenshots, credentials, private boards and raw traces.

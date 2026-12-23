@@ -17,7 +17,7 @@ import {
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
 
-test('two queued watchers take the next fresh table after a legal Checkers win', async ({ browser, page: alex }) => {
+test('two queued watchers recover a lost move acknowledgement and rotate back after a Checkers win', async ({ browser, page: alex }) => {
     test.setTimeout(150000);
     await createGameNight(alex);
     const link = await copyInvitation(alex);
@@ -35,13 +35,8 @@ test('two queued watchers take the next fresh table after a legal Checkers win',
     await expect(bea.getByText('You · Red')).toBeVisible();
     await expect(cam.getByText('You · Ivory')).toBeVisible();
     const opening = await readBoard(bea);
-    for (const watcher of [alex, dani]) {
-        await watcher.getByRole('button', { name: 'Watch', exact: true }).click();
-        await watcher.getByRole('button', { name: 'Play next' }).click();
-        await expect(watcher.getByRole('button', { name: 'Leave queue' })).toBeVisible();
-        await expect(watcher.getByRole('button', { name: 'Take seat' })).toBeHidden();
-        await expect(watcher.getByRole('button', { name: /^c3 red/ })).toBeDisabled();
-    }
+    const everyone = [alex, dani, bea, cam];
+    await watchAndQueue([alex, dani]);
     await dani.getByRole('button', { name: 'Leave queue' }).click();
     await expect(dani.getByText('Watching', { exact: true })).toBeVisible();
     await dani.getByRole('button', { name: 'Play next' }).click();
@@ -69,46 +64,99 @@ test('two queued watchers take the next fresh table after a legal Checkers win',
 
     // Replay the previous opening with the new Red player's authority and the same starting revision.
     const replayed = Promise.withResolvers<void>();
+    let replay = true;
     for (const watcher of [alex, dani]) {
         await watcher.routeWebSocket('**/table-round', (socket) => {
             const server = socket.connectToServer();
-            let firstTurn = true;
+            let dropAcknowledgement = false;
             socket.onMessage((message) => {
-                if (firstTurn && String(message).includes('"kind":"turn"')) {
-                    firstTurn = false;
+                if (replay && String(message).includes('"kind":"turn"')) {
+                    replay = false;
+                    dropAcknowledgement = true;
                     server.send(oldTurn);
                     replayed.resolve();
                     return;
                 }
                 server.send(message);
             });
+            server.onMessage(async (message) => {
+                if (dropAcknowledgement && String(message).includes('a3–b4')) {
+                    await Promise.all([socket.close(), server.close()]);
+                    return;
+                }
+                socket.send(message);
+            });
         });
         const seat = watcher.getByRole('button', { name: 'Take seat' });
         await expect(seat).toBeInViewport();
         await seat.click();
     }
-    for (const former of [bea, cam]) {
-        await expect(former.getByRole('button', { name: 'Play next' })).toBeEnabled();
-        await former.getByRole('button', { name: 'Watch', exact: true }).click();
-    }
-    for (const person of [alex, dani, bea, cam]) {
-        expect(await readBoard(person)).toEqual(opening);
-        await expect(person.getByRole('list', { name: 'Moves' }).getByRole('listitem')).toHaveCount(0);
-    }
-    const [red, ivory] = await alex.getByText('You · Red').isVisible() ? [alex, dani] : [dani, alex];
-    await expect(red.getByText('You · Red')).toBeVisible();
-    await expect(ivory.getByText('You · Ivory')).toBeVisible();
+    await watchAndQueue([bea, cam]);
+    await expectFreshTable(everyone, opening);
+    const [red, ivory] = await readSeats(alex, dani);
     await play(red, ['a3', 'b4']);
     await replayed.promise;
     await expect(red.getByText('Your turn')).toBeVisible();
     expect(await readBoard(red)).toEqual(opening);
     await play(red, ['a3', 'b4']);
-    for (const person of [bea, cam, ivory]) {
-        await expect(person.getByRole('list', { name: 'Moves' }).getByRole('listitem')).toHaveText(['a3–b4']);
-        await expect(person.getByRole('button', { name: 'b4 red' })).toBeVisible();
+    await expect(ivory.getByText(/Waiting for reconnect/)).toBeVisible();
+    await expect(ivory.getByRole('button', { name: 'b4 red' })).toBeVisible();
+    await red.getByRole('button', { name: 'Reconnect', exact: true }).click();
+    await expect(red.getByText('Opponent’s turn')).toBeVisible();
+    await expect(ivory.getByText('Your turn')).toBeVisible();
+    for (const watcher of [bea, cam]) {
+        await expect(watcher.getByText('Ivory to move')).toBeVisible();
     }
+    const recovered = await readBoard(ivory);
+    for (const person of everyone) {
+        await expect(person.getByRole('list', { name: 'Moves' }).getByRole('listitem')).toHaveText(['a3–b4']);
+        expect(await readBoard(person)).toEqual(recovered);
+    }
+    await play(ivory, ['b6', 'a5']);
+    await expect(red.getByText('Your turn')).toBeVisible();
+    await releaseTable(alex);
+    for (const player of [bea, cam]) {
+        await player.getByRole('button', { name: 'Take seat' }).click();
+    }
+    for (const watcher of [alex, dani]) {
+        await watcher.getByRole('button', { name: 'Watch', exact: true }).click();
+        await expect(watcher.getByRole('button', { name: /^e3 red/ })).toBeDisabled();
+    }
+    await expectFreshTable(everyone, opening);
+    const [nextRed, nextIvory] = await readSeats(bea, cam);
+    await play(nextRed, ['e3', 'd4']);
+    await expect(nextIvory.getByText('Your turn')).toBeVisible();
+    for (const person of everyone) {
+        await expect(person.getByRole('list', { name: 'Moves' }).getByRole('listitem')).toHaveText(['e3–d4']);
+        await expect(person.getByRole('button', { name: 'd4 red' })).toBeVisible();
+    }
+    await expect(alex.getByRole('button', { name: 'Release table' })).toBeEnabled();
     await Promise.all([bea.close(), cam.close(), dani.close()]);
 });
+
+async function readSeats(first: Page, second: Page): Promise<[Page, Page]> {
+    const [red, ivory] = await first.getByText('You · Red').isVisible() ? [first, second] : [second, first];
+    await expect(red.getByText('You · Red')).toBeVisible();
+    await expect(ivory.getByText('You · Ivory')).toBeVisible();
+    return [red, ivory];
+}
+
+async function watchAndQueue(watchers: Page[]) {
+    for (const watcher of watchers) {
+        await watcher.getByRole('button', { name: 'Watch', exact: true }).click();
+        await watcher.getByRole('button', { name: 'Play next' }).click();
+        await expect(watcher.getByRole('button', { name: 'Leave queue' })).toBeVisible();
+        await expect(watcher.getByRole('button', { name: 'Take seat' })).toBeHidden();
+        await expect(watcher.getByRole('button', { name: /^c3 red/ })).toBeDisabled();
+    }
+}
+
+async function expectFreshTable(everyone: Page[], opening: Awaited<ReturnType<typeof readBoard>>) {
+    for (const person of everyone) {
+        expect(await readBoard(person)).toEqual(opening);
+        await expect(person.getByRole('list', { name: 'Moves' }).getByRole('listitem')).toHaveCount(0);
+    }
+}
 
 test('a host can release an incomplete table and the lone player can queue again', async ({ browser, page }) => {
     await createGameNight(page);
