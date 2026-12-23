@@ -27,7 +27,7 @@ import {
 } from './publication-workload-run-evidence.ts';
 import { POINT, QUARTER_LOSS } from './publication-workload-test-point.ts';
 
-/** Seed 7 at a quarter drops these of a publisher's first 60 frames, 18 of them. */
+/** Seed 7 at a quarter drops these of a publisher's first 60 frames, 18 of them, the first frame among them. */
 const SEED_7_QUARTER_DROPS = 18;
 const NOTHING_OWED = 'the subscribers were owed no frame of agent-1, so the run measured nothing of it';
 const WS_LOSS = { ...VERDICT_POINT, carrier: 'ws', loss: QUARTER_LOSS } as const;
@@ -169,7 +169,7 @@ describe('publication workload verdict', () => {
     });
 
     it('fails a loss run on ws whose every admitted frame was dropped, so that none was owed', () => {
-        const verdict = judged({ parameters: WS_LOSS, admitted: 18, dropped: 18, arrivedSeqs: { 'agent-2': [], 'agent-3': [] } });
+        const verdict = judged({ parameters: WS_LOSS, admitted: 1, dropped: 1, arrivedSeqs: { 'agent-2': [], 'agent-3': [] } });
         expect(verdict).toMatchObject({ outcome: 'failed', failures: [NOTHING_OWED] });
     });
 
@@ -441,7 +441,28 @@ describe('publication workload verdict', () => {
 
         it('with more frames at the subscribers than the stage admitted', () => {
             expect(unusableIssues(toVerdictInput({ ...EXACT_RUN, admitted: 57 }))).toContain('more frames than');
-            expect(unusableIssues(toVerdictInput({ ...EXACT_RUN, admitted: 61 }))).toContain('more than the 60 submitted');
+        });
+
+        it.each([
+            ['counts one admitted frame too few', { admitted: 59 }, 'staged 60 frames, not the 59 it admitted, superseded, expired or cancelled'],
+            ['counts one staged frame too many', { staged: 61 }, 'staged 61 frames, not the 60 it admitted, superseded, expired or cancelled'],
+            ['is short of a submitted frame', { staged: 59, admitted: 59 }, 'staged or refused 59 frames, and its loop submitted 60'],
+            ['counts a frame no loop ran', { staged: 61, superseded: 1 }, 'staged or refused 61 frames, and its loop submitted 60'],
+            ['is idle, as a stopped stage reports', { staged: 0, admitted: 0 }, 'staged or refused 0 frames, and its loop submitted 60']
+        ])('with a stage that %s, so that a frame that reached no one is in no count', (_, stageCounters, issue) => {
+            const arrivedSeqs = { 'agent-2': without(31), 'agent-3': without(31) };
+            expect(unusableIssues(toVerdictInput({ ...EXACT_RUN, stageCounters, arrivedSeqs }))).toContain(`the stage of agent-1 ${issue}`);
+        });
+
+        it('with more frames dropped on ws than the seed drops of those admitted', () => {
+            const dropped = computePublicationWorkloadLostSequenceNumbers(WS_LOSS, 60);
+            const arrived = without(...dropped, ALL_SEQS.find((seq) => !dropped.includes(seq))!);
+            const run = { ...EXACT_RUN, parameters: WS_LOSS, dropped: 19, arrivedSeqs: { 'agent-2': arrived, 'agent-3': arrived } };
+            expect(unusableIssues(toVerdictInput(run)))
+                .toBe('the fault of agent-1 dropped 19 frames, and the seed drops 18 of the 60 admitted');
+            const ofFirst = computePublicationWorkloadLostSequenceNumbers(WS_LOSS, 30).length;
+            expect(unusableIssues(toVerdictInput({ ...run, admitted: 30, dropped: ofFirst + 1, arrivedSeqs: { 'agent-2': [], 'agent-3': [] } })))
+                .toBe(`the fault of agent-1 dropped ${ofFirst + 1} frames, and the seed drops ${ofFirst} of the 30 admitted`);
         });
     });
 

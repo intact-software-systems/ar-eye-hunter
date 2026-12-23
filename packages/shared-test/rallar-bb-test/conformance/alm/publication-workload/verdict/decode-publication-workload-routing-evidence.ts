@@ -1,5 +1,6 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
+import { ALM_INBOUND_MESSAGE_TOPICS } from '../../../../alm/messages-received/observe-alm-matching-messages.ts';
 import { decodeRallarBlackBoxAlmDiagnostics } from '../../../../alm/rallar-black-box-alm-diagnostics.ts';
 import type { RallarBlackBoxTestRecord } from '../../../../rallar-black-box-test-contracts.ts';
 import {
@@ -12,9 +13,16 @@ import {
 import {
     decodePublicationWorkloadLayoutEvents,
     PUBLICATION_WORKLOAD_LAYOUT_TOPIC,
-    toPublicationWorkloadLayoutKey,
     type PublicationWorkloadLayoutEvent
 } from './decode-publication-workload-layout-events.ts';
+import {
+    decodePublicationWorkloadLoggedLayouts,
+    PUBLICATION_WORKLOAD_FORMATION_TOPIC,
+    toPublicationWorkloadUnreadableEdgeFields,
+    validatePublicationWorkloadLoggedLayouts,
+    type PublicationWorkloadLoggedLayout,
+    type PublicationWorkloadNextHops
+} from './decode-publication-workload-logged-layouts.ts';
 import {
     decodePublicationWorkloadEventPlace,
     toPublicationWorkloadPageOrder
@@ -22,7 +30,6 @@ import {
 
 const ADMISSION_TOPIC = 'rallar.browser.alm.inbound_diagnostics';
 const CONNECTED_TOPIC = 'rallar.browser.connect_completed';
-const FORMATION_TOPIC = 'rallar.browser.formation.changed';
 
 /** How the product words its refusal of a frame older than one the page holds: a row carries no code for it. */
 const SUPERSEDED_REASON_PREFIX = 'Message superseded by ';
@@ -105,36 +112,56 @@ function toAcceptedLayouts(
 }
 
 /**
- * The issues of a room's rows that the evidence above cannot be read from. Such a row may be the one that shows that a
- * missing frame was no skip, so it is named, not left out.
+ * The issues of a room's rows that the evidence above, or a page's copies, cannot be read from, and of the layouts its
+ * pages logged different edges of. Such a row may be the one that shows that a missing frame was no skip, or that a frame
+ * came twice, so it is named, not left out.
  */
 export function validatePublicationWorkloadRoutingRows(
     eventRows: readonly ApiJsonValue[],
     offsetsMs: ReadonlyMap<string, number>
 ): readonly string[] {
-    return eventRows.flatMap((row) => {
-        const { agentId, atEpochMs, value } = decodeRecord(row);
-        const { topic, payload } = decodeRecord(value);
-        if (typeof agentId !== 'string' || !offsetsMs.has(agentId)) {
-            return [];
-        }
-        const unread = toUnreadableFields(topic, decodeRecord(decodeRecord(payload).data), atEpochMs);
-        const place = decodePublicationWorkloadEventPlace(row);
-        return unread.length === 0
+    return [
+        ...eventRows.flatMap((row) => validateRoutingRow(row, offsetsMs)),
+        ...validatePublicationWorkloadLoggedLayouts(decodeLoggedLayouts(decodeRoomRows(eventRows, offsetsMs)))
+    ];
+}
+
+function validateRoutingRow(row: ApiJsonValue, offsetsMs: ReadonlyMap<string, number>): readonly string[] {
+    const { agentId, atEpochMs, value } = decodeRecord(row);
+    if (typeof agentId !== 'string' || !offsetsMs.has(agentId)) {
+        return [];
+    }
+    const { topic: loggedTopic, payload } = decodeRecord(value);
+    const topic = decodeNonBlankText(loggedTopic);
+    const place = decodePublicationWorkloadEventPlace(row);
+    if (topic === undefined) {
+        // A page gives every event it numbers a topic; a row no page numbered is the control server's own.
+        return place === undefined
             ? []
-            : [
-                `events.jsonl holds a ${topic} row of ${agentId}, event ${place?.ordinal}, whose ` +
-                `${unread.join(', ')} cannot be read`
-            ];
-    });
+            : [`events.jsonl holds a row of ${agentId}, event ${place.ordinal}, whose topic cannot be read`];
+    }
+    const unread = toUnreadableFields(topic, decodeRecord(decodeRecord(payload).data), atEpochMs);
+    return unread.length === 0
+        ? []
+        : [
+            `events.jsonl holds a ${topic} row of ${agentId}, event ${place?.ordinal}, whose ` +
+            `${unread.join(', ')} cannot be read`
+        ];
 }
 
 /** A planned layout routes nothing, and the other diagnostics are not read. */
 function toUnreadableFields(
-    topic: unknown,
-    { kind, role, msgId, outcome, identity }: RallarBlackBoxTestRecord,
+    topic: string,
+    detail: RallarBlackBoxTestRecord,
     atEpochMs: unknown
 ): readonly string[] {
+    if (topic === PUBLICATION_WORKLOAD_FORMATION_TOPIC) {
+        return toPublicationWorkloadUnreadableEdgeFields(detail);
+    }
+    if (ALM_INBOUND_MESSAGE_TOPICS.includes(topic)) {
+        return decodeNonBlankText(detail.typeId) === undefined ? ['typeId'] : [];
+    }
+    const { kind, role, msgId, outcome, identity } = detail;
     const isAdmission = topic === ADMISSION_TOPIC && (kind === 'admission-outcome' || typeof kind !== 'string');
     const isLayout = topic === PUBLICATION_WORKLOAD_LAYOUT_TOPIC && role !== 'planned';
     if (!isAdmission && !isLayout) {
@@ -234,33 +261,29 @@ function decodeLayoutEdges(rows: readonly RoomRow[]): ReadonlyMap<string, Public
         )
     );
     return new Map(
-        rows.filter(({ topic }) => topic === FORMATION_TOPIC).flatMap(({ detail }) =>
-            [decodeRecord(detail.accepted), decodeRecord(detail.planned)].flatMap(({ identity, overlay }) => {
-                const { nextHopsBySessionId } = decodeRecord(overlay);
-                return nextHopsBySessionId === undefined
-                    ? []
-                    : [
-                        [
-                            toPublicationWorkloadLayoutKey(decodeRecord(identity)),
-                            toAgentEdges(decodeRecord(nextHopsBySessionId), agentIdBySessionId)
-                        ] as const
-                    ];
-            })
-        )
+        decodeLoggedLayouts(rows).map(({ layoutKey, nextHops }) => [
+            layoutKey,
+            toAgentEdges(nextHops, agentIdBySessionId)
+        ])
+    );
+}
+
+function decodeLoggedLayouts(rows: readonly RoomRow[]): readonly PublicationWorkloadLoggedLayout[] {
+    return decodePublicationWorkloadLoggedLayouts(
+        rows.filter(({ topic }) => topic === PUBLICATION_WORKLOAD_FORMATION_TOPIC)
     );
 }
 
 /** An agent whose page reconnected can stand in one layout under two sessions: it has the edges of both. */
 function toAgentEdges(
-    nextHopsBySessionId: RallarBlackBoxTestRecord,
+    nextHopsBySessionId: PublicationWorkloadNextHops,
     agentIdBySessionId: ReadonlyMap<string, string>
 ): PublicationWorkloadLayoutEdges {
     const toAgentId = (sessionId: string): string => agentIdBySessionId.get(sessionId) ?? sessionId;
     const edges = new Map<string, Set<string>>();
     for (const [sessionId, nextHops] of Object.entries(nextHopsBySessionId)) {
         const agentId = toAgentId(sessionId);
-        const hops = (Array.isArray(nextHops) ? nextHops : []).filter((hop) => typeof hop === 'string').map(toAgentId);
-        edges.set(agentId, new Set([...edges.get(agentId) ?? [], ...hops]));
+        edges.set(agentId, new Set([...edges.get(agentId) ?? [], ...nextHops.map(toAgentId)]));
     }
     return edges;
 }

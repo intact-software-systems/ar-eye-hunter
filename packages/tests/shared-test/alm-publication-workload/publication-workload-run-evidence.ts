@@ -6,6 +6,7 @@ import type {
 } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/compute-publication-workload-verdict.ts';
 import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import { AL_PUBLICATION_FIGURE_AGE_BOUNDS_MS } from '@shared/alm/outbound/publication/al-outbound-publication-figures.ts';
+import type { ALOutboundPublicationCounters } from '@shared/alm/outbound/publication/al-outbound-publication-ledger.ts';
 import { toIdleALOutboundPublicationStageReport } from '@shared/alm/outbound/publication/al-outbound-publication-stage.ts';
 import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { assertBoundedHistogram } from '@shared/measurement/assert-bounded-histogram.ts';
@@ -39,8 +40,10 @@ export interface LayoutEventInput {
 
 export interface RunEvidenceInput {
     readonly parameters: PublicationWorkloadParameters;
-    /** What the publisher's stage counted `admitted`. */
+    /** What the publisher's stage counted `admitted`; it superseded every other frame of the window. */
     readonly admitted: number;
+    /** The stage's counters that say something else. */
+    readonly stageCounters: Partial<ALOutboundPublicationCounters>;
     /** The publisher fault's `acted.drop`; `undefined` for a point with no loss. */
     readonly dropped: number | undefined;
     /** The copies each subscriber's page logged, by sequence number: one named twice is a duplicate. */
@@ -69,6 +72,7 @@ export function toExactRun(parameters: PublicationWorkloadParameters): RunEviden
     return {
         parameters,
         admitted: seqs.length,
+        stageCounters: {},
         dropped: undefined,
         arrivedSeqs: Object.fromEntries(toSubscriberIds(parameters).map((agentId) => [agentId, seqs])),
         layoutEvents: [],
@@ -194,7 +198,8 @@ function toClockResults(agentId: string, prefix: string, input: RunEvidenceInput
 
 function toStatsResult(agentId: string, prefix: string, input: RunEvidenceInput): ApiJsonObject {
     const stage = toIdleALOutboundPublicationStageReport(AL_PUBLICATION_STAGE_LIMITS);
-    const counters = { ...stage.counters, staged: input.admitted, admitted: input.admitted };
+    const staged = toSeqs(input.parameters).length;
+    const counters = { ...stage.counters, staged, superseded: staged - input.admitted, admitted: input.admitted, ...input.stageCounters };
     const identity = { runtimeId: `runtime-${agentId}`, generation: 1 };
     return toResult(`${prefix}-stats`, 'stats', {
         eventHistory: {

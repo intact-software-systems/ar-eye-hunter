@@ -29,7 +29,8 @@ export interface PublicationWorkloadPublisherSource {
 export function computePublicationWorkloadPublisherDeliveries(
     { figures, results, subscribers, parameters }: PublicationWorkloadPublisherSource
 ): Either<readonly string[], readonly PublicationWorkloadDelivery[]> {
-    const { agentId, completedIterations, publicationStage, droppedSends } = figures;
+    const { agentId, completedIterations, droppedSends } = figures;
+    const { counters } = figures.publicationStage;
     const sends = decodePublicationWorkloadSends(results, agentId);
     if (sends.right === undefined) {
         return Either.ofLeft(sends.left ?? []);
@@ -39,18 +40,47 @@ export function computePublicationWorkloadPublisherDeliveries(
             `the loop of ${agentId} ran ${completedIterations} sends and its result keeps ${sends.right.length}`
         ]);
     }
+    const stageIssues = validateStageCounters(figures);
+    if (stageIssues.length > 0) {
+        return Either.ofLeft(stageIssues);
+    }
     const sessionId = decodePublisherSessionId(results);
     return computePublicationWorkloadDeliveries({
         publisherAgentId: agentId,
         sends: sends.right,
-        admittedFrames: publicationStage.counters.admitted,
+        admittedFrames: counters.admitted,
         droppedFrames: parameters.carrier === 'ws' ? droppedSends ?? 0 : 0,
-        seededDropSequenceNumbers: computePublicationWorkloadLostSequenceNumbers(parameters, completedIterations),
+        seededDropSequenceNumbers: computePublicationWorkloadLostSequenceNumbers(parameters, counters.admitted),
         subscribers: subscribers.map((subscriber) => ({
             agentId: subscriber.agentId,
             arrivals: toPublicationWorkloadReadableArrivals(subscriber).filter(({ senderId }) => senderId === sessionId)
         }))
     });
+}
+
+/**
+ * A stage settles every frame it stages one way, and every submitted frame it stages or refuses, so counts that do not
+ * add up hide what became of a frame. A stage that stopped before its `stats` reports itself idle, and so covers none.
+ */
+function validateStageCounters(
+    { agentId, submittedSends, completedIterations, publicationStage: { counters } }:
+        PublicationWorkloadPublisherFigures
+): readonly string[] {
+    const { staged, admitted, superseded, expired, cancelled, refused } = counters;
+    const settled = admitted + superseded + expired + cancelled;
+    const taken = staged + refused;
+    return [
+        ...(staged === settled
+            ? []
+            : [
+                `the stage of ${agentId} staged ${staged} frames, not the ${settled} it admitted, superseded, expired ` +
+                'or cancelled'
+            ]),
+        // An iteration whose send failed may have reached the stage first.
+        ...(taken >= submittedSends && taken <= completedIterations
+            ? []
+            : [`the stage of ${agentId} staged or refused ${taken} frames, and its loop submitted ${submittedSends}`])
+    ];
 }
 
 /** The issues of a frame on a subscriber's log whose sender is no publisher of its room: whose loss it hides is not known. */

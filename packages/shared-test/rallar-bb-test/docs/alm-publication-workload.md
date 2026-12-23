@@ -1264,8 +1264,17 @@ the run: nothing was measured.
 The third outcome is `unusable`: evidence that cannot show an exact run is no pass and no count of losses. It
 is given for a run that has not ended, however whole its evidence, and for a missing or cut artifact, a missing agent or result, a record the figures refuse, a frame from a sender
 that is no publisher of the subscriber's room, one event recorded in two versions, an
-admission or a routed layout's row whose fields cannot be read, and an event log with a gap. An
-event recorded twice alike counts once. A page numbers its events, and its `stats` give the last number, so the judge asks
+admission or a routed layout's row whose fields cannot be read, and an event log with a gap. It is also given for:
+
+- a publisher's stage whose counts do not add up: `staged` must be `admitted`, `superseded`, `expired` and
+  `cancelled` added, and `staged` and `refused` together must cover every send the loop submitted and no more than it
+  ran. A stage that stopped before its page's `stats` reports itself idle, with every count 0, so it is unusable too;
+- a fault over `ws` that dropped more frames than the seed drops of the admitted ones;
+- a layout with a hop that cannot be read, or whose edges two pages logged differently, in whatever order of the hops;
+- an event a page numbered with no topic, and an inbound message with no `typeId`: it may be an admission, a layout or a
+  second copy of a frame.
+
+An event recorded twice alike counts once. A page numbers its events, and its `stats` give the last number, so the judge asks
 `events.jsonl` for every one: a log trimmed at the start, the middle or the end is found.
 
 A distributed run that itself ended `failed`, `cancelled` or `timed-out` is `failed` even on such evidence, with

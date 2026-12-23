@@ -14,7 +14,10 @@ export interface PublicationWorkloadPublisherWindow {
     readonly admittedFrames: number;
     /** The admitted frames its carrier's loss dropped for good: over `ws` what its fault counted, else 0. */
     readonly droppedFrames: number;
-    /** The sequence numbers the point's seed drops for good, were every frame admitted. */
+    /**
+     * Which of the admitted frames, by their place among them, the point's seed drops for good: their sequence numbers
+     * where every frame was admitted.
+     */
     readonly seededDropSequenceNumbers: readonly number[];
     readonly subscribers: readonly PublicationWorkloadSubscriberLog[];
 }
@@ -48,7 +51,8 @@ export interface PublicationWorkloadDelivery {
 
 /**
  * Every admitted frame is owed to every subscriber, but for those a `ws` loss dropped. The left is evidence that
- * contradicts itself: a frame no loop submitted, or more frames at the subscribers together than were owed.
+ * contradicts itself: a frame no loop submitted, more frames at the subscribers together than were owed, or more dropped
+ * than the seed drops.
  */
 export function computePublicationWorkloadDeliveries(
     window: PublicationWorkloadPublisherWindow
@@ -77,18 +81,25 @@ function validateArrived(
     reached: ReadonlySet<number>
 ): readonly string[] {
     const submitted = window.sends.map(({ seq }) => seq);
-    const owedCount = window.admittedFrames - window.droppedFrames;
+    const { publisherAgentId, admittedFrames, droppedFrames, seededDropSequenceNumbers } = window;
+    const owedCount = admittedFrames - droppedFrames;
     return [
         ...arrived.flatMap(({ agentId, seqs }) => {
             const unsubmitted = [...seqs].filter((seq) => !submitted.includes(seq));
             return unsubmitted.length === 0
                 ? []
-                : [`${agentId} logged frames ${window.publisherAgentId} never submitted: ${unsubmitted.join(', ')}`];
+                : [`${agentId} logged frames ${publisherAgentId} never submitted: ${unsubmitted.join(', ')}`];
         }),
-        ...(reached.size > owedCount || window.admittedFrames > submitted.length
+        ...(reached.size > owedCount
             ? [
-                `the subscribers logged ${reached.size} frames of ${window.publisherAgentId}, more frames than the ` +
-                `${owedCount} owed to them, or its stage admitted more than the ${submitted.length} submitted`
+                `the subscribers logged ${reached.size} frames of ${publisherAgentId}, more frames than the ` +
+                `${owedCount} owed to them`
+            ]
+            : []),
+        ...(droppedFrames > seededDropSequenceNumbers.length
+            ? [
+                `the fault of ${publisherAgentId} dropped ${droppedFrames} frames, and the seed drops ` +
+                `${seededDropSequenceNumbers.length} of the ${admittedFrames} admitted`
             ]
             : [])
     ];

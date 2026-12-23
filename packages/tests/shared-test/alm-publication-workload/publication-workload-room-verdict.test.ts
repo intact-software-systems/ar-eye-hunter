@@ -10,7 +10,7 @@ import {
 import { decodePublicationWorkloadAgentRuns } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/decode-publication-workload-agent-runs.ts';
 import { toPublicationWorkloadRun } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/to-publication-workload-run.ts';
 import { decodeRecord } from '@shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
-import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
+import type { ApiJsonObject, ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 import { toArrivalRow } from './publication-workload-arrival-rows.ts';
 import {
@@ -159,6 +159,12 @@ describe('publication workload room verdict', () => {
         const admission = toAdmissionRow({ agentId: 'agent-3', seq: 1, afterSendMs: 20, outcome: 'not-handled', reason: 'duplicate' });
         const at = toSentAtApiEpochMs(31) - 1_000;
         const layoutRow = (detail: ApiJsonObject) => toDiagnosticRow('agent-3', at, 'formation.layout', detail);
+        const edgesRow = (hopsOfAgent2: ApiJsonValue) =>
+            toDiagnosticRow('agent-3', at, 'formation.changed', {
+                accepted: { identity: LAYOUT_5, overlay: { nextHopsBySessionId: { 'session-agent-2': hopsOfAgent2 } } }
+            });
+        const copy = toArrivalRow({ agentId: 'agent-3', senderId: PUBLISHER_SESSION, seq: 30, sentAtEpochMs: 1, atEpochMs: at });
+        const withoutTypeId = (row: ApiJsonObject): ApiJsonObject => JSON.parse(JSON.stringify(row, (key, value) => key === 'typeId' ? undefined : value));
 
         it.each([
             ['an admission with no time', { ...admission, atEpochMs: null }, 'alm.inbound_diagnostics', 'atEpochMs'],
@@ -168,13 +174,53 @@ describe('publication workload room verdict', () => {
             ['a removal with no time', { ...layoutRow(removal('accepted')), atEpochMs: null }, 'formation.layout', 'atEpochMs'],
             ['a removal of no version', layoutRow({ ...removal('accepted'), identity: {} }), 'formation.layout', 'version'],
             ['a removal of no role and no version', layoutRow({ kind: 'layoutRemoved', identity: {} }), 'formation.layout', 'role, version'],
-            ['a layout event of no kind', layoutRow({ ...removal('accepted'), kind: null }), 'formation.layout', 'kind']
+            ['a layout event of no kind', layoutRow({ ...removal('accepted'), kind: null }), 'formation.layout', 'kind'],
+            ['a layout with an unreadable hop', edgesRow([PUBLISHER_SESSION, null]), 'formation.changed', 'accepted.overlay.nextHopsBySessionId'],
+            ['a layout whose hops are no list', edgesRow(null), 'formation.changed', 'accepted.overlay.nextHopsBySessionId'],
+            ['an inbound message of no type', withoutTypeId(copy), 'messages.rtc.message', 'typeId']
         ])('refuses the evidence where %s cannot be read, and names it', (_, row, topic, fields) => {
             expect(judgeWith(row)).toEqual([
                 expect.stringMatching(
                     new RegExp(`^events\\.jsonl holds a rallar\\.browser\\.${topic} row of agent-3, event \\d+, whose ${fields} cannot be read$`)
                 )
             ]);
+        });
+
+        it('refuses the evidence where a row the page numbered has no topic, and names it', () => {
+            const topicless = JSON.parse(JSON.stringify(admission, (key, value) => key === 'topic' ? undefined : value));
+            expect(judgeWith(topicless)).toEqual([
+                expect.stringMatching(/^events\.jsonl holds a row of agent-3, event \d+, whose topic cannot be read$/)
+            ]);
+        });
+
+        it('refuses the evidence where two pages logged different edges of one layout, whichever came last', () => {
+            const { evidence, ...input } = toVerdictInput(toRelayRun('rtc'));
+            const disagreeing = evidence.eventRows.map((row) =>
+                decodeRecord(row).agentId === 'agent-4'
+                    ? JSON.parse(JSON.stringify(row).replace('"session-agent-3":["session-agent-2"]', '"session-agent-3":["session-publisher"]'))
+                    : row
+            );
+            for (const eventRows of [disagreeing, disagreeing.toReversed()]) {
+                expect(computeFailures({ ...input, evidence: { ...evidence, eventRows } }))
+                    .toEqual(['events.jsonl holds 2 different sets of edges for the layout [2,1,4], which agent-1, agent-2, agent-3, agent-4 logged']);
+            }
+        });
+
+        it('takes edges logged in another order for the same', () => {
+            const reordered = {
+                accepted: {
+                    identity: { groupRevision: 2, presenceRevision: 1, version: 4 },
+                    overlay: {
+                        nextHopsBySessionId: {
+                            'session-agent-4': [PUBLISHER_SESSION],
+                            'session-agent-3': ['session-agent-2'],
+                            'session-agent-2': ['session-agent-3', PUBLISHER_SESSION],
+                            [PUBLISHER_SESSION]: ['session-agent-4', 'session-agent-2']
+                        }
+                    }
+                }
+            };
+            expect(judgeWith(toDiagnosticRow('agent-3', at, 'formation.changed', reordered))).toEqual([]);
         });
 
         it.each([
