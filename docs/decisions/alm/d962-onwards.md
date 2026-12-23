@@ -8142,7 +8142,7 @@ Card G, a dead tab's message, asked on its own after the six:
   measures such a player from zero.
 - Code and tests: `startPreparedArenaMatch` in `packages/ar-eye-hunter/arena-rematch.ts`,
   `setAwaitedMatchBaseline` in `packages/ar-eye-hunter/arena-match.ts` and its call in
-  `upsertPlayerPose`; `apps/ar-eye-hunter-v1/src/game/scene/arena-recent-totals.ts` and
+  `upsertPlayerPose`; `apps/ar-eye-hunter-v1/src/game/scene/arena-recent-totals-recorder.ts` and
   `publishLocalPose` in `arena-scene-step.ts` beside it;
   `packages/tests/ar-eye-hunter-v1/arena-rematch.test.ts` and `arena-frame-publication.test.ts`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,

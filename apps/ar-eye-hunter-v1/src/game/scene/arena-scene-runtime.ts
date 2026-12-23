@@ -35,7 +35,7 @@ import {
     type MobileControlSettings
 } from '../mobile-input.ts';
 import { ArenaModelView } from './arena-model-view.ts';
-import { ArenaRecentTotalsRecorder } from './arena-recent-totals.ts';
+import { ArenaRecentTotalsRecorder } from './arena-recent-totals-recorder.ts';
 import type {
     ArenaSceneClock,
     BabylonArenaProps,
