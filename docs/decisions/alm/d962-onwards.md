@@ -4091,7 +4091,7 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 ### D1137
 
 - Date: 2026-12-22 (the first answer 2026-12-21)
-- Status: In force
+- Status: In force; amended by D1149
 - Other entries: D1140 (its `generationVersion` is the number this entry orders by), D1136 (part
   (a)), D1132 (the live delivery slice that found the misorder).
 - Question, asked in eight parts: which of two connections of one session is the newer one? `main`
@@ -4198,10 +4198,12 @@ The question and its options, word for word as put to the maintainer on 2026-12-
     newer: the route answers `409` before the upgrade and enqueues the older generation's disconnect,
     and a socket that reaches registration anyway is closed as `connection-replaced`. The process
     compares only with a connection it has open, so if the newer one has already closed, the older
-    socket opens although the session row names the newer, disconnected one. On two processes nothing
+    socket opens although the session row names the newer, disconnected one. (Since then that connect
+    is refused with `409` too: D1149.) On two processes nothing
     closes the older socket: both stay open, and the session row names the later. The older socket
     still receives messages addressed to the principal, 2 of 2 runs (measured 2026-12-22 on two
-    instances with PostgreSQL, not published). `plans/backlog.md` holds the later fix. A tab whose
+    instances with PostgreSQL, not published). `plans/backlog.md` holds the later fix. (Since then the
+    process of the older socket closes it: D1149.) A tab whose
     first connect is refused stops there; a tab refused at a reconnect asks for a new ticket once and
     takes the connection. Neither goes on in a loop. Stated in `docs/rallar-alm-limits.md`, as is the
     reused request id.
@@ -5238,6 +5240,69 @@ The question and its options, word for word as put to the maintainer:
   and `apps/api-v1/test/db/api-v1-query-planning.test.ts`.
 - Source: [PostgreSQL reproduction and recovery in #1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194#issuecomment-7863702654)
   and the maintainer's decision on [PR #1201](https://github.com/intact-software-systems/ar-eye-hunter/pull/1201).
+
+### D1149
+
+- Date: 2026-12-22
+- Status: In force
+- Other entries: amends D1137 (two of its stated consequences, the last addition below); D1132 (the
+  lease the handover relies on when no release arrives); D1153 (the general rule for a NOTIFY that
+  writes no row).
+- Question: as the coordinating session showed it on a question card: "#1229's ownership view needs a
+  notice between API processes when a session reconnects on another process. May it be a PostgreSQL
+  NOTIFY issued from the WebSocket connect path after the connect's AppInbox commit, and from the
+  predecessor when it has closed its socket? It writes no row: NOTIFY inserts, updates and deletes
+  nothing, and check:direct-writes does not see it. I still ask because it is a database statement on
+  an incoming path outside AppInbox and the rule says "database write on an incoming path". Measured
+  on PostgreSQL 16 with three API processes, 25 superseding reconnects per run. Two existing NOTIFYs
+  on incoming paths (the RTC signal relay and the live publication) are recorded nowhere; that they
+  exist is not offered as a reason."
+- Options, word for word, in the order shown:
+  - "NOTIFY only (Recommended)": "2 statements per superseding reconnect, no transaction, no row. Old
+    socket closed at median 2-3 ms, release received at median 3-4 ms (max 6-20). A lost notice is
+    covered by re-publishing the claim until answered and by the lease lapse; lost or reordered
+    notices not yet tested."
+  - "Outbox rows in AppInbox": "Claim row in the connect's AppInbox transaction, release row in the
+    disconnect mutation. 7-8 statements; closed at median 6-7 ms, release at median 45-47 ms (max
+    55-64). It still ends in a NOTIFY for the cross-process leg, as WS outbox rows do today."
+  - "Neither now": "Wait for the later slice that builds server-to-server links. The view, and the
+    stale-socket and simultaneous-reconnect proofs it turns green, wait with it."
+- Decision: the maintainer, 2026-12-22: "NOTIFY only (Recommended)". It covers the claim and release
+  notices only. Worded by the coordinating session, not said by the maintainer: lost and reordered
+  notices are tested before the view is called done.
+- Reason, as the chosen option gives it: the option's own text above.
+- Added by the implementing session, not said by the maintainer and not asked of him:
+  - The claim goes to every other process that holds a record of the session, not only to the direct
+    predecessor the question speaks of. A model of three processes showed two owners otherwise: the
+    direct predecessor can close, or never open its socket, while an older one is still open elsewhere.
+  - A claim says whether its own connection is open. An older socket is closed as `connection-replaced`,
+    after which a browser stays away, only for a newer one that is counted open; otherwise with `1012`
+    `replacement-not-open`, after which it reconnects. A claim counts its connection open while its socket
+    is. The session row counts one open from its commit, and one of a dead process until its lease lapses:
+    then both tabs of a session can end up disconnected, stated in `docs/rallar-alm-limits.md`.
+  - Where no notice arrives, reads end the handover and nothing is written: the claimant stops awaiting
+    a connection whose holder record is gone, and every 15 s each process closes a socket whose session
+    row names a newer WebSocket connection. The lease stays the bound for a killed or frozen process
+    (D1132).
+  - Two consequences stated in D1137 no longer hold. On two processes the older socket of a session is
+    closed, as above. And an older connect whose socket is late is refused with `409` wherever its
+    process knows of the newer connection, not only while that one is open there. A process knows of
+    one it stored itself, one whose claim it heard, and one it read at its comparison with the database
+    every 15 s. It remembers the newest number for 120 s after it stored it, last held or claimed for
+    it, or last heard or read of it, and refuses a connect that began longer ago. So where the newer connection has
+    already closed, the older socket no longer opens. A browser's first connect that is refused is not
+    retried, and the session then has no connected tab until an application connects again; a refused
+    reconnect asks for a new ticket and connects. Stated in `docs/rallar-alm-limits.md`.
+- Code and tests: `packages/shared-server/rallar-system/websocket/session-route/`,
+  `packages/shared-server/rallar-system/client-state/connection-holder/`,
+  `apps/api-v1/src/composition/create-api-v1-session-route-handover.ts`,
+  `apps/api-v1/src/db/create-postgres-session-route-notice-transport.ts`,
+  `apps/api-v1/src/routes/ws-routes.ts`;
+  `packages/tests/shared-server/rallar-system/websocket/session-route/`,
+  `packages/tests/shared-server/integration/postgres/ws-session-holder-records.test.ts`,
+  `packages/shared-test/black-box-runner/cluster-proofs/session-ownership/`.
+- Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
+  relayed by it; #1229.
 
 ### D1116
 
@@ -7586,6 +7651,98 @@ option texts were the drafted options with their costs. The shortened wording sh
   maintainer in person, 2026-12-23, by a question card of the coordinating session, relayed by it, for
   the second; #1264.
 
+### D1229
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: follows from D1212, whose rules refuse the plan this entry is about.
+- Question, by the maintainer's question card, word for word: "Relic Hunters: what should the game do
+  for a hunter who chooses nothing in a round? Today the page sends the hunter's last plan again. If
+  that was a move, the room is now the one they stand in, so the move is refused every time (3 of 3
+  browser runs, 8,160 of 8,160 simulated rounds). Nobody is told: the page says "Waiting on your
+  plan", and the whole party waits until someone presses Resolve. The same happens on main today. An
+  untouched steal can also block the round when nobody is left in the room (158 of 494 simulated)."
+- Options: "Search instead (Recommended)": "Each new round starts from "search", which is always
+  allowed and already is the plan of a hunter who never touches anything. A choice made in the round
+  but not sent stays, and becomes "search" only if it is no longer possible. Page only, own small
+  pull request after #1264."; "Send nothing, tell them": "The hunter is told the choice is no longer
+  possible. The party still waits for them."; "Move to the first room": "The hunter walks to the
+  first possible room, which they did not choose."
+- Decision: "Search instead (Recommended)".
+- As built, `computeRelicGameViewModel` (`apps/relic-hunters-v1/src/game/game-view-model.ts`) names
+  one `selectedAction`: the draft while it is possible, otherwise a search. The page shows that action
+  as selected and sends that action, by hand or at the round's end. Its move and steal targets are the
+  ones the hunter is offered.
+- As built, a choice ends with the round its plan was sent for (`use-relic-turn.ts`), whatever the
+  answer: accepted, refused, failed or none. The ruling keeps only a choice that was not sent. The
+  answer cannot decide it: over the live connection a refusal comes later, as an event, and a refused
+  second copy says nothing about the first, which may have counted. Within the round the choice stays.
+- As built, a choice made after a plan that went out but is not locked is a new, unsent choice and
+  stays for the next round. A choice made while the plan is locked does not. A lock the page sees also
+  ends a choice when another tab on the same session sent the plan, or, in a tournament, another
+  session of the same hunter. Elsewhere another session is another hunter.
+- As built, pressing an action that is not possible here, such as "Escape" away from the exit, changes
+  nothing: the earlier choice stays selected, and the button says why it is not possible.
+- Kept: pressing "Move" selects the room picked on the map when it can be reached, otherwise the first
+  room; pressing "Steal" selects the first hunter. It is visible at once and open to change.
+- Measured by a script outside the repository: 500 seeded games of three hunters, played through the
+  real rules, with each hunter's plan sent by the page's own `useRelicTurn`. Hunters choosing in half
+  of the rounds: automatic plans refused 3,622 before and 0 after, plans that could not be sent 158
+  and 0, rounds left waiting 2,764 of 4,974 and 0 of 4,961. Choosing in the first round only: 4,538
+  and 0 refused, 3,032 of 4,970 and 0 of 4,970 rounds waiting.
+- Source: the maintainer in person, 2026-12-23, by a question card of the coordinating session,
+  relayed by it.
+
+### D1234
+
+- Date: 2026-12-23
+- Status: In force
+- Question: AR Eye Hunter refused a match start that was judged more than 5 s after the host's click,
+  and said nothing. How should a start that has to wait be judged, and what does the host see?
+- Facts, found by reading and by tests on `68127ebd`: a start can wait twice. A new director first asks
+  its players for the room's arena, up to 5 s (D1116 Q9): with one silent player and timers 100 ms late
+  the start was judged after 5,100 ms and refused. In a scheduled room the page then makes two server
+  calls, bounded by 10 s together: at 2.6 s each the start was refused, while the server had already
+  started the session and closed standby. A second click then started the match, with no second session
+  start.
+- Facts, what only the age stopped: a page that slept 180 s inside either wait woke as the director of the
+  same epoch and, without the age check, started the match. Leaving the room, becoming a spectator and a
+  new director epoch were stopped by the other fences. A player who left during the wait was stopped by
+  nothing before either; a match has no minimum number of players and stays open to later ones.
+- Facts, two quick clicks: they started one match but sent two session starts, and the server's refusal
+  of the second was shown as an error.
+- Decision: the age check goes, and the fences stay: the same room, the same connection, still the
+  director in the same epoch, no match in the arena. From the click until the match runs or the start is
+  refused the page shows "Starting…" with the start buttons off. A refusal shows a plain text, and the
+  buttons come back.
+- As built, a start older than 30 s is refused as "The match did not start in time. Start it again.": twice
+  the 15 s that the two waits can take on a page that is awake. The age is read from the device's clock, so
+  a clock put forward by 30 s reads as a page that slept, and the text is true for both. The age is read
+  before the server is asked, and again before the session start is sent, so a page that slept before the
+  session start was sent starts no session. The age stays on the device's wall clock: a clock on elapsed
+  time may stand still while a machine sleeps, and the match clock of D1207 must not take its place.
+- As built, there is no cancel button. An awake page waits 15 s at most: the wait for the players runs on
+  elapsed time, which a device clock set back does not lengthen, and the two server calls have 10 s
+  together. A guest host's reads of this browser's credential store are outside those 10 s. The length
+  cannot be changed meanwhile because the buttons are off.
+- As built, what ends a waiting start: a hidden tab, because the page's suspension ends its connection; and
+  New Arena, Quick Join and leaving the room. None of them takes back a session start already sent: the
+  server's session is started then, and the next click starts the match without a second one. After a
+  hidden tab the page connects again and the text says "Start it again." as soon as its buttons are on.
+- As built, the start buttons are off while the page is not connected.
+- As built, a final refusal of the session start by the server is shown in the server's words where it sends
+  them, otherwise as "the server refused it"; any other failure is "the server did not confirm it". Relic
+  Hunters shows what it showed before.
+- The schedule cannot change once the lobby is open, and a session start that names another revision than
+  the server's is refused.
+- As built, the host can start alone, as before, also when the other players left during the wait. The other
+  players see nothing until the match runs. The arena has no team setting that could change meanwhile.
+- As built, `useArenaMatchStartState` owns the state, and refusals are values with a reason. The scheduled
+  session's own refusal moved from the page's error line to the match panel. The status strip shows
+  "Starting…" too, and with the Ops drawer closed the refusal shows among the squad notices, where a click dismisses it. On a narrow or
+  touch screen the strip hides the match for players, as before, and "Starting…" is under Stats and in Ops.
+- Source: the coordinating session, 2026-12-23, under the maintainer's delegation.
+
 ### D1129
 
 - Date: 2026-12-20
@@ -8093,6 +8250,10 @@ option texts were the drafted options with their costs. The shortened wording sh
     second job with no new row or column.
   - A healthy old server confirms at once, measured usable in 65 to 71 ms. If the old server froze or died, the only
     proof is its lease running out. How often a server freezes or dies is not measured.
+- Added on 2026-12-23 by the implementing session, not said by the maintainer: the second question did not state that
+  live messages reach the new connection without any wait today, and that it is holding them back that would make
+  them wait. What each costs is measured since (`plans/active/live-delivery.md`, slice 1, "What dropping while
+  uncertain would cost"). Dropping is not built until the maintainer has weighed that; the ruling stands as given.
 - Code and tests: none. `plans/active/live-delivery.md`.
 - Source: the maintainer in person, 2026-12-21, by question cards of the coordinating session, relayed by it; #1219.
 
@@ -9705,8 +9866,9 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Limits of that table. The last row forces the worst moment; how often it happens in play was not measured since
   #1263. 43 more forced returns, in five other forms or on 60f75fa74 (#1263 itself), lost no input. Left out: a first
   batch of four and one later run, in which the probe did not reliably bring the server back in time. Three of the
-  five lost their input, and in two of those the page made no further attempt in 90 s. That was not explained; when
-  the first new socket was refused on purpose, the page tried again after about 0.6 s in 8 of 8 runs. An experimental
+  five lost their input. In two of those the page opened two sockets and lost both, most likely the separate fault of
+  D1283; their screens were not recorded. When the first new socket was refused on purpose, the page tried again after
+  about 0.6 s in 8 of 8 runs. An experimental
   form of the browser case, which ended the clock just after a drawn frame, was red without the fix in 1 of 4 runs on
   85f034545, for the director; it was not kept, because it did not fail each time.
 - What guards it: the unit test, in which a send connects before `start`; without the fix it fails on 85f034545, the
@@ -9913,6 +10075,37 @@ option texts were the drafted options with their costs. The shortened wording sh
   `tests/playwright/ar-eye-hunter/disconnected-tab.spec.ts`.
 - Source: the maintainer's answers of 2026-12-22 to two question cards of the coordinating session,
   relayed by it.
+
+### D1283
+
+- Date: 2026-12-23
+- Status: In force; decided by the orchestrating session under the maintainer's delegation; the maintainer can change it
+- Other entries: D1158 (the notice of a real second tab; stands), D1213 (two of its runs most likely met this fault).
+- Question, worded by the implementing session: a page whose connection drops asks for a ticket to connect again. If its
+  server clock ends meanwhile, the page closes that client and starts a new connection, which comes up. The old ticket
+  then arrives, and the closed client opened a socket with it. The server keeps one connection per session and closed
+  the good one as replaced, so the page said that the game was open in another tab, with one tab open, and by D1158 did
+  not try again. Where shall this end?
+- Decision: `close()` ends a connect that still waits for its ticket. The late ticket opens no socket, and does not touch
+  the URL or the request identity of a connect that followed.
+- Rejected: cancelling the ticket request. While the ticket circuit breaker is half-open it counts a cancelled request as
+  a failure, which would hold up the new connection's ticket. The request therefore still runs on, and one that hangs
+  until its timeout counts as a failure, as before.
+- Evidence, in Chromium with software rendering on a local machine. The old ticket was held back until after the new
+  socket had opened, and the clock was ended by a skip of the page's monotonic time:
+
+  | Game, base 2f1898ada                           | Without the change | With it                                   |
+  | ---------------------------------------------- | ------------------ | ----------------------------------------- |
+  | AR Eye, two runs each as director and as guest | 0 of 4 returned    | 4 of 4 returned, with six lanes and input |
+  | Relic, as Keeper and as hunter                 | 0 of 5 returned    | 4 of 4 returned and played the round      |
+
+  Every page that did not return showed the notice of another tab. The existing browser cases with a real second tab pass
+  in both games with the change. How often this happens in play was not measured. The scripts that force it stood in a
+  scratch tree and are not in the repository; the unit tests guard the rule.
+- Code and tests: `packages/shared/websocket/json-web-socket-client.ts`;
+  `packages/tests/shared/websocket/json-web-socket-client.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-client-reconnect.test.ts`.
+- Source: the orchestrating session's message of 2026-12-23, which also gave the id.
 
 ### D1171
 

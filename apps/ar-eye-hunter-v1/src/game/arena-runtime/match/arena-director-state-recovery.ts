@@ -11,6 +11,7 @@ import { offerArenaDirectorState, readArenaOtherPlayers } from './offer-arena-di
 
 export namespace ArenaDirectorStateRecovery {
     export interface Input {
+        /** Elapsed time: a device clock set back must not hold the room's intents longer (D1234). */
         readonly timers: Timers;
         readonly answers: ArenaDirectorOfferAnswers;
     }
