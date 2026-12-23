@@ -684,7 +684,7 @@ describe('WebRtcConnectionService peer and lane lifecycle', () => {
         native.setConnected();
         const channel = native.channels[0];
         channel.open();
-        channel.close();
+        await channel.close();
         creationAllowed = false;
         expect(fixture.service.peerIdsWithNoReconnectableLanes()).toEqual([]);
         fixture.service.ensurePeerConnectionStarted('z-peer', true);
@@ -729,7 +729,7 @@ describe('WebRtcConnectionService peer and lane lifecycle', () => {
         expect(staleNative.channels).toHaveLength(2);
     });
 
-    it('separates known, active, reconciled and ready lanes with reliable and realtime configuration', () => {
+    it('separates known, active, reconciled and ready lanes with reliable and realtime configuration', async () => {
         const fixture = createFixture({
             ...createInput(),
             dataChannelLanes: [{
@@ -748,7 +748,7 @@ describe('WebRtcConnectionService peer and lane lifecycle', () => {
         expect(fixture.service.activePeerIds()).toEqual(['z-peer']);
         expect(fixture.service.readyPeerIdsForLane()).toEqual([]);
         native.channels[0].open();
-        native.channels[1].close();
+        await native.channels[1].close();
         expect(fixture.service.readyPeerIdsForLane()).toEqual(['z-peer']);
         expect(fixture.service.readyPeerIdsForLane('realtime')).toEqual([]);
         expect(fixture.service.peerIdsWithNoReconnectableLanes()).toEqual([]);
