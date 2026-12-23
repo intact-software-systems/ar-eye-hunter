@@ -4,18 +4,23 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+    applyRelicCommand,
     createRelicGame,
+    RELIC_PROTOCOL_VERSION,
     toPublicRelicSnapshot,
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { RelicLobby } from '../../../apps/relic-hunters-v1/src/game/hud/relic-lobby.tsx';
+import { RelicRoundPlan } from '../../../apps/relic-hunters-v1/src/game/hud/relic-plan.tsx';
 import { RelicRematchControls } from '../../../apps/relic-hunters-v1/src/game/hud/relic-rematch-controls.tsx';
 import type { RelicHuntersRuntime } from '../../../apps/relic-hunters-v1/src/game/relic-hunters-runtime.ts';
 import { createRelicRematchDraft } from '../../../apps/relic-hunters-v1/src/game/runtime/relic-command-draft.ts';
 import type { RelicPreferences } from '../../../apps/relic-hunters-v1/src/game/use-relic-preferences.ts';
+import { useRelicTurn } from '../../../apps/relic-hunters-v1/src/game/use-relic-turn.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import { compareTestDeadline } from '../shared-web/compare-test-deadline.ts';
+import { requireRelicCommandApplied } from './require-relic-command-applied.ts';
 
 vi.mock('@shared-react/room-moderation-panel.tsx', () => ({ RoomModerationPanel: () => null }));
 vi.mock('../../../apps/relic-hunters-v1/src/game/hud/relic-room-hosting.tsx', () => ({ RelicRoomHosting: () => null }));
@@ -85,6 +90,18 @@ describe('Relic controls judged by server time', () => {
         expect(container.textContent).not.toContain('Bob: waiting');
     });
 
+    it('offers to resolve the round only once the server is certain to accept it', async () => {
+        const deadlineEpochMs = 1_000 + createPlanningSnapshot().roundTimeLimitMs;
+        const possiblyOver = { ...serverTime(deadlineEpochMs + 50), compareDeadline: () => 'overlaps' as const };
+
+        await render(createElement(RoundPlan, { serverClock: possiblyOver }));
+        expect(findButton('Submit Plan ↵').disabled).toBe(false);
+        expect(container.textContent).not.toContain('Resolve Timed-Out Round');
+        await render(createElement(RoundPlan, { serverClock: serverTime(deadlineEpochMs) }));
+        await act(async () => vi.advanceTimersByTime(250));
+        expect(container.textContent).toContain('Resolve Timed-Out Round');
+    });
+
     it('drafts a rematch consent from the server-judged lease, and none while the page holds no server time', () => {
         const input = {
             snapshot: createSnapshot('finished'),
@@ -97,6 +114,24 @@ describe('Relic controls judged by server time', () => {
         expect(createRelicRematchDraft({ ...input, serverClock: NO_SERVER_TIME })).toBeUndefined();
     });
 });
+
+function RoundPlan({ serverClock }: Pick<RelicHuntersRuntime.Connection, 'serverClock'>) {
+    const game = { ...createConnection('planning', serverClock), snapshot: createPlanningSnapshot(), submitAction: async () => undefined };
+    return createElement(RelicRoundPlan, { game, turn: useRelicTurn(game, createPreferences(), []), lang: 'en' });
+}
+
+/** Alice and Bob plan a round that began at 1 s of server time. */
+function createPlanningSnapshot(): RelicPublicSnapshot {
+    const commands = [['alice', 'join-expedition'], ['bob', 'join-expedition'], ['alice', 'start-expedition']] as const;
+    const planning = commands.reduce((state, [senderId, kind]) =>
+        requireRelicCommandApplied(applyRelicCommand(state, {
+            protocolVersion: RELIC_PROTOCOL_VERSION,
+            gameId: 'room-1',
+            username: senderId,
+            kind
+        }, { senderId, now: 1_000, presentPlayerIds: ['alice', 'bob'] })).state, createRelicGame('room-1', 'room-1', 1));
+    return toPublicRelicSnapshot(planning);
+}
 
 async function render(element: ReactElement): Promise<void> {
     await act(async () => root.render(element));

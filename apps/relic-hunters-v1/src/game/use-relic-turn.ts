@@ -20,7 +20,7 @@ import {
 } from './game-view-model.ts';
 import { isRelicInputTarget } from './is-relic-input-target.ts';
 import type { RelicHuntersRuntime } from './relic-hunters-runtime.ts';
-import { readRelicRoundClock } from './runtime/read-relic-round-clock.ts';
+import { readRelicRoundClock, type RelicRoundClock } from './runtime/read-relic-round-clock.ts';
 import { deriveSceneObjective, type SceneObjective } from './scene/objectives.ts';
 import { playActionSound, playUiSound } from './sound.ts';
 import type { RelicPreferences } from './use-relic-preferences.ts';
@@ -49,6 +49,8 @@ export interface RelicTurn {
     readonly sceneObjective: SceneObjective;
     readonly actions: RelicTurnActions;
     readonly timeRemainingMs: number | null;
+    /** The server is certain to accept that the round's time is over. */
+    readonly isRoundOver: boolean;
     readonly planning: boolean;
     readonly reviewing: boolean;
 }
@@ -67,7 +69,7 @@ export function useRelicTurn(
         revealedEvents
     });
     const actions = useRelicTurnActions({ game, selection, viewModel, enableAmbient: preferences.enableAmbient });
-    const timeRemainingMs = useRelicRoundClock(game, viewModel.turnStatus.canSubmit, actions.submit);
+    const roundClock = useRelicRoundClock(game, viewModel.turnStatus.canSubmit, actions.submit);
     useRelicTurnKeyboard({
         phase: game.snapshot?.phase,
         actions,
@@ -79,7 +81,8 @@ export function useRelicTurn(
         selection,
         viewModel,
         actions,
-        timeRemainingMs,
+        timeRemainingMs: roundClock.remainingMs,
+        isRoundOver: roundClock.isOver,
         sceneObjective: deriveSceneObjective({
             snapshot: game.snapshot,
             localPlayerId: game.participation === 'player' ? game.playerId : undefined,
@@ -228,13 +231,15 @@ function useRelicRoundClock(
     { snapshot, serverClock }: Pick<RelicHuntersRuntime.Connection, 'snapshot' | 'serverClock'>,
     canSubmit: boolean,
     submit: () => Promise<void>
-): number | null {
-    const [remaining, setRemaining] = useState<number | null>(null);
+): RelicRoundClock {
+    const [remainingMs, setRemainingMs] = useState<number | null>(null);
+    const [isOver, setIsOver] = useState(false);
     const submitted = useRef<string | undefined>(undefined);
     const tick = useEffectEvent(() => {
-        const { remainingMs, isOver } = readRelicRoundClock(snapshot, serverClock);
-        setRemaining(remainingMs);
-        if (!snapshot || !isOver) {
+        const clock = readRelicRoundClock(snapshot, serverClock);
+        setRemainingMs(clock.remainingMs);
+        setIsOver(clock.isOver);
+        if (!snapshot || !clock.isOver) {
             return;
         }
         const key = `${toRelicRoundTrackKey(snapshot)}:${snapshot.round}`;
@@ -255,7 +260,7 @@ function useRelicRoundClock(
         snapshot?.roundTimeLimitMs,
         snapshot?.round
     ]);
-    return remaining;
+    return { remainingMs, isOver };
 }
 
 interface RelicTurnKeyboardInput {
