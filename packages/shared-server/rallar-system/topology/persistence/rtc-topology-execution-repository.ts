@@ -9,7 +9,10 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
 import type { RuntimeStateConditionalWrite } from '../../../runtime-state/compute-runtime-state-conditional-write.ts';
-import { RuntimeStateWriteConflictError } from '../../../runtime-state/optimistic-runtime-state-write.ts';
+import {
+    requireConditionalWrite,
+    RuntimeStateWriteConflictError
+} from '../../../runtime-state/optimistic-runtime-state-write.ts';
 import { writeRuntimeStateConditional } from '../../../runtime-state/postgres/write-runtime-state-conditional.ts';
 import type { RuntimeStateOptimisticTransactionalRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
 import { groupStateGroupStorageKey } from '../../group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
@@ -17,9 +20,8 @@ import type { RtcTopologyPersistenceComputed } from '../mutation/compute-rtc-top
 import type { RtcTopologyMutationComputed, RtcTopologyMutationRead } from '../mutation/rtc-topology-mutations.ts';
 import { RTC_TOPOLOGY_REPLAY_RETENTION_MS } from '../replay/consumer/rtc-topology-replay-policy.ts';
 import {
-    RTC_TOPOLOGY_INPUT_FINGERPRINTS_NAMESPACE,
     RtcTopologyInputFingerprintRepository,
-    type RtcTopologyInputFingerprintWrite
+    type StoredRtcTopologyPlanInputs
 } from '../replay/work/rtc-topology-input-fingerprint.ts';
 import { RtcTopologyRepositoryInvariantCorruptionError } from './rtc-topology-errors.ts';
 import {
@@ -62,34 +64,14 @@ export class RtcTopologyExecutionRepository {
             .findSnapshot(groupRef);
     }
 
-    async readTopologyInputFingerprint(groupRef: GroupRef): Promise<string | null> {
+    async readTopologyPlanInputs(groupRef: GroupRef): Promise<StoredRtcTopologyPlanInputs | null> {
         return await new RtcTopologyInputFingerprintRepository(this.runtimeRepository)
-            .findFingerprint(groupRef);
+            .findPlanInputs(groupRef);
     }
 
-    async writeTopologyInputFingerprint(
-        transaction: PSqlSql,
-        computed: RtcTopologyInputFingerprintWrite
-    ): Promise<void> {
-        await transaction`
-            insert into runtime_state_store (store_namespace,
-                                             store_key,
-                                             store_value,
-                                             expire_at_ts,
-                                             updated_ts,
-                                             revision)
-            values (${RTC_TOPOLOGY_INPUT_FINGERPRINTS_NAMESPACE},
-                    ${computed.key},
-                    ${computed.value},
-                    ${computed.expireAtIsoTimestamp},
-                    now(),
-                    0)
-            on conflict (store_namespace, store_key)
-                do update set store_value  = excluded.store_value,
-                              expire_at_ts = excluded.expire_at_ts,
-                              updated_ts   = now(),
-                              revision     = runtime_state_store.revision + 1
-        `;
+    /** Compare-and-set, so a plan that read before another server's layout does not describe that layout. */
+    async writeTopologyInputFingerprint(transaction: PSqlSql, computed: RuntimeStateConditionalWrite): Promise<void> {
+        requireConditionalWrite(await writeRuntimeStateConditional(transaction, computed));
     }
 
     async readTopologyReshapeGate(groupRef: GroupRef): Promise<StoredTopologyReshapeGate | null> {
@@ -102,10 +84,7 @@ export class RtcTopologyExecutionRepository {
 
     /** Compare-and-set on the revision the work read: a row another work wrote since is a conflict. */
     async writeTopologyReshapeGate(transaction: PSqlSql, computed: RuntimeStateConditionalWrite): Promise<void> {
-        const result = await writeRuntimeStateConditional(transaction, computed);
-        if (result.status !== 'applied') {
-            throw new RuntimeStateWriteConflictError();
-        }
+        requireConditionalWrite(await writeRuntimeStateConditional(transaction, computed));
     }
 
     async readTopologyMutation(

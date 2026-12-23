@@ -1,41 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import { GroupMutationAuthorizationError } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
-import type { RtcDeadLinkReportResult } from '@shared-server/rallar-system/topology/dead-link-report/compute-rtc-dead-link-report.ts';
-import { RtcDeadLinkReportInboxService } from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-inbox-service.ts';
-import {
-    decodeStoredRtcDeadLinkReport,
-    RTC_DEAD_LINK_REPORTS_NAMESPACE,
-    type StoredRtcDeadLinkReport
-} from '@shared-server/rallar-system/topology/dead-link-report/stored-rtc-dead-link-report.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
-import type { RtcDeadLinkReportRequest } from '@shared/rtc/rtc-dead-link-report-request.ts';
-import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
+import { readRtcTopologyWorkEntry } from '@shared/queuebox/rtc-topology-work-entry-contract.ts';
 
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../app-inbox/test-support/test-app-inbox-finished-retention.ts';
-import { authSession } from '../../group-state/group-state-test-runtime.ts';
 import {
-    createAuthorityHarness,
-    createResilience,
-    SCOPE,
-    type AuthorityHarness
-} from '../../group-state/inbox/group-state-inbox-test-runtime.ts';
-import {
-    createLayout,
-    createReportRepository,
-    seedDeadLinkRoom,
-    seedLayouts,
-    toReportId
-} from './rtc-dead-link-report-test-fixtures.ts';
+    createDeadLinkRoomHarness,
+    DEAD_LINK_ROOM,
+    DEAD_LINK_SESSION_LIFETIME_MS
+} from './dead-link-room-harness.ts';
+import { createLayout, toReportId } from './rtc-dead-link-report-test-fixtures.ts';
 
-const ROOM = { ...SCOPE, groupId: 'dead-link-room' };
-const PLAYERS = [
-    { principalId: 'alice', sessionId: 'alice-session' },
-    { principalId: 'alice', sessionId: 'alice-second-session' },
-    { principalId: 'bob', sessionId: 'bob-session' },
-    { principalId: 'carol', sessionId: 'carol-session' }
-];
-const SESSION_LIFETIME_MS = 3_600_000;
+const ROOM = DEAD_LINK_ROOM;
 /** Bob is everybody's neighbour; Alice's sessions and Carol are nobody else's. */
 const STAR = createLayout(ROOM, 7, [
     ['bob-session', 'alice-session'],
@@ -45,7 +22,7 @@ const STAR = createLayout(ROOM, 7, [
 
 describe('a page\'s report of its own dead link', () => {
     it('is kept for 150 seconds from the server\'s acceptance', async () => {
-        const room = await createRoomHarness([STAR]);
+        const room = await createDeadLinkRoomHarness([STAR]);
 
         await room.report({});
 
@@ -65,7 +42,7 @@ describe('a page\'s report of its own dead link', () => {
     });
 
     it('does not start again when a copy arrives, not even after its end', async () => {
-        const room = await createRoomHarness([STAR]);
+        const room = await createDeadLinkRoomHarness([STAR]);
         await room.report({});
         const [accepted] = await room.readReports();
 
@@ -79,7 +56,7 @@ describe('a page\'s report of its own dead link', () => {
     });
 
     it('is accepted under a new id once a place is free, after it was refused for lack of one', async () => {
-        const room = await createRoomHarness([STAR]);
+        const room = await createDeadLinkRoomHarness([STAR]);
         for (const ordinal of [1, 2, 3]) {
             await room.report({ reporterSessionId: 'alice-second-session', reportId: toReportId(ordinal) });
         }
@@ -96,7 +73,7 @@ describe('a page\'s report of its own dead link', () => {
     });
 
     it('is accepted again under a new id when the link is still dead at its end, and a late copy of the first changes nothing', async () => {
-        const room = await createRoomHarness([STAR]);
+        const room = await createDeadLinkRoomHarness([STAR]);
         await room.report({ reportId: toReportId(1) });
 
         room.clock.nowEpochMs += 150_000;
@@ -111,7 +88,7 @@ describe('a page\'s report of its own dead link', () => {
     });
 
     it('may be repeated after the session was renewed', async () => {
-        const room = await createRoomHarness([STAR]);
+        const room = await createDeadLinkRoomHarness([STAR]);
         await room.report({});
         const [accepted] = await room.readReports();
 
@@ -122,15 +99,15 @@ describe('a page\'s report of its own dead link', () => {
     });
 
     it('is refused before it is queued when its session has expired', async () => {
-        const room = await createRoomHarness([STAR]);
-        room.clock.nowEpochMs += SESSION_LIFETIME_MS;
+        const room = await createDeadLinkRoomHarness([STAR]);
+        room.clock.nowEpochMs += DEAD_LINK_SESSION_LIFETIME_MS;
 
         await expect(room.report({})).rejects.toBeInstanceOf(GroupMutationAuthorizationError);
         expect(await room.harness.queueEntries()).toEqual([]);
     });
 
     it('is refused before it is queued when another session sends it, and stays free for the real reporter', async () => {
-        const room = await createRoomHarness([STAR]);
+        const room = await createDeadLinkRoomHarness([STAR]);
 
         await expect(room.report({ alSenderId: 'bob-session' })).rejects.toBeInstanceOf(GroupMutationAuthorizationError);
         expect(await room.harness.queueEntries()).toEqual([]);
@@ -141,7 +118,7 @@ describe('a page\'s report of its own dead link', () => {
 
     it('is refused when the reported session is not live in the room', async () => {
         const gone = createLayout(ROOM, 7, [['alice-session', 'gone-session']]);
-        const room = await createRoomHarness([gone]);
+        const room = await createDeadLinkRoomHarness([gone]);
 
         await room.report({ reportedSessionId: 'gone-session' });
 
@@ -150,7 +127,7 @@ describe('a page\'s report of its own dead link', () => {
     });
 
     it('is refused when no layout makes the two neighbours', async () => {
-        const room = await createRoomHarness([STAR]);
+        const room = await createDeadLinkRoomHarness([STAR]);
 
         await room.report({ reportedSessionId: 'carol-session' });
 
@@ -159,7 +136,7 @@ describe('a page\'s report of its own dead link', () => {
     });
 
     it('is accepted when only the layout just before the stored one makes the two neighbours', async () => {
-        const room = await createRoomHarness([STAR, withoutLinkOfAlice(8)]);
+        const room = await createDeadLinkRoomHarness([STAR, withoutLinkOfAlice(8)]);
 
         await room.report({});
 
@@ -167,7 +144,7 @@ describe('a page\'s report of its own dead link', () => {
     });
 
     it('is refused when only an older layout makes the two neighbours', async () => {
-        const room = await createRoomHarness([STAR, withoutLinkOfAlice(8), withoutLinkOfAlice(9)]);
+        const room = await createDeadLinkRoomHarness([STAR, withoutLinkOfAlice(8), withoutLinkOfAlice(9)]);
 
         await room.report({});
 
@@ -178,7 +155,7 @@ describe('a page\'s report of its own dead link', () => {
 
 describe('the three places a user has in a room', () => {
     it('are shared by all sessions of the user, and a fourth report replaces none', async () => {
-        const room = await createRoomHarness([STAR]);
+        const room = await createDeadLinkRoomHarness([STAR]);
         await room.report({ reportId: toReportId(1) });
         await room.report({ reportId: toReportId(2) });
         await room.report({ reporterSessionId: 'alice-second-session' });
@@ -192,7 +169,7 @@ describe('the three places a user has in a room', () => {
     });
 
     it('are not another user\'s', async () => {
-        const room = await createRoomHarness([STAR]);
+        const room = await createDeadLinkRoomHarness([STAR]);
         for (const ordinal of [1, 2, 3]) {
             await room.report({ reportId: toReportId(ordinal) });
         }
@@ -204,7 +181,7 @@ describe('the three places a user has in a room', () => {
     });
 
     it('stay taken when the reporting session leaves, and are free again when its reports end', async () => {
-        const room = await createRoomHarness([STAR]);
+        const room = await createDeadLinkRoomHarness([STAR]);
         for (const ordinal of [1, 2, 3]) {
             await room.report({ reportId: toReportId(ordinal) });
         }
@@ -225,7 +202,7 @@ describe('the three places a user has in a room', () => {
     });
 
     it('take a second report of the same link under another id, which leaves the first one\'s end as it was', async () => {
-        const room = await createRoomHarness([STAR]);
+        const room = await createDeadLinkRoomHarness([STAR]);
         await room.report({ reportId: toReportId(1) });
         const [first] = await room.readReports();
 
@@ -239,71 +216,58 @@ describe('the three places a user has in a room', () => {
     });
 });
 
-interface ReportOverrides extends Partial<Omit<RtcDeadLinkReportRequest, 'groupRef'>> {
-    readonly alSenderId?: string;
-}
+describe('the plan work of a dead-link report', () => {
+    it('is queued with the acceptance, once for now and once for the end', async () => {
+        const room = await createDeadLinkRoomHarness([STAR]);
 
-interface RoomHarness {
-    readonly harness: AuthorityHarness;
-    readonly clock: { nowEpochMs: number; };
-    issueSession(principalId: string, session: Readonly<{ sessionId: string; accessToken: string; }>): Promise<void>;
-    /** Alice's first session reports Bob for the first time, but for what the case changes. */
-    report(overrides: ReportOverrides): Promise<void>;
-    readReports(): Promise<readonly StoredRtcDeadLinkReport[]>;
-    readResults(): readonly RtcDeadLinkReportResult[];
-}
+        await room.report({});
 
-async function createRoomHarness(layouts: readonly RallarOverlayTopologySnapshot[]): Promise<RoomHarness> {
-    const clock = { nowEpochMs: Date.now() };
-    const harness = await createAuthorityHarness(['alice', 'bob', 'carol']);
-    harness.runtimeRepository.nowEpochMs = () => clock.nowEpochMs;
-    const issueSession: RoomHarness['issueSession'] = async (principalId, session) => {
-        const issued = authSession({ clientId: principalId, ...session, nowEpochMs: clock.nowEpochMs });
-        await harness.authSessions.putSession({ ...issued, expiresAtEpochMs: clock.nowEpochMs + SESSION_LIFETIME_MS });
-    };
-    for (const { principalId, sessionId } of PLAYERS) {
-        await issueSession(principalId, { sessionId, accessToken: `${sessionId}-token` });
-    }
-    await seedDeadLinkRoom({ groups: harness.repository, groupRef: ROOM, players: PLAYERS, nowEpochMs: clock.nowEpochMs });
-    await seedLayouts(harness.runtimeRepository, layouts);
-    const service = createReportService(harness, clock);
-    return {
-        harness,
-        clock,
-        issueSession,
-        report: async ({ alSenderId, ...overrides }) => {
-            const request = {
-                groupRef: ROOM,
-                reporterSessionId: 'alice-session',
-                reportedSessionId: 'bob-session',
-                reportId: toReportId(1),
-                ...overrides
-            };
-            await service.enqueue({ request, alSenderId: alSenderId ?? request.reporterSessionId, traceId: 'trace-dead-link' });
-            await harness.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createResilience());
-        },
-        readReports: async () => (await harness.runtimeRepository.findAllEntries(RTC_DEAD_LINK_REPORTS_NAMESPACE)).map(decodeStoredRtcDeadLinkReport),
-        readResults: () => harness.results.allEntries().map((entry) => JSON.parse(entry.resource))
-    };
-}
-
-function createReportService(harness: AuthorityHarness, clock: RoomHarness['clock']): RtcDeadLinkReportInboxService {
-    return new RtcDeadLinkReportInboxService({
-        inboxQueueReader: harness.reader,
-        resourceInboxRepository: harness.queue,
-        resourceInboxResultsRepository: harness.results,
-        database: harness.database,
-        groupStateService: harness.groupStateService,
-        reports: createReportRepository(harness.runtimeRepository, harness.repository),
-        nowEpochMs: () => clock.nowEpochMs
-    }, {
-        serviceId: 'rtc-dead-link-report-test',
-        finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS,
-        timing: undefined,
-        options: { nowEpochMs: () => clock.nowEpochMs },
-        wakeOwningQueue: () => undefined
+        const acceptedAtEpochMs = room.clock.nowEpochMs;
+        const endsAtEpochMs = acceptedAtEpochMs + 150_000;
+        const work = room.readPlanWork();
+        expect(work.map((entry) => JSON.parse(readRtcTopologyWorkEntry(entry).payload.resource).data)).toMatchObject([
+            { kind: 'dead-link-report', groupRef: ROOM, notBeforeEpochMs: null, publish: true },
+            { kind: 'dead-link-report', groupRef: ROOM, notBeforeEpochMs: endsAtEpochMs, publish: true }
+        ]);
+        expect(work.map((entry) => entry.dequeueAudit.nextTs?.epochMilliseconds)).toEqual([undefined, endsAtEpochMs]);
+        expect(work.map((entry) => entry.audit.expiryTs.epochMilliseconds)).toEqual([
+            acceptedAtEpochMs + TEST_APP_INBOX_FINISHED_RETENTION_MS,
+            endsAtEpochMs + TEST_APP_INBOX_FINISHED_RETENTION_MS
+        ]);
+        expect(room.countWakes()).toBe(2);
     });
-}
+
+    it('is not queued for a refused report or for a copy', async () => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+
+        await room.report({ reportedSessionId: 'carol-session' });
+        expect(room.readPlanWork()).toEqual([]);
+        expect(room.countWakes()).toBe(1);
+
+        await room.report({});
+        await room.report({});
+        expect(room.readPlanWork()).toHaveLength(2);
+    });
+
+    it('is queued once when the place was lost to another report meanwhile and the report took the next', async () => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+        room.beforeNextTransaction(async () => await room.takePlaceOfAlice(1));
+
+        await room.report({});
+
+        expect((await room.readReports()).map((report) => report.place)).toEqual([1, 2]);
+        expect(room.readPlanWork()).toHaveLength(2);
+    });
+
+    it('is queued apart for two reports that one session makes in the same millisecond', async () => {
+        const room = await createDeadLinkRoomHarness([STAR]);
+
+        await room.report({ reportId: toReportId(1) });
+        await room.report({ reportId: toReportId(2) });
+
+        expect(new Set(room.readPlanWork().map((entry) => entry.key.resourceId)).size).toBe(4);
+    });
+});
 
 function withoutLinkOfAlice(version: number): RallarOverlayTopologySnapshot {
     return createLayout(ROOM, version, [

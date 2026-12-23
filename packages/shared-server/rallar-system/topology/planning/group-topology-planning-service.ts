@@ -26,6 +26,10 @@ import {
     requireFrozenTopology,
     validateComputedGroupTopology
 } from './compute-group-topology-from-authority.ts';
+import {
+    resolveDeadLinkReportsInForce,
+    type TimedRtcDeadLinkReport
+} from './dead-link/resolve-dead-link-reports-in-force.ts';
 import type {
     GroupTopologyPlanningAuthority,
     ReadGroupTopologyPlanningAuthorityInput
@@ -64,6 +68,8 @@ export namespace GroupTopologyPlanningService {
         readonly readRttMeasurements: (
             group: GroupSnapshot
         ) => readonly RttMeasurementInfo[] | Promise<readonly RttMeasurementInfo[]>;
+        /** The rows of the room's dead-link reports, ended ones included. */
+        readonly readDeadLinkReports: (groupRef: GroupRef) => Promise<readonly TimedRtcDeadLinkReport[]>;
         readonly topologyMode: 'local' | 'persistent';
         /**
          * The stored lifecycle-policy read, for the stage-keyed planning gate
@@ -147,11 +153,14 @@ export class GroupTopologyPlanningService {
         if (group === undefined) {
             return null;
         }
-        const [config, rttMeasurements, lifecyclePolicy] = await Promise.all([
+        const [config, rttMeasurements, lifecyclePolicy, deadLinkReports] = await Promise.all([
             this.dependencies.queryService.readResolvedTopologyConfig(group.group, input.requestOptions),
             this.dependencies.readRttMeasurements(group),
-            this.readTopologyLifecyclePolicy(group)
+            this.readTopologyLifecyclePolicy(group),
+            this.dependencies.readDeadLinkReports(group.group)
         ]);
+        const replanning = toGroupTopologyReplanningRead(lifecyclePolicy);
+        const nowEpochMs = this.dependencies.topologyService.readNowEpochMs();
         return {
             group,
             config,
@@ -161,11 +170,11 @@ export class GroupTopologyPlanningService {
                 rttReportingDegreeLimit: this.dependencies.serverDefaults?.rttReportingDegreeLimit
             }),
             rttMeasurements,
-            deadLinkReports: [],
+            deadLinkReports: resolveDeadLinkReportsInForce({ reports: deadLinkReports, group, replanning, nowEpochMs }),
             rttReplanMinimumLayoutAgeMs: this.dependencies.topologyService.readRttReplanMinimumLayoutAgeMs(),
-            replanning: toGroupTopologyReplanningRead(lifecyclePolicy),
+            replanning,
             reshapeBounds: toTopologyReshapeBounds(lifecyclePolicy),
-            nowEpochMs: this.dependencies.topologyService.readNowEpochMs()
+            nowEpochMs
         };
     }
 

@@ -16,7 +16,8 @@ import type { RuntimeStateEntry } from '../../../runtime-state/runtime-state-rep
 import {
     decodeGroupStateChildStorageKeyValues,
     groupStateChildStorageKey,
-    groupStateChildStorageKeySuffix
+    groupStateChildStorageKeySuffix,
+    groupStateGroupStorageKey
 } from '../../group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import { RtcTopologyRepositoryInvariantCorruptionError } from '../persistence/rtc-topology-errors.ts';
 import type { RtcDeadLinkReport } from '../planning/dead-link/rtc-dead-link-report.ts';
@@ -40,6 +41,11 @@ const STORED_REPORT_KEYS = [
     'acceptedAtEpochMs',
     'endsAtEpochMs'
 ] as const satisfies readonly (keyof StoredRtcDeadLinkReport)[];
+
+/** The prefix of the keys of every report in a room. */
+export function toRtcDeadLinkReportsKeyPrefix(groupRef: GroupRef): string {
+    return `${groupStateGroupStorageKey(groupRef)}:`;
+}
 
 /** The prefix of the keys of every place a user has in a room. */
 export function toRtcDeadLinkReportPlacesKeyPrefix(groupRef: GroupRef, reporterPrincipalId: string): string {

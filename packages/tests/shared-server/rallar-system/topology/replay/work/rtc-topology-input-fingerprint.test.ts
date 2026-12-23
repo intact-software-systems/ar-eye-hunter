@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { groupStateGroupStorageKey } from '@shared-server/rallar-system/group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import { RtcTopologyRepositoryInvariantCorruptionError } from '@shared-server/rallar-system/topology/persistence/rtc-topology-errors.ts';
+import type { RtcDeadLinkReport } from '@shared-server/rallar-system/topology/planning/dead-link/rtc-dead-link-report.ts';
 import {
     computeRtcTopologyInputFingerprint,
     computeRtcTopologyInputFingerprintWrite,
@@ -35,22 +36,39 @@ const GROUP_REF = {
     groupId: 'room-1'
 } as const;
 const FINGERPRINT = `sha256:${'a'.repeat(64)}`;
+const REPORT: RtcDeadLinkReport = {
+    reporterSessionId: 'peer-1',
+    reporterPrincipalId: 'user-1',
+    reportedSessionId: 'peer-2',
+    acceptedAtEpochMs: 1_000
+};
 
 describe('RTC topology input fingerprint persistence', () => {
-    it('reads back the exact fingerprint row the work transaction writes', async () => {
+    it.each([
+        { label: 'without reports', deadLinkReports: [] },
+        { label: 'with the reports the layout was planned with', deadLinkReports: [REPORT] }
+    ])('reads back what the work transaction writes, $label', async ({ deadLinkReports }) => {
         const runtime = new FakeRuntimeStateRepository();
         const repository = new RtcTopologyInputFingerprintRepository(runtime);
-        const write = computeRtcTopologyInputFingerprintWrite(GROUP_REF, FINGERPRINT);
-        await runtime.upsert(
-            {
-                namespace: RTC_TOPOLOGY_INPUT_FINGERPRINTS_NAMESPACE,
-                key: write.key,
-                value: write.value,
-                expireAtTimestamp: Date.parse(write.expireAtIsoTimestamp)
-            }
-        );
+        const inputs = { fingerprint: FINGERPRINT, deadLinkReports };
 
+        await runtime.upsert(computeRtcTopologyInputFingerprintWrite(GROUP_REF, inputs, null));
+
+        await expect(repository.findPlanInputs(GROUP_REF)).resolves.toEqual({ ...inputs, revision: 0 });
         await expect(repository.findFingerprint(GROUP_REF)).resolves.toBe(FINGERPRINT);
+    });
+
+    it('writes the row of a room without reports as before reports existed', () => {
+        const write = computeRtcTopologyInputFingerprintWrite(GROUP_REF, { fingerprint: FINGERPRINT, deadLinkReports: [] }, null);
+
+        expect(write.value).toBe(JSON.stringify({ groupRef: GROUP_REF, fingerprint: FINGERPRINT }));
+    });
+
+    it('replaces the row only at the revision that was read', () => {
+        const inputs = { fingerprint: FINGERPRINT, deadLinkReports: [] };
+
+        expect(computeRtcTopologyInputFingerprintWrite(GROUP_REF, inputs, null)).toMatchObject({ operation: 'insert' });
+        expect(computeRtcTopologyInputFingerprintWrite(GROUP_REF, inputs, 4)).toMatchObject({ operation: 'update', expectedRevision: 4 });
     });
 
     it.each([
@@ -68,6 +86,14 @@ describe('RTC topology input fingerprint persistence', () => {
         {
             label: 'an invalid digest',
             value: { groupRef: GROUP_REF, fingerprint: 'not-a-digest' }
+        },
+        {
+            label: 'an empty list of reports',
+            value: { groupRef: GROUP_REF, fingerprint: FINGERPRINT, deadLinkReports: [] }
+        },
+        {
+            label: 'a report without its user',
+            value: { groupRef: GROUP_REF, fingerprint: FINGERPRINT, deadLinkReports: [{ ...REPORT, reporterPrincipalId: undefined }] }
         }
     ])('rejects $label at the current fingerprint corruption boundary', async ({ value }) => {
         const runtime = new FakeRuntimeStateRepository();
@@ -99,7 +125,7 @@ describe('RTC topology input fingerprint persistence', () => {
     });
 
     it('rejects an invalid fingerprint before computing its write', () => {
-        expect(() => computeRtcTopologyInputFingerprintWrite(GROUP_REF, 'not-a-digest')).toThrow(
+        expect(() => computeRtcTopologyInputFingerprintWrite(GROUP_REF, { fingerprint: 'not-a-digest', deadLinkReports: [] }, null)).toThrow(
             'RTC topology input fingerprint is invalid'
         );
     });
@@ -219,6 +245,24 @@ describe('RTC topology input fingerprint inputs', () => {
         expect(absentDirector).toBe(leaderless);
     });
 
+    it.each([
+        { field: 'reporter', changed: { reporterSessionId: 'peer-3' } },
+        { field: 'reporter\'s user', changed: { reporterPrincipalId: 'user-3' } },
+        { field: 'reported player', changed: { reportedSessionId: 'peer-3' } },
+        { field: 'time', changed: { acceptedAtEpochMs: 1_001 } }
+    ])('changes when a dead-link report starts, ends, or has another $field', ({ changed }) => {
+        const digestOf = (deadLinkReports: readonly RtcDeadLinkReport[]) => computeRtcTopologyInputFingerprint({ ...fingerprintFacts({}), deadLinkReports });
+
+        expect(new Set([digestOf([]), digestOf([REPORT]), digestOf([{ ...REPORT, ...changed }])]).size).toBe(3);
+    });
+
+    it('is the same whatever order the dead-link reports are read in', () => {
+        const second = { ...REPORT, reporterSessionId: 'peer-3', reporterPrincipalId: 'user-3' };
+        const digestOf = (deadLinkReports: readonly RtcDeadLinkReport[]) => computeRtcTopologyInputFingerprint({ ...fingerprintFacts({}), deadLinkReports });
+
+        expect(digestOf([REPORT, second])).toBe(digestOf([second, REPORT]));
+    });
+
     it('changes when the RTT reporting limit changes', () => {
         const narrow = computeRtcTopologyInputFingerprint(fingerprintFacts({}));
         const wide = computeRtcTopologyInputFingerprint({
@@ -251,6 +295,7 @@ function fingerprintFacts(groupOverrides: Partial<Group>): RtcTopologyInputFinge
         },
         effectiveConfig: EFFECTIVE_CONFIG,
         kindHysteresisWidths: { meshExitWidth: 1, treeExitWidth: 1 },
-        rttReportingDegreeLimit: 5
+        rttReportingDegreeLimit: 5,
+        deadLinkReports: []
     };
 }

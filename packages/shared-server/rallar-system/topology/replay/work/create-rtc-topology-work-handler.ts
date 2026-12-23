@@ -31,12 +31,13 @@ import {
 } from './compute-rtc-topology-work-write.ts';
 import {
     computeRtcTopologyWork,
-    resolveRtcTopologyWorkReshapeDue,
+    resolveRtcTopologyWorkRetryAfterMs,
     validateRtcTopologyWork,
     type ComputeRtcTopologyWorkInput,
     type RtcTopologyWorkFacts
 } from './compute-rtc-topology-work.ts';
 import type { GroupFormationAutomationPort } from './create-group-connect-trigger-work-handler.ts';
+import type { StoredRtcTopologyPlanInputs } from './rtc-topology-input-fingerprint.ts';
 import {
     readRtcTopologyWorkEnvelope,
     toRtcTopologyExecutionId,
@@ -108,6 +109,7 @@ interface RtcTopologyWorkAttemptInput {
     readonly options: RtcTopologyWorkHandlerOptions;
     readonly facts: RtcTopologyWorkFacts;
     readonly mutationRead: RtcTopologyMutationRead;
+    readonly storedPlanInputs: StoredRtcTopologyPlanInputs | null;
 }
 
 export function createRtcTopologyWorkHandler(
@@ -137,17 +139,19 @@ async function writeRtcTopologyWork(input: WriteRtcTopologyWorkInput): Promise<v
         AppOutboxType.RTC_TOPOLOGY_RECOMPUTE
     );
     const workId = toRtcTopologyExecutionId(workEnvelope, message.id.ts);
-    const mutationRead = await options.executionRepository.readTopologyMutation(
-        toRtcTopologyWorkGroupRef(workEnvelope.data),
-        workId
-    );
+    const groupRef = toRtcTopologyWorkGroupRef(workEnvelope.data);
+    // The plan inputs' row is read before the inputs themselves: a layout stored in between makes its write conflict.
+    const [mutationRead, storedPlanInputs] = await Promise.all([
+        options.executionRepository.readTopologyMutation(groupRef, workId),
+        options.executionRepository.readTopologyPlanInputs(groupRef)
+    ]);
     if (mutationRead.publicationClaim) {
         const replayRead = await readLoadedRtcTopologyWork(options, mutationRead);
         await writeLoadedRtcTopologyWork(options, replayRead, reservationFinish);
         return;
     }
     const facts = toRtcTopologyWorkFacts({ options, message, entry, workEnvelope, workId, nowEpochMs });
-    const attempt = { options, facts, mutationRead };
+    const attempt = { options, facts, mutationRead, storedPlanInputs };
     const accepted = claimRttRefinementSkip(attempt);
     if (accepted !== null) {
         await writeSkippedRttRefinement({ options, entry, facts, reservationFinish, accepted });
@@ -160,7 +164,7 @@ async function writeRtcTopologyWork(input: WriteRtcTopologyWorkInput): Promise<v
         await writeRtcTopologyWorkCompletion(options.database, reservationFinish);
         return;
     }
-    releaseReshapeDueWorkNotDue(computationInput);
+    releaseWorkNotDue(computationInput);
     await writeComputedRtcTopologyWork(options, computationInput);
 }
 
@@ -220,11 +224,11 @@ interface ReadRtcTopologyWorkComputationInput extends RtcTopologyWorkAttemptInpu
 async function readRtcTopologyWorkComputationInput(
     input: ReadRtcTopologyWorkComputationInput
 ): Promise<ComputeRtcTopologyWorkInput | null> {
-    const { options, facts, mutationRead, entry, reservationFinish } = input;
+    const { options, facts, mutationRead, storedPlanInputs, entry, reservationFinish } = input;
     const { workEnvelope } = facts;
     const work = workEnvelope.data;
     const groupRef = toRtcTopologyWorkGroupRef(work);
-    const [authority, promotionRead, storedInputFingerprint, reshapeGate] = await Promise.all([
+    const [authority, promotionRead, reshapeGate] = await Promise.all([
         // A membership change plans from the group's current stored state, which is at or past
         // the revision that asked (D290); an RTT refresh still carries the snapshot it measured.
         options.topologyPlanning.readTopologyPlanningAuthorityIfPresent({
@@ -236,7 +240,6 @@ async function readRtcTopologyWorkComputationInput(
             publication: options.topologyPublication,
             groupRef
         }),
-        options.executionRepository.readTopologyInputFingerprint(groupRef),
         options.executionRepository.readTopologyReshapeGate(groupRef)
     ]);
     if (authority === null) {
@@ -244,7 +247,7 @@ async function readRtcTopologyWorkComputationInput(
     }
     return {
         facts,
-        read: { mutation: mutationRead, authority, promotion: promotionRead, storedInputFingerprint, reshapeGate },
+        read: { mutation: mutationRead, authority, promotion: promotionRead, storedPlanInputs, reshapeGate },
         publicationExpireAtTimestamp: facts.workEnvelope.data.publish
             ? options.executionRepository.publicationExpireAtTimestamp()
             : null,
@@ -257,14 +260,14 @@ async function readRtcTopologyWorkComputationInput(
 }
 
 /**
- * The queue holds a reshape-due row until its gate opens by the queue's clock. When this server's clock, or bounds that
- * grew while the row waited, still find the gate closed, the row is released as not ready: it comes back when the gate
- * opens by this clock, and readiness spends none of its attempts.
+ * The queue holds a delayed row until it is due by the queue's clock. When this server's clock, or a reshape gate whose
+ * bounds grew while the row waited, still finds it early, the row is released as not ready: it comes back when it is
+ * due by this clock, and readiness spends none of its attempts.
  */
-function releaseReshapeDueWorkNotDue(input: ComputeRtcTopologyWorkInput): void {
-    const due = resolveRtcTopologyWorkReshapeDue(input);
-    if (due?.decision === 'not-due') {
-        throw new NotReadyException(due.retryAfterMs, 'The reshape gate is still closed for this reshape-due work');
+function releaseWorkNotDue(input: ComputeRtcTopologyWorkInput): void {
+    const retryAfterMs = resolveRtcTopologyWorkRetryAfterMs(input);
+    if (retryAfterMs !== null) {
+        throw new NotReadyException(retryAfterMs, `This ${input.facts.workEnvelope.data.kind} work is not due yet`);
     }
 }
 
@@ -289,8 +292,9 @@ async function writeSkippedRttRefinement(input: WriteSkippedRttRefinementInput):
         serviceId: options.serviceId,
         publisherStreamId: options.topologyDelivery?.publisherStreamId,
         traceId: facts.traceId,
-        // A skipped refinement is decided before the gate is read, and it writes none.
-        storedReshapeGateRevision: null
+        // A skipped refinement is decided before these are read, and it writes neither.
+        storedReshapeGateRevision: null,
+        storedPlanInputs: null
     };
     const computedWrite = computeRtcTopologyWorkWrite(writeInput);
     const issues = validateRtcTopologyWorkWrite(writeInput, computedWrite);

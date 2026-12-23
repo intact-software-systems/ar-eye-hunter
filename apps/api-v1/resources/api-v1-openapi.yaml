@@ -7676,7 +7676,7 @@ components:
             - type: 'null'
         causes:
           type: array
-          items: { type: string, enum: [join, leave, leader-change, config, rtt] }
+          items: { type: string, enum: [join, leave, leader-change, config, rtt, dead-link, dead-link-end] }
         delta:
           $ref: '#/components/schemas/TopologyLayoutDelta'
         longestPathHops: { type: integer, minimum: 0 }

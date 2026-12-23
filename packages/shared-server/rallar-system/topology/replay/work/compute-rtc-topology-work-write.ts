@@ -38,7 +38,11 @@ import {
     RtcTopologyDeliveryCorruptionError
 } from '../delivery/rtc-topology-delivery-validation.ts';
 import { computePublicationConnectTriggerRequests } from './group-connect-trigger-requests.ts';
-import { computeRtcTopologyInputFingerprintWrite } from './rtc-topology-input-fingerprint.ts';
+import {
+    computeRtcTopologyInputFingerprintWrite,
+    type RtcTopologyPlanInputs,
+    type StoredRtcTopologyPlanInputs
+} from './rtc-topology-input-fingerprint.ts';
 import type { PersistedRtcTopologyWork } from './rtc-topology-work-codec.ts';
 import { computeTopologyPromotionRequest } from './topology-promotion-request.ts';
 import type { TopologyPromotionRead } from './topology-promotion-request.ts';
@@ -66,7 +70,7 @@ export type AcceptedRtcTopologyWork =
         computed: AcceptedRtcTopologyMutation;
         mutationInput: RtcTopologyMutationInput;
         publication: RtcTopologyPublication | null;
-        inputFingerprint: string;
+        planInputs: RtcTopologyPlanInputs;
         promotionRead: TopologyPromotionRead | null;
         criterionPetition: CommittedCriterionPetition | null;
         planningObservation: RtcTopologyPlanningObservation | null;
@@ -86,7 +90,7 @@ export type AcceptedRtcTopologyWork =
         decision: 'skipped-unchanged';
         work: PersistedRtcTopologyWork;
         group: GroupSnapshot;
-        inputFingerprint: string;
+        planInputs: RtcTopologyPlanInputs;
         promotionRead: TopologyPromotionRead | null;
         criterionPetition: CommittedCriterionPetition | null;
         planningObservation: RtcTopologyPlanningObservation | null;
@@ -162,6 +166,8 @@ export interface ComputeRtcTopologyWorkWriteInput {
     readonly traceId: string;
     /** The revision of the reshape gate row the work read; null when the room holds none. */
     readonly storedReshapeGateRevision: number | null;
+    /** What the stored layout was planned from, as the work read it; null when the room holds no row. */
+    readonly storedPlanInputs: StoredRtcTopologyPlanInputs | null;
 }
 
 type TransactedRtcTopologyWork = Exclude<
@@ -211,7 +217,7 @@ function computeTopologyWorkTransaction(
             expireAtEpochMs: input.derivedExpireAtEpochMs,
             traceId: input.traceId
         }).map(computeAppOutboxInsert),
-        fingerprint: computeFingerprintWrite(accepted),
+        fingerprint: computeFingerprintWrite(accepted, input.storedPlanInputs),
         reshapeGate: computeReshapeGateWrite(accepted, input.storedReshapeGateRevision),
         reshapeDueWrite: computeReshapeDueWrite(accepted, input),
         delivery: accepted.decision === 'accepted' && accepted.publication
@@ -362,17 +368,23 @@ function toReplayMutationInput(read: RtcTopologyMutationInput['read']): RtcTopol
     };
 }
 
-function computeFingerprintWrite(accepted: TransactedRtcTopologyWork) {
+/** Null too when the row already says it: works that find the same inputs do not conflict over their row. */
+function computeFingerprintWrite(
+    accepted: TransactedRtcTopologyWork,
+    stored: StoredRtcTopologyPlanInputs | null
+): RuntimeStateConditionalWrite | null {
     if (
         accepted.decision === 'skipped-frozen' ||
         accepted.decision === 'held-young-layout' ||
-        (accepted.decision === 'accepted' && accepted.computed.outcome !== 'write')
+        (accepted.decision === 'accepted' && accepted.computed.outcome !== 'write') ||
+        accepted.planInputs.fingerprint === stored?.fingerprint
     ) {
         return null;
     }
     return computeRtcTopologyInputFingerprintWrite(
         accepted.group.group,
-        accepted.inputFingerprint
+        accepted.planInputs,
+        stored?.revision ?? null
     );
 }
 

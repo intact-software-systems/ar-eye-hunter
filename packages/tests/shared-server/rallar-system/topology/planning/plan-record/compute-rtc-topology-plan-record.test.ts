@@ -44,6 +44,7 @@ function createInput(
         changeGated: true,
         derivation: { method: 'incremental' },
         heldReshapeReasons: [],
+        deadLinks: { started: false, endedSessionIds: [] },
         nowEpochMs: NOW_EPOCH_MS,
         ...overrides
     };
@@ -123,6 +124,26 @@ describe('computeRtcTopologyPlanRecord', () => {
         expect(computeRtcTopologyPlanRecord(createInput(stored, planned, { changeGated: false })).causes).toEqual([
             'config'
         ]);
+    });
+
+    it('a report\'s start repairs the layout and is caused by dead-link, also when it changes only links', () => {
+        const stored = createLayout(3, ['a', 'b', 'c']);
+        const planned = createLayout(4, ['a', 'c', 'b']);
+
+        const record = computeRtcTopologyPlanRecord(createInput(stored, planned, { deadLinks: { started: true, endedSessionIds: [] } }));
+
+        expect(record.causes).toEqual(['dead-link']);
+        expect(record.change).toEqual({ kind: 'repair' });
+    });
+
+    it('a report\'s end attaches the player again and is caused by dead-link-end', () => {
+        const stored = createLayout(3, ['a', 'c', 'b']);
+        const planned = createLayout(4, ['a', 'b', 'c']);
+
+        const record = computeRtcTopologyPlanRecord(createInput(stored, planned, { deadLinks: { started: false, endedSessionIds: ['b'] } }));
+
+        expect(record.causes).toEqual(['dead-link-end']);
+        expect(record.change).toEqual({ kind: 'attach' });
     });
 
     it('a changed degree limit or room name is caused by config', () => {

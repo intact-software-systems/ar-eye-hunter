@@ -338,14 +338,19 @@ asked (D290), so it plans from the current durable snapshot, which is at or past
 that revision; a later revision folded into that plan leaves its own queued
 row nothing new to publish. `reshape-due` work, the wake-up of a held reshape,
 carries the `groupRef` and the gate period it was queued under, and plans from
-the current durable snapshot as `group-revision` work does. `rtt-refresh` work
+the current durable snapshot as `group-revision` work does. `dead-link-report`
+work, one row for the start of an accepted dead-link report and one delayed row
+for its end, carries the `groupRef` and plans as `group-revision` work does too.
+`rtt-refresh` work
 embeds the snapshot it measured and adopts a dominating current snapshot. A dominated current snapshot never
 replaces the embedded one, and an incomparable tuple fails. Graph planning occurs outside the runtime-state transaction. `readTopologyMutation`, `computeTopologyMutation`,
 `validateTopologyMutation`, and `writeTopologyMutation` implement the current
 commit path. The write transaction CAS-guards the snapshot first, then inserts
 the compact work claim and immutable publication, then writes the reshape gate
 record conditionally on the revision the work read, then inserts the rows the
-commit wakes, a held reshape's `reshape-due` row among them. A conflict persists nothing
+commit wakes, a held reshape's `reshape-due` row among them, and writes the row
+of the layout's planning inputs conditionally on the revision the work read,
+unless that row already says the same. A conflict persists nothing
 and returns to its ResourceInbox/QueueBox attempt boundary. AppInbox owns
 incoming HTTP/WS mutation retries. Downstream `APP_OUTBOX` work such as
 the RTC topology work handler repeats the full read/compute/validate/write sequence on

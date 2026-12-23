@@ -2,19 +2,24 @@ import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
-import type { RuntimeStateConditionalWrite } from '../../../runtime-state/compute-runtime-state-conditional-write.ts';
 import { requireConditionalWrite } from '../../../runtime-state/optimistic-runtime-state-write.ts';
 import { writeRuntimeStateConditional } from '../../../runtime-state/postgres/write-runtime-state-conditional.ts';
 import type { RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
+import { writeAppOutboxInserts } from '../../app-outbox/app-outbox-insert.ts';
 import type { GroupStateRepository } from '../../group-state/persistence/group-state-repository.ts';
 import type { RtcTopologySnapshotRepository } from '../persistence/rtc-topology-snapshot-repository.ts';
 import type { RtcTopologyPublicationRepository } from '../publication/rtc-topology-publication-repository.ts';
-import { isDeadLinkInLayout, resolveRtcDeadLinkReportPlace } from './compute-rtc-dead-link-report.ts';
+import {
+    isDeadLinkInLayout,
+    resolveRtcDeadLinkReportPlace,
+    type RtcDeadLinkReportAcceptance
+} from './compute-rtc-dead-link-report.ts';
 import type { RtcDeadLinkReportCommand } from './rtc-dead-link-report-command.ts';
 import {
     decodeStoredRtcDeadLinkReport,
     RTC_DEAD_LINK_REPORTS_NAMESPACE,
     toRtcDeadLinkReportPlacesKeyPrefix,
+    toRtcDeadLinkReportsKeyPrefix,
     type StoredRtcDeadLinkReport
 } from './stored-rtc-dead-link-report.ts';
 
@@ -63,8 +68,10 @@ export class RtcDeadLinkReportRepository {
         return { ...read, layouts: place.right === undefined ? [] : await this.readLayouts(command) };
     }
 
-    async writeReport(transaction: PSqlSql, write: RuntimeStateConditionalWrite): Promise<void> {
-        requireConditionalWrite(await writeRuntimeStateConditional(transaction, write));
+    /** The place comes first: a report that lost it to another writes nothing else. */
+    async writeAcceptance(transaction: PSqlSql, acceptance: RtcDeadLinkReportAcceptance): Promise<void> {
+        requireConditionalWrite(await writeRuntimeStateConditional(transaction, acceptance.reportWrite));
+        await writeAppOutboxInserts(transaction, acceptance.planWorkWrites);
     }
 
     /**
@@ -90,12 +97,30 @@ export class RtcDeadLinkReportRepository {
         groupRef: GroupRef,
         reporterPrincipalId: string
     ): Promise<readonly StoredRtcDeadLinkReport[]> {
-        const [selection] = await this.dependencies.runtimeStateRepository.readRuntimeStateBatch([{
-            selectorId: 'dead-link-report-places',
-            kind: 'prefix',
-            namespace: RTC_DEAD_LINK_REPORTS_NAMESPACE,
-            keyPrefix: toRtcDeadLinkReportPlacesKeyPrefix(groupRef, reporterPrincipalId)
-        }]);
-        return selection.entries.map(decodeStoredRtcDeadLinkReport);
+        return await readReportsByKeyPrefix(
+            this.dependencies.runtimeStateRepository,
+            toRtcDeadLinkReportPlacesKeyPrefix(groupRef, reporterPrincipalId)
+        );
     }
+}
+
+/** The rows of every place in the room, ended ones included: what a plan of the room reads. */
+export async function readRtcDeadLinkReportsOfRoom(
+    runtimeStateRepository: RuntimeStateRepositoryLike,
+    groupRef: GroupRef
+): Promise<readonly StoredRtcDeadLinkReport[]> {
+    return await readReportsByKeyPrefix(runtimeStateRepository, toRtcDeadLinkReportsKeyPrefix(groupRef));
+}
+
+async function readReportsByKeyPrefix(
+    runtimeStateRepository: RuntimeStateRepositoryLike,
+    keyPrefix: string
+): Promise<readonly StoredRtcDeadLinkReport[]> {
+    const [selection] = await runtimeStateRepository.readRuntimeStateBatch([{
+        selectorId: 'dead-link-reports',
+        kind: 'prefix',
+        namespace: RTC_DEAD_LINK_REPORTS_NAMESPACE,
+        keyPrefix
+    }]);
+    return selection.entries.map(decodeStoredRtcDeadLinkReport);
 }

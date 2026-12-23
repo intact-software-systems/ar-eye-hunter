@@ -113,7 +113,7 @@ describe('RTC topology group-revision work', () => {
         const candidate = decision.mutationInput.candidate;
         expect(candidate.activeSessionIds).toEqual(['peer-1', 'peer-3', 'peer-4']);
         expect(Object.values(candidate.nextHopsBySessionId).flat()).not.toContain('peer-2');
-        expect(decision.inputFingerprint).not.toBe(accepted.inputFingerprint);
+        expect(decision.planInputs.fingerprint).not.toBe(accepted.inputFingerprint);
     });
 });
 
@@ -896,7 +896,7 @@ describe('RTC topology RTT-refresh work', () => {
         });
         const computed = computeRtcTopologyWork({
             ...workInput,
-            read: { ...workInput.read, mutation: { ...workInput.read.mutation, snapshot: null }, storedInputFingerprint: null }
+            read: { ...workInput.read, mutation: { ...workInput.read.mutation, snapshot: null }, storedPlanInputs: null }
         });
 
         const promoted = computed.right?.accepted;
@@ -939,7 +939,8 @@ describe('RTC topology RTT-refresh work', () => {
             formationAutomationEnabled: workInput.formationAutomationEnabled,
             serviceId: workInput.serviceId,
             publisherStreamId: workInput.publisherStreamId,
-            storedReshapeGateRevision: null
+            storedReshapeGateRevision: null,
+            storedPlanInputs: null
         }));
     });
 
@@ -1166,7 +1167,7 @@ function toWorkInput(input: ToWorkInput): ComputeRtcTopologyWorkInput {
             },
             authority,
             promotion: { group: authority.group.group, policy: { status: 'absent' } },
-            storedInputFingerprint: stored?.inputFingerprint ?? null,
+            storedPlanInputs: stored === null ? null : { fingerprint: stored.inputFingerprint, deadLinkReports: [], revision: 0 },
             reshapeGate: null
         },
         publicationExpireAtTimestamp: null,

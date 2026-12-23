@@ -215,7 +215,8 @@ stale when its identity differs from the planned slot's or when the planned slot
 topology-input fingerprint differs from the authority's fingerprint computed at read time. The
 fingerprint covers the present appointed director, so a director appointment after activation
 moves it: a `commanded` group then reads `layoutStale` until a commanded replan roots the layout at
-that director.
+that director. It covers the dead-link reports in force too, so a layout that a report or
+its end would change, and that the policy holds, reads `layoutStale` as well.
 
 The replan window (product decision 31, `resolveTopologyReplanWindow`) is decided on the same
 consulted policy: `debounced` coalesces under the policy's `debounceWindowMs` and replans no later
@@ -655,8 +656,8 @@ command it asks for — `activateGroup` with `observedRate` and a `degraded` fla
 
 **The evidence leg** is the RTC topology work handler (`create-rtc-topology-work-handler.ts`).
 After every topology work item commits — a published layout, an unchanged or frozen plan, a held
-RTT replan (`held-young-layout`), or a fingerprint skip, for group-revision, RTT-refresh and
-reshape-due work alike — it petitions the criterion with the
+RTT replan (`held-young-layout`), or a fingerprint skip, for group-revision, RTT-refresh,
+reshape-due and dead-link-report work alike — it petitions the criterion with the
 planned row the commit made durable and the authority's evidence, then the stage trigger and the
 activation-status observer. A reshape-due row that completes without planning
 (`skipped-reshape-settled`) does not petition it. It costs nothing while no work arrives; RTT-refresh items the refinement

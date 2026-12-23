@@ -37,11 +37,24 @@ application-data table. Application data enters through
 - **Value:** reporter session, reported session, the report's id, and when the report was accepted and ends.
 - **Write:** one conditional insert, only in the AppInbox transaction of the `RTC_DEAD_LINK_REPORT` command. Two
   reports that both read a place as free insert into the same key, so one of them is a conflict and is tried again
-  with a fresh read. A row is never updated while its report counts.
+  with a fresh read. A row is never updated while its report counts. The same transaction inserts two `APP_OUTBOX` rows
+  of topology work, kind `dead-link-report`: one for the report's start, due at once, and one for its end, due 150
+  seconds later. A crash after the commit loses neither.
+- **Read:** every plan of a room reads its reports beside the room's authority, with one indexed prefix scan, and
+  leaves out a report that is over or whose reporter or reported session is gone.
 - **Lifetime:** 150 seconds. After that the row reads as absent, the next report can take its place, and the
   runtime-state expiry worker deletes it.
 - **Copies:** they carry the same id, which the page drew at random, and the AppInbox result of the command answers them. It is kept
   for the finished retention, at least one hour and 24 hours by default, so a copy cannot start the time again.
+
+### Planning inputs of a layout
+
+`rtc-topology:input-fingerprints` holds, per room, the digest of what the current layout was planned from and the
+dead-link reports among it (`deadLinkReports`, left out when there are none). Its owner is
+`rallar-system/topology/replay/work/rtc-topology-input-fingerprint.ts`. The topology work handler reads it before the
+room's authority and writes it in the plan's transaction, conditionally on the revision it read. A plan made from an
+older read therefore cannot put an older statement in its place, and the end of a report always finds the report
+that the layout was planned with. A plan that would write what is there writes nothing.
 
 ### WebSocket connection holders
 

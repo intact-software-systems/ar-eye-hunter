@@ -624,6 +624,7 @@ function createPlanningService(input: {
     return new GroupTopologyPlanningService({
         findGroupSnapshotByRef: async () => input.group,
         readCurrentGroupSnapshot: async () => input.group,
+        readDeadLinkReports: async () => [],
         readRttMeasurements: async () => [],
         topologyMode: 'local',
         queryService: {

@@ -315,7 +315,7 @@ function toCoalescedDueAtEpochMs(work: PreviousCoalescedGroupRevisionWork): numb
 
 /**
  * Exhaustive origin classification for every persisted work kind: RTT
- * refreshes, held reshapes' wake-ups and the change-gated coalesced deltas
+ * refreshes, held reshapes' wake-ups, dead-link reports and the change-gated coalesced deltas
  * (the presence-summary channel, which also carries the lifecycle
  * transitions' follow-ups) are the machinery's own work; a per-command
  * group-revision enqueue — the reconfigure family and config receipts —
@@ -323,7 +323,7 @@ function toCoalescedDueAtEpochMs(work: PreviousCoalescedGroupRevisionWork): numb
  * below instead of silently classifying as `commanded` past the freeze.
  */
 export function toTopologyWorkOrigin(work: PersistedRtcTopologyWork): TopologyWorkOrigin {
-    if (work.kind === 'rtt-refresh' || work.kind === 'reshape-due') {
+    if (work.kind === 'rtt-refresh' || work.kind === 'reshape-due' || work.kind === 'dead-link-report') {
         return 'automatic';
     }
     work.kind satisfies 'group-revision';

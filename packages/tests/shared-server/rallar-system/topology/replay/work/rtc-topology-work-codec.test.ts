@@ -6,6 +6,7 @@ import {
     toRtcRttTopologyOutboxId
 } from '@shared-server/rallar-system/rtc-rtt/mutation/rtc-rtt-mutation-identifiers.ts';
 import {
+    computeRtcTopologyDeadLinkReportEntries,
     computeRtcTopologyOutboxInsert,
     computeRtcTopologyReshapeDueEntry
 } from '@shared-server/rallar-system/topology/mutation/rtc-topology-outbox-entry.ts';
@@ -129,6 +130,39 @@ describe('RTC topology work codec', () => {
             publish: true
         });
         expect(() => readRtcTopologyWorkEnvelope(withWorkDataField(message, 'origin', 'automatic'), AppOutboxType.RTC_TOPOLOGY_RECOMPUTE))
+            .toThrow('RTC topology work data has unexpected origin');
+    });
+
+    it('the works of a report\'s start and end round-trip, each with its own identity, and refuse an unknown key', () => {
+        const group = createRtcTopologyGroupSnapshot('group-1', ['peer-1', 'peer-2']);
+        const entries = computeRtcTopologyDeadLinkReportEntries({
+            groupRef: group.group,
+            reporterSessionId: 'peer-1',
+            place: 2,
+            acceptedAtEpochMs: 100_000,
+            endsAtEpochMs: 250_000,
+            finishedRetentionMs: 60_000,
+            traceId: 'trace-rtc-topology-work-codec'
+        });
+        const messages = entries.map((entry) => decodePersistedALMessage(entry.resource));
+        const envelopes = messages.map((message) => readRtcTopologyWorkEnvelope(message, AppOutboxType.RTC_TOPOLOGY_RECOMPUTE));
+
+        const overlayId = toScopedOverlayId(group.group);
+        expect(entries.map(isCanonicalRtcTopologyWorkEntry)).toEqual([true, true]);
+        expect(envelopes.map((envelope) => envelope.resourceId)).toEqual([
+            `${overlayId}:dead-link-report:peer-1:2:100000:start`,
+            `${overlayId}:dead-link-report:peer-1:2:100000:end`
+        ]);
+        expect(envelopes.map((envelope) => envelope.data)).toEqual([null, 250_000].map((notBeforeEpochMs) => ({
+            kind: 'dead-link-report',
+            overlayId,
+            groupRef: toCanonicalGroupRef(group.group),
+            notBeforeEpochMs,
+            requestedAtEpochMs: 100_000,
+            requestOptions: toCanonicalGroupTopologyConfigPatch({}),
+            publish: true
+        })));
+        expect(() => readRtcTopologyWorkEnvelope(withWorkDataField(messages[0], 'origin', 'automatic'), AppOutboxType.RTC_TOPOLOGY_RECOMPUTE))
             .toThrow('RTC topology work data has unexpected origin');
     });
 });

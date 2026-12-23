@@ -10,7 +10,10 @@ import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology
 import { createTestGroup } from '../../../../create-test-group.ts';
 import { createPrincipalAuditStamp, createPublication, createTopologySnapshot } from '../rtc-topology-repository-test-fixtures.ts';
 
+const ROOM_NAME = 'Dead-link room';
 const PRESENCE_LIFETIME_MS = 3_600_000;
+/** The room's own revision, so that a plan of it may replace a seeded layout. */
+const SEEDED_CAUSAL_REVISION = { groupRevision: 1, presenceRevision: 1 };
 
 export interface DeadLinkRoomPlayer {
     readonly principalId: string;
@@ -36,7 +39,7 @@ export async function seedDeadLinkRoom(input: SeedDeadLinkRoomInput): Promise<vo
     const principalIds = [...new Set(players.map((player) => player.principalId))].sort();
     await groups.putGroup(createTestGroup({
         ...groupRef,
-        displayName: 'Dead-link room',
+        displayName: ROOM_NAME,
         snapshotVersion: 1,
         metadataVersion: 1,
         rosterVersion: 1,
@@ -69,7 +72,7 @@ export async function seedDeadLinkRoom(input: SeedDeadLinkRoomInput): Promise<vo
     }
     await groups.insertPresenceSummary({
         ...groupRef,
-        causalRevision: { groupRevision: 1, presenceRevision: 1 },
+        causalRevision: SEEDED_CAUSAL_REVISION,
         activePrincipalIds: principalIds,
         activeSessionIds: activeSessions.map((session) => session.sessionId),
         activeSessions,
@@ -88,6 +91,9 @@ export function createLayout(
     const activeSessionIds = [...new Set(pairs.flat())].sort();
     return {
         ...createTopologySnapshot(groupRef, version),
+        sourceGroupStateCausalRevision: SEEDED_CAUSAL_REVISION,
+        name: ROOM_NAME,
+        topology: 'star',
         activeSessionIds,
         nextHopsBySessionId: Object.fromEntries(activeSessionIds.map((sessionId) => [
             sessionId,

@@ -98,6 +98,7 @@ describe('activation status series settlement', () => {
         const planning = createGroupTopologyRuntimeOwners({
             findGroupSnapshotByRef: () => current,
             readCurrentGroupSnapshot: async () => current,
+            readDeadLinkReports: async () => [],
             readRttMeasurements: () => [],
             topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => 2_000 }),
             topologySnapshotRepository: snapshots
@@ -115,7 +116,11 @@ describe('activation status series settlement', () => {
         current = { ...current, group: { ...current.group, acceptedLayoutIdentity: basis } };
         await snapshots.commitSnapshotGuard(plan.snapshot, null);
         await accepted.commitSnapshotGuard(plan.snapshot, null);
-        const fingerprint = computeRtcTopologyInputFingerprintWrite(current.group, computeAuthorityTopologyInputFingerprint(authority));
+        const fingerprint = computeRtcTopologyInputFingerprintWrite(
+            current.group,
+            { fingerprint: computeAuthorityTopologyInputFingerprint(authority), deadLinkReports: [] },
+            null
+        );
         await runtime.upsert({
             namespace: RTC_TOPOLOGY_INPUT_FINGERPRINTS_NAMESPACE,
             key: fingerprint.key,

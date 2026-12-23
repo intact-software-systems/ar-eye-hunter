@@ -62,7 +62,7 @@ describe('Postgres RTT replan hold', () => {
                 // Without measurements the first refresh plans the no-RTT tree.
                 await runRttRefresh(harness, group, 1);
                 const accepted = await harness.snapshots.findSnapshot(group.group);
-                const acceptedFingerprint = await harness.executionRepository.readTopologyInputFingerprint(group.group);
+                const acceptedFingerprint = await harness.executionRepository.readTopologyPlanInputs(group.group);
                 expect(accepted?.updatedAtEpochMs).toBe(acceptedAtEpochMs);
 
                 // Measurements that make every accepted edge slow would rebuild the tree.
@@ -70,8 +70,8 @@ describe('Postgres RTT replan hold', () => {
                 harness.setNowEpochMs(acceptedAtEpochMs + 500);
                 await runRttRefresh(harness, group, 2);
                 await expect(harness.snapshots.findSnapshot(group.group)).resolves.toEqual(accepted);
-                await expect(harness.executionRepository.readTopologyInputFingerprint(group.group))
-                    .resolves.toBe(acceptedFingerprint);
+                await expect(harness.executionRepository.readTopologyPlanInputs(group.group))
+                    .resolves.toEqual(acceptedFingerprint);
 
                 harness.setNowEpochMs(acceptedAtEpochMs + MINIMUM_LAYOUT_AGE_MS);
                 await runRttRefresh(harness, group, 3);
@@ -109,6 +109,7 @@ function createHoldHarness(sql: PSqlSql, startEpochMs: number): HoldHarness {
     const topologyManagement = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: async () => undefined,
         readCurrentGroupSnapshot: async () => undefined,
+        readDeadLinkReports: async () => [],
         readRttMeasurements: () => rttMeasurements,
         topologyService: new RallarRtcTopologyService({ now, rttReplanMinimumLayoutAgeMs: MINIMUM_LAYOUT_AGE_MS }),
         topologySnapshotRepository: new RtcTopologySnapshotRepository(runtimeRepository)

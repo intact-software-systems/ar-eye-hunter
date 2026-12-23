@@ -39,7 +39,7 @@ export namespace RtcDeadLinkReportInboxService {
         readonly resourceInboxResultsRepository: AppInboxResultRepository;
         readonly database: PSqlSql;
         readonly groupStateService: Pick<GroupStateService, 'readIssuedAuthSession'>;
-        readonly reports: Pick<RtcDeadLinkReportRepository, 'readReport' | 'writeReport'>;
+        readonly reports: Pick<RtcDeadLinkReportRepository, 'readReport' | 'writeAcceptance'>;
         readonly nowEpochMs: () => number;
     }
 
@@ -58,17 +58,19 @@ export namespace RtcDeadLinkReportInboxService {
     }
 }
 
-/** A page's report of its own dead link: the one path from its WebSocket message to its row. */
+/** A page's report of its own dead link: the one path from its WebSocket message to its rows. */
 export class RtcDeadLinkReportInboxService {
     private readonly dependencies: RtcDeadLinkReportInboxService.Dependencies;
     private readonly queueEntryWriter: AppInboxQueueEntryWriter;
     private readonly transactionWriter: AppInboxMutationTransactionWriter;
+    private readonly wakeQueues: () => void;
 
     constructor(
         dependencies: RtcDeadLinkReportInboxService.Dependencies,
         config: RtcDeadLinkReportInboxService.Config
     ) {
         this.dependencies = dependencies;
+        this.wakeQueues = config.wakeOwningQueue;
         this.queueEntryWriter = createAppInboxClientRuntime({
             inboxQueueReader: dependencies.inboxQueueReader,
             resourceInboxRepository: dependencies.resourceInboxRepository,
@@ -123,22 +125,26 @@ export class RtcDeadLinkReportInboxService {
         await verifyRtcDeadLinkReportAuthority(session, command, context.enqueue.authority);
         const completionFacts = this.transactionWriter.readCompletionFacts(context);
         const read = await this.dependencies.reports.readReport(command, completionFacts.completedAtEpochMs);
-        const input = { command, read, completionFacts };
+        const input = { command, read, completionFacts, traceId: context.message.id.traceId };
         const computed = computeRtcDeadLinkReport(input);
         const validationIssue = validateRtcDeadLinkReport(input, computed)[0];
         if (validationIssue !== undefined) {
             throw validationIssue.cause;
         }
-        const { reportWrite } = computed;
-        return await this.transactionWriter.writeComputedMutation(
+        const { acceptance } = computed;
+        const result = await this.transactionWriter.writeComputedMutation(
             context,
             computed.completion,
             async (transaction) => {
-                if (reportWrite !== null) {
-                    await this.dependencies.reports.writeReport(transaction, reportWrite);
+                if (acceptance !== null) {
+                    await this.dependencies.reports.writeAcceptance(transaction, acceptance);
                 }
             }
         );
+        if (acceptance !== null) {
+            this.wakeQueues();
+        }
+        return result;
     }
 
     private async readSession(reporterSessionId: string) {

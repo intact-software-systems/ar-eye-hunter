@@ -8,6 +8,7 @@ import {
 } from '@shared/api/topology-plan/rtc-topology-plan-record.ts';
 import type { HeldTopologyReshapeReason } from '@shared/api/topology-plan/topology-reshape-gate.ts';
 
+import type { DeadLinkReportChange } from '../dead-link/compute-dead-link-report-change.ts';
 import { computeLongestHopPath } from './compute-longest-hop-path.ts';
 import { computeTopologyLayoutDelta } from './compute-topology-layout-delta.ts';
 import { resolveTopologyPlanChange } from './resolve-topology-plan-change.ts';
@@ -20,6 +21,7 @@ export interface ComputeRtcTopologyPlanRecordInput {
     readonly changeGated: boolean;
     readonly derivation: RtcTopologyPlanDerivation;
     readonly heldReshapeReasons: readonly HeldTopologyReshapeReason[];
+    readonly deadLinks: DeadLinkReportChange;
     readonly nowEpochMs: number;
 }
 
@@ -30,6 +32,7 @@ interface ResolveTopologyReplanCausesInput {
     readonly rttRefresh: boolean;
     readonly changeGated: boolean;
     readonly derivation: RtcTopologyPlanDerivation;
+    readonly deadLinks: DeadLinkReportChange;
 }
 
 export function computeRtcTopologyPlanRecord(input: ComputeRtcTopologyPlanRecordInput): RtcTopologyPlanRecord {
@@ -48,11 +51,16 @@ export function computeRtcTopologyPlanRecord(input: ComputeRtcTopologyPlanRecord
             planned,
             rttRefresh: input.rttRefresh,
             changeGated: input.changeGated,
-            derivation: input.derivation
+            derivation: input.derivation,
+            deadLinks: input.deadLinks
         }),
         delta,
         longestPathHops: computeLongestHopPath(planned),
-        change: resolveTopologyPlanChange(input.derivation, delta),
+        change: resolveTopologyPlanChange({
+            derivation: input.derivation,
+            delta,
+            deadLinkStarted: input.deadLinks.started
+        }),
         heldReshapeReasons: input.heldReshapeReasons
     };
 }
@@ -66,7 +74,9 @@ function resolveTopologyReplanCauses(input: ResolveTopologyReplanCausesInput): r
         leave: delta.leftSessionCount > 0,
         'leader-change': derivation.method === 'rebuilt' && derivation.reason === 'leader-rooting',
         config: (!input.rttRefresh && !input.changeGated) || configChanged,
-        rtt: input.rttRefresh
+        rtt: input.rttRefresh,
+        'dead-link': input.deadLinks.started,
+        'dead-link-end': input.deadLinks.endedSessionIds.length > 0
     };
     return TOPOLOGY_REPLAN_CAUSES.filter((cause) => present[cause]);
 }
