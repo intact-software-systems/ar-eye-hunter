@@ -103,7 +103,10 @@ export function createBrowserRoomsComposition(
                 readConfiguredValue(() => input.state.roomStateStore.departureRoom())
             ].filter((room) => room !== undefined),
         entered: () => input.state.roomStateStore.enteredRooms(),
-        depart: (room) => publishRoomLoss(input.state, input.state.roomStateStore.departRoom(room)),
+        depart: (room) => {
+            input.state.roomStateStore.refuseReturn(room);
+            publishRoomLoss(input.state, input.state.roomStateStore.departRoom(room));
+        },
         refuse: (room) => publishRoomLoss(input.state, input.state.roomStateStore.refuseReturn(room)),
         departEveryRoom: () => {
             input.directorRelays.stopAll();
@@ -123,6 +126,7 @@ export function createBrowserRoomsComposition(
     registerBrowserRoomsLifecycle({ lifecycle: input.lifecycle, page: input.page, enteredRoomRecovery: recovery });
     input.realtime.wsController.facade.onLifecycle((event) => recovery.onSocket(event.kind), { emitCurrent: false });
     input.state.stateStore.onAfterEmit(() => {
+        input.state.roomStateStore.forgetEndedAbsences();
         const context = input.session.readMiddleware();
         if (!context) {
             return;

@@ -611,7 +611,8 @@ describe('room group-state HTTP workflows', () => {
             groupId: 'group-1',
             principalId: 'principal-1',
             sessionId: 'session-1',
-            generationId: 'generation-1'
+            generationId: 'generation-1',
+            onPresenceEnded: () => {}
         });
 
         expect(result?.group.groupId).toBe('group-1');
@@ -629,6 +630,7 @@ describe('room group-state HTTP workflows', () => {
     it('completes a guest leave whose seat has already ended and still refuses an account its own leave', async () => {
         stubFetch(() => textResponse('Guest access to this room has ended.', 403));
         const leave = {
+            onPresenceEnded: () => {},
             groupId: 'group-1',
             principalId: 'principal-1',
             sessionId: 'session-1',
@@ -682,6 +684,7 @@ describe('room group-state HTTP workflows', () => {
             principalId: 'principal-1',
             sessionId: 'session-1',
             generationId: 'generation-1',
+            onPresenceEnded: () => {},
             policies: { command: { maxAttempts: 2 } }
         });
 

@@ -81,6 +81,8 @@ export interface LeaveStateGroupInput {
     readonly policies?: CommandsOrchestratorPolicies<StateGroupWorkflowValue>;
     readonly authSession?: AuthSession;
     readonly assertCurrent?: () => void;
+    /** The session's presence has ended; the membership may still be refused its end. */
+    readonly onPresenceEnded: () => void;
 }
 
 export async function createAndJoinStateGroup(
@@ -227,6 +229,7 @@ export async function leaveStateGroup(input: LeaveStateGroupInput): Promise<Grou
     const disconnect = createLeavingPresenceCommand(input, disconnectRequestId);
     const leave = createLeavingMembershipCommand(input, memberRequestId);
     await disconnect.run();
+    input.onPresenceEnded();
     return await leave.run();
 }
 

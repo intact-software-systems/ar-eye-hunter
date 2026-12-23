@@ -452,9 +452,15 @@ function createRoomMembershipOperations(
             await createRoomInvite({ ...input, room, principalId, options }),
         acceptInvite: async (room, options = {}) =>
             await input.changeRoom(toJoinedGroupIds(room, {}), async () => {
-                const snapshot = await acceptRoomInvite({ ...input, room, options });
-                input.stateStore.enterRoom(snapshot.group);
-                return snapshot;
+                return await acceptRoomInvite({
+                    ...input,
+                    room,
+                    options,
+                    acceptSnapshots: async (accepted) => {
+                        accepted.groups.forEach((snapshot) => input.stateStore.enterRoom(snapshot.group));
+                        await input.acceptSnapshots(accepted);
+                    }
+                });
             }),
         revokeInvite: async (room, principalId, options = {}) =>
             await revokeRoomInvite({ ...input, room, principalId, options }),

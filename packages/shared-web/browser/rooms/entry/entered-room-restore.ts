@@ -138,7 +138,6 @@ export class EnteredRoomRestore {
     private settleRestore(outcome: 'restored' | 'ended'): void {
         this.retries.recordSuccess();
         if (outcome === 'ended') {
-            this.input.refuse(this.room);
             this.input.depart(this.room);
         }
         this.publish(outcome, undefined);

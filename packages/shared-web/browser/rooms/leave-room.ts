@@ -35,6 +35,7 @@ export interface LeaveRoomInput {
         | 'departureRoom'
         | 'clearCurrentRoomIfMatches'
         | 'departRoom'
+        | 'withdrawPresence'
         | 'onCacheChange'
     >;
     readonly roomLayoutSlots: Pick<RallarRoomLayoutSlotsPort, 'readAccepted'>;
@@ -151,6 +152,7 @@ function toLeaveStateGroupInput(
         scope: target.scope,
         authSession: session,
         assertCurrent: fence.assertCurrent,
+        onPresenceEnded: () => input.stateStore.withdrawPresence(target.roomRef ?? target.roomId),
         policies: toRallarWorkflowPolicies<StateGroupWorkflowValue>(operationOptions)
     };
 }

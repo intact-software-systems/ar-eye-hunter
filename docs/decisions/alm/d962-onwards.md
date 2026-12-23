@@ -4309,6 +4309,10 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   so no other room takes its place, and it is named again once a later return succeeds or the player enters it again.
   After `ended` another room the page is present in may be named. Any other `failed` return is no refusal, and the room
   stays named.
+- A page that ended its own presence is not on its way back: a leave that the server carried out only halfway, as for the
+  room's last owner, drops the presence and keeps the member. The page then names the room until a snapshot shows the
+  presence gone, as before this change. Without this rule Relic Hunters entered the room again from its link in 0
+  of 3 runs of `full-stack-continuity.spec.ts`; with it 3 of 3, as on `main`.
 - Limit: a page that hears nothing of the room for 60 s drops its snapshot, and then names no room
   (`BROWSER_STATE_CACHE_TTL_MS`). `rooms.onChange` reports that only with the next change.
 - Result in AR Eye Hunter: the match started over in none of 7 runs where the socket came back into the
