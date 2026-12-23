@@ -2534,8 +2534,9 @@ Notes on the rows that need them:
   47322087958). As the maintainer ruled on 2026-12-05, the browser now records each failed renewal
   (`rallar.browser.server_clock.renewal_failed`: code, round trip when measured, remaining age)
   and renews at half the 30 s maximum age, so the retries have 15 s, not 10 s; the entry stays open.
-  D1199 (#1268) replaces both bounds: a good reading now lasts about 8 minutes of failed renewals. The entry stays open
-  until slow runs read it green.
+  D1199 (#1268) replaces both bounds: a good reading now lasts about 8 minutes of failed renewals while no socket is
+  open. Over an open socket the connection ends sooner, about a minute after the first of a run of failed renewals.
+  The entry stays open until slow runs read it green.
   The same cell failed once more at a normal pace (#1028's observation run 47003281564, 1.82 ms/op),
   with another cause: Chromium refused the receiver's own offer to the sibling at
   `setLocalDescription` ("Fingerprint provided but no identity available"), the peer stayed

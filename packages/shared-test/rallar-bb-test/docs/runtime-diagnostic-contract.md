@@ -102,8 +102,9 @@ turn arbitrary console output into test evidence.
 says why the connection ended: `rallar-disconnect` for the session's own disconnect, `connection-replaced` when another
 page of the session took the connection, `reconnect-exhausted` when the page gave up reconnecting its socket, and
 `server-clock-ended: <cause>` when the connection's server clock ended it outside any command, with the clock's own
-reason (`Browser page suspension invalidated its server clock.`, `Remote clock observation has expired.` and the
-like). A page that leaves its room with no command and no auth end therefore names its cause.
+reason (`Browser page suspension invalidated its server clock.`, `Remote clock observation has expired.`,
+`No good clock answer over the open socket in time.` and the like). A page that leaves its room with no command and no
+auth end therefore names its cause.
 
 ## Page Reload Diagnostics
 
@@ -146,9 +147,10 @@ record:
   valid observation (expired, or dropped by a fault); the disconnect's reason names which
 
 The renewals that failed before a `server-clock-ended: Remote clock observation has expired.` disconnect are recorded
-before it; the attempt that found the expiry is recorded right after it. An expiry with no record means no renewal
-attempt completed: the renewal timer never ran, or its last attempt was still in flight when another read found the
-expiry. A throwing sink cannot keep an expired clock from ending the connection.
+before it; the attempt that found the expiry is recorded right after it. The same holds for
+`server-clock-ended: No good clock answer over the open socket in time.`, whose last record still has a `remainingAgeMs`
+above zero. An expiry with no record means no renewal attempt completed: the renewal timer never ran, or its last
+attempt was still in flight when another read found the expiry. A throwing sink cannot keep an expired clock from ending the connection.
 
 ## RTC Lifecycle Diagnostics
 

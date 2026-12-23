@@ -44,9 +44,9 @@ interface RejoinWait {
 }
 
 /**
- * The way back of a page the platform disconnected because it was hidden, frozen or offline for too long, or because it
- * gave up reconnecting its socket. It never acts on `connection-replaced`, or two visible tabs would take the connection
- * from each other in turns.
+ * The way back of a page the platform disconnected because it was hidden, frozen or offline for too long, because its
+ * open socket gave no good clock answer for too long, or because it gave up reconnecting its socket. It never acts on
+ * `connection-replaced`, or two visible tabs would take the connection from each other in turns.
  */
 export function startRejoinAfterSuspension(input: RejoinAfterSuspensionInput): RejoinAfterSuspension {
     const activity = new BrowserActivity();

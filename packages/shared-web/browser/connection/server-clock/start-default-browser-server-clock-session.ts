@@ -6,13 +6,13 @@ import { BrowserServerClockSession } from './browser-server-clock-session.ts';
 import { BrowserServerClock } from './browser-server-clock.ts';
 
 import { readSocketClockSample, type ReadSocketClockSampleInput } from './read-socket-clock-sample.ts';
-import { SilentSocketWatch } from './silent-socket-watch.ts';
+import { SocketClockWatch } from './socket-clock-watch.ts';
 
 export interface StartDefaultBrowserServerClockSessionInput {
     readonly baseUrl: string;
     readonly serverPeerId: string;
     readonly readSocket: ReadSocketClockSampleInput['readSocket'];
-    readonly dropSilentSocket: SilentSocketWatch.Input['dropSilentSocket'];
+    readonly dropSilentSocket: SocketClockWatch.Input['dropSilentSocket'];
     readonly signal: AbortSignal | undefined;
     readonly renewalDiagnostics: BrowserServerClockSession.RenewalFailureSink;
     readonly serverBuildSink: BrowserServerClock.ServerBuildSink;
@@ -59,23 +59,29 @@ export async function startDefaultBrowserServerClockSession(
 function createDefaultBrowserServerClockSession(
     input: StartDefaultBrowserServerClockSessionInput
 ): BrowserServerClockSession {
+    const nowMonotonicMs = () => globalThis.performance.now();
     const clock = new BrowserServerClock({
         ...BROWSER_SERVER_CLOCK_DEFAULTS,
         baseUrl: input.baseUrl,
         expectedServerPeerId: input.serverPeerId
     }, {
         fetch: globalThis.fetch.bind(globalThis),
-        nowMonotonicMs: () => globalThis.performance.now(),
+        nowMonotonicMs,
         nowDeviceEpochMs: () => Date.now(),
         serverBuildSink: input.serverBuildSink
     });
-    const silentSocketWatch = new SilentSocketWatch(input);
+    const socketClockWatch = new SocketClockWatch({
+        readSocket: input.readSocket,
+        dropSilentSocket: input.dropSilentSocket,
+        nowMonotonicMs
+    });
     return new BrowserServerClockSession({
         clock,
         page: readBrowserPageLifecycle(),
         timers: createDefaultBackgroundTimers(),
         // Often enough to replace a slow answer soon and to notice a server time step. A held reading outlasts many
-        // failed renewals: drift widens it by 2 ms a second, against the 1 s limit.
+        // failed renewals: drift widens it by 2 ms a second, against the 1 s limit. The watch ends the connection sooner
+        // when an open socket gives only failed ones.
         refreshIntervalMs: 15_000,
         retryBackoff: { baseMs: 500, maxMs: 2_000 },
         acquisitionAttempts: 4,
@@ -86,7 +92,7 @@ function createDefaultBrowserServerClockSession(
             if (socket?.readyState !== 1) {
                 return clock.refresh();
             }
-            return silentSocketWatch.observe(
+            return socketClockWatch.observe(
                 socket,
                 () =>
                     clock.refresh((signal, nowMonotonicMs) =>
