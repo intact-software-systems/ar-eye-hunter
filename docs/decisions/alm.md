@@ -623,7 +623,7 @@ sentence, or the question); its status.
 - [D565](alm/d477-d681.md#d565): S6ii-R3, one conflict rule. Status: In force.
 - [D566](alm/d477-d681.md#d566): S6ii-R4, the loops. Status: In force.
 - [D567](alm/d477-d681.md#d567): S6ii-R5, the recorder. Status: In force; confirmed by D1066.
-- [D568](alm/d477-d681.md#d568): S7-R1, who is judged at dequeue, and from what. Status: In force; amended by D721.
+- [D568](alm/d477-d681.md#d568): S7-R1, who is judged at dequeue, and from what. Status: In force; amended by D721 and D1235.
 - [D569](alm/d477-d681.md#d569): S7-R2, send-time drops. Status: In force.
 - [D570](alm/d477-d681.md#d570): S7-R3, three lost fences. Status: In force.
 - [D571](alm/d477-d681.md#d571): S7-R4, 6b: A Postgres integration file beside `ws-outbound-dispatch-statements.test.ts` … Status: In force; confirmed by D1066.
@@ -1253,3 +1253,4 @@ sentence, or the question); its status.
 - [D1180](alm/d962-onwards.md#d1180): Under heavy overload some messages to an ordered WebSocket stream are never delivered: is that acceptable for ALM 1.0? "Accept, with new figures (Recommended)": the limits page is corrected and no code changes; it was not seen at the documented load since #885. Status: In force.
 - [D1183](alm/d962-onwards.md#d1183): AR Eye Hunter: after a guest reloads, the host cannot start the next match for a while; fix it? "Fix it in its own PR (Recommended)": the start accepts a player who is ready and present before their first position arrives, and measures them from what their page had counted at the match start. Status: In force.
 - [D1189](alm/d962-onwards.md#d1189): AR Eye Hunter: the player who directs a room is not shown the other players' shots: is this fixed, and where? In its own small pull request (#1274): the director's page takes a guest's shot in before it publishes it; decided by the orchestrator under delegation. Status: In force.
+- [D1235](alm/d962-onwards.md#d1235): A room message already on its way when a player is removed can still reach that player on another server: what should happen? "State it as a limit (Recommended)": no code; #1293 closed. Status: In force.

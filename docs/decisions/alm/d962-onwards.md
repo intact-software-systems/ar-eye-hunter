@@ -10271,3 +10271,47 @@ Card G, a dead tab's message, asked on its own after the six:
   by the orchestrator.
 - Publication: the maintainer allowed the push and the draft pull request in the implementing session on
   2026-12-23. That was a permission to publish, not a ruling on this question.
+
+### D1235
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: amends D568
+- Question: "What should happen with room messages that are already on their way when a player is removed from a room?
+  They can still reach that player if the player is connected to another server. Measured with two servers and a real
+  database: this happened in 18 of 28 removals, typically within 0.3 seconds, at most 1.9 seconds. No message sent after
+  the server confirmed the removal got through. The simple repair is not possible: it would take messages from players
+  who are still in the room and have just reconnected. A more careful one was built and still has such a case, shown in a
+  test. A third form would close that case, but is not built."
+- Options, word for word, in the order shown:
+  1. "State it as a limit (Recommended)": "The text says: a message already on its way can reach a removed player for up
+     to about 2 seconds; nothing sent afterwards does. No code changes, no player who is in the room can lose a message,
+     and pull request #1293 is closed."
+  2. "Build the third form": "The notice between servers also says which version of the room's member list was used, so a
+     server with a newer list still sends. No extra database read or write. Expected to cut the late messages from 18 of
+     28 to about 4 of 27, those within 0.04 seconds. Cost: while an old and a new server run side by side during an
+     update, the old one ignores such notices and its players miss those live messages."
+- Decision: the maintainer, 2026-12-23: "State it as a limit (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Cause, from source: the dequeue judges a room row from durable presence (D568), and its drops reach every process's
+  send (D721). `readCapturedSendEligibility` leaves an ordinary client room row to resolve its targets before it applies
+  those drops, and the send picks the row's captured sessions from the room list the process holds in memory.
+- Figures, two API processes on PostgreSQL, a message every 50 ms, not kept as tests. 18 of 28 is this work's first two
+  runs, 60 to 305 ms after the removal; a third run read 14 of 15, up to 317 ms. The 1.9 s is the longest of 42 other
+  runs, of the session that found it (23 of 42, median 145 ms). That nothing sent after the confirmed removal arrived is
+  that session's reading.
+- Forms not taken, both built:
+  - Apply every drop. After a reconnect the socket opens before the page declares its room presence again, so the dequeue
+    drops a member who is still in the room. In 60 reconnects on unchanged code, 39 copies went to such a session.
+  - Apply a drop only while the open socket is the connection the room list names. It made all 155 such sends in 80
+    reconnects and withheld all 97 in 56 removals. It still loses a copy when the presence is declared again between the
+    dequeue and the send, because the list then names the new connection. A test showed it: `main` delivers, that form
+    does not. The code and test are in #1293 (`3be4ff16`, `273829ab`).
+- Way back: the third form. The notice carries the room revision the dequeue read, and a send applies a drop only when
+  its own list is older. It adds a key to the cluster notice, which
+  [the upgrade rule](../../rallar-alm-upgrade-rule.md) covers. A member who was out at the dequeue and came back on the
+  same socket, on a process that has seen neither change, would still be skipped.
+- Code and tests: none changed. The [limits page](../../rallar-alm-limits.md#carriers) states it.
+- Database writes outside AppInbox: none.
+- Source: the maintainer, 2026-12-23, by a question card of the coordinating session, relayed by it; #1293, closed
+  without merging.
