@@ -80,7 +80,7 @@ function almTopics(): string[] {
     return events.filter((event) => event.topic?.startsWith('rallar.browser.alm.')).map((event) => event.topic);
 }
 
-it.each([undefined, true, false])('strictly decodes the optional ALM boolean %s', (almDiagnostics) => {
+it.each([undefined, true, false, 'admissions'] as const)('strictly decodes the optional ALM setting %s', (almDiagnostics) => {
     expect(decodeBlackBoxRallarConnectionConfig({ ...CONNECTION, rallar: { ...CONNECTION.rallar, almDiagnostics } }).rallar.almDiagnostics)
         .toBe(almDiagnostics);
 });
@@ -88,16 +88,31 @@ it.each([undefined, true, false])('strictly decodes the optional ALM boolean %s'
 it.each([
     { almDiagnostics: null },
     { almDiagnostics: 'false' },
+    { almDiagnostics: 'admission' },
     { almDiagnostics: 0 },
     { almDiagnostics: 1 },
     { almDiagnostics: {} },
     { almDiagnostics: [] }
-])('rejects a non-boolean ALM setting $almDiagnostics at the wire boundary', ({ almDiagnostics }) => {
+])('rejects an unknown ALM setting $almDiagnostics at the wire boundary', ({ almDiagnostics }) => {
     expect(() => decodeBlackBoxRallarConnectionConfig({ ...CONNECTION, rallar: { ...CONNECTION.rallar, almDiagnostics } }))
         .toThrow(TypeError);
 });
 
-it.each([undefined, true, false])('applies ALM recording %s while preserving observations and configuration evidence', async (almDiagnostics) => {
+const ALL_ALM_TOPICS = [
+    'rallar.browser.alm.outbound_diagnostics',
+    'rallar.browser.alm.inbound_diagnostics',
+    'rallar.browser.alm.storage',
+    'rallar.browser.alm.storage_reset'
+];
+
+it.each(
+    [
+        [undefined, true, ALL_ALM_TOPICS],
+        [true, true, ALL_ALM_TOPICS],
+        [false, false, []],
+        ['admissions', 'admissions', ['rallar.browser.alm.inbound_diagnostics']]
+    ] as const
+)('applies ALM recording %s while preserving observations and configuration evidence', async (almDiagnostics, applied, recordedTopics) => {
     const runtime = await loadRuntime();
     onTestFinished(async () => {
         await runtime.close();
@@ -105,14 +120,7 @@ it.each([undefined, true, false])('applies ALM recording %s while preserving obs
     await runtime.connect({ ...CONNECTION, rallar: { ...CONNECTION.rallar, almDiagnostics } });
     publishAlmEvents(requirePorts());
 
-    expect(almTopics()).toEqual(
-        almDiagnostics === false ? [] : [
-            'rallar.browser.alm.outbound_diagnostics',
-            'rallar.browser.alm.inbound_diagnostics',
-            'rallar.browser.alm.storage',
-            'rallar.browser.alm.storage_reset'
-        ]
-    );
+    expect(almTopics()).toEqual(recordedTopics);
     await expect(runtime.readCongestionCounters()).resolves.toEqual({
         dropped: 0,
         deferred: 1,
@@ -124,8 +132,36 @@ it.each([undefined, true, false])('applies ALM recording %s while preserving obs
     await expect(runtime.readAlmUsage()).resolves.toMatchObject({ orderingTracks: 3 });
     expect(events).toContainEqual(expect.objectContaining({
         topic: 'rallar.browser.connect.phase_completed',
-        data: expect.objectContaining({ phase: 'rallar-connect', almDiagnostics: almDiagnostics !== false })
+        data: expect.objectContaining({ phase: 'rallar-connect', almDiagnostics: applied })
     }));
+});
+
+it('records of a page\'s inbound diagnostics what its admission said of every copy, and nothing else, with ALM recording at admissions', async () => {
+    const runtime = await loadRuntime();
+    onTestFinished(async () => {
+        await runtime.close();
+    });
+    await runtime.connect({ ...CONNECTION, rallar: { ...CONNECTION.rallar, almDiagnostics: 'admissions' } });
+    const { inboundDiagnostics } = requirePorts();
+    const copy = { workerId: 'worker-1', msgId: 'msg-1', typeId: 'test.delivery', carrier: 'rtc', traceId: 'trace-msg-1', corrId: 'msg-1' } as const;
+    const admissions = [
+        { ...copy, kind: 'admission-outcome', outcome: 'committed', reason: 'admitted', fromPeerId: 'sender-1' },
+        { ...copy, kind: 'admission-outcome', outcome: 'not-handled', reason: 'duplicate', fromPeerId: 'sender-1' },
+        { ...copy, kind: 'admission-outcome', outcome: 'rejected', reason: 'Message superseded by msg-2', fromPeerId: 'sender-1' }
+    ] as const;
+    admissions.forEach((event) => inboundDiagnostics?.(event));
+    inboundDiagnostics?.({
+        ...copy,
+        kind: 'dispatch-decision',
+        lane: 'volatile',
+        effectId: 'effect-1',
+        attempts: 1,
+        atEpochMs: 1_000,
+        disposition: 'port-returned'
+    });
+
+    expect(events.filter((event) => event.topic?.startsWith('rallar.browser.alm.')).map((event) => event.data)).toEqual(admissions);
+    expect(inboundDiagnostics?.acknowledgementCapture).toBeUndefined();
 });
 
 it('keeps prior callbacks and recorded history independent of later connection settings', async () => {

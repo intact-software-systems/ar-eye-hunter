@@ -18,6 +18,11 @@
         "continueOnFailure": false,
         "commands": [
           {
+            "kind": "clock.offset",
+            "commandId": "publication-workload-publisher-clock",
+            "timeoutMs": 15000
+          },
+          {
             "kind": "http.request",
             "commandId": "publication-workload-publisher-sign-in",
             "metadata": {
@@ -129,7 +134,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-publisher-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 45000
+            "timeoutMs": 60000
           },
           {
             "kind": "barrier",
@@ -393,6 +398,7 @@
             "intervalMs": 500,
             "continueOnFailure": true,
             "timeoutMs": 60000,
+            "clockFrom": "publication-workload-publisher-clock",
             "commands": [
               {
                 "kind": "messages.send",
@@ -448,6 +454,19 @@
             "timeoutMs": 68100
           },
           {
+            "kind": "loop",
+            "commandId": "publication-workload-publisher-clock-after",
+            "count": 1,
+            "continueOnFailure": true,
+            "commands": [
+              {
+                "kind": "clock.offset",
+                "commandId": "publication-workload-publisher-clock-again",
+                "timeoutMs": 15000
+              }
+            ]
+          },
+          {
             "kind": "assert",
             "commandId": "publication-workload-publisher-assert-accepted-sends",
             "source": "resultCache.publication-workload-publisher-stats.value.rallar.alm.publication.counters.admitted",
@@ -472,6 +491,11 @@
         },
         "commands": [
           {
+            "kind": "clock.offset",
+            "commandId": "publication-workload-subscriber-clock",
+            "timeoutMs": 15000
+          },
+          {
             "kind": "http.request",
             "commandId": "publication-workload-subscriber-sign-in",
             "metadata": {
@@ -493,7 +517,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 45000
+            "timeoutMs": 60000
           },
           {
             "kind": "rtc.connect",
@@ -711,8 +735,22 @@
             "typeId": "room.publication-workload.frame.v1",
             "count": 57,
             "ageFrom": "sentAtEpochMs",
+            "clockFrom": "publication-workload-subscriber-clock",
             "windowMs": 5000,
             "timeoutMs": 6000
+          },
+          {
+            "kind": "loop",
+            "commandId": "publication-workload-subscriber-clock-after",
+            "count": 1,
+            "continueOnFailure": true,
+            "commands": [
+              {
+                "kind": "clock.offset",
+                "commandId": "publication-workload-subscriber-clock-again",
+                "timeoutMs": 15000
+              }
+            ]
           },
           {
             "kind": "assert",
@@ -779,7 +817,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-excluded-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 45000
+            "timeoutMs": 60000
           },
           {
             "kind": "rtc.connect",
@@ -1138,7 +1176,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-excluded-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 45000
+            "timeoutMs": 60000
           },
           {
             "kind": "rtc.connect",
@@ -1501,7 +1539,7 @@
     "expectedFailure": false,
     "family": "publication-workload",
     "point": "granted-one-room",
-    "recommendedTerminalTimeoutSeconds": 930
+    "recommendedTerminalTimeoutSeconds": 975
   },
   "description": "One room of five on the granted topic on rtc: one publisher, two subscribed members, one member that holds subscribe and never subscribes, one that holds no grant; 60 live frames 500 ms apart."
 }

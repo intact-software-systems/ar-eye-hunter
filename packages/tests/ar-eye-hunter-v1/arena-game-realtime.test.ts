@@ -790,8 +790,45 @@ describe('arena game realtime acceptance and egress', () => {
         await act(async () => config?.onIntent?.(intent));
 
         expect(events).toEqual([shot, shot]);
+        expect(arena.current?.remoteShots.map((remote) => remote.shot.sessionId), 'the director is shown the shot')
+            .toContain('peer-1');
         expect(snapshots).toEqual([]);
         expect(arena.current?.arenaSnapshot).toEqual(before);
+    });
+
+    it('sends the director\'s own shot to the room and does not show it to the director a second time', async () => {
+        await arena.render();
+        await waitForState(() => arena.current?.directorAttempt.status === 'not-elected');
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+        const accepted = peerShotMessage(undefined).accepted;
+        const ownShot: GameRealtimeMessage = {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'director-shot-accepted',
+            accepted: { ...accepted, shot: { ...accepted.shot, sessionId: 'session-1' } }
+        };
+        const events: GameRealtimeMessage[] = [];
+        onTestFinished(() => void mockMatch.publishEvent.mockReset());
+        mockMatch.publishEvent.mockImplementation(async (event) => {
+            events.push(event);
+            return { status: 'sent' };
+        });
+
+        await act(async () =>
+            config?.onIntent?.(createRallarGameEnvelope({
+                protocol: 'ar-eye-hunter.v1',
+                kind: 'intent',
+                roomRef: { applicationId: 'ar-eye-hunter', workspaceId: 'players', groupId: 'arena-1' },
+                senderId: 'session-1',
+                senderGenerationId: 'generation-session-1',
+                seq: 1,
+                directorEpoch: 1,
+                sentAtEpochMs: 1_000,
+                payload: ownShot
+            }))
+        );
+
+        expect(events).toEqual([ownShot]);
+        expect(arena.current?.remoteShots).toEqual([]);
     });
 
     it.each(

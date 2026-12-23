@@ -42,7 +42,10 @@ const POINT: PublicationWorkloadParameters = {
     loss: { kind: 'none' },
     churn: { kind: 'none' },
     topic: { kind: 'room' },
-    lateness: { kind: 'not-measured' }
+    subscriberAlmDiagnostics: false,
+    lateness: { kind: 'not-measured' },
+    topology: { kind: 'not-checked' },
+    clock: { kind: 'own' }
 };
 
 /**
@@ -185,6 +188,9 @@ const AGES_ABOVE_50_MS = {
 /** The session of every publisher's page here: a point with no churn reads no publisher's session. */
 const PUBLISHER_SESSION = 'session-publisher';
 
+/** What an agent of a point on its agents' own clocks leaves of a clock: it measured none. */
+const NO_CLOCK = { before: undefined, after: undefined };
+
 const CONNECT_RESULT = { status: 'connected', connection: 'publication-workload-publisher', sessionId: PUBLISHER_SESSION };
 
 /**
@@ -193,7 +199,7 @@ const CONNECT_RESULT = { status: 'connected', connection: 'publication-workload-
  */
 function toSubscriber(agentId: string, received: ApiJsonValue | undefined): PublicationWorkloadSubscriberResults {
     const observed = isApiJsonObject(received) && typeof received.observed === 'number' ? received.observed : 0;
-    return { agentId, received, arrivals: toArrivalRows(agentId, PUBLISHER_SESSION, Math.max(0, Math.floor(observed))) };
+    return { agentId, received, arrivals: toArrivalRows(agentId, PUBLISHER_SESSION, Math.max(0, Math.floor(observed))), clock: NO_CLOCK };
 }
 
 const PUBLISHER: PublicationWorkloadPublisherResults = {
@@ -202,7 +208,8 @@ const PUBLISHER: PublicationWorkloadPublisherResults = {
     loop: LOOP_RESULT,
     stats: STATS_RESULT,
     lossRelease: undefined,
-    eventRows: undefined
+    eventRows: undefined,
+    clock: NO_CLOCK
 };
 
 /** The conformance lane's seeded loss: a quarter of the frames, from seed 7, which drops 18 of 60 frames on ws. */
@@ -228,7 +235,8 @@ function toLossPublisher(agentId: string, admitted: number, drop: number): Publi
         loop: { ...LOOP_RESULT, passed: 60, failed: 0 },
         stats: { rallar: { alm: { publication: { ...PUBLICATION_STAGE, counters } } } },
         lossRelease: toLossReleaseResult(drop),
-        eventRows: undefined
+        eventRows: undefined,
+        clock: NO_CLOCK
     };
 }
 
@@ -362,7 +370,8 @@ const CHURNER: PublicationWorkloadChurnerResults = {
         const sentAtEpochMs = WINDOW_STARTED_AT_EPOCH_MS + (seq - 1) * 500;
         return toArrivalRow({ agentId: 'agent-3', senderId: PUBLISHER_SESSION, seq, sentAtEpochMs, atEpochMs: sentAtEpochMs + 20 });
     }),
-    cycles: [toCycleResults(0, [6_000, 6_200, 9_000, 11_000]), toCycleResults(1, [17_000, 17_200, 20_000, 22_000])]
+    cycles: [toCycleResults(0, [6_000, 6_200, 9_000, 11_000]), toCycleResults(1, [17_000, 17_200, 20_000, 22_000])],
+    clock: NO_CLOCK
 };
 
 const CHURN_ROOM: PublicationWorkloadRoomResults = {
@@ -488,7 +497,8 @@ const UNREADABLE_RUNS: readonly UnreadableRun[] = [
                 loop: { ...LOOP_RESULT, passed: '59', pacing: { ...LOOP_RESULT.pacing, achievedRateHz: 'paced' } },
                 stats: {},
                 lossRelease: undefined,
-                eventRows: undefined
+                eventRows: undefined,
+                clock: NO_CLOCK
             }],
             subscribers: [ROOM.subscribers[0], toSubscriber('agent-3', { observed: 58 })]
         }),
@@ -806,7 +816,8 @@ describe('toPublicationWorkloadFigures', () => {
                         achievedIterationRateHz: 1.9498,
                         publicationStage: PUBLICATION_STAGE,
                         droppedSends: null,
-                        boundaries: null
+                        boundaries: null,
+                        clock: null
                     }],
                     published,
                     churners: [],
@@ -816,6 +827,8 @@ describe('toPublicationWorkloadFigures', () => {
                             agentId: 'agent-2',
                             observed: 60,
                             unrecordedSamples: 0,
+                            clock: null,
+                            sampleAgeClock: null,
                             duplicateArrivals: 0,
                             sampleAgeMs: {
                                 kind: 'recorded',
@@ -831,6 +844,8 @@ describe('toPublicationWorkloadFigures', () => {
                             agentId: 'agent-3',
                             observed: 58,
                             unrecordedSamples: 1,
+                            clock: null,
+                            sampleAgeClock: null,
                             duplicateArrivals: 0,
                             sampleAgeMs: {
                                 kind: 'recorded',
@@ -980,7 +995,8 @@ describe('toPublicationWorkloadFigures', () => {
             achievedIterationRateHz: null,
             publicationStage: PUBLICATION_STAGE,
             droppedSends: null,
-            boundaries: null
+            boundaries: null,
+            clock: null
         }]);
     });
 
@@ -1031,8 +1047,24 @@ describe('toPublicationWorkloadFigures', () => {
         // 3 + 2 = 5 messages, none of them with an age.
         const delivered = { subscriberCount: 2, observed: 5, unrecordedSamples: 5, sampleAgeMs: { kind: 'no-samples' } };
         expect(figures.right?.measured.rooms[0].subscribers).toEqual([
-            { agentId: 'agent-2', observed: 3, unrecordedSamples: 3, sampleAgeMs: { kind: 'no-samples' }, duplicateArrivals: 0 },
-            { agentId: 'agent-3', observed: 2, unrecordedSamples: 2, sampleAgeMs: { kind: 'no-samples' }, duplicateArrivals: 0 }
+            {
+                agentId: 'agent-2',
+                observed: 3,
+                unrecordedSamples: 3,
+                sampleAgeMs: { kind: 'no-samples' },
+                clock: null,
+                sampleAgeClock: null,
+                duplicateArrivals: 0
+            },
+            {
+                agentId: 'agent-3',
+                observed: 2,
+                unrecordedSamples: 2,
+                sampleAgeMs: { kind: 'no-samples' },
+                clock: null,
+                sampleAgeClock: null,
+                duplicateArrivals: 0
+            }
         ]);
         expect(figures.right?.measured.rooms[0].delivered).toEqual(delivered);
         expect(figures.right?.measured.delivered).toEqual(delivered);
@@ -1071,6 +1103,8 @@ describe('toPublicationWorkloadFigures for a point whose subscribers churn', () 
             agentId: 'agent-3',
             observed: 41,
             unrecordedSamples: 0,
+            clock: null,
+            sampleAgeClock: null,
             duplicateArrivals: 0,
             sampleAgeMs: {
                 kind: 'recorded',
@@ -1290,6 +1324,102 @@ describe('toPublicationWorkloadFigures for a point on the granted topic', () => 
         expect(toPublicationWorkloadFigures({ parameters: POINT, rooms: [GRANTED_ROOM] }).left).toEqual([
             '$.rooms[0].excluded must hold 0 unsubscribed-holder results, one per agent of the role; it holds 1',
             '$.rooms[0].excluded must hold 0 non-holder results, one per agent of the role; it holds 1'
+        ]);
+    });
+});
+
+describe('toPublicationWorkloadFigures for a point on the API\'s clock', () => {
+    const API_TIME_POINT: PublicationWorkloadParameters = { ...POINT, clock: { kind: 'api-time' } };
+    const PUBLISHER_BEFORE = { offsetMs: -5_000, uncertaintyMs: 10, measuredAtEpochMs: 1_800_000_005_000 };
+    const PUBLISHER_AFTER = { offsetMs: -4_990, uncertaintyMs: 12, measuredAtEpochMs: 1_800_000_305_000 };
+    const SUBSCRIBER_BEFORE = { offsetMs: 40, uncertaintyMs: 8, measuredAtEpochMs: 1_799_999_999_960 };
+    const SAMPLE_AGE_CLOCK = { toleranceMs: 260, zeroedSamples: 3, lowestAgeMs: -17 };
+
+    /** The value of the loop a role runs its second reading in. */
+    function toAfterResult(result: ApiJsonObject): ApiJsonObject {
+        return { iterations: 1, childResultCount: 1, results: [{ iteration: 1, result }] };
+    }
+
+    const PUBLISHER_CLOCK = {
+        before: { reference: 'api-time', ...PUBLISHER_BEFORE },
+        after: toAfterResult({ ok: true, value: { reference: 'api-time', ...PUBLISHER_AFTER } })
+    };
+    const SUBSCRIBER_CLOCK = {
+        before: { reference: 'api-time', ...SUBSCRIBER_BEFORE },
+        after: toAfterResult({ ok: false, error: { code: 'RALLAR_BLACK_BOX_CLOCK_OFFSET_NOT_MEASURED', message: 'none' } })
+    };
+
+    function toReceivedWithClock(clock: ApiJsonValue | undefined): ApiJsonObject {
+        const received = toReceivedResult(60, FIRST_AGE_MS, 0);
+        const sampleAge = isApiJsonObject(received.sampleAge) ? received.sampleAge : {};
+        return { ...received, sampleAge: clock === undefined ? sampleAge : { ...sampleAge, clock } };
+    }
+
+    const SUBSCRIBERS = ['agent-2', 'agent-3'].map((agentId) => ({
+        ...toSubscriber(agentId, toReceivedWithClock(SAMPLE_AGE_CLOCK)),
+        clock: SUBSCRIBER_CLOCK
+    }));
+    const CLOCK_ROOM: PublicationWorkloadRoomResults = { ...ROOM, publishers: [{ ...PUBLISHER, clock: PUBLISHER_CLOCK }], subscribers: SUBSCRIBERS };
+
+    function toIssuePaths(room: PublicationWorkloadRoomResults, parameters: PublicationWorkloadParameters): readonly string[] {
+        return (toPublicationWorkloadFigures({ parameters, rooms: [room] }).left ?? []).map((issue) => issue.split(' ')[0]);
+    }
+
+    it('states each agent\'s readings before and after the window beside what the tolerance did to the ages', () => {
+        const figures = toPublicationWorkloadFigures({ parameters: API_TIME_POINT, rooms: [CLOCK_ROOM] });
+
+        expect(figures.left).toBeUndefined();
+        const [room] = figures.right!.measured.rooms;
+        expect(room.publishers[0].clock).toEqual({ before: PUBLISHER_BEFORE, after: PUBLISHER_AFTER });
+        for (const subscriber of room.subscribers) {
+            // The second reading failed, which the run reports and no figure hides.
+            expect(subscriber.clock).toEqual({ before: SUBSCRIBER_BEFORE, after: null });
+            expect(subscriber.sampleAgeClock).toEqual(SAMPLE_AGE_CLOCK);
+        }
+    });
+
+    it('states no lowest age where no copy held a stamp', () => {
+        const room = {
+            ...CLOCK_ROOM,
+            subscribers: [{ ...SUBSCRIBERS[0], received: toReceivedWithClock({ ...SAMPLE_AGE_CLOCK, lowestAgeMs: null }) }, SUBSCRIBERS[1]]
+        };
+
+        const figures = toPublicationWorkloadFigures({ parameters: API_TIME_POINT, rooms: [room] });
+
+        expect(figures.right?.measured.rooms[0].subscribers[0].sampleAgeClock).toEqual({ ...SAMPLE_AGE_CLOCK, lowestAgeMs: null });
+    });
+
+    it.each([
+        ['is no object', 'api-time'],
+        ['lacks its tolerance', { zeroedSamples: 0, lowestAgeMs: 4 }],
+        ['counts a negative number of zeroed ages', { ...SAMPLE_AGE_CLOCK, zeroedSamples: -1 }],
+        ['states its lowest age as text', { ...SAMPLE_AGE_CLOCK, lowestAgeMs: '4' }],
+        ['is absent', undefined]
+    ])('refuses a sample age whose clock %s', (_label, clock) => {
+        const room = { ...CLOCK_ROOM, subscribers: [SUBSCRIBERS[0], { ...SUBSCRIBERS[1], received: toReceivedWithClock(clock) }] };
+
+        expect(toIssuePaths(room, API_TIME_POINT)).toEqual(['$.rooms[0].subscribers[1].received.sampleAge.clock']);
+    });
+
+    it.each([
+        ['no first reading', { ...PUBLISHER_CLOCK, before: undefined }, 'before'],
+        ['a first reading to another clock', { ...PUBLISHER_CLOCK, before: { ...PUBLISHER_BEFORE, reference: 'peer' } }, 'before'],
+        ['a first reading with no uncertainty', { ...PUBLISHER_CLOCK, before: { ...PUBLISHER_CLOCK.before, uncertaintyMs: null } }, 'before'],
+        ['no second attempt', { ...PUBLISHER_CLOCK, after: undefined }, 'after'],
+        ['a second reading that passed and states none', { ...PUBLISHER_CLOCK, after: toAfterResult({ ok: true, value: {} }) }, 'after']
+    ])('refuses a publisher with %s', (_label, clock, field) => {
+        const room = { ...CLOCK_ROOM, publishers: [{ ...PUBLISHER, clock }] };
+
+        expect(toIssuePaths(room, API_TIME_POINT)).toEqual([`$.rooms[0].publishers[0].clock.${field}`]);
+    });
+
+    it('refuses the readings of the API\'s clock in a point on its agents\' own', () => {
+        expect(toIssuePaths(CLOCK_ROOM, POINT)).toEqual([
+            '$.rooms[0].publishers[0].clock',
+            '$.rooms[0].subscribers[0].received.sampleAge.clock',
+            '$.rooms[0].subscribers[0].clock',
+            '$.rooms[0].subscribers[1].received.sampleAge.clock',
+            '$.rooms[0].subscribers[1].clock'
         ]);
     });
 });

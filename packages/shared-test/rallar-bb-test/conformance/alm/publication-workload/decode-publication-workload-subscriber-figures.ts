@@ -7,9 +7,22 @@ import {
 } from '@shared/measurement/compute-bounded-histogram-quantile.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
-import type { AlmReceivedSampleAge } from '../../../alm/rallar-black-box-alm-result-values.ts';
-import { decodeNonNegativeInteger, decodeRecord } from '../../../runtime/decode-runtime-result-values.ts';
+import type {
+    AlmReceivedSampleAge,
+    AlmReceivedSampleAgeClock
+} from '../../../alm/rallar-black-box-alm-result-values.ts';
+import {
+    decodeFiniteNumber,
+    decodeNonNegativeInteger,
+    decodeRecord
+} from '../../../runtime/decode-runtime-result-values.ts';
 
+import {
+    decodePublicationWorkloadClockReadings,
+    type PublicationWorkloadClockReadings,
+    type PublicationWorkloadClockResults
+} from './clock/decode-publication-workload-clock-readings.ts';
+import type { PublicationWorkloadClock } from './clock/validate-publication-workload-clock.ts';
 import {
     computePublicationWorkloadDuplicateArrivals,
     type PublicationWorkloadArrival
@@ -28,6 +41,7 @@ export interface PublicationWorkloadSubscriberResults {
      * the count saw.
      */
     readonly arrivals: readonly ApiJsonValue[];
+    readonly clock: PublicationWorkloadClockResults;
 }
 
 export interface PublicationWorkloadSubscriberFigures {
@@ -37,6 +51,13 @@ export interface PublicationWorkloadSubscriberFigures {
     /** The matched copies that gave no age; `observed` is these and the recorded samples together. */
     readonly unrecordedSamples: number;
     readonly sampleAgeMs: PublicationWorkloadSampleAge;
+    /** The clock this subscriber's arrivals were put on the API's by; `null` where they are on its own. */
+    readonly clock: PublicationWorkloadClockReadings | null;
+    /**
+     * How many of the ages stand as 0 because the clocks could not tell them from it, and how low they went; `null`
+     * where the count read both ends as they are.
+     */
+    readonly sampleAgeClock: AlmReceivedSampleAgeClock | null;
     /** The page's logged copies beyond the first of each frame, a frame named by its sender and sequence number. */
     readonly duplicateArrivals: number;
 }
@@ -45,8 +66,10 @@ export interface PublicationWorkloadSubscriberFigures {
  * Delivered sample ages in milliseconds, of one subscriber or of several together: a subscriber's clock when its event
  * log recorded a copy, less the publisher's clock when its loop resolved that send. An age therefore holds the
  * harness's admission, the publication stage's hold, the transit, the delivery to the page's subscriber and the bridge
- * into the agent's runtime, and between two machines their clock offset too. It covers only the copies that arrived, so
- * it is read beside `observed`.
+ * into the agent's runtime. On the agents' own clocks it holds between two machines their clock offset too; on the API's
+ * it is wrong by at most the two agents' uncertainties and what either clock drifted or stepped after its reading. It
+ * covers only the copies that arrived, so it is read beside
+ * `observed`.
  */
 export type PublicationWorkloadSampleAge = PublicationWorkloadNoSampleAge | PublicationWorkloadRecordedSampleAge;
 
@@ -76,18 +99,21 @@ export interface DecodedPublicationWorkloadSubscriber {
 /**
  * The left names every field that cannot be read, under `<path>.received` a field of the count's value and under
  * `<path>.arrivals` a row of the page's log. The log holds at least the copies the count saw, since the page forwarded
- * every copy it logged; fewer is a log that lost some, and the record refuses it.
+ * every copy it logged; fewer is a log that lost some, and the record refuses it. `<path>.clock` holds the readings and
+ * `<path>.received.sampleAge.clock` their use, both exactly where the point's clock is the API's.
  */
 export function decodePublicationWorkloadSubscriber(
     subscriber: PublicationWorkloadSubscriberResults,
-    path: string
+    path: string,
+    clock: PublicationWorkloadClock
 ): Either<readonly string[], DecodedPublicationWorkloadSubscriber> {
-    const received = decodeReceived(subscriber.received, `${path}.received`);
+    const received = decodeReceived(subscriber.received, `${path}.received`, clock);
     const arrivals = decodePublicationWorkloadArrivals(subscriber.arrivals, `${path}.arrivals`);
-    if (received.right === undefined || arrivals.right === undefined) {
-        return Either.ofLeft([...(received.left ?? []), ...(arrivals.left ?? [])]);
+    const readings = decodePublicationWorkloadClockReadings(subscriber.clock, `${path}.clock`, clock);
+    if (received.right === undefined || arrivals.right === undefined || readings.right === undefined) {
+        return Either.ofLeft([...(received.left ?? []), ...(arrivals.left ?? []), ...(readings.left ?? [])]);
     }
-    const { observed, ageMs, unrecordedSamples } = received.right;
+    const { observed, ageMs, unrecordedSamples, clock: sampleAgeClock } = received.right;
     if (arrivals.right.length < observed) {
         return Either.ofLeft([
             `${path}.arrivals must hold at least the ${observed} copies of ${path}.received.observed; ` +
@@ -100,6 +126,8 @@ export function decodePublicationWorkloadSubscriber(
             observed,
             unrecordedSamples,
             sampleAgeMs: toPublicationWorkloadSampleAge(ageMs),
+            clock: readings.right,
+            sampleAgeClock: sampleAgeClock ?? null,
             duplicateArrivals: computePublicationWorkloadDuplicateArrivals(arrivals.right)
         },
         ageMs,
@@ -119,11 +147,12 @@ export function toPublicationWorkloadSampleAge(ageMs: BoundedHistogram): Publica
 
 function decodeReceived(
     value: ApiJsonValue | undefined,
-    path: string
+    path: string,
+    clock: PublicationWorkloadClock
 ): Either<readonly string[], AlmReceivedSampleAge & Readonly<{ observed: number; }>> {
     const received = decodeRecord(value);
     const observed = decodeNonNegativeInteger(received.observed);
-    const sampleAge = decodeSampleAge(received.sampleAge, `${path}.sampleAge`);
+    const sampleAge = decodeSampleAge(received.sampleAge, `${path}.sampleAge`, clock);
     if (observed === undefined || sampleAge.right === undefined) {
         return Either.ofLeft([
             ...(observed === undefined ? [`${path}.observed must be a whole number of at least 0`] : []),
@@ -139,21 +168,56 @@ function decodeReceived(
 }
 
 /** An age read from another payload field than the family's send stamp is not the family's delivered age. */
-function decodeSampleAge(value: unknown, path: string): Either<readonly string[], AlmReceivedSampleAge> {
+function decodeSampleAge(
+    value: unknown,
+    path: string,
+    pointClock: PublicationWorkloadClock
+): Either<readonly string[], AlmReceivedSampleAge> {
     if (!isApiJsonObject(value)) {
         return Either.ofLeft([`${path} must be an object: the count named no ageFrom`]);
     }
     const ageMs = decodeBoundedHistogramOnBounds(value.ageMs, `${path}.ageMs`, AL_PUBLICATION_FIGURE_AGE_BOUNDS_MS);
     const unrecordedSamples = decodeNonNegativeInteger(value.unrecordedSamples);
+    const clock = decodeSampleAgeClock(value.clock);
     const issues = [
         ...(value.from === PUBLICATION_WORKLOAD_SENT_AT_FIELD
             ? []
             : [`${path}.from must be ${PUBLICATION_WORKLOAD_SENT_AT_FIELD}, the field of the family's send stamp`]),
         ...(ageMs.left ?? []),
-        ...(unrecordedSamples === undefined ? [`${path}.unrecordedSamples must be a whole number of at least 0`] : [])
+        ...(unrecordedSamples === undefined ? [`${path}.unrecordedSamples must be a whole number of at least 0`] : []),
+        ...validateSampleAgeClock(value.clock, `${path}.clock`, pointClock)
     ];
     if (issues.length > 0 || ageMs.right === undefined || unrecordedSamples === undefined) {
         return Either.ofLeft(issues);
     }
-    return Either.ofRight({ from: PUBLICATION_WORKLOAD_SENT_AT_FIELD, ageMs: ageMs.right, unrecordedSamples });
+    return Either.ofRight({
+        from: PUBLICATION_WORKLOAD_SENT_AT_FIELD,
+        ageMs: ageMs.right,
+        unrecordedSamples,
+        ...(clock === undefined ? {} : { clock })
+    });
+}
+
+/** An age on a clock the point did not name is not the point's age. */
+function validateSampleAgeClock(
+    value: ApiJsonValue | undefined,
+    path: string,
+    pointClock: PublicationWorkloadClock
+): readonly string[] {
+    if (pointClock.kind === 'own') {
+        return value === undefined ? [] : [`${path} must be absent: the point's agents keep their own clocks`];
+    }
+    return decodeSampleAgeClock(value) === undefined
+        ? [`${path} must state the toleranceMs, zeroedSamples and lowestAgeMs of ages on the API's clock`]
+        : [];
+}
+
+function decodeSampleAgeClock(value: ApiJsonValue | undefined): AlmReceivedSampleAgeClock | undefined {
+    const record = decodeRecord(value);
+    const toleranceMs = decodeNonNegativeInteger(record.toleranceMs);
+    const zeroedSamples = decodeNonNegativeInteger(record.zeroedSamples);
+    const lowestAgeMs = record.lowestAgeMs === null ? null : decodeFiniteNumber(record.lowestAgeMs);
+    return toleranceMs === undefined || zeroedSamples === undefined || lowestAgeMs === undefined
+        ? undefined
+        : { toleranceMs, zeroedSamples, lowestAgeMs };
 }

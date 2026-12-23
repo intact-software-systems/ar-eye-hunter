@@ -682,6 +682,13 @@
           "route": {
             "topicId": "app.crdt"
           },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "principal",
+            "principalRef": {
+              "principalId": "{ownerClientId}"
+            }
+          },
           "payload": {
             "typeId": "rallar.crdt.update.v1",
             "resource": {
@@ -1199,6 +1206,26 @@
             "typeId": "rallar.crdt.update.v1",
             "resource": {
               "updateId": "crdt-self-visitorApp-{runId}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "anotherAccountDoesNotReceiveTheOwnersEdit",
+      "type": "ws.wait",
+      "connection": "wsStranger",
+      "expect": {
+        "connection": "wsStranger",
+        "withinMs": 1500,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "absent": {
+          "payload": {
+            "typeId": "rallar.crdt.update.v1",
+            "resource": {
+              "updateId": "crdt-self-own-{runId}"
             }
           }
         }

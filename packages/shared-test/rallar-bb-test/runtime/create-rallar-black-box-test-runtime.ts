@@ -1,9 +1,11 @@
 import { notifyListener } from '@shared-web/browser/messages/rallar-listener-delivery.ts';
 import type { ALCongestionCounters } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import { computeAssertCommandOutcome } from '../assert/compute-assert-command-outcome.ts';
 import { waitForBarrier, type WaitForBarrierInput } from '../barrier/wait-for-barrier.ts';
 import { createLayoutWait } from '../barrier/wait-for-layout.ts';
+import { resolveClockFromReference } from '../clock/resolve-clock-from-reference.ts';
 import type { ControlClientIdentity, ControlCommandEnvelope } from '../control-protocol.ts';
 import {
     recipeChildScope,
@@ -975,10 +977,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         }
         switch (command.kind) {
             case 'loop':
-                return await new LoopCommandExecution(
-                    command,
-                    this.toCompositePorts(admission)
-                ).run();
+                return await this.runLoop(command, admission);
             case 'parallel':
                 return await new ParallelCommandExecution(
                     command,
@@ -1131,6 +1130,20 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         return reading.ownership.cacheOwner === this.cacheOwner
             ? this.updateStats(commandId, reading.ownership)
             : toRuntimeStats(reading.admittedState, this.dependencies.now());
+    }
+
+    private async runLoop(
+        command: CommandOfKind<'loop'>,
+        admission: InMemoryRallarBlackBoxTestRuntime.CommandAdmission
+    ): Promise<RallarBlackBoxTestCommandOutcome> {
+        const stampOffsetMs = command.clockFrom === undefined
+            ? Either.ofRight<RallarBlackBoxTestCommandOutcome, number>(0)
+            : resolveClockFromReference(command.clockFrom, this.currentState.resultCache)
+                .mapRight(({ offsetMs }) => offsetMs);
+        return await stampOffsetMs.fold(
+            (unresolved) => Promise.resolve(unresolved),
+            (offsetMs) => new LoopCommandExecution(command, this.toCompositePorts(admission), offsetMs).run()
+        );
     }
 
     private toCompositePorts(

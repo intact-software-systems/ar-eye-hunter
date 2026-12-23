@@ -1,3 +1,5 @@
+import { toError } from '@shared/resilience/to-error.ts';
+
 export namespace CappedFrameLoop {
     export interface Driver {
         /** Register future frame delivery; registration itself does not invoke the frame. */
@@ -9,6 +11,8 @@ export namespace CappedFrameLoop {
     export interface Dependencies {
         readonly driver: Driver;
         readonly nowMs: () => number;
+        /** Receives the first error of a series of failed frames; the error that ends the loop is thrown instead. */
+        readonly reportError: (error: Error) => void;
         readonly renderFrame: () => 'ready' | 'pending';
     }
 
@@ -17,6 +21,15 @@ export namespace CappedFrameLoop {
     }
 }
 
+/** Well above the longest effect a game draws (about 1.7 s), so a fault that ends with one effect does not end the loop. */
+const FAILING_LIMIT_MS = 5_000;
+/** Time alone would end the loop at the second failure when the page was hidden between the first two. */
+const FAILED_FRAMES_IN_A_ROW_MIN = 10;
+
+/**
+ * Draws one frame at a time. A failed frame is lost and the next one is drawn, because a driver such as Babylon's
+ * stops delivering frames when an error reaches it. A loop that never drew, or keeps failing, stops and throws.
+ */
 export class CappedFrameLoop {
     private readonly dependencies: CappedFrameLoop.Dependencies;
     private readonly config: CappedFrameLoop.Config;
@@ -25,6 +38,9 @@ export class CappedFrameLoop {
     private continuous = true;
     private dirty = true;
     private drawing = false;
+    private drawn = false;
+    private failedFramesInARow = 0;
+    private failingSinceMs = 0;
     private invalidationVersion = 0;
     private lastFrameMs = 0;
     private readonly scheduledFrame = () => this.drawScheduledFrame();
@@ -113,16 +129,34 @@ export class CappedFrameLoop {
         this.drawing = true;
         try {
             this.dirty = this.dependencies.renderFrame() === 'pending' || version !== this.invalidationVersion;
+            this.drawn = true;
+            this.failedFramesInARow = 0;
         }
         catch (error) {
-            this.dispose();
-            throw error;
+            this.loseFrame(toError(error));
         }
         finally {
             this.drawing = false;
         }
         if (!this.continuous && !this.dirty) {
             this.stopScheduling();
+        }
+    }
+
+    private loseFrame(error: Error): void {
+        this.dirty = true;
+        this.failedFramesInARow += 1;
+        if (this.failedFramesInARow === 1) {
+            this.failingSinceMs = this.lastFrameMs;
+        }
+        const limitReached = this.failedFramesInARow >= FAILED_FRAMES_IN_A_ROW_MIN &&
+            this.lastFrameMs - this.failingSinceMs >= FAILING_LIMIT_MS;
+        if (!this.drawn || limitReached) {
+            this.dispose();
+            throw error;
+        }
+        if (this.failedFramesInARow === 1) {
+            this.dependencies.reportError(error);
         }
     }
 }

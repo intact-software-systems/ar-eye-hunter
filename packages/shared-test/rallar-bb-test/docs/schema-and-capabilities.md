@@ -1148,11 +1148,14 @@ admitted only under the share: it is `acknowledged`, and its `stats`, read once 
 arrivals, reads `rallar.alm.inbound.admissions` `gte` 20, `rallar.alm.own.admissions` `lt` 10 and
 `rallar.alm.overloaded` false; it then reconnects without the field. `buffered-track-drains` (`ws` and `rtc`) sends seq
 1 on one ordering key and observes it `transport-accepted`, so it opens the receiver's track; it then holds seq 2 by the
-message id its send returned (the type's hold covers it until that id is known), holds the type again, sends seq 3 to
+message id its send returned (the type's hold covers it until that id is known), sends seq 3 to
 66 on both carriers (64, ruled 2026-12-19) as literal bare send commands (a loop index counts from 0 and a sequence is not substituted),
 each followed by a 75 ms absence wait as the pause, all in one iteration of a `loop` whose budget is 2,000 ms a send,
-releases the type, so those sends leave together and the receiver's gap opens only then, and releases seq 2, which
-alone is observed admitted; it then cues `released-2`. The cell assumes the gap closes before a browser session's 7 to
+and releases seq 2, which alone is observed admitted; it then cues `released-2`. Over `ws` the later sends leave as they
+are sent, at most about 13 a second, and the server buffers them: released together, a fast page passed the server's
+send rate of 20 a second and burst of 40, and seq 66, refused, had no later sequence to show its gap (gate run
+51271651884). Over `rtc` the sender holds the type while they are sent and releases it before seq 2, so they leave
+together and the receiver's gap opens only then. The `rtc` cell assumes the gap closes before a browser session's 7 to
 10.5 s wait runs out: a premise, not a promise; over `rtc` it failed in hosted run 50596648729 and in `main`'s 50666729901 (the sender
 resent the held backlog out of sequence order; its fix, #1214, is paused by D1129). The sends leave in sequence order, since a stated sequence
 at or below the track's head is refused `unsupported`; the hold reorders their arrival. Seq 1 goes first so the
@@ -1172,8 +1175,9 @@ also waits for an inbound `effect-drain` whose `promoted` count is above zero (D
 history. `promoted` counts every delivery a batch ran by hand-on, but in this cell the track's in-order copies arrive
 one at a time, so every hand-on the receiver reads is of a buffered release. Over `ws` the WS server is the hop that buffers the track and releases it when seq 2 arrives, so the receiver
 reads the 66 arrivals and no promotion: the server NACKs the gap at each later frame's arrival; those reports are one
-attempt per requester, charged once (D573), so the held seq 2 does not settle `repair-exhausted` and the release
-delivers it. `churn-bounded-tracks` (`rtc`, where the receiver is the one hop that orders a track) closes the sender and
+attempt per requester (D573), and the server asks again while the gap stands, up to its fourth and last request, each a
+new attempt. The default budget of 4 covers them, with none to spare, so the held seq 2 does not settle
+`repair-exhausted` and the release delivers it. `churn-bounded-tracks` (`rtc`, where the receiver is the one hop that orders a track) closes the sender and
 reconnects it with the production count and byte limits and `maxTracks: 560`, since each of its tracks counts in its own
 ledger, sends seq 1 on 280 ordering keys of its own (`alm-rtc-churn-bounded-tracks-{loop.index}`: the cap of 256 and a
 margin) in a `loop` with `intervalMs: 75`, observes the last one `acknowledged`, within its 30 s lifetime, and closes: over `rtc`
@@ -1466,9 +1470,34 @@ stamped after it arrived has no age the histogram records: it adds one to `unrec
 never clamped into a bucket, so `ageMs.count + unrecordedSamples` equals `observed`. The reading
 claims nothing and fails no count; a recipe that needs every copy aged asserts `unrecordedSamples`
 itself. The age is taken across two clocks, the sender's and this agent's, so between machines every
-sample also carries their offset, and it covers only the copies that arrived. A `recent` event history
-that evicted a copy has dropped its sample with it. An absence claim asks for no copy: command
-validation refuses `ageFrom` beside `absent: true`.
+sample also carries their offset unless `clockFrom` is named, and it covers only the copies that
+arrived. A `recent` event history that evicted a copy has dropped its sample with it. An absence claim
+asks for no copy: command validation refuses `ageFrom` beside `absent: true`.
+
+`clockFrom`, beside `ageFrom`, is the `commandId` of an earlier `clock.offset` of this agent, for stamps
+that are on the API's clock (a sender's `loop` writes them with its own `clockFrom`). Its `offsetMs` is
+added to each arrival before the age is taken, and `sampleAge` then holds
+`clock: { toleranceMs, zeroedSamples, lowestAgeMs }`. `toleranceMs` is this agent's
+`uncertaintyMs` and 252 ms, the most a sender's can be. An age below zero by no more than that is one the
+offsets cannot tell from 0: it is recorded as 0 and counted in `zeroedSamples`. One further below stays
+unrecorded. `lowestAgeMs` is the lowest age before any was recorded as 0, unrecorded ones included, or
+`null` when no copy held a number. The command fails with `RALLAR_BLACK_BOX_CLOCK_REFERENCE_UNRESOLVED`
+before it waits when no `clock.offset` of that id returned an offset, and command validation refuses
+`clockFrom` without `ageFrom`. A `clockFrom` cannot name a `clock.offset` inside a loop: a loop's child runs
+under an id of its iteration.
+
+`clock.offset` measures this agent's clock against the API's and takes no field of its own: `timeoutMs`
+bounds the whole measurement. It makes eight attempts of at most 1 s each, 100 ms apart, with no session. The
+first reads `GET /api/config` for the identity of the API's clock, and so does each after it until one read
+succeeds; an attempt that knows the identity asks `GET /api/time`. Each answer bounds the offset by its whole
+round trip, and the value is the one of the shortest: `{ reference: 'api-time', offsetMs,
+uncertaintyMs, measuredAtEpochMs }`, the last the agent's own clock at the reading. `offsetMs` is the
+API's clock less the agent's, so a time of the agent plus `offsetMs` is on the API's clock, within
+`uncertaintyMs` either way. An answer whose round trip is over 498 ms, an error answer and an answer of another clock
+identity give no reading. With none at all the command fails with
+`RALLAR_BLACK_BOX_CLOCK_OFFSET_NOT_MEASURED` and no value, its message naming why. An `http.request` of the same route
+could not stand in: no command subtracts one result from another, and one request alone cannot be the
+shortest of several.
 
 `fault.inject` schedules a scripted `drop` for the next `remaining` matching
 frames on the `ws` or `rtc` carrier; `{ delayMs }` and `not-ready` are `ws` only
@@ -2044,7 +2073,12 @@ zero-based position in `commands`), `{loop.elapsedMs}` (milliseconds since the
 loop started) and `{loop.atEpochMs}` (the agent's clock in epoch milliseconds).
 A string that is exactly one placeholder becomes that number; a placeholder
 inside a longer string is written as text. `elapsedMs` and `atEpochMs` come
-from one clock read, taken when the child is resolved. A `wait.timeoutFrom`
+from one clock read, taken when the child is resolved. A loop that names
+`clockFrom`, the `commandId` of an earlier `clock.offset`, writes `atEpochMs` on
+the API's clock instead, by adding that command's `offsetMs`; `elapsedMs`, the
+pacing and every command's own times stay on the agent's. It runs no child and
+fails with `RALLAR_BLACK_BOX_CLOCK_REFERENCE_UNRESOLVED` when no such command
+returned an offset. A `wait.timeoutFrom`
 reference may be keyed by the first four, not by `{loop.atEpochMs}`.
 
 Schema-authoring views and catalog previews should inspect nested child

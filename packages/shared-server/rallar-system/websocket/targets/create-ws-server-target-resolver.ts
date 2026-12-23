@@ -6,12 +6,9 @@ import type {
 import type { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { resolveWsClientTargetRecipients } from './resolve-ws-client-target.ts';
-import {
-    resolveWsCrdtPrincipalTargetRecipients,
-    resolveWsPrincipalSessionRecipients
-} from './resolve-ws-crdt-principal-target.ts';
 import { resolveWsFixedTopologyTargetRecipients } from './resolve-ws-fixed-topology-target-recipients.ts';
 import { resolveWsGroupTargetRecipients } from './resolve-ws-group-target.ts';
+import { resolveWsPrincipalSessionRecipients } from './resolve-ws-principal-session-recipients.ts';
 import type { WsServerTargetResolutionOptions } from './ws-server-target-resolution-options.ts';
 
 interface ResolveBroadcastRecipientsInput {
@@ -29,7 +26,9 @@ export function createWsServerTargetResolver(
     const requiresFrozenAudience = (message: ALMessage) => options.grantedTopics.has(message.route.topicId);
     return {
         resolvePeerRecipients: (peerId, message) =>
-            requiresFrozenAudience(message) ? [] : resolvePeerRecipients({ peerId, message, webSocketServer, options }),
+            requiresFrozenAudience(message) || !webSocketServer.connections.get(peerId)?.isOpen
+                ? []
+                : [{ peerId, connectionId: peerId }],
         resolveGroupRecipients: (groupId, message) =>
             requiresFrozenAudience(message)
                 ? []
@@ -41,27 +40,6 @@ export function createWsServerTargetResolver(
         resolvePeerIdForConnection: (connectionId) => connectionId,
         requiresFrozenAudience
     };
-}
-
-interface ResolvePeerRecipientsInput {
-    readonly peerId: string;
-    readonly message: ALMessage;
-    readonly webSocketServer: JsonWebSocketServer;
-    readonly options: WsServerTargetResolutionOptions;
-}
-
-function resolvePeerRecipients(input: ResolvePeerRecipientsInput): readonly WsServerResolvedRecipient[] {
-    const { peerId, message, webSocketServer, options } = input;
-    const principalRecipients = resolveWsCrdtPrincipalTargetRecipients({
-        principalId: peerId,
-        message,
-        webSocketServer,
-        options
-    });
-    if (principalRecipients !== undefined) {
-        return principalRecipients;
-    }
-    return webSocketServer.connections.get(peerId)?.isOpen ? [{ peerId, connectionId: peerId }] : [];
 }
 
 function resolvePrincipalBroadcastRecipients(

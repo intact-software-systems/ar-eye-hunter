@@ -7,6 +7,7 @@ import {
 } from '@playwright/test';
 import { randomInt } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { cpus } from 'node:os';
 import path from 'node:path';
 
 import type { ControlRunSnapshot } from '@shared-test/rallar-bb-test/control-snapshots.ts';
@@ -86,6 +87,7 @@ import {
 } from '../../../packages/shared-test/rallar-bb-test/conformance/alm/observation/compute-alm-observation-regime.ts';
 import { parseControlClientMessage } from '../../../packages/shared-test/rallar-bb-test/control-protocol.ts';
 import type { RallarBlackBoxTestRecipe } from '../../../packages/shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+import { announceAlmLaneProcessor, announceAlmLaneTimeToCell } from './announce-alm-lane-runner-speed.ts';
 import {
     closeAgentConnections,
     createAgentRun,
@@ -194,6 +196,11 @@ interface FamilyScenariosRun<Run, Family extends AlmConformanceLaneFamily> {
     readonly family: Family;
     readonly plan: AlmLanePlan;
     readonly recorder: LaneFamilyRecorder;
+}
+
+interface AgentScenariosRun extends FamilyScenariosRun<AgentRun, AgentScenarioFamily> {
+    /** When the family announced its plan, before its pages opened. */
+    readonly startedAtEpochMs: number;
 }
 
 interface StartFamilyRecorderInput {
@@ -315,6 +322,7 @@ test.describe('ALM conformance lane', () => {
                 );
                 test.setTimeout(ALM_LANE_FAMILY_TIMEOUT_MS);
                 announcePlan(carrier, family, plan);
+                const startedAtEpochMs = Date.now();
                 const recorder = await startFamilyRecorder({ testInfo, carrier, family, plan });
 
                 await recorder.runFamily(async () => {
@@ -330,7 +338,7 @@ test.describe('ALM conformance lane', () => {
                         testInfo,
                         body: async () => {
                             await startCellGateRun({ run, cellKey: undefined, agentsByRole: run.agents });
-                            await runAgentScenarios({ run, carrier, family, plan, recorder });
+                            await runAgentScenarios({ run, carrier, family, plan, recorder, startedAtEpochMs });
                         },
                         observe: async (cellOutcome) =>
                             await recordObservation({
@@ -502,9 +510,14 @@ function toFamilyEmptyPlanReason(familyPlan: FamilyPlan, otherwise: string): str
 function announcePlan(carrier: AlmConformanceCarrier, family: AlmConformanceLaneFamily, plan: AlmLanePlan): void {
     const { mode, seed, rooms, scenarioKeys } = plan.cellOrder;
     console.info(
-        `ALM lane plan ${carrier}-${scope} family=${family}: order=${mode} seed=${seed ?? 'none'} rooms=${rooms} ` +
+        `ALM lane plan ${toLaneName(carrier, family)}: order=${mode} seed=${seed ?? 'none'} rooms=${rooms} ` +
             `cells=${scenarioKeys.join(',')}`
     );
+    announceAlmLaneProcessor(toLaneName(carrier, family), cpus());
+}
+
+function toLaneName(carrier: AlmConformanceCarrier, family: AlmConformanceLaneFamily): string {
+    return `${carrier}-${scope} family=${family}`;
 }
 
 /** Started before the run opens, so a family test that dies opening its pages still records every scenario not run. */
@@ -761,10 +774,16 @@ function toPairAgentRun(run: TwoAgentRun): AgentRecipeRun {
     return { ...run, agents: new Map([['sender', run.sender], ['receiver', run.receiver]]) };
 }
 
-async function runAgentScenarios(scenarios: FamilyScenariosRun<AgentRun, AgentScenarioFamily>): Promise<void> {
-    const { run, carrier, family, plan, recorder } = scenarios;
+async function runAgentScenarios(scenarios: AgentScenariosRun): Promise<void> {
+    const { run, carrier, family, plan, recorder, startedAtEpochMs } = scenarios;
     const planned = await toPlannedScenarios(run, carrier, { family, plan });
     for (const [index, { cell, scenario }] of planned.entries()) {
+        announceAlmLaneTimeToCell({
+            lane: toLaneName(carrier, family),
+            scenarioKey: cell.scenarioKey,
+            startedAtEpochMs,
+            nowEpochMs: Date.now()
+        });
         const ran = await recorder.runScenario(cell.scenarioKey, async () => {
             const roleRoots = await runAgentScenario(run, scenario);
             if (isAlmLaneRoomLeftAfter(plan, index)) {
