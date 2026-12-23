@@ -1535,27 +1535,63 @@
       "name": "assertDifferentAdminPruneEvidence",
       "type": "assert",
       "actual": {
+        "statuses": {
+          "primary": "{resultsByName.differentAdminPrunePrimary.0.actual.statusCode}",
+          "secondary": "{resultsByName.differentAdminPruneSecondary.0.actual.statusCode}",
+          "tertiary": "{resultsByName.differentAdminPruneTertiary.0.actual.statusCode}"
+        },
         "matchedAppInboxCount": "{differentAdminPruneEvidence.matchedAppInboxCount}",
         "completedAppInboxCount": "{differentAdminPruneEvidence.completedAppInboxCount}",
         "failedAppInboxCount": "{differentAdminPruneEvidence.failedAppInboxCount}",
         "atomicCompletionFailures": "{differentAdminPruneEvidence.atomicCompletionFailures}",
-        "resourceOutboxCount": "{differentAdminPruneEvidence.resourceOutboxCount}"
+        "resourceOutboxCount": "{differentAdminPruneEvidence.resourceOutboxCount}",
+        "adminPrunePageFailureCount": "{differentAdminPruneEvidence.adminPrunePageFailureCount}",
+        "adminPrunePages": "{differentAdminPruneEvidence.adminPrunePages}"
       },
       "expect": {
+        "comparison": "compatible-complete",
         "anyOf": [
           {
+            "statuses": { "primary": 200, "secondary": 409, "tertiary": 409 },
             "matchedAppInboxCount": 1,
             "completedAppInboxCount": 1,
             "failedAppInboxCount": 0,
             "atomicCompletionFailures": 0,
-            "resourceOutboxCount": 1
+            "resourceOutboxCount": "{differentAdminPruneEvidence.expectedAdminPrunePageCount}",
+            "adminPrunePageFailureCount": 0,
+            "adminPrunePages": [
+              { "category": "app-data", "deletedRows": 0, "pageCount": 1 }
+            ]
           },
           {
+            "statuses": { "primary": 409, "secondary": 200, "tertiary": 409 },
             "matchedAppInboxCount": 1,
             "completedAppInboxCount": 1,
             "failedAppInboxCount": 0,
             "atomicCompletionFailures": 0,
-            "resourceOutboxCount": 2
+            "resourceOutboxCount": "{differentAdminPruneEvidence.expectedAdminPrunePageCount}",
+            "adminPrunePageFailureCount": 0,
+            "adminPrunePages": [
+              { "category": "runtime-state", "deletedRows": "integer", "pageCount": "integer" },
+              { "category": "app-data", "deletedRows": 0, "pageCount": 1 }
+            ]
+          },
+          {
+            "statuses": { "primary": 409, "secondary": 409, "tertiary": 200 },
+            "matchedAppInboxCount": 1,
+            "completedAppInboxCount": 1,
+            "failedAppInboxCount": 0,
+            "atomicCompletionFailures": 0,
+            "resourceOutboxCount": "{differentAdminPruneEvidence.expectedAdminPrunePageCount}",
+            "adminPrunePageFailureCount": 0,
+            "adminPrunePages": [
+              { "category": "app-data", "deletedRows": 0, "pageCount": 1 },
+              {
+                "category": "resource-inbox-results",
+                "deletedRows": "integer",
+                "pageCount": "integer"
+              }
+            ]
           }
         ]
       }

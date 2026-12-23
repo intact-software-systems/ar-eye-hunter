@@ -1,4 +1,5 @@
 import { decodeJsonWireValue, type JsonWireObject, type JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
+import { compareJson, toConfig } from '@shared-test/json-compare/compare-json-values.ts';
 import { describe, expect, it } from 'vitest';
 
 import { readApiV1Matrix, readApiV1Recipe, toFlatApiV1RecipeSteps } from './api-v1-recipe-test-fixture.ts';
@@ -16,6 +17,8 @@ const ADMIN_PRUNE_EQUAL_PATH = '/api/admin/operations/maintenance/prune-expired/
     'idem-contract-admin-prune-equal-{runId}';
 const ADMIN_PRUNE_DIFFERENT_PATH = '/api/admin/operations/maintenance/prune-expired/requests/' +
     'idem-contract-admin-prune-different-{runId}';
+
+const APP_DATA_PAGES = toPages('app-data', 0, 1);
 
 describe('API-v1 equal AppInbox HTTP idempotency contract recipe', () => {
     it('is a Tier 2 three-node cluster recipe', () => {
@@ -181,6 +184,34 @@ describe('API-v1 equal AppInbox HTTP idempotency contract recipe', () => {
         });
     });
 
+    it.each([
+        { winner: 'primary', pages: [APP_DATA_PAGES] },
+        { winner: 'secondary', pages: [toPages('runtime-state', 859, 9), APP_DATA_PAGES] },
+        { winner: 'tertiary', pages: [APP_DATA_PAGES, toPages('resource-inbox-results', 859, 9)] }
+    ])('accepts the pages the rows of the $winner prune winner need, and only those', ({ winner, pages }) => {
+        const pageCount = pages.reduce((total, page) => total + page.pageCount, 0);
+        const evidence = {
+            statuses: { primary: 409, secondary: 409, tertiary: 409, [winner]: 200 },
+            matchedAppInboxCount: 1,
+            completedAppInboxCount: 1,
+            failedAppInboxCount: 0,
+            atomicCompletionFailures: 0,
+            resourceOutboxCount: pageCount,
+            adminPrunePageFailureCount: 0,
+            adminPrunePages: pages
+        };
+
+        expect(matchesPruneEvidenceAssertion(evidence, pageCount)).toBe(true);
+        expect(matchesPruneEvidenceAssertion({ ...evidence, resourceOutboxCount: pageCount + 1 }, pageCount)).toBe(false);
+        expect(matchesPruneEvidenceAssertion({ ...evidence, adminPrunePageFailureCount: 1 }, pageCount)).toBe(false);
+        expect(
+            matchesPruneEvidenceAssertion({ ...evidence, adminPrunePages: [...pages, toPages('resource-inbox', 0, 1)] }, pageCount)
+        ).toBe(false);
+        expect(
+            matchesPruneEvidenceAssertion({ ...evidence, adminPrunePages: [toPages('app-data', 0, 2), ...pages.slice(1)] }, pageCount)
+        ).toBe(false);
+    });
+
     it('encodes the CRDT path-bearing operation as literal JSON', () => {
         const encode = readSteps().find((step) => step.name === 'encodeContractCrdtUpdate');
         const transform = optionalObject(encode?.transform);
@@ -324,6 +355,23 @@ describe('API-v1 equal AppInbox HTTP idempotency contract recipe', () => {
         expect(serialized).not.toMatch(/requests\/[^"}]*\{(?:password|accessToken|authHeader|ticket)/i);
     });
 });
+
+function toPages(category: string, deletedRows: number, pageCount: number) {
+    return { category, deletedRows, pageCount };
+}
+
+function matchesPruneEvidenceAssertion(evidence: JsonWireObject, expectedPageCount: number): boolean {
+    const step = readSteps().find((candidate) => candidate.name === 'assertDifferentAdminPruneEvidence');
+    const expected = requireObject(step?.expect);
+    if (!Array.isArray(expected.anyOf) || typeof expected.comparison !== 'string') {
+        throw new TypeError('Expected prune evidence alternatives and their comparison');
+    }
+    const configuration = toConfig(expected.comparison);
+    return expected.anyOf.map(requireObject).some((alternative) => {
+        expect(alternative.resourceOutboxCount).toBe('{differentAdminPruneEvidence.expectedAdminPrunePageCount}');
+        return compareJson({ ...alternative, resourceOutboxCount: expectedPageCount }, evidence, configuration).isEqual;
+    });
+}
 
 function readRecipe(): JsonWireObject {
     const entry = readApiV1Matrix().entries.find((candidate) => candidate.id === RECIPE_ID);
