@@ -1782,7 +1782,7 @@
           }
         ]
       },
-      "description": "Stores and reads a self-registered account's edits of an app document and of its own principal document, delivers them to the application and to its second device, and keeps out another account and another application."
+      "description": "Stores and reads a self-registered account's edits of an app document and of its own principal document, delivers them to the application and to the connection of its second device, and keeps out another account and another application."
     },
     {
       "id": "api-v1-rtc-topology-convergence",

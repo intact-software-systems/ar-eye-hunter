@@ -7935,7 +7935,6 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-22
 - Status: In force
-- Other entries: None.
 - Question: "Shared document (CRDT) edits in a room are never saved for players who registered their
   own account. Fix it now, in its own small pull request? In 5 of 5 runs, with no connection
   trouble, the server refused the edit and sent the page no answer. The server looks the member up

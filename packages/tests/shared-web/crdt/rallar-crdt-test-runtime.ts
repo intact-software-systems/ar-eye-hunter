@@ -60,7 +60,7 @@ interface FakeCrdtTransportNetworkOptions {
 interface FakeCrdtSentMessage {
     transport: RallarCrdtTransportKind;
     typeId: string;
-    contextId: string;
+    contextId: string | undefined;
     scope: RallarCrdtTransportSendInput<never>['scope'];
 }
 
@@ -310,7 +310,7 @@ export class FakeCrdtTransportNetwork {
     }
 
     /** The route context of every message sent on a transport, in send order. */
-    public sentContextIds(transport: RallarCrdtTransportKind): string[] {
+    public sentContextIds(transport: RallarCrdtTransportKind): (string | undefined)[] {
         return this.sent.filter((entry) => entry.transport === transport).map((entry) => entry.contextId);
     }
 

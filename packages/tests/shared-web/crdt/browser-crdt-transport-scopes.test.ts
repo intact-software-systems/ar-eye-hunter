@@ -23,7 +23,7 @@ describe('the audience of a CRDT document\'s WS sends', () => {
     });
 
     it('routes every frame by the context the server checks: the application or the principal', async () => {
-        const contextIdsOf = async (scope: RallarCrdtOpenScope): Promise<ReadonlySet<string>> => {
+        const contextIdsOf = async (scope: RallarCrdtOpenScope): Promise<ReadonlySet<string | undefined>> => {
             const network = new FakeCrdtTransportNetwork();
             const document = await createTransportDocument({ replicaId: 'tab-a', network, transport: 'ws', scope });
             await document.applyLocal(rallarCrdtBatch([{ kind: 'map.set', path: [], key: 'title', value: 'Title' }]));

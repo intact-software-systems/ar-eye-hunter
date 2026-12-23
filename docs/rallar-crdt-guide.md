@@ -321,6 +321,8 @@ Implemented now:
 - room WS/RTC live sync
 - principal durable-append fanout to the principal's live sessions, through the
   WS target resolver's `findClientSnapshotByRef`
+- the browser does not yet apply that fanout on the principal's other open
+  pages; they show the edit after the document is opened again
 - server topic validation/authorization/fanout
 - durable append log contracts and Postgres/PGlite repository
 - durable WS and HTTP catch-up from snapshot plus append-log pages
