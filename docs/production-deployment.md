@@ -3,8 +3,11 @@
 Production deployments run from `main`. Feature branches use **Branch Release
 Gate** for repository validation and deploy nothing.
 
-Server hosting is on Hetzner across three controller VMs. The API server is rolled
-out with the **Deploy Hetzner Controller** workflow and the game servers with
+Server hosting is on Hetzner across three controller VMs. The API server and the
+black-box SPA roll out by themselves after most merges: **Run Hetzner Supported
+Distributed Manifests** starts on every `main` push and, when the change is
+selected, deploys that commit in its "Prepare Hetzner controller" job. **Deploy
+Hetzner Controller** does it by hand. The game servers roll out only by hand, with
 **Deploy Hetzner Games**. The
 [controller scripts](../scripts/hosted-rallar/controller/README.md) cover every
 server, the control server included.
@@ -57,5 +60,8 @@ connection was added back; remove it in the Cloudflare dashboard.
 2. Confirm the resulting `main` commit runs **Deploy Web + API**, that each
    `Deploy <worker> to Cloudflare` job ran after its release gate, and that the
    Workers serve the new build.
-3. Roll the servers out on Hetzner from that exact commit SHA. When the merge
+3. See that the API runs that commit (`build.id` of
+   `https://api.rallar.intactss.com/api/time`) once its **Run Hetzner Supported
+   Distributed Manifests** run has deployed it. If the change was not selected and
+   the API needs it, start **Deploy Hetzner Controller** with that exact commit SHA. When the merge
    changes a game server, start **Deploy Hetzner Games** with it.

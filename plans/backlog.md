@@ -1727,10 +1727,24 @@ and it has no status list.
   APP_INBOX, 225 of 2373 and 202 of 1945 starts came after a skipped ask, about
   25 ms in the middle, longest 300 ms; APP_OUTBOX, 57 of 270 and 55 of 243, 12
   to 28 ms, longest 102 ms. They are upper limits, since the work may have come
-  due later. In the browser only AR Eye's paced live channel met it, and #1310
-  gave that its own way to send. The change is one line before the limit check,
+  due later. Browser: since #1310 the paced
+  channel no longer depends on this while values keep coming; a last value on a
+  busy page still does, see #1311, item 7, and the change below does not cure
+  that. The change is one line before the limit check,
   `ct.tasksInFlight = filterOutFinishedTasks(ct.tasksInFlight);`: with it one
   server run had no skips and no more storage checks, and the existing tests
   passed. A task that always has work could then keep a pass going, up to 1000
   checks. A failing test is in #1309's text. Take it up if a player or an
   operator notices such a wait, or readiness checks get slower.
+- A page that was open before a deploy can go blank. With the Recipe Console
+  open, a click on "Advanced" after a deploy failed in 3 of 3 runs, with an
+  empty page in the two that captured it (two local production builds of
+  `main` be993c781, Chromium, 2026-12-23): the page asks for a script file that
+  the new build names differently, "Failed to fetch dynamically imported
+  module". The live server deletes the old files at each rollout
+  (`08-rollout-controller.sh`, "Publishing SPA static files"), so it should
+  happen there too; read, not tried. Grumpy Town
+  (`apps/grumpy-town/src/main.ts`) and Dropworks
+  (`apps/dropworks/src/multiplayer/init-workshop-entry.ts`) also load parts
+  later, from Cloudflare; whether a player meets it there is not tested. Test
+  that first.

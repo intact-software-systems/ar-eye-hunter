@@ -25,10 +25,12 @@ compatibility window"; "no legacy is retained").
    its `hasExactKeys` check).
 2. **The web app and the API deploy together, as one release.** Both are built from one commit and
    reach users in one step. Today this holds for part of the platform only:
-   - The API and the `rallar-black-box` SPA ship together. The **Deploy Hetzner Controller**
-     workflow is dispatched by hand with a ref
-     ([`deploy-hetzner-controller.yml`](../.github/workflows/deploy-hetzner-controller.yml),
-     `on: workflow_dispatch`). On the api server its rollout builds the SPA, stops every API
+   - The API and the `rallar-black-box` SPA ship together. Most merges to `main`
+     deploy them by themselves: **Run Hetzner Supported Distributed Manifests** starts on every `main` push, and
+     when its first job selects the change, its "Prepare Hetzner controller" job rolls the controller out at that commit
+     ([`hetzner-supported-distributed-manifests.yml`](../.github/workflows/hetzner-supported-distributed-manifests.yml),
+     `rollout_before_run: true`). **Deploy Hetzner Controller** does the same by hand with a ref
+     ([`deploy-hetzner-controller.yml`](../.github/workflows/deploy-hetzner-controller.yml)). On the api server its rollout builds the SPA, stops every API
      replica, publishes the SPA, and starts every replica on the one checkout
      ([`08-rollout-controller.sh`](../scripts/hosted-rallar/controller/08-rollout-controller.sh),
      "Stopping services for publish/start"; steps 4, 6, 7 and 11 of "Controlled Rollout" in the
@@ -36,7 +38,7 @@ compatibility window"; "no legacy is retained").
      the hosted API has no window in which two API builds run side by side.
    - The Cloudflare web apps (`ar-eye-hunter`, `relic-hunters-v1`, `grumpy-town`, `dropworks`)
      do not ship with the API. **Deploy Web + API** publishes them when the `main` Release Gate
-     passes, while the servers roll out only when the Hetzner workflow is dispatched
+     passes, while the API rolls out when its workflow run is reached, which can be earlier or hours later
      ([`production-deployment.md`](./production-deployment.md), "Repository workflow"). Between
      the two, a new page meets the old API.
 3. **An open tab is told to reload.** A page that stays open across a deploy runs the old build
@@ -85,8 +87,8 @@ compatibility window"; "no legacy is retained").
 ## What an operator does
 
 - **Deploy the web app and the API from one commit, close together.** On the hosted fleet, a
-  `main` push publishes the Cloudflare apps once its Release Gate passes; dispatch **Deploy Hetzner Controller** with
-  that exact commit SHA right after
+  `main` push publishes the Cloudflare apps once its Release Gate passes; the API follows by itself
+  when the change is selected, or dispatch **Deploy Hetzner Controller** with that exact commit SHA
   ([`production-deployment.md`](./production-deployment.md), "Human verification", step 3). The
   time between the two is a skew window.
 - **Check the rollout.** The rollout runs the role's local and public health checks after the
@@ -435,11 +437,52 @@ only records the signal); a page of the new build against the API of the previou
 window between the Cloudflare publish and the Hetzner rollout; more than one API process, or a
 rolling deploy; a rollback; a real network, a CDN, Safari or a phone.
 
-The hosted row records the next real Hetzner deploy. Before it, open a `rallar-black-box` operator
-page of the deployed build, logged in and idle, and note its build (`GET /api/time` and the page
-build). Dispatch **Deploy Hetzner Controller** for the release. Record whether the page reloaded by
-itself at its safe point, the builds before and after, and how long after the rollout. A release
-that does not change `AL_ADMISSION_SCHEMA_ID` shows the signal and the reload only, not the reclaim.
+### The hosted row: a checklist
+
+Any real API deploy serves, an automatic one after a merge included. It takes about 15 minutes, most of it waiting.
+
+What the page must be doing was run on 2026-12-23, with two local production builds of `be993c781`, in Chromium on PostgreSQL. A page that
+is only signed in reads no server clock and never reloads (0 of 3 runs). A connected page in a visible tab reloads once (3 of 3,
+after 9.3 s to 9.4 s; up to about 15 s by reading, since the clock renews every 15 s), and does not when the
+new server states the same build (1 run). A hidden tab ends its connection and hears nothing (0 of 6). After an outage of 20 s the page still
+reloaded (1 run), after 60 s it had given up (0 of 3). The three hosted deploys read that day kept the API away for about 10 s to 13 s.
+
+**Before**
+
+1. Open `https://api.rallar.intactss.com/api/time` and note `build.id`: the previous build.
+2. See that a deploy of a later commit is coming: a waiting or running
+   [Run Hetzner Supported Distributed Manifests](https://github.com/intact-software-systems/ar-eye-hunter/actions/workflows/hetzner-supported-distributed-manifests.yml)
+   whose "Prepare Hetzner controller" job has not finished. If there is none, dispatch **Deploy Hetzner Controller** with a later `main` commit.
+3. Open `https://blackbox.rallar.intactss.com` in a browser window of its own and sign in. Load it fresh, so that it runs the previous build.
+4. Click **Advanced**, then **RTC Diagnostics**, then **Check Direct Rallar** under "Direct Rallar Operations". Wait for "Connected true".
+5. Note the page's build. Paste this in the browser's console, with "Disable cache" off:
+
+   ```js
+   for (const e of performance.getEntriesByType('resource')) {
+       if (e.name.endsWith('.js')) {
+           const m = (await (await fetch(e.name, { cache: 'force-cache' })).text()).match(
+               /{id:.(\w+).,committedAtEpochMs:([\de.]+)/
+           );
+           if (m) {
+               console.log(m[1], new Date(+m[2]).toISOString());
+           }
+       }
+   }
+   ```
+
+6. Leave that window visible and uncovered. Follow the deploy in another window, not in another tab of the same one.
+
+**During.** The API stops at "Stopping services for publish/start" in the job's log. The page should reload by itself within about 15 s of the API's
+return: "Connected true" disappears, and the page is still signed in.
+
+**After**
+
+1. Note the time of the reload, `build.id` from `/api/time`, and the page's build, read as in step 5. All three belong in the row below, with the run's link.
+2. If the page did not reload within a minute, click **Check Direct Rallar** once. A reload then shows the signal but not that it came by itself:
+   write down which of the two happened.
+
+A release that does not change `AL_ADMISSION_SCHEMA_ID` shows the signal and the reload only, not the reclaim.
+Not run: a hosted page, an outage of exactly 10 s, other browsers than Chromium, a page that holds a recipe's connection.
 
 | Date       | Previous build                    | New build                                                                      | What was checked                                                                                                              | Result                                                                                                                 | Link                                                                        |
 | ---------- | --------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
