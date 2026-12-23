@@ -6,8 +6,8 @@ import {
 } from 'vitest';
 
 import { createWsServerTargetResolver } from '@shared-server/rallar-system/websocket/targets/create-ws-server-target-resolver.ts';
-import type { RallarCrdtPrincipalSnapshotRef } from '@shared-server/rallar-system/websocket/targets/ws-server-target-resolution-options.ts';
-import type { ClientSnapshot } from '@shared/api/client-types.ts';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ClientPrincipalRef, ClientSnapshot } from '@shared/api/client-types.ts';
 import { RALLAR_CRDT_UPDATE_TYPE_ID } from '@shared/crdt/mod.ts';
 import {
     ConnectionContext,
@@ -19,7 +19,9 @@ import {
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
 import { createOpenTestWebSocket } from '../test-support/open-test-websocket.ts';
 
-describe('CRDT principal post-commit routing', () => {
+const PRINCIPAL_REF = { applicationId: 'app-1', workspaceId: 'workspace-a', principalId: 'alice' };
+
+describe('principal broadcast recipients', () => {
     it.each(['applicationId', 'workspaceId', 'principalId'] as const)('rejects a principal lookup returning another %s', (field) => {
         const server = new JsonWebSocketServer();
         attachTestWebSocket(server, new ConnectionContext({ id: 'session-a', socket: createOpenTestWebSocket() }));
@@ -30,7 +32,7 @@ describe('CRDT principal post-commit routing', () => {
             findClientSnapshotByRef: () => ({ ...snapshot, principal: { ...snapshot.principal, [field]: 'another' } })
         });
 
-        expect(resolver.resolvePeerRecipients?.('alice', principalMessage('workspace-a'))).toEqual([]);
+        expect(resolver.resolveBroadcastRecipients?.('principal', principalMessage())).toEqual([]);
     });
 
     it('finds a session\'s socket by its session id, whatever connection id its presence records', () => {
@@ -49,81 +51,46 @@ describe('CRDT principal post-commit routing', () => {
             })
         });
 
-        expect(resolver.resolvePeerRecipients?.('alice', principalMessage('workspace-a'))).toEqual([
+        expect(resolver.resolveBroadcastRecipients?.('principal', principalMessage())).toEqual([
             { peerId: 'session-a', connectionId: 'session-a' }
         ]);
     });
 
-    it('resolves a logical principal target to every active session', () => {
+    it('reaches every open session of the principal and not a session whose id is the principal\'s', () => {
         const { resolver } = principalResolver({
-            openConnectionIds: ['session-a', 'session-b'],
-            workspaceId: 'workspace-a'
+            openConnectionIds: ['alice', 'session-a', 'session-b']
         });
 
-        expect(resolver.resolvePeerRecipients?.('alice', principalMessage('workspace-a'))).toEqual([
-            { peerId: 'session-a', connectionId: 'session-a' },
-            { peerId: 'session-b', connectionId: 'session-b' }
-        ]);
-    });
-
-    it('expands a logical principal before interpreting a colliding direct session ID', () => {
-        const { resolver } = principalResolver({
-            openConnectionIds: ['alice', 'session-a', 'session-b'],
-            workspaceId: 'workspace-a'
-        });
-
-        expect(resolver.resolvePeerRecipients?.('alice', principalMessage('workspace-a'))).toEqual([
+        expect(resolver.resolveBroadcastRecipients?.('principal', principalMessage())).toEqual([
             { peerId: 'session-a', connectionId: 'session-a' },
             { peerId: 'session-b', connectionId: 'session-b' }
         ]);
     });
 
     it('resolves a principal broadcast by its principalRef to every open session of that principal', () => {
-        const seen: RallarCrdtPrincipalSnapshotRef[] = [];
+        const seen: ClientPrincipalRef[] = [];
         const { resolver } = principalResolver({
             openConnectionIds: ['alice', 'session-a', 'stranger'],
-            workspaceId: 'workspace-a',
             onRef: (ref) => seen.push(ref)
         });
-        const principalRef = { applicationId: 'app-1', workspaceId: 'workspace-a', principalId: 'alice' };
-        const message = {
-            ...principalMessage('workspace-a'),
-            targets: { mode: 'broadcast' as const, scope: 'principal' as const, principalRef }
-        };
 
-        expect(resolver.resolveBroadcastRecipients?.('principal', message)).toEqual([
+        expect(resolver.resolveBroadcastRecipients?.('principal', principalMessage())).toEqual([
             { peerId: 'session-a', connectionId: 'session-a' }
         ]);
-        expect(seen).toEqual([principalRef]);
-    });
-
-    it('passes an absent workspace through the exact principal reference', () => {
-        const seen: RallarCrdtPrincipalSnapshotRef[] = [];
-        const { resolver } = principalResolver({
-            openConnectionIds: ['session-a', 'session-b'],
-            workspaceId: undefined,
-            onRef: (ref) => seen.push(ref)
-        });
-
-        expect(resolver.resolvePeerRecipients?.('alice', principalMessage(undefined))).toHaveLength(2);
-        expect(seen).toEqual([{
-            applicationId: 'app-1',
-            principalId: 'alice'
-        }]);
+        expect(seen).toEqual([PRINCIPAL_REF]);
     });
 
     it('fails closed for a cold snapshot and uses only the current live snapshot', () => {
         let current = false;
         const { resolver } = principalResolver({
             openConnectionIds: ['session-a', 'session-b'],
-            workspaceId: 'workspace-a',
             isCurrent: () => current
         });
-        const message = principalMessage('workspace-a');
+        const message = principalMessage();
 
-        expect(resolver.resolvePeerRecipients?.('alice', message)).toEqual([]);
+        expect(resolver.resolveBroadcastRecipients?.('principal', message)).toEqual([]);
         current = true;
-        expect(resolver.resolvePeerRecipients?.('alice', message)).toEqual([
+        expect(resolver.resolveBroadcastRecipients?.('principal', message)).toEqual([
             { peerId: 'session-a', connectionId: 'session-a' },
             { peerId: 'session-b', connectionId: 'session-b' }
         ]);
@@ -132,8 +99,7 @@ describe('CRDT principal post-commit routing', () => {
 
 interface PrincipalResolverInput {
     readonly openConnectionIds: readonly string[];
-    readonly workspaceId: string | undefined;
-    readonly onRef?: (ref: RallarCrdtPrincipalSnapshotRef) => void;
+    readonly onRef?: (ref: ClientPrincipalRef) => void;
     readonly isCurrent?: () => boolean;
 }
 
@@ -150,31 +116,25 @@ function principalResolver(input: PrincipalResolverInput) {
             if (input.isCurrent && !input.isCurrent()) {
                 return undefined;
             }
-            return createPrincipalSnapshot(input.workspaceId ?? 'workspace-a', now);
+            return createPrincipalSnapshot('workspace-a', now);
         },
         now: () => now
     });
     return { resolver };
 }
 
-function principalMessage(workspaceId: string | undefined) {
-    return newALUnicastMessage(
-        {
+function principalMessage(): ALMessage {
+    return {
+        ...newALUnicastMessage({
             createdAtEpochMs: Date.now(),
             senderId: 'server-1',
-            route: newALRoute('rallar.crdt', 'alice', 'message-1'),
+            route: newALRoute('app.crdt', 'alice', 'message-1'),
             toPeerId: 'alice',
             typeId: RALLAR_CRDT_UPDATE_TYPE_ID,
-            resource: {
-                document: {
-                    applicationId: 'app-1',
-                    ...(workspaceId === undefined ? {} : { workspaceId }),
-                    scope: 'principal',
-                    principalId: 'alice'
-                }
-            }
-        }
-    );
+            resource: {}
+        }),
+        targets: { mode: 'broadcast', scope: 'principal', principalRef: PRINCIPAL_REF }
+    };
 }
 
 function createPrincipalSnapshot(workspaceId: string, nowEpochMs: number): ClientSnapshot {

@@ -86,6 +86,14 @@ The maintainer ruled on 2026-11-27: the application contract is at-least-once, d
 idempotent handlers. A handler can be handed the same message twice. Write every handler so a
 second run changes nothing.
 
+### A message the page still holds when it ends
+
+With `local-checkpoint`, `admittedDurable: true` does not mean the message is saved yet: it can still
+be lost for up to about a second if the page is ended. For a message that must survive the page being
+ended, use `local-outbox` and wait until its handle reads `admittedDurable: true`. Until then it can be
+lost, and the next page is not told ([D1223](decisions/alm/d962-onwards.md#d1223);
+[limits page](rallar-alm-limits.md#delivery-and-repeats)).
+
 ### What the page already drops
 
 Every admitted message writes one dedup row keyed by its message id. A copy that meets it reads
@@ -371,12 +379,15 @@ The two orders are different promises
   After a connection loss it can also lose almost everything the page sent meanwhile without a
   receipt, and what it sends afterwards, because the server admits only 2 such sends a second on a
   track: 42 of 45 sends at a 2 s outage, which leaves the page without a socket for about 15 s
-  ([limits page](rallar-alm-limits.md#delivery-and-repeats)).
+  ([limits page](rallar-alm-limits.md#delivery-and-repeats)). Do not use hop order over WebSocket for anything that must
+  survive an outage: send without order, ask a `receiver` receipt, and send again what is reported as failed
+  ([D1220](decisions/alm/d962-onwards.md#d1220)).
 
   Values that replace each other (`supersedenceKey`) leave their sequences behind on any hop-ordered
   track: the receiving app is told `gave-up` for replaced values it was never sent, and the newest
-  value can wait about 7 s for them. Send such values without an `orderingKey`. An `orderingKey` of
-  their own only keeps other messages from waiting with them.
+  value can wait about 7 s for them. A newer value whose lifetime ends first is
+  lost. Send such values without an `orderingKey`; if they need one, let them live well over 10 s or, over `ws`, declare
+  the topic `outbox`. An `orderingKey` of their own only keeps other messages from waiting with them.
 
 One hop-ordered track keeps up at about 2 messages a second at +5 ms of database latency on
 `main`. The maintainer ruled on 2026-11-29 that a hop-ordered track faster than that, sent from a
@@ -487,6 +498,12 @@ the limits page states as 20 to 60 s ([Carriers](./rallar-alm-limits.md#carriers
 
 **What a revoked or departed party can still cause.**
 
+- A logged-out session's WebSocket stays open on a server process that does not get the notices
+  between processes, and it can still receive and send. When several API processes share one
+  PostgreSQL, run every one of them with `RALLAR_DB_PUBSUB=postgres`, which the `prod` and
+  `prod-hardened` profiles set; never `disabled`
+  ([Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats);
+  [D1219](decisions/alm/d962-onwards.md#d1219)).
 - An unsubscribe followed by a subscribe on one connection, before the earlier row's lease ends, is
   one subscription, so repair can send that session a message published in between
   ([Preview capabilities](./rallar-alm-limits.md#preview-capabilities); the row's key

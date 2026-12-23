@@ -25,12 +25,18 @@ const AL_TEST_TYPES: ReadonlySet<string> = new Set(['AL_TEST']);
 export const LAPSE_RELEASE_LEASE_MS = 10_000;
 /** What each release write that names rows takes on the work clock, with no timer running on the way. */
 export const LAPSE_RELEASE_WRITE_MS = 7;
+/** How long after its first run a `not-ready-once` row asks to be run again. */
+export const LAPSE_RELEASE_NOT_READY_MS = 50;
 
 /** How one row's claim answers. */
 export interface LapseReleaseRow {
     /** Whether its run answers only once `finish(row)` or `open(row)` is called, instead of at once. */
     readonly held: boolean;
-    readonly answer: 'completed' | 'retry' | 'throws';
+    /**
+     * `not-ready-once` answers the row's first run at once as `not-ready` for `LAPSE_RELEASE_NOT_READY_MS` later,
+     * whatever `held` says, and every later run as `completed`.
+     */
+    readonly answer: 'completed' | 'retry' | 'throws' | 'not-ready-once';
     /** The row's expiry, this long after the harness started; undefined leaves the row its own. */
     readonly expiresAfterMs: number | undefined;
 }
@@ -45,11 +51,13 @@ export interface LapseReleaseHarnessInput {
     readonly grouped: boolean;
     /** The row the first batch's exhaustion sweep reserves for finalization. */
     readonly finalized: string | undefined;
+    /** What each selection takes on the work clock: its claims are held this long after that sweep's. */
+    readonly selectionMs: number;
 }
 
 /**
- * One real work loop over a real queue and the real work-queue port, on a clock moved by hand. Every selected claim
- * is reserved at 0 s on a 10 s lease: its renewals come every 5 s, the last at 50 s, and the renewal at 55 s is the
+ * One real work loop over a real queue and the real work-queue port, on a clock moved by hand. With `selectionMs` 0,
+ * every selected claim is reserved at 0 s on a 10 s lease: its renewals come every 5 s, the last at 50 s, and the renewal at 55 s is the
  * one that would let it lapse at its hold ceiling, with its last lease ending at 60 s.
  */
 export interface LapseReleaseHarness {
@@ -304,13 +312,16 @@ function createLapseReleaseLoop(
         const row = claim.entry.key.contextId;
         state.runs.push(row);
         const answer = state.rows.get(row) ?? FINISHED_ROW;
+        if (answer.answer === 'not-ready-once' && state.runs.filter((ran) => ran === row).length === 1) {
+            return { status: 'not-ready', readyAtMs: readNowMs(state) + LAPSE_RELEASE_NOT_READY_MS };
+        }
         if (answer.held) {
             await getGate(state, row).promise;
         }
         if (answer.answer === 'throws') {
             throw new Error('The claim threw');
         }
-        return { status: answer.answer };
+        return { status: answer.answer === 'not-ready-once' ? 'completed' : answer.answer };
     };
     return new ALWorkLoop({
         timers: state.timers,
@@ -322,10 +333,12 @@ function createLapseReleaseLoop(
         pageSize: 16,
         readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
         readNextReadyAtMs: () => readTestALWorkReadyAtMs(state.queue, AL_TEST_TYPES, readNowMs(state)),
-        selectReady: async (claimable, size) =>
-            toTestALWorkReadySelection(
+        selectReady: async (claimable, size) => {
+            state.skipped.ms += input.selectionMs;
+            return toTestALWorkReadySelection(
                 await claimable.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })
-            ),
+            );
+        },
         claimSuccessor: undefined,
         runClaimGroup: input.grouped ? (claims) => new Map(claims.map((claim) => [claim, answerClaim(claim)])) : undefined,
         runClaim: answerClaim,

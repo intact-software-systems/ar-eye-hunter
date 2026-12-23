@@ -9,6 +9,11 @@ import {
     toAdminPruneContextId,
     toAdminPruneJobId
 } from '@shared-server/rallar-system/admin-operations/inbox/admin-prune-inbox-identity.ts';
+import {
+    decodeAdminPruneAggregate,
+    toAdminPruneAggregateKey,
+    type AdminPruneAggregate
+} from '@shared-server/rallar-system/admin-operations/prune/admin-prune-progress.ts';
 import * as AppInboxCommandIdentity from '@shared-server/rallar-system/app-inbox/app-inbox-command-identity.ts';
 import { AppInboxType, type AppInboxEnqueue } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { ClientStateRepository } from '@shared-server/rallar-system/client-state/persistence/client-state-repository.ts';
@@ -75,6 +80,8 @@ export interface PersistedCommandEvidence {
     readonly commandIds: readonly string[];
     readonly commandScope?: GroupScope & Partial<Pick<GroupRef, 'groupId'>>;
     readonly adminPruneCommand?: AdminPruneCommand;
+    /** What the prune job deleted per category; absent until the job has completed. */
+    readonly adminPruneResults?: AdminPruneAggregate['results'];
     readonly roomAccessIdentity?: RoomAccessEvidenceIdentity;
     readonly receipt?: AuthoritativeReceiptEvidence;
     readonly failure?: string;
@@ -186,7 +193,11 @@ export async function readPersistedCommandEvidence(
             row,
             command: identity.command
         });
-        return receipt ?? readStandaloneCommandEvidence(row, identity.command);
+        const evidence = receipt ?? readStandaloneCommandEvidence(row, identity.command);
+        const adminPruneResults = evidence.adminPruneCommand === undefined
+            ? undefined
+            : await readCompletedAdminPruneResults(sql, evidence.adminPruneCommand.jobId);
+        return adminPruneResults === undefined ? evidence : { ...evidence, adminPruneResults };
     }
     catch (error) {
         return invalid(row, {
@@ -610,6 +621,22 @@ function readAdminPruneEvidence(
         commandIds: [command.jobId],
         adminPruneCommand: command
     };
+}
+
+async function readCompletedAdminPruneResults(
+    sql: ApiV1StateWriteEvidenceQuery,
+    jobId: string
+): Promise<AdminPruneAggregate['results'] | undefined> {
+    const key = toAdminPruneAggregateKey(jobId);
+    const rows = await sql<readonly { readonly ris_resource: string; }[]>`
+        select ris_resource
+        from resource_inbox_results
+        where ris_topic_id = ${key.topicId}
+          and ris_resource_id = ${key.resourceId}
+          and fk_ext_bank_id = ${key.contextId}
+    `;
+    const aggregate = rows[0] === undefined ? undefined : decodeAdminPruneAggregate(JSON.parse(rows[0].ris_resource));
+    return aggregate?.status === 'completed' ? aggregate.results : undefined;
 }
 
 function toPersistedCommandIdentity(
