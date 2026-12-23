@@ -88,8 +88,8 @@ export function createBrowserRoomsComposition(
                 readConfiguredValue(() => input.state.roomStateStore.departureRoom())
             ].filter((room) => room !== undefined),
         entered: () => input.state.roomStateStore.enteredRooms(),
-        depart: (room) => input.state.roomStateStore.departRoom(room),
-        departEveryRoom: () => input.state.roomStateStore.departEveryRoom(),
+        depart: (room) => input.state.stateStore.departRooms(() => input.state.roomStateStore.departRoom(room)),
+        departEveryRoom: () => input.state.stateStore.departRooms(() => input.state.roomStateStore.departEveryRoom()),
         findSnapshot: (room) => input.state.roomStateStore.findGroupSnapshot(room),
         timers: createDefaultTimers(),
         newPresenceGenerationId: () => crypto.randomUUID(),

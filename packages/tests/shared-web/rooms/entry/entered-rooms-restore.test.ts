@@ -28,6 +28,7 @@ import {
     groupStateSnapshotRepositoryToken
 } from '@shared/repository/group-state-snapshots-repository.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
 import type { WebSocketClientCallbacks } from '@shared/websocket/json-web-socket-client.ts';
 
 import { installFakeBroadcastChannelPerTest } from '../../data/rallar-data-test-runtime.ts';
@@ -324,6 +325,39 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         await expectRestored(server, page, ['b']);
     });
 
+    it.each([
+        ['another page takes its session', async (_page: RallarFacade, room: RoomServer) => await room.replaceSocket()],
+        ['the application disconnects after an outage ended its connection', async (page: RallarFacade) => {
+            await runtime.serverClocks.at(-1)?.close(new Error('Remote clock observation has expired.'));
+            await page.disconnect();
+        }],
+        ['its selected room is archived', async (_page: RallarFacade, room: RoomServer) => await room.end('a', 'archived')],
+        ['its return to its selected room is refused', async (page: RallarFacade, room: RoomServer) => {
+            const ended = vi.fn();
+            onTestFinished(page.rooms.onPresenceRestore((event) => event.status === 'ended' && ended(event.roomRef.groupId)));
+            room.dropSocket();
+            room.fail('a', 404);
+            room.reopenSocket();
+            await vi.waitFor(() => expect(ended).toHaveBeenCalledWith('a'), 8_000);
+        }],
+        [
+            'it is removed from its selected room',
+            async (_page: RallarFacade, room: RoomServer) => await publishRoomSnapshots([createRoomSnapshot('a', ['other'], scope), room.snapshot('b')])
+        ]
+    ])('tells the application which room is current once %s', async (_name, end) => {
+        const page = await openPage(server);
+        await page.rooms.join('b', { scope });
+        await page.rooms.join('a', { scope, leaveCurrent: false });
+        const told: (string | undefined)[] = [];
+        onTestFinished(page.rooms.onChange((state) => {
+            told.push(state.currentRoomId);
+        }));
+        await end(page, server);
+        await settle();
+        expect(told.at(-1)).toBe('b');
+        expect(page.rooms.current()?.group.groupId).toBe('b');
+    });
+
     it('rejects, and does not throw, for a room target that is missing', async () => {
         const page = await openPage(server);
         const missing: { room?: string; } = {};
@@ -421,7 +455,7 @@ class RoomServer {
         };
         this.rooms.set(id, { member: true, snapshot: ended });
         this.failures.set(id, 403);
-        await publishRoomSnapshots([ended]);
+        await publishRoomSnapshots([...this.rooms.values()].map((room) => room.snapshot));
         await settle();
     }
 
@@ -434,6 +468,13 @@ class RoomServer {
         seedRoomSnapshots([...this.rooms.values()].map((room) => room.snapshot));
         this.connectionGenerationId = `socket-${++this.sockets}`;
         this.callbacks.forEach((callbacks) => callbacks.onClose?.(new CloseEvent('close', { code: 1006 })));
+    }
+
+    /** A later page of the session takes the socket; the page's cached rooms still list the session. */
+    async replaceSocket(): Promise<void> {
+        const replaced = new CloseEvent('close', CONNECTION_REPLACED_CLOSE);
+        this.callbacks.forEach((callbacks) => callbacks.onClose?.(replaced));
+        await settle();
     }
 
     reopenSocket(): void {

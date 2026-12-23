@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import { createBlackBoxBrowserRallarRuntimeDependency } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/browser-rallar-runtime-composition.ts';
 import { BlackBoxRallarOrderedTrackRate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-ordered-track-rate.ts';
@@ -31,6 +31,8 @@ vi.mock('@shared-web/browser/session/rallar-lifecycle-coordinator.ts', async (im
 
 installFakeBroadcastChannelPerTest();
 
+afterEach(() => vi.unstubAllGlobals());
+
 function createLanePage(): void {
     registered.participants.clear();
     createBlackBoxBrowserRallarRuntimeDependency({
@@ -61,6 +63,7 @@ it('watches the resumed sends of each connect a lane page attaches, as an app pa
 });
 
 it('tells the rooms of a lane page that it disconnected, so its next join leaves no room it is out of', () => {
+    vi.stubGlobal('localStorage', { getItem: () => null });
     const departEveryRoom = vi.spyOn(RoomStateStore.prototype, 'departEveryRoom');
     createLanePage();
 
