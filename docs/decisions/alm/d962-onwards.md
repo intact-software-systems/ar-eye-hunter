@@ -9073,3 +9073,31 @@ Card G, a dead tab's message, asked on its own after the six:
   so. That entry counts four runs on `main` since #885; the question counts nine, and the list of the nine was not read here.
 - Code and tests: none changed. The limits entry marked R18 in `docs/rallar-alm-limits.md`.
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session, relayed by it; #1243.
+
+### D1216
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: D1179, the same wait over RTC; D1174, whose "about 7 s" is this wait; D1129, which stays in force; D1157, which asks a ruling for such an entry.
+- Question: as the coordinating session relayed it from its question card: "An app sends ordered messages over WebSocket where a newer value replaces an older one. If the older one is replaced before it leaves the page, every recipient waits 6 to 10 seconds for it before showing the newer value. If the newer value lives only 5 seconds, it's lost: 32 of 32 times in the latest runs. With 30 seconds, 28 of 34 came late and the rest were replaced. The receiving app was told each time in the earlier runs (166 of 166); a sender that didn't ask for a receipt isn't told. None of our apps sends such messages today. Not run on PostgreSQL. Is this an accepted limit for 1.0?"
+- Options, word for word, in the order shown:
+  - "Yes, state it as a limit (Recommended)": "Nothing is built. The guide already says how to avoid it: send such values without an ordering key, let them live well over 10 seconds, or declare the topic 'outbox', where nothing was held back in 32 of 32 cases."
+  - "Design a fix first": "A session works out how the newer value could say that nothing was owed before it, measures the size, and asks you again. It touches the browser sending code you paused in D1129. Size and effect are not measured."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Yes, state it as a limit (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none changed; no test in the repository covers it. The limits entry "Over `ws` on a `live-only` topic" in `docs/rallar-alm-limits.md` holds the figures.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; the runs are described in #1254.
+
+### D1217
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: confirms D1129 and ruling 23, which is known only from #869's summary (D733); D1157, which asks a ruling for such an entry.
+- Question: as the coordinating session relayed it from its question card: "If a page sends two ordered messages right after each other without waiting for the first, they can arrive in reverse order. On a page sending about 15 a second while the browser store cleans up: 22 of 2,700 pairs over rtc, 4 of 900 over rtc with fallback. Over WebSocket beside other traffic: 38 of 352. On a quieter page: 3 of 6,760. If the newer value replaces the older one, players can end up with the old value, or with neither, while the sender often reads success. If the app waits until the first message is accepted before sending the next, no pair was reversed. An earlier ruling promises no call order (ruling 23), and D1129 paused the sending work in the browser. Should both stand for 1.0?"
+- Options, word for word, in the order shown:
+  - "Yes, both stand (Recommended)": "Nothing is built. It becomes a stated limit, and the guide tells apps to wait for the first message to be accepted when order matters. Messages without an ordering key are not affected (0 of 2,480)."
+  - "Promise the call order": "The browser must then keep two sends in the order they were called. That reopens D1129 for this fix and changes ruling 23. A session designs it and measures size and delay first; neither is known yet."
+- Decision: the maintainer, 2026-12-23, relayed by the coordinating session: "Yes, both stand (Recommended)".
+- Reason, as the chosen option gives it: the option's own text above.
+- Code and tests: none changed; no test in the repository covers it. The limits entry "Two ordered sends of one page" in `docs/rallar-alm-limits.md` holds the figures; "The order of two sends" in `docs/rallar-api-reference.md` shows the wait.
+- Source: the maintainer's answer of 2026-12-23 to a question card of the coordinating session, relayed by it; the runs are described in #1254.

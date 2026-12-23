@@ -369,8 +369,9 @@ The two orders are different promises
 
   Values that replace each other (`supersedenceKey`) leave their sequences behind on any hop-ordered
   track: the receiving app is told `gave-up` for replaced values it was never sent, and the newest
-  value can wait about 7 s for them. Send such values without an `orderingKey`. An `orderingKey` of
-  their own only keeps other messages from waiting with them.
+  value can wait about 7 s for them. A newer value whose lifetime ends first is
+  lost. Send such values without an `orderingKey`; if they need one, let them live well over 10 s or, over `ws`, declare
+  the topic `outbox`. An `orderingKey` of their own only keeps other messages from waiting with them.
 
 One hop-ordered track keeps up at about 2 messages a second at +5 ms of database latency on
 `main`. The maintainer ruled on 2026-11-29 that a hop-ordered track faster than that, sent from a
