@@ -10138,8 +10138,9 @@ Card G, a dead tab's message, asked on its own after the six:
   next match measures it from its count at that start. The totals keep their times, so a match that
   still awaits the player's start values gets the ones from its start. Kills and deaths come from
   the director's arena, which can still hold the player from before the reload, so the higher count
-  holds and nothing is added. The entry is removed when the page sees its match end. A refused
-  storage or an unreadable entry means that nothing is kept.
+  holds and nothing is added. The entry is removed when the page sees its match end while the
+  player plays, not while they watch. A refused storage or an unreadable entry means that nothing
+  is kept.
 - Reason: a scene counts from zero, and only the page knows whether its count is new. The first
   design kept the totals of a player who left in the arena, where the returning page cannot tell
   whether the entry it reads already includes its own points, and a field there would reach the
@@ -10149,9 +10150,13 @@ Card G, a dead tab's message, asked on its own after the six:
   reloads again within those seconds. A kill or death that the director accepts between the reload
   and the page's first statement of its totals is lost. A player whose page is still loading when
   the match ends is not in the director's arena, and the standings give a player who is not there
-  0. A page that never saw its match end keeps the entry, and a later reload in that room and
-  session counts on from it. If a duplicated tab earns points and the player goes back to the first
-  tab, the first tab's total counts.
+  0. A page that never saw its match end keeps the entry, and the player counts on from it when
+  they next enter that room in the same session. That gives a wrong result in one case, found in
+  review and not seen in a browser: every page that held the arena is gone, a director without it
+  starts a new match, and the player comes back only after that start. The new match has no start
+  values for them, so the old points count in it. A rematch is safe, as it leaves out a player it
+  did not measure. If a duplicated tab earns points and the player goes back to the first tab, the
+  first tab's total counts.
 - Code and tests: `ArenaMatchTotals` in
   `apps/ar-eye-hunter-v1/src/game/scene/arena-match-totals.ts`, `ArenaRecentTotalsRecorder` in
   `arena-recent-totals-recorder.ts` and `recordLocalTotals` in `arena-scene-step.ts` beside it;

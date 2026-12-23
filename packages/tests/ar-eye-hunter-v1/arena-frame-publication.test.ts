@@ -476,6 +476,13 @@ it('takes no totals into the match of another room, nor into the arena before a 
     }
 });
 
+it('keeps its totals when its scene is built again in the match without a reload', async () => {
+    await showTotals((await mountInMatch('guest', 'one')).runtime, 191);
+    const runtime = createScene();
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    expect(getLastSentPose().score).toBe(191);
+});
+
 it('keeps a hit from the last frame before the reload', async () => {
     const { runtime } = await mountInMatch('guest', 'one');
     const earned = await hitAnyTarget(runtime);
