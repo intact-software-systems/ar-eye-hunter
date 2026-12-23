@@ -117,7 +117,7 @@ export namespace WsQueueBoxClientService {
         /** The share of each such wait, from 0 to 1, that is added or taken away at random. */
         readonly unansweredRetryJitterRatio: number;
         /** Whether a failed try ended at once without any answer, as with no network or no server there. */
-        readonly isUnanswered: (error: unknown) => boolean;
+        readonly isUnanswered: (error: Error) => boolean;
         readonly canReconnect: () => boolean;
     }
 

@@ -1,4 +1,5 @@
 import { Command } from '../cache/Command.ts';
+import { toError } from '../resilience/to-error.ts';
 import {
     TryWithExhaustedError,
     TryWithPolicy,
@@ -173,7 +174,7 @@ export class WsClientReconnect {
             .retryIntervalMsecs(reconnect.retryIntervalMsecs)
             .maxElapsedMsecs(reconnect.maxElapsedMsecs)
             .selectBackoff(({ attempt, error }) => {
-                if (reconnect.isUnanswered(error)) {
+                if (reconnect.isUnanswered(toError(error))) {
                     return {
                         attempt: ++unansweredCount,
                         maxRetryIntervalMsecs: reconnect.maxUnansweredRetryIntervalMsecs,

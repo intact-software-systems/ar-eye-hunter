@@ -242,7 +242,7 @@ function recordWebSocketTicketAttempt(attempt: WebSocketTicketAttempt): void {
 }
 
 /** `fetch` rejects with a `TypeError` when no server answered; an aborted request rejects with another error. */
-export function isUnansweredWebSocketTicketRequest(error: unknown): boolean {
+export function isUnansweredWebSocketTicketRequest(error: Error): boolean {
     return error instanceof TypeError;
 }
 
