@@ -70,7 +70,7 @@ test('remote movement is rendered between confirmations', async ({ browser }) =>
             expect(confirmedChanges).toBeGreaterThan(3);
             expect(renderedChanges).toBeGreaterThan(confirmedChanges * 2);
             // Over a longer watch, a peer that jerks after each confirmation and then stands still must not count as smooth.
-            expect(renderedChanges).toBeGreaterThan(observations.length * 0.9);
+            expect(renderedChanges).toBeGreaterThan(observations.length * 0.95);
             expect(observations.every((sample) =>
                 Number.isFinite(sample.rendered)
             )).toBe(true);
